@@ -47,6 +47,18 @@ function demoManifest(): PluginManifest {
   });
 }
 
+function demoManifestForSource(source: string): PluginManifest {
+  const main = demoManifest();
+  if (source.includes('body')) return main;
+  return {
+    ...main,
+    id: 'demo.other',
+    context: {
+      datasets: main.context.datasets.map((dataset) => ({ ...dataset, id: 'demo.other.summary' })),
+    },
+  };
+}
+
 function memoryDb() {
   const rows: Array<{ id: string; metadata: string }> = [];
   const grants: Array<{ plugin_id: string; metadata: string }> = [];
@@ -683,7 +695,7 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     const h = host();
     const installer = fakeInstaller((source) =>
       demoPackage({
-        manifest: { ...demoManifest(), id: source.includes('body') ? 'demo.body' : 'demo.other' },
+        manifest: demoManifestForSource(source),
         repository: 'https://github.com/' + source,
       }),
     );
@@ -844,10 +856,7 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     });
     const installer = fakeInstaller(
       (source) => ({
-        manifest: {
-          ...demoManifest(),
-          id: source.includes('body') ? 'demo.body' : 'demo.other',
-        },
+        manifest: demoManifestForSource(source),
         repository: 'https://github.com/' + source.split('@')[0],
       }),
       async (source) => {
@@ -974,4 +983,34 @@ describe('plugin install/update atomicity (audit 08+09)', () => {
     expect(db.datasets).toEqual([]);
     await expect(supervisor.update('demo.missing')).rejects.toThrow('NOT_INSTALLED');
   });
+});
+
+it('requires unique dataset declarations, including when restoring existing records', async () => {
+  const db = memoryDb();
+  const registry = new PluginRegistry(db as never);
+  const manifest = demoManifest();
+  const other = { ...manifest, id: 'demo.other' };
+  const record = {
+    manifest,
+    repository: 'demo/body',
+    codeDirectory: '/code/demo.body',
+    state: 'enabled' as const,
+    generation: 1,
+  };
+  registry.installations.set(manifest.id, record);
+
+  expect(registry.ownsDataset(manifest.id, 'demo.summary')).toBe(true);
+  expect(() => registry.assertDatasetClaims(other)).toThrow('CONFLICT');
+  expect(() => registry.assertDatasetClaims(manifest)).not.toThrow();
+
+  // Existing declarations may originate from an older build. Neither declaration wins.
+  db.rows.push(
+    { id: manifest.id, metadata: JSON.stringify(record) },
+    { id: other.id, metadata: JSON.stringify({ ...record, manifest: other }) },
+  );
+  const restored = new PluginRegistry(db as never);
+  await restored.load();
+  expect(restored.ownsDataset(manifest.id, 'demo.summary')).toBe(false);
+  expect(restored.ownsDataset(other.id, 'demo.summary')).toBe(false);
+  expect(restored.readableDatasets()).toEqual([]);
 });

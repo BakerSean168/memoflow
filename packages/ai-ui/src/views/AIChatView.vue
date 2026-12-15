@@ -190,7 +190,48 @@
           </div>
         </header>
 
-        <p v-if="historyIncomplete" role="status" class="px-4 text-xs text-muted-foreground">
+        <div
+          v-if="handoffReceipt && !composerOnly"
+          data-testid="handoff-receipt"
+          role="status"
+          class="flex items-center gap-2 px-4 text-xs text-muted-foreground"
+        >
+          <span
+            >{{
+              t(
+                handoffReceipt.included
+                  ? 'aiAssistant.composer.handoffCounts'
+                  : 'aiAssistant.composer.handoffSelected',
+                {
+                  selected: handoffReceipt.selected,
+                  included: handoffReceipt.included,
+                  omitted: handoffReceipt.selected - handoffReceipt.included,
+                },
+              )
+            }}
+            {{ t('aiAssistant.composer.receipt.' + handoffReceipt.state) }}</span
+          >
+          <Button
+            v-if="['pending', 'retry', 'deferred'].includes(handoffReceipt.state)"
+            size="sm"
+            variant="ghost"
+            :disabled="chatLoading"
+            data-testid="revoke-handoff"
+            @click="revokeHandoff"
+            >{{ t('aiAssistant.composer.revokeHandoff') }}</Button
+          >
+        </div>
+        <div
+          v-if="observedActiveRun"
+          role="status"
+          class="flex items-center gap-2 px-4 text-xs text-muted-foreground"
+        >
+          {{ t('aiAssistant.local.observedActiveRun') }}
+          <Button variant="ghost" size="sm" @click="refreshObservedHistory">{{
+            t('aiAssistant.local.refreshObservedHistory')
+          }}</Button>
+        </div>
+        <p v-else-if="historyIncomplete" role="status" class="px-4 text-xs text-muted-foreground">
           {{ t('aiAssistant.local.incompleteHistory') }}
         </p>
         <div v-show="!composerOnly" class="relative flex min-h-0 flex-1 flex-col">
@@ -424,6 +465,50 @@
             data-testid="ai-composer-banner-stack"
             class="pointer-events-auto mx-auto max-w-3xl space-y-2 px-3"
           />
+          <div
+            v-if="queuedTurn?.item.value || queuedTurn?.canQueue.value"
+            class="pointer-events-auto mx-auto flex max-w-3xl items-center gap-2 px-3 py-1 text-xs"
+            data-testid="queued-turn"
+          >
+            <template v-if="queuedTurn.item.value">
+              <span role="status" class="shrink-0 text-muted-foreground">{{
+                t(
+                  queuedTurn.item.value.turn
+                    ? 'aiAssistant.composer.queueActive'
+                    : 'aiAssistant.composer.queueHeld',
+                )
+              }}</span>
+              <span class="min-w-0 flex-1 truncate"
+                >{{ queuedTurn.item.value.text
+                }}<small v-if="!queuedTurn.item.value.token">
+                  {{ t('aiAssistant.composer.queueWindowOnly') }}</small
+                ></span
+              >
+              <Button
+                size="sm"
+                variant="ghost"
+                :disabled="
+                  !!chatMessage ||
+                  composerAttachments.length > 0 ||
+                  composerContextEntities.length > 0
+                "
+                @click="void queuedTurn.edit().then(requestComposerFocus)"
+                >{{ t('aiAssistant.composer.queueEdit') }}</Button
+              >
+              <Button size="sm" variant="ghost" @click="queuedTurn.remove()">{{
+                t('aiAssistant.composer.queueRemove')
+              }}</Button>
+            </template>
+            <Button
+              v-else
+              class="ml-auto"
+              size="sm"
+              variant="outline"
+              :title="t('aiAssistant.composer.queueLocalHint')"
+              @click="queuedTurn.enqueue"
+              >{{ t('aiAssistant.composer.queueAdd') }}</Button
+            >
+          </div>
           <AIFooterComposer
             ref="composerRef"
             class="pointer-events-auto"
@@ -640,11 +725,16 @@ const {
 
 const {
   runtimeChoice,
+  handoffReceipt,
+  revokeHandoff,
   historyIncomplete,
+  observedActiveRun,
+  refreshObservedHistory,
   respondNativeRequest,
   answerAskUser,
   cancelAskUser,
   chatMessage,
+  queuedTurn,
   chatLoading,
   chatConversationId,
   chatTimeline,
@@ -904,7 +994,13 @@ watch(
 );
 
 async function handleComposerSend() {
-  if (chatLoading.value || goalAgentLoading.value || goalAgentResuming.value) return;
+  if (
+    observedActiveRun?.value ||
+    chatLoading.value ||
+    goalAgentLoading.value ||
+    goalAgentResuming.value
+  )
+    return;
   // Hidden native models retain their historical identity, but cannot launch a
   // new inference turn, including through keyboard/programmatic submission.
   if (runtimeChoice.value.runtimeKind === 'local_agent' && !localAssistant.canSend.value) return;

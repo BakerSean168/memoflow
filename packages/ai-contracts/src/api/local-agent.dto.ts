@@ -324,6 +324,16 @@ export const LocalAgentConversationSchema = LocalAgentConversationCreateSchema.e
   updatedAt: z.number().int().nonnegative(),
   /** Present while the current Agent has not yet consumed the switch handoff. */
   pendingHandoff: LocalAgentContextHandoffSchema.optional(),
+  /** Latest local request assembly only. No message bodies, provider acknowledgement or credentials. */
+  handoffReceipt: z
+    .object({
+      grantId: id,
+      selected: z.number().int().min(1).max(HANDOFF_SELECTION_LIMIT),
+      included: z.number().int().min(0).max(HANDOFF_SELECTION_LIMIT),
+      state: z.enum(['pending', 'deferred', 'retry', 'assembled', 'invalid', 'revoked']),
+    })
+    .strict()
+    .optional(),
 });
 export type LocalAgentConversation = z.infer<typeof LocalAgentConversationSchema>;
 
@@ -393,6 +403,7 @@ export const LocalAgentStatusSchema = z.discriminatedUnion('status', [
   z
     .object({
       status: z.literal('ready'),
+      resolvedExecutablePath: nativePath.optional(),
       models: z.array(LocalAgentModelSchema).max(2000),
       version: z.string().max(240).optional(),
       account: LocalAgentAccountSummarySchema.optional(),
@@ -406,6 +417,9 @@ export const LocalAgentStatusSchema = z.discriminatedUnion('status', [
   z
     .object({
       status: z.enum(['not_installed', 'login_required', 'unavailable']),
+      resolvedExecutablePath: nativePath.optional(),
+      version: z.string().max(240).optional(),
+      discoveryIssue: z.literal('no_models').optional(),
       message: z.string().max(500),
     })
     .strict(),
@@ -645,6 +659,35 @@ export const LocalGatewayAuditRecordSchema = z
   .strict();
 export type LocalGatewayAuditRecord = z.infer<typeof LocalGatewayAuditRecordSchema>;
 
+export const NativeSessionSelectionSchema = z
+  .object({
+    connectionId: id,
+    revision: z.number().int().positive(),
+    createdAt: z.number().int().nonnegative(),
+  })
+  .strict();
+export type NativeSessionSelection = z.infer<typeof NativeSessionSelectionSchema>;
+export const NativeSessionListingSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('unsupported') }).strict(),
+  z
+    .object({
+      status: z.literal('available'),
+      sessions: z
+        .array(
+          z
+            .object({
+              key: z.string().regex(/^[a-f0-9]{64}$/u),
+              updatedAt: z.number().int().nullable(),
+            })
+            .strict(),
+        )
+        .max(50),
+      hasMore: z.boolean(),
+    })
+    .strict(),
+]);
+export type NativeSessionListing = z.infer<typeof NativeSessionListingSchema>;
+
 export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
   z
     .object({
@@ -659,6 +702,7 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
       choice: AssistantRuntimeChoiceSchema,
     })
     .strict(),
+  z.object({ action: z.literal('acp_catalog') }).strict(),
   z.object({ action: z.literal('list_connections') }).strict(),
   z
     .object({
@@ -702,6 +746,7 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
       conversation: LocalAgentConversationCreateSchema,
     })
     .strict(),
+  z.object({ action: z.literal('revoke_handoff'), id, grantId: id }).strict(),
   /**
    * Switch the Agent/model of an existing conversation (T3 `provider.switch`).
    *
@@ -763,6 +808,9 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
       action: z.literal('list_gateway_audit'),
       limit: z.number().int().min(1).max(100).optional(),
     })
+    .strict(),
+  z
+    .object({ action: z.literal('list_native_sessions'), selection: NativeSessionSelectionSchema })
     .strict(),
 ]);
 export type LocalAgentClientCommand = z.infer<typeof LocalAgentClientCommandSchema>;

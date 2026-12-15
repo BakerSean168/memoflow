@@ -162,6 +162,10 @@ function mountDetail(
         DropdownMenuItem: { template: '<button type="button"><slot /></button>' },
         GoalTimeframePicker: TimeframeStub,
         Button: { template: '<button type="button"><slot /></button>' },
+        Tooltip: SlotStub,
+        TooltipTrigger: SlotStub,
+        TooltipContent: SlotStub,
+        TooltipProvider: SlotStub,
       },
     },
   });
@@ -251,7 +255,11 @@ describe.each([
     const wrapper = mountDetail(locale);
     const rows = wrapper.findAll('[data-testid^="goal-kr-summary-"]');
     expect(rows).toHaveLength(5);
-    for (const [index, row] of rows.entries()) {
+    for (const row of rows) {
+      // Cards sort incomplete-first by KR order, which the mock randomizes;
+      // resolve each row's KR by id instead of assuming fixture order.
+      const krId = row.attributes('data-testid')!.replace('goal-kr-summary-', '');
+      const index = workspace.value.goal.keyResults.findIndex((item) => item.id === krId);
       const kr = workspace.value.goal.keyResults[index]!;
       expect(row.get(`[data-testid="goal-kr-method-${kr.id}"]`).text()).toBe(labels[index]);
       expect(row.get(`[data-testid="goal-kr-weight-${kr.id}"]`).text()).toBe(String(index + 1));
@@ -269,7 +277,9 @@ describe.each([
         `${kr.progress.targetValue}${suffix}`,
       );
       expect(row.find('[data-testid="kr-trajectory-summary"]').exists()).toBe(true);
-      expect(row.findAll('textarea')).toHaveLength(2);
+      // Title is always editable; description is click-to-edit in the card body.
+      expect(row.findAll('textarea')).toHaveLength(1);
+      expect(row.find(`[data-testid="goal-kr-description-button-${kr.id}"]`).exists()).toBe(true);
       expect(row.find('[data-testid="draft-kr-current-input"]').exists()).toBe(false);
       expect(row.find('[data-testid="kr-trajectory-editor"]').exists()).toBe(false);
     }
@@ -326,7 +336,12 @@ it('refreshes after quick check-in and displays the latest canonical current val
   workspace.value.goal.keyResults[1]!.progress.currentValue = 42;
   await flushPromises();
   expect(wrapper.get('[data-testid="goal-quick-check-in-kr-2"]').text()).toBe('42');
-  expect(wrapper.findAllComponents(GoalKeyResultTrajectoryPlot)[1]!.props('currentValue')).toBe(42);
+  expect(
+    wrapper
+      .findAllComponents(GoalKeyResultTrajectoryPlot)
+      .find((plot) => plot.props('checkInTestId') === 'goal-quick-check-in-kr-2')!
+      .props('currentValue'),
+  ).toBe(42);
   wrapper.unmount();
 });
 
@@ -338,6 +353,12 @@ it('does not open quick check-in when the aggregate is unavailable', async () =>
   expect(actions.openDialog).not.toHaveBeenCalled();
   wrapper.unmount();
 });
+
+async function fieldControl(wrapper: ReturnType<typeof mountDetail>, field: string, krId: string) {
+  if (field === 'description')
+    await wrapper.get(`[data-testid="goal-kr-description-button-${krId}"]`).trigger('click');
+  return wrapper.get(`textarea[data-testid="goal-kr-${field}-${krId}"]`);
+}
 
 function succeedWithPatch() {
   actions.updateKeyResult.mockImplementation(async (_goalId, krId, patch) => {
@@ -375,7 +396,7 @@ describe('KR direct metadata commands', () => {
       succeedWithPatch();
       const wrapper = mountDetail();
       const version = workspace.value.goal.version;
-      const control = wrapper.get(`textarea[data-testid="goal-kr-${field}-kr-1"]`);
+      const control = await fieldControl(wrapper, field, 'kr-1');
       await control.setValue(input);
       await control.trigger('keydown', { key, ctrlKey: field === 'description' });
       await flushPromises();
@@ -399,7 +420,7 @@ describe('KR direct metadata commands', () => {
         error: { code: 'CONFLICT', message: 'Version conflict' },
       });
       const wrapper = mountDetail();
-      const control = wrapper.get(`textarea[data-testid="goal-kr-${field}-kr-1"]`);
+      const control = await fieldControl(wrapper, field, 'kr-1');
       const previous = (control.element as HTMLTextAreaElement).value;
       await control.setValue('Failed edit');
       await control.trigger('blur');
@@ -414,7 +435,7 @@ describe('KR direct metadata commands', () => {
     'resets %s on Escape without a mutation on subsequent blur',
     async (field) => {
       const wrapper = mountDetail();
-      const control = wrapper.get(`textarea[data-testid="goal-kr-${field}-kr-2"]`);
+      const control = await fieldControl(wrapper, field, 'kr-2');
       const previous = (control.element as HTMLTextAreaElement).value;
       await control.setValue('Discard');
       await control.trigger('keydown', { key: 'Escape' });
@@ -430,7 +451,7 @@ describe('KR direct metadata commands', () => {
     workspace.value.goal.keyResults[0]!.description = 'Clear me';
     succeedWithPatch();
     const wrapper = mountDetail();
-    const description = wrapper.get('textarea[data-testid="goal-kr-description-kr-1"]');
+    const description = await fieldControl(wrapper, 'description', 'kr-1');
     await description.setValue('   ');
     await description.trigger('blur');
     await flushPromises();
@@ -457,11 +478,20 @@ describe('KR direct metadata commands', () => {
     succeedWithPatch();
     const wrapper = mountDetail();
     const version = workspace.value.goal.version;
-    const controls = wrapper.findAllComponents(GoalKeyResultDirectControls)[0]!;
+    const controls = wrapper
+      .findAllComponents(GoalKeyResultDirectControls)
+      .find(
+        (component) =>
+          component.props('section') === 'body' && component.props('keyResult').id === 'kr-1',
+      )!;
     if (field === 'method') controls.findComponent(Select).vm.$emit('update:modelValue', 'Average');
     else if (field === 'weight')
       await wrapper.get('[data-testid="goal-kr-weight-kr-1-option-5"]').trigger('click');
-    else controls.findComponent(TimeframeStub).vm.$emit('update:modelValue', patch.target);
+    else
+      wrapper
+        .findAllComponents(TimeframeStub)
+        .find((stub) => stub.props('testId') === 'goal-kr-timeframe-kr-1')!
+        .vm.$emit('update:modelValue', patch.target);
     await flushPromises();
     expect(actions.updateKeyResult).toHaveBeenCalledExactlyOnceWith('goal-1', 'kr-1', {
       ...patch,
@@ -486,13 +516,22 @@ describe('KR direct metadata commands', () => {
         error: { code: 'CONFLICT', message: 'Conflict' },
       });
       const wrapper = mountDetail();
-      const controls = wrapper.findAllComponents(GoalKeyResultDirectControls)[0]!;
+      const controls = wrapper
+        .findAllComponents(GoalKeyResultDirectControls)
+        .find(
+          (component) =>
+            component.props('section') === 'body' && component.props('keyResult').id === 'kr-1',
+        )!;
       const trigger = wrapper.get(`[data-testid="goal-kr-${field}-kr-1"]`);
       const previous = trigger.text();
       if (field === 'method') controls.findComponent(Select).vm.$emit('update:modelValue', 'Last');
       else if (field === 'weight')
         await wrapper.get('[data-testid="goal-kr-weight-kr-1-option-5"]').trigger('click');
-      else controls.findComponent(TimeframeStub).vm.$emit('update:modelValue', null);
+      else
+        wrapper
+          .findAllComponents(TimeframeStub)
+          .find((stub) => stub.props('testId') === 'goal-kr-timeframe-kr-1')!
+          .vm.$emit('update:modelValue', null);
       await flushPromises();
       expect(actions.updateKeyResult).toHaveBeenCalledTimes(1);
       expect(trigger.text()).toBe(previous);
@@ -556,17 +595,14 @@ describe('KR direct metadata commands', () => {
     expect(row.findAll('button').some((button) => button.text() === 'Edit')).toBe(false);
     await wrapper.get('[data-testid="goal-add-key-result"]').trigger('click');
     expect(actions.createDialog).toHaveBeenCalledWith('goal-1');
-    await row
-      .findAll('button')
-      .find((button) => button.text() === 'Create and link task…')!
-      .trigger('click');
+    await row.get('[data-testid="goal-kr-create-task-kr-1"]').trigger('click');
     expect(actions.push).toHaveBeenLastCalledWith({
       name: 'task-list',
       query: { create: '1', createGoalId: 'goal-1', createKeyResultId: 'kr-1' },
     });
     await row
       .findAll('button')
-      .find((button) => button.text() === 'Delete')!
+      .find((button) => button.attributes('aria-label') === 'Delete')!
       .trigger('click');
     await flushPromises();
     expect(actions.deleteKeyResult).toHaveBeenCalledWith('goal-1', 'kr-1', {
@@ -698,13 +734,16 @@ describe('Goal Detail linked collection popovers', () => {
       });
       const rows = expansion.findAll('li');
       expect(rows).toHaveLength(total);
-      expect(rows[0]!.text()).toContain('已达成');
-      expect(rows[0]!.get('time').attributes('datetime')).toBe('2027-01-15T08:00:00.000Z');
-      expect(rows[1]!.find('time').exists()).toBe(false);
+      // Incomplete tasks sort before the achieved one.
+      expect(rows[0]!.text()).toContain('Linked task 2');
+      expect(rows[0]!.find('time').exists()).toBe(false);
+      const achieved = rows.at(-1)!;
+      expect(achieved.text()).toContain('已达成');
+      expect(achieved.get('time').attributes('datetime')).toBe('2027-01-15T08:00:00.000Z');
       await rows.at(-1)!.get('button').trigger('click');
       expect(actions.push).toHaveBeenLastCalledWith({
         name: 'task-detail',
-        params: { id: `task-${total}` },
+        params: { id: 'task-1' },
       });
       wrapper.unmount();
     },

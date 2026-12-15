@@ -11,7 +11,7 @@ import { BusinessCapabilityError } from './business-capability-catalog';
 export interface ContextCapabilityOwner {
   readonly pluginId: string;
   /** Dataset ids declared by this plugin's manifest `context.datasets[]`. */
-  readonly datasetIds: ReadonlySet<string>;
+  readonly datasetIds: Pick<ReadonlySet<string>, 'has'>;
 }
 
 export interface ContextReadOwnInput {

@@ -14,6 +14,7 @@ import type {
 import { nextTick, ref, shallowRef, watch, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
+import { useQueuedTurn } from './useQueuedTurn';
 import { getAIErrorMessage } from './error';
 import {
   isAgentWaiting,
@@ -73,6 +74,11 @@ export function useAssistantStream(input: {
   const { composerAttachments, clearComposerTurnState } = composer;
   const { t } = useI18n();
   const chatLoading = ref(false);
+  const plain = () =>
+    !composer.attachmentIntakePending.value &&
+    !composerAttachments.value.length &&
+    !composer.selectedEntities().length;
+  const queuedTurn = useQueuedTurn(options, chatConversationId, runtimeChoice, chatMessage, plain);
   const activeStreamAbortController = shallowRef<AbortController | null>(null);
   const activeRuntimeRunId = ref<string | null>(null);
   let pendingStreamDelta = '';
@@ -462,6 +468,7 @@ export function useAssistantStream(input: {
   }
 
   function abortActiveStream() {
+    queuedTurn.hold();
     invalidateRuntimeHistory();
     flushPendingStreamDelta();
     settleVisibleApprovals('cancelled');
@@ -824,7 +831,11 @@ export function useAssistantStream(input: {
     selectedModel: ChatModelOption | null,
     conversationName: string,
     adjustComposerHeight: () => void,
-  ) {
+    queued?: { text: string; valid: () => boolean },
+  ): Promise<void> {
+    let turn: ReturnType<typeof queuedTurn.begin>;
+    let next: Awaited<ReturnType<typeof queuedTurn.release>>;
+
     const choice = runtimeChoice.value;
     if (
       (choice.runtimeKind === 'builtin' && !selectedModel) ||
@@ -894,6 +905,7 @@ export function useAssistantStream(input: {
       }));
       const pendingEntities: AssistantRuntimeSelectedEntity[] = composer.selectedEntities();
       const pendingUserMessage = chatMessage.value.trim();
+      if (queued && (!queued.valid() || queued.text !== pendingUserMessage || !plain())) return;
       if (!pendingUserMessage && pendingAttachments.length === 0) return;
       if (pendingAttachments.length) {
         const valid = AssistantRuntimeClientCommandSchema.safeParse({
@@ -926,12 +938,11 @@ export function useAssistantStream(input: {
       streamController = new AbortController();
       activeStreamAbortController.value = streamController;
       activeRuntimeRunId.value = null;
-      conversationId = await ensureConversationCreated(
-        loadService,
-        conversationName,
-        streamController.signal,
-      );
+      conversationId = queued
+        ? chatConversationId.value!
+        : await ensureConversationCreated(loadService, conversationName, streamController.signal);
       streamController.signal.throwIfAborted();
+      if (queued && (!queued.valid() || draftEdited || !plain())) return;
       markConversationActivity(conversationId);
       lastRuntimeUsage.value = null;
 
@@ -972,9 +983,9 @@ export function useAssistantStream(input: {
         draftConsumed = true;
         clearComposerTurnState();
       }
-      await nextTick();
+      if (!queued) await nextTick();
       adjustComposerHeight();
-
+      turn = queuedTurn.begin();
       await options.runtime.streamMessage(
         {
           type: 'message',
@@ -1004,6 +1015,7 @@ export function useAssistantStream(input: {
               activeStreamAbortController.value === streamController &&
               !streamController?.signal.aborted
             ) {
+              queuedTurn.observe(turn, event);
               applyRuntimeEvent(event, assistantDraftId);
               if (
                 event.type === 'assistant.run.started' &&
@@ -1033,6 +1045,7 @@ export function useAssistantStream(input: {
       // Retain the live turn: persisted history may still lag behind the stream.
       // Explicit conversation reload/reselect remains authoritative.
       await refreshRuntimeUsage(conversationId);
+      if (isCurrentNativeTurn()) next = await queuedTurn.release(turn);
     } catch (error) {
       flushPendingStreamDelta(assistantDraftId);
       const assistantDraft = chatTimeline.value.find((item) => item.id === assistantDraftId);
@@ -1056,6 +1069,9 @@ export function useAssistantStream(input: {
         toast.error(errorMessage);
       }
     } finally {
+      if (next && (!isCurrentNativeTurn() || queuedTurn.item.value?.turn !== turn))
+        next = undefined;
+      if (turn) queuedTurn.hold(turn);
       stopWatchingDraft?.();
       if (conversationId) void loadConversationList(loadService);
       if (assistantDraftId) flushPendingStreamDelta(assistantDraftId);
@@ -1081,9 +1097,29 @@ export function useAssistantStream(input: {
         refreshDeferredApprovalHistory();
       }
     }
+    const canDispatch = () =>
+      Boolean(next?.valid() && !chatLoading.value && !chatMessage.value && plain());
+    const pending = queuedTurn.item.value;
+    if (
+      next &&
+      pending?.text === next.text &&
+      canDispatch() &&
+      (await queuedTurn.remove(pending, canDispatch)) &&
+      canDispatch()
+    ) {
+      chatMessage.value = next.text;
+      await handleSendChat(
+        loadService,
+        selectedModel,
+        conversationName,
+        adjustComposerHeight,
+        next,
+      );
+    }
   }
 
   return {
+    queuedTurn,
     respondNativeRequest,
     answerAskUser,
     cancelAskUser,

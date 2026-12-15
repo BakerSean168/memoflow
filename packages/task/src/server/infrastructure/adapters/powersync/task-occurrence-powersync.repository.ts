@@ -244,6 +244,23 @@ export class PowerSyncTaskOccurrenceRepository
     );
   }
 
+  async findCompletedBeforeDateInWindow(
+    identityId: string,
+    beforeDate: Ymd,
+    _windowStartMs: number,
+    _windowEndMs: number,
+  ): Promise<TaskOccurrence[]> {
+    return this.query(
+      `SELECT * FROM task_occurrences
+       WHERE identity_id = ? AND schedule_date < ?
+         AND status = 'Completed'
+         AND deleted_at IS NULL
+       ORDER BY updated_at DESC
+       LIMIT 100`,
+      [identityId, beforeDate],
+    );
+  }
+
   async deleteMany(identityId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     const placeholders = ids.map(() => '?').join(', ');

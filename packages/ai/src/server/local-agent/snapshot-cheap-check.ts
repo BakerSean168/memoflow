@@ -1,5 +1,5 @@
 import { open } from 'node:fs/promises';
-import { statSync } from 'node:fs';
+import { accessSync, constants, statSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
 import { antigravityExecutable, antigravityHasCachedAuth } from './antigravity-native';
@@ -32,6 +32,8 @@ export interface CheapSnapshotFacts {
 
 export interface CheapCheckEnvironment {
   platform?: NodeJS.Platform;
+  /** Working directory already selected for the native child process. */
+  launchCwd?: string;
   env?: NodeJS.ProcessEnv;
   now?: number;
   isFile?: (path: string) => boolean;
@@ -100,10 +102,26 @@ export function resolveEffectiveExecutable(
       env: environment.env ?? process.env,
       isFile: environment.isFile,
     }).sdkPath;
-  const isFile = environment.isFile ?? defaultIsFile;
+  const isFile =
+    environment.isFile ??
+    ((path: string) => {
+      if (!defaultIsFile(path)) return false;
+      try {
+        accessSync(path, constants.X_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    });
   const input = connection.executablePath;
   if (isAbsolute(input) || input.includes('/')) {
-    if (isFile(input)) return input;
+    // Keep internal dot segments intact: resolving them lexically can select
+    // a different file when a directory component is a symlink.
+    const candidate =
+      !isAbsolute(input) && environment.launchCwd
+        ? environment.launchCwd.replace(/\/$/u, '') + '/' + input.replace(/^(?:\.\/)+/u, '')
+        : input;
+    if (isFile(candidate)) return candidate;
     throw new LocalAgentError('LOCAL_AGENT_NOT_INSTALLED');
   }
   const searchPath = (environment.env ?? process.env).PATH ?? '';

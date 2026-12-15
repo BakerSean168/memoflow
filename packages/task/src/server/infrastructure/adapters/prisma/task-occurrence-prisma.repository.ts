@@ -191,6 +191,25 @@ export class TaskOccurrencePrismaRepository
     return rows.map((row) => this.mapToEntity(row));
   }
 
+  async findCompletedBeforeDateInWindow(
+    identityId: string,
+    beforeDate: Ymd,
+    windowStartMs: number,
+    windowEndMs: number,
+  ): Promise<TaskOccurrence[]> {
+    const rows = await this.db.taskOccurrence.findMany({
+      where: {
+        identityId,
+        scheduleDate: { lt: beforeDate },
+        status: 'Completed',
+        updatedAt: { gte: new Date(windowStartMs), lte: new Date(windowEndMs) },
+        deletedAt: null,
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+    return rows.map((row) => this.mapToEntity(row));
+  }
+
   async deleteMany(identityId: string, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     await this.db.taskOccurrence.updateMany({

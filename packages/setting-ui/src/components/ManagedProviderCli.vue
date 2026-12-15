@@ -1,0 +1,154 @@
+<script setup lang="ts">
+import { computed, inject, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { Button } from '@memoflow/ui-vue-shadcn';
+import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
+import { settingUiHost } from '../setting-ui-host';
+const props = defineProps<{ disabled: boolean; driver: 'opencode' | 'codex' }>();
+const emit = defineEmits<{ choose: [path: string] }>();
+const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY, undefined);
+type Release = {
+  version: string;
+  state: 'missing' | 'installed' | 'damaged' | 'blocked';
+  source: string;
+  recommended: boolean;
+};
+const version = ref('');
+const releases = ref<Release[]>([]);
+const loading = ref(false);
+const unavailable = ref(false);
+const selected = computed(() => releases.value.find((row) => row.version === version.value));
+const actions = computed(() => {
+  if (running.value) return ['cancel'];
+  if (selected.value?.state === 'installed') return ['select', 'repair', 'remove'];
+  if (selected.value?.state === 'damaged') return ['repair'];
+  if (selected.value?.state === 'missing')
+    return selected.value.recommended &&
+      releases.value.some((row) => !row.recommended && row.state === 'installed')
+      ? ['update']
+      : ['install'];
+  return [];
+});
+async function refresh() {
+  if (loading.value || running.value) return;
+  loading.value = true;
+  unavailable.value = false;
+  try {
+    const rows = (await request('list')).releases ?? [];
+    releases.value = rows;
+    if (!rows.some((row) => row.version === version.value))
+      version.value = (rows.find((row) => row.recommended) ?? rows[0])?.version ?? '';
+  } catch {
+    releases.value = [];
+    unavailable.value = true;
+  } finally {
+    loading.value = false;
+  }
+}
+function expanded(event: Event) {
+  if ((event.currentTarget as HTMLDetailsElement).open) {
+    stage.value = '';
+    void refresh();
+  }
+}
+const running = ref(false);
+const stage = ref('');
+const { t, locale } = useI18n();
+function label(key: string) {
+  return key ? t('setting.agentInstances.managedProviderCli.' + key) : '';
+}
+async function request(action: string) {
+  const reply = (await bridge?.invoke(
+    props.driver === 'opencode'
+      ? ProviderMaintenanceChannels.MANAGED_OPENCODE
+      : ProviderMaintenanceChannels.MANAGED_CODEX,
+    {
+      action,
+      version: version.value,
+      locale: locale.value.startsWith('zh') ? 'zh' : 'en',
+    },
+  )) as { ok: boolean; data?: { stage: string; path?: string; releases?: Release[] } };
+  if (!reply?.ok || !reply.data) throw Error('maintenance');
+  return reply.data;
+}
+async function run(action: string) {
+  if (action === 'cancel') {
+    await request(action).catch(() => undefined);
+    return;
+  }
+  if (running.value || loading.value || props.disabled || !actions.value.includes(action)) return;
+  running.value = true;
+  stage.value = 'confirm';
+  const timer = setInterval(() => {
+    void request('status')
+      .then((result) => {
+        if (running.value && result.stage !== 'idle') stage.value = result.stage;
+      })
+      .catch(() => undefined);
+  }, 500);
+  try {
+    const result = await request(action);
+    stage.value = result.stage;
+    if (result.path && !props.disabled) emit('choose', result.path);
+  } catch {
+    stage.value = 'failed';
+  } finally {
+    clearInterval(timer);
+    running.value = false;
+    await refresh();
+  }
+}
+</script>
+<template>
+  <details v-if="bridge" class="px-3 text-xs" @toggle="expanded">
+    <summary>
+      MemoFlow ·
+      {{ driver === 'opencode' ? 'OpenCode (Windows x64' : 'Codex CLI (Windows / Linux x64' }} ·
+      {{ label('local') }})
+    </summary>
+    <p class="mt-2 text-muted-foreground">
+      {{ label(driver === 'opencode' ? 'openCodeSource' : 'source') }}
+    </p>
+    <div class="mt-2 flex flex-wrap items-center gap-2">
+      <Button
+        v-for="v in releases"
+        :key="v.version"
+        type="button"
+        size="sm"
+        :variant="version === v.version ? 'default' : 'outline'"
+        :aria-pressed="version === v.version"
+        :disabled="running || disabled"
+        @click="version = v.version"
+        >{{ v.version }} · {{ label(v.state)
+        }}{{ v.recommended ? ' · ' + label('recommended') : '' }}</Button
+      >
+      <Button
+        v-for="action in actions"
+        :key="action"
+        type="button"
+        size="sm"
+        variant="outline"
+        :disabled="loading || (disabled && !running)"
+        @click="run(action)"
+        >{{ label(action) }}</Button
+      >
+      <Button
+        v-if="!running"
+        type="button"
+        size="sm"
+        variant="outline"
+        :disabled="loading"
+        @click="
+          stage = '';
+          refresh();
+        "
+        >{{ label('refresh') }}</Button
+      >
+      <span role="status"
+        >{{ label(loading ? 'loading' : stage) }}
+        {{ unavailable ? label('unavailable') : '' }}</span
+      >
+    </div>
+    <p v-if="selected" class="mt-2 break-all text-muted-foreground">{{ selected.source }}</p>
+  </details>
+</template>

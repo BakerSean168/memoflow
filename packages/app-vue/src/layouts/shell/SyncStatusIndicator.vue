@@ -59,6 +59,7 @@ const lastSyncedText = computed(() => {
 });
 
 const tooltip = computed(() => {
+  if (props.cloudState === 'ACCOUNT_CLOSED') return t('shell.sync.error.accountClosed');
   const current = presentation.value;
   if (!current) return t('shell.sync.label');
   if (current.state === 'offline') return t('shell.sync.tooltip.offline');
@@ -72,6 +73,7 @@ const tooltip = computed(() => {
 });
 
 const errorCategoryText = computed(() => {
+  if (props.cloudState === 'ACCOUNT_CLOSED') return t('shell.sync.error.accountClosed');
   if (presentation.value?.state === 'offline') return null;
   const category = presentation.value?.errorCategory;
   if (!category) {
@@ -103,6 +105,7 @@ const hasDetails = computed(() => {
   const current = presentation.value;
   if (!current) return false;
   return (
+    props.cloudState === 'ACCOUNT_CLOSED' ||
     current.profileItems.length > 0 ||
     current.business.phase !== 'synced' ||
     current.business.errorCategory !== null ||
@@ -124,7 +127,7 @@ function adoptSnapshot(next: DesktopSyncSnapshotDTO): void {
 }
 
 async function syncNow(): Promise<void> {
-  if (!service || syncing.value) return;
+  if (!service || syncing.value || props.cloudState === 'ACCOUNT_CLOSED') return;
   syncing.value = true;
   try {
     const result = await service.syncNow();
@@ -330,7 +333,7 @@ onBeforeUnmount(() => {
           type="button"
           variant="outline"
           class="flex w-full items-center justify-center gap-1.5 rounded-md border-primary/30 bg-primary/10 px-2 py-1.5 text-[11px] font-medium text-primary hover:bg-primary/15"
-          :disabled="syncing"
+          :disabled="syncing || cloudState === 'ACCOUNT_CLOSED'"
           data-testid="sync-status-sync-now"
           @click="syncNow"
         >

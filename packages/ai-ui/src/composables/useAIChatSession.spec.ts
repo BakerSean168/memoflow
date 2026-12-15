@@ -24,6 +24,7 @@ import { useAIChatSession, type UseAIChatSessionOptions } from './useAIChatSessi
 import type { ChatModelOption } from './types';
 import enErrors from '@ai-ui-test-host/locales/en-US/errors';
 import zhErrors from '@ai-ui-test-host/locales/zh-CN/errors';
+import { SERVER_STATE_IDENTITY_SCOPE_KEY } from '@ai-ui-test-host/platform/server-state';
 import { subscribeWorkspaceEvents } from '@ai-ui-test-host/shared/services/workspace-event-subscription';
 
 const toastMocks = vi.hoisted(() => ({
@@ -193,6 +194,7 @@ function mountComposable(
   surface: 'web' | 'desktop' = 'web',
   usageRuntime: ReturnType<typeof createUsageRuntimeStub> = createUsageRuntimeStub(),
   extra: Partial<UseAIChatSessionOptions> = {},
+  identityScope?: () => string,
 ) {
   let composable!: ReturnType<typeof useAIChatSession>;
   const options: UseAIChatSessionOptions = {
@@ -210,7 +212,14 @@ function mountComposable(
         return () => h('div');
       },
     }),
-    { global: { plugins: [i18n] } },
+    {
+      global: {
+        plugins: [i18n],
+        provide: identityScope
+          ? { [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: identityScope }
+          : {},
+      },
+    },
   );
   onTestFinished(() => wrapper.unmount());
   return composable;
@@ -1116,6 +1125,137 @@ describe('useAIChatSession Mastra-native open chat', () => {
       expect(session.chatLoading.value).toBe(false);
     },
   );
+  it('polls a detached turn as one scoped read and drops the in-flight snapshot on Profile switch', async () => {
+    vi.useFakeTimers();
+    try {
+      const service = createServiceStub();
+      const runtime = createRuntimeStub();
+      const owner = ref('profile-a');
+      const session = mountComposable(
+        service,
+        runtime,
+        'desktop',
+        createUsageRuntimeStub(),
+        {},
+        () => owner.value,
+      );
+      const chat = {
+        id: 'native-chat',
+        runtimeKind: 'local_agent' as const,
+        connectionId: 'codex',
+        modelId: 'native-model',
+        name: 'Chat',
+        driver: 'codex' as const,
+        createdAt: 1,
+        updatedAt: 2,
+      };
+      const other = { ...chat, id: 'other-chat' };
+      const snapshot = (content: string, activeRunId?: string) => ({
+        conversationId: chat.id,
+        activeRunId,
+        messages: [
+          {
+            id: 'partial',
+            conversationId: chat.id,
+            role: 'assistant',
+            content,
+            localAgentSource: { connectionId: 'codex', runId: 'run-a', modelId: 'native-model' },
+            ...(!activeRunId ? { runOutcome: { runId: 'run-a', status: 'interrupted' } } : {}),
+          },
+        ],
+      });
+      const select = (item: typeof chat) =>
+        session.selectConversation(item, service as never, vi.fn(), () => '');
+      runtime.listMessages.mockResolvedValueOnce(snapshot('partial', 'run-a'));
+      await select(chat);
+      expect(session.observedActiveRun.value).toBe(true);
+      runtime.listMessages.mockResolvedValueOnce({ conversationId: other.id, messages: [] });
+      await select(other);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(runtime.listMessages).toHaveBeenCalledTimes(2);
+      runtime.listMessages.mockResolvedValueOnce(snapshot('live after return', 'run-a'));
+      await select(chat);
+      const slow = Promise.withResolvers<ReturnType<typeof snapshot>>();
+      runtime.listMessages.mockImplementationOnce(() => slow.promise);
+      await vi.advanceTimersByTimeAsync(2_000);
+      const manual = session.refreshObservedHistory();
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(runtime.listMessages).toHaveBeenCalledTimes(4);
+      owner.value = 'profile-b';
+      slow.resolve(snapshot('must not leave Profile A', 'run-a'));
+      await manual;
+      expect(session.chatTimeline.value).toEqual([]);
+      expect(session.observedActiveRun.value).toBe(false);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(runtime.listMessages).toHaveBeenCalledTimes(4);
+      owner.value = 'profile-a';
+      runtime.listMessages.mockResolvedValueOnce(snapshot('still active', 'run-a'));
+      await select(chat);
+      runtime.listMessages.mockResolvedValueOnce(snapshot('persisted partial after restart'));
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(session.chatTimeline.value).toMatchObject([
+        { content: 'persisted partial after restart', status: 'interrupted' },
+      ]);
+      expect(session.observedActiveRun.value).toBe(false);
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(runtime.listMessages).toHaveBeenCalledTimes(6);
+      runtime.listMessages.mockResolvedValue(snapshot('long running', 'run-a'));
+      await select(chat);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(runtime.listMessages).toHaveBeenCalledTimes(37);
+      expect(runtime.streamMessage).not.toHaveBeenCalled();
+      expect(runtime.answerToolSuspension).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('loads a detached live snapshot and refreshes interrupted text without sending queued work', async () => {
+    const service = createServiceStub();
+    const runtime = createRuntimeStub();
+    const session = mountComposable(service, runtime, 'desktop');
+    const conversation = {
+      id: 'native-chat',
+      runtimeKind: 'local_agent' as const,
+      connectionId: 'codex',
+      modelId: 'native-model',
+      name: 'Chat',
+      driver: 'codex' as const,
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const reply = {
+      id: 'partial',
+      conversationId: 'native-chat',
+      role: 'assistant',
+      content: 'Partial',
+      localAgentSource: { runId: 'r', connectionId: 'codex', modelId: 'native-model' },
+    };
+    runtime.listMessages.mockResolvedValueOnce({
+      conversationId: 'native-chat',
+      activeRunId: 'r',
+      messages: [reply],
+      incomplete: true,
+    });
+    await session.selectConversation(conversation, service as never, vi.fn(), () => '');
+    expect(session.observedActiveRun.value).toBe(true);
+    expect(session.chatTimeline.value).toMatchObject([
+      { status: 'generating', content: 'Partial' },
+    ]);
+    expect(session.queuedTurn.item.value).toBeUndefined();
+    runtime.listMessages.mockResolvedValueOnce({
+      conversationId: 'native-chat',
+      messages: [{ ...reply, runOutcome: { runId: 'r', status: 'interrupted' } }],
+      incomplete: true,
+    });
+    await session.refreshObservedHistory();
+    expect(session.observedActiveRun.value).toBe(false);
+    expect(session.chatTimeline.value).toMatchObject([
+      { status: 'interrupted', content: 'Partial' },
+    ]);
+    expect(runtime.streamMessage).not.toHaveBeenCalled();
+  });
+
   it('keeps native creation/history/deletion separate from builtin shells and workflow recovery', async () => {
     const service = createServiceStub();
     const runtime = createRuntimeStub();

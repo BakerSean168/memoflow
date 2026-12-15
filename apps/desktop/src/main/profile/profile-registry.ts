@@ -396,6 +396,18 @@ export class ProfileRegistry {
   }
 
   /** Single writer: failed persistence never publishes a half-committed cache. */
+  /** Serialize a short device-wide commit with account creation, removal and switching. */
+  withSingleProfile(id: string, work: () => Promise<void>): Promise<void> {
+    const pending = this.mutationTail.then(async () => {
+      const { profiles } = await this.load();
+      if (profiles.length !== 1 || profiles[0]?.profileId !== id)
+        throw Error('single profile required');
+      await work();
+    });
+    this.mutationTail = pending.catch(() => undefined);
+    return pending;
+  }
+
   private mutate<T>(change: (data: RegistryFile) => T): Promise<T> {
     const mutation = this.mutationTail.then(async () => {
       const data = structuredClone(await this.load());

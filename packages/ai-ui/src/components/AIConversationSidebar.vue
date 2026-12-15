@@ -111,6 +111,7 @@
           >{{ t('shell.conversation.nextPage') }}</Button
         >
       </div>
+      <AINativeSessionList />
       <!-- Recent Goal / Knowledge shortcuts; runtime runs are BYOA-owned and are not listed here. -->
       <Collapsible v-model:open="recentGoalsOpen" class="mt-1">
         <CollapsibleTrigger
@@ -212,6 +213,7 @@
 import { computed, ref, watch } from 'vue';
 import { aiUiHost } from '../ai-ui-host';
 import MemoFlowAiIcon from './MemoFlowAiIcon.vue';
+import AINativeSessionList from './AINativeSessionList.vue';
 import AIConversationSidebarRow from './AIConversationSidebarRow.vue';
 import { useSidebarListMotion } from '../composables/sidebarListMotion';
 import {

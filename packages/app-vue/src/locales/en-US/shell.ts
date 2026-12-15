@@ -178,6 +178,8 @@ export default {
     },
     error: {
       network: 'Network unavailable',
+      accountClosed:
+        'The cloud account is closed or closing. You can still use your local profile.',
       authorization: 'Sign-in expired',
       validation: 'Data validation failed',
       server: 'Server temporarily unavailable',
@@ -211,6 +213,7 @@ export default {
       CHECKING: 'Checking connection',
       ONLINE: 'Online',
       OFFLINE: 'Offline',
+      ACCOUNT_CLOSED: 'Cloud account closed or closing',
       REAUTH_REQUIRED: 'Sign-in required',
       unknown: 'Not checked',
     },

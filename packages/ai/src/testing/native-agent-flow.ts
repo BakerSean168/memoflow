@@ -37,6 +37,7 @@ export function createNativeAgentFlowFixture(directory: string) {
   let failure: 'none' | 'quota' = 'none';
   let probeFailure: NativeProbeFailure | undefined;
   const requests: Array<[string, unknown]> = [];
+  const modelListExecutables: string[] = [];
   const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
   function createRuntime() {
     const owner = profile;
@@ -93,6 +94,7 @@ export function createNativeAgentFlowFixture(directory: string) {
           const request = transport.request.bind(transport);
           transport.request = (method, params) => {
             requests.push([method, params]);
+            if (method === 'model/list') modelListExecutables.push(options.executable);
             return request(method, params);
           };
           return transport;
@@ -134,6 +136,10 @@ export function createNativeAgentFlowFixture(directory: string) {
             return ok(await active.probeConnection(owner, input.id));
           case 'catalog_cached_connection':
             return ok(await active.cachedCatalogConnection(owner, input.id));
+          case 'switch_conversation':
+            return ok(await active.switchConversation(owner, input.id, input));
+          case 'revoke_handoff':
+            return ok(await active.revokeHandoff(owner, input.id, input.grantId));
           case 'list_conversations':
             return ok(await active.listConversations(owner));
           case 'create_conversation':
@@ -174,6 +180,7 @@ export function createNativeAgentFlowFixture(directory: string) {
     store,
     registry,
     requests,
+    modelListExecutables,
     local: createLocalAgentIpcClient(port),
     registryClient: createAgentRegistryIpcClient(port),
     assistant: createAssistantRuntimeIpcClient(port),

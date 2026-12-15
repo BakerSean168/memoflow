@@ -145,15 +145,36 @@ export class PluginRegistry {
     });
     this.grants.set(pluginId, { imports, exports });
   }
-  /** Dataset ids the host AI may read. Disabled plugins stay readable by default. */
+  /** Install/update validation uses existing declarations, including disabled plugins. */
+  assertDatasetClaims(manifest: PluginManifest) {
+    const declared = new Set(manifest.context.datasets.map(({ id }) => id));
+    for (const [id, existing] of this.installations) {
+      if (
+        id !== manifest.id &&
+        existing.manifest.context.datasets.some((dataset) => declared.has(dataset.id))
+      ) {
+        throw new Error('CONFLICT');
+      }
+    }
+  }
+
+  private datasetOwners() {
+    const owners = new Map<string, string | null>();
+    for (const [pluginId, { manifest }] of this.installations) {
+      for (const { id } of manifest.context.datasets) {
+        owners.set(id, owners.has(id) ? null : pluginId);
+      }
+    }
+    return owners;
+  }
+
+  ownsDataset(pluginId: string, datasetId: string) {
+    return this.datasetOwners().get(datasetId) === pluginId;
+  }
+
+  /** Disabled plugins stay readable; ambiguous persisted declarations never do. */
   readableDatasets() {
-    return [
-      ...new Set(
-        [...this.installations.values()].flatMap((installation) =>
-          installation.manifest.context.datasets.map((dataset) => dataset.id),
-        ),
-      ),
-    ];
+    return [...this.datasetOwners()].flatMap(([id, owner]) => (owner === null ? [] : [id]));
   }
   /**
    * Cards a surface may render: only an enabled installation contributes, so a

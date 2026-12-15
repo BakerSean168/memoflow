@@ -6,7 +6,7 @@ tags:
   - t3code
 description: MemoFlow 通用 Agent Chat 与 T3 Code 的行为对齐基线、缺陷复现与 native/runtime/contract/persistence 映射
 created: 2026-11-30T00:00:00+08:00
-updated: 2026-11-30T00:00:00+08:00
+updated: 2026-12-15T00:00:00+08:00
 ---
 
 # AI Chat × T3 Code 行为映射（基线冻结）
@@ -14,6 +14,23 @@ updated: 2026-11-30T00:00:00+08:00
 > 本页是 #1129 母单与 #1150 验收补缺单的**基线证据**，不是实施计划。它固定审查 SHA、记录四个用户可见问题的复现机制、给出全层映射状态，并说明旧历史与其他 provider 的降级口径。实施批次与验收清单仍由 GitHub Issue 持有。
 >
 > 状态口径只有五种：**已等价**（有代码/测试证据，行为一致）、**已确认缺陷**（源码可复现，不依赖运行）、**待实测**（静态不可判定，须真实事件或截图）、**业务差异**（有意保留的 MemoFlow 业务）、**已裁定排除**（用户明确不做）。本单不把未实测项预判为失败。
+
+## BYOA：同一聊天里的切换与交接
+
+本节比较 T3 `b17391fba7d08dd349073d84ef5a8473b03464de` 与 MemoFlow 主干 `b90d0a5fc1c0669ab8479021847f51017af845c5`。T3 路径、符号、Git blob 和本地测试见[来源清单](../../packages/ai-ui/tests/t3-parity/byoa-sources.json)的 `chat` 组，[离线核对方法](./ai-provider-t3-mapping.md)与 Provider 共用。代码、合成测试和真实运行是不同证据。
+
+### C01–C06 实现及验证边界
+
+| 编号                   | 已合并的 MemoFlow 职责与证据                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | 差异或未完成边界                                                                                                                                                                                                                              |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C01 新会话与选择       | #1550 `4e100003`：`newSessionSelection.ts` 和 `AIComposerControls.vue` 保留不可用的显式选择，并跳过键盘无法提交的目标。见 `useComposerModelSelection.new-session.spec.ts` 和 `AIComposerControls.spec.ts`                                                                                                                                                                                                                                                                                             | 不偷偷改用另一个 Agent；不重做侧栏，也未宣称所有驱动/UI 操作已实机逐项等价。                                                                                                                                                                  |
+| C02 同聊切换与原生续接 | #1508 `7b530f2e`、#1557 `89739bdf`：对应 T3 `provider.switch` 和 `decideProviderSessionTransition`。`useComposerModelSelection.ts` 等宿主确认；`LocalAgentRepository.switchConversation` 保留聊天 ID/条目，`nativeSessionTransition` 按实例、启动配置和账号绑定区分 fresh/continue/reject。见 `conversation-switch.spec.ts`                                                                                                                                                                           | 跨实例（即使同一驱动）启动目标新原生会话，不复用来源 ID。已有绑定只在同实例且启动与账号证据匹配时允许 Codex/Claude 原生续接；其他已绑定会话不冒称能换模型续接。活动回合或待答交互时拒绝切换。                                                 |
+| C03 上下文交接回执     | #1508、#1527 `86ee83a8`：`HandoffSelectionSchema` 最多 12 条；`selectedHandoffItems` 复核选中正文摘要；`handoffForTurn` 重验目标；`buildContextHandoff` 使用共享 64,000 字节预算的剩余部分。`recordHandoff` 以授权标识撤销，完成与纳入结果原子提交。见 `conversation-switch.spec.ts` 和 `useAIChatView.lifecycle.spec.ts`                                                                                                                                                                             | 默认不交接；空选择继续与取消切换不同。对照 T3 `visibleConversationItems`、`handoffBudget`、`deliverContextHandoffs`，不照搬 token 上限、不保证全文，也没有跨 Agent 回读。assembled 只是本地纳入，不证明模型阅读；目标或内容变化不发送旧授权。 |
+| C04 停止、脱离与下一轮 | #1543 `cbc786a3`：宿主历史 DTO 区分仍在跑与确已中断。#1573 `8205af02`：`useConversationProjection.refreshObservedHistory` 做按 Profile/聊天/运行固定的有界单飞历史查询，每两秒检查一次，最多 30 次或 60 秒，切 Profile/退出/终态丢弃旧结果。测试在 `useAIChatSession.spec.ts`。#1532 `d2b38d4c`、#1562 `5bae55125`：`useQueuedTurn.ts` 显式排一条纯文本，只在同一轮确认完成且重新验证目标、草稿后自动续发；重开时恢复为待审阅草稿。见 `useAIChatView.lifecycle.spec.ts`、`useAssistantStream.spec.ts` | 这是历史读取，不是 T3 的线程订阅恢复、同一原生流接管或再次发送；待审阅草稿不是持久自动队列。失败、取消、目标变化不自动发，不跨 Agent 复用或回放；没有通用暂停／重新执行承诺。                                                                 |
+| C05 投影与原生历史     | #1551 `f4d7ffb` 的 `AIActivityTimeline.spec.ts` 把工具展开绑定到精确回放项。Codex 合成原始协议 fixture `codex-native-research-run.ndjson` 经 adapter/runtime/SQLite/重读验证（`local-agent-runtime.spec.ts` 的 P0 research case）。#1566 `31444511` 的 `DshSessionListing` 仅在协议协商支持时按需列当前工作区的会话元数据；`dsh-driver.spec.ts`、`AIConversationSidebar.status.spec.ts` 覆盖无能力及脱敏                                                                                              | DSH 列表不是 transcript 导入，不公开原生会话 ID/供应商正文；Codex 的原始事件验证仅限固定合成 fixture，不代表 DSH 或其他驱动均有等价 trace。原生额度余额、重置时间未获证据，只独立显示观察到的请求限制。                                       |
+| C06 代码仓库操作       | **排除**：T3 的 Git 工作树、checkpoint、rollback、PR 能力没有 MemoFlow 通用聊天同构                                                                                                                                                                                                                                                                                                                                                                                                                   | Git 回滚不自动撤回 Goals/Tasks/Knowledge 等真实业务写入。                                                                                                                                                                                     |
+
+**直接移植**的例子仍是 `MessagesTimeline.logic.ts` 的局部纯投影与断言，受 `59c38681` 的 [UPSTREAM](../../packages/ai-ui/src/t3-parity/UPSTREAM.md) 和 [provenance](../../packages/ai-ui/tests/t3-parity/provenance.json) 约束。本节不刷新该哈希，也不把时间线证据扩大到会话恢复或真实账号。
 
 ## 固定审查基准
 

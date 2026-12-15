@@ -28,6 +28,8 @@ export function useTaskOccurrences() {
   // Each surface owns just its selected range. A calendar week must never
   // contribute rows to Today, even while both cache entries are still fresh.
   const rangeRows = shallowRef<TaskOccurrenceDTO[] | null>([]);
+  const rangeLoading = shallowRef(false);
+  const rangeError = shallowRef<string | null>(null);
   const instances = computed(() => rangeRows.value ?? store.instances);
   let observer: QueryObserver<TaskOccurrenceDTO[]> | undefined;
 
@@ -35,6 +37,8 @@ export function useTaskOccurrences() {
     observer?.destroy();
     observer = undefined;
     rangeRows.value = [];
+    rangeLoading.value = false;
+    rangeError.value = null;
   }
   watch(resolveIdentityScope, clearRange, { flush: 'sync' });
   onScopeDispose(clearRange);
@@ -54,12 +58,20 @@ export function useTaskOccurrences() {
     });
   }
 
-  const handleError = taskUiHost.createComposableHandleError({
-    t,
-    setError: (message) => store.setError(message),
-    report: (message) => {
-      toast.error(t('task.error.operationFailed'), { description: message });
-    },
+  function createErrorHandler(setError: (message: string) => void) {
+    return taskUiHost.createComposableHandleError({
+      t,
+      setError,
+      report: (message) => {
+        toast.error(t('task.error.operationFailed'), { description: message });
+      },
+    });
+  }
+
+  const handleError = createErrorHandler((message) => store.setError(message));
+  const handleRangeError = createErrorHandler((message) => {
+    rangeError.value = message;
+    store.setError(message);
   });
 
   async function executeTaskOperation<T>(
@@ -116,9 +128,18 @@ export function useTaskOccurrences() {
         'includeOverdueOpen' in options &&
         options.includeOverdueOpen === true;
       // Match the owner read: inclusive product days, plus earlier open facts
-      // only when requested. A reschedule retains the occurrence id and key.
+      // only when requested, and earlier items completed within this range so
+      // overdue completion animations and "completed today" views stay intact.
       const first = calendar.toYmd(start);
-      const belongs = date < first ? includeOverdue && open : date <= calendar.toYmd(end);
+      const completedAt =
+        dto.status === 'Completed'
+          ? dto.result?.kind === 'Completed'
+            ? dto.result.recordedAt
+            : dto.updatedAt
+          : null;
+      const completedInRange = completedAt != null && completedAt >= start && completedAt <= end;
+      const belongs =
+        date < first ? includeOverdue && (open || completedInRange) : date <= calendar.toYmd(end);
       const index = rows.findIndex((item) => item.id === dto.id);
       if (!belongs && index === -1) continue;
       const next = rows.slice();
@@ -189,7 +210,9 @@ export function useTaskOccurrences() {
     const cachedInstances = runtime.queryClient.getQueryData<TaskOccurrenceDTO[]>(queryKey);
     observeRange(queryKey, identityScope);
     const selected = observer;
-    store.setLoading(cachedInstances === undefined);
+    rangeError.value = null;
+    rangeLoading.value = cachedInstances === undefined;
+    store.setLoading(rangeLoading.value);
     store.setError(null);
     try {
       const instances = await runtime.queryClient.fetchQuery<TaskOccurrenceDTO[]>({
@@ -216,11 +239,13 @@ export function useTaskOccurrences() {
         selected === observer &&
         identityScope === resolveIdentityScope()
       )
-        handleError(error, 'task.error.loadInstancesFailed');
+        handleRangeError(error, 'task.error.loadInstancesFailed');
       return identityScope === resolveIdentityScope() ? (cachedInstances ?? []) : [];
     } finally {
-      if (selected === observer && identityScope === resolveIdentityScope())
+      if (selected === observer && identityScope === resolveIdentityScope()) {
+        rangeLoading.value = false;
         store.setLoading(false);
+      }
     }
   }
 
@@ -331,6 +356,8 @@ export function useTaskOccurrences() {
 
   return {
     instances,
+    rangeLoading: computed(() => rangeLoading.value),
+    rangeError: computed(() => rangeError.value),
     fetchInstances,
     fetchInstancesByDateRange,
     startOccurrence,

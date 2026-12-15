@@ -89,10 +89,6 @@ const selectedNative = computed(() =>
       null)
     : null,
 );
-const bindings = computed(
-  () => snapshot.value?.bindings.filter((item) => item.instanceId === selectedId.value) ?? [],
-);
-
 const subpageTitle = computed(() => {
   if (page.value === 'mcp-clients') return t('setting.ai.localMcp.title');
   if (page.value === 'permissions') return t('setting.permissions.title');
@@ -260,7 +256,7 @@ async function refresh() {
   }
 }
 async function mutate(work: () => Promise<unknown>, after?: () => void) {
-  if (!registry || busy.value) return;
+  if (disposed || !registry || busy.value) return;
   busy.value = true;
   failure.value = '';
   try {
@@ -357,40 +353,27 @@ async function saveNative(input: LocalAgentConnectionInput, credential?: string)
     }),
   );
 }
-async function resetSelected() {
-  const current = selected.value;
-  if (!current || current.instanceId !== current.driver) return;
-  const confirmed = await useConfirm({
-    title: t('setting.agentInstances.resetDefaultConfirmTitle'),
-    description: t('setting.agentInstances.resetDefaultConfirmDescription'),
-    confirmText: t('setting.agentInstances.resetDefault'),
-    cancelText: t('common.cancel'),
-    variant: 'destructive',
-  });
-  if (!confirmed) return;
-  await mutate(() =>
-    registry!.execute({
-      action: 'reset',
-      instanceId: current.instanceId,
-      expectedRevision: current.revision,
-    }),
-  );
-  delete statuses.value[current.instanceId];
-  if (selected.value) void probe(selected.value);
-}
 async function removeSelected() {
   const current = selected.value;
-  if (!current?.revision || current.instanceId === current.driver) return;
+  if (!current?.revision) return;
+  const owner = identityScope.value;
   const confirmed = await useConfirm({
     title: t('setting.agentInstances.deleteProviderConfirmTitle'),
-    description: t('setting.agentInstances.deleteProviderConfirmDescription', {
-      count: bindings.value.length,
-    }),
+    description: t('setting.agentInstances.deleteLocalInstanceDescription'),
     confirmText: t('setting.ai.deleteProvider'),
     cancelText: t('common.cancel'),
     variant: 'destructive',
   });
-  if (!confirmed) return;
+  const target = selected.value;
+  if (
+    !confirmed ||
+    disposed ||
+    identityScope.value !== owner ||
+    target?.instanceId !== current.instanceId ||
+    target.legacyConnectionId !== current.legacyConnectionId ||
+    target.revision !== current.revision
+  )
+    return;
   await mutate(() =>
     registry!.execute({
       action: 'remove',
@@ -642,7 +625,6 @@ onBeforeUnmount(() => {
               :enabled="selected.enabled"
               :status="statuses[selected.instanceId]"
               :can-probe="true"
-              :is-default="selected.instanceId === selected.driver"
               :revision="selected.revision"
               :busy="busy || Boolean(checking[selected.instanceId])"
               :error="failure || false"
@@ -651,7 +633,6 @@ onBeforeUnmount(() => {
               @check="probe(selected, true)"
               @verified="applyVerifiedModels(selected.instanceId, $event)"
               @remove="removeSelected"
-              @reset="resetSelected"
               @cancel="selectedId = instances[0]?.instanceId ?? ''"
             />
           </div>

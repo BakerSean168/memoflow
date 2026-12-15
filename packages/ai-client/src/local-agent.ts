@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import {
+  AcpCatalogSnapshotSchema,
+  type AcpCatalogSnapshot,
   LocalAgentClientCommandSchema,
+  NativeSessionListingSchema,
+  type NativeSessionListing,
+  type NativeSessionSelection,
   PermissionSnapshotSchema,
   type PermissionCommand,
   type PermissionSnapshot,
@@ -51,6 +56,8 @@ export interface LocalAgentClient {
   permissions(command: PermissionCommand): Promise<PermissionSnapshot>;
   getDefaultChoice(): Promise<AssistantRuntimeChoice>;
   setDefaultChoice(choice: AssistantRuntimeChoice): Promise<void>;
+  readAcpCatalog?(): Promise<AcpCatalogSnapshot>;
+  listNativeSessions(selection: NativeSessionSelection): Promise<NativeSessionListing>;
   listConnections(): Promise<LocalAgentConnection[]>;
   saveConnection(
     connection: LocalAgentConnectionInput,
@@ -74,6 +81,7 @@ export interface LocalAgentClient {
   ): Promise<LocalAgentConversation>;
   setConversationStatus(id: string, status: 'Active' | 'Archived'): Promise<LocalAgentConversation>;
   createConversation(conversation: LocalAgentConversationCreate): Promise<LocalAgentConversation>;
+  revokeHandoff(id: string, grantId: string): Promise<LocalAgentConversation>;
   /** Switch this conversation to another Agent/model in place; history is kept. */
   switchConversation(
     id: string,
@@ -119,6 +127,9 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
     async setDefaultChoice(choice) {
       await invoke({ action: 'set_default', choice }, z.null());
     },
+    readAcpCatalog: () => invoke({ action: 'acp_catalog' }, AcpCatalogSnapshotSchema),
+    listNativeSessions: (selection) =>
+      invoke({ action: 'list_native_sessions', selection }, NativeSessionListingSchema),
     listConnections: () =>
       invoke({ action: 'list_connections' }, z.array(LocalAgentConnectionSchema).max(100)),
     saveConnection: (connection, id, expectedRevision) =>
@@ -160,6 +171,8 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
       invoke({ action: 'set_conversation_status', id, status }, LocalAgentConversationSchema),
     createConversation: (conversation) =>
       invoke({ action: 'create_conversation', conversation }, LocalAgentConversationSchema),
+    revokeHandoff: (id, grantId) =>
+      invoke({ action: 'revoke_handoff', id, grantId }, LocalAgentConversationSchema),
     switchConversation: (id, connectionId, modelId, selection) =>
       invoke(
         { action: 'switch_conversation', id, connectionId, modelId, selection },

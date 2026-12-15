@@ -73,7 +73,8 @@ function askUserEvent(): AssistantRuntimeEvent {
   } as AssistantRuntimeEvent;
 }
 
-function createHarness() {
+function createHarness(queueIdentity?: () => string) {
+  const chatMessage = ref('hello');
   const timeline = ref<ChatItem[]>([]);
   const runtime = {
     streamMessage: vi.fn(
@@ -111,6 +112,7 @@ function createHarness() {
   };
   const options = {
     service: {},
+    queueIdentity,
     runtime,
     usageRuntime: {},
     surface: 'web',
@@ -118,12 +120,12 @@ function createHarness() {
   } as unknown as Parameters<typeof useAssistantStream>[0]['options'];
 
   let stream!: ReturnType<typeof useAssistantStream>;
-  mount(
+  const wrapper = mount(
     defineComponent({
       setup() {
         stream = useAssistantStream({
           options,
-          chatMessage: ref('hello'),
+          chatMessage,
           conversation,
           composer: composer as never,
         });
@@ -133,6 +135,8 @@ function createHarness() {
     { global: { plugins: [i18n] } },
   );
   return {
+    wrapper,
+    chatMessage,
     timeline: timeline as Ref<ChatItem[]>,
     runtime,
     stream,
@@ -1104,5 +1108,328 @@ describe('useAssistantStream ask_user lifecycle', () => {
     const assistant = timeline.value.find((item) => item.role === 'assistant')!;
     expect(assistant.status).toBe('interrupted');
     expect(computeRunElapsedMs(getItemRunTiming(assistant))).toBeNull();
+  });
+});
+
+describe('explicit native next turn', () => {
+  beforeEach(() => localStorage.clear());
+  it('transfers held text under the same lock and preserves drafts typed before or after it', async () => {
+    let beforeLock: (() => void) | undefined;
+    let afterLock: (() => void) | undefined;
+    const locks = vi.spyOn(window, 'navigator', 'get').mockReturnValue({
+      locks: {
+        request: async (_: string, work: () => unknown) => {
+          const before = beforeLock;
+          beforeLock = undefined;
+          before?.();
+          const result = await work();
+          const update = afterLock;
+          afterLock = undefined;
+          update?.();
+          return result;
+        },
+      },
+    } as unknown as Navigator);
+    const fixture = createHarness(() => 'profile-a');
+    const choice = {
+      runtimeKind: 'local_agent',
+      connectionId: 'agent',
+      modelId: 'model-1',
+    } as const;
+    const connections = [
+      { id: 'agent', enabled: true, createdAt: 1, revision: 1, writeScopes: [] },
+    ];
+    const status = {
+      status: 'ready',
+      modelVisibilityContext: 'mvc1:' + 'a'.repeat(64),
+      models: [{ id: 'model-1' }],
+    };
+    Object.assign(fixture.options, {
+      surface: 'desktop',
+      localAgent: {
+        listConversations: async () => [{ id: CONVERSATION_ID, ...choice }],
+        listConnections: async () => connections,
+        cachedCatalogConnection: async () => status,
+      },
+      queueCatalog: () => ({ connections, status, revision: 1 }),
+    });
+    Object.assign(fixture.conversation.runtimeChoice, { value: choice });
+    const queue = fixture.stream.queuedTurn;
+    try {
+      const turn = queue.begin();
+      queue.observe(turn, assistantRunStarted());
+      fixture.chatMessage.value = 'held text';
+      await queue.enqueue();
+      expect(queue.item.value?.text).toBe('held text');
+      beforeLock = () => {
+        fixture.chatMessage.value = 'typed before transfer';
+      };
+      await queue.edit();
+      expect(fixture.chatMessage.value).toBe('typed before transfer');
+      expect(queue.item.value?.text).toBe('held text');
+      fixture.chatMessage.value = '';
+      let editorAtUnlock = '';
+      afterLock = () => {
+        editorAtUnlock = fixture.chatMessage.value;
+        fixture.chatMessage.value = 'typed after transfer';
+      };
+      await queue.edit();
+      expect(editorAtUnlock).toBe('held text');
+      expect(fixture.chatMessage.value).toBe('typed after transfer');
+      expect(queue.item.value).toBeUndefined();
+    } finally {
+      fixture.wrapper.unmount();
+      locks.mockRestore();
+    }
+  });
+  it('restores only held text after remount and does not send without review', async () => {
+    let tail = Promise.resolve<unknown>(undefined);
+    const locks = vi.spyOn(window, 'navigator', 'get').mockReturnValue({
+      locks: {
+        request: (_name: string, cb: () => Promise<unknown>) => {
+          const next = tail.then(cb);
+          tail = next.catch(() => undefined);
+          return next;
+        },
+      },
+    } as unknown as Navigator);
+    const owner = ref('profile-a');
+    const identity = ref('a'.repeat(64));
+    const choice = {
+      runtimeKind: 'local_agent',
+      connectionId: 'agent',
+      modelId: 'model-1',
+    } as const;
+    const connections = [
+      { id: 'agent', enabled: true, createdAt: 1, revision: 1, writeScopes: [] },
+    ];
+    const status = () => ({
+      status: 'ready',
+      modelVisibilityContext: 'mvc1:' + identity.value,
+      models: [{ id: 'model-1' }],
+    });
+    const configure = () => {
+      const result = createHarness(() => owner.value);
+      Object.assign(result.options, {
+        surface: 'desktop',
+        localAgent: {
+          listConversations: async () => [{ id: CONVERSATION_ID, ...choice }],
+          listConnections: async () => connections,
+          cachedCatalogConnection: async () => status(),
+        },
+        queueCatalog: () => ({ connections, status: status(), revision: 1 }),
+      });
+      Object.assign(result.conversation.runtimeChoice, { value: choice });
+      return result;
+    };
+    const first = configure();
+    const gate = Promise.withResolvers<void>();
+    first.runtime.streamMessage.mockImplementation(async (_, handlers) => {
+      handlers.onEvent?.(assistantRunStarted());
+      await gate.promise;
+    });
+    const run = first.stream.handleSendChat({} as never, MODEL, 'Chat', () => undefined);
+    await vi.waitFor(() => expect(first.runtime.streamMessage).toHaveBeenCalledTimes(1));
+    first.chatMessage.value = 'explicit held text';
+    await first.stream.queuedTurn.enqueue();
+    expect(first.chatMessage.value).toBe('');
+    first.wrapper.unmount();
+    gate.resolve();
+    await run;
+    const second = configure();
+    const queue = second.stream.queuedTurn;
+    await vi.waitFor(() =>
+      expect(queue.item.value).toMatchObject({
+        text: 'explicit held text',
+        token: expect.any(String),
+      }),
+    );
+    identity.value = 'b'.repeat(64);
+    expect(queue.item.value).toBeUndefined();
+    identity.value = 'a'.repeat(64);
+    owner.value = 'profile-b';
+    expect(queue.item.value).toBeUndefined();
+    owner.value = 'profile-a';
+    second.conversation.chatConversationId.value = 'other-chat';
+    expect(queue.item.value).toBeUndefined();
+    second.conversation.chatConversationId.value = CONVERSATION_ID;
+    await vi.waitFor(() =>
+      expect(queue.item.value).toMatchObject({
+        text: 'explicit held text',
+        token: expect.any(String),
+      }),
+    );
+    expect(second.runtime.streamMessage).not.toHaveBeenCalled();
+    const key = Object.keys(localStorage).find((k) => k.startsWith('ai:held-queued-draft:v2:'))!;
+    const original = JSON.parse(localStorage.getItem(key)!);
+    localStorage.removeItem(key);
+    localStorage.setItem(key, JSON.stringify({ ...original, token: 'replacement' }));
+    expect(await queue.remove()).toBe(false);
+    expect(queue.item.value).toMatchObject({ token: 'replacement', text: 'explicit held text' });
+    second.chatMessage.value = '';
+    await queue.edit();
+    expect(second.chatMessage.value).toBe('explicit held text');
+    expect(second.runtime.streamMessage).not.toHaveBeenCalled();
+    second.wrapper.unmount();
+    const third = configure();
+    expect(third.stream.queuedTurn.item.value).toBeUndefined();
+    expect(third.runtime.streamMessage).not.toHaveBeenCalled();
+    const otherKey = key.replace(JSON.stringify(CONVERSATION_ID), JSON.stringify('other-chat'));
+    localStorage.setItem(key, JSON.stringify(original));
+    localStorage.setItem(otherKey, JSON.stringify(original));
+    expect(await third.stream.queuedTurn.deleteChat(CONVERSATION_ID, async () => true)).toBe(true);
+    expect(localStorage.getItem(key)).toBe(null);
+    expect(localStorage.getItem(otherKey)).not.toBe(null);
+    const liveGate = Promise.withResolvers<void>();
+    third.runtime.streamMessage.mockImplementationOnce(async (_, handlers) => {
+      handlers.onEvent?.(assistantRunStarted());
+      await liveGate.promise;
+      handlers.onEvent?.({
+        ...assistantRunStarted(),
+        type: 'assistant.run.completed',
+        data: { content: 'Done', assistantMessageId: 'reply' },
+      });
+    });
+    const running = third.stream.handleSendChat({} as never, MODEL, 'Chat', () => undefined);
+    await vi.waitFor(() => expect(third.runtime.streamMessage).toHaveBeenCalledTimes(1));
+    third.chatMessage.value = 'same text';
+    await third.stream.queuedTurn.enqueue();
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    // Another renderer removed the draft and a new queue reused the same text.
+    await navigator.locks.request(key.slice(0, key.lastIndexOf(':') + 1), async () => {
+      localStorage.removeItem(key);
+      localStorage.setItem(key, JSON.stringify({ ...saved, token: 'different-generation' }));
+    });
+    liveGate.resolve();
+    await running;
+    expect(third.runtime.streamMessage).toHaveBeenCalledTimes(1);
+    expect(third.stream.queuedTurn.item.value).toMatchObject({
+      token: 'different-generation',
+      text: 'same text',
+    });
+    third.wrapper.unmount();
+    locks.mockRestore();
+  });
+
+  it.each([
+    'completed',
+    'stop',
+    'cancelled',
+    'failed',
+    'unknown',
+    'duplicate',
+    'navigate',
+    'permission',
+    'profile',
+    'host-change',
+    'remove',
+    'approval',
+    'new-draft',
+    'transport',
+  ] as const)('isolates one editable slot on %s', async (outcome) => {
+    const owner = ref('profile-a');
+    const permission = ref<'approval-required' | 'auto'>('approval-required');
+    const { stream, options, conversation, runtime, chatMessage } = createHarness(
+      () => owner.value,
+    );
+    const connection = { id: 'agent', enabled: true, createdAt: 1, revision: 1, writeScopes: [] };
+    const status = {
+      status: 'ready',
+      modelVisibilityContext: 'mvc1:' + 'a'.repeat(64),
+      models: [{ id: 'model-1' }],
+    };
+    const choice = {
+      runtimeKind: 'local_agent',
+      connectionId: 'agent',
+      modelId: 'model-1',
+    } as const;
+    Object.assign(options, {
+      surface: 'desktop',
+      getPermissionMode: () => permission.value,
+      queueCatalog: () => ({ connections: [connection], status, revision: 1 }),
+      localAgent: {
+        listConnections: async () => [
+          { ...connection, revision: outcome === 'host-change' ? 2 : 1 },
+        ],
+        listConversations: async () => [{ ...choice, id: CONVERSATION_ID }],
+        cachedCatalogConnection: async () => status,
+      },
+    });
+    Object.assign(runtime, { cancelRun: vi.fn(async () => true) });
+    Object.assign(conversation.runtimeChoice, { value: choice });
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const completed = {
+      ...assistantRunStarted(),
+      type: 'assistant.run.completed',
+      data: { content: 'Done', assistantMessageId: 'reply' },
+    } as AssistantRuntimeEvent;
+    runtime.streamMessage
+      .mockImplementationOnce(async (_, handlers) => {
+        handlers.onEvent?.(assistantRunStarted());
+        await gate;
+        if (outcome === 'unknown') return;
+        if (outcome === 'approval') handlers.onEvent?.(askUserEvent());
+        if (outcome === 'failed' || outcome === 'cancelled') {
+          handlers.onEvent?.({
+            ...completed,
+            type: 'assistant.run.' + outcome,
+            data: { message: 'failed', code: 'ERROR' },
+          } as AssistantRuntimeEvent);
+          return;
+        }
+        handlers.onEvent?.(completed);
+        if (outcome === 'duplicate') handlers.onEvent?.(completed);
+        if (outcome === 'transport') throw new Error('unknown acknowledgement');
+      })
+      .mockImplementationOnce(async (_, handlers) => {
+        handlers.onEvent?.({ ...assistantRunStarted(), runId: 'run-2' });
+        handlers.onEvent?.({
+          ...completed,
+          runId: 'run-2',
+          data: { content: 'Second', assistantMessageId: 'reply-2' },
+        } as AssistantRuntimeEvent);
+      });
+    const pending = stream.handleSendChat({} as never, MODEL, 'Chat', () => undefined);
+    await vi.waitFor(() => expect(runtime.streamMessage).toHaveBeenCalledTimes(1));
+    const queue = stream.queuedTurn;
+    chatMessage.value = 'first draft';
+    queue.enqueue();
+    queue.enqueue();
+    expect(queue.item.value?.text).toBe('first draft');
+    await queue.edit();
+    expect(chatMessage.value).toBe('first draft');
+    chatMessage.value = 'edited';
+    queue.enqueue();
+    if (outcome === 'remove') await queue.remove();
+    if (outcome === 'stop') stream.stopGenerating();
+    if (outcome === 'navigate') {
+      conversation.chatConversationId.value = 'other';
+      expect(queue.item.value).toBeUndefined();
+      conversation.chatConversationId.value = CONVERSATION_ID;
+    }
+    if (outcome === 'profile') owner.value = 'profile-b';
+    if (outcome === 'permission') {
+      permission.value = 'auto';
+      permission.value = 'approval-required';
+    }
+    if (outcome === 'new-draft') chatMessage.value = 'untouched';
+    finish();
+    await pending;
+    if (outcome === 'completed') {
+      expect(runtime.streamMessage).toHaveBeenCalledTimes(2);
+      expect(runtime.streamMessage.mock.calls[1]?.[0]).toMatchObject({
+        conversationId: CONVERSATION_ID,
+        content: 'edited',
+        attachments: [],
+        selectedEntities: [],
+      });
+    } else expect(runtime.streamMessage).toHaveBeenCalledTimes(1);
+    if (['completed', 'remove', 'profile'].includes(outcome))
+      expect(queue.item.value).toBeUndefined();
+    else expect(queue.item.value).toEqual({ text: 'edited' });
+    if (outcome === 'new-draft') expect(chatMessage.value).toBe('untouched');
   });
 });

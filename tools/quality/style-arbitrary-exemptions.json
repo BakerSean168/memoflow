@@ -349,12 +349,32 @@
     },
     {
       "file": "packages/goal-ui/src/components/GoalKeyResultTrajectoryPlot.vue",
-      "token": "left-[86%]",
+      "token": "left-[18%]",
       "reason": "覆盖层定位偏移（相对容器百分比）"
     },
     {
       "file": "packages/goal-ui/src/components/GoalKeyResultTrajectoryPlot.vue",
-      "token": "w-[27%]",
+      "token": "left-[82%]",
+      "reason": "覆盖层定位偏移（相对容器百分比）"
+    },
+    {
+      "file": "packages/goal-ui/src/components/GoalKeyResultTrajectoryPlot.vue",
+      "token": "left-[84%]",
+      "reason": "覆盖层定位偏移（相对容器百分比）"
+    },
+    {
+      "file": "packages/goal-ui/src/components/GoalKeyResultTrajectoryPlot.vue",
+      "token": "w-[28%]",
+      "reason": "相对容器比例尺寸，无刻度等价值"
+    },
+    {
+      "file": "packages/goal-ui/src/components/GoalKeyResultTrajectoryPlot.vue",
+      "token": "w-[30%]",
+      "reason": "相对容器比例尺寸，无刻度等价值"
+    },
+    {
+      "file": "packages/goal-ui/src/components/GoalKeyResultTrajectoryPlot.vue",
+      "token": "w-[32%]",
       "reason": "相对容器比例尺寸，无刻度等价值"
     },
     {

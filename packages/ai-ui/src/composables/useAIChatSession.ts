@@ -24,6 +24,8 @@ export interface UseAIChatSessionOptions {
   /** Transitional shell/workflow client. Open-chat transcript execution never uses it. */
   service: AIChatService;
   localAgent?: LocalAgentClient;
+  queueIdentity?: () => string;
+  queueCatalog?: () => import('./useQueuedTurn').QueueCatalog | undefined;
   /** Refresh a native discovery snapshot once after an observed terminal result; never retry inference. */
   onNativeRunSettled?: (connectionId: string) => void;
   getPermissionMode?: () => AIChatPermissionMode;
@@ -71,6 +73,7 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
   const {
     runtimeChoice,
     historyIncomplete,
+    observedActiveRun,
     chatConversationId,
     chatTimeline,
     conversationTitle,
@@ -129,7 +132,12 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
   async function deleteConversationWithAttention(...args: Parameters<typeof deleteConversation>) {
     const id = args[0];
     const wasListed = conversationList.value.some((item) => item.id === id);
-    const success = await deleteConversation(...args);
+    let attempted = false;
+    const success = await stream.queuedTurn.deleteChat(id, () => {
+      attempted = true;
+      return deleteConversation(...args);
+    });
+    if (!success && !attempted && !args[4]) toast.error(t('aiAssistant.dialogs.chat.deleteFailed'));
     if (wasListed && !conversationList.value.some((item) => item.id === id)) {
       attention.clear(id);
     }
@@ -373,11 +381,22 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
 
   return {
     runtimeChoice,
+    observedActiveRun,
+    async refreshObservedHistory() {
+      const id = chatConversationId.value;
+      if (!id || chatLoading.value) return;
+      try {
+        await conversation.refreshObservedHistory();
+      } catch (error) {
+        toast.error(getAIErrorMessage(error, t, 'aiAssistant.dialogs.chat.loadFailed'));
+      }
+    },
     historyIncomplete,
     respondNativeRequest: stream.respondNativeRequest,
     answerAskUser: stream.answerAskUser,
     cancelAskUser: stream.cancelAskUser,
     chatMessage,
+    queuedTurn: stream.queuedTurn,
     chatLoading,
     chatConversationId,
     chatTimeline,

@@ -123,6 +123,7 @@ async function setup(
     noRegistry?: boolean;
     dom?: boolean;
     configured?: Array<AgentInstance['driver']>;
+    identityScope?: () => string;
   } = {},
 ) {
   let instances: AgentInstance[] = [instance('codex')];
@@ -199,6 +200,28 @@ async function setup(
     ),
   };
   const localClient = {
+    readAcpCatalog: vi.fn(async () => ({
+      target: 'windows-aarch64',
+      revision: 'a'.repeat(40),
+      entries: [
+        {
+          driver: 'gemini',
+          label: 'Gemini CLI',
+          version: '0.72.0',
+          status: 'package-only',
+          manualSetup: true,
+          managedInstall: false,
+        },
+        {
+          driver: 'goose',
+          label: 'Goose',
+          version: '1.61.1',
+          status: 'unsupported',
+          manualSetup: false,
+          managedInstall: false,
+        },
+      ],
+    })),
     listConnections: vi.fn(async () => [...native]),
     saveConnection: vi.fn(),
     probeDefaultDriver: vi.fn(async (): Promise<LocalAgentStatus> => ({
@@ -334,7 +357,8 @@ async function setup(
       provide: {
         [AI_CLIENT_KEY as symbol]: client,
         [AI_CONFIGURATION_REVISION_KEY as symbol]: epoch,
-        [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => 'desktop-profile-a',
+        [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]:
+          options.identityScope ?? (() => 'desktop-profile-a'),
         ...(options.native ? { [AI_LOCAL_AGENT_KEY as symbol]: localClient } : {}),
         ...(!options.noRegistry ? { [AI_AGENT_REGISTRY_KEY as symbol]: registry } : {}),
         [DESKTOP_BRIDGE_KEY as symbol]: bridge,
@@ -363,30 +387,64 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(localClient.listConnections).not.toHaveBeenCalled();
     expect(wrapper.text()).not.toMatch(/OpenRouter|DeepSeek|Gemini/);
   });
-  it('confirms before deleting a Provider or resetting the built-in instance', async () => {
+  it.each(['closed view', 'changed Profile', 'changed selection', 'changed revision'])(
+    'drops a pending Provider deletion after a %s',
+    async (change) => {
+      const owner = ref('desktop-profile-a');
+      const { wrapper, registry } = await setup({
+        extra: true,
+        native: true,
+        identityScope: () => owner.value,
+      });
+      await wrapper.get('[data-testid="ai-provider-select-agent:codex-other"]').trigger('click');
+      let confirm!: (value: boolean) => void;
+      confirmMock.mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            confirm = resolve;
+          }),
+      );
+      await wrapper.get('[data-testid="ai-agent-delete"]').trigger('click');
+      expect(confirmMock).toHaveBeenCalledTimes(1);
+      if (change === 'closed view') {
+        wrappers.splice(wrappers.indexOf(wrapper), 1);
+        wrapper.unmount();
+      }
+      if (change === 'changed Profile') owner.value = 'desktop-profile-b';
+      if (change === 'changed selection')
+        await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
+      if (change === 'changed revision')
+        await wrapper.get('[data-testid="ai-provider-toggle-codex-other"]').trigger('click');
+      await flushPromises();
+      confirm(true);
+      await flushPromises();
+      expect(registry.execute).not.toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'remove' }),
+      );
+    },
+  );
+  it('confirms before deleting a preset just like a named instance', async () => {
     const { wrapper, registry } = await setup({ extra: true });
     expect(wrapper.find('[data-testid="ai-agent-delete"]').exists()).toBe(false);
     await wrapper.get('[data-testid="ai-provider-toggle-codex"]').trigger('click');
     await flushPromises();
-    const reset = wrapper.get('header [data-testid="ai-agent-reset"]');
-    expect(reset.attributes('title')).toContain('keep model connections');
+    const remove = wrapper.get('header [data-testid="ai-agent-delete"]');
+    expect(wrapper.find('[data-testid="ai-agent-reset"]').exists()).toBe(false);
     confirmMock.mockResolvedValueOnce(false);
-    await reset.trigger('click');
+    await remove.trigger('click');
     await flushPromises();
-    expect(confirmMock).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        title: 'Reset the default instance?',
-        variant: 'destructive',
-      }),
+    expect(registry.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'remove' }),
     );
-    expect(registry.execute).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'reset' }));
-    await reset.trigger('click');
+    await remove.trigger('click');
     await flushPromises();
     expect(registry.execute).toHaveBeenCalledWith({
-      action: 'reset',
+      action: 'remove',
       instanceId: 'codex',
       expectedRevision: 1,
     });
+    expect(wrapper.find('[data-testid="ai-provider-select-agent:codex"]').exists()).toBe(false);
+    registry.execute.mockClear();
     await wrapper.get('[data-testid="ai-provider-select-agent:codex-other"]').trigger('click');
     expect(wrapper.find('header [data-testid="ai-agent-delete"]').exists()).toBe(true);
     expect(wrapper.find('footer [data-testid="ai-agent-delete"]').exists()).toBe(false);
@@ -396,7 +454,7 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(confirmMock).toHaveBeenLastCalledWith(
       expect.objectContaining({
         title: 'Delete this Provider?',
-        description: 'This Provider has 0 model binding(s). Deleting it cannot be undone.',
+        description: expect.stringContaining('CLI'),
         variant: 'destructive',
       }),
     );
@@ -410,7 +468,7 @@ describe('T3-style Agent settings and native instance configuration', () => {
       instanceId: 'codex-other',
       expectedRevision: 1,
     });
-    expect(wrapper.find('[data-testid="ai-provider-select-agent:codex"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ai-provider-select-agent:codex"]').exists()).toBe(false);
   });
   it('keeps the instance editor when an auxiliary request fails, and keeps it on refresh failure', async () => {
     const { wrapper, client, registry, localClient } = await setup({ native: true, bound: true });
@@ -516,8 +574,52 @@ describe('T3-style Agent settings and native instance configuration', () => {
       }
     },
   );
+  it('keeps optional imports local to the current desktop without resolving or launching a CLI', () => {
+    const fragment = (binaryPath: string, homePath?: string) =>
+      JSON.stringify({ driver: 'codex', config: { binaryPath, homePath } });
+    const windows = String.raw`C:\Program Files\Fixture\codex.exe`;
+    const posix = '/opt/Fixture Agent/bin/codex';
+    for (const [platform, executablePath, homePath, other] of [
+      ['Windows NT', windows, 'D:/Fixture Agent/Home', posix],
+      ['Linux x86_64', posix, '/home/Fixture Agent', windows],
+    ] as const) {
+      const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(platform);
+      try {
+        for (const local of ['codex', 'codex-work.1', executablePath]) {
+          expect(parseAgentImport(fragment(local, homePath))).toMatchObject({
+            executablePath: local,
+            homePath,
+            enabled: false,
+            writeScopes: [],
+          });
+        }
+        for (const invalid of [
+          other,
+          'https://fixture.invalid/agent',
+          'file:///fixture/agent',
+          '//fileserver/share/agent',
+          '\\\\wsl.localhost\\Ubuntu\\home\\agent',
+          '../other-home',
+          '$HOME/agent',
+          'codex --profile foreign',
+          executablePath + ' --profile foreign',
+          executablePath + '\n',
+        ]) {
+          expect(parseAgentImport(fragment(invalid))).toBe('importInvalid');
+          expect(parseAgentImport(fragment('codex', invalid))).toBe('importInvalid');
+        }
+        expect(parseAgentImport(fragment('codex', 'relative'))).toBe('importInvalid');
+      } finally {
+        userAgent.mockRestore();
+      }
+    }
+  });
   it('does not silently discard nonempty launch, account or remote configuration', () => {
     for (const input of [
+      { driver: 'codex', profileId: 'foreign-profile' },
+      { driver: 'codex', config: { environment: { VAR: 'test-only' } } },
+      { driver: 'codex', config: { sessionId: 'foreign-session' } },
+      { providerInstances: { first: { driver: 'pi' }, second: { driver: 'codex' } } },
       { driver: 'codex', config: { shadowHomePath: '/fixture/other' } },
       { driver: 'pi', config: { launchArgs: 'fixture' } },
       { driver: 'claudeAgent', config: { customModels: ['fixture'] } },
@@ -654,6 +756,69 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(JSON.stringify(registry.execute.mock.calls)).not.toContain('fixture-private');
     expect(localClient.probeConnection).not.toHaveBeenCalled();
   });
+  it('keeps Windows-managed CLI actions and native discovery results out of a WSL draft', async () => {
+    const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Windows NT');
+    try {
+      const { wrapper, bridge, localClient } = await setup({ native: true, configured: ['codex'] });
+      localClient.probeConnection.mockResolvedValue({
+        status: 'ready',
+        models: [{ id: 'native-model', name: 'Native Model' }],
+        resolvedExecutablePath: 'C:\\Windows-fixture\\codex.exe',
+        account: { type: 'chatgpt', email: 'fixture@example.test' },
+      });
+      await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
+      await flushPromises();
+      const detail = wrapper.get('[data-testid="ai-provider-detail"]');
+      expect(detail.find('[data-testid="ai-native-model"]').exists()).toBe(true);
+      const managed = () =>
+        wrapper.findAll('summary').find((item) => item.text().includes('MemoFlow · Codex CLI'));
+      const panel = managed()!.element.closest('details')!;
+      bridge.invoke.mockResolvedValueOnce(
+        ok({
+          releases: [
+            {
+              version: '0.177.4',
+              state: 'installed',
+              source: 'codex-fixture.zst',
+              recommended: true,
+            },
+          ],
+        }),
+      );
+      panel.open = true;
+      panel.dispatchEvent(new Event('toggle'));
+      await flushPromises();
+      const use = wrapper
+        .findAll('button')
+        .find((item) => panel.contains(item.element) && item.text() === 'Use')!;
+      let complete!: () => void;
+      bridge.invoke.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            complete = () => resolve(ok({ stage: 'done', path: 'C:\\Windows-fixture\\late.exe' }));
+          }),
+      );
+      await use.trigger('click');
+      const launch = detail.get('[data-testid="ai-agent-launch-environment"]');
+      await launch.setValue('wsl');
+      expect(managed()).toBeUndefined();
+      expect(detail.find('[data-testid="ai-native-model"]').exists()).toBe(false);
+      expect(detail.find('[data-testid="ai-provider-discovery-source"]').exists()).toBe(false);
+      expect(
+        detail.get('[data-testid="ai-provider-check-status"]').attributes('disabled'),
+      ).toBeDefined();
+      const executable = detail.get('[data-testid="ai-native-executable"]');
+      await executable.setValue('/opt/fixture/codex');
+      complete();
+      await flushPromises();
+      expect(executable.element).toHaveProperty('value', '/opt/fixture/codex');
+      await launch.setValue('native');
+      expect(managed()).toBeDefined();
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+
   it('saves a Windows DSH provider for an explicit WSL distribution', async () => {
     const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Windows NT');
     try {
@@ -792,6 +957,24 @@ describe('T3-style Agent settings and native instance configuration', () => {
     await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
     expect(wrapper.get('[data-testid="ai-provider-toggle-codex"]').attributes('data-state')).toBe(
       'unchecked',
+    );
+  });
+  it('shows DSH resolved path and version without claiming sign-in', async () => {
+    const { wrapper, localClient } = await setup({ native: true, configured: ['dsh'] });
+    localClient.cachedCatalogConnection.mockResolvedValue({
+      status: 'ready',
+      models: [{ id: 'fixture', name: 'Fixture' }],
+      version: '1.2.3',
+      resolvedExecutablePath: '/fixture/bin/dsh',
+    });
+    await wrapper.get('[data-testid="ai-provider-select-agent:dsh"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="ai-provider-runtime-version"]').text()).toBe('v1.2.3');
+    expect(wrapper.get('[data-testid="ai-provider-discovery-source"]').text()).toContain(
+      '/fixture/bin/dsh',
+    );
+    expect(wrapper.get('[data-testid="ai-provider-discovery-hint"]').text()).toContain(
+      'Login status unknown',
     );
   });
   it('renders a non-ready snapshot without starting a native probe', async () => {
@@ -1053,6 +1236,11 @@ it.each(['LOCAL_AGENT_RATE_LIMITED', 'LOCAL_AGENT_QUOTA_EXHAUSTED'] as const)(
     await flushPromises();
     const row = wrapper.get('[data-testid="ai-provider-select-agent:codex"]');
     expect(localClient.probeConnection).toHaveBeenCalledWith('native-codex');
+    expect(wrapper.get('[data-testid="ai-provider-command"]').text()).toBe('codex');
+    localClient.probeConnection.mockClear();
+    await wrapper.get('[data-testid="ai-provider-check-status"]').trigger('click');
+    await flushPromises();
+    expect(localClient.probeConnection).toHaveBeenCalledExactlyOnceWith('native-codex');
     expect(row.text()).toContain('Last request (native-model)');
     expect(row.text()).toContain(
       code === 'LOCAL_AGENT_RATE_LIMITED' ? 'rate limiting' : 'insufficient quota',
@@ -1254,6 +1442,26 @@ it('uses the renderer fallback when a rejected probe carries a private exception
   );
   expect(document.body.innerHTML).not.toContain('PRIVATE_');
 });
+
+it.each([
+  ['claude', 'https://code.claude.com/docs/en/setup#install-claude-code'],
+  ['dsh', 'https://github.com/deepseek-ai/deepseek-harness#run-from-npm'],
+] as const)(
+  'opens only the official manual setup guide for %s by explicit click',
+  async (driver, url) => {
+    const { wrapper, bridge } = await setup({ native: true });
+    await wrapper.get('[data-testid="ai-provider-select-agent:' + driver + '"]').trigger('click');
+    await flushPromises();
+    const help = wrapper.get('[data-testid="ai-manual-agent-setup"]');
+    expect(help.text()).toContain('MemoFlow does not own or remove it');
+    expect(bridge.invoke).not.toHaveBeenCalled();
+    bridge.invoke.mockResolvedValueOnce({ ok: false });
+    await help.get('button').trigger('click');
+    await flushPromises();
+    expect(bridge.invoke).toHaveBeenCalledExactlyOnceWith('system:openExternalUrl', { url });
+    expect(help.get('[role="status"]').text()).toContain(url);
+  },
+);
 
 it('configures AGY as an official native ACP Agent rather than a model API service', async () => {
   const { wrapper, registry, client } = await setup({ native: true });
@@ -1899,4 +2107,121 @@ describe('Provider settings block and custom Provider CRUD', () => {
     await flushPromises();
     expect(client.setDefaultProvider).toHaveBeenCalledWith(savedId);
   });
+});
+
+it('only fetches ACP metadata on demand and reviews a disabled local instance without probing', async () => {
+  const { wrapper, registry, localClient } = await setup({ native: true });
+  const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
+  await field('ai-provider-add').trigger('click');
+  await flushPromises();
+  expect(localClient.readAcpCatalog).not.toHaveBeenCalled();
+  await field('acp-catalog-load').trigger('click');
+  await flushPromises();
+  expect(field('acp-catalog-goose').attributes('disabled')).toBeDefined();
+  await field('acp-catalog-search').setValue('cli geM');
+  expect(wrapper.find('[data-testid="acp-catalog-goose"]').exists()).toBe(false);
+  expect(localClient.readAcpCatalog).toHaveBeenCalledTimes(1);
+  await field('acp-catalog-gemini').trigger('click');
+  expect(field('ai-instance-name').element).toHaveProperty('value', 'Gemini CLI');
+  await field('ai-instance-continue').trigger('click');
+  expect(registry.execute).not.toHaveBeenCalled();
+  await field('ai-agent-instance-save').trigger('click');
+  await flushPromises();
+  expect(registry.execute).toHaveBeenCalledExactlyOnceWith({
+    action: 'create',
+    instance: expect.objectContaining({
+      driver: 'gemini',
+      enabled: false,
+      nativeConfig: expect.objectContaining({ executablePath: 'gemini', writeScopes: [] }),
+    }),
+  });
+  expect(localClient.probeConnection).not.toHaveBeenCalled();
+});
+
+it('saves the selected managed executable and asks that same Codex for its model catalog', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'memoflow-managed-flow-'));
+  vi.stubEnv('CODEX_HOME', directory);
+  const flow = createNativeAgentFlowFixture(directory);
+  const executable = join(directory, 'managed-codex', '0.177.4', 'codex');
+  try {
+    const { wrapper, registry, localClient, bridge } = await setup({ native: true });
+    const original = (await registry.list()).instances.find((item) => item.instanceId === 'codex')!;
+    await flow.registryClient.execute({
+      action: 'create',
+      instance: {
+        instanceId: original.instanceId,
+        driver: original.driver,
+        name: original.name,
+        accentColor: original.accentColor,
+        enabled: original.enabled,
+        nativeConfig: original.nativeConfig,
+      },
+    });
+    registry.list.mockImplementation(() => flow.registryClient.list());
+    registry.execute.mockImplementation(
+      (raw) =>
+        flow.registryClient.execute(AgentRegistryCommandSchema.parse(raw)) as ReturnType<
+          typeof registry.execute
+        >,
+    );
+    localClient.listConnections.mockImplementation(() => flow.local.listConnections());
+    localClient.probeConnection.mockImplementation((...args: unknown[]) =>
+      flow.local.probeConnection(String(args[0])),
+    );
+    localClient.cachedCatalogConnection.mockImplementation((id) =>
+      flow.local.cachedCatalogConnection(id),
+    );
+    await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
+    await flushPromises();
+    const summary = wrapper
+      .findAll('summary')
+      .find((item) => item.text().includes('MemoFlow · Codex CLI'))!;
+    const panel = summary.element.closest('details')!;
+    bridge.invoke.mockResolvedValueOnce(
+      ok({
+        releases: [
+          {
+            version: '0.177.4',
+            state: 'installed',
+            source: 'codex-fixture.zst',
+            recommended: true,
+          },
+        ],
+      }),
+    );
+    panel.open = true;
+    panel.dispatchEvent(new Event('toggle'));
+    await flushPromises();
+    bridge.invoke.mockResolvedValue(ok({ stage: 'done', path: executable }));
+    const button = (text: string) =>
+      wrapper
+        .findAll('button')
+        .find((item) => panel.contains(item.element) && item.text() === text)!;
+    await vi.waitFor(() => expect(button('Use').attributes('disabled')).toBeUndefined());
+    await button('Use').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="ai-native-executable"]').element).toHaveProperty(
+      'value',
+      executable,
+    );
+    await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
+    await flushPromises();
+    const saved = (await flow.registryClient.list()).instances.find(
+      (item) => item.instanceId === 'codex',
+    );
+    expect(saved?.nativeConfig?.executablePath).toBe(executable);
+    const refresh = wrapper
+      .findAll('button')
+      .find((item) => item.text().includes('Refresh models'))!;
+    await refresh.trigger('click');
+    await vi.waitFor(() => expect(wrapper.html()).toContain('fixture-model'));
+    expect(flow.modelListExecutables).toContain(executable);
+    expect(flow.requests.some(([method]) => method === 'model/list')).toBe(true);
+    expect(flow.requests.some(([method]) => method === 'turn/start')).toBe(false);
+  } finally {
+    wrappers.splice(0).forEach((wrapper) => wrapper.unmount());
+    await flow.close();
+    vi.unstubAllEnvs();
+    await rm(directory, { recursive: true, force: true });
+  }
 });

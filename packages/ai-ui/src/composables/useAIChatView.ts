@@ -214,6 +214,15 @@ export function useAIChatView(options: UseAIChatViewOptions) {
     runtime: assistantRuntime,
     workspaceRuntime: workflowRuntime,
     localAgent,
+    queueIdentity: resolveIdentity,
+    queueCatalog: () =>
+      localChoices.canSend.value && toolMode.value === 'chat' && !workflowSelectionLocked.value
+        ? {
+            connections: localChoices.connections.value,
+            status: localChoices.status.value,
+            revision: configurationRevision?.value ?? 0,
+          }
+        : undefined,
     onNativeRunSettled: (connectionId) => {
       const selected = chatSession.runtimeChoice.value;
       if (selected.runtimeKind === 'local_agent' && selected.connectionId === connectionId) {
@@ -475,6 +484,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
   const canSendMessage = computed(
     () =>
       !chatSession.chatLoading.value &&
+      !chatSession.observedActiveRun?.value &&
       !chatSession.attachmentIntakePending.value &&
       !goalWorkflow.goalAgentLoading.value &&
       !goalWorkflow.goalAgentResuming.value &&
@@ -664,14 +674,42 @@ export function useAIChatView(options: UseAIChatViewOptions) {
     }
   });
 
+  const handoffReceipt = computed(() => {
+    const row = chatSession.conversationList.value.find(
+      (item) => item.id === chatSession.chatConversationId.value,
+    );
+    return row?.runtimeKind === 'local_agent' ? row.handoffReceipt : undefined;
+  });
+  async function revokeHandoff() {
+    const id = chatSession.chatConversationId.value;
+    const receipt = handoffReceipt.value;
+    if (!localAgent || !id || !receipt || chatSession.chatLoading.value) return;
+    const identity = resolveIdentity();
+    try {
+      const row = await localAgent.revokeHandoff(id, receipt.grantId);
+      if (
+        !composerModel.isDisposed() &&
+        identity === resolveIdentity() &&
+        handoffReceipt.value?.grantId === receipt.grantId
+      )
+        chatSession.syncConversationSummary(row);
+    } catch {
+      toast.error(t('aiAssistant.local.actionFailed'));
+    }
+  }
   return {
     session: {
+      handoffReceipt,
+      revokeHandoff,
       runtimeChoice: chatSession.runtimeChoice,
       historyIncomplete: chatSession.historyIncomplete,
+      observedActiveRun: chatSession.observedActiveRun,
+      refreshObservedHistory: chatSession.refreshObservedHistory,
       respondNativeRequest: chatSession.respondNativeRequest,
       answerAskUser: chatSession.answerAskUser,
       cancelAskUser: chatSession.cancelAskUser,
       chatMessage: chatSession.chatMessage,
+      queuedTurn: chatSession.queuedTurn,
       chatLoading: chatSession.chatLoading,
       chatConversationId: chatSession.chatConversationId,
       chatTimeline: chatSession.chatTimeline,

@@ -39,6 +39,22 @@ function supportedConfig(
   );
 }
 
+// An import is only a draft. Check its syntax against this desktop, never probe
+// a pasted location, expand environment variables or infer a different host.
+function localImportPath(value: unknown, executable: boolean): boolean {
+  if (value === undefined || value === '') return true;
+  if (typeof value !== 'string' || value !== value.trim() || /[\0\r\n\t]|\s-/u.test(value))
+    return false;
+  if (executable && /^[\p{L}\p{N}_][\p{L}\p{N}_.+-]*$/u.test(value)) return true;
+  const windows = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+  const absolute = windows
+    ? /^[a-z]:[\\/]/iu.test(value) && !/%[^%]+%/u.test(value)
+    : /^\/(?!\/)/u.test(value) && !value.includes('\\');
+  if (!absolute) return false;
+  const path = windows ? value.slice(2) : value;
+  return !/[:"|<>$]/u.test(path) && !path.split(/[\\/]/u).includes('..');
+}
+
 export function parseAgentImport(text: string) {
   if (text.length > 16384) return 'importInvalid';
   let entry: unknown;
@@ -61,6 +77,8 @@ export function parseAgentImport(text: string) {
     (entry.enabled !== undefined && typeof entry.enabled !== 'boolean')
   )
     return 'importFields';
+  if (!localImportPath(config.binaryPath, true) || !localImportPath(config.homePath, false))
+    return 'importInvalid';
   const names = { codex: 'Codex', claude: 'Claude Code', pi: 'Pi', opencode: 'OpenCode' };
   const parsed = LocalAgentConnectionInputSchema.safeParse({
     driver,

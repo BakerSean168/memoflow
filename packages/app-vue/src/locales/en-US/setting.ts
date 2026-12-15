@@ -117,6 +117,19 @@ export default {
     description: 'Manage plugins, install official plugins and adjust access.',
   },
   agentInstances: {
+    acpCatalog: {
+      load: 'Browse verified ACP presets',
+      loading: 'Checking the official ACP registry…',
+      notice:
+        'Manual setup only. Select a preset to review a disabled instance. No installation, sign-in or write access.',
+      search: 'Search by agent name',
+      empty: 'No matching presets.',
+      'package-only': 'CLI package · Set up manually',
+      'digest-declared': 'Archive checksum listed · Set up manually',
+      unsupported: 'No compatible distribution for this system.',
+      unverified: 'Metadata could not be verified.',
+      unavailable: 'Registry unavailable. Try again.',
+    },
     importTitle: 'Import an existing T3 agent',
     importHint:
       'On the T3 host, copy only one object under providerInstances in ~/.t3/userdata/settings.json (default path), without the ID key. Supports codex, claudeAgent, pi and opencode. Usage access is not imported. Never paste secrets or your full settings.',
@@ -128,6 +141,38 @@ export default {
     importFields: 'Unsupported fields or managed setup. Remove environment, secrets and arguments.',
     importDriver: 'Unsupported driver. Use codex, claudeAgent, pi or opencode.',
     configInvalid: 'Check the name, executable, home path and any ACP arguments or variable name.',
+    managedProviderCli: {
+      openCodeSource:
+        'Official OpenCode 2.4.3 GitHub release. Checks the archive and executable SHA-256 without launching the CLI.',
+      source: 'Official OpenAI GitHub release. MemoFlow checks the pinned SHA-256.',
+      missing: 'Not installed',
+      installed: 'Installed',
+      damaged: 'Repair needed',
+      blocked: 'Ownership not verified',
+      recommended: 'Recommended',
+      refresh: 'Refresh status',
+      loading: 'Checking managed releases…',
+      unavailable:
+        'Status unavailable. Check the platform or try again after maintenance finishes.',
+
+      install: 'Install',
+      update: 'Update alongside',
+      select: 'Use',
+      repair: 'Repair',
+      remove: 'Uninstall',
+      cancel: 'Cancel',
+      confirm: 'Confirm',
+      download: 'Downloading',
+      verify: 'Verifying',
+      done: 'Done. Review the path before saving.',
+      failed: 'Check network, installed version, file integrity and references.',
+      cancelled: 'Cancelled',
+      local: 'local only, not WSL',
+    },
+    manualCliHint:
+      'Install and update this CLI yourself. MemoFlow does not own or remove it. Set its executable path, save, then refresh models.',
+    manualCliDocs: 'Open official setup instructions',
+    manualCliLinkFailed: "Couldn't open the documentation. Copy this link:",
     antigravityDownloadTitle: 'Official Antigravity ACP Server',
     antigravityDownloadHint:
       'Download the Google ZIP, extract both executables into the same folder, then set the server path above. Downloading does not install or sign you in. The agy CLI and desktop IDE are separate.',
@@ -188,6 +233,9 @@ export default {
     launchWindows: 'Windows',
     launchWsl: 'Local WSL',
     wslDistribution: 'WSL distribution',
+    wslBinaryHint:
+      'Use the absolute Linux CLI path. WSL starts without shell profiles. If the CLI needs Node.js, it must be available to the non-interactive launcher or supplied by an explicit Linux wrapper.',
+    wslHomeHint: 'Required: absolute Linux configuration directory for this instance.',
     wslHint:
       'Use a registered local distribution and absolute Linux paths for the CLI and its configuration directory. Sign in inside WSL. MemoFlow business tools are not connected in WSL mode.',
     homeHint: 'Optional separate CLI configuration directory for this account.',
@@ -259,6 +307,15 @@ export default {
     removeBindingConfirmDescription:
       'This Agent will lose its configured model. You can connect a model service again later.',
     deleteProviderConfirmTitle: 'Delete this Provider?',
+    configuredPath: 'Configured path',
+    hostPath: 'Host PATH',
+    discoveryMissing:
+      'Check the executable path or make the CLI available on the host PATH, then recheck.',
+    discoveryNoModels:
+      'The CLI did not return any models. Check the CLI profile and model configuration, then recheck.',
+    discoveryAuthUnknown: 'Login status unknown. The model list does not confirm sign-in.',
+    deleteLocalInstanceDescription:
+      'Only this configuration is removed. The CLI, account directory and chats are kept. Instances referenced by chats can be disabled but not deleted.',
     deleteProviderConfirmDescription:
       'This Provider has {count} model binding(s). Deleting it cannot be undone.',
     instanceSaveError: 'Unable to save Agent instance',

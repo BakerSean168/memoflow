@@ -356,22 +356,17 @@ describe('settings installation entrypoint', () => {
               : packageArchive(),
           )) as typeof fetch,
       );
-      const installations = new Map();
-      const registry = {
-        installations,
-        save: async (record: { manifest: PluginManifest }) => {
-          installations.set(record.manifest.id, record);
-        },
-        grantSetFor: () => ({ imports: [], exports: [] }),
-        saveGrants: async () => {},
-      };
+      const registry = new PluginRegistry({
+        writeTransaction: async (work: (tx: unknown) => Promise<unknown>) =>
+          work({ execute: vi.fn(async () => ({})) }),
+      } as never);
       const supervisor = new PluginRuntimeSupervisor(
-        registry as never,
+        registry,
         new PluginToolRegistry(),
         installer,
         {} as never,
       );
-      const management = createPluginManagementService({ registry: registry as never, supervisor });
+      const management = createPluginManagementService({ registry, supervisor });
       expect(await management.installRequest({ source: 'demo/body@1.0.0' })).toEqual({ ok: true });
       const result = management.listRequest({});
       expect(result.ok && result.plugins[0]).toMatchObject({

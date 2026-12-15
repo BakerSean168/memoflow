@@ -29,6 +29,7 @@ import type {
   UpdateAIProviderConfigReq,
   UpdateAIProviderConfigRes,
   AIChatPermissionMode,
+  AcpCatalogSnapshot,
   LocalAgentAuthState,
   LocalAgentConnection,
   LocalAgentDriver,
@@ -132,6 +133,7 @@ export interface SettingKeyboardRuntime {
 
 /** Native (non-BYOA) agent transport consumed by the AI settings surfaces. */
 export interface SettingLocalAgentPort {
+  readAcpCatalog?(): Promise<AcpCatalogSnapshot>;
   permissions(command: PermissionCommand): Promise<PermissionSnapshot>;
   listConnections(): Promise<LocalAgentConnection[]>;
   probeConnection(id: string): Promise<LocalAgentStatus>;

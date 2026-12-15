@@ -395,10 +395,7 @@ for (const host of ['web', 'desktop'] as const) {
           await page.locator('#change-amount').fill('2');
           break;
         case 'overlay.goal-kr':
-          await page
-            .getByTestId('goal-kr-summary-kr-0')
-            .getByRole('button', { name: '更多', exact: true })
-            .click();
+          // The KR card exposes the inspect action directly (no overflow menu).
           await page.getByTestId('goal-kr-detail-kr-0').click();
           await expect(page.getByTestId('goal-kr-inspect')).toBeVisible();
           break;

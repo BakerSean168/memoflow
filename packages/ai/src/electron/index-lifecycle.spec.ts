@@ -411,6 +411,36 @@ describe('createAIElectronModule lifecycle', () => {
     await vi.waitFor(() => expect(sender.listenerCount('destroyed')).toBe(0));
   });
 
+  it('accepts only an authenticated, fixed-input ACP catalog refresh', async () => {
+    const ctx = createFakeContext();
+    Object.assign(fake.instance, { localAgentRuntime: {} });
+    await moduleDef.register(ctx);
+    const handler = mocks.handlers.get(AIChannels.LOCAL_AGENT)!;
+    const request = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    try {
+      expect(
+        await handler(undefined, {
+          action: 'acp_catalog',
+          url: 'https://example.invalid',
+          owner: 'other',
+        }),
+      ).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
+      expect(request).not.toHaveBeenCalled();
+      const result = await handler(undefined, { action: 'acp_catalog' });
+      expect(ctx.auth.requireRequestContext).toHaveBeenCalled();
+      expect(result).toMatchObject({
+        ok: true,
+        data: {
+          entries: Array.from({ length: 3 }, () =>
+            expect.objectContaining({ managedInstall: false, manualSetup: false }),
+          ),
+        },
+      });
+    } finally {
+      request.mockRestore();
+    }
+  });
+
   it('routes permission settings through authenticated IPC and rejects owner injection', async () => {
     const permissions = vi.fn(async () => ({
       settings: { preset: 'on_demand', agentPresets: {}, revision: 1 },

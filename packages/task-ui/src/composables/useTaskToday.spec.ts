@@ -158,6 +158,37 @@ describe('canonical Task Today projection', () => {
     expect(api.badge.count.value).toBe(2);
   });
 
+  it('keeps loading a new Today range after an unrelated Planner read finishes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const midnight = endOfDayMs(Date.now()) + 1;
+    vi.setSystemTime(midnight - 30_000);
+    const owner = service();
+    const { api } = mountTaskComposable(
+      () => ({ today: useTaskToday(), planner: useTaskOccurrences() }),
+      { service: owner },
+    );
+    await api.today.load();
+    expect(api.today.templates.value.length).toBeGreaterThan(0);
+
+    let finishToday!: (result: ReturnType<typeof ok<TaskOccurrenceClientDTO[]>>) => void;
+    owner.listOccurrencesByDateRange.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishToday = resolve;
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    const tomorrow = endOfDayMs(midnight) + 1;
+    await api.planner.fetchInstancesByDateRange(tomorrow, endOfDayMs(tomorrow));
+    expect(api.today.instances.value).toEqual([]);
+    expect(api.today.isLoading.value).toBe(true);
+
+    finishToday(ok([occurrence('new', 'active', midnight)]));
+    await flushPromises();
+    expect(api.today.instances.value.map((row) => row.id)).toEqual(['new']);
+    expect(api.today.isLoading.value).toBe(false);
+  });
+
   it('refreshes occurrences and referenced plan details while the quick panel stays mounted', async () => {
     const owner = service();
     const runtime = createTestServerStateRuntime();
@@ -219,6 +250,25 @@ describe('canonical Task Today projection', () => {
     const { api } = mountTaskComposable(useTaskToday, { service: owner });
     await api.load();
     expect(api.instances.value.map((item) => item.id)).toEqual(['today']);
+  });
+
+  it('keeps a failed Today read visible after another surface successfully reads its own range', async () => {
+    const owner = service();
+    const { api } = mountTaskComposable(
+      () => ({ today: useTaskToday(), planner: useTaskOccurrences() }),
+      { service: owner },
+    );
+    owner.listOccurrencesByDateRange.mockRejectedValueOnce(new Error('offline'));
+    await api.today.load();
+    const error = api.today.error.value;
+    expect(error).toBeTruthy();
+
+    const tomorrow = endOfDayMs(Date.now()) + 1;
+    await api.planner.fetchInstancesByDateRange(tomorrow, endOfDayMs(tomorrow));
+    expect(api.today.error.value).toBe(error);
+
+    await api.today.load(true);
+    expect(api.today.error.value).toBeNull();
   });
 
   it('surfaces referenced-Plan failure and retries without resurrecting the capped list', async () => {

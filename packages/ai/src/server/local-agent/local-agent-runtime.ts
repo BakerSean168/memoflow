@@ -3,7 +3,7 @@ import { readSelectedLocalAgentKnowledge } from './selected-knowledge';
 import { createHash, randomUUID } from 'node:crypto';
 import { createLogger } from '@memoflow/utils/logger';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import type {
   BusinessApproval,
@@ -15,6 +15,7 @@ import type {
   AssistantRuntimeMessageView,
   LocalAgentConnection,
   LocalAgentConnectionInput,
+  NativeSessionSelection,
   LocalAgentDriver,
   LocalAgentStatus,
   LocalAgentExecutionFailure,
@@ -70,6 +71,7 @@ import {
 import { AntigravityLoginManager } from './antigravity-login';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { AIExecutionError } from '../../shared/ai-execution-error';
+import { DshSessionListing } from './acp/dsh-session-listing';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
 import { wslPath } from './native-wsl';
 import { antigravityHasCachedAuth } from './antigravity-native';
@@ -88,6 +90,11 @@ import {
 } from './native-attachments';
 
 const logger = createLogger('LocalAgentRuntime');
+
+// Discovery, persistence, readback and handoff must hash the same provider Home.
+function connectionIdentity(connection: LocalAgentConnection) {
+  return nativeIdentity(connection.driver, connection.homePath, null, connection.wslDistribution);
+}
 
 /** Keep Provider backpressure while accepting MCP requests during a pending native next(). */
 async function* mergeRunEvents(
@@ -371,7 +378,14 @@ const observedCatalogSchema = z.object({
 });
 
 /** The write-time view of one probe attempt; the reason is only persisted for failures. */
+interface CatalogAuthority {
+  identity: string;
+  resolvedExecutablePath?: string;
+  executableSignature?: string;
+}
+
 interface ProbeOutcome {
+  authority?: CatalogAuthority;
   status: LocalAgentStatus;
   reason?: SnapshotReason;
 }
@@ -430,7 +444,7 @@ export class LocalAgentRuntime {
     { context: string; failure: LocalAgentExecutionFailure }
   >();
   private readonly nativeCatalogObservations = new Map<string, ObservedNativeCatalog>();
-  private readonly probes = new Set<Driver>();
+  private readonly probes = new Set<Pick<Driver, 'cancel' | 'close'>>();
   private readonly probeFlights = new Map<
     string,
     { promise: Promise<ProbeOutcome>; full: boolean }
@@ -731,6 +745,16 @@ export class LocalAgentRuntime {
     this.assertActive();
     await this.persist(() => this.options.store.setDefaultChoice(identityId, choice));
   }
+  isIdleForMaintenance(): boolean {
+    return (
+      !this.stopped &&
+      !this.runs.size &&
+      !this.probeFlights.size &&
+      !this.conversationLocks.size &&
+      !this.refreshQueue.size
+    );
+  }
+
   /** Stop every live turn that still holds this native connection revision. */
   cancelConnection(identityId: string, connectionId: string): void {
     for (const run of this.runs.values())
@@ -806,7 +830,7 @@ export class LocalAgentRuntime {
     let probedConnection: LocalAgentConnection | undefined;
     let outcome: ProbeOutcome;
     try {
-      outcome = await this.runProbe(async () => {
+      outcome = await this.runCatalogProbe(async () => {
         const connection = await this.persist(() =>
           this.options.store.getConnection(identityId, id),
         );
@@ -829,15 +853,9 @@ export class LocalAgentRuntime {
       }
       throw error;
     }
-    if (probedConnection)
-      await this.recordCatalog(
-        identityId,
-        id,
-        probedConnection,
-        outcome.status,
-        outcome.reason,
-      ).catch(() => undefined);
-    return outcome;
+    return probedConnection
+      ? this.publishCatalogProbe(identityId, id, probedConnection, outcome)
+      : outcome;
   }
 
   /** Map a thrown probe failure to its stable snapshot state; Profile shutdown stays transient. */
@@ -870,6 +888,43 @@ export class LocalAgentRuntime {
    * the saved revision, driver, executable, Home and native credential identity
    * must all still match.
    */
+  private async publishCatalogProbe(
+    owner: string,
+    id: string,
+    connection: LocalAgentConnection,
+    outcome: ProbeOutcome,
+  ): Promise<ProbeOutcome> {
+    const accepted = await this.recordCatalog(
+      owner,
+      id,
+      connection,
+      outcome.status,
+      outcome.reason,
+      true,
+      outcome.authority,
+    ).catch(() => undefined);
+    this.assertActive();
+    if (outcome.status.status !== 'ready' && !outcome.authority) return outcome;
+    if (
+      accepted === false ||
+      !outcome.authority ||
+      !(await this.isCurrentCatalogAuthority(owner, connection, outcome.authority))
+    )
+      return this.supersededCatalog();
+    this.assertActive();
+    return outcome;
+  }
+
+  private supersededCatalog(): ProbeOutcome {
+    return {
+      status: {
+        status: 'unavailable',
+        message: 'The Agent changed during discovery. Recheck the Agent.',
+      },
+      reason: 'unknown',
+    };
+  }
+
   private async recordCatalog(
     identityId: string,
     connectionId: string,
@@ -877,7 +932,8 @@ export class LocalAgentRuntime {
     status: LocalAgentStatus,
     reason?: SnapshotReason,
     allowEqualReplace = true,
-  ): Promise<void> {
+    authority?: CatalogAuthority,
+  ): Promise<false | void> {
     try {
       const latest = observed.id.startsWith('implicit:')
         ? observed
@@ -886,32 +942,37 @@ export class LocalAgentRuntime {
         latest.driver !== observed.driver ||
         latest.revision !== observed.revision ||
         latest.executablePath !== observed.executablePath ||
+        latest.wslDistribution !== observed.wslDistribution ||
         (latest.homePath ?? null) !== (observed.homePath ?? null)
       )
-        return;
+        return authority ? false : undefined;
       let identity: string;
       try {
-        identity = await nativeIdentity(
-          latest.driver,
-          latest.homePath,
-          null,
-          latest.wslDistribution,
-        );
-      } catch (error) {
+        identity = await connectionIdentity(latest);
+      } catch {
         // A malformed credential file is itself a discovery result. Only a ready
         // catalog is unusable without an identity; failures may store a placeholder
         // digest that the next read rejects once nativeIdentity can run again.
-        if (status.status === 'ready') throw error;
+        if (status.status === 'ready') return false;
         identity = createHash('sha256')
           .update(JSON.stringify(['unverified', latest.driver, latest.homePath ?? null]))
           .digest('hex');
       }
+      const executable = this.executableFacts(latest);
+      if (
+        authority &&
+        (authority.identity !== identity ||
+          authority.resolvedExecutablePath !== executable.resolvedExecutablePath ||
+          authority.executableSignature !== executable.executableSignature)
+      )
+        return false;
       if (latest.driver === 'antigravity' && status.status === 'ready') {
         // AGY probes bind models to the exact native OAuth identity. Only a ready
         // snapshot has a model visibility partition, so this strict comparison is
         // deliberately ready-only; non-ready snapshots carry no models.
         const context = nativeModelVisibilityContext(latest, identity);
-        if (status.modelVisibilityContext !== context) return;
+        if (status.modelVisibilityContext !== context)
+          return status.modelVisibilityContext ? false : undefined;
       }
       const key = JSON.stringify([identityId, connectionId]);
       const visibilityContext =
@@ -922,7 +983,7 @@ export class LocalAgentRuntime {
         revision: latest.revision,
         driver: latest.driver,
         executablePath: latest.executablePath,
-        ...this.executableFacts(latest),
+        ...executable,
         homePath: latest.homePath ?? null,
         identity,
         ...(visibilityContext ? { visibilityContext } : {}),
@@ -932,6 +993,11 @@ export class LocalAgentRuntime {
       };
       if (!(await this.saveCatalog(identityId, connectionId, observation, allowEqualReplace)))
         return;
+      // Publishing a ready observation after an asynchronous write also requires
+      // its original proof. The file is still fenced when read after a process restart.
+      if (authority && !(await this.isCurrentCatalogAuthority(identityId, latest, authority)))
+        return false;
+      this.assertActive();
       // The disk accepted this observation, so the memory cache may follow it.
       this.nativeCatalogObservations.set(key, observation);
       // Small, bounded in-memory cache; never persisted or shared across profiles.
@@ -953,8 +1019,9 @@ export class LocalAgentRuntime {
     executableSignature?: string;
   } {
     try {
-      const resolved = resolveEffectiveExecutable(connection);
-      const signature = nativeExecutableSignature(connection);
+      const environment = { launchCwd: this.options.cwd };
+      const resolved = resolveEffectiveExecutable(connection, environment);
+      const signature = nativeExecutableSignature(connection, environment);
       return {
         resolvedExecutablePath: resolved,
         ...(signature ? { executableSignature: signature } : {}),
@@ -1024,12 +1091,7 @@ export class LocalAgentRuntime {
     // R7: credential identity is recomputed on every read; a cached digest never suffices.
     let identity: string;
     try {
-      identity = await nativeIdentity(
-        connection.driver,
-        connection.homePath,
-        null,
-        connection.wslDistribution,
-      );
+      identity = await connectionIdentity(connection);
       this.assertActive();
     } catch {
       await this.clearCatalog(identityId, id);
@@ -1037,6 +1099,21 @@ export class LocalAgentRuntime {
       return { status: null, fresh: false };
     }
     if (identity !== proof.identity) {
+      await this.clearCatalog(identityId, id);
+      this.scheduleRefresh(identityId, id);
+      return { status: null, fresh: false };
+    }
+
+    // File replacement at the same configured path invalidates the model list,
+    // not just the displayed executable. A shared binary may affect multiple Homes.
+    const file = this.executableFacts(connection);
+    if (
+      proof.status.status === 'ready' &&
+      ((!this.options.createDriver &&
+        (!file.resolvedExecutablePath || !file.executableSignature)) ||
+        file.resolvedExecutablePath !== proof.resolvedExecutablePath ||
+        file.executableSignature !== proof.executableSignature)
+    ) {
       await this.clearCatalog(identityId, id);
       this.scheduleRefresh(identityId, id);
       return { status: null, fresh: false };
@@ -1063,10 +1140,20 @@ export class LocalAgentRuntime {
     if (proof.status.status !== 'ready' || !fresh) this.scheduleRefresh(identityId, id);
 
     const failure = this.executionFailures.get(key);
+    let observedStatus = proof.status;
+    if (observedStatus.resolvedExecutablePath) {
+      if (
+        file.resolvedExecutablePath !== observedStatus.resolvedExecutablePath ||
+        file.executableSignature !== proof.executableSignature
+      ) {
+        const { resolvedExecutablePath: _path, ...withoutPath } = observedStatus;
+        observedStatus = withoutPath;
+      }
+    }
     const status =
-      proof.status.status === 'ready' && failure && failure.context === proof.visibilityContext
-        ? { ...proof.status, lastExecutionFailure: failure.failure }
-        : proof.status;
+      observedStatus.status === 'ready' && failure && failure.context === proof.visibilityContext
+        ? { ...observedStatus, lastExecutionFailure: failure.failure }
+        : observedStatus;
     return { status, fresh };
   }
 
@@ -1165,6 +1252,7 @@ export class LocalAgentRuntime {
             checkedAt: proof.checkedAt,
           }
         : null,
+      { launchCwd: this.options.cwd },
     );
     this.assertActive();
     if (verdict.kind === 'not_installed') {
@@ -1192,8 +1280,12 @@ export class LocalAgentRuntime {
     }
 
     try {
-      const outcome = await this.runProbe(async () => connection, identityId);
-      await this.recordCatalog(identityId, id, connection, outcome.status, outcome.reason);
+      const outcome = await this.publishCatalogProbe(
+        identityId,
+        id,
+        connection,
+        await this.runCatalogProbe(async () => connection, identityId),
+      );
       if (outcome.status.status === 'ready') this.resetRefreshPolicy(key, REFRESH_MIN_INTERVAL_MS);
       else if (outcome.status.status === 'unavailable') this.scheduleBackoff(key);
       else this.resetRefreshPolicy(key, CHEAP_RECONFIRM_INTERVAL_MS);
@@ -1277,7 +1369,7 @@ export class LocalAgentRuntime {
       async () => {
         let outcome: ProbeOutcome;
         try {
-          outcome = await this.runProbe(async () => connection, identityId);
+          outcome = await this.runCatalogProbe(async () => connection, identityId);
         } catch (error) {
           // Explicit verify still rejects, but the failed attempt is persisted first.
           if (!this.stopped && this.options.isActive?.() !== false) {
@@ -1293,17 +1385,88 @@ export class LocalAgentRuntime {
           }
           throw error;
         }
-        await this.recordCatalog(
-          identityId,
-          connection.id,
-          connection,
-          outcome.status,
-          outcome.reason,
-        ).catch(() => undefined);
-        return outcome;
+        return this.publishCatalogProbe(identityId, connection.id, connection, outcome);
       },
     );
     return status;
+  }
+
+  private async catalogAuthority(
+    connection: LocalAgentConnection,
+  ): Promise<CatalogAuthority | undefined> {
+    try {
+      const identity = await connectionIdentity(connection);
+      return { identity, ...this.executableFacts(connection) };
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async matchesCatalogAuthority(
+    connection: LocalAgentConnection,
+    expected: CatalogAuthority,
+  ) {
+    const current = await this.catalogAuthority(connection);
+    return (
+      current !== undefined &&
+      current.identity === expected.identity &&
+      current.resolvedExecutablePath === expected.resolvedExecutablePath &&
+      current.executableSignature === expected.executableSignature
+    );
+  }
+
+  private async isCurrentCatalogAuthority(
+    owner: string,
+    observed: LocalAgentConnection,
+    authority: CatalogAuthority,
+  ): Promise<boolean> {
+    // Host process drivers must resolve a specific file. An injected driver in
+    // tests is an in-process implementation and need not launch a CLI at all.
+    if (
+      !this.options.createDriver &&
+      (!authority.resolvedExecutablePath || !authority.executableSignature)
+    )
+      return false;
+    const current = await this.loadCatalogConnection(owner, observed.id);
+    this.assertActive();
+    return Boolean(
+      current?.enabled &&
+      current.revision === observed.revision &&
+      current.driver === observed.driver &&
+      current.executablePath === observed.executablePath &&
+      current.wslDistribution === observed.wslDistribution &&
+      (current.homePath ?? null) === (observed.homePath ?? null) &&
+      (await this.matchesCatalogAuthority(current, authority)),
+    );
+  }
+
+  private async runCatalogProbe(
+    loadConnection: () => Promise<LocalAgentConnection>,
+    identityId: string,
+  ): Promise<ProbeOutcome> {
+    let observed: LocalAgentConnection | undefined;
+    let authority: CatalogAuthority | undefined;
+    const outcome = await this.runProbe(async () => {
+      observed = await loadConnection();
+      authority = await this.catalogAuthority(observed);
+      return observed;
+    }, identityId);
+    const ready = outcome.status.status === 'ready';
+    if (
+      (outcome.status.status !== 'ready' && outcome.status.discoveryIssue !== 'no_models') ||
+      !observed
+    )
+      return outcome;
+    if (authority && (await this.isCurrentCatalogAuthority(identityId, observed, authority))) {
+      this.assertActive();
+      const path = authority.resolvedExecutablePath;
+      const status =
+        path && isAbsolute(path) && authority.executableSignature
+          ? { ...outcome.status, resolvedExecutablePath: path }
+          : outcome.status;
+      return { ...outcome, status, authority };
+    }
+    return ready ? this.supersededCatalog() : outcome;
   }
 
   private async runProbe(
@@ -1362,6 +1525,37 @@ export class LocalAgentRuntime {
     }
   }
 
+  async listNativeSessions(
+    owner: string,
+    selection: NativeSessionSelection,
+    currentOwner: () => Promise<string>,
+  ) {
+    this.assertActive();
+    await this.probeSlots.reserve();
+    const listing = new DshSessionListing(async () => {
+      this.assertActive();
+      const connection = await this.persist(() =>
+        this.options.store.getConnection(owner, selection.connectionId),
+      );
+      this.assertActive();
+      if ((await currentOwner()) !== owner)
+        throw new LocalAgentError('LOCAL_AGENT_PERMISSION_DENIED');
+      this.assertActive();
+      return { owner, connection, cwd: this.options.cwd };
+    });
+    this.probes.add(listing);
+    try {
+      const result = await listing.list(selection);
+      if ((await currentOwner()) !== owner)
+        throw new LocalAgentError('LOCAL_AGENT_PERMISSION_DENIED');
+      this.assertActive();
+      return result;
+    } finally {
+      this.probes.delete(listing);
+      this.probeSlots.releaseReservation();
+    }
+  }
+
   async listConversations(identityId: string) {
     this.assertActive();
     return (await this.persist(() => this.options.store.listConversations(identityId))).map(
@@ -1377,6 +1571,7 @@ export class LocalAgentRuntime {
           driver: value.driver,
           createdAt: value.createdAt,
           updatedAt: value.updatedAt,
+          handoffReceipt: value.handoffReceipt,
         }),
     );
   }
@@ -1444,12 +1639,7 @@ export class LocalAgentRuntime {
     const facts = this.executableFacts(connection);
     if (!connection.enabled || !facts.executableSignature) return null;
     try {
-      const identity = await nativeIdentity(
-        connection.driver,
-        connection.homePath,
-        null,
-        connection.wslDistribution,
-      );
+      const identity = await connectionIdentity(connection);
       return createHash('sha256')
         .update(
           JSON.stringify([
@@ -1486,9 +1676,14 @@ export class LocalAgentRuntime {
       driver: LocalAgentDriver;
       modelId: string;
       pendingHandoff?: LocalAgentContextHandoff;
+      handoffReceipt?: { grantId: string };
     },
   ): Promise<
-    { throughItemId: string | null; build: (maxBytes: number) => Promise<string> } | undefined
+    | {
+        grantId: string | undefined;
+        build: (maxBytes: number) => Promise<ReturnType<typeof buildContextHandoff> | undefined>;
+      }
+    | undefined
   > {
     const handoff = conversation.pendingHandoff;
     if (!handoff) return undefined;
@@ -1498,14 +1693,19 @@ export class LocalAgentRuntime {
     const items = selectedHandoffItems(history.messages, handoff, conversation.id);
     if (!items.length) {
       await this.persist(() =>
-        this.options.store.clearHandoff(identityId, conversation.id, handoff.throughItemId),
+        this.options.store.recordHandoff(
+          identityId,
+          conversation.id,
+          conversation.handoffReceipt?.grantId,
+          'invalid',
+        ),
       );
       return undefined;
     }
     // The digest is rendered at context assembly time, sized to whatever of
     // the one shared budget remains after policy and explicit selections.
     return {
-      throughItemId: handoff.throughItemId,
+      grantId: conversation.handoffReceipt?.grantId,
       build: async (maxBytes) => {
         // Check again after knowledge hydration, immediately before driver.run.
         const latest = await this.persist(() =>
@@ -1516,9 +1716,14 @@ export class LocalAgentRuntime {
           handoff.targetProof !== (await this.handoffTargetProof(identityId, latest, modelId))
         ) {
           await this.persist(() =>
-            this.options.store.clearHandoff(identityId, conversation.id, handoff.throughItemId),
+            this.options.store.recordHandoff(
+              identityId,
+              conversation.id,
+              conversation.handoffReceipt?.grantId,
+              'invalid',
+            ),
           );
-          return '';
+          return undefined;
         }
         return buildContextHandoff({
           conversationId: conversation.id,
@@ -1528,7 +1733,7 @@ export class LocalAgentRuntime {
           toModelId: conversation.modelId,
           items,
           maxBytes,
-        }).text;
+        });
       },
     };
   }
@@ -1549,14 +1754,16 @@ export class LocalAgentRuntime {
         .map((run) => run.runId),
     );
     const messages = [];
+    let activeRunId: string | undefined;
     for (const message of history.messages) {
       const restored =
         message.runOutcome?.status === 'interrupted' && activeRunIds.has(message.runOutcome.runId)
           ? { ...message, runOutcome: undefined }
           : message;
+      if (restored !== message) activeRunId = message.runOutcome?.runId;
       messages.push(await restoreNativeAttachmentMessage(restored, this.options.cwd));
     }
-    return { ...history, messages };
+    return { ...history, messages, activeRunId };
   }
   async deleteConversation(input: ConversationInput) {
     this.assertActive();
@@ -1566,6 +1773,24 @@ export class LocalAgentRuntime {
     return this.persist(() =>
       this.options.store.deleteConversation(input.identityId, input.conversationId),
     );
+  }
+
+  async revokeHandoff(identityId: string, id: string, grantId: string) {
+    this.assertActive();
+    return this.withConversationLock(identityId, id, async () => {
+      if (this.hasActiveRun(identityId, id)) throw new LocalAgentError('CONFLICT');
+      await this.persist(() =>
+        this.options.store.recordHandoff(identityId, id, grantId, 'revoked'),
+      );
+      const {
+        nativeSessionId: _native,
+        connectionFingerprint: _configuration,
+        accountFingerprint: _account,
+        historyOrderVersion: _history,
+        ...view
+      } = await this.persist(() => this.options.store.getConversation(identityId, id));
+      return LocalAgentConversationSchema.parse(view);
+    });
   }
 
   /**
@@ -1784,9 +2009,12 @@ export class LocalAgentRuntime {
     let assistant: AssistantRuntimeMessageView | undefined;
     let executionPending = false;
     let pendingHandoff:
-      | { throughItemId: string | null; build: (maxBytes: number) => Promise<string> }
+      | {
+          grantId: string | undefined;
+          build: (maxBytes: number) => Promise<ReturnType<typeof buildContextHandoff> | undefined>;
+        }
       | undefined;
-    let handoffDelivered = false;
+    let assembledCount: number | undefined;
     let staged: Awaited<ReturnType<typeof stageNativeAttachments>> | undefined;
     try {
       const { conversation, connection } = await this.persist(() =>
@@ -2061,14 +2289,19 @@ export class LocalAgentRuntime {
           const remaining =
             NATIVE_CONTEXT_TOTAL_MAX_BYTES -
             Math.min(NATIVE_CONTEXT_TOTAL_MAX_BYTES, nativeContextSectionsBytes(sections));
-          const text = await pendingHandoff.build(remaining);
+          const digest = await pendingHandoff.build(remaining);
           if (run.abort.signal.aborted) {
             yield { type: 'cancelled' as const };
             return;
           }
-          if (text) {
-            handoffDelivered = true;
-            sections.push({ key: 'memoflow_thread_handoff', kind: 'application', value: text });
+          if (digest) {
+            assembledCount = digest.included;
+            if (digest.text)
+              sections.push({
+                key: 'memoflow_thread_handoff',
+                kind: 'application',
+                value: digest.text,
+              });
           }
         }
         const additionalContext = buildNativeAdditionalContext(sections);
@@ -2268,20 +2501,15 @@ export class LocalAgentRuntime {
           if (this.executionFailures.get(key)?.context === run.accountContext)
             this.executionFailures.delete(key);
           syncAssistantContent(assistant);
+          // A completed execution is never a pending retry, even on a local persistence failure.
+          const assembly =
+            pendingHandoff && assembledCount !== undefined
+              ? { grantId: pendingHandoff.grantId, included: assembledCount }
+              : undefined;
+          assembledCount = undefined;
           await this.persist(() =>
-            this.options.store.saveMessage(input.identityId, assistant!, true),
+            this.options.store.saveMessage(input.identityId, assistant!, true, assembly),
           );
-          // The new Agent accepted the handoff and answered, so it is delivered.
-          // A failed or cancelled turn keeps it for the retry that still needs it,
-          // as does a turn whose selections left no budget to deliver it at all.
-          if (pendingHandoff && handoffDelivered)
-            await this.persist(() =>
-              this.options.store.clearHandoff(
-                input.identityId,
-                conversation.id,
-                pendingHandoff!.throughItemId,
-              ),
-            );
           yield {
             ...envelope(),
             type: 'assistant.run.completed',
@@ -2363,6 +2591,23 @@ export class LocalAgentRuntime {
     } finally {
       input.signal?.removeEventListener('abort', onAbort);
       run.grant?.revoke();
+      // Failed or cancelled assembly remains revocable. Do not retry inference or replay tools.
+      if (
+        pendingHandoff &&
+        assembledCount !== undefined &&
+        !this.stopped &&
+        this.options.isActive?.() !== false
+      ) {
+        await this.persist(() =>
+          this.options.store.recordHandoff(
+            input.identityId,
+            input.conversationId,
+            pendingHandoff!.grantId,
+            assembledCount ? 'retry' : 'deferred',
+            assembledCount,
+          ),
+        ).catch(() => logger.warn('Could not record pending context handoff'));
+      }
       try {
         await run.driver?.close();
       } finally {

@@ -134,8 +134,8 @@ describe.each(['en-US', 'zh-CN'])('KR Inspect in %s', (locale) => {
       // The shell close affordance renders the first svg in the surface, so the
       // trajectory assertion scopes to the plot it is about.
       expect(
-        surface.querySelector('[data-testid="kr-trajectory-summary"] svg')?.getAttribute('class'),
-      ).toContain('h-40');
+        surface.querySelector('[data-testid="kr-trajectory-summary"] [class*="h-40"]'),
+      ).not.toBeNull();
       expect(surface.textContent).not.toMatch(/goal\.(inspect|dialog)\./);
     },
   );

@@ -1,9 +1,12 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LocalAgentStatusSchema } from '@memoflow/ai-contracts';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import * as wslSupport from './native-wsl';
+import * as snapshot from './snapshot-cheap-check';
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
+import { DshSessionListing } from './acp/dsh-session-listing';
 import { AcpDriver } from './acp-driver';
 import {
   LocalAgentError,
@@ -503,5 +506,156 @@ it.each([
       expect(event.request).toMatchObject({ operation });
       driver.respond(event.request.requestId, { type: 'permission', decision: 'approve_once' });
     }
+  }
+});
+
+it('lists WSL metadata with the same distro and Linux workspace instead of Windows paths', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'mf-dsh-wsl-list-'));
+  const target = { distribution: 'Fixture-Distro', cwd: '/mnt/d/work', home: '/home/fixture/.dsh' };
+  const saved = {
+    ...connection,
+    executablePath: '/home/fixture/bin/dsh',
+    homePath: target.home,
+    wslDistribution: target.distribution,
+  };
+  const selection = {
+    connectionId: saved.id,
+    revision: saved.revision,
+    createdAt: saved.createdAt,
+  };
+  try {
+    const resolve = vi.spyOn(wslSupport, 'resolveWslTarget').mockResolvedValue(target);
+    vi.spyOn(wslSupport, 'wslHostFile').mockReturnValue(cwd);
+    vi.spyOn(snapshot, 'resolveEffectiveExecutable').mockReturnValue(process.execPath);
+    vi.spyOn(snapshot, 'nativeExecutableSignature').mockReturnValue('fixture');
+    const instances: FakeAcp[] = [];
+    const listing = new DshSessionListing(
+      async () => ({ owner: 'owner', connection: saved, cwd }),
+      (options) => {
+        const fake = new FakeAcp(options);
+        instances.push(fake);
+        const request = fake.request.bind(fake);
+        fake.request = async (method, params) => {
+          if (method !== 'session/list') return request(method, params);
+          fake.calls.push({ method, params });
+          return {
+            sessions: [
+              { sessionId: 'linux-session', cwd: target.cwd },
+              { sessionId: 'windows-session', cwd },
+            ],
+          };
+        };
+        return fake as unknown as NativeRpcTransport;
+      },
+    );
+    const result = await listing.list(selection);
+    expect(resolve).toHaveBeenCalledWith(saved, cwd);
+    expect(instances[0]?.options).toMatchObject({
+      wsl: target,
+      cwd,
+      executable: saved.executablePath,
+    });
+    expect(instances[0]?.calls[1]).toEqual({ method: 'session/list', params: { cwd: target.cwd } });
+    expect(result).toMatchObject({ status: 'available', sessions: [{ key: expect.any(String) }] });
+    expect(instances[0]?.closed).toBe(true);
+  } finally {
+    vi.restoreAllMocks();
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+it('only lists local ACP sessions on demand and never publishes native identifiers or provider text', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'mf-session-list-'));
+  try {
+    const saved = { ...connection, executablePath: process.execPath, homePath: cwd };
+    const instances: FakeAcp[] = [];
+    let owner = 'profile';
+    let mode = 'supported';
+    const open = () =>
+      new DshSessionListing(
+        async () => ({ owner, connection: saved, cwd }),
+        (options) => {
+          const fake = new FakeAcp(options);
+          instances.push(fake);
+          const request = fake.request.bind(fake);
+          fake.request = async (method, params) => {
+            if (method === 'initialize' && mode === 'unsupported') {
+              fake.calls.push({ method, params });
+              return {
+                protocolVersion: 1,
+                agentCapabilities: { sessionCapabilities: { resume: {} } },
+              };
+            }
+            if (method !== 'session/list') return request(method, params);
+            fake.calls.push({ method, params });
+            if (mode === 'drift') owner = 'other';
+            if (mode === 'identity')
+              await writeFile(join(cwd, 'cordis.patch.yml'), 'changed: true');
+            if (mode === 'revision') saved.revision++;
+            if (mode === 'home') saved.homePath = tmpdir();
+            if (mode === 'close') listing.cancel();
+            return {
+              sessions: [
+                {
+                  sessionId: 'native-secret',
+                  cwd,
+                  title: 'token-secret',
+                  updatedAt: '2026-01-02T03:04:05Z',
+                  _meta: { reasoning: 'hidden' },
+                },
+                { sessionId: 'foreign', cwd: join(cwd, 'other') },
+              ],
+            };
+          };
+          return fake as unknown as NativeRpcTransport;
+        },
+      );
+    const selection = {
+      connectionId: saved.id,
+      revision: saved.revision,
+      createdAt: saved.createdAt,
+    };
+    let listing = open();
+    expect(instances).toHaveLength(0);
+    expect(await listing.list(selection)).toEqual({
+      status: 'available',
+      sessions: [
+        {
+          key: expect.stringMatching(/^[a-f0-9]{64}$/),
+          updatedAt: Date.parse('2026-01-02T03:04:05Z'),
+        },
+      ],
+      hasMore: false,
+    });
+    expect(instances[0]?.calls.map((call) => call.method)).toEqual(['initialize', 'session/list']);
+    expect(instances[0]?.calls[1]?.params).toEqual({ cwd });
+    expect(instances[0]?.closed).toBe(true);
+    mode = 'unsupported';
+    expect(await open().list(selection)).toEqual({ status: 'unsupported' });
+    expect(instances[1]?.calls.map((call) => call.method)).toEqual(['initialize']);
+    mode = 'drift';
+    await expect(open().list(selection)).rejects.toThrow();
+    expect(instances[2]?.closed).toBe(true);
+    mode = 'close';
+    listing = open();
+    await expect(listing.list(selection)).rejects.toThrow();
+    expect(instances[3]?.closed).toBe(true);
+    mode = 'identity';
+    await expect(open().list(selection)).rejects.toThrow();
+    mode = 'home';
+    await expect(open().list(selection)).rejects.toThrow();
+    saved.homePath = cwd;
+    mode = 'revision';
+    await expect(open().list(selection)).rejects.toThrow();
+    saved.revision = selection.revision;
+    saved.driver = 'codex';
+    expect(await open().list(selection)).toEqual({ status: 'unsupported' });
+    expect(instances).toHaveLength(7);
+    saved.driver = 'dsh';
+    saved.revision++;
+    await expect(open().list(selection)).rejects.toThrow();
+    expect(instances).toHaveLength(7);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
   }
 });

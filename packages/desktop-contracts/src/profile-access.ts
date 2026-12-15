@@ -1,7 +1,13 @@
 import { z } from 'zod';
 export type ProfileKind = 'local' | 'registered';
 export type ProfileUnlockState = 'LOCKED' | 'UNLOCKED';
-export type ProfileCloudState = 'UNBOUND' | 'CHECKING' | 'ONLINE' | 'OFFLINE' | 'REAUTH_REQUIRED';
+export type ProfileCloudState =
+  | 'UNBOUND'
+  | 'CHECKING'
+  | 'ONLINE'
+  | 'OFFLINE'
+  | 'REAUTH_REQUIRED'
+  | 'ACCOUNT_CLOSED';
 
 export interface ProfileSummary {
   profileId: string;

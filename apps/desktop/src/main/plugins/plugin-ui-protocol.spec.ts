@@ -15,6 +15,7 @@ import {
 import { PluginChannels } from '@memoflow/desktop-contracts';
 import { MarkdownContextService, type PlatformContextService } from '@memoflow/ai';
 import { PluginInstaller } from './plugin-installer';
+import { isOfficialBodySenseProfilePresentation } from './plugin-ui-bridge';
 import { parsePluginUiUrl } from './plugin-ui-protocol';
 import { PluginRegistry, type PluginInstallation } from './plugin-registry';
 import { PluginSelectionStore } from './plugin-selection-store';
@@ -119,6 +120,7 @@ async function installedRuntime(
     includeOutsideSymlink?: boolean;
     context?: PlatformContextService;
     pluginId?: string;
+    source?: string;
     exports?: string[];
     toolsFor?: Parameters<typeof composePlugins>[0]['toolsFor'];
     selectionStore?: PluginSelectionStore;
@@ -182,7 +184,8 @@ async function installedRuntime(
     return new Response(archive, { status: 200 });
   }) as never);
   const staged = await installer.stage(
-    options.pluginId ? options.pluginId.split('.')[0] + '/fixture@1.0.0' : 'demo/body@1.0.0',
+    options.source ??
+      (options.pluginId ? options.pluginId.split('.')[0] + '/fixture@1.0.0' : 'demo/body@1.0.0'),
   );
   const installed = await installer.commit(staged);
   const db = memoryDb();
@@ -396,6 +399,7 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
     );
     const runtime = await installedRuntime({
       pluginId: 'bodysense.body',
+      source: 'BakerSean168/bodysense@1.0.0',
       profileIdentity: provider,
     });
     roots.push(runtime.root);
@@ -957,4 +961,22 @@ describe('plugin UI sandbox: bridge validation and capability calls', () => {
       ),
     ).toMatchObject({ response: { ok: true } });
   });
+});
+
+it('requires a recognized host-recorded source for the BodySense presentation policy', () => {
+  const official = {
+    manifest: { id: 'bodysense.body' },
+    repository: 'https://github.com/BakerSean168/bodysense',
+  };
+  expect(isOfficialBodySenseProfilePresentation(official)).toBe(true);
+  expect(
+    isOfficialBodySenseProfilePresentation({
+      ...official,
+      repository: 'https://github.com/example/other',
+    }),
+  ).toBe(false);
+  expect(isOfficialBodySenseProfilePresentation({ manifest: official.manifest })).toBe(false);
+  expect(
+    isOfficialBodySenseProfilePresentation({ ...official, manifest: { id: 'example.other' } }),
+  ).toBe(false);
 });

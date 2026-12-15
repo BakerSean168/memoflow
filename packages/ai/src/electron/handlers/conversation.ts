@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import { readDesktopAcpCatalog } from './acp-catalog';
 import { AIChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
 import {
   LocalAgentClientCommandSchema,
@@ -100,6 +101,8 @@ export function registerConversationHandlers(
         switch (input.action) {
           case 'permissions':
             return ok(await runtime.permissions(owner, input.command));
+          case 'acp_catalog':
+            return ok(await readDesktopAcpCatalog());
           case 'list_connections':
             return ok(await runtime.listConnections(owner));
           case 'get_default':
@@ -141,6 +144,8 @@ export function registerConversationHandlers(
             return ok(await runtime.setConversationStatus(owner, input.id, input.status));
           case 'create_conversation':
             return ok(await runtime.createConversation(owner, input.conversation));
+          case 'revoke_handoff':
+            return ok(await runtime.revokeHandoff(owner, input.id, input.grantId));
           case 'switch_conversation':
             return ok(
               await runtime.switchConversation(owner, input.id, {
@@ -178,6 +183,14 @@ export function registerConversationHandlers(
             return ok(await runtime.revokeMcpClient(owner, input.id));
           case 'owner_draft_tool':
             return ok(await runtime.callOwnerDraftTool(owner, input, input.name, input.args));
+          case 'list_native_sessions':
+            return ok(
+              await runtime.listNativeSessions(
+                owner,
+                input.selection,
+                async () => (await ctx.auth.requireRequestContext()).identityId,
+              ),
+            );
           case 'list_gateway_audit':
             return ok(await runtime.listGatewayAudit(owner, input.limit));
         }
