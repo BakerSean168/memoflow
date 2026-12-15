@@ -370,7 +370,14 @@ const observedCatalogSchema = z.object({
 });
 
 /** The write-time view of one probe attempt; the reason is only persisted for failures. */
+interface CatalogAuthority {
+  identity: string;
+  resolvedExecutablePath?: string;
+  executableSignature?: string;
+}
+
 interface ProbeOutcome {
+  authority?: CatalogAuthority;
   status: LocalAgentStatus;
   reason?: SnapshotReason;
 }
@@ -815,7 +822,7 @@ export class LocalAgentRuntime {
     let probedConnection: LocalAgentConnection | undefined;
     let outcome: ProbeOutcome;
     try {
-      outcome = await this.runProbe(async () => {
+      outcome = await this.runCatalogProbe(async () => {
         const connection = await this.persist(() =>
           this.options.store.getConnection(identityId, id),
         );
@@ -838,15 +845,9 @@ export class LocalAgentRuntime {
       }
       throw error;
     }
-    if (probedConnection)
-      await this.recordCatalog(
-        identityId,
-        id,
-        probedConnection,
-        outcome.status,
-        outcome.reason,
-      ).catch(() => undefined);
-    return outcome;
+    return probedConnection
+      ? this.publishCatalogProbe(identityId, id, probedConnection, outcome)
+      : outcome;
   }
 
   /** Map a thrown probe failure to its stable snapshot state; Profile shutdown stays transient. */
@@ -879,6 +880,34 @@ export class LocalAgentRuntime {
    * the saved revision, driver, executable, Home and native credential identity
    * must all still match.
    */
+  private async publishCatalogProbe(
+    owner: string,
+    id: string,
+    connection: LocalAgentConnection,
+    outcome: ProbeOutcome,
+  ): Promise<ProbeOutcome> {
+    const accepted = await this.recordCatalog(
+      owner,
+      id,
+      connection,
+      outcome.status,
+      outcome.reason,
+      true,
+      outcome.authority,
+    ).catch(() => undefined);
+    return accepted === false ? this.supersededCatalog() : outcome;
+  }
+
+  private supersededCatalog(): ProbeOutcome {
+    return {
+      status: {
+        status: 'unavailable',
+        message: 'The Agent changed during discovery. Recheck the Agent.',
+      },
+      reason: 'unknown',
+    };
+  }
+
   private async recordCatalog(
     identityId: string,
     connectionId: string,
@@ -886,7 +915,8 @@ export class LocalAgentRuntime {
     status: LocalAgentStatus,
     reason?: SnapshotReason,
     allowEqualReplace = true,
-  ): Promise<void> {
+    authority?: CatalogAuthority,
+  ): Promise<false | void> {
     try {
       const latest = observed.id.startsWith('implicit:')
         ? observed
@@ -897,7 +927,7 @@ export class LocalAgentRuntime {
         latest.executablePath !== observed.executablePath ||
         (latest.homePath ?? null) !== (observed.homePath ?? null)
       )
-        return;
+        return authority ? false : undefined;
       let identity: string;
       try {
         identity = await nativeIdentity(latest.driver, latest.homePath);
@@ -905,17 +935,26 @@ export class LocalAgentRuntime {
         // A malformed credential file is itself a discovery result. Only a ready
         // catalog is unusable without an identity; failures may store a placeholder
         // digest that the next read rejects once nativeIdentity can run again.
-        if (status.status === 'ready') throw error;
+        if (status.status === 'ready') return false;
         identity = createHash('sha256')
           .update(JSON.stringify(['unverified', latest.driver, latest.homePath ?? null]))
           .digest('hex');
       }
+      const executable = this.executableFacts(latest);
+      if (
+        authority &&
+        (authority.identity !== identity ||
+          authority.resolvedExecutablePath !== executable.resolvedExecutablePath ||
+          authority.executableSignature !== executable.executableSignature)
+      )
+        return false;
       if (latest.driver === 'antigravity' && status.status === 'ready') {
         // AGY probes bind models to the exact native OAuth identity. Only a ready
         // snapshot has a model visibility partition, so this strict comparison is
         // deliberately ready-only; non-ready snapshots carry no models.
         const context = nativeModelVisibilityContext(latest, identity);
-        if (status.modelVisibilityContext !== context) return;
+        if (status.modelVisibilityContext !== context)
+          return status.modelVisibilityContext ? false : undefined;
       }
       const key = JSON.stringify([identityId, connectionId]);
       const visibilityContext =
@@ -926,7 +965,7 @@ export class LocalAgentRuntime {
         revision: latest.revision,
         driver: latest.driver,
         executablePath: latest.executablePath,
-        ...this.executableFacts(latest),
+        ...executable,
         homePath: latest.homePath ?? null,
         identity,
         ...(visibilityContext ? { visibilityContext } : {}),
@@ -936,6 +975,18 @@ export class LocalAgentRuntime {
       };
       if (!(await this.saveCatalog(identityId, connectionId, observation, allowEqualReplace)))
         return;
+      // Publishing a ready observation after an asynchronous write also requires
+      // its original proof. The file is still fenced when read after a process restart.
+      if (authority) {
+        const current = await this.loadCatalogConnection(identityId, connectionId);
+        if (
+          !current?.enabled ||
+          current.revision !== latest.revision ||
+          !(await this.matchesCatalogAuthority(current, authority))
+        )
+          return false;
+        this.assertActive();
+      }
       // The disk accepted this observation, so the memory cache may follow it.
       this.nativeCatalogObservations.set(key, observation);
       // Small, bounded in-memory cache; never persisted or shared across profiles.
@@ -1036,6 +1087,19 @@ export class LocalAgentRuntime {
       return { status: null, fresh: false };
     }
     if (identity !== proof.identity) {
+      await this.clearCatalog(identityId, id);
+      this.scheduleRefresh(identityId, id);
+      return { status: null, fresh: false };
+    }
+
+    // File replacement at the same configured path invalidates the model list,
+    // not just the displayed executable. A shared binary may affect multiple Homes.
+    const file = this.executableFacts(connection);
+    if (
+      proof.status.status === 'ready' &&
+      (file.resolvedExecutablePath !== proof.resolvedExecutablePath ||
+        file.executableSignature !== proof.executableSignature)
+    ) {
       await this.clearCatalog(identityId, id);
       this.scheduleRefresh(identityId, id);
       return { status: null, fresh: false };
@@ -1191,8 +1255,12 @@ export class LocalAgentRuntime {
     }
 
     try {
-      const outcome = await this.runProbe(async () => connection, identityId);
-      await this.recordCatalog(identityId, id, connection, outcome.status, outcome.reason);
+      const outcome = await this.publishCatalogProbe(
+        identityId,
+        id,
+        connection,
+        await this.runCatalogProbe(async () => connection, identityId),
+      );
       if (outcome.status.status === 'ready') this.resetRefreshPolicy(key, REFRESH_MIN_INTERVAL_MS);
       else if (outcome.status.status === 'unavailable') this.scheduleBackoff(key);
       else this.resetRefreshPolicy(key, CHEAP_RECONFIRM_INTERVAL_MS);
@@ -1276,7 +1344,7 @@ export class LocalAgentRuntime {
       async () => {
         let outcome: ProbeOutcome;
         try {
-          outcome = await this.runProbe(async () => connection, identityId);
+          outcome = await this.runCatalogProbe(async () => connection, identityId);
         } catch (error) {
           // Explicit verify still rejects, but the failed attempt is persisted first.
           if (!this.stopped && this.options.isActive?.() !== false) {
@@ -1292,17 +1360,60 @@ export class LocalAgentRuntime {
           }
           throw error;
         }
-        await this.recordCatalog(
-          identityId,
-          connection.id,
-          connection,
-          outcome.status,
-          outcome.reason,
-        ).catch(() => undefined);
-        return outcome;
+        return this.publishCatalogProbe(identityId, connection.id, connection, outcome);
       },
     );
     return status;
+  }
+
+  private async catalogAuthority(
+    connection: LocalAgentConnection,
+  ): Promise<CatalogAuthority | undefined> {
+    try {
+      const identity = await nativeIdentity(connection.driver, connection.homePath);
+      return { identity, ...this.executableFacts(connection) };
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async matchesCatalogAuthority(
+    connection: LocalAgentConnection,
+    expected: CatalogAuthority,
+  ) {
+    const current = await this.catalogAuthority(connection);
+    return (
+      current !== undefined &&
+      current.identity === expected.identity &&
+      current.resolvedExecutablePath === expected.resolvedExecutablePath &&
+      current.executableSignature === expected.executableSignature
+    );
+  }
+
+  private async runCatalogProbe(
+    loadConnection: () => Promise<LocalAgentConnection>,
+    identityId: string,
+  ): Promise<ProbeOutcome> {
+    let observed: LocalAgentConnection | undefined;
+    let authority: CatalogAuthority | undefined;
+    const outcome = await this.runProbe(async () => {
+      observed = await loadConnection();
+      authority = await this.catalogAuthority(observed);
+      return observed;
+    }, identityId);
+    if (outcome.status.status !== 'ready' || !observed) return outcome;
+    const current = await this.loadCatalogConnection(identityId, observed.id);
+    this.assertActive();
+    if (
+      current?.enabled &&
+      current.revision === observed.revision &&
+      authority &&
+      (await this.matchesCatalogAuthority(current, authority))
+    ) {
+      this.assertActive();
+      return { ...outcome, authority };
+    }
+    return this.supersededCatalog();
   }
 
   private async runProbe(
