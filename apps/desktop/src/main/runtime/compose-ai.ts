@@ -92,6 +92,7 @@ export interface ComposeAIElectronDependencies {
  * Composes the AI Electron module handle from the desktop runtime's database.
  */
 export interface ComposedAIElectron {
+  readonly idleForMaintenance: () => boolean;
   readonly module: AIElectronModuleDef;
   readonly releaseVaultIndex: (owner: string, bindingId: string) => Promise<void>;
   /** AI-owned Conversation shell portability capability for host registration. */
@@ -191,8 +192,14 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
   const module = createAIElectronModule({ instance });
   const releaseVaultIndex = (owner: string, bindingId: string) =>
     knowledgeIndexRepository.removeByBinding(owner, bindingId);
+  const idleForMaintenance = () => localAgentRuntime.isIdleForMaintenance();
   if (!contextService) {
-    return { module, releaseVaultIndex, portableCapability: instance.portableCapability };
+    return {
+      idleForMaintenance,
+      module,
+      releaseVaultIndex,
+      portableCapability: instance.portableCapability,
+    };
   }
   // The context index owns a libsql handle; closing it with the module avoids
   // leaking one writer per Profile switch.
@@ -207,6 +214,7 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
     },
     portableCapability: instance.portableCapability,
     releaseVaultIndex,
+    idleForMaintenance,
     contextService,
   };
 }

@@ -136,6 +136,7 @@ import { getSharedPathResolver } from './runtime-init';
 import { WindowManager } from './lifecycle/window-manager';
 import type { ProfilePathResolver } from './paths';
 import { ProfileRegistry } from './profile/profile-registry';
+import { registerManagedCodex } from './ipc/provider-installation-gate';
 import { DesktopProfileRuntimeManager } from './profile/desktop-profile-runtime-manager';
 import { registerProfileAccessIpc } from './profile/profile-access-ipc';
 import { ProfileAutoEnterPreference } from './profile/profile-auto-enter-preference';
@@ -177,6 +178,7 @@ const desktopShutdownCoordinator = new DesktopShutdownCoordinator({
   },
 });
 const windowManager = new WindowManager();
+const maintenanceChecks = new WeakMap<PowerSyncDatabase, () => boolean>();
 let activeFocusWindowController: FocusWindowController | null = null;
 let activeInterventionWindowController: InterventionWindowController | null = null;
 type StartStopRuntime = { start: () => void; stop: () => void };
@@ -871,6 +873,7 @@ async function registerBusinessModules(
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     labelService,
   });
+  maintenanceChecks.set(db, aiComposed.idleForMaintenance);
 
   // Plugins compose after AI: the registry already belongs to the single MCP
   // server and the context service is shared, so activation only fills tools.
@@ -1034,6 +1037,13 @@ async function initializeShellRuntime(): Promise<void> {
     profileRegistry,
     createSystemClock(),
     autoEnterPreference,
+  );
+  registerManagedCodex(
+    sharedResolver.roots.stateRoot,
+    () => windowManager.getMainWindow(),
+    () => profileRuntimeManager.getActiveProfileId(),
+    (id, work) => profileRegistry.withSingleProfile(id, work),
+    (db) => maintenanceChecks.get(db)?.() === true,
   );
   const cloudSessionStore = new CloudSessionStore(sharedResolver.roots.dataRoot);
   const cloudConnectionManager = new DesktopCloudConnectionManager(

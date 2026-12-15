@@ -730,6 +730,16 @@ export class LocalAgentRuntime {
     this.assertActive();
     await this.persist(() => this.options.store.setDefaultChoice(identityId, choice));
   }
+  isIdleForMaintenance(): boolean {
+    return (
+      !this.stopped &&
+      !this.runs.size &&
+      !this.probeFlights.size &&
+      !this.conversationLocks.size &&
+      !this.refreshQueue.size
+    );
+  }
+
   /** Stop every live turn that still holds this native connection revision. */
   cancelConnection(identityId: string, connectionId: string): void {
     for (const run of this.runs.values())
@@ -1366,6 +1376,7 @@ export class LocalAgentRuntime {
           driver: value.driver,
           createdAt: value.createdAt,
           updatedAt: value.updatedAt,
+          handoffReceipt: value.handoffReceipt,
         }),
     );
   }
@@ -1470,9 +1481,14 @@ export class LocalAgentRuntime {
       driver: LocalAgentDriver;
       modelId: string;
       pendingHandoff?: LocalAgentContextHandoff;
+      handoffReceipt?: { grantId: string };
     },
   ): Promise<
-    { throughItemId: string | null; build: (maxBytes: number) => Promise<string> } | undefined
+    | {
+        grantId: string | undefined;
+        build: (maxBytes: number) => Promise<ReturnType<typeof buildContextHandoff> | undefined>;
+      }
+    | undefined
   > {
     const handoff = conversation.pendingHandoff;
     if (!handoff) return undefined;
@@ -1482,14 +1498,19 @@ export class LocalAgentRuntime {
     const items = selectedHandoffItems(history.messages, handoff, conversation.id);
     if (!items.length) {
       await this.persist(() =>
-        this.options.store.clearHandoff(identityId, conversation.id, handoff.throughItemId),
+        this.options.store.recordHandoff(
+          identityId,
+          conversation.id,
+          conversation.handoffReceipt?.grantId,
+          'invalid',
+        ),
       );
       return undefined;
     }
     // The digest is rendered at context assembly time, sized to whatever of
     // the one shared budget remains after policy and explicit selections.
     return {
-      throughItemId: handoff.throughItemId,
+      grantId: conversation.handoffReceipt?.grantId,
       build: async (maxBytes) => {
         // Check again after knowledge hydration, immediately before driver.run.
         const latest = await this.persist(() =>
@@ -1500,9 +1521,14 @@ export class LocalAgentRuntime {
           handoff.targetProof !== (await this.handoffTargetProof(identityId, latest, modelId))
         ) {
           await this.persist(() =>
-            this.options.store.clearHandoff(identityId, conversation.id, handoff.throughItemId),
+            this.options.store.recordHandoff(
+              identityId,
+              conversation.id,
+              conversation.handoffReceipt?.grantId,
+              'invalid',
+            ),
           );
-          return '';
+          return undefined;
         }
         return buildContextHandoff({
           conversationId: conversation.id,
@@ -1512,7 +1538,7 @@ export class LocalAgentRuntime {
           toModelId: conversation.modelId,
           items,
           maxBytes,
-        }).text;
+        });
       },
     };
   }
@@ -1550,6 +1576,24 @@ export class LocalAgentRuntime {
     return this.persist(() =>
       this.options.store.deleteConversation(input.identityId, input.conversationId),
     );
+  }
+
+  async revokeHandoff(identityId: string, id: string, grantId: string) {
+    this.assertActive();
+    return this.withConversationLock(identityId, id, async () => {
+      if (this.hasActiveRun(identityId, id)) throw new LocalAgentError('CONFLICT');
+      await this.persist(() =>
+        this.options.store.recordHandoff(identityId, id, grantId, 'revoked'),
+      );
+      const {
+        nativeSessionId: _native,
+        connectionFingerprint: _configuration,
+        accountFingerprint: _account,
+        historyOrderVersion: _history,
+        ...view
+      } = await this.persist(() => this.options.store.getConversation(identityId, id));
+      return LocalAgentConversationSchema.parse(view);
+    });
   }
 
   /**
@@ -1768,9 +1812,12 @@ export class LocalAgentRuntime {
     let assistant: AssistantRuntimeMessageView | undefined;
     let executionPending = false;
     let pendingHandoff:
-      | { throughItemId: string | null; build: (maxBytes: number) => Promise<string> }
+      | {
+          grantId: string | undefined;
+          build: (maxBytes: number) => Promise<ReturnType<typeof buildContextHandoff> | undefined>;
+        }
       | undefined;
-    let handoffDelivered = false;
+    let assembledCount: number | undefined;
     let staged: Awaited<ReturnType<typeof stageNativeAttachments>> | undefined;
     try {
       const { conversation, connection } = await this.persist(() =>
@@ -2041,14 +2088,19 @@ export class LocalAgentRuntime {
           const remaining =
             NATIVE_CONTEXT_TOTAL_MAX_BYTES -
             Math.min(NATIVE_CONTEXT_TOTAL_MAX_BYTES, nativeContextSectionsBytes(sections));
-          const text = await pendingHandoff.build(remaining);
+          const digest = await pendingHandoff.build(remaining);
           if (run.abort.signal.aborted) {
             yield { type: 'cancelled' as const };
             return;
           }
-          if (text) {
-            handoffDelivered = true;
-            sections.push({ key: 'memoflow_thread_handoff', kind: 'application', value: text });
+          if (digest) {
+            assembledCount = digest.included;
+            if (digest.text)
+              sections.push({
+                key: 'memoflow_thread_handoff',
+                kind: 'application',
+                value: digest.text,
+              });
           }
         }
         const additionalContext = buildNativeAdditionalContext(sections);
@@ -2238,20 +2290,15 @@ export class LocalAgentRuntime {
           if (this.executionFailures.get(key)?.context === run.accountContext)
             this.executionFailures.delete(key);
           syncAssistantContent(assistant);
+          // A completed execution is never a pending retry, even on a local persistence failure.
+          const assembly =
+            pendingHandoff && assembledCount !== undefined
+              ? { grantId: pendingHandoff.grantId, included: assembledCount }
+              : undefined;
+          assembledCount = undefined;
           await this.persist(() =>
-            this.options.store.saveMessage(input.identityId, assistant!, true),
+            this.options.store.saveMessage(input.identityId, assistant!, true, assembly),
           );
-          // The new Agent accepted the handoff and answered, so it is delivered.
-          // A failed or cancelled turn keeps it for the retry that still needs it,
-          // as does a turn whose selections left no budget to deliver it at all.
-          if (pendingHandoff && handoffDelivered)
-            await this.persist(() =>
-              this.options.store.clearHandoff(
-                input.identityId,
-                conversation.id,
-                pendingHandoff!.throughItemId,
-              ),
-            );
           yield {
             ...envelope(),
             type: 'assistant.run.completed',
@@ -2333,6 +2380,23 @@ export class LocalAgentRuntime {
     } finally {
       input.signal?.removeEventListener('abort', onAbort);
       run.grant?.revoke();
+      // Failed or cancelled assembly remains revocable. Do not retry inference or replay tools.
+      if (
+        pendingHandoff &&
+        assembledCount !== undefined &&
+        !this.stopped &&
+        this.options.isActive?.() !== false
+      ) {
+        await this.persist(() =>
+          this.options.store.recordHandoff(
+            input.identityId,
+            input.conversationId,
+            pendingHandoff!.grantId,
+            assembledCount ? 'retry' : 'deferred',
+            assembledCount,
+          ),
+        ).catch(() => logger.warn('Could not record pending context handoff'));
+      }
       try {
         await run.driver?.close();
       } finally {

@@ -128,6 +128,21 @@ export default {
     importFields: 'Unsupported fields or managed setup. Remove environment, secrets and arguments.',
     importDriver: 'Unsupported driver. Use codex, claudeAgent, pi or opencode.',
     configInvalid: 'Check the name, executable, home path and any ACP arguments or variable name.',
+    managedCodex: {
+      install: 'Install',
+      update: 'Update alongside',
+      select: 'Use',
+      repair: 'Repair',
+      remove: 'Uninstall',
+      cancel: 'Cancel',
+      confirm: 'Confirm',
+      download: 'Downloading',
+      verify: 'Verifying',
+      done: 'Done. Review the path before saving.',
+      failed: 'Check network, installed version, file integrity and references.',
+      cancelled: 'Cancelled',
+      local: 'local only, not WSL',
+    },
     antigravityDownloadTitle: 'Official Antigravity ACP Server',
     antigravityDownloadHint:
       'Download the Google ZIP, extract both executables into the same folder, then set the server path above. Downloading does not install or sign you in. The agy CLI and desktop IDE are separate.',
@@ -253,6 +268,8 @@ export default {
     removeBindingConfirmDescription:
       'This Agent will lose its configured model. You can connect a model service again later.',
     deleteProviderConfirmTitle: 'Delete this Provider?',
+    deleteLocalInstanceDescription:
+      'Only this configuration is removed. The CLI, account directory and chats are kept. Instances referenced by chats can be disabled but not deleted.',
     deleteProviderConfirmDescription:
       'This Provider has {count} model binding(s). Deleting it cannot be undone.',
     instanceSaveError: 'Unable to save Agent instance',

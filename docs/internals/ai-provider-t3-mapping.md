@@ -33,9 +33,12 @@ updated: 2026-12-15T00:00:00+08:00
 | 看状态、复查       | `ProviderInstanceCard`、`localBinaryFingerprint`                                                                               | **适配**：`AISettings.vue` 先读缓存，显式复查经 Electron `handlers/conversation.ts` 进入 `probeDefaultDriver` 或 `probeConnection`。命令、探测版本、登录状态、模型目录和成功执行是不同证据；未知状态不能代替登出。见 `local-agent-runtime.spec.ts`。                                        |
 | 安装或修复         | `ProviderSetupSection` → `providerInstallStart` → `ProviderInstallation` → `VendorCliInstallation.ts` 的 `resolveSpawnCommand` | **未移植通用链路**：T3 区分 Codex 私有托管与厂商脚本，Claude 走厂商脚本，Antigravity 可回退托管。MemoFlow `AntigravityAcpDownload.vue` 仅打开下载地址；`AntigravityAcpDownload.spec.ts` 不是安装验证。                                                                                      |
 | 更新或卸载         | `ServerProviderUpdateInput` → `installationTargetKey`；`providerInstallRemove`、`uninstallManagedBinary`                       | **能力缺口**：T3 更新按能力和安装目标协调；对自定义路径或非托管程序不提供通用卸载。删除非 local ACP 实例后，服务端复核引用和预留，再清理托管平台二进制。MemoFlow `registry-support.ts` 是用户自装 Gemini、OpenCode、Goose 的固定元数据，`custom-acp` 是手动配置，不等于在线市场或原生驱动。 |
-| 选择运行位置       | `DesktopWslBackend` 可维护独立后端                                                                                             | **产品差异**：`apps/desktop/src/main/runtime/compose-ai.ts` 挂接本机运行时。MemoFlow 只用一个服务，不复制远程后端池。允许 Windows 上单个实例在本机 WSL 启动；探测、登录与运行须使用同一启动环境，不能把 Windows PATH 当成 WSL PATH。                                                        |
+| 选择运行位置       | `DesktopWslBackend` 可维护独立后端                                                                                             | **产品差异**：`apps/desktop/src/main/runtime/compose-ai.ts` 挂接本机运行时。MemoFlow 只用一个服务，不复制远程后端池。本批不含 #1524，不提供 WSL 启动或 WSL 软件管理。                                                                                                                       |
 
-产品决策是仅在新 Profile 首次初始化预置可删除的 Codex、DSH，删除后不补回。与基线分开看：#1524（本机 WSL 启动）、#1528（首次预置和普通删除）、#1531（固定版本 Codex 托管）均为该快照之外的候选；不可由此推断已支持所有 CLI 的安装、升级、卸载。
+### 基线之后的实例生命周期
+
+- #1528（`2d8334ee`，已合并）：与 T3 `ProviderInstanceRegistryHydration.ts` 的 `deriveProviderInstanceConfigMap` 不同，`desktop-profile-runtime-manager.ts` 仅在新 Profile 处于 pending、标记 ready 之前调用 `LocalAgentRepository.initializeNewProfile`，以单事务预置监督模式、业务写权限为空的 Codex 和 DSH。已存在配置或聊天则跳过。读取不再合成默认槽，已就绪的空 Profile 不补回。删除配置不卸载 CLI、不碰 Home；仍被聊天引用时拒绝删除，可禁用。见 `DesktopProfileRuntimeManager.spec.ts` 和 `agent-instance.registry.spec.ts`。
+- #1531（`8a6902d0`，已合并）：`ManagedCodex.vue` → `provider-installation-gate.ts` 的 `registerManagedCodex` → `provider-maintenance-runner.ts` 的 `maintain` → `vendor-cli-installation.ts` 的 `download` / `verify`。仅 Windows、Linux x64 原生 Codex 固定版本，经确认后校验摘要和版本，不运行通用厂商安装脚本。仅能移除未被引用的受管版本，不能卸载用户自装程序或其他驱动。见 `provider-maintenance-runner.spec.ts`，不代表实机验证。
 
 ### 离线复核上游变化
 

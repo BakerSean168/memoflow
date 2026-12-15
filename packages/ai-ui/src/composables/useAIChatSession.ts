@@ -24,6 +24,8 @@ export interface UseAIChatSessionOptions {
   /** Transitional shell/workflow client. Open-chat transcript execution never uses it. */
   service: AIChatService;
   localAgent?: LocalAgentClient;
+  queueIdentity?: () => string;
+  queueCatalog?: () => import('./useQueuedTurn').QueueCatalog | undefined;
   /** Refresh a native discovery snapshot once after an observed terminal result; never retry inference. */
   onNativeRunSettled?: (connectionId: string) => void;
   getPermissionMode?: () => AIChatPermissionMode;
@@ -378,6 +380,7 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
     answerAskUser: stream.answerAskUser,
     cancelAskUser: stream.cancelAskUser,
     chatMessage,
+    queuedTurn: stream.queuedTurn,
     chatLoading,
     chatConversationId,
     chatTimeline,

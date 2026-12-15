@@ -14,7 +14,7 @@
       "path": "apps/server/src/orchestration-v2/ContextHandoffDelivery.ts",
       "symbol": "deliverContextHandoffs",
       "blob": "c52b0864471bd4119334bf9b83bad9ba3143688a",
-      "local": "packages/ai/src/server/local-agent/local-agent-runtime.ts",
+      "local": "packages/ai/src/server/infrastructure/adapters/powersync/local-agent.repository.ts",
       "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
     },
     {
@@ -42,6 +42,14 @@
       "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
     },
     {
+      "group": "chat",
+      "path": "apps/server/src/orchestration-v2/ThreadSettlementService.ts",
+      "symbol": "threadHasQueuedTurnStart",
+      "blob": "8926b578a6bec79fedcf43889c807c241141fe73",
+      "local": "packages/ai-ui/src/composables/useQueuedTurn.ts",
+      "test": "packages/ai-ui/src/composables/useAIChatView.lifecycle.spec.ts"
+    },
+    {
       "group": "instance",
       "path": "apps/server/src/provider/builtInDrivers.ts",
       "symbol": "BUILT_IN_DRIVERS",
@@ -62,8 +70,8 @@
       "path": "apps/server/src/provider/providerInstallation.ts",
       "symbol": "ProviderInstallation",
       "blob": "5c7558257473d0fe993bfb261502797db24eff33",
-      "local": "packages/setting-ui/src/components/AntigravityAcpDownload.vue",
-      "test": "packages/setting-ui/src/components/AntigravityAcpDownload.spec.ts"
+      "local": "apps/desktop/src/main/ipc/provider-installation-gate.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
     },
     {
       "group": "instance",
@@ -74,28 +82,36 @@
       "test": "packages/ai/src/server/application/agent-instance/agent-instance.registry.spec.ts"
     },
     {
+      "group": "instance",
+      "path": "apps/server/src/provider/ProviderInstanceRegistryHydration.ts",
+      "symbol": "deriveProviderInstanceConfigMap",
+      "blob": "737b30e88f6f71d43e8fc5afc4b61bf05ae8376d",
+      "local": "apps/desktop/src/main/profile/desktop-profile-runtime-manager.ts",
+      "test": "apps/desktop/src/main/profile/DesktopProfileRuntimeManager.spec.ts"
+    },
+    {
       "group": "maintenance",
       "path": "apps/server/src/provider/providerMaintenanceRunner.ts",
       "symbol": "installationTargetKey",
       "blob": "40c712d2c25a4b5cfb66c18d1a7e1f5b992a3e3f",
-      "local": "packages/ai/src/server/local-agent/local-agent-runtime.ts",
-      "test": "packages/ai/src/server/local-agent/local-agent-runtime.spec.ts"
+      "local": "apps/desktop/src/main/ipc/provider-maintenance-runner.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
     },
     {
       "group": "maintenance",
       "path": "apps/server/src/provider/VendorCliInstallation.ts",
       "symbol": "resolveSpawnCommand",
       "blob": "09a3b5fb9d19812ef75dcb205b585dc106b702f8",
-      "local": "packages/setting-ui/src/components/AntigravityAcpDownload.vue",
-      "test": "packages/setting-ui/src/components/AntigravityAcpDownload.spec.ts"
+      "local": "apps/desktop/src/main/ipc/vendor-cli-installation.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
     },
     {
       "group": "maintenance",
       "path": "apps/server/src/ws.ts",
       "symbol": "providerInstallRemove",
       "blob": "ec850264753ccea61efdda9e1cdf4ca364028eec",
-      "local": "packages/ai/src/electron/handlers/conversation.ts",
-      "test": "packages/ai/src/server/local-agent/local-agent-runtime.spec.ts"
+      "local": "apps/desktop/src/main/ipc/provider-installation-gate.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
     },
     {
       "group": "instance",
@@ -126,8 +142,8 @@
       "path": "apps/web/src/components/settings/ProviderSetupSection.tsx",
       "symbol": "ProviderSetupSection",
       "blob": "ae8b598f53259e39d24370e755d775b178b39d77",
-      "local": "packages/setting-ui/src/components/LocalAgentSettings.vue",
-      "test": "packages/setting-ui/src/components/AISettings.spec.ts"
+      "local": "packages/setting-ui/src/components/ManagedCodex.vue",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
     },
     {
       "group": "chat",
@@ -142,16 +158,16 @@
       "path": "packages/contracts/src/rpc.ts",
       "symbol": "providerInstallStart",
       "blob": "1ae37ff91ee45326248893513348a18a3657eab2",
-      "local": "packages/ai/src/electron/handlers/conversation.ts",
-      "test": "packages/ai/src/server/local-agent/local-agent-runtime.spec.ts"
+      "local": "apps/desktop/src/main/ipc/provider-installation-gate.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
     },
     {
       "group": "maintenance",
       "path": "packages/contracts/src/server.ts",
       "symbol": "ServerProviderUpdateInput",
       "blob": "2bde1adf7e7f8e430f773b50a31969d367afe59a",
-      "local": "packages/ai-contracts/src/api/local-agent.dto.ts",
-      "test": "packages/ai/src/server/local-agent/local-agent-runtime.spec.ts"
+      "local": "apps/desktop/src/main/ipc/provider-maintenance-runner.ts",
+      "test": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts"
     },
     {
       "group": "instance",

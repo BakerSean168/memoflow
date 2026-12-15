@@ -26,7 +26,12 @@ updated: 2026-12-15T00:00:00+08:00
 | 如何裁剪             | `packages/provider-core/src/server/handoffBudget.ts` 的 `handoffBudget`、`selectHistory`                                   | **算法适配**：`native-handoff.ts` 的 `buildContextHandoff` 只使用共享 64,000 字节上下文在策略和本轮显式选择后剩余的预算，报告省略；不照搬 T3 token 上限，不保证 12 条全文，也不承诺能回读其他 Agent 的历史。                                                                                       |
 | 送达与失败           | `ContextHandoffDelivery.ts` 的 `deliverContextHandoffs` → `ProviderTurnStartService.ts` 的 `ProviderTurnStartServiceV2`    | **适配**：`local-agent-runtime.ts` 的 `handoffForTurn` 在构造时重验目标，漂移不发送；以 `memoflow_thread_handoff` 注入，已纳入且成功完成才清除。失败后目标自身的会话可能已建立，不等于复用来源会话。见 `conversation-switch.spec.ts`、`useAIChatView.lifecycle.spec.ts`。                          |
 
-#1527（本地上下文纳入记录及撤销）、#1532（确认完成后排队一条显式文本）是基线外候选；本地记录不能证明模型已阅读。**直接移植**的例子是原有 `MessagesTimeline.logic.ts` 的局部纯投影与断言，仍受 `59c38681` 的 [UPSTREAM](../../packages/ai-ui/src/t3-parity/UPSTREAM.md) 和 [provenance](../../packages/ai-ui/tests/t3-parity/provenance.json) 约束；这里没有重录时间线、重置旧哈希或把该证据扩张到会话切换。
+### 基线之后的交接与下一轮
+
+- #1527（`86ee83a8`，已合并）：`LocalAgentRepository.recordHandoff` 以授权标识保护待交接状态，允许撤销。结束本轮时将纳入结果和消息完成一起提交；`assembled` 仅表示本地组装，不证明模型已阅读。见 `conversation-switch.spec.ts` 和 `useAIChatView.lifecycle.spec.ts`。
+- #1532（`d2b38d4c`，已合并）：对照 T3 `ThreadSettlementService.ts` 的 `threadHasQueuedTurnStart`，MemoFlow `useQueuedTurn.ts` 只允许在运行时显式排队一条纯文本，按聊天保存在内存，不是持久化队列。匹配同一轮的完成事件后，`release` 复核身份、聊天、实例、模型和草稿；失败、取消、待交互或目标变化不自动发。见 `useAIChatView.lifecycle.spec.ts`、`useAssistantStream.spec.ts`。
+
+**直接移植**的例子是原有 `MessagesTimeline.logic.ts` 的局部纯投影与断言，仍受 `59c38681` 的 [UPSTREAM](../../packages/ai-ui/src/t3-parity/UPSTREAM.md) 和 [provenance](../../packages/ai-ui/tests/t3-parity/provenance.json) 约束；这里没有重录时间线、重置旧哈希或把该证据扩张到会话切换。
 
 ## 固定审查基准
 

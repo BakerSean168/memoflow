@@ -1,0 +1,140 @@
+import { ipcMain, dialog, type BrowserWindow } from 'electron';
+import { realpath } from 'node:fs/promises';
+import { normalize, isAbsolute } from 'node:path';
+import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
+import { ok, fail } from '@memoflow/transport-contracts/result';
+import { getPowerSyncDatabase } from '../database/powersync';
+import { maintain, type Guard, type Action } from './provider-maintenance-runner';
+import { versions, type Version } from './vendor-cli-installation';
+
+const labels = {
+  install: '安装',
+  update: '并排更新至',
+  repair: '修复',
+  remove: '卸载',
+  select: '使用',
+};
+const key = (path: string) =>
+  normalize(path)
+    .toLowerCase()
+    .replace(/\.exe$/i, '');
+async function referenced(value: unknown, path: string): Promise<boolean> {
+  if (typeof value === 'string') {
+    if (key(value) === key(path)) return true;
+    if (!isAbsolute(value)) return false;
+    for (const candidate of process.platform === 'win32' ? [value, value + '.exe'] : [value]) {
+      try {
+        if (key(await realpath(candidate)) === key(path)) return true;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return true;
+      }
+    }
+  }
+  if (value && typeof value === 'object') {
+    for (const child of Object.values(value)) if (await referenced(child, path)) return true;
+  }
+  return false;
+}
+export function registerManagedCodex(
+  root: string,
+  window: () => BrowserWindow | null,
+  active: () => string | null,
+  exclusive: (profile: string, work: () => Promise<void>) => Promise<void>,
+  idle: (db: NonNullable<ReturnType<typeof getPowerSyncDatabase>>) => boolean,
+) {
+  let current: AbortController | undefined;
+  let stage = 'idle';
+  const refused = () =>
+    fail({ code: 'VALIDATION_ERROR', message: 'Managed Codex maintenance unavailable' });
+  ipcMain.handle(
+    ProviderMaintenanceChannels.MANAGED_CODEX,
+    async (
+      event,
+      request: { action?: Action | 'cancel' | 'status'; locale?: string; version?: Version },
+    ) => {
+      const owner = window();
+      if (
+        !owner ||
+        event.sender !== owner.webContents ||
+        event.senderFrame !== owner.webContents.mainFrame
+      )
+        return refused();
+      const { action, version } = request ?? {};
+      if (action === 'status') return ok({ stage });
+      if (action === 'cancel') {
+        current?.abort();
+        return ok({ stage });
+      }
+      const profile = active();
+      const db = getPowerSyncDatabase();
+      if (
+        !profile ||
+        !db ||
+        current ||
+        typeof action !== 'string' ||
+        !Object.keys(labels).includes(action) ||
+        !version ||
+        !versions.includes(version)
+      )
+        return refused();
+      const controller = new AbortController();
+      current = controller;
+      stage = 'confirm';
+      const guard: Guard = async (path, commit) => {
+        await exclusive(profile, () =>
+          db.writeTransaction(async (tx) => {
+            const rows = await tx.getAll<{ record_json: string }>(
+              'SELECT record_json FROM ai_agent_instances UNION ALL SELECT record_json FROM ai_local_agent_connections',
+            );
+            for (const row of rows) {
+              if (!row.record_json || (await referenced(JSON.parse(row.record_json), path)))
+                throw Error('referenced');
+            }
+            if (active() !== profile || db !== getPowerSyncDatabase())
+              throw Error('profile changed');
+            await commit(() => {
+              controller.signal.throwIfAborted();
+              if (active() !== profile || db !== getPowerSyncDatabase() || !idle(db))
+                throw Error('active or changed');
+            });
+          }),
+        );
+      };
+      try {
+        const zh = request.locale !== 'en';
+        const verb = zh
+          ? labels[action]
+          : {
+              install: 'Install',
+              update: 'Update alongside to',
+              repair: 'Repair',
+              remove: 'Uninstall',
+              select: 'Use',
+            }[action];
+        const { response } = await dialog.showMessageBox(owner, {
+          type: 'question',
+          message: verb + ' Codex CLI ' + version + (zh ? '？' : '?'),
+          detail: zh
+            ? 'OpenAI 官方发行版 · 本机 x64 · MemoFlow 独立目录。不会自动保存实例设置。更新保留旧版。修复和卸载要求仅有一个账户且已解除所有引用。'
+            : 'Official OpenAI release · local x64 · isolated MemoFlow directory. Settings will not be saved automatically. Updates keep the prior version. Repair and uninstall require a single idle profile with no references.',
+          buttons: [zh ? '取消' : 'Cancel', verb],
+          defaultId: 0,
+          cancelId: 0,
+        });
+        if (response !== 1 || active() !== profile || db !== getPowerSyncDatabase())
+          return ok({ stage: 'cancelled' });
+        controller.signal.throwIfAborted();
+        const path = await maintain(root, version, action, controller.signal, guard, (s) => {
+          stage = s;
+        });
+        if (active() !== profile || db !== getPowerSyncDatabase()) return refused();
+        return ok({ stage: 'done', path });
+      } catch {
+        return controller.signal.aborted ? ok({ stage: 'cancelled' }) : refused();
+      } finally {
+        stage = 'idle';
+        current = undefined;
+      }
+    },
+  );
+}

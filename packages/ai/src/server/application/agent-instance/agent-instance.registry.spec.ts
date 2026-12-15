@@ -22,29 +22,74 @@ const instance = {
   accentColor: '#6469da',
   enabled: true,
 };
-const defaultInstanceIds = [
-  'codex',
-  'claude',
-  'pi',
-  'dsh',
-  'antigravity',
-  'gemini',
-  'opencode',
-  'goose',
-];
+const defaultInstanceIds = ['codex', 'dsh'];
+it('seeds ordinary supervised connections just once, even with concurrent reads and deleting both', async () => {
+  const { db, registry } = setup();
+  const open = () => new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'desktop');
+  const local = new LocalAgentRepository(db);
+  await Promise.all([local.initializeNewProfile('a'), local.initializeNewProfile('a')]);
+  const [a, b] = await Promise.all([registry.list('a'), open().list('a')]);
+  expect(a).toEqual(b);
+  expect(a.instances.map((i) => i.instanceId).sort()).toEqual(defaultInstanceIds);
+  for (const item of a.instances) {
+    expect(item).toMatchObject({
+      revision: 1,
+      enabled: true,
+      legacyConnectionId: expect.any(String),
+      nativeConfig: {
+        executablePath: item.driver,
+        writeScopes: [],
+        nativePermissionMode: 'supervised',
+      },
+    });
+    await registry.execute('a', {
+      action: 'remove',
+      instanceId: item.instanceId,
+      expectedRevision: item.revision,
+    });
+    expect((await open().list('a')).instances.some((other) => other.driver === item.driver)).toBe(
+      false,
+    );
+  }
+  expect((await open().list('a')).instances).toEqual([]);
+  await open().execute('a', { action: 'create', instance: { ...instance, instanceId: 'codex' } });
+  const [added] = (await open().list('a')).instances;
+  expect(added.instanceId).toBe('codex');
+  expect(added.legacyConnectionId).not.toBe(
+    a.instances.find((i) => i.driver === 'codex')?.legacyConnectionId,
+  );
+});
+it('adopts existing configurations without injecting defaults even after the last deletion', async () => {
+  const { db, registry } = setup();
+  const local = new LocalAgentRepository(db);
+  await local.createConnection('a', {
+    driver: 'pi',
+    instanceSlug: 'personal',
+    name: 'Pi',
+    enabled: false,
+    executablePath: 'pi',
+    writeScopes: [],
+  });
+  await local.initializeNewProfile('a');
+  expect((await registry.list('a')).instances.map((i) => i.instanceId)).toEqual(['personal']);
+  await registry.execute('a', { action: 'remove', instanceId: 'personal', expectedRevision: 1 });
+  expect(
+    (await new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'desktop').list('a'))
+      .instances,
+  ).toEqual([]);
+});
 describe('Agent registry with real SQLite persistence', () => {
-  it('synthesizes the local defaults without writes and persists a created instance across reload', async () => {
+  it('seeds local defaults and persists a created instance across reload', async () => {
     const { db, registry } = setup();
-    expect((await registry.list('a')).instances.map((item) => item.instanceId)).toEqual(
+    await new LocalAgentRepository(db).initializeNewProfile('a');
+    expect((await registry.list('a')).instances.map((item) => item.instanceId).sort()).toEqual(
       defaultInstanceIds,
     );
     expect(await db.getAll('SELECT * FROM ai_agent_instances')).toEqual([]);
     await registry.execute('a', { action: 'create', instance });
     const reloaded = new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'desktop');
     expect((await reloaded.list('a')).instances).toContainEqual(expect.objectContaining(instance));
-    expect((await reloaded.list('b')).instances.map((item) => item.instanceId)).toEqual(
-      defaultInstanceIds,
-    );
+    expect((await reloaded.list('b')).instances).toEqual([]);
     const web = setup('web').registry;
     expect((await web.list('a')).instances).toEqual([]);
     await expect(web.execute('a', { action: 'create', instance })).rejects.toMatchObject({
@@ -67,9 +112,10 @@ describe('Agent registry with real SQLite persistence', () => {
     await expect(registry.execute('b', remove)).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect((await registry.list('a')).instances).toContainEqual(expect.objectContaining(instance));
   });
-  it('keeps all default identities and uses CAS 0 to edit an implicit default', async () => {
+  it('guards edits to persisted presets with revision checks', async () => {
     const { db, registry } = setup();
-    expect((await registry.list('a')).instances.map((item) => item.instanceId)).toEqual(
+    await new LocalAgentRepository(db).initializeNewProfile('a');
+    expect((await registry.list('a')).instances.map((item) => item.instanceId).sort()).toEqual(
       defaultInstanceIds,
     );
     await registry.execute('a', {
@@ -79,7 +125,7 @@ describe('Agent registry with real SQLite persistence', () => {
     await registry.execute('a', {
       action: 'update',
       instanceId: 'codex',
-      expectedRevision: 0,
+      expectedRevision: 1,
       patch: {
         name: 'Personal',
         enabled: false,
@@ -97,7 +143,7 @@ describe('Agent registry with real SQLite persistence', () => {
     ).toMatchObject({ name: 'Personal', enabled: false });
     expect(
       (await registry.list('a')).instances.filter((item) => item.instanceId === 'codex'),
-    ).toEqual([expect.objectContaining({ name: 'Personal', enabled: false, revision: 1 })]);
+    ).toEqual([expect.objectContaining({ name: 'Personal', enabled: false, revision: 2 })]);
     expect(
       (await registry.list('a')).instances.some((item) => item.instanceId === 'codex-work'),
     ).toBe(true);
@@ -112,7 +158,7 @@ describe('Agent registry with real SQLite persistence', () => {
     await expect(
       registry.execute('a', { action: 'remove', instanceId: 'codex', expectedRevision: 1 }),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
-    await registry.execute('a', { action: 'reset', instanceId: 'codex', expectedRevision: 1 });
+    await registry.execute('a', { action: 'reset', instanceId: 'codex', expectedRevision: 2 });
     expect(
       (await new LocalAgentRepository(db).listConnections('a')).find(
         (entry) => entry.instanceSlug === 'codex',
@@ -129,7 +175,7 @@ describe('Agent registry with real SQLite persistence', () => {
     ).toBeUndefined();
     expect(
       (await registry.list('a')).instances.find((item) => item.instanceId === 'codex')?.revision,
-    ).toBe(2);
+    ).toBe(3);
   });
   it('protects a claim committed after the deletion precheck', async () => {
     const { db, registry } = setup();
@@ -285,19 +331,20 @@ describe('Agent registry with real SQLite persistence', () => {
     expect(await new LocalAgentRepository(db).listConnections('a')).toEqual([]);
   });
   it('rejects provider binding on an external instance without changing its revision', async () => {
-    const { registry } = setup();
+    const { db, registry } = setup();
+    await new LocalAgentRepository(db).initializeNewProfile('a');
     await expect(
       registry.execute('a', {
         action: 'bind',
         instanceId: 'codex',
-        expectedRevision: 0,
+        expectedRevision: 1,
         connectionId: 'provider',
         modelId: 'model',
       }),
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(
       (await registry.list('a')).instances.find((entry) => entry.instanceId === 'codex'),
-    ).toMatchObject({ revision: 0 });
+    ).toMatchObject({ revision: 1 });
   });
   it('projects legacy default-slug connection as canonical default rather than duplicating it', async () => {
     const { db, registry } = setup();
@@ -464,21 +511,22 @@ describe('Agent registry with real SQLite persistence', () => {
 
 it('materializes AGY with its canonical ACP executable and preserves owner isolation', async () => {
   const { db, registry } = setup();
-  const defaults = await registry.list('owner');
-  expect(defaults.instances.find((item) => item.driver === 'antigravity')).toMatchObject({
-    instanceId: 'antigravity',
-    name: 'Antigravity (AGY)',
-    revision: 0,
-  });
-  expect(await new LocalAgentRepository(db).listConnections('owner')).toHaveLength(0);
+  expect((await registry.list('owner')).instances.some((i) => i.driver === 'antigravity')).toBe(
+    false,
+  );
   await registry.execute('owner', {
-    action: 'update',
-    instanceId: 'antigravity',
-    expectedRevision: 0,
-    patch: { enabled: true },
+    action: 'create',
+    instance: {
+      ...instance,
+      driver: 'antigravity',
+      instanceId: 'antigravity',
+      name: 'Antigravity (AGY)',
+    },
   });
   const local = new LocalAgentRepository(db);
-  const connections = await local.listConnections('owner');
+  const connections = (await local.listConnections('owner')).filter(
+    (c) => c.driver === 'antigravity',
+  );
   expect(connections).toHaveLength(1);
   expect(connections[0]).toMatchObject({
     driver: 'antigravity',
@@ -490,7 +538,9 @@ it('materializes AGY with its canonical ACP executable and preserves owner isola
     instanceId: 'antigravity',
     expectedRevision: 1,
   });
-  expect((await local.listConnections('owner'))[0].id).toBe(connections[0].id);
+  expect((await local.listConnections('owner')).find((c) => c.driver === 'antigravity')?.id).toBe(
+    connections[0].id,
+  );
   expect(await local.listConnections('other-owner')).toHaveLength(0);
   const web = setup('web').registry;
   await expect(

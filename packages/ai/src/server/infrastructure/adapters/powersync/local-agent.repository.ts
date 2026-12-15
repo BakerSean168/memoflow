@@ -7,6 +7,7 @@ import {
   AssistantRuntimeChoiceSchema,
   type LocalAgentContextHandoff,
   type AssistantRuntimeChoice,
+  LOCAL_AGENT_DEFAULT_EXECUTABLES,
   LocalAgentConnectionInputSchema,
   LocalAgentConnectionSchema,
   LocalAgentConversationCreateSchema,
@@ -61,6 +62,48 @@ function connectionFingerprint(connection: LocalAgentConnection) {
 /** Profile-scoped local records. Native checkpoints and credentials are never copied here. */
 export class LocalAgentRepository {
   constructor(private readonly db: IElectronDatabase) {}
+
+  /** Called only while the Profile descriptor is pending, before markReady.
+   * A failed first activation can retry this transaction; reads never backfill. */
+  async initializeNewProfile(owner: string): Promise<void> {
+    await this.db.writeTransaction(async (tx) => {
+      if (
+        await tx.getOptional(
+          `SELECT 1 FROM ai_local_agent_connections WHERE identity_id = ?
+          UNION ALL SELECT 1 FROM ai_agent_instances WHERE identity_id = ?
+          UNION ALL SELECT 1 FROM ai_agent_native_mappings WHERE identity_id = ?
+          UNION ALL SELECT 1 FROM ai_local_conversations WHERE identity_id = ?
+          UNION ALL SELECT 1 FROM ai_agent_conversation_bindings WHERE identity_id = ?
+          LIMIT 1`,
+          [owner, owner, owner, owner, owner],
+        )
+      )
+        return;
+      const now = Date.now();
+      for (const [driver, name] of [
+        ['codex', 'Codex'],
+        ['dsh', 'DSH'],
+      ] as const) {
+        const connection = LocalAgentConnectionSchema.parse({
+          id: randomUUID(),
+          driver,
+          name,
+          instanceSlug: driver,
+          executablePath: LOCAL_AGENT_DEFAULT_EXECUTABLES[driver],
+          enabled: true,
+          nativePermissionMode: 'supervised',
+          writeScopes: [],
+          revision: 1,
+          createdAt: now,
+          updatedAt: now,
+        });
+        await tx.execute(
+          'INSERT INTO ai_local_agent_connections (id, identity_id, record_json) VALUES (?, ?, ?)',
+          [connection.id, owner, JSON.stringify(connection)],
+        );
+      }
+    });
+  }
 
   private async read<T>(
     table: LocalTable,
@@ -384,6 +427,16 @@ export class LocalAgentRepository {
         connectionFingerprint: connectionFingerprint(connection),
         nativeSessionId: sameConnection ? conversation.nativeSessionId : null,
         accountFingerprint: sameConnection ? conversation.accountFingerprint : null,
+        handoffReceipt: input.handoff?.selection?.length
+          ? {
+              grantId: randomUUID(),
+              selected: input.handoff.selection.length,
+              included: 0,
+              state: 'pending',
+            }
+          : sameConnection
+            ? conversation.handoffReceipt
+            : undefined,
         pendingHandoff: input.handoff ?? (sameConnection ? conversation.pendingHandoff : undefined),
         updatedAt: Date.now(),
       });
@@ -394,8 +447,14 @@ export class LocalAgentRepository {
       return next;
     });
   }
-  /** Clear a consumed handoff; a no-op when it was already cleared or replaced. */
-  async clearHandoff(owner: string, id: string, throughItemId: string | null): Promise<void> {
+  /** Update only the observed grant. Retry/deferred keep references, terminal states discard them. */
+  async recordHandoff(
+    owner: string,
+    id: string,
+    grantId: string | undefined,
+    state: 'invalid' | 'revoked' | 'retry' | 'deferred',
+    included = 0,
+  ): Promise<void> {
     await this.db.writeTransaction(async (tx) => {
       const conversation = await this.read(
         'ai_local_conversations',
@@ -404,9 +463,17 @@ export class LocalAgentRepository {
         StoredConversationSchema,
         tx,
       );
-      if (!conversation.pendingHandoff) return;
-      if (conversation.pendingHandoff.throughItemId !== throughItemId) return;
-      const { pendingHandoff: _handoff, ...rest } = conversation;
+      const receipt = conversation.handoffReceipt;
+      if (!conversation.pendingHandoff || receipt?.grantId !== grantId)
+        throw new LocalAgentError('CONFLICT');
+      const rest = StoredConversationSchema.parse({
+        ...conversation,
+        pendingHandoff:
+          state === 'retry' || state === 'deferred' ? conversation.pendingHandoff : undefined,
+        handoffReceipt: receipt
+          ? { ...receipt, state, included: state === 'revoked' ? receipt.included : included }
+          : undefined,
+      });
       await tx.execute(
         'UPDATE ai_local_conversations SET record_json = ? WHERE id = ? AND identity_id = ?',
         [JSON.stringify(rest), id, owner],
@@ -448,6 +515,7 @@ export class LocalAgentRepository {
     owner: string,
     message: AssistantRuntimeMessageView,
     complete: boolean,
+    handoff?: { grantId: string | undefined; included: number },
   ): Promise<void> {
     const item = StoredMessageSchema.parse({ ...message, complete });
     if (item.content.length > 200_000) throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
@@ -463,6 +531,21 @@ export class LocalAgentRepository {
           tx,
         ),
       );
+      // Persist the completed reply and consume its exact grant in the same row update.
+      // There must be no second receipt write that could turn a saved success into a retry.
+      if (
+        handoff &&
+        complete &&
+        item.role === 'assistant' &&
+        conversation.pendingHandoff &&
+        conversation.handoffReceipt?.grantId === handoff.grantId
+      ) {
+        if (handoff.included) conversation.pendingHandoff = undefined;
+        if (conversation.handoffReceipt) {
+          conversation.handoffReceipt.included = handoff.included;
+          conversation.handoffReceipt.state = handoff.included ? 'assembled' : 'deferred';
+        }
+      }
       const existing = await tx.getOptional<{
         identity_id: string;
         conversation_id: string;
