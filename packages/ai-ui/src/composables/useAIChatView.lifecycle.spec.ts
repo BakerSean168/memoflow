@@ -1283,25 +1283,17 @@ it('projects the active handoff from native summaries and revokes only its displ
     await flow.close();
   }
 }, 30000);
-it.each(['implicit default', 'saved instance'])(
+it.each(['first-run preset', 'saved instance'])(
   'integrates Registry → Probe → Select → Connection → Compose → Send for %s with Profile and quota isolation',
   async (kind) => {
     localStorage.clear();
     const flow = await nativeFlow();
     let wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'] | undefined;
     try {
-      if (kind === 'saved instance') {
-        await flow.registry.execute('profile-a', {
-          action: 'update',
-          instanceId: 'codex',
-          expectedRevision: 0,
-          patch: {},
-        });
-      }
+      await flow.store.initializeNewProfile('profile-a');
       const before = await flow.store.listConnections('profile-a');
-      const probe = before.length
-        ? await flow.local.probeConnection(before[0].id)
-        : await flow.local.probeDefaultDriver('codex');
+      const codex = before.find((item) => item.driver === 'codex')!;
+      const probe = await flow.local.probeConnection(codex.id);
       expect(probe).toMatchObject({
         status: 'ready',
         models: [{ id: 'fixture-model' }],
@@ -1316,7 +1308,7 @@ it.each(['implicit default', 'saved instance'])(
       if (kind === 'saved instance') {
         await flow.local.setDefaultChoice({
           runtimeKind: 'local_agent',
-          connectionId: before[0].id,
+          connectionId: codex.id,
           modelId: 'fixture-model',
         });
       }
@@ -1326,7 +1318,7 @@ it.each(['implicit default', 'saved instance'])(
       if (kind === 'saved instance') {
         await waitFor(() => expect(wrapper!.vm.canSendMessage).toBe(true));
         expect(wrapper.vm.runtimeChoice).toMatchObject({
-          connectionId: before[0].id,
+          connectionId: codex.id,
           modelId: 'fixture-model',
         });
       }
@@ -1346,8 +1338,8 @@ it.each(['implicit default', 'saved instance'])(
         'fixture-model',
         `local:${instance.legacyConnectionId ?? 'codex'}`,
       );
-      const [connection] = await flow.store.listConnections('profile-a');
-      expect(await flow.store.listConnections('profile-a')).toHaveLength(1);
+      const connection = await flow.store.getConnection('profile-a', codex.id);
+      expect(await flow.store.listConnections('profile-a')).toHaveLength(2);
       expect(connection.instanceSlug).toBe('codex');
       // Explicit verification is the only path that writes a ready snapshot;
       // composition itself never probes.
@@ -1420,16 +1412,19 @@ it.each(['implicit default', 'saved instance'])(
 
       wrapper.unmount();
       await flow.switchProfile();
+      await flow.store.initializeNewProfile('profile-b');
       ({ wrapper } = await mountView(flow.provide));
       await flushPromises();
       expect(wrapper.vm.runtimeChoice).toEqual({ runtimeKind: 'builtin' });
       expect(wrapper.find('[data-testid="ai-native-execution-status"]').exists()).toBe(false);
-      expect(await flow.store.listConnections('profile-b')).toEqual([]);
+      const otherConnection = (await flow.store.listConnections('profile-b')).find(
+        (item) => item.driver === 'codex',
+      )!;
       expect(await flow.local.listConversations()).toEqual([]);
       await expect(flow.store.getConversation('profile-b', conversationId)).rejects.toThrow();
       // A new Profile has no snapshot yet. An explicit check seeds one; the
       // catalog then converges through the snapshot event, not a composer probe.
-      await flow.local.probeDefaultDriver('codex');
+      await flow.local.probeConnection(otherConnection.id);
       await waitFor(() =>
         expect(
           wrapper!.vm.composerModels.filter(
@@ -1437,8 +1432,7 @@ it.each(['implicit default', 'saved instance'])(
           ),
         ).toHaveLength(1),
       );
-      await wrapper.vm.selectComposerModel('fixture-model', 'local:codex');
-      const [otherConnection] = await flow.store.listConnections('profile-b');
+      await wrapper.vm.selectComposerModel('fixture-model', `local:${otherConnection.id}`);
       expect(otherConnection.id).not.toBe(connection.id);
       await expect(flow.store.getConnection('profile-b', connection.id)).rejects.toThrow();
       const otherProbe = await flow.local.probeConnection(otherConnection.id);

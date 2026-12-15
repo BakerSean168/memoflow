@@ -155,6 +155,24 @@ describe('DesktopProfileRuntimeManager', () => {
 
   afterEach(async () => fs.promises.rm(rootDir, { recursive: true, force: true }));
 
+  it('seeds only pending Profiles, never ready Profiles with an empty provider list', async () => {
+    const first = await createLocal('Fresh');
+    const existing = await seedRegistered('existing');
+    await registry.markReady(existing.profileId);
+    const inserts = () =>
+      mocks.execute.mock.calls.filter(([sql]) =>
+        sql.includes('INSERT INTO ai_local_agent_connections'),
+      );
+    await runtime.openProfile(first.profileId, LOCAL_PASSWORD);
+    expect(inserts().map(([, args]) => [args[1], JSON.parse(args[2]).driver])).toEqual([
+      [first.localOwnerId, 'codex'],
+      [first.localOwnerId, 'dsh'],
+    ]);
+    await runtime.openProfile(existing.profileId);
+    await runtime.openProfile(first.profileId, LOCAL_PASSWORD);
+    expect(inserts()).toHaveLength(2);
+  }, 15000);
+
   it('requires the old password, invalidates it and disables remembered unlock after change', async () => {
     const profile = await createLocal('Change password');
     await runtime.openProfile(profile.profileId, LOCAL_PASSWORD, {
