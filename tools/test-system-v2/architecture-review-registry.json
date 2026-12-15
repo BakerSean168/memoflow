@@ -2928,7 +2928,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "8325bffd31a5cfb6b6592aba594954e3e18fa955fe4c6f6427dbd6b3724bde1a"
+      "sourceSha256": "022a04448c45a4055edb62294f38c85e74441d7d96afc4f5eabd6cb8825f71af"
     },
     {
       "path": "packages/app-vue/src/shared/components/ProductPropertyChip.spec.ts",
