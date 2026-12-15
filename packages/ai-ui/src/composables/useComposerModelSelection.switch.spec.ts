@@ -64,6 +64,7 @@ function mounted(
     draft?: boolean;
     history?: boolean;
     bodies?: string[];
+    livePair?: boolean;
   } = {},
 ) {
   const runtimeChoice = ref<AssistantRuntimeChoice>({
@@ -73,7 +74,14 @@ function mounted(
   });
   const syncConversationSummary = vi.fn();
   const chatConversationId = ref(options.draft ? '' : 'conversation-1');
-  const chatTimeline = ref(options.draft ? [] : [{ id: 'm1' }]);
+  const chatTimeline = ref(
+    options.draft
+      ? []
+      : [
+          { id: 'user-draft-123', role: 'user', status: 'success', content: 'first' },
+          { id: '1', role: 'assistant', status: 'success', content: 'second' },
+        ],
+  );
   const registrySnapshot = ref(snapshot());
   const catalog = {
     snapshot: computed(() => registrySnapshot.value),
@@ -176,7 +184,7 @@ function mounted(
                 id: String(i),
                 conversationId,
                 content,
-                role: 'user' as const,
+                role: options.livePair && i === 1 ? ('assistant' as const) : ('user' as const),
                 attachments: [],
                 createdAt: i,
               }))
@@ -223,6 +231,7 @@ function mounted(
     localAgent,
     agentRegistryClient,
     chatConversationId,
+    registrySnapshot,
     syncConversationSummary,
   };
 }
@@ -234,6 +243,56 @@ beforeEach(() => {
 afterEach(() => localStorage.clear());
 
 describe('in-thread Agent and model switch', () => {
+  it('switches directly with the exact visible pair, never a later item or repeated hidden question', async () => {
+    const view = mounted({
+      history: true,
+      livePair: true,
+      bodies: ['first', 'second', 'first', 'new row'],
+    });
+    await view.composer.switchWithHistory('sonnet', 'local:connection-claude');
+    expect(view.composer.handoffPrompt.value).toBeNull();
+    expect(view.localAgent.switchConversation).toHaveBeenCalledWith(
+      'conversation-1',
+      'connection-claude',
+      'sonnet',
+      [
+        { id: '0', role: 'user', content: 'first' },
+        { id: '1', role: 'assistant', content: 'second' },
+      ],
+      {
+        owner: identity,
+        conversationId: 'conversation-1',
+        source: { id: 'connection-codex', modelId: 'gpt-5', revision: 1, createdAt: 1 },
+        target: { id: 'connection-claude', modelId: 'sonnet', revision: 1, createdAt: 2 },
+      },
+    );
+  });
+
+  it('does not substitute unseen content or a changed instance during a direct switch', async () => {
+    const view = mounted({ history: true, livePair: true, bodies: ['edited', 'changed'] });
+    await view.composer.switchWithHistory('sonnet', 'local:connection-claude');
+    expect(view.localAgent.switchConversation).not.toHaveBeenCalled();
+    expect(toastError).toHaveBeenCalledWith(enAI.composer.handoffChanged);
+    const stale = mounted({ history: true, livePair: true });
+    const pending = stale.composer.switchWithHistory('sonnet', 'local:connection-claude');
+    stale.registrySnapshot.value.instances[1]!.revision++;
+    await pending;
+    expect(stale.localAgent.switchConversation).not.toHaveBeenCalled();
+  });
+
+  it('does not infer permission from choosing a model option', async () => {
+    const view = mounted({ history: true, livePair: true });
+    const pending = view.composer.selectComposerModel('sonnet', 'local:connection-claude', {
+      kind: 'serviceTier',
+      value: 'fast',
+    });
+    await vi.waitFor(() => expect(view.composer.handoffPrompt.value).not.toBeNull());
+    expect(view.localAgent.switchConversation).not.toHaveBeenCalled();
+    view.composer.finishHandoff(null);
+    await pending;
+    expect(view.localAgent.switchConversation).not.toHaveBeenCalled();
+  });
+
   it('prepares bounded ordinary history but does not switch until confirmation', async () => {
     const bodies = [...Array.from({ length: 15 }, (_, i) => 'turn ' + i), 'password: private'];
     const view = mounted({ history: true, bodies });

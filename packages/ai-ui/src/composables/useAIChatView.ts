@@ -834,6 +834,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       // configuration refresh.
       refreshComposerCatalog: () => catalog.ensureLoaded(),
       composerModelKey,
+      switchWithHistory: composerModel.switchWithHistory,
       handoffPrompt: composerModel.handoffPrompt,
       finishHandoff: composerModel.finishHandoff,
       modelCatalogLoading,

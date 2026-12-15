@@ -37,6 +37,7 @@ import {
   LocalAgentConversationSchema,
   HandoffSelectionSchema,
   type HandoffSelection,
+  type HandoffExpectation,
   AIChatPermissionModeSchema,
   AGENT_SUPPORTED_RUNTIME_MODES,
   resolveCompatibleRuntimeMode,
@@ -1630,6 +1631,35 @@ export class LocalAgentRuntime {
     } = saved;
     return LocalAgentConversationSchema.parse(view);
   }
+  /** Check locally observable identity, not a remote sign-in assertion. Generic
+   * ACP drivers can only prove their configured home partition. */
+  private async handoffSourceProof(owner: string, source: HandoffExpectation['source']) {
+    const previous = await this.persist(async () => {
+      try {
+        return await this.options.store.getConnection(owner, source.id);
+      } catch (error) {
+        if (error instanceof LocalAgentError && error.code === 'NOT_FOUND') return null;
+        throw error;
+      }
+    });
+    if (
+      !previous?.enabled ||
+      previous.revision !== source.revision ||
+      previous.createdAt !== source.createdAt
+    )
+      return null;
+    try {
+      const visible = nativeModelVisibilityContext(previous, await connectionIdentity(previous));
+      return createHash('sha256')
+        .update(
+          JSON.stringify(['memoflow:handoff-source:v1', owner, source.id, source.modelId, visible]),
+        )
+        .digest('hex');
+    } catch {
+      return null;
+    }
+  }
+
   /** A saved connection id alone can outlive edits to the executable, permissions or account. */
   private async handoffTargetProof(
     owner: string,
@@ -1708,10 +1738,16 @@ export class LocalAgentRuntime {
       grantId: conversation.handoffReceipt?.grantId,
       build: async (maxBytes) => {
         // Check again after knowledge hydration, immediately before driver.run.
+        const source = handoff.sourceBinding;
         const latest = await this.persist(() =>
           this.options.store.getConnection(identityId, handoff.toConnectionId),
         );
         if (
+          (source &&
+            (source.id !== handoff.fromConnectionId ||
+              source.modelId !== handoff.fromModelId ||
+              !handoff.sourceProof ||
+              handoff.sourceProof !== (await this.handoffSourceProof(identityId, source)))) ||
           !handoff.targetProof ||
           handoff.targetProof !== (await this.handoffTargetProof(identityId, latest, modelId))
         ) {
@@ -1808,7 +1844,12 @@ export class LocalAgentRuntime {
   async switchConversation(
     identityId: string,
     id: string,
-    input: { connectionId: string; modelId: string; selection?: HandoffSelection },
+    input: {
+      connectionId: string;
+      modelId: string;
+      selection?: HandoffSelection;
+      expected?: HandoffExpectation;
+    },
   ): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
     return this.withConversationLock(identityId, id, () =>
       this.switchConversationLocked(identityId, id, input),
@@ -1818,7 +1859,12 @@ export class LocalAgentRuntime {
   private async switchConversationLocked(
     identityId: string,
     id: string,
-    input: { connectionId: string; modelId: string; selection?: HandoffSelection },
+    input: {
+      connectionId: string;
+      modelId: string;
+      selection?: HandoffSelection;
+      expected?: HandoffExpectation;
+    },
   ): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
     this.assertActive();
     if (
@@ -1834,6 +1880,21 @@ export class LocalAgentRuntime {
       this.options.store.getConnection(identityId, input.connectionId),
     );
     if (!target.enabled) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    const { expected } = input;
+    if (
+      expected &&
+      (expected.owner !== identityId ||
+        expected.conversationId !== id ||
+        expected.source.id !== current.connectionId ||
+        expected.source.modelId !== current.modelId ||
+        expected.target.id !== target.id ||
+        expected.target.modelId !== input.modelId ||
+        expected.target.revision !== target.revision ||
+        expected.target.createdAt !== target.createdAt ||
+        current.connectionId === target.id ||
+        !input.selection?.length)
+    )
+      throw new LocalAgentError('CONFLICT');
     // The switch must be usable immediately: an unknown catalog passes through so
     // the native session reports the real reason, but a fresh deterministic state
     // or a fresh catalog without the model fails before anything is written.
@@ -1863,6 +1924,10 @@ export class LocalAgentRuntime {
       ? await this.handoffTargetProof(identityId, target, input.modelId)
       : null;
     if (transfer && !targetProof) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    const sourceProof = expected
+      ? await this.handoffSourceProof(identityId, expected.source)
+      : null;
+    if (expected && !sourceProof) throw new LocalAgentError('CONFLICT');
     const references = handoffReferences(selection);
     const history = transfer
       ? await this.persist(() => this.options.store.listMessages(identityId, id))
@@ -1875,6 +1940,7 @@ export class LocalAgentRuntime {
       throw new LocalAgentError('CONFLICT');
     const switched = await this.persist(() =>
       this.options.store.switchConversation(identityId, id, {
+        expected,
         connectionId: target.id,
         modelId: input.modelId,
         ...(!transfer
@@ -1882,6 +1948,7 @@ export class LocalAgentRuntime {
           : {
               handoff: {
                 fromConnectionId: current.connectionId,
+                ...(expected && sourceProof ? { sourceBinding: expected.source, sourceProof } : {}),
                 fromDriver: current.driver,
                 fromModelId: current.modelId,
                 toConnectionId: target.id,

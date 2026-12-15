@@ -137,8 +137,43 @@ describe('in-thread Agent switch', () => {
       }),
     ).rejects.toThrow();
     expect((await store.getConversation('owner', conversation.id)).connectionId).toBe(first.id);
+    const expected = {
+      owner: 'owner',
+      conversationId: conversation.id,
+      source: {
+        id: first.id,
+        modelId: 'model',
+        revision: first.revision,
+        createdAt: first.createdAt,
+      },
+      target: {
+        id: second.id,
+        modelId: 'model',
+        revision: second.revision,
+        createdAt: second.createdAt,
+      },
+    };
+    const selection = await visibleSelection(store, conversation.id);
+    for (const change of [
+      { owner: 'another' },
+      { conversationId: 'another' },
+      { source: { ...expected.source, revision: first.revision + 1 } },
+      { target: { ...expected.target, revision: second.revision + 1 } },
+      { target: { ...expected.target, modelId: 'unselected' } },
+    ]) {
+      await expect(
+        runtime.switchConversation('owner', conversation.id, {
+          selection,
+          connectionId: second.id,
+          modelId: 'model',
+          expected: { ...expected, ...change },
+        }),
+      ).rejects.toThrow();
+    }
+    expect((await store.getConversation('owner', conversation.id)).connectionId).toBe(first.id);
     const switched = await runtime.switchConversation('owner', conversation.id, {
-      selection: await visibleSelection(store, conversation.id),
+      expected,
+      selection,
       connectionId: second.id,
       modelId: 'model',
     });
@@ -234,7 +269,7 @@ describe('in-thread Agent switch', () => {
     await runtime.dispose();
   });
 
-  it.each(['permissions', 'binary'] as const)(
+  it.each(['permissions', 'binary', 'source', 'source-disabled', 'source-account'] as const)(
     'drops a pending grant on %s drift across restart',
     async (drift) => {
       const db = createLocalAgentSqlite();
@@ -277,6 +312,22 @@ describe('in-thread Agent switch', () => {
         connectionId: target.id,
         modelId: 'model',
         selection: await visibleSelection(store, thread.id),
+        expected: {
+          owner: 'owner',
+          conversationId: thread.id,
+          source: {
+            id: source.id,
+            modelId: 'model',
+            revision: source.revision,
+            createdAt: source.createdAt,
+          },
+          target: {
+            id: target.id,
+            modelId: 'model',
+            revision: target.revision,
+            createdAt: target.createdAt,
+          },
+        },
       });
       expect(switched.pendingHandoff?.targetProof).toHaveLength(64);
       await runtime.dispose();
@@ -284,6 +335,20 @@ describe('in-thread Agent switch', () => {
         await store.updateConnection('owner', target.id, target.revision, {
           ...config,
           writeScopes: ['goals:write'],
+        });
+      else if (drift === 'source-account')
+        await writeFile(
+          join(directory, 'auth.json'),
+          JSON.stringify({ tokens: { account_id: 'other-fixture-owner' } }),
+        );
+      else if (drift === 'source' || drift === 'source-disabled')
+        await store.updateConnection('owner', source.id, source.revision, {
+          driver: 'codex',
+          name: 'Changed source',
+          homePath: directory,
+          executablePath: join(directory, 'codex'),
+          enabled: drift !== 'source-disabled',
+          writeScopes: [],
         });
       else await writeFile(config.executablePath, 'changed executable fixture');
       const fresh = reopen();
