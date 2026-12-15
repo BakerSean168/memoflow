@@ -12,7 +12,12 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AgentInstanceSchema } from '@memoflow/ai-contracts';
-import type { AIWorkflowRunView, AssistantRuntimeChoice } from '@memoflow/ai-contracts';
+import type {
+  AIProviderConfigClientDTO,
+  AIWorkflowRunView,
+  AssistantRuntimeChoice,
+  AssistantRuntimeEvent,
+} from '@memoflow/ai-contracts';
 import AIChatView from '../views/AIChatView.vue';
 import enAI from '@ai-ui-test-host/locales/en-US/aiAssistant';
 import enErrors from '@ai-ui-test-host/locales/en-US/errors';
@@ -84,7 +89,7 @@ const fixture = await vi.hoisted(async () => {
       messages: [],
       incomplete: false,
     })),
-    providers: ref<import('@memoflow/ai-contracts').AIProviderConfigClientDTO[]>([]),
+    providers: ref<AIProviderConfigClientDTO[]>([]),
     loadProviders: vi.fn(async () => undefined),
     session,
     openGoal,
@@ -1571,7 +1576,7 @@ it('queues only after clicking during a live native turn and sends the edited te
     const spy = vi
       .spyOn(flow.assistant, 'streamMessage')
       .mockImplementationOnce(async (command, handlers, signal) => {
-        const delayed: import('@memoflow/ai-contracts').AssistantRuntimeEvent[] = [];
+        const delayed: AssistantRuntimeEvent[] = [];
         await dispatch(
           command,
           {
