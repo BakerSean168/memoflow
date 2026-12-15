@@ -2781,6 +2781,84 @@ describe('conversation archive and undo', () => {
     );
     return { service, runtime, session };
   }
+  function archiveFixture() {
+    const service = createServiceStub();
+    const owner = ref('profile-a');
+    const session = mountComposable(
+      service,
+      createRuntimeStub(),
+      'web',
+      createUsageRuntimeStub(),
+      {},
+      () => owner.value,
+    );
+    const archived = (page: number) =>
+      ok({
+        data: [{ ...createConversationDTO(owner.value + '-' + page), status: 'Archived' }],
+        total: 101,
+        page,
+        pageSize: 100,
+      });
+    const pages: number[] = [];
+    const read = vi.fn(async (page: number) => archived(page));
+    service.listConversations.mockImplementation(
+      async ({ status, page }: { status: string; page: number }) => {
+        if (status === 'Active') return ok({ data: [], total: 0, page: 1, pageSize: 24 });
+        pages.push(page);
+        return read(page);
+      },
+    );
+    const refresh = () => session.loadConversationList(service as never);
+    return { session, owner, refresh, archived, pages, read };
+  }
+
+  it('keeps the committed archive cursor on failure and retries the same page', async () => {
+    const { session, refresh, pages, read } = archiveFixture();
+    await refresh();
+    read.mockRejectedValueOnce(new Error('offline'));
+    await session.changeArchivePage(1);
+    expect(session.archivePage.value).toBe(1);
+    expect(session.archiveHasMore.value).toBe(true);
+    expect(session.conversationList.value.map((row) => row.id)).toEqual(['profile-a-1']);
+    await session.changeArchivePage(1);
+    expect(pages).toEqual([1, 2, 2]);
+    expect(session.archivePage.value).toBe(2);
+    expect(session.archiveHasMore.value).toBe(false);
+    expect(session.conversationList.value.map((row) => row.id)).toEqual(['profile-a-2']);
+  });
+
+  it('does not mistake an in-flight page-one refresh for page-two navigation', async () => {
+    const { session, refresh, archived, pages, read } = archiveFixture();
+    await refresh();
+    const slow = Promise.withResolvers<ReturnType<typeof archived>>();
+    read.mockReturnValueOnce(slow.promise);
+    const pending = refresh();
+    const navigation = session.changeArchivePage(1);
+    slow.resolve(archived(1));
+    await Promise.all([pending, navigation]);
+    expect(pages).toEqual([1, 1, 2]);
+    expect(session.archivePage.value).toBe(2);
+    expect(session.conversationList.value.map((row) => row.id)).toEqual(['profile-a-2']);
+  });
+
+  it('discards an old profile archive page even if it finishes after the new refresh', async () => {
+    const { session, owner, refresh, archived, read } = archiveFixture();
+    await refresh();
+    const slow = Promise.withResolvers<ReturnType<typeof archived>>();
+    const oldPage = archived(2);
+    read.mockReturnValueOnce(slow.promise);
+    const pending = session.changeArchivePage(1);
+    owner.value = 'profile-b';
+    expect(session.conversationList.value).toEqual([]);
+    await refresh();
+    expect(session.conversationList.value.map((row) => row.id)).toEqual(['profile-b-1']);
+    slow.resolve(oldPage);
+    await pending;
+    expect(session.conversationList.value.map((row) => row.id)).toEqual(['profile-b-1']);
+    expect(session.archivePage.value).toBe(1);
+    expect(session.archiveHasMore.value).toBe(true);
+  });
+
   it('archives a batch through the same Owner and undo restores only successes once', async () => {
     const { service, session } = setup();
     for (const id of ['conv-2', 'conv-3'])
