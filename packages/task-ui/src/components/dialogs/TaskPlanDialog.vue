@@ -125,7 +125,9 @@ function createBlankTemplate(): TaskPlanViewModel {
     importance: 'Moderate',
     labels: [],
     labelIds: [],
-    goalBinding: props.initialGoalBinding ? structuredClone(props.initialGoalBinding) : null,
+    goalBinding: props.initialGoalBinding
+      ? structuredClone(toCloneableData(props.initialGoalBinding))
+      : null,
     checklist: [],
     schedule: TaskPlanScheduleSchema.parse({
       kind: 'OneTime',
