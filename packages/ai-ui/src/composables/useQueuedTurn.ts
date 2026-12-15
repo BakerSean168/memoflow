@@ -64,10 +64,61 @@ export function useQueuedTurn(
       options.getNativeModelOptions?.(),
     ]);
   }
-  type Turn = { id: string; scope: string; runId?: string; complete: boolean };
+  // This storage is inside Electron's persistent Profile partition, and the
+  // key additionally scopes the text to its verified Agent/account and chat.
+  // No executable grant, runtime state, environment or native session ID is stored.
+  function draftKey() {
+    const target = choice.value;
+    const identity = owner();
+    if (
+      !identity ||
+      !conversationId.value ||
+      options.surface !== 'desktop' ||
+      target.runtimeKind !== 'local_agent'
+    )
+      return;
+    const catalog = options.queueCatalog?.();
+    if (catalog?.status?.status !== 'ready' || !catalog.status.modelVisibilityContext) return;
+    const agent = catalog.connections.find((c) => c.id === target.connectionId && c.enabled);
+    if (!agent) return;
+    return (
+      'ai:held-queued-draft:v1:' +
+      JSON.stringify([
+        identity,
+        conversationId.value,
+        target.connectionId,
+        target.modelId,
+        agent.createdAt,
+        agent.revision,
+        catalog.status.modelVisibilityContext,
+      ])
+    );
+  }
+  type Turn = { id: string; draftKey: string; scope: string; runId?: string; complete: boolean };
+  type Slot = { text: string; turn?: Turn };
   const active = shallowRef<Turn>();
-  const slots = shallowReactive(new Map<string, { text: string; turn?: Turn }>());
-  const item = computed(() => slots.get(conversationId.value ?? ''));
+  const slots = shallowReactive(new Map<string, Slot>());
+  const durable = new Set<string>();
+  const item = computed(() => {
+    const key = draftKey();
+    return key ? slots.get(key) : undefined;
+  });
+  watch(
+    draftKey,
+    (key) => {
+      if (!key || slots.has(key)) return;
+      try {
+        const text = localStorage.getItem(key);
+        if (text?.trim() && text.length <= 200_000) {
+          durable.add(key);
+          slots.set(key, { text });
+        }
+      } catch {
+        /* Storage is optional. */
+      }
+    },
+    { immediate: true, flush: 'sync' },
+  );
   const canQueue = computed(() =>
     Boolean(
       active.value?.runId && !active.value.complete && !item.value && draft.value.trim() && plain(),
@@ -76,14 +127,27 @@ export function useQueuedTurn(
   function hold(turn = active.value) {
     if (!turn || active.value !== turn) return;
     active.value = undefined;
-    const saved = slots.get(turn.id);
-    if (saved?.turn === turn) slots.set(turn.id, { text: saved.text });
+    const saved = slots.get(turn.draftKey);
+    if (saved?.turn === turn) slots.set(turn.draftKey, { text: saved.text });
   }
   function clear() {
     hold();
     slots.clear();
+    durable.clear();
   }
-  watch(owner, clear, { flush: 'sync' });
+  watch(
+    owner,
+    () => {
+      hold();
+      const current = draftKey();
+      for (const key of slots.keys())
+        if (key !== current) {
+          slots.delete(key);
+          durable.delete(key);
+        }
+    },
+    { flush: 'sync' },
+  );
   watch(
     () => (active.value ? binding() : undefined),
     (scope) => {
@@ -95,8 +159,9 @@ export function useQueuedTurn(
   function begin() {
     hold();
     const scope = binding();
-    if (!scope || !options.localAgent) return;
-    const turn: Turn = { scope, id: conversationId.value!, complete: false };
+    const key = draftKey();
+    if (!scope || !options.localAgent || !key) return;
+    const turn: Turn = { scope, draftKey: key, id: conversationId.value!, complete: false };
     active.value = turn;
     return turn;
   }
@@ -125,16 +190,58 @@ export function useQueuedTurn(
   }
   function enqueue() {
     if (!canQueue.value || item.value || !active.value?.runId || active.value.complete) return;
-    slots.set(active.value.id, { text: draft.value.trim(), turn: active.value });
+    const text = draft.value.trim();
+    if (text.length > 200_000) return;
+    const key = active.value.draftKey;
+    try {
+      const existing = localStorage.getItem(key);
+      if (existing !== null) {
+        if (existing.trim() && existing.length <= 200_000) {
+          durable.add(key);
+          slots.set(key, { text: existing });
+        }
+        return;
+      }
+      localStorage.setItem(key, text);
+      durable.add(key);
+    } catch {
+      /* Keep its original in-memory behavior. */
+    }
+    slots.set(key, { text, turn: active.value });
     draft.value = '';
   }
   function remove() {
-    if (conversationId.value) slots.delete(conversationId.value);
+    const key = draftKey();
+    if (!key || !slots.has(key)) return false;
+    try {
+      const saved = localStorage.getItem(key);
+      if (
+        (durable.has(key) && saved !== slots.get(key)?.text) ||
+        (saved !== null && !durable.has(key))
+      ) {
+        // A second renderer removed or replaced this draft. Never consume its
+        // stale copy as a dispatch; reflect the current text as held instead.
+        durable.delete(key);
+        slots.delete(key);
+        if (saved?.trim() && saved.length <= 200_000) {
+          durable.add(key);
+          slots.set(key, { text: saved });
+        }
+        return false;
+      }
+      if (saved !== null) localStorage.removeItem(key);
+    } catch {
+      // Do not dispatch or move to the composer while a durable copy may remain.
+      if (durable.has(key)) return false;
+    }
+    durable.delete(key);
+    slots.delete(key);
+    return true;
   }
   function edit() {
-    if (!item.value || draft.value || !plain()) return;
-    draft.value = item.value.text;
-    remove();
+    const text = item.value?.text;
+    if (!text || draft.value || !plain() || !remove()) return;
+    draft.value = text;
   }
   async function release(turn: Turn | undefined) {
     const slot = item.value;

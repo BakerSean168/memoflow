@@ -492,6 +492,7 @@
               class="ml-auto"
               size="sm"
               variant="outline"
+              :title="t('aiAssistant.composer.queueLocalHint')"
               @click="queuedTurn.enqueue"
               >{{ t('aiAssistant.composer.queueAdd') }}</Button
             >

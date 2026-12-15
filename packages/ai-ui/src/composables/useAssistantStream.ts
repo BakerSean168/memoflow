@@ -1103,9 +1103,9 @@ export function useAssistantStream(input: {
       !chatLoading.value &&
       !chatMessage.value &&
       plain() &&
-      queuedTurn.item.value?.text === next.text
+      queuedTurn.item.value?.text === next.text &&
+      queuedTurn.remove()
     ) {
-      queuedTurn.remove();
       chatMessage.value = next.text;
       await handleSendChat(
         loadService,

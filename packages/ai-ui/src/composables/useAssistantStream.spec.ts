@@ -120,7 +120,7 @@ function createHarness(queueIdentity?: () => string) {
   } as unknown as Parameters<typeof useAssistantStream>[0]['options'];
 
   let stream!: ReturnType<typeof useAssistantStream>;
-  mount(
+  const wrapper = mount(
     defineComponent({
       setup() {
         stream = useAssistantStream({
@@ -135,6 +135,7 @@ function createHarness(queueIdentity?: () => string) {
     { global: { plugins: [i18n] } },
   );
   return {
+    wrapper,
     chatMessage,
     timeline: timeline as Ref<ChatItem[]>,
     runtime,
@@ -1111,6 +1112,72 @@ describe('useAssistantStream ask_user lifecycle', () => {
 });
 
 describe('explicit native next turn', () => {
+  beforeEach(() => localStorage.clear());
+  it('restores only held text after remount and does not send without review', async () => {
+    const owner = ref('profile-a');
+    const identity = ref('a'.repeat(64));
+    const choice = {
+      runtimeKind: 'local_agent',
+      connectionId: 'agent',
+      modelId: 'model-1',
+    } as const;
+    const configure = () => {
+      const result = createHarness(() => owner.value);
+      Object.assign(result.options, {
+        surface: 'desktop',
+        localAgent: {},
+        queueCatalog: () => ({
+          connections: [{ id: 'agent', enabled: true, createdAt: 1, revision: 1, writeScopes: [] }],
+          status: {
+            status: 'ready',
+            modelVisibilityContext: 'mvc1:' + identity.value,
+            models: [{ id: 'model-1' }],
+          },
+          revision: 1,
+        }),
+      });
+      Object.assign(result.conversation.runtimeChoice, { value: choice });
+      return result;
+    };
+    const first = configure();
+    const gate = Promise.withResolvers<void>();
+    first.runtime.streamMessage.mockImplementation(async (_, handlers) => {
+      handlers.onEvent?.(assistantRunStarted());
+      await gate.promise;
+    });
+    const run = first.stream.handleSendChat({} as never, MODEL, 'Chat', () => undefined);
+    await vi.waitFor(() => expect(first.runtime.streamMessage).toHaveBeenCalledTimes(1));
+    first.chatMessage.value = 'explicit held text';
+    first.stream.queuedTurn.enqueue();
+    expect(first.chatMessage.value).toBe('');
+    first.wrapper.unmount();
+    gate.resolve();
+    await run;
+    const second = configure();
+    const queue = second.stream.queuedTurn;
+    expect(queue.item.value).toEqual({ text: 'explicit held text' });
+    identity.value = 'b'.repeat(64);
+    expect(queue.item.value).toBeUndefined();
+    identity.value = 'a'.repeat(64);
+    owner.value = 'profile-b';
+    expect(queue.item.value).toBeUndefined();
+    owner.value = 'profile-a';
+    second.conversation.chatConversationId.value = 'other-chat';
+    expect(queue.item.value).toBeUndefined();
+    second.conversation.chatConversationId.value = CONVERSATION_ID;
+    expect(queue.item.value).toEqual({ text: 'explicit held text' });
+    expect(second.runtime.streamMessage).not.toHaveBeenCalled();
+    second.chatMessage.value = '';
+    queue.edit();
+    expect(second.chatMessage.value).toBe('explicit held text');
+    expect(second.runtime.streamMessage).not.toHaveBeenCalled();
+    second.wrapper.unmount();
+    const third = configure();
+    expect(third.stream.queuedTurn.item.value).toBeUndefined();
+    expect(third.runtime.streamMessage).not.toHaveBeenCalled();
+    third.wrapper.unmount();
+  });
+
   it.each([
     'completed',
     'stop',
