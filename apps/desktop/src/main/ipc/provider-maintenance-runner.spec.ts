@@ -1,3 +1,4 @@
+import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
 import { mkdtemp, rm, readFile, writeFile, unlink, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -115,7 +116,6 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../database/powersync', () => ({ getPowerSyncDatabase: shell.database }));
 it('routes only allowlisted main-frame calls and rechecks maintenance eligibility at commit', async () => {
-  const { ProviderMaintenanceChannels } = await import('@memoflow/desktop-contracts');
   const { registerManagedCodex } = await import('./provider-installation-gate');
   await import('../../preload/preload');
   const bridge = shell.expose.mock.calls.find(([name]) => name === 'electronAPI')?.[1];
