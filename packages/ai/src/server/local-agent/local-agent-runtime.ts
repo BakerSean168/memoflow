@@ -895,7 +895,16 @@ export class LocalAgentRuntime {
       true,
       outcome.authority,
     ).catch(() => undefined);
-    return accepted === false ? this.supersededCatalog() : outcome;
+    this.assertActive();
+    if (outcome.status.status !== 'ready') return outcome;
+    if (
+      accepted === false ||
+      !outcome.authority ||
+      !(await this.isCurrentCatalogAuthority(owner, connection, outcome.authority))
+    )
+      return this.supersededCatalog();
+    this.assertActive();
+    return outcome;
   }
 
   private supersededCatalog(): ProbeOutcome {
@@ -977,16 +986,9 @@ export class LocalAgentRuntime {
         return;
       // Publishing a ready observation after an asynchronous write also requires
       // its original proof. The file is still fenced when read after a process restart.
-      if (authority) {
-        const current = await this.loadCatalogConnection(identityId, connectionId);
-        if (
-          !current?.enabled ||
-          current.revision !== latest.revision ||
-          !(await this.matchesCatalogAuthority(current, authority))
-        )
-          return false;
-        this.assertActive();
-      }
+      if (authority && !(await this.isCurrentCatalogAuthority(identityId, latest, authority)))
+        return false;
+      this.assertActive();
       // The disk accepted this observation, so the memory cache may follow it.
       this.nativeCatalogObservations.set(key, observation);
       // Small, bounded in-memory cache; never persisted or shared across profiles.
@@ -1097,7 +1099,9 @@ export class LocalAgentRuntime {
     const file = this.executableFacts(connection);
     if (
       proof.status.status === 'ready' &&
-      (file.resolvedExecutablePath !== proof.resolvedExecutablePath ||
+      ((!this.options.createDriver &&
+        (!file.resolvedExecutablePath || !file.executableSignature)) ||
+        file.resolvedExecutablePath !== proof.resolvedExecutablePath ||
         file.executableSignature !== proof.executableSignature)
     ) {
       await this.clearCatalog(identityId, id);
@@ -1390,6 +1394,30 @@ export class LocalAgentRuntime {
     );
   }
 
+  private async isCurrentCatalogAuthority(
+    owner: string,
+    observed: LocalAgentConnection,
+    authority: CatalogAuthority,
+  ): Promise<boolean> {
+    // Host process drivers must resolve a specific file. An injected driver in
+    // tests is an in-process implementation and need not launch a CLI at all.
+    if (
+      !this.options.createDriver &&
+      (!authority.resolvedExecutablePath || !authority.executableSignature)
+    )
+      return false;
+    const current = await this.loadCatalogConnection(owner, observed.id);
+    this.assertActive();
+    return Boolean(
+      current?.enabled &&
+      current.revision === observed.revision &&
+      current.driver === observed.driver &&
+      current.executablePath === observed.executablePath &&
+      (current.homePath ?? null) === (observed.homePath ?? null) &&
+      (await this.matchesCatalogAuthority(current, authority)),
+    );
+  }
+
   private async runCatalogProbe(
     loadConnection: () => Promise<LocalAgentConnection>,
     identityId: string,
@@ -1402,14 +1430,7 @@ export class LocalAgentRuntime {
       return observed;
     }, identityId);
     if (outcome.status.status !== 'ready' || !observed) return outcome;
-    const current = await this.loadCatalogConnection(identityId, observed.id);
-    this.assertActive();
-    if (
-      current?.enabled &&
-      current.revision === observed.revision &&
-      authority &&
-      (await this.matchesCatalogAuthority(current, authority))
-    ) {
+    if (authority && (await this.isCurrentCatalogAuthority(identityId, observed, authority))) {
       this.assertActive();
       return { ...outcome, authority };
     }

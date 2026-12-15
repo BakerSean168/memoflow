@@ -108,3 +108,114 @@ it.each(['executable', 'account'] as const)(
     }
   },
 );
+
+it.each(['same-proof', 'account', 'binary', 'removed', 'closed'] as const)(
+  'requires current proof after a cache persistence failure: %s',
+  async (change) => {
+    const root = await mkdtemp(join(tmpdir(), 'mf-catalog-publish-'));
+    const db = createLocalAgentSqlite();
+    const store = new LocalAgentRepository(db);
+    const binary = join(root, process.platform === 'win32' ? 'fake.exe' : 'fake');
+    let active = true;
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: root,
+      isActive: () => active,
+      createDriver: () => ({
+        async probe() {
+          return { status: 'ready' as const, models: [{ id: 'fixture', name: 'Fixture' }] };
+        },
+        async *run(): AsyncGenerator<NativeAgentEvent> {
+          throw Error('Not an inference turn');
+        },
+        respond: () => false,
+        cancel() {},
+        async close() {},
+      }),
+    });
+    try {
+      const auth = join(root, 'auth.json');
+      await writeFile(binary, 'test binary', { mode: 0o700 });
+      await writeFile(auth, '{"tokens":{"account_id":"first"}}');
+      // The catalog cannot be written to disk. The explicit response may still
+      // be ready if identity, owner, connection and executable still match.
+      await writeFile(join(root, 'model-catalog'), 'not a directory');
+      const connection = await store.createConnection('owner', {
+        driver: 'codex',
+        name: 'Fixture',
+        executablePath: binary,
+        homePath: root,
+        enabled: true,
+        writeScopes: [],
+      });
+      const get = store.getConnection.bind(store);
+      let reads = 0;
+      store.getConnection = async (...args) => {
+        if (++reads === 3 && change !== 'same-proof') {
+          if (change === 'account') await writeFile(auth, '{"tokens":{"account_id":"second"}}');
+          if (change === 'binary')
+            await writeFile(binary, 'replacement with a different signature');
+          if (change === 'removed') await store.deleteConnection('owner', connection.id);
+          if (change === 'closed') active = false;
+          throw Error('Transient persistence lookup failure');
+        }
+        return get(...args);
+      };
+      const result = runtime.probeConnection('owner', connection.id);
+      if (change === 'closed')
+        await expect(result).rejects.toMatchObject({ code: 'LOCAL_AGENT_PERMISSION_DENIED' });
+      else if (change === 'same-proof')
+        await expect(result).resolves.toMatchObject({
+          status: 'ready',
+          models: [{ id: 'fixture' }],
+        });
+      else await expect(result).resolves.toMatchObject({ status: 'unavailable' });
+      expect(reads).toBeGreaterThanOrEqual(change === 'closed' ? 3 : 4);
+    } finally {
+      await runtime.dispose();
+      db.close();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);
+
+it('does not serve unsigned legacy snapshots to a native process runtime', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'mf-unsigned-catalog-'));
+  const db = createLocalAgentSqlite();
+  const store = new LocalAgentRepository(db);
+  const fixture = new LocalAgentRuntime({
+    store,
+    cwd: root,
+    createDriver: () => ({
+      async probe() {
+        return { status: 'ready' as const, models: [{ id: 'unsigned', name: 'Unsigned' }] };
+      },
+      async *run(): AsyncGenerator<NativeAgentEvent> {
+        throw Error('Not an inference turn');
+      },
+      respond: () => false,
+      cancel() {},
+      async close() {},
+    }),
+  });
+  const production = new LocalAgentRuntime({ store, cwd: root });
+  try {
+    const connection = await store.createConnection('owner', {
+      driver: 'codex',
+      name: 'Fixture',
+      executablePath: join(root, 'synthetically-absent-codex'),
+      homePath: root,
+      enabled: true,
+      writeScopes: [],
+    });
+    expect(await fixture.probeConnection('owner', connection.id)).toMatchObject({
+      status: 'ready',
+    });
+    expect(await production.cachedCatalogConnection('owner', connection.id)).toBeNull();
+  } finally {
+    await fixture.dispose();
+    await production.dispose();
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
