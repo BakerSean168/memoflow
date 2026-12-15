@@ -450,6 +450,7 @@ export const AssistantRuntimeItemDetailSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('command'),
       command: z.string().min(1).max(ASSISTANT_TOOL_DETAIL_MAX_TEXT),
+      truncated: z.boolean().optional(),
     })
     .strict(),
   /** A native web search: the provider-authored query and how many hits came back. */
@@ -457,7 +458,8 @@ export const AssistantRuntimeItemDetailSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('search'),
       query: z.string().min(1).max(ASSISTANT_TOOL_DETAIL_MAX_TEXT).optional(),
-      resultCount: z.number().int().nonnegative().max(1_000),
+      // Omitted/null provider results mean unknown, not an empty result set.
+      resultCount: z.number().int().nonnegative().max(1_000).optional(),
       truncated: z.boolean().optional(),
     })
     .strict(),

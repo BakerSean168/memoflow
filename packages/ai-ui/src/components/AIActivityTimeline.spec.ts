@@ -319,6 +319,42 @@ describe('AIActivityTimeline', () => {
     }
   });
 
+  it.each([
+    ['web_search', { kind: 'search' }, 'Result count unavailable'],
+    ['web_search', { kind: 'search', resultCount: 0 }, '0 results'],
+    ['file_change', { kind: 'file' }, 'File count unavailable'],
+    ['file_change', { kind: 'file', changeCount: 0 }, '0 files changed'],
+    ['command', { kind: 'command', command: 'example', truncated: true }, 'Content truncated'],
+  ] as const)(
+    'discloses only known counts and marks bounded previews %#',
+    async (kind, detail, expected) => {
+      const wrapper = render({
+        ...item,
+        items: [
+          {
+            itemId: 'run:native:item',
+            runId: 'native',
+            providerItemId: 'item',
+            ordinal: 0,
+            kind,
+            phase: 'unknown',
+            status: 'running',
+            content: '',
+            detail,
+          },
+        ],
+      });
+      try {
+        await wrapper.get('[data-testid="ai-work-entry"]').trigger('click');
+        const text = wrapper.get('[data-testid="ai-work-detail"]').text();
+        expect(text).toContain(expected);
+        if (expected.includes('unavailable')) expect(text).not.toContain('0');
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+
   it('shows a running native search as visible work before the turn settles', () => {
     const wrapper = render({
       id: 'native-live',

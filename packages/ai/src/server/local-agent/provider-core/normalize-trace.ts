@@ -31,9 +31,9 @@ export type NormalizedItemKind =
 export type NormalizedItemPhase = 'commentary' | 'partial_answer' | 'final_answer' | 'unknown';
 export type NormalizedItemStatus = 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 export type NormalizedItemDetail =
-  | { kind: 'search'; query?: string; resultCount: number; truncated?: boolean }
+  | { kind: 'search'; query?: string; resultCount?: number; truncated?: boolean }
   | { kind: 'tool'; name: string; truncated?: boolean }
-  | { kind: 'command'; command: string }
+  | { kind: 'command'; command: string; truncated?: boolean }
   | { kind: 'file'; changeCount?: number; truncated?: boolean };
 
 /** Item as it appears on the public event boundary, with an explicit interrupted status. */
@@ -117,9 +117,9 @@ function itemStatus(status: unknown): NormalizedItemStatus {
   return 'completed';
 }
 
-function boundedText(value: unknown): string | undefined {
+function publicText(value: unknown): string | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined;
-  return value.length > ITEM_DETAIL_TEXT_MAX ? value.slice(0, ITEM_DETAIL_TEXT_MAX) : value;
+  return value;
 }
 
 const TOOL_IDENTIFIER = /^[a-z][a-z0-9]*(?:[_.:-][a-z0-9]+)*$/u;
@@ -131,21 +131,27 @@ function safeToolIdentifier(name: string | undefined): string | undefined {
 function itemDetail(item: Record<string, unknown>, kind: NormalizedItemKind) {
   if (kind === 'web_search') {
     const action = isRecord(item.action) ? item.action : undefined;
-    const results = Array.isArray(item.results) ? item.results : [];
-    const query = boundedText(item.query) ?? boundedText(action?.query);
+    const results = Array.isArray(item.results) ? item.results : undefined;
+    const query = publicText(item.query) ?? publicText(action?.query);
     return {
       kind: 'search' as const,
-      ...(query ? { query } : {}),
-      resultCount: Math.min(results.length, 1_000),
-      ...(results.length > 1_000 ? { truncated: true } : {}),
+      ...(query ? { query: query.slice(0, ITEM_DETAIL_TEXT_MAX) } : {}),
+      ...(results ? { resultCount: Math.min(results.length, 1_000) } : {}),
+      ...((results?.length ?? 0) > 1_000 || (query?.length ?? 0) > ITEM_DETAIL_TEXT_MAX
+        ? { truncated: true }
+        : {}),
     };
   }
   if (kind === 'mcp_tool')
     return { kind: 'tool' as const, name: safeToolIdentifier(text(item.tool)) ?? 'mcpToolCall' };
   if (kind === 'command') {
-    const command = boundedText(item.command);
+    const command = publicText(item.command);
     return command
-      ? { kind: 'command' as const, command }
+      ? {
+          kind: 'command' as const,
+          command: command.slice(0, ITEM_DETAIL_TEXT_MAX),
+          ...(command.length > ITEM_DETAIL_TEXT_MAX ? { truncated: true } : {}),
+        }
       : { kind: 'tool' as const, name: 'commandExecution' };
   }
   if (kind === 'file_change') {
@@ -153,6 +159,7 @@ function itemDetail(item: Record<string, unknown>, kind: NormalizedItemKind) {
     return {
       kind: 'file' as const,
       ...(changes ? { changeCount: Math.min(changes.length, 1_000) } : {}),
+      ...((changes?.length ?? 0) > 1_000 ? { truncated: true } : {}),
     };
   }
   return undefined;

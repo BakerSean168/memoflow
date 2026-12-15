@@ -59,8 +59,10 @@ const resultCount = computed(() => {
 
 const changeCount = computed(() => {
   const value = payload.value?.['changeCount'];
-  return typeof value === 'number' ? value : 0;
+  return typeof value === 'number' ? value : null;
 });
+
+const nativeSearch = computed(() => payload.value?.['kind'] === 'search');
 
 const isSearch = computed(
   () =>
@@ -125,6 +127,7 @@ const hasDetail = computed(
   () =>
     Boolean(reasoningText.value.trim()) ||
     Boolean(command.value.trim()) ||
+    nativeSearch.value ||
     Boolean(searchQuery.value) ||
     resultCount.value !== null ||
     isFileChange.value ||
@@ -206,13 +209,17 @@ const timestamp = computed(() => {
         v-else-if="command"
         class="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded border border-border bg-muted/35 p-2 font-mono text-xs"
         >{{ command }}</pre>
-      <div v-else-if="searchQuery || resultCount !== null">
+      <div v-else-if="nativeSearch || searchQuery || resultCount !== null">
         <p v-if="searchQuery" class="break-words">{{ searchQuery }}</p>
         <p v-if="resultCount !== null">
           {{ t('aiAssistant.activity.resultCount', { count: resultCount }) }}
         </p>
+        <p v-else-if="nativeSearch">{{ t('aiAssistant.activity.resultCountUnavailable') }}</p>
       </div>
-      <p v-else-if="isFileChange">
+      <p v-else-if="isFileChange && changeCount === null">
+        {{ t('aiAssistant.activity.fileCountUnavailable') }}
+      </p>
+      <p v-else-if="isFileChange && changeCount !== null">
         {{ t('aiAssistant.activity.fileCount', { count: changeCount }) }}
       </p>
       <p v-else-if="payload?.name">{{ String(payload.name) }}</p>

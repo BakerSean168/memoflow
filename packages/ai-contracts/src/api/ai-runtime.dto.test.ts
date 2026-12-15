@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AssistantRuntimeItemDetailSchema } from './assistant-runtime.dto';
 import {
   AssistantRuntimeClientCommandSchema,
   AssistantRuntimeEventSchema,
@@ -15,6 +16,25 @@ import {
 } from './ai-runtime.dto';
 
 describe('AI vNext runtime contracts', () => {
+  it('keeps absent native counts distinct from zero without admitting raw output', () => {
+    for (const detail of [
+      { kind: 'search' },
+      { kind: 'search', query: 'example', resultCount: 0 },
+      { kind: 'file' },
+      { kind: 'command', command: 'x'.repeat(240), truncated: true },
+    ]) {
+      expect(AssistantRuntimeItemDetailSchema.parse(detail)).toEqual(detail);
+    }
+    for (const detail of [
+      { kind: 'search', results: [] },
+      { kind: 'search', resultCount: 1001 },
+      { kind: 'command', command: 'example', output: 'private' },
+      { kind: 'command', command: 'x'.repeat(241), truncated: true },
+    ]) {
+      expect(AssistantRuntimeItemDetailSchema.safeParse(detail).success).toBe(false);
+    }
+  });
+
   it('accepts only explicit supported permission names without widening native configuration', () => {
     const input = {
       type: 'message',

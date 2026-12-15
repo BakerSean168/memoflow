@@ -31,9 +31,9 @@ export type NativeItemPhase = 'commentary' | 'partial_answer' | 'final_answer' |
 export type NativeItemStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 /** Bounded, sanitized detail; never provider arguments or result bodies. */
 export type NativeItemDetail =
-  | { kind: 'search'; query?: string; resultCount: number; truncated?: boolean }
+  | { kind: 'search'; query?: string; resultCount?: number; truncated?: boolean }
   | { kind: 'tool'; name: string; truncated?: boolean }
-  | { kind: 'command'; command: string }
+  | { kind: 'command'; command: string; truncated?: boolean }
   | { kind: 'file'; changeCount?: number; truncated?: boolean };
 export interface NativeAgentItem {
   itemId: string;
