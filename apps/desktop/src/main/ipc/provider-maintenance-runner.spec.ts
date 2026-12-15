@@ -57,7 +57,24 @@ it('rejects changed binaries, competing writers and linked files', async () => {
   });
   await writeFile(path!, 'foreign');
   await expect(run('remove')).rejects.toThrow('unowned');
+  await expect(run('select')).rejects.toThrow('unowned');
+  vi.mocked(download).mockResolvedValueOnce(Buffer.from('different'));
+  await expect(run('repair')).rejects.toThrow('changed');
+  expect(await readFile(path!, 'utf8')).toBe('foreign');
+  await expect(
+    run('repair', '0.177.4', async (_, commit) => {
+      await writeFile(path!, 'race');
+      await commit(() => undefined);
+    }),
+  ).rejects.toThrow('changed');
+  expect(await readFile(path!, 'utf8')).toBe('race');
+  await run('repair');
+  expect(await readFile(path!, 'utf8')).toBe('fixture');
+  const receipt = join(path!, '..', 'receipt');
+  const record = await readFile(receipt, 'utf8');
+  await writeFile(receipt, record + 'x');
   await expect(run('repair')).rejects.toThrow('unowned');
+  await writeFile(receipt, record);
   const external = join(root, 'external');
   await writeFile(external, 'fixture');
   await unlink(path!);
@@ -98,7 +115,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('../database/powersync', () => ({ getPowerSyncDatabase: shell.database }));
 it('routes only allowlisted main-frame calls and rechecks maintenance eligibility at commit', async () => {
-  const { SystemChannels } = await import('@memoflow/desktop-contracts');
+  const { ProviderMaintenanceChannels } = await import('@memoflow/desktop-contracts');
   const { registerManagedCodex } = await import('./provider-installation-gate');
   await import('../../preload/preload');
   const bridge = shell.expose.mock.calls.find(([name]) => name === 'electronAPI')?.[1];
@@ -121,7 +138,7 @@ it('routes only allowlisted main-frame calls and rechecks maintenance eligibilit
     },
     () => idle,
   );
-  const channel = SystemChannels.MANAGED_CODEX;
+  const channel = ProviderMaintenanceChannels.MANAGED_CODEX;
   const handler = shell.handle.mock.calls.find(([key]) => key === channel)?.[1];
   shell.invoke.mockImplementation((key, payload) => {
     expect(key).toBe(channel);

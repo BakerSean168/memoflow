@@ -70,12 +70,21 @@ export async function maintain(
     const exists = await inspect(dir);
     const receiptFor = (hash: string) => version + ':' + pin.digest + ':' + hash;
     let before: string | null = null;
+    let record = '';
+    let original: Awaited<ReturnType<typeof inspect>> = null;
     if (exists) {
       await directory(dir);
       if (!(await digest(receipt))) throw Error('missing receipt');
+      original = await inspect(path);
       before = await digest(path);
-      const record = await readFile(receipt, 'utf8');
-      if (before ? record !== receiptFor(before) : !record.startsWith(receiptFor('')))
+      record = await readFile(receipt, 'utf8');
+      const expected = record.slice(receiptFor('').length);
+      if (
+        !record.startsWith(receiptFor('')) ||
+        expected.length !== 64 ||
+        !/^[a-f0-9]+$/.test(expected) ||
+        (action !== 'repair' && before !== expected)
+      )
         throw Error('unowned');
       if (action === 'select' && before) return path;
       if (action === 'remove' && before) {
@@ -116,8 +125,18 @@ export async function maintain(
         await guard(path, async (check) => {
           await directory(dir);
           if (
-            (await digest(path)) !== before ||
-            (await readFile(receipt, 'utf8')) !== receiptFor(hash)
+            record !== receiptFor(hash) ||
+            !(await digest(receipt)) ||
+            (await readFile(receipt, 'utf8')) !== record ||
+            (await digest(path)) !== before
+          )
+            throw Error('changed');
+          const now = await inspect(path);
+          if (
+            now?.dev !== original?.dev ||
+            now?.ino !== original?.ino ||
+            now?.ctimeMs !== original?.ctimeMs ||
+            (now && (!now.isFile() || now.nlink !== 1))
           )
             throw Error('changed');
           signal.throwIfAborted();

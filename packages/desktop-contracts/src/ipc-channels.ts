@@ -307,12 +307,15 @@ export const SettingChannels = {
   PREFERENCE_RESET: 'setting:preference:reset',
 } as const;
 
+export const ProviderMaintenanceChannels = {
+  MANAGED_CODEX: 'providerMaintenance:managedCodex',
+} as const;
+
 export const SystemChannels = {
   GET_APP_VERSION: 'system:getAppVersion',
   GET_MEMORY_USAGE: 'system:getMemoryUsage',
   GET_IPC_CACHE_STATS: 'system:getIpcCacheStats',
   OPEN_EXTERNAL_URL: 'system:openExternalUrl',
-  MANAGED_CODEX: 'system:managedCodex',
   USER_FILES_SAVE_TEXT: 'system:userFiles:saveText',
   USER_FILES_OPEN_TEXT: 'system:userFiles:openText',
   /** Renderer → main readiness signal; main flushes queued in-app notices. */

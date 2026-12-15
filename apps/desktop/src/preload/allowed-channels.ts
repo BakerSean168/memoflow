@@ -26,6 +26,7 @@ import {
   SchedulerChannels,
   SettingChannels,
   SystemChannels,
+  ProviderMaintenanceChannels,
   TaskChannels,
   TaskWorkspaceChannels,
   WindowChannels,
@@ -72,6 +73,7 @@ export const SUPPORTED_SCHEDULER_CHANNELS = [
 
 export const ALLOWED_CHANNELS = [
   ...Object.values(SystemChannels),
+  ...Object.values(ProviderMaintenanceChannels),
   ...Object.values(GoalChannels),
   ...Object.values(GoalWorkspaceChannels),
   ...Object.values(TaskChannels),

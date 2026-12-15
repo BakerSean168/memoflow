@@ -1,7 +1,7 @@
 import { ipcMain, dialog, type BrowserWindow } from 'electron';
 import { realpath } from 'node:fs/promises';
 import { normalize, isAbsolute } from 'node:path';
-import { SystemChannels } from '@memoflow/desktop-contracts';
+import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
 import { ok, fail } from '@memoflow/transport-contracts/result';
 import { getPowerSyncDatabase } from '../database/powersync';
 import { maintain, type Guard, type Action } from './provider-maintenance-runner';
@@ -47,8 +47,11 @@ export function registerManagedCodex(
   const refused = () =>
     fail({ code: 'VALIDATION_ERROR', message: 'Managed Codex maintenance unavailable' });
   ipcMain.handle(
-    SystemChannels.MANAGED_CODEX,
-    async (event, request: { action?: Action | 'cancel' | 'status'; version?: Version }) => {
+    ProviderMaintenanceChannels.MANAGED_CODEX,
+    async (
+      event,
+      request: { action?: Action | 'cancel' | 'status'; locale?: string; version?: Version },
+    ) => {
       const owner = window();
       if (
         !owner ||
@@ -98,12 +101,23 @@ export function registerManagedCodex(
         );
       };
       try {
+        const zh = request.locale !== 'en';
+        const verb = zh
+          ? labels[action]
+          : {
+              install: 'Install',
+              update: 'Update alongside to',
+              repair: 'Repair',
+              remove: 'Uninstall',
+              select: 'Use',
+            }[action];
         const { response } = await dialog.showMessageBox(owner, {
           type: 'question',
-          message: labels[action] + ' Codex CLI ' + version + '？',
-          detail:
-            'OpenAI 官方发行版 · 本机 x64 · MemoFlow 独立目录。不会自动保存实例设置。更新保留旧版。修复和卸载要求仅有一个账户且已解除所有引用。',
-          buttons: ['取消', labels[action]],
+          message: verb + ' Codex CLI ' + version + (zh ? '？' : '?'),
+          detail: zh
+            ? 'OpenAI 官方发行版 · 本机 x64 · MemoFlow 独立目录。不会自动保存实例设置。更新保留旧版。修复和卸载要求仅有一个账户且已解除所有引用。'
+            : 'Official OpenAI release · local x64 · isolated MemoFlow directory. Settings will not be saved automatically. Updates keep the prior version. Repair and uninstall require a single idle profile with no references.',
+          buttons: [zh ? '取消' : 'Cancel', verb],
           defaultId: 0,
           cancelId: 0,
         });
