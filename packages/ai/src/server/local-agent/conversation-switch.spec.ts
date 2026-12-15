@@ -906,6 +906,20 @@ describe('context handoff budget', () => {
     expect(handoff.text).toContain('second answer');
   });
 
+  it('prioritizes the latest user request and skips an oversized reply without blocking smaller turns', () => {
+    const mixed = items.map((item, index) => ({
+      ...item,
+      content: ['x'.repeat(1300), 'earlier answer', 'latest request'.repeat(90), '大'.repeat(3000)][
+        index
+      ]!,
+    }));
+    const result = buildContextHandoff({ ...base, items: mixed, maxBytes: 2500 });
+    expect(result.text).toContain('latest request');
+    expect(result.text).toContain('earlier answer');
+    expect(result.included).toBe(2);
+    expect(Buffer.byteLength(result.text)).toBeLessThanOrEqual(2500);
+  });
+
   it('produces nothing for an empty thread', () => {
     expect(buildContextHandoff({ ...base, items: [], maxBytes: 64_000 })).toEqual({
       text: '',

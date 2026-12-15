@@ -59,7 +59,12 @@ function snapshot() {
 }
 
 function mounted(
-  options: { switchResult?: Record<string, unknown>; draft?: boolean; history?: boolean } = {},
+  options: {
+    switchResult?: Record<string, unknown>;
+    draft?: boolean;
+    history?: boolean;
+    bodies?: string[];
+  } = {},
 ) {
   const runtimeChoice = ref<AssistantRuntimeChoice>({
     runtimeKind: 'local_agent',
@@ -167,7 +172,7 @@ function mounted(
       composer = useComposerModelSelection({
         readHandoffHistory: async (conversationId) =>
           options.history
-            ? ['first', 'second'].map((content, i) => ({
+            ? (options.bodies ?? ['first', 'second']).map((content, i) => ({
                 id: String(i),
                 conversationId,
                 content,
@@ -229,6 +234,51 @@ beforeEach(() => {
 afterEach(() => localStorage.clear());
 
 describe('in-thread Agent and model switch', () => {
+  it('prepares bounded ordinary history but does not switch until confirmation', async () => {
+    const bodies = [...Array.from({ length: 15 }, (_, i) => 'turn ' + i), 'password: private'];
+    const view = mounted({ history: true, bodies });
+    const pending = view.composer.selectComposerModel('sonnet', 'local:connection-claude');
+    await vi.waitFor(() => expect(view.composer.handoffPrompt.value).not.toBeNull());
+    const prompt = view.composer.handoffPrompt.value!;
+    expect(prompt.messages).toHaveLength(15);
+    expect(prompt.recommendedIds).toEqual([
+      '0',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+      '9',
+      '10',
+      '11',
+      '12',
+      '13',
+      '14',
+    ]);
+    expect(view.localAgent.switchConversation).not.toHaveBeenCalled();
+    view.composer.finishHandoff(prompt.recommendedIds);
+    await pending;
+    expect(view.localAgent.switchConversation).toHaveBeenCalledWith(
+      'conversation-1',
+      'connection-claude',
+      'sonnet',
+      prompt.recommendedIds.map((id) => ({ id, role: 'user', content: 'turn ' + id })),
+    );
+  });
+
+  it('can switch without sharing the preselected history', async () => {
+    const view = mounted({ history: true });
+    const pending = view.composer.selectComposerModel('sonnet', 'local:connection-claude');
+    await vi.waitFor(() => expect(view.composer.handoffPrompt.value).not.toBeNull());
+    view.composer.finishHandoff([]);
+    await pending;
+    expect(view.localAgent.switchConversation).toHaveBeenCalledWith(
+      'conversation-1',
+      'connection-claude',
+      'sonnet',
+    );
+  });
+
   it('waits for explicit text selection, supports cancel, and shares only checked messages', async () => {
     const view = mounted({ history: true });
     const choose = () => view.composer.selectComposerModel('sonnet', 'local:connection-claude');

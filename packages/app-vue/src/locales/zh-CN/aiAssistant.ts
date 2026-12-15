@@ -101,7 +101,7 @@ export default {
     },
     handoffTitle: '切换到 {target}',
     handoffHelp:
-      '聊天记录保留在此会话。下一轮仅向新 Agent 发送勾选的正文（最多 {limit} 条，超出上下文预算的消息可能省略）。请勿选择含隐私或凭据的消息。',
+      '已自动勾选最多 {limit} 条对话正文。请检查并取消勾选隐私或凭据。确认切换不会发送消息，下一次发言时才会在上下文预算内携带勾选内容。',
     handoffYou: '你',
     handoffCancel: '取消',
     handoffShare: '切换并交接 {count} 条',

@@ -1,6 +1,8 @@
 import {
   AIChatPermissionModeSchema,
   selectableHandoffText,
+  HANDOFF_SELECTION_LIMIT,
+  selectHandoffHistory,
   type HandoffSelection,
   type AssistantRuntimeMessageView,
   AGENT_SUPPORTED_RUNTIME_MODES,
@@ -406,7 +408,11 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       return 'incompatible';
     return undefined;
   }
-  const handoffPrompt = ref<{ target: string; messages: HandoffSelection } | null>(null);
+  const handoffPrompt = ref<{
+    target: string;
+    messages: HandoffSelection;
+    recommendedIds: string[];
+  } | null>(null);
   let resolveHandoff: ((selection: HandoffSelection | null) => void) | undefined;
   function finishHandoff(ids: readonly string[] | null) {
     const selection =
@@ -463,6 +469,9 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
           handoffPrompt.value = {
             target: (instance?.name ?? connectionId) + ' / ' + modelId,
             messages,
+            recommendedIds: selectHandoffHistory(messages, HANDOFF_SELECTION_LIMIT, () => 1).map(
+              (index) => messages[index]!.id,
+            ),
           };
         });
         if (!selection || !stillCurrent()) return false;

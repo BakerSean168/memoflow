@@ -43,6 +43,9 @@
           <Button variant="ghost" @click="finishHandoff(null)">{{
             t('aiAssistant.composer.handoffCancel')
           }}</Button>
+          <Button v-if="handoffIds.length" variant="ghost" @click="finishHandoff([])">{{
+            t('aiAssistant.composer.handoffSkip')
+          }}</Button>
           <Button @click="finishHandoff(handoffIds)">{{
             handoffIds.length
               ? t('aiAssistant.composer.handoffShare', { count: handoffIds.length })
@@ -813,8 +816,8 @@ function toggleHandoff(id: string, checked: boolean) {
 }
 watch(
   handoffPrompt,
-  () => {
-    handoffIds.value = [];
+  (prompt) => {
+    handoffIds.value = prompt?.recommendedIds.slice() ?? [];
   },
   { flush: 'sync' },
 );
