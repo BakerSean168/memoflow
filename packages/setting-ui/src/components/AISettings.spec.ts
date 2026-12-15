@@ -199,6 +199,28 @@ async function setup(
     ),
   };
   const localClient = {
+    readAcpCatalog: vi.fn(async () => ({
+      target: 'windows-aarch64',
+      revision: 'a'.repeat(40),
+      entries: [
+        {
+          driver: 'gemini',
+          label: 'Gemini CLI',
+          version: '0.72.0',
+          status: 'package-only',
+          manualSetup: true,
+          managedInstall: false,
+        },
+        {
+          driver: 'goose',
+          label: 'Goose',
+          version: '1.61.1',
+          status: 'unsupported',
+          manualSetup: false,
+          managedInstall: false,
+        },
+      ],
+    })),
     listConnections: vi.fn(async () => [...native]),
     saveConnection: vi.fn(),
     probeDefaultDriver: vi.fn(async (): Promise<LocalAgentStatus> => ({
@@ -1948,6 +1970,35 @@ describe('Provider settings block and custom Provider CRUD', () => {
     await flushPromises();
     expect(client.setDefaultProvider).toHaveBeenCalledWith(savedId);
   });
+});
+
+it('only fetches ACP metadata on demand and reviews a disabled local instance without probing', async () => {
+  const { wrapper, registry, localClient } = await setup({ native: true });
+  const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
+  await field('ai-provider-add').trigger('click');
+  await flushPromises();
+  expect(localClient.readAcpCatalog).not.toHaveBeenCalled();
+  await field('acp-catalog-load').trigger('click');
+  await flushPromises();
+  expect(field('acp-catalog-goose').attributes('disabled')).toBeDefined();
+  await field('acp-catalog-search').setValue('cli geM');
+  expect(wrapper.find('[data-testid="acp-catalog-goose"]').exists()).toBe(false);
+  expect(localClient.readAcpCatalog).toHaveBeenCalledTimes(1);
+  await field('acp-catalog-gemini').trigger('click');
+  expect(field('ai-instance-name').element).toHaveProperty('value', 'Gemini CLI');
+  await field('ai-instance-continue').trigger('click');
+  expect(registry.execute).not.toHaveBeenCalled();
+  await field('ai-agent-instance-save').trigger('click');
+  await flushPromises();
+  expect(registry.execute).toHaveBeenCalledExactlyOnceWith({
+    action: 'create',
+    instance: expect.objectContaining({
+      driver: 'gemini',
+      enabled: false,
+      nativeConfig: expect.objectContaining({ executablePath: 'gemini', writeScopes: [] }),
+    }),
+  });
+  expect(localClient.probeConnection).not.toHaveBeenCalled();
 });
 
 it('saves the selected managed executable and asks that same Codex for its model catalog', async () => {

@@ -679,6 +679,7 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
       choice: AssistantRuntimeChoiceSchema,
     })
     .strict(),
+  z.object({ action: z.literal('acp_catalog') }).strict(),
   z.object({ action: z.literal('list_connections') }).strict(),
   z
     .object({

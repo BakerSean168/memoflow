@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import { readDesktopAcpCatalog } from './acp-catalog';
 import { AIChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
 import {
   LocalAgentClientCommandSchema,
@@ -100,6 +101,8 @@ export function registerConversationHandlers(
         switch (input.action) {
           case 'permissions':
             return ok(await runtime.permissions(owner, input.command));
+          case 'acp_catalog':
+            return ok(await readDesktopAcpCatalog());
           case 'list_connections':
             return ok(await runtime.listConnections(owner));
           case 'get_default':

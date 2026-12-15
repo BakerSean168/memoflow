@@ -1,3 +1,4 @@
+import { searchAcpRegistry } from '@memoflow/ai-contracts';
 import { z } from 'zod';
 import { acpProviderMetadata } from './registry-support';
 import {
@@ -68,16 +69,6 @@ async function inspect(
   }
 }
 
-function rank(entry: Entry, query: string) {
-  const names = [entry.driver, entry.label.toLowerCase()];
-  if (names.includes(query)) return 0;
-  if (names.some((name) => name.startsWith(query))) return 1;
-  const tokens = names.join(' ').split(/\s+/);
-  const terms = query.split(/\s+/);
-  if (terms.every((term) => tokens.some((token) => token.startsWith(term)))) return 2;
-  return terms.every((term) => tokens.some((token) => token.includes(term))) ? 3 : -1;
-}
-
 /** Refresh explicitly. Selection is a disabled local setup draft, never an install or grant. */
 export async function loadAcpRegistryCatalog(host: RegistryHost) {
   const target = platformTarget(host);
@@ -97,12 +88,7 @@ export async function loadAcpRegistryCatalog(host: RegistryHost) {
     revision: registryRevision,
     target,
     search(query: string) {
-      const term = query.trim().toLowerCase();
-      return entries
-        .map((entry) => ({ entry, score: rank(entry, term) }))
-        .filter((item) => item.score >= 0)
-        .sort((a, b) => a.score - b.score)
-        .map(({ entry }) => ({ ...entry }));
+      return searchAcpRegistry(entries, query);
     },
     select(selection: string) {
       const entry = entries.find((item) => item.selection !== null && item.selection === selection);

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import {
+  AcpCatalogSnapshotSchema,
+  type AcpCatalogSnapshot,
   LocalAgentClientCommandSchema,
   NativeSessionListingSchema,
   type NativeSessionListing,
@@ -54,6 +56,7 @@ export interface LocalAgentClient {
   permissions(command: PermissionCommand): Promise<PermissionSnapshot>;
   getDefaultChoice(): Promise<AssistantRuntimeChoice>;
   setDefaultChoice(choice: AssistantRuntimeChoice): Promise<void>;
+  readAcpCatalog?(): Promise<AcpCatalogSnapshot>;
   listNativeSessions(selection: NativeSessionSelection): Promise<NativeSessionListing>;
   listConnections(): Promise<LocalAgentConnection[]>;
   saveConnection(
@@ -124,6 +127,7 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
     async setDefaultChoice(choice) {
       await invoke({ action: 'set_default', choice }, z.null());
     },
+    readAcpCatalog: () => invoke({ action: 'acp_catalog' }, AcpCatalogSnapshotSchema),
     listNativeSessions: (selection) =>
       invoke({ action: 'list_native_sessions', selection }, NativeSessionListingSchema),
     listConnections: () =>

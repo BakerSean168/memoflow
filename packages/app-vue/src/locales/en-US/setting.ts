@@ -117,6 +117,19 @@ export default {
     description: 'Manage plugins, install official plugins and adjust access.',
   },
   agentInstances: {
+    acpCatalog: {
+      load: 'Browse verified ACP presets',
+      loading: 'Checking the official ACP registry…',
+      notice:
+        'Manual setup only. Select a preset to review a disabled instance. No installation, sign-in or write access.',
+      search: 'Search by agent name',
+      empty: 'No matching presets.',
+      'package-only': 'CLI package · Set up manually',
+      'digest-declared': 'Archive checksum listed · Set up manually',
+      unsupported: 'No compatible distribution for this system.',
+      unverified: 'Metadata could not be verified.',
+      unavailable: 'Registry unavailable. Try again.',
+    },
     importTitle: 'Import an existing T3 agent',
     importHint:
       'On the T3 host, copy only one object under providerInstances in ~/.t3/userdata/settings.json (default path), without the ID key. Supports codex, claudeAgent, pi and opencode. Usage access is not imported. Never paste secrets or your full settings.',

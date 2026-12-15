@@ -22,6 +22,7 @@ import { parseAgentImport } from './import-agent-instance';
 import { settingUiHost } from '../setting-ui-host';
 
 const { SettingsPropertyRow, AgentDriverIcon } = settingUiHost.components;
+import AcpCatalogPicker from './AcpCatalogPicker.vue';
 import AntigravityAcpDownload from './AntigravityAcpDownload.vue';
 
 // T3's Agent -> Identity -> Config flow, expressed with MemoFlow's Vue primitives.
@@ -140,6 +141,12 @@ function clearLaunchDraft() {
   importError.value = '';
   imported.value = false;
 }
+function reviewCatalog(id: 'gemini' | 'opencode' | 'goose') {
+  if (!props.native || props.busy || pendingImport.value) return;
+  choose(id, true);
+  imported.value = true;
+  step.value = 1;
+}
 function reviewImport() {
   if (!props.native || props.busy) return;
   const draft = parseAgentImport(importText.value);
@@ -159,8 +166,8 @@ function reviewImport() {
   attempted.value = false;
   step.value = 1;
 }
-function choose(id: AgentDriverKind) {
-  if (props.busy || driver.value === id) return;
+function choose(id: AgentDriverKind, reset = false) {
+  if (props.busy || (!reset && driver.value === id)) return;
   driver.value = id;
   name.value = agents.value.find((entry) => entry.id === id)!.name;
   slug.value = defaultSlug(id);
@@ -282,6 +289,11 @@ watch(
           {{ t('setting.agentInstances.importNotice') }}
         </p>
         <div v-if="step === 0" class="space-y-3">
+          <AcpCatalogPicker
+            v-if="native"
+            :disabled="busy || pendingImport"
+            @choose="reviewCatalog"
+          />
           <details
             @toggle="onImportToggle"
             v-if="native"

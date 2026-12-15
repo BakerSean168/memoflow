@@ -109,6 +109,18 @@ export default {
   },
   plugins: { title: '插件', description: '管理插件、安装官方插件并调整授权。' },
   agentInstances: {
+    acpCatalog: {
+      load: '浏览已验证的 ACP 预设',
+      loading: '正在核对 ACP 官方目录…',
+      notice: '仅供手动配置。选择预设后可审核默认禁用的实例，不会安装、登录或授予写权限。',
+      search: '按 Agent 名称搜索',
+      empty: '没有匹配的预设。',
+      'package-only': 'CLI 软件包 · 手动配置',
+      'digest-declared': '目录列有压缩包校验值 · 手动配置',
+      unsupported: '没有适配本机的发行包。',
+      unverified: '元数据未通过验证。',
+      unavailable: '目录暂不可用，请重试。',
+    },
     importTitle: '导入已有的 T3 Agent',
     importHint:
       '在 T3 主机的 ~/.t3/userdata/settings.json（默认路径）中，只复制 providerInstances 下某个 ID 对应的对象，不含 ID 键。支持 codex、claudeAgent、pi、opencode，不继承用量访问授权。不要粘贴凭证或整份设置。',
