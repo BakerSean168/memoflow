@@ -123,6 +123,7 @@ async function setup(
     noRegistry?: boolean;
     dom?: boolean;
     configured?: Array<AgentInstance['driver']>;
+    identityScope?: () => string;
   } = {},
 ) {
   let instances: AgentInstance[] = [instance('codex')];
@@ -356,7 +357,8 @@ async function setup(
       provide: {
         [AI_CLIENT_KEY as symbol]: client,
         [AI_CONFIGURATION_REVISION_KEY as symbol]: epoch,
-        [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => 'desktop-profile-a',
+        [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]:
+          options.identityScope ?? (() => 'desktop-profile-a'),
         ...(options.native ? { [AI_LOCAL_AGENT_KEY as symbol]: localClient } : {}),
         ...(!options.noRegistry ? { [AI_AGENT_REGISTRY_KEY as symbol]: registry } : {}),
         [DESKTOP_BRIDGE_KEY as symbol]: bridge,
@@ -385,6 +387,42 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(localClient.listConnections).not.toHaveBeenCalled();
     expect(wrapper.text()).not.toMatch(/OpenRouter|DeepSeek|Gemini/);
   });
+  it.each(['closed view', 'changed Profile', 'changed selection', 'changed revision'])(
+    'drops a pending Provider deletion after a %s',
+    async (change) => {
+      const owner = ref('desktop-profile-a');
+      const { wrapper, registry } = await setup({
+        extra: true,
+        native: true,
+        identityScope: () => owner.value,
+      });
+      await wrapper.get('[data-testid="ai-provider-select-agent:codex-other"]').trigger('click');
+      let confirm!: (value: boolean) => void;
+      confirmMock.mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            confirm = resolve;
+          }),
+      );
+      await wrapper.get('[data-testid="ai-agent-delete"]').trigger('click');
+      expect(confirmMock).toHaveBeenCalledTimes(1);
+      if (change === 'closed view') {
+        wrappers.splice(wrappers.indexOf(wrapper), 1);
+        wrapper.unmount();
+      }
+      if (change === 'changed Profile') owner.value = 'desktop-profile-b';
+      if (change === 'changed selection')
+        await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
+      if (change === 'changed revision')
+        await wrapper.get('[data-testid="ai-provider-toggle-codex-other"]').trigger('click');
+      await flushPromises();
+      confirm(true);
+      await flushPromises();
+      expect(registry.execute).not.toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'remove' }),
+      );
+    },
+  );
   it('confirms before deleting a preset just like a named instance', async () => {
     const { wrapper, registry } = await setup({ extra: true });
     expect(wrapper.find('[data-testid="ai-agent-delete"]').exists()).toBe(false);
