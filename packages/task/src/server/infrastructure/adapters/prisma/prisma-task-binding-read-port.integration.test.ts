@@ -175,7 +175,14 @@ describe('PrismaTaskBindingReadPort', () => {
     // Closed history (tpl-kr-completed) does not block Goal soft-delete.
     await expect(
       port.checkActiveTaskBindings({ identityId: identityA, goalId: goalA }),
-    ).resolves.toEqual({ hasActiveBindings: true, activeCount: 2 });
+    ).resolves.toEqual({
+      hasActiveBindings: true,
+      activeCount: 2,
+      activeBindings: [
+        { taskPlanId: 'tpl-kr-active', title: 'KR active', status: 'Active' },
+        { taskPlanId: 'tpl-goal-only', title: 'Goal only', status: 'Active' },
+      ],
+    });
 
     const page = await port.listTasksByGoal(identityA, goalA, { limit: 2, offset: 0 });
     expect(page).toMatchObject({ total: 3, limit: 2, offset: 0 });

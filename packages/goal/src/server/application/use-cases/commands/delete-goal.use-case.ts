@@ -7,7 +7,7 @@
 import { GoalPolicy, GoalVersionConflictError, type IGoalRepository } from '../../../domain';
 import type { GoalMutationReceipt } from '@memoflow/goal-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
-import { ok, error } from '@memoflow/transport-contracts/result';
+import { ok, error, fail } from '@memoflow/transport-contracts/result';
 import { createGoalMutationReceipt } from './goal-mutation-receipt';
 import type { GoalDependencyReadPort } from '@memoflow/reliable-messaging-contracts';
 import type { GoalDeletionTransactionRunner } from './goal-deletion-support';
@@ -113,7 +113,11 @@ export class DeleteGoalUseCase {
           });
           if (!goal) return error('NOT_FOUND', `Goal not found: ${id}`);
           if (expectedVersion !== goal.version) {
-            return error('CONFLICT', 'Goal has been modified by another client');
+            return fail({
+              code: 'CONFLICT',
+              message: 'Goal has been modified by another client',
+              context: { reason: 'GOAL_VERSION_CONFLICT' },
+            });
           }
 
           const bindingCheck = await this.taskBindingReadPort.checkActiveTaskBindings({
@@ -121,10 +125,21 @@ export class DeleteGoalUseCase {
             goalId: id,
           });
           if (bindingCheck.activeCount > 0) {
-            return error(
-              'CONFLICT',
-              `Goal has ${bindingCheck.activeCount} active task binding(s); delete rejected`,
-            );
+            return fail({
+              code: 'CONFLICT',
+              message: `Goal has ${bindingCheck.activeCount} active task binding(s); delete rejected`,
+              details: bindingCheck.activeBindings.map((binding) => ({
+                code: 'GOAL_ACTIVE_TASK_BINDING',
+                field: binding.status,
+                message: binding.title,
+                value: binding.taskPlanId,
+              })),
+              context: {
+                reason: 'GOAL_ACTIVE_TASK_BINDINGS',
+                activeCount: bindingCheck.activeCount,
+                activeBindings: bindingCheck.activeBindings,
+              },
+            });
           }
 
           goal.softDelete();

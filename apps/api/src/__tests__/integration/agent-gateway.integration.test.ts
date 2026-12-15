@@ -31,7 +31,11 @@ const accountIsActive = createAccountPrismaActiveQuery(prisma);
 const owner = () =>
   createGoalPrismaModule(prisma, {
     taskBindingReadPort: {
-      checkActiveTaskBindings: async () => ({ hasActiveBindings: false, activeCount: 0 }),
+      checkActiveTaskBindings: async () => ({
+        hasActiveBindings: false,
+        activeCount: 0,
+        activeBindings: [],
+      }),
     },
     userTimeContextPort: {
       getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),

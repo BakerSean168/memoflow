@@ -785,7 +785,11 @@ describe('Goal native surface host (PVC-AI-8001)', () => {
       const identityId = 'IdentityId_00000000-0000-4000-8000-000000000736';
       const owner = createGoalPowerSyncModule(fixture.db, {
         taskBindingReadPort: {
-          checkActiveTaskBindings: async () => ({ hasActiveBindings: false, activeCount: 0 }),
+          checkActiveTaskBindings: async () => ({
+            hasActiveBindings: false,
+            activeCount: 0,
+            activeBindings: [],
+          }),
         },
         userTimeContextPort: {
           getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),

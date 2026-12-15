@@ -66,22 +66,31 @@ export class PrismaTaskBindingReadPort implements GoalDependencyReadPort, TaskGo
   async checkActiveTaskBindings(input: GoalTaskBindingQueryInput): Promise<{
     hasActiveBindings: boolean;
     activeCount: number;
+    activeBindings: { taskPlanId: string; title: string; status: string }[];
   }> {
     const validated = GoalTaskBindingQueryInputSchema.parse(input);
     // Only live (Active/Paused) bindings block Goal soft-delete; Closed plans
     // are history and may keep pointing at the Goal/KR until permanent delete
     // unbinds them (see PermanentlyDeleteGoalUseCase).
-    const count = await this.db.taskPlan.count({
+    const rows = await this.db.taskPlan.findMany({
       where: {
         identityId: validated.identityId,
         goalId: validated.goalId,
         deletedAt: null,
         status: { not: TaskPlanStatus.Closed },
       },
+      select: { id: true, name: true, status: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
+    const activeBindings = rows.map((row) => ({
+      taskPlanId: row.id,
+      title: row.name,
+      status: row.status,
+    }));
     return {
-      hasActiveBindings: count > 0,
-      activeCount: count,
+      hasActiveBindings: activeBindings.length > 0,
+      activeCount: activeBindings.length,
+      activeBindings,
     };
   }
 

@@ -12,7 +12,16 @@ const routerReplace = vi.hoisted(() => vi.fn());
 const goalState = vi.hoisted(() => ({
   systemView: 'active' as 'active' | 'completed' | 'all',
   hasActiveFilter: false,
+  deleteConflict: null as null | {
+    count: number;
+    bindings: { taskPlanId: string; title: string; status: string }[];
+  },
 }));
+const dismissDeleteConflict = vi.hoisted(() =>
+  vi.fn(() => {
+    goalState.deleteConflict = null;
+  }),
+);
 const setSystemView = vi.hoisted(() =>
   vi.fn((view: 'active' | 'completed' | 'all') => {
     goalState.systemView = view;
@@ -41,6 +50,8 @@ vi.mock('../composables/useGoal', async () => {
       setSystemView,
       clearFilters,
       deleteGoal: vi.fn(),
+      deleteConflict: computed(() => goalState.deleteConflict),
+      dismissDeleteConflict,
     }),
   };
 });
@@ -85,6 +96,52 @@ function mountView() {
       plugins: [i18n],
       stubs: {
         AppEmptyState: EmptyStateStub,
+        AlertDialog: defineComponent({
+          props: { open: Boolean },
+          setup(props, { slots }) {
+            return () => (props.open ? h('div', slots.default?.()) : null);
+          },
+        }),
+        AlertDialogContent: defineComponent({
+          setup(_, { slots }) {
+            return () =>
+              h('div', { 'data-testid': 'goal-delete-conflict-dialog' }, slots.default?.());
+          },
+        }),
+        AlertDialogHeader: defineComponent({
+          setup(_, { slots }) {
+            return () => h('div', slots.default?.());
+          },
+        }),
+        AlertDialogTitle: defineComponent({
+          setup(_, { slots }) {
+            return () => h('h2', slots.default?.());
+          },
+        }),
+        AlertDialogDescription: defineComponent({
+          setup(_, { slots }) {
+            return () => h('p', slots.default?.());
+          },
+        }),
+        AlertDialogFooter: defineComponent({
+          setup(_, { slots }) {
+            return () => h('div', slots.default?.());
+          },
+        }),
+        Button: defineComponent({
+          emits: ['click'],
+          setup(_, { slots, emit }) {
+            return () =>
+              h(
+                'button',
+                {
+                  'data-testid': 'goal-delete-conflict-close',
+                  onClick: () => emit('click'),
+                },
+                slots.default?.(),
+              );
+          },
+        }),
         ScrollArea: defineComponent({
           setup(_, { slots }) {
             return () => h('div', slots.default?.());
@@ -99,6 +156,8 @@ describe('GoalListView', () => {
   beforeEach(() => {
     goalState.systemView = 'active';
     goalState.hasActiveFilter = false;
+    goalState.deleteConflict = null;
+    dismissDeleteConflict.mockClear();
     setSystemView.mockClear();
     clearFilters.mockClear();
   });
@@ -126,6 +185,29 @@ describe('GoalListView', () => {
 
     await action.trigger('click');
     expect(setSystemView).toHaveBeenCalledWith('all');
+  });
+
+  it('lists the active tasks blocking goal deletion in a dialog', async () => {
+    goalState.deleteConflict = {
+      count: 2,
+      bindings: [
+        { taskPlanId: 'task-1', title: 'Write weekly report', status: 'Active' },
+        { taskPlanId: 'task-2', title: 'Review meeting', status: 'Paused' },
+      ],
+    };
+    const wrapper = mountView();
+
+    const dialog = wrapper.get('[data-testid="goal-delete-conflict-dialog"]');
+    expect(dialog.text()).toContain('Cannot delete goal');
+    expect(dialog.text()).toContain('2 active task(s)');
+    const items = wrapper.findAll('[data-testid="goal-delete-conflict-list"] li');
+    expect(items.map((item) => item.text())).toEqual([
+      'Write weekly reportActive',
+      'Review meetingPaused',
+    ]);
+
+    await wrapper.get('[data-testid="goal-delete-conflict-close"]').trigger('click');
+    expect(dismissDeleteConflict).toHaveBeenCalledOnce();
   });
 
   it('offers to clear filters when a filter hides every goal in the view', async () => {

@@ -42,7 +42,11 @@ async function seedGoalWithRelation() {
 }
 
 const noTaskBindings = {
-  checkActiveTaskBindings: async () => ({ hasActiveBindings: false, activeCount: 0 }),
+  checkActiveTaskBindings: async () => ({
+    hasActiveBindings: false,
+    activeCount: 0,
+    activeBindings: [],
+  }),
 };
 
 describe('Prisma Goal deletion + Shared Relation cleanup transaction', () => {

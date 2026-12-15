@@ -123,11 +123,18 @@ export const GoalTaskBindingQueryInputSchema = z.object({
 });
 export type GoalTaskBindingQueryInput = z.infer<typeof GoalTaskBindingQueryInputSchema>;
 
+export interface GoalActiveTaskBinding {
+  taskPlanId: string;
+  title: string;
+  status: string;
+}
+
 export interface GoalDependencyReadPort {
-  /** identity-scoped 查询目标绑定的 Task 数量 */
+  /** identity-scoped 查询目标绑定的活跃 Task（计数 + 清单，供删除冲突提示） */
   checkActiveTaskBindings(input: GoalTaskBindingQueryInput): Promise<{
     hasActiveBindings: boolean;
     activeCount: number;
+    activeBindings: GoalActiveTaskBinding[];
   }>;
 }
 
