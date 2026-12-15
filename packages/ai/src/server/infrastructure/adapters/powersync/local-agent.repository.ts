@@ -18,6 +18,7 @@ import {
   type LocalAgentConversationCreate,
 } from '@memoflow/ai-contracts';
 import { nextHistoryTimestamp } from '../../../../shared/history-order';
+import { nativeSessionTransition } from '../../../local-agent/native-session-transition';
 import { LocalAgentError } from '../../../../shared/local-agent-error';
 
 const StoredConversationSchema = LocalAgentConversationSchema.extend({
@@ -415,18 +416,24 @@ export class LocalAgentRepository {
         tx,
       );
       if (!connection.enabled) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
-      // Same Agent, new model: the native session belongs to this connection
-      // and survives the model change (T3 keeps the provider session); only
-      // a move to another Agent clears it and records a handoff.
       const sameConnection = conversation.connectionId === connection.id;
+      const fingerprint = connectionFingerprint(connection);
+      const transition = nativeSessionTransition({
+        sameInstance: sameConnection,
+        sameLaunch: conversation.connectionFingerprint === fingerprint,
+        driver: connection.driver,
+        hasSession: Boolean(conversation.nativeSessionId),
+        hasAccountBinding: Boolean(conversation.accountFingerprint),
+      });
+      if (transition === 'reject') throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
       const next = StoredConversationSchema.parse({
         ...conversation,
         connectionId: connection.id,
         driver: connection.driver,
         modelId: input.modelId,
-        connectionFingerprint: connectionFingerprint(connection),
-        nativeSessionId: sameConnection ? conversation.nativeSessionId : null,
-        accountFingerprint: sameConnection ? conversation.accountFingerprint : null,
+        connectionFingerprint: fingerprint,
+        nativeSessionId: transition === 'continue' ? conversation.nativeSessionId : null,
+        accountFingerprint: transition === 'continue' ? conversation.accountFingerprint : null,
         handoffReceipt: input.handoff?.selection?.length
           ? {
               grantId: randomUUID(),
