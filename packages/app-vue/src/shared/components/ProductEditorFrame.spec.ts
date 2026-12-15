@@ -227,4 +227,81 @@ describe('ProductEditorFrame', () => {
       expect(document.activeElement).toBe(fallback);
     },
   );
+
+  it('restores focus once the owner subtree stops being inert after close', async () => {
+    const owner = document.createElement('div');
+    const opener = document.createElement('button');
+    owner.append(opener);
+    document.body.append(owner);
+    opener.focus();
+    const wrapper = mount(ProductEditorFrame, {
+      attachTo: document.body,
+      props: { ...props, presentation: 'panel', initialFocusSelector: 'input' },
+      slots,
+      global: global(),
+    });
+    await settleFocus();
+    expect(document.activeElement).not.toBe(opener);
+    // The owner removes inert in a later render than the close itself.
+    owner.setAttribute('inert', '');
+    await wrapper.setProps({ open: false });
+    await settleFocus();
+    expect(document.activeElement).not.toBe(opener);
+    owner.removeAttribute('inert');
+    await settleFocus();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('falls back when the restored opener is hidden right after close', async () => {
+    const fallback = document.createElement('button');
+    fallback.dataset.testid = 'owner-control';
+    const home = document.createElement('div');
+    const opener = document.createElement('button');
+    home.append(opener);
+    document.body.append(fallback, home);
+    opener.focus();
+    const wrapper = mount(ProductEditorFrame, {
+      attachTo: document.body,
+      props: {
+        ...props,
+        presentation: 'panel',
+        returnFocusSelector: '[data-testid="owner-control"]',
+        initialFocusSelector: 'input',
+      },
+      slots,
+      global: global(),
+    });
+    await settleFocus();
+    await wrapper.setProps({ open: false });
+    await settleFocus();
+    expect(document.activeElement).toBe(opener);
+    // The surface that owned the opener finishes hiding after the restore,
+    // dropping focus to body; the explicit fallback takes over.
+    home.style.display = 'none';
+    opener.blur();
+    await settleFocus();
+    expect(document.activeElement).toBe(fallback);
+  });
+
+  it('stands down when the user interacts before the target becomes restorable', async () => {
+    const owner = document.createElement('div');
+    const opener = document.createElement('button');
+    owner.append(opener);
+    document.body.append(owner);
+    opener.focus();
+    const wrapper = mount(ProductEditorFrame, {
+      attachTo: document.body,
+      props: { ...props, presentation: 'panel', initialFocusSelector: 'input' },
+      slots,
+      global: global(),
+    });
+    await settleFocus();
+    owner.setAttribute('inert', '');
+    await wrapper.setProps({ open: false });
+    await settleFocus();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    owner.removeAttribute('inert');
+    await settleFocus();
+    expect(document.activeElement).not.toBe(opener);
+  });
 });
