@@ -822,6 +822,24 @@ describe('T3-style Agent settings and native instance configuration', () => {
       'unchecked',
     );
   });
+  it('shows DSH resolved path and version without claiming sign-in', async () => {
+    const { wrapper, localClient } = await setup({ native: true, configured: ['dsh'] });
+    localClient.cachedCatalogConnection.mockResolvedValue({
+      status: 'ready',
+      models: [{ id: 'fixture', name: 'Fixture' }],
+      version: '1.2.3',
+      resolvedExecutablePath: '/fixture/bin/dsh',
+    });
+    await wrapper.get('[data-testid="ai-provider-select-agent:dsh"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[data-testid="ai-provider-runtime-version"]').text()).toBe('v1.2.3');
+    expect(wrapper.get('[data-testid="ai-provider-discovery-source"]').text()).toContain(
+      '/fixture/bin/dsh',
+    );
+    expect(wrapper.get('[data-testid="ai-provider-discovery-hint"]').text()).toContain(
+      'Login status unknown',
+    );
+  });
   it('renders a non-ready snapshot without starting a native probe', async () => {
     const { wrapper, localClient } = await setup({ native: true });
     localClient.cachedCatalogConnection.mockResolvedValue({

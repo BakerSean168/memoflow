@@ -71,6 +71,7 @@ const config: StorybookConfig = {
             ['@memoflow/http-client', 'packages/http-client/src/index.ts'],
             ['@memoflow/ipc-client', 'packages/ipc-client/src/index.ts'],
             ['@memoflow/setting-client', 'packages/setting-client/src/index.ts'],
+            ['@memoflow/plugin-contracts', 'packages/plugin-contracts/src/index.ts'],
             ['@memoflow/setting-contracts', 'packages/setting-contracts/src/index.ts'],
             ['@memoflow/setting-contracts/*', 'packages/setting-contracts/src/*.ts'],
             ['@memoflow/goal-client', 'packages/goal-client/src/index.ts'],

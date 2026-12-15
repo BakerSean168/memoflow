@@ -267,6 +267,11 @@ export default {
     removeBindingConfirmTitle: '解除该模型服务关联？',
     removeBindingConfirmDescription: '该 Agent 将失去已配置的模型，之后可重新关联模型服务。',
     deleteProviderConfirmTitle: '删除该 Provider？',
+    configuredPath: '配置路径',
+    hostPath: '本机 PATH',
+    discoveryMissing: '检查可执行文件路径，或将 CLI 加入本机 PATH，再重新检查。',
+    discoveryNoModels: 'CLI 未返回模型。检查 CLI 的配置档案和模型设置，再重新检查。',
+    discoveryAuthUnknown: '登录状态未知。获取模型列表不代表已登录。',
     deleteLocalInstanceDescription:
       '仅删除此实例配置，不会卸载 CLI、删除账户目录或聊天。仍被会话引用的实例无法删除，可先禁用。',
     deleteProviderConfirmDescription: '该 Provider 关联了 {count} 个模型绑定，删除后不可恢复。',

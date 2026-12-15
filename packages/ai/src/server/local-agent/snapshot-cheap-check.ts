@@ -1,5 +1,5 @@
 import { open } from 'node:fs/promises';
-import { statSync } from 'node:fs';
+import { accessSync, constants, statSync } from 'node:fs';
 import { delimiter, isAbsolute, join } from 'node:path';
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
 import { antigravityExecutable, antigravityHasCachedAuth } from './antigravity-native';
@@ -93,7 +93,17 @@ export function resolveEffectiveExecutable(
       env: environment.env ?? process.env,
       isFile: environment.isFile,
     }).sdkPath;
-  const isFile = environment.isFile ?? defaultIsFile;
+  const isFile =
+    environment.isFile ??
+    ((path: string) => {
+      if (!defaultIsFile(path)) return false;
+      try {
+        accessSync(path, constants.X_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    });
   const input = connection.executablePath;
   if (isAbsolute(input) || input.includes('/')) {
     if (isFile(input)) return input;

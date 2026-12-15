@@ -159,8 +159,7 @@ function modelsFromOptions(raw: unknown): {
       ...modelCapabilities,
     }));
     if (
-      !models.length ||
-      !models.some((model) => model.id === state.models!.currentModelId) ||
+      (models.length > 0 && !models.some((model) => model.id === state.models!.currentModelId)) ||
       new Set(models.map((model) => model.id)).size !== models.length
     )
       throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
@@ -187,7 +186,10 @@ function modelsFromOptions(raw: unknown): {
       });
     }
   }
-  if (models.length > 2000 || !models.some((item) => item.id === current.currentValue))
+  if (
+    models.length > 2000 ||
+    (models.length > 0 && !models.some((item) => item.id === current.currentValue))
+  )
     throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
   if (new Set(models.map((model) => model.id)).size !== models.length)
     throw new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR');
@@ -383,6 +385,8 @@ export class AcpDriver {
           }
         : {
             status: 'unavailable',
+            discoveryIssue: 'no_models',
+            ...(version ? { version } : {}),
             message: new LocalAgentError('LOCAL_AGENT_UNAVAILABLE').message,
           };
     } catch (error) {
