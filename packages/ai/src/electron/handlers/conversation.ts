@@ -141,6 +141,8 @@ export function registerConversationHandlers(
             return ok(await runtime.setConversationStatus(owner, input.id, input.status));
           case 'create_conversation':
             return ok(await runtime.createConversation(owner, input.conversation));
+          case 'revoke_handoff':
+            return ok(await runtime.revokeHandoff(owner, input.id, input.grantId));
           case 'switch_conversation':
             return ok(
               await runtime.switchConversation(owner, input.id, {

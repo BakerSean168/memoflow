@@ -146,6 +146,7 @@ describe('in-thread Agent switch', () => {
     expect(switched.id).toBe(conversation.id);
     expect(switched.connectionId).toBe(second.id);
     expect(switched.driver).toBe('claude');
+    expect(switched.handoffReceipt).toMatchObject({ state: 'pending', selected: 2, included: 0 });
 
     expect(JSON.stringify(switched.pendingHandoff)).not.toContain('first question');
     await runtime.dispose();
@@ -176,6 +177,11 @@ describe('in-thread Agent switch', () => {
     expect(secondRun.connectionId).toBe(second.id);
     expect(secondRun.session).toBeUndefined();
     const handoff = JSON.stringify(secondRun.context ?? {});
+    expect((await runtime.listConversations('owner'))[0]?.handoffReceipt).toMatchObject({
+      state: 'assembled',
+      selected: 2,
+      included: 2,
+    });
     expect(handoff).toContain('first question');
     expect(handoff).toContain('reply from codex');
 
@@ -277,9 +283,79 @@ describe('in-thread Agent switch', () => {
       expect(log[1]?.connectionId).toBe(target.id);
       expect(JSON.stringify(log[1]?.context ?? {})).not.toContain('memoflow_thread_handoff');
       expect((await store.getConversation('owner', thread.id)).pendingHandoff).toBeUndefined();
+      expect((await fresh.listConversations('owner'))[0]?.handoffReceipt).toMatchObject({
+        state: 'invalid',
+        included: 0,
+      });
       await fresh.dispose();
     },
   );
+
+  it('defers oversized reviewed text and revokes only the matching pending grant after restart', async () => {
+    const db = createLocalAgentSqlite();
+    databases.push(db);
+    const store = new LocalAgentRepository(db);
+    const directory = await home();
+    const first = await store.createConnection('owner', {
+      driver: 'codex',
+      name: 'Codex',
+      homePath: directory,
+      executablePath: join(directory, 'codex'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const second = await store.createConnection('owner', {
+      driver: 'claude',
+      name: 'Claude',
+      homePath: directory,
+      executablePath: join(directory, 'claude'),
+      enabled: true,
+      writeScopes: [],
+    });
+    const conversation = await store.createConversation('owner', {
+      connectionId: first.id,
+      modelId: 'model',
+      name: 'Long thread',
+    });
+    const log: { connectionId: string; context?: unknown; session?: string }[] = [];
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: directory,
+      createDriver: scriptedDriver(log),
+    });
+    const input = { identityId: 'owner', conversationId: conversation.id };
+    await drain(runtime.dispatchMessage({ ...input, content: '保'.repeat(23000) }));
+    const switched = await runtime.switchConversation('owner', conversation.id, {
+      connectionId: second.id,
+      modelId: 'model',
+      selection: (await visibleSelection(store, conversation.id)).slice(0, 1),
+    });
+    await drain(runtime.dispatchMessage({ ...input, content: 'new question' }));
+    expect(JSON.stringify(log[1]?.context ?? {})).not.toContain('memoflow_thread_handoff');
+    await runtime.dispose();
+    const fresh = new LocalAgentRuntime({
+      store: new LocalAgentRepository(db),
+      cwd: directory,
+      createDriver: scriptedDriver(log),
+    });
+    expect((await fresh.listConversations('owner'))[0]?.handoffReceipt).toMatchObject({
+      state: 'deferred',
+      selected: 1,
+      included: 0,
+    });
+    await expect(fresh.revokeHandoff('owner', conversation.id, 'stale')).rejects.toThrow();
+    const revoked = await fresh.revokeHandoff(
+      'owner',
+      conversation.id,
+      switched.handoffReceipt!.grantId,
+    );
+    expect(revoked.handoffReceipt?.state).toBe('revoked');
+    expect(revoked.pendingHandoff).toBeUndefined();
+    expect(log).toHaveLength(2);
+    await drain(fresh.dispatchMessage({ ...input, content: 'later' }));
+    expect(JSON.stringify(log[2]?.context ?? {})).not.toContain('memoflow_thread_handoff');
+    await fresh.dispose();
+  });
 
   it('keeps this turn explicit selections when a long handoff shares the one budget', async () => {
     const db = createLocalAgentSqlite();
@@ -337,6 +413,16 @@ describe('in-thread Agent switch', () => {
     const context = log.at(-1)!.context as Record<string, { value: string }>;
     const serialized = JSON.stringify(context);
     // The explicitly selected reference survives; the digest takes the rest.
+    const receipt = (await runtime.listConversations('owner'))[0]!.handoffReceipt!;
+    expect(receipt).toMatchObject({ state: 'assembled', selected: 6 });
+    expect(receipt.included).toBeLessThan(receipt.selected);
+    expect(serialized).toContain(
+      'Covered messages: ' +
+        receipt.included +
+        '. Omitted from this digest: ' +
+        (6 - receipt.included) +
+        '.',
+    );
     expect(serialized).toContain('goal-1');
     expect(serialized).toContain('memoflow_thread_handoff');
     const totalBytes = Object.values(context).reduce(
@@ -550,6 +636,8 @@ describe('in-thread Agent switch', () => {
     expect(failed.at(-1)?.type).toBe('assistant.run.failed');
     // The handoff is bound to the session the target Agent already created.
     const afterFailure = await store.getConversation('owner', conversation.id);
+    expect(afterFailure.handoffReceipt).toMatchObject({ state: 'retry', selected: 2, included: 2 });
+    expect(log).toHaveLength(2);
     expect(afterFailure.nativeSessionId).toBe(`native-${second.id}`);
     expect(afterFailure.pendingHandoff?.nativeSessionId).toBe(`native-${second.id}`);
     failTarget = false;

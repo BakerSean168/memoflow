@@ -190,6 +190,30 @@
           </div>
         </header>
 
+        <div
+          v-if="handoffReceipt && !composerOnly"
+          role="status"
+          class="flex items-center gap-2 px-4 text-xs text-muted-foreground"
+        >
+          <span
+            >{{
+              t('aiAssistant.composer.handoffCounts', {
+                selected: handoffReceipt.selected,
+                included: handoffReceipt.included,
+                omitted: handoffReceipt.selected - handoffReceipt.included,
+              })
+            }}
+            {{ t('aiAssistant.composer.receipt.' + handoffReceipt.state) }}</span
+          >
+          <Button
+            v-if="['pending', 'retry', 'deferred'].includes(handoffReceipt.state)"
+            size="sm"
+            variant="ghost"
+            :disabled="chatLoading"
+            @click="revokeHandoff"
+            >{{ t('aiAssistant.composer.revokeHandoff') }}</Button
+          >
+        </div>
         <p v-if="historyIncomplete" role="status" class="px-4 text-xs text-muted-foreground">
           {{ t('aiAssistant.local.incompleteHistory') }}
         </p>
@@ -640,6 +664,8 @@ const {
 
 const {
   runtimeChoice,
+  handoffReceipt,
+  revokeHandoff,
   historyIncomplete,
   respondNativeRequest,
   answerAskUser,

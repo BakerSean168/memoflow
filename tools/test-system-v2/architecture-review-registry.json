@@ -5,6 +5,21 @@
   "description": "Conservative audited evidence. No retirement approved. Primary execution ownership unchanged.",
   "reviews": [
     {
+      "path": "packages/ai/src/server/local-agent/conversation-switch.spec.ts",
+      "reviewScope": "representative-assertions",
+      "classification": { "testType": "integration", "testRole": "behavior" },
+      "decision": "retain",
+      "behavior": "真实 SQLite 与模拟 Codex、Claude 交接，核对原生请求内容、收据和撤销边界。",
+      "assertionEvidence": [
+        "defers oversized reviewed text and revokes only the matching pending grant after restart",
+        "recovers the target session when the first handoff turn fails"
+      ],
+      "reason": "核对跨进程重启时保存的交接授权与实际请求上下文。",
+      "confirmedDependencies": ["database"],
+      "replacement": { "status": "none-verified", "testFiles": [] },
+      "sourceSha256": "8418c6cba4f3ec8487dd8f50a74d0a1e876b921b95dd4b1c89b90c96870295a6"
+    },
+    {
       "path": "packages/ai/src/server/local-agent/local-agent-runtime.spec.ts",
       "reviewScope": "representative-assertions",
       "classification": {

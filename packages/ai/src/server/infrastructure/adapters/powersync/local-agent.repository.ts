@@ -384,6 +384,16 @@ export class LocalAgentRepository {
         connectionFingerprint: connectionFingerprint(connection),
         nativeSessionId: sameConnection ? conversation.nativeSessionId : null,
         accountFingerprint: sameConnection ? conversation.accountFingerprint : null,
+        handoffReceipt: input.handoff?.selection?.length
+          ? {
+              grantId: randomUUID(),
+              selected: input.handoff.selection.length,
+              included: 0,
+              state: 'pending',
+            }
+          : sameConnection
+            ? conversation.handoffReceipt
+            : undefined,
         pendingHandoff: input.handoff ?? (sameConnection ? conversation.pendingHandoff : undefined),
         updatedAt: Date.now(),
       });
@@ -394,8 +404,14 @@ export class LocalAgentRepository {
       return next;
     });
   }
-  /** Clear a consumed handoff; a no-op when it was already cleared or replaced. */
-  async clearHandoff(owner: string, id: string, throughItemId: string | null): Promise<void> {
+  /** Update only the observed grant. Retry/deferred keep references, terminal states discard them. */
+  async recordHandoff(
+    owner: string,
+    id: string,
+    grantId: string | undefined,
+    state: 'invalid' | 'revoked' | 'assembled' | 'retry' | 'deferred',
+    included = 0,
+  ): Promise<void> {
     await this.db.writeTransaction(async (tx) => {
       const conversation = await this.read(
         'ai_local_conversations',
@@ -404,9 +420,17 @@ export class LocalAgentRepository {
         StoredConversationSchema,
         tx,
       );
-      if (!conversation.pendingHandoff) return;
-      if (conversation.pendingHandoff.throughItemId !== throughItemId) return;
-      const { pendingHandoff: _handoff, ...rest } = conversation;
+      const receipt = conversation.handoffReceipt;
+      if (!conversation.pendingHandoff || receipt?.grantId !== grantId)
+        throw new LocalAgentError('CONFLICT');
+      const rest = StoredConversationSchema.parse({
+        ...conversation,
+        pendingHandoff:
+          state === 'retry' || state === 'deferred' ? conversation.pendingHandoff : undefined,
+        handoffReceipt: receipt
+          ? { ...receipt, state, included: state === 'revoked' ? receipt.included : included }
+          : undefined,
+      });
       await tx.execute(
         'UPDATE ai_local_conversations SET record_json = ? WHERE id = ? AND identity_id = ?',
         [JSON.stringify(rest), id, owner],
