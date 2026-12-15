@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { zstdDecompress } from 'node:zlib';
-import { openCodePin, readOpenCodeExecutable } from './opencode-release';
+import { openCodePin } from './opencode-release';
 
 // Reviewed asset digests from api.github.com/repos/openai/codex/releases/tags/rust-v{version}.
 // Only single raw binaries: never expand archive entries or execute package scripts.
@@ -46,9 +46,9 @@ export function release(version: Version) {
       '.zst',
   };
 }
-export async function download(version: Version, signal: AbortSignal) {
+async function fetchRelease(version: Version, signal: AbortSignal) {
   const pin = release(version);
-  const { url, digest } = pin;
+  const { url } = pin;
   const options = {
     signal: AbortSignal.any([signal, AbortSignal.timeout(180000)]),
     redirect: 'manual' as const,
@@ -74,9 +74,28 @@ export async function download(version: Version, signal: AbortSignal) {
     size <= 0 ||
     (pin.product === 'opencode' && size !== pin.size) ||
     size > 200_000_000
-  )
+  ) {
+    await response.body?.cancel();
     throw Error('download');
-  const reader = response.body.getReader();
+  }
+  return { reader: response.body.getReader(), size, digest: pin.digest };
+}
+
+export async function* openCodeChunks(signal: AbortSignal) {
+  const { reader } = await fetchRelease(openCodePin.version, signal);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      yield value;
+    }
+  } finally {
+    await reader.cancel();
+  }
+}
+export async function download(version: Version, signal: AbortSignal) {
+  if (version === openCodePin.version) throw Error('stream required');
+  const { reader, size, digest } = await fetchRelease(version, signal);
   const compressed = Buffer.alloc(size);
   let offset = 0;
   try {
@@ -90,7 +109,6 @@ export async function download(version: Version, signal: AbortSignal) {
     await reader.cancel();
   }
   if (offset !== size) throw Error('integrity');
-  if (pin.product === 'opencode') return readOpenCodeExecutable(compressed);
   if (sha(compressed) !== digest) throw Error('integrity');
   return promisify(zstdDecompress)(compressed, { maxOutputLength: 600_000_000 });
 }

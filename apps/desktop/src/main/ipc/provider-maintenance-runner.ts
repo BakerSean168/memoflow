@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { stageOpenCode } from './opencode-release';
 import { constants, unlinkSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import {
@@ -15,6 +16,7 @@ import {
 } from 'node:fs/promises';
 import {
   download,
+  openCodeChunks,
   release,
   sha,
   verify,
@@ -228,19 +230,23 @@ export async function maintain(
       if (action !== 'repair') throw Error('already installed or missing executable');
     } else if (action !== 'install' && action !== 'update') throw Error('not installed');
     report('download');
-    const bytes = await download(version, signal);
     signal.throwIfAborted();
-    report('verify');
     const stage = await mkdtemp(join(base, '.stage-'));
     const binary = join(stage, name);
     const marker = join(stage, 'receipt');
-    const home = await mkdtemp(join(base, '.probe-'));
+    let home: string | undefined;
     try {
-      await writeFile(binary, bytes, { mode: 0o700, flag: 'wx' });
-      const hash = sha(bytes);
+      let hash: string;
       if (pin.product === 'opencode') {
-        if (hash !== pin.executableDigest) throw Error('executable integrity');
+        await stageOpenCode(openCodeChunks(signal), stage, signal, () => report('verify'));
+        hash = pin.executableDigest;
       } else {
+        const bytes = await download(version, signal);
+        signal.throwIfAborted();
+        report('verify');
+        home = await mkdtemp(join(base, '.probe-'));
+        await writeFile(binary, bytes, { mode: 0o700, flag: 'wx' });
+        hash = sha(bytes);
         await verify(binary, version, home, signal);
       }
       if ((await digest(binary)) !== hash) throw Error('changed');
@@ -274,7 +280,7 @@ export async function maintain(
       return path;
     } finally {
       for (const file of [binary, marker]) await unlink(file).catch(() => undefined);
-      for (const folder of [stage, home]) await rmdir(folder).catch(() => undefined);
+      for (const folder of [stage, home]) if (folder) await rmdir(folder).catch(() => undefined);
     }
   } finally {
     await rmdir(lock);

@@ -1,5 +1,7 @@
 import * as vendor from './vendor-cli-installation';
-import { openCodePin, readOpenCodeExecutable } from './opencode-release';
+import { deflateRawSync } from 'node:zlib';
+import { readdir } from 'node:fs/promises';
+import { openCodePin } from './opencode-release';
 import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
 import { mkdtemp, rm, readFile, writeFile, unlink, symlink, truncate } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -239,22 +241,64 @@ it('never accepts an unreviewed Windows archive, a baseline swap, or another hos
   if (process.platform !== 'win32' || process.arch !== 'x64') {
     expect(() => vendor.release('2.4.3')).toThrow('unsupported');
   }
-  await expect(readOpenCodeExecutable(Buffer.from('PK'))).rejects.toThrow();
 });
 
 it('uses an independent executable pin, not an editable receipt, and never executes OpenCode', async () => {
   const original = vendor.release;
+  const real = { ...openCodePin };
+  const payload = Buffer.from('fixture');
+  const compressed = deflateRawSync(payload);
+  const header = Buffer.alloc(42);
+  header.writeUInt32LE(0x04034b50, 0);
+  header.writeUInt16LE(8, 8);
+  header.writeUInt32LE(compressed.length, 18);
+  header.writeUInt32LE(payload.length, 22);
+  header.writeUInt16LE(12, 26);
+  header.write(openCodePin.name, 30);
+  const archive = Buffer.concat([header, compressed]);
   const pin = vi
     .spyOn(vendor, 'release')
-    .mockImplementation((version) =>
-      version === '2.4.3'
-        ? { ...openCodePin, executableDigest: vendor.sha(Buffer.from('fixture')) }
-        : original(version),
-    );
+    .mockImplementation((version) => (version === '2.4.3' ? openCodePin : original(version)));
+  const chunks = vi.spyOn(vendor, 'openCodeChunks').mockImplementation(async function* () {
+    yield archive.subarray(0, 23);
+    yield archive.subarray(23);
+  });
   const probes = vi.mocked(verify).mock.calls.length;
   try {
-    vi.mocked(download).mockResolvedValueOnce(Buffer.from('not the executable'));
+    Object.assign(openCodePin, {
+      size: archive.length,
+      executableSize: payload.length,
+      compressedSize: compressed.length,
+    });
+    await expect(run('install', '2.4.3')).rejects.toThrow('archive integrity');
+    chunks.mockImplementationOnce(async function* () {
+      yield Buffer.concat([archive, Buffer.alloc(1)]);
+    });
+    await expect(run('install', '2.4.3')).rejects.toThrow('archive size');
+    const abort = new AbortController();
+    chunks.mockImplementationOnce(async function* () {
+      yield archive.subarray(0, 20);
+      abort.abort();
+      yield archive.subarray(20);
+    });
+    await expect(run('install', '2.4.3', undefined, abort.signal)).rejects.toThrow();
+    expect(await readdir(join(root, 'managed-opencode'))).toEqual([]);
+    archive[30] = 47;
+    openCodePin.digest = vendor.sha(archive);
+    await expect(run('install', '2.4.3')).rejects.toThrow('archive format');
+    archive[30] = header[30]!;
+    openCodePin.digest = vendor.sha(archive);
     await expect(run('install', '2.4.3')).rejects.toThrow('executable integrity');
+    expect(await readdir(join(root, 'managed-opencode'))).toEqual([]);
+    openCodePin.executableSize = payload.length - 1;
+    archive.writeUInt32LE(payload.length - 1, 22);
+    openCodePin.digest = vendor.sha(archive);
+    await expect(run('install', '2.4.3')).rejects.toThrow('executable size');
+    expect(await readdir(join(root, 'managed-opencode'))).toEqual([]);
+    openCodePin.executableSize = payload.length;
+    archive.writeUInt32LE(payload.length, 22);
+    openCodePin.digest = vendor.sha(archive);
+    openCodePin.executableDigest = vendor.sha(payload);
     const path = await run('install', '2.4.3');
     expect(path).toBe(join(root, 'managed-opencode', '2.4.3', 'opencode.exe'));
     expect(await run('select', '2.4.3')).toBe(path);
@@ -280,6 +324,8 @@ it('uses an independent executable pin, not an editable receipt, and never execu
     expect(await run('remove', '2.4.3')).toBeNull();
     expect(vi.mocked(verify)).toHaveBeenCalledTimes(probes);
   } finally {
+    chunks.mockRestore();
+    Object.assign(openCodePin, real);
     pin.mockRestore();
   }
 });
