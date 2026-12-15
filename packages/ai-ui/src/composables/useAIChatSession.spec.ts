@@ -2884,7 +2884,7 @@ describe('conversation archive and undo', () => {
       status: 'Archived',
     }));
     service.listConversations.mockResolvedValueOnce(
-      ok({ data: found, total: 26, page: 1, pageSize: 26 }),
+      ok({ archiveSearch: true, data: found, total: 26, page: 1, pageSize: 26 }),
     );
     await session.archiveSearch.loadArchiveSearch();
     expect(service.listConversations).toHaveBeenLastCalledWith({
@@ -2895,9 +2895,10 @@ describe('conversation archive and undo', () => {
     expect(session.archiveSearch.archiveSearchRows.value).toHaveLength(25);
     expect(session.conversationList.value.map((row) => row.id)).toEqual(['conv-1']);
     service.listConversations.mockResolvedValueOnce(
-      ok({ data: found.slice(25), total: 1, page: 1, pageSize: 26 }),
+      ok({ archiveSearch: true, data: found.slice(25), total: 1, page: 1, pageSize: 26 }),
     );
-    await session.archiveSearch.loadArchiveSearch();
+    session.archiveSearch.changeArchiveSearchPage(1);
+    await flushPromises();
     expect(service.listConversations).toHaveBeenLastCalledWith({
       status: 'Archived',
       archiveTitle: '中文',
@@ -2909,6 +2910,114 @@ describe('conversation archive and undo', () => {
       'result-25',
     ]);
     expect(session.archiveSearch.archiveSearchHasMore.value).toBe(false);
+  });
+
+  it('merges equal-time native and builtin rows, advances both cursors, and restores a result', async () => {
+    const service = createServiceStub();
+    const owner = ref('a');
+    const builtin = Array.from({ length: 20 }, (_, n) => ({
+      ...createConversationDTO('builtin-' + String(99 - n)),
+      status: 'Archived',
+      updatedAt: 20,
+    }));
+    const native = Array.from({ length: 20 }, (_, n) => ({
+      id: 'native-' + String(99 - n),
+      name: 'Search',
+      runtimeKind: 'local_agent',
+      status: 'Archived',
+      driver: 'codex',
+      modelId: 'model',
+      connectionId: 'connection',
+      createdAt: 1,
+      updatedAt: 20,
+    }));
+    const readNative = vi.fn().mockResolvedValueOnce(native).mockResolvedValueOnce([]);
+    const nativeStatus = vi.fn(async (id: string, status: string) => ({
+      ...native.find((row) => row.id === id),
+      status,
+    }));
+    const result = (data = builtin) =>
+      ok({ archiveSearch: true, data, total: 20, page: 1, pageSize: 26 });
+    service.listConversations
+      .mockResolvedValueOnce(result())
+      .mockResolvedValueOnce(result(builtin.slice(5)));
+    const session = mountComposable(
+      service,
+      createRuntimeStub(),
+      'desktop',
+      createUsageRuntimeStub(),
+      {
+        localAgent: { listConversations: readNative, setConversationStatus: nativeStatus } as never,
+      },
+      () => owner.value,
+    );
+    const search = session.archiveSearch;
+    search.setArchiveSearchTitle('Search');
+    await search.loadArchiveSearch();
+    expect(search.archiveSearchRows.value.map((row) => row.id)).toEqual(
+      [...native, ...builtin.slice(0, 5)].map((row) => row.id),
+    );
+    expect(await session.restoreConversation(native[0]!.id)).toBe(true);
+    expect(nativeStatus).toHaveBeenCalledWith(native[0]!.id, 'Active');
+    search.changeArchiveSearchPage(1);
+    await flushPromises();
+    expect(search.archiveSearchRows.value.map((row) => row.id)).toEqual(
+      builtin.slice(5).map((row) => row.id),
+    );
+    expect(readNative).toHaveBeenLastCalledWith({
+      title: 'Search',
+      limit: 26,
+      before: { id: 'native-80', updatedAt: 20 },
+    });
+    const delayed = Promise.withResolvers<ReturnType<typeof result>>();
+    service.listConversations.mockReturnValueOnce(delayed.promise);
+    readNative.mockResolvedValueOnce([]);
+    const pending = search.loadArchiveSearch();
+    owner.value = 'b';
+    delayed.resolve(result());
+    await pending;
+    expect(search.archiveSearchRows.value).toEqual([]);
+    expect(search.archiveSearchTitle.value).toBe('');
+  });
+
+  it('rejects legacy archive replies, keeps failed navigation in place, and retries with the same cursor', async () => {
+    const { service, session } = setup();
+    const mockRows = Array.from({ length: 26 }, (_, n) => ({
+      ...createConversationDTO('result-' + n),
+      status: 'Archived',
+      updatedAt: 100 - n,
+    }));
+    const result = (data = mockRows, acknowledged = true) =>
+      ok({
+        ...(acknowledged ? { archiveSearch: true } : {}),
+        data,
+        total: 26,
+        page: 1,
+        pageSize: 26,
+      });
+    const search = session.archiveSearch;
+    search.setArchiveSearchTitle('query');
+    service.listConversations.mockResolvedValueOnce(result(mockRows, false));
+    await search.loadArchiveSearch();
+    expect(search.archiveSearchFailed.value).toBe(true);
+    expect(search.archiveSearchRows.value).toEqual([]);
+    service.listConversations.mockResolvedValueOnce(result());
+    await search.loadArchiveSearch();
+    service.listConversations.mockRejectedValueOnce(new Error('offline'));
+    search.changeArchiveSearchPage(1);
+    await flushPromises();
+    expect(search.archiveSearchPage.value).toBe(0);
+    expect(search.archiveSearchRows.value).toHaveLength(25);
+    const request = service.listConversations.mock.lastCall;
+    service.listConversations.mockResolvedValueOnce(result(mockRows.slice(25)));
+    await search.loadArchiveSearch();
+    expect(service.listConversations.mock.lastCall).toEqual(request);
+    expect(search.archiveSearchPage.value).toBe(1);
+    service.listConversations.mockResolvedValueOnce(result());
+    search.changeArchiveSearchPage(-1);
+    await flushPromises();
+    expect(search.archiveSearchPage.value).toBe(0);
+    expect(search.archiveSearchRows.value).toHaveLength(25);
   });
 
   it('keeps the committed archive cursor on failure and retries the same page', async () => {

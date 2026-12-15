@@ -68,6 +68,12 @@ export class AIConversationMemoryRepository implements IAIConversationRepository
     );
   }
 
+  async countArchivedTitles(identityId: string, title: string): Promise<number> {
+    return (await this.findByIdentityId(identityId)).filter(
+      (row) => !row.deletedAt && row.status === 'Archived' && row.name.includes(title),
+    ).length;
+  }
+
   async searchArchivedTitles(
     identityId: string,
     query: ArchivedTitleQuery,

@@ -943,7 +943,11 @@ onBeforeUnmount(() => {
                   :archive-search-failed="aiRef?.archiveSearch?.archiveSearchFailed.value"
                   :archive-search-has-more="aiRef?.archiveSearch?.archiveSearchHasMore.value"
                   @archive-search="(value) => aiRef?.archiveSearch?.setArchiveSearchTitle(value)"
-                  @advance-archive-search="() => aiRef?.archiveSearch?.loadArchiveSearch()"
+                  :archive-search-page="aiRef?.archiveSearch?.archiveSearchPage.value"
+                  @change-archive-search-page="
+                    (direction) => aiRef?.archiveSearch?.changeArchiveSearchPage(direction)
+                  "
+                  @retry-archive-search="() => aiRef?.archiveSearch?.loadArchiveSearch()"
                   :archive-has-more="aiRef?.archiveHasMore"
                   @restore-conversation="handleRestoreConversation"
                   @change-archive-page="handleChangeArchivePage"

@@ -33,7 +33,9 @@ export class ListConversationsUseCase {
         : (await this.conversationRepository.findByIdentityId(cx.identityId)).filter(
             (item) => !item.deletedAt && (!status || item.status === status),
           );
-      const total = allConversations.length;
+      const total = search
+        ? await this.conversationRepository.countArchivedTitles(cx.identityId, search.archiveTitle)
+        : allConversations.length;
       const offset = search ? 0 : (page - 1) * limit;
       const paginatedConversations = allConversations.slice(offset, offset + limit);
 
@@ -66,6 +68,7 @@ export class ListConversationsUseCase {
         total,
         page,
         pageSize: limit,
+        ...(search ? { archiveSearch: true as const } : {}),
       });
     } catch (err) {
       logger.error('Failed to list conversations', {

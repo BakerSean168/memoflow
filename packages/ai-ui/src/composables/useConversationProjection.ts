@@ -168,7 +168,10 @@ export function useConversationProjection(input: {
   const archiveSearchHasMore = ref(false);
   let archiveSearchGeneration = 0;
   type SearchCursor = { id: string; updatedAt: number };
-  let searchCursors: { builtin?: SearchCursor; native?: SearchCursor } = {};
+  type SearchCursors = { builtin?: SearchCursor; native?: SearchCursor };
+  const archiveSearchPage = ref(0);
+  let searchPages: SearchCursors[] = [{}];
+  let searchRequestedPage = 0;
   const searchPageSize = 25;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -180,18 +183,28 @@ export function useConversationProjection(input: {
     archiveSearchFailed.value = false;
     archiveSearchHasMore.value = false;
     archiveSearchLoading.value = !!title.trim();
-    searchCursors = {};
+    searchPages = [{}];
+    archiveSearchPage.value = searchRequestedPage = 0;
     if (title.trim()) searchTimer = setTimeout(() => void loadArchiveSearch(), 200);
   }
   watch(identityScope, () => setArchiveSearchTitle(''), { flush: 'sync' });
   onUnmounted(() => setArchiveSearchTitle(''));
 
-  async function loadArchiveSearch() {
+  function changeArchiveSearchPage(direction: -1 | 1) {
+    const page = archiveSearchPage.value + direction;
+    if (archiveSearchLoading.value || !searchPages[page]) return;
+    if (direction === 1 && !archiveSearchHasMore.value) return;
+    void loadArchiveSearch(page);
+  }
+
+  async function loadArchiveSearch(pageIndex = searchRequestedPage) {
     const title = archiveSearchTitle.value.trim();
     if (!title) return;
     clearTimeout(searchTimer);
     const generation = ++archiveSearchGeneration;
-    const { builtin, native } = searchCursors;
+    searchRequestedPage = pageIndex;
+    const cursors = searchPages[pageIndex] ?? {};
+    const { builtin, native } = cursors;
     archiveSearchFailed.value = false;
     archiveSearchLoading.value = true;
     try {
@@ -211,6 +224,7 @@ export function useConversationProjection(input: {
         }) ?? [],
       ]);
       if (!alive || generation !== archiveSearchGeneration) return;
+      if (result.archiveSearch !== true) throw new Error('Archive title search unavailable');
       const merged: ConversationSummary[] = [...result.data, ...local];
       merged.sort(
         (a, b) =>
@@ -226,11 +240,15 @@ export function useConversationProjection(input: {
                 : -1),
       );
       const page = merged.slice(0, searchPageSize);
+      const next = { ...cursors };
       for (const item of page)
-        searchCursors[item.runtimeKind === 'local_agent' ? 'native' : 'builtin'] = {
+        next[item.runtimeKind === 'local_agent' ? 'native' : 'builtin'] = {
           id: String(item.id),
           updatedAt: Number(item.updatedAt ?? 0),
         };
+      searchPages.splice(pageIndex + 1);
+      searchPages.push(next);
+      archiveSearchPage.value = pageIndex;
       archiveSearchRows.value = page;
       archiveSearchHasMore.value = merged.length > searchPageSize;
     } catch {
@@ -1161,6 +1179,8 @@ export function useConversationProjection(input: {
       archiveSearchLoading,
       archiveSearchFailed,
       archiveSearchHasMore,
+      archiveSearchPage,
+      changeArchiveSearchPage,
       setArchiveSearchTitle,
       loadArchiveSearch,
     },

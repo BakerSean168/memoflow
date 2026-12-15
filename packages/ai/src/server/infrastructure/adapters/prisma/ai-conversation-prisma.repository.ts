@@ -111,6 +111,17 @@ export class AIConversationPrismaRepository implements IAIConversationRepository
     return rows.map((row) => this.toDomain(row));
   }
 
+  async countArchivedTitles(identityId: string, title: string): Promise<number> {
+    return this.prisma.aiConversation.count({
+      where: {
+        identityId,
+        deletedAt: null,
+        status: 'Archived',
+        name: { contains: title.replace(/[\\%_]/g, '\\$&') },
+      },
+    });
+  }
+
   async searchArchivedTitles(
     identityId: string,
     query: ArchivedTitleQuery,

@@ -88,6 +88,7 @@ const props = defineProps<{
   archiveSearchLoading?: boolean;
   archiveSearchFailed?: boolean;
   archiveSearchHasMore?: boolean;
+  archiveSearchPage?: number;
   archiveHasMore?: boolean;
   conversationStatuses?: ConversationAttentionMap;
   titleBusy?: Record<string, boolean>;
@@ -108,7 +109,8 @@ const emit = defineEmits<{
   (e: 'restore-conversation', id: string): void;
   (e: 'change-archive-page', direction: number): void;
   (e: 'archive-search', value: string): void;
-  (e: 'advance-archive-search'): void;
+  (e: 'change-archive-search-page', direction: -1 | 1): void;
+  (e: 'retry-archive-search'): void;
   (e: 'refresh-conversations'): void;
 }>();
 
@@ -699,7 +701,15 @@ async function closeSearch() {
           :value="archiveSearchTitle"
           :placeholder="t('shell.conversation.searchPlaceholder')"
           :aria-label="t('shell.conversation.searchPlaceholder')"
-          @input="(event) => emit('archive-search', (event.target as HTMLInputElement).value)"
+          @input="
+            (event) => {
+              if (!(event as InputEvent).isComposing)
+                emit('archive-search', (event.target as HTMLInputElement).value);
+            }
+          "
+          @compositionend="
+            (event) => emit('archive-search', (event.target as HTMLInputElement).value)
+          "
           @keydown.esc="
             (event) => {
               if (!event.isComposing && event.keyCode !== 229) emit('archive-search', '');
@@ -710,7 +720,7 @@ async function closeSearch() {
           v-if="archiveSearchFailed"
           type="button"
           class="px-2 py-1 text-xs"
-          @click="emit('advance-archive-search')"
+          @click="emit('retry-archive-search')"
         >
           {{ t('common.retry') }}
         </button>
@@ -765,17 +775,24 @@ async function closeSearch() {
             v-if="archiveSearchTitle?.trim()"
             type="button"
             :disabled="archiveSearchLoading || !archiveSearchHasMore"
-            @click="emit('advance-archive-search')"
+            @click="emit('change-archive-search-page', 1)"
           >
             {{ t('shell.conversation.nextPage') }}
           </button>
           <button
-            v-if="!archiveSearchTitle?.trim()"
             type="button"
             data-testid="archived-conversation-previous-page"
             class="rounded px-1 py-0.5 transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
-            :disabled="(archivePage ?? 1) <= 1 || loading"
-            @click="emit('change-archive-page', -1)"
+            :disabled="
+              archiveSearchTitle?.trim()
+                ? !(archiveSearchPage ?? 0) || archiveSearchLoading
+                : (archivePage ?? 1) <= 1 || loading
+            "
+            @click="
+              archiveSearchTitle?.trim()
+                ? emit('change-archive-search-page', -1)
+                : emit('change-archive-page', -1)
+            "
           >
             {{ t('shell.conversation.previousPage') }}
           </button>

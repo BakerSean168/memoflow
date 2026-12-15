@@ -134,6 +134,14 @@ export class PowerSyncAIConversationRepository implements IAIConversationReposit
     return rows.map((row) => PowerSyncAIConversationMapper.toDomain(row));
   }
 
+  async countArchivedTitles(identityId: string, title: string): Promise<number> {
+    const result = await this.db.getOptional<{ total: number }>(
+      "SELECT count(*) AS total FROM ai_conversations WHERE identity_id = ? AND deleted_at IS NULL AND status = 'Archived' AND instr(name, ?) > 0",
+      [identityId, title],
+    );
+    return result?.total ?? 0;
+  }
+
   async searchArchivedTitles(
     identityId: string,
     query: ArchivedTitleQuery,
