@@ -678,14 +678,21 @@
                   @check-in="openQuickCheckIn(kr.id)"
                 >
                   <template #target-label>
-                    <GoalTimeframePicker
-                      :model-value="kr.target ?? null"
-                      :test-id="`goal-kr-timeframe-${kr.id}`"
-                      :aria-label="t('goal.dialog.krTargetTimeframe')"
-                      :placeholder="formatShortTarget(kr.target ?? goal.target)"
-                      :disabled="isSaving || !!goal.archivedAt"
-                      @update:model-value="updateKrFields(kr.id, { target: $event })"
-                    />
+                    <dl data-testid="kr-timeframe">
+                      <div>
+                        <dt class="sr-only">{{ t('goal.dialog.krTargetTimeframe') }}</dt>
+                        <dd>
+                          <GoalTimeframePicker
+                            :model-value="kr.target ?? null"
+                            :test-id="`goal-kr-timeframe-${kr.id}`"
+                            :aria-label="t('goal.dialog.krTargetTimeframe')"
+                            :placeholder="formatShortTarget(kr.target ?? goal.target)"
+                            :disabled="isSaving || !!goal.archivedAt"
+                            @update:model-value="updateKrFields(kr.id, { target: $event })"
+                          />
+                        </dd>
+                      </div>
+                    </dl>
                   </template>
                 </GoalKeyResultTrajectoryPlot>
 
@@ -718,6 +725,24 @@
 
                   <div class="flex items-center justify-end gap-1.5">
                     <TooltipProvider :delay-duration="250">
+                      <Tooltip>
+                        <TooltipTrigger as-child>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            class="h-8 w-8 text-muted-foreground hover:text-foreground"
+                            :aria-label="t('goal.detail.createBoundTask')"
+                            :data-testid="`goal-kr-create-task-${kr.id}`"
+                            :disabled="isSaving || !!goal.archivedAt"
+                            @click="createTaskForGoal(String(kr.id))"
+                          >
+                            <Plus class="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top">{{
+                          t('goal.detail.createBoundTask')
+                        }}</TooltipContent>
+                      </Tooltip>
                       <Tooltip>
                         <TooltipTrigger as-child>
                           <Button

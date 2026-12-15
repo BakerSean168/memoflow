@@ -26,6 +26,7 @@
         class="pointer-events-none h-full w-full text-border"
         viewBox="0 0 100 100"
         preserveAspectRatio="none"
+        aria-hidden="true"
       >
         <defs>
           <linearGradient :id="areaGradientId" x1="0" y1="0" x2="0" y2="1">

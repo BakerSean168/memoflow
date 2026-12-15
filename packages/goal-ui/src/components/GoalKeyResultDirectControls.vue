@@ -23,6 +23,7 @@
       <template v-if="vertical && !editingDescription">
         <button
           type="button"
+          :data-testid="`goal-kr-description-button-${keyResult.id}`"
           class="block min-h-6 w-full rounded-md px-1 py-1 text-left text-xs transition-colors hover:bg-[hsl(var(--hover)/0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           :class="descriptionDraft ? 'text-muted-foreground' : 'text-muted-foreground/55'"
           :disabled="disabled || saving"

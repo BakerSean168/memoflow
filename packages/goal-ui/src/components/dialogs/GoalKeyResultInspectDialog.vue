@@ -50,7 +50,17 @@
           >
             {{ t('goal.dialog.krWeightShort') }} {{ keyResult.weight }}
           </Badge>
+          <Badge variant="secondary" class="rounded-full px-2.5 py-0.5 text-xs font-normal">
+            {{ t(keyResult.isCompleted ? 'goal.inspect.completed' : 'goal.inspect.incomplete') }}
+            · {{ Math.round(keyResult.progressPercentage) }}%
+          </Badge>
+          <Badge variant="secondary" class="rounded-full px-2.5 py-0.5 text-xs font-normal">
+            {{ timeframeLabel(keyResult.target ?? goal.target) }}
+          </Badge>
         </div>
+        <p class="text-xs text-muted-foreground" data-testid="goal-inspect-method-explanation">
+          {{ getKeyResultCalculationExplanation(keyResult.progress.aggregationMethod, t) }}
+        </p>
         <div class="space-y-1">
           <p class="text-xs font-medium text-muted-foreground">
             {{ t('goal.dialog.description') }}
@@ -70,7 +80,7 @@
             <span
               class="rounded-full bg-muted/60 px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground"
             >
-              {{ recordTotal }}
+              {{ t('goal.inspect.loaded', { count: records.length, total: recordTotal }) }}
             </span>
           </div>
           <div
@@ -79,9 +89,13 @@
             class="flex items-center justify-between rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
           >
             <span>{{ t('common.operationFailed') }}</span>
-            <Button size="xs" variant="ghost" @click="loadRecords(generation)">{{
-              t('goal.inspect.retry')
-            }}</Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              data-testid="goal-inspect-records-more"
+              @click="loadRecords(generation)"
+              >{{ t('goal.inspect.retry') }}</Button
+            >
           </div>
           <p
             v-else-if="recordLoading && !records.length"
@@ -99,6 +113,9 @@
           >
             <div v-for="record in records" :key="record.id" :data-record-id="record.id" class="p-1">
               <GoalRecordCard :record="record" class="border-0 bg-transparent shadow-none" />
+              <p class="break-words px-2 pb-1 text-[11px] text-muted-foreground">
+                {{ sourceContext(record) }}
+              </p>
             </div>
           </div>
           <Button
@@ -119,7 +136,7 @@
               v-if="taskAvailability !== 'Unavailable'"
               class="rounded-full bg-muted/60 px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground"
             >
-              {{ taskTotal }}
+              {{ t('goal.inspect.loaded', { count: tasks.length, total: taskTotal }) }}
             </span>
           </div>
           <p
@@ -135,9 +152,13 @@
               class="flex items-center justify-between rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
             >
               <span>{{ t('common.operationFailed') }}</span>
-              <Button size="xs" variant="ghost" @click="loadTasks(generation)">{{
-                t('goal.inspect.retry')
-              }}</Button>
+              <Button
+                size="xs"
+                variant="ghost"
+                data-testid="goal-inspect-tasks-more"
+                @click="loadTasks(generation)"
+                >{{ t('goal.inspect.retry') }}</Button
+              >
             </div>
             <p
               v-else-if="taskLoading && !tasks.length"
@@ -173,6 +194,15 @@
               data-testid="goal-inspect-tasks-more"
               @click="loadTasks(generation)"
               >{{ t('goal.inspect.loadMore') }}</Button
+            >
+            <Button
+              v-if="taskTotal > 0"
+              variant="ghost"
+              size="sm"
+              class="w-full text-xs text-muted-foreground"
+              data-testid="goal-inspect-task-scope"
+              @click="emit('open-task-scope')"
+              >{{ t('goal.inspect.viewTasks') }} →</Button
             >
           </template>
         </section>
@@ -247,6 +277,9 @@ function formatShortDateMs(ms: number): string {
   return new Intl.DateTimeFormat(locale.value, { month: 'short', day: 'numeric' }).format(
     new Date(ms),
   );
+}
+function timeframeLabel(value: GoalTimeframe | null | undefined): string {
+  return value ? goalTimeframeLabel(value, locale.value) : t('goal.dialog.krTrajectoryNotSet');
 }
 function formatShortTarget(value: GoalTimeframe | null | undefined): string {
   if (!value) return t('goal.dialog.krTrajectoryNotSet');
