@@ -703,10 +703,23 @@ describe('createAIElectronModule lifecycle', () => {
     await moduleDef.register(createFakeContext());
     await expect(moduleDef.register(createFakeContext())).rejects.toThrow(/only register once/);
     await moduleDef.destroy?.();
-    expect(mocks.handlers.size).toBe(0);
+    // Only the workspace-stop tombstone remains, so a renderer subscription
+    // tearing down after the Profile switch does not hit a missing handler.
+    expect([...mocks.handlers.keys()]).toEqual([AIChannels.RUNTIME_WORKSPACE_STOP]);
+    expect(
+      await mocks.handlers.get(AIChannels.RUNTIME_WORKSPACE_STOP)!(
+        { sender: { id: 7 } },
+        { streamId: 'workspace-1' },
+      ),
+    ).toMatchObject({ ok: true, data: { accepted: false } });
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
+    // The next Profile's module replaces the tombstone with the real handler.
+    const next = createAIElectronModule({ instance: createFakeInstance().instance });
+    await next.register(createFakeContext());
+    expect([...mocks.handlers.keys()].sort()).toEqual([...CURRENT_CHANNELS].sort());
+    await next.destroy?.();
   });
 
   it('removes only channels owned by this module on destroy', async () => {
@@ -720,7 +733,7 @@ describe('createAIElectronModule lifecycle', () => {
   it('rolls back installed handlers and disposes when start fails', async () => {
     fake.start.mockRejectedValueOnce(new Error('start failed'));
     await expect(moduleDef.register(createFakeContext())).rejects.toThrow('start failed');
-    expect(mocks.handlers.size).toBe(0);
+    expect([...mocks.handlers.keys()]).toEqual([AIChannels.RUNTIME_WORKSPACE_STOP]);
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     await expect(moduleDef.register(createFakeContext())).rejects.toThrow(/only register once/);
   });

@@ -250,6 +250,11 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
       await expect(localSettings.getByTestId('ai-agent-native-permission')).toContainText(
         '需要确认',
       );
+      // The detail header owns the single check action; a second same-named
+      // footer button regressed this gate with a strict-mode violation.
+      await expect(
+        localSettings.getByRole('button', { name: '检查登录与模型', exact: true }),
+      ).toHaveCount(1);
       await localSettings.getByRole('button', { name: '检查登录与模型', exact: true }).click();
       // The AGY detail renders both a native status and a Google sign-in
       // status. Target the connection status only, and verify the native

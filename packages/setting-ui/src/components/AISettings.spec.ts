@@ -1334,6 +1334,16 @@ it.each(['LOCAL_AGENT_RATE_LIMITED', 'LOCAL_AGENT_QUOTA_EXHAUSTED'] as const)(
     expect(localClient.probeConnection).toHaveBeenCalledWith('native-codex');
     expect(wrapper.get('[data-testid="ai-provider-command"]').text()).toBe('codex');
     localClient.probeConnection.mockClear();
+    // The detail header owns the single check action; no same-named duplicate.
+    expect(
+      wrapper
+        .findAll('button')
+        .filter(
+          (button) =>
+            button.attributes('aria-label') === 'Check login and models' ||
+            button.text() === 'Check login and models',
+        ),
+    ).toHaveLength(1);
     await wrapper.get('[data-testid="ai-provider-check-status"]').trigger('click');
     await flushPromises();
     expect(localClient.probeConnection).toHaveBeenCalledExactlyOnceWith('native-codex');

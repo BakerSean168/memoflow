@@ -72,7 +72,8 @@
  */
 
 import { ipcMain } from 'electron';
-import type { IElectronModuleContext } from '@memoflow/desktop-contracts';
+import { AIChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
+import { ok } from '@memoflow/transport-contracts/result';
 import type { AITransportModuleInstance } from '../server/infrastructure';
 import { createLogger } from '@memoflow/utils/logger';
 import type { AIElectronHandlerDeps, StreamSession } from './handlers/context';
@@ -86,6 +87,18 @@ import { registerWorkflowHandlers } from './handlers/workflow';
 import { registerKnowledgeAnalyticsHandlers } from './handlers/knowledge-analytics';
 
 const logger = createLogger('AIElectron');
+
+/**
+ * Renderer workspace subscriptions always invoke STOP from a `finally`, which
+ * can land after a Profile switch destroyed this module. Without a handler
+ * Electron logs "No handler registered" for that routine teardown. Leave a
+ * tombstone that accepts the stop as a no-op; the next module registration
+ * replaces it with the real handler.
+ */
+function installWorkspaceStopTombstone(): void {
+  ipcMain.removeHandler(AIChannels.RUNTIME_WORKSPACE_STOP);
+  ipcMain.handle(AIChannels.RUNTIME_WORKSPACE_STOP, async () => ok({ accepted: false }));
+}
 
 /**
  * Per-handle lifecycle state. Only 'created' may enter 'registered' (or
@@ -171,6 +184,8 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
           installed,
         };
 
+        // Clear any teardown tombstone left by the previous Profile's module.
+        ipcMain.removeHandler(AIChannels.RUNTIME_WORKSPACE_STOP);
         registerWorkspaceHandlers(ctx, deps);
         registerProviderHandlers(ctx, deps);
         registerConversationHandlers(ctx, deps);
@@ -188,6 +203,7 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
         for (let i = installed.length - 1; i >= 0; i--) {
           ipcMain.removeHandler(installed[i]);
         }
+        installWorkspaceStopTombstone();
         for (const session of activeStreamSessions.values()) {
           session.abortController.abort();
         }
@@ -209,9 +225,11 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
         return;
       }
 
+      const wasRegistered = state === 'registered';
       for (const channel of ownedChannels.splice(0)) {
         ipcMain.removeHandler(channel);
       }
+      if (wasRegistered) installWorkspaceStopTombstone();
       for (const session of activeStreamSessions.values()) {
         session.abortController.abort();
       }
