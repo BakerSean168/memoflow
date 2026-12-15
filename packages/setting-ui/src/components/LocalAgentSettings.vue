@@ -28,6 +28,7 @@ import { settingUiHost } from '../setting-ui-host';
 
 const { SettingsPropertyRow, AgentDriverIcon } = settingUiHost.components;
 import AntigravityAcpDownload from './AntigravityAcpDownload.vue';
+import ManualAgentSetup from './ManualAgentSetup.vue';
 import ManagedCodex from './ManagedCodex.vue';
 const props = defineProps<{
   connection: LocalAgentConnection | null;
@@ -771,6 +772,12 @@ onBeforeUnmount(stopPolling);
           @choose="form.executablePath = $event"
         />
         <AntigravityAcpDownload v-if="driver === 'antigravity'" :disabled="busy" />
+        <ManualAgentSetup
+          v-if="driver === 'claude' || driver === 'dsh'"
+          :key="driver"
+          :driver="driver"
+          :disabled="busy"
+        />
         <template v-if="isCustomAcp">
           <SettingsPropertyRow
             :label="t('setting.agentInstances.acpArgs')"

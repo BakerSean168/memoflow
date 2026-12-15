@@ -223,6 +223,8 @@ export default {
     recordValueAfter: 'Value After',
     recordKeyResult: 'Key Result',
     recordTime: 'Recorded At',
+    recordSourceManual: 'Manual',
+    recordSourceTask: 'Task',
     target: 'Target',
     properties: 'Properties',
     moreProperties: 'More properties and relations',

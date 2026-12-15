@@ -1,6 +1,6 @@
 <template>
   <div
-    class="relative border-t border-border/45"
+    class="relative overflow-hidden border-t border-border/45"
     :class="readonly ? 'mt-2 flex min-h-32 flex-col pb-8' : 'mt-4 h-[14.5rem]'"
     :data-testid="readonly ? 'kr-trajectory-summary' : 'kr-trajectory-editor'"
   >
@@ -12,106 +12,107 @@
       {{ unit }}
     </div>
 
-    <svg
-      class="pointer-events-none w-full text-border"
+    <div
       :class="
         readonly
           ? size === 'inspect'
-            ? 'order-2 h-40 shrink-0'
-            : 'order-2 h-12 shrink-0'
-          : 'absolute inset-0 h-full'
+            ? 'relative order-2 h-40 w-full shrink-0'
+            : 'relative order-2 h-28 w-full shrink-0'
+          : 'pointer-events-none absolute inset-0 h-full w-full'
       "
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
       aria-hidden="true"
     >
-      <line
-        x1="7"
-        y1="80"
-        x2="93"
-        y2="80"
-        stroke="currentColor"
-        stroke-width="0.34"
-        opacity="0.72"
-      />
+      <svg
+        class="pointer-events-none h-full w-full text-border"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient :id="areaGradientId" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="currentColor" stop-opacity="0.24" />
+            <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
+          </linearGradient>
+        </defs>
 
-      <line
-        :x1="initialPoint.x"
-        :y1="initialPoint.y"
-        :x2="currentPoint.x"
-        :y2="currentPoint.y"
-        class="text-foreground/55"
-        stroke="currentColor"
-        stroke-width="1.1"
-        stroke-linecap="round"
-        vector-effect="non-scaling-stroke"
-      />
-      <line
-        :x1="currentPoint.x"
-        :y1="currentPoint.y"
-        :x2="targetPoint.x"
-        :y2="targetPoint.y"
-        :class="hasTarget ? 'text-foreground/38' : 'text-muted-foreground/25'"
-        stroke="currentColor"
-        stroke-width="1"
-        stroke-linecap="round"
-        stroke-dasharray="4.5 4.5"
-        vector-effect="non-scaling-stroke"
-      />
+        <line
+          x1="7"
+          y1="80"
+          x2="93"
+          y2="80"
+          stroke="currentColor"
+          stroke-width="0.34"
+          opacity="0.72"
+        />
 
-      <circle
-        :cx="initialPoint.x"
-        :cy="initialPoint.y"
-        r="1.55"
-        class="text-foreground/70"
-        fill="currentColor"
-      />
-      <circle
-        :cx="currentPoint.x"
-        :cy="currentPoint.y"
-        r="3"
-        class="text-primary/15"
-        fill="currentColor"
-      />
-      <circle
-        :cx="currentPoint.x"
-        :cy="currentPoint.y"
-        r="1.75"
-        class="text-primary"
-        fill="currentColor"
-      />
-      <circle
-        v-if="hasTarget"
-        :cx="targetPoint.x"
-        :cy="targetPoint.y"
-        r="1.55"
-        class="text-foreground/70"
-        fill="currentColor"
-      />
-      <circle
-        v-else
-        :cx="targetPoint.x"
-        :cy="targetPoint.y"
-        r="1.75"
-        class="text-muted-foreground/45"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="0.75"
-        stroke-dasharray="1.25 1.25"
-      />
+        <path
+          :d="realizedAreaPath"
+          :class="isAchieved ? 'text-emerald-500' : 'text-primary'"
+          :fill="`url(#${areaGradientId})`"
+        />
+        <path
+          :d="realizedCurvePath"
+          :class="isAchieved ? 'text-emerald-500' : 'text-primary'"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          vector-effect="non-scaling-stroke"
+        />
+        <path
+          v-if="!isAchieved"
+          :d="projectedCurvePath"
+          :class="hasTarget ? 'text-foreground/42' : 'text-muted-foreground/25'"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.2"
+          stroke-linecap="round"
+          stroke-dasharray="4 4"
+          vector-effect="non-scaling-stroke"
+        />
 
-      <line
-        v-for="point in points"
-        :key="'tick-' + point.x"
-        :x1="point.x"
-        y1="79"
-        :x2="point.x"
-        y2="81"
-        stroke="currentColor"
-        stroke-width="0.5"
-        opacity="0.52"
-      />
-    </svg>
+        <line
+          v-for="point in points"
+          :key="'tick-' + point.x"
+          :x1="point.x"
+          y1="79"
+          :x2="point.x"
+          y2="81"
+          stroke="currentColor"
+          stroke-width="0.5"
+          opacity="0.52"
+        />
+      </svg>
+
+      <div v-if="readonly" class="pointer-events-none absolute inset-0">
+        <span
+          class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/75"
+          :style="pointStyle(initialPoint)"
+        />
+        <span
+          class="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full"
+          :class="isAchieved ? 'bg-emerald-500/20' : 'bg-primary/20'"
+          :style="pointStyle(currentPoint)"
+        />
+        <span
+          class="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
+          :class="isAchieved ? 'bg-emerald-500' : 'bg-primary'"
+          :style="pointStyle(currentPoint)"
+        />
+        <template v-if="!isAchieved">
+          <span
+            v-if="hasTarget"
+            class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/75"
+            :style="pointStyle(targetPoint)"
+          />
+          <span
+            v-else
+            class="absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-dashed border-muted-foreground/55"
+            :style="pointStyle(targetPoint)"
+          />
+        </template>
+      </div>
+    </div>
 
     <dl v-if="readonly" class="order-1 grid grid-cols-3 gap-2 py-1 text-center">
       <div>
@@ -223,54 +224,76 @@
     </template>
 
     <div
-      class="pointer-events-none absolute bottom-3 left-[14%] w-[27%] -translate-x-1/2 text-center"
+      class="pointer-events-none absolute bottom-2 w-[28%] -translate-x-1/2 text-center"
+      :class="isAchieved ? 'left-[18%]' : 'left-[14%]'"
     >
       <p v-if="!readonly" class="text-[10px] font-medium text-foreground/65">
         {{ t('goal.dialog.krTrajectoryStart') }}
       </p>
-      <p class="mt-0.5 truncate text-[10px] tabular-nums text-muted-foreground/75">
-        {{ startLabel }}
-      </p>
+      <div class="mt-0.5 flex h-6 items-center justify-center">
+        <p class="truncate text-[10px] tabular-nums text-muted-foreground/75">
+          {{ startLabel }}
+        </p>
+      </div>
     </div>
 
     <div
-      class="pointer-events-none absolute bottom-3 left-1/2 w-[27%] -translate-x-1/2 text-center"
+      v-if="!isAchieved"
+      class="pointer-events-none absolute bottom-2 left-1/2 w-[30%] -translate-x-1/2 text-center"
     >
       <p v-if="!readonly" class="text-[10px] font-medium text-primary/75">
         {{ t('goal.dialog.krTrajectoryCurrent') }}
       </p>
-      <p class="mt-0.5 truncate text-[10px] tabular-nums text-muted-foreground/75">
-        {{ currentLabel }}
-      </p>
+      <div class="mt-0.5 flex h-6 items-center justify-center">
+        <p class="truncate text-[10px] tabular-nums text-muted-foreground/75">
+          {{ currentLabel }}
+        </p>
+      </div>
     </div>
 
     <div
-      class="pointer-events-none absolute bottom-3 left-[86%] w-[27%] -translate-x-1/2 text-center"
+      class="absolute bottom-2 w-[32%] -translate-x-1/2 text-center"
+      :class="isAchieved ? 'left-[82%]' : 'left-[84%]'"
     >
       <p
         v-if="!readonly"
-        class="text-[10px] font-medium"
+        class="pointer-events-none text-[10px] font-medium"
         :class="hasTarget ? 'text-foreground/65' : 'text-muted-foreground/45'"
       >
         {{ t('goal.dialog.krTrajectoryTarget') }}
       </p>
-      <p
-        class="mt-0.5 truncate text-[10px] tabular-nums"
-        :class="hasTarget ? 'text-muted-foreground/75' : 'text-muted-foreground/45'"
-      >
-        {{ targetLabel }}
-      </p>
+      <div class="mt-0.5 flex h-6 items-center justify-center gap-1">
+        <template v-if="isAchieved">
+          <span class="truncate text-[10px] font-medium tabular-nums text-emerald-400">
+            {{ currentLabel }}
+          </span>
+          <span
+            v-if="completionNote"
+            class="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-medium text-emerald-400"
+          >
+            {{ completionNote }}
+          </span>
+        </template>
+        <slot v-else name="target-label">
+          <p
+            class="pointer-events-none truncate text-[10px] tabular-nums"
+            :class="hasTarget ? 'text-muted-foreground/75' : 'text-muted-foreground/45'"
+          >
+            {{ targetLabel }}
+          </p>
+        </slot>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Input } from '@memoflow/ui-vue-shadcn';
 import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
 
-defineProps<{
+const props = defineProps<{
   startLabel: string;
   currentLabel: string;
   targetLabel: string;
@@ -278,10 +301,14 @@ defineProps<{
   disabled?: boolean;
   currentReadonly?: boolean;
   readonly?: boolean;
+  completed?: boolean;
+  completionNote?: string | null;
   size?: 'compact' | 'inspect';
   checkInLabel?: string;
   checkInTestId?: string;
 }>();
+
+const isAchieved = computed(() => Boolean(props.readonly && props.completed));
 
 const emit = defineEmits<{ 'check-in': [] }>();
 
@@ -314,18 +341,37 @@ const verticalDomain = computed(() => {
 });
 
 const initialPoint = computed<ChartPoint>(() => ({
-  x: 14,
+  x: isAchieved.value ? 18 : 14,
   y: valueToY(chartValues.value.initial),
 }));
 const currentPoint = computed<ChartPoint>(() => ({
-  x: 50,
+  x: isAchieved.value ? 82 : 50,
   y: valueToY(chartValues.value.current),
 }));
 const targetPoint = computed<ChartPoint>(() => ({
   x: 86,
   y: hasTarget.value ? valueToY(chartValues.value.target) : currentPoint.value.y,
 }));
-const points = computed(() => [initialPoint.value, currentPoint.value, targetPoint.value]);
+const points = computed(() =>
+  isAchieved.value
+    ? [initialPoint.value, currentPoint.value]
+    : [initialPoint.value, currentPoint.value, targetPoint.value],
+);
+const areaGradientId = `kr-area-${useId()}`;
+
+function smoothCurve(from: ChartPoint, to: ChartPoint): string {
+  const midX = (from.x + to.x) / 2;
+  return `M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y}`;
+}
+
+const realizedCurvePath = computed(() => smoothCurve(initialPoint.value, currentPoint.value));
+const projectedCurvePath = computed(() => smoothCurve(currentPoint.value, targetPoint.value));
+const realizedAreaPath = computed(() => {
+  const from = initialPoint.value;
+  const to = currentPoint.value;
+  const midX = (from.x + to.x) / 2;
+  return `M ${from.x} ${from.y} C ${midX} ${from.y}, ${midX} ${to.y}, ${to.x} ${to.y} L ${to.x} 80 L ${from.x} 80 Z`;
+});
 
 function finiteValue(value: number | '', fallback: number): number {
   if (value === '') return fallback;

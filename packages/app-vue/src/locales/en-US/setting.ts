@@ -167,6 +167,10 @@ export default {
       cancelled: 'Cancelled',
       local: 'local only, not WSL',
     },
+    manualCliHint:
+      'Install and update this CLI yourself. MemoFlow does not own or remove it. Set its executable path, save, then refresh models.',
+    manualCliDocs: 'Open official setup instructions',
+    manualCliLinkFailed: "Couldn't open the documentation. Copy this link:",
     antigravityDownloadTitle: 'Official Antigravity ACP Server',
     antigravityDownloadHint:
       'Download the Google ZIP, extract both executables into the same folder, then set the server path above. Downloading does not install or sign you in. The agy CLI and desktop IDE are separate.',

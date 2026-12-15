@@ -212,6 +212,8 @@ export default {
     recordValueAfter: '变更后值',
     recordKeyResult: '关键结果',
     recordTime: '记录时间',
+    recordSourceManual: '手动',
+    recordSourceTask: '任务',
     target: '目标',
     properties: '属性',
     moreProperties: '更多属性与关联',

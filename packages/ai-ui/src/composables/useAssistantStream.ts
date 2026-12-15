@@ -1097,15 +1097,16 @@ export function useAssistantStream(input: {
         refreshDeferredApprovalHistory();
       }
     }
+    const canDispatch = () =>
+      Boolean(next?.valid() && !chatLoading.value && !chatMessage.value && plain());
+    const pending = queuedTurn.item.value;
     if (
       next &&
-      next.valid() &&
-      !chatLoading.value &&
-      !chatMessage.value &&
-      plain() &&
-      queuedTurn.item.value?.text === next.text
+      pending?.text === next.text &&
+      canDispatch() &&
+      (await queuedTurn.remove(pending, canDispatch)) &&
+      canDispatch()
     ) {
-      queuedTurn.remove();
       chatMessage.value = next.text;
       await handleSendChat(
         loadService,
