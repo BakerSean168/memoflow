@@ -136,7 +136,7 @@ import { getSharedPathResolver } from './runtime-init';
 import { WindowManager } from './lifecycle/window-manager';
 import type { ProfilePathResolver } from './paths';
 import { ProfileRegistry } from './profile/profile-registry';
-import { registerManagedCodex } from './ipc/provider-installation-gate';
+import { registerManagedProviderCli } from './ipc/provider-installation-gate';
 import { DesktopProfileRuntimeManager } from './profile/desktop-profile-runtime-manager';
 import { registerProfileAccessIpc } from './profile/profile-access-ipc';
 import { ProfileAutoEnterPreference } from './profile/profile-auto-enter-preference';
@@ -1038,7 +1038,7 @@ async function initializeShellRuntime(): Promise<void> {
     createSystemClock(),
     autoEnterPreference,
   );
-  registerManagedCodex(
+  registerManagedProviderCli(
     sharedResolver.roots.stateRoot,
     () => windowManager.getMainWindow(),
     () => profileRuntimeManager.getActiveProfileId(),

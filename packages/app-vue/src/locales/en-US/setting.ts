@@ -128,7 +128,9 @@ export default {
     importFields: 'Unsupported fields or managed setup. Remove environment, secrets and arguments.',
     importDriver: 'Unsupported driver. Use codex, claudeAgent, pi or opencode.',
     configInvalid: 'Check the name, executable, home path and any ACP arguments or variable name.',
-    managedCodex: {
+    managedProviderCli: {
+      openCodeSource:
+        'Official OpenCode 2.4.3 GitHub release. Checks the archive and executable SHA-256 without launching the CLI.',
       source: 'Official OpenAI GitHub release. MemoFlow checks the pinned SHA-256.',
       missing: 'Not installed',
       installed: 'Installed',

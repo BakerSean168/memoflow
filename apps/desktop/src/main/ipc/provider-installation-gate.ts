@@ -5,7 +5,7 @@ import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
 import { ok, fail } from '@memoflow/transport-contracts/result';
 import { getPowerSyncDatabase } from '../database/powersync';
 import { maintain, managedReleases, type Guard, type Action } from './provider-maintenance-runner';
-import { versions, type Version } from './vendor-cli-installation';
+import { versionsFor, type Version } from './vendor-cli-installation';
 
 const labels = {
   install: '安装',
@@ -35,125 +35,146 @@ async function referenced(value: unknown, path: string): Promise<boolean> {
   }
   return false;
 }
-export function registerManagedCodex(
+export function registerManagedProviderCli(
   root: string,
   window: () => BrowserWindow | null,
   active: () => string | null,
   exclusive: (profile: string, work: () => Promise<void>) => Promise<void>,
   idle: (db: NonNullable<ReturnType<typeof getPowerSyncDatabase>>) => boolean,
 ) {
-  let current: AbortController | undefined;
+  let current: { controller: AbortController; channel: string } | undefined;
   let stage = 'idle';
   let listing = false;
   const refused = () =>
-    fail({ code: 'VALIDATION_ERROR', message: 'Managed Codex maintenance unavailable' });
-  ipcMain.handle(
-    ProviderMaintenanceChannels.MANAGED_CODEX,
-    async (
-      event,
-      request: {
-        action?: Action | 'cancel' | 'status' | 'list';
-        locale?: string;
-        version?: Version;
-      },
-    ) => {
-      const owner = window();
-      if (
-        !owner ||
-        event.sender !== owner.webContents ||
-        event.senderFrame !== owner.webContents.mainFrame
-      )
-        return refused();
-      const { action, version } = request ?? {};
-      if (action === 'status') return ok({ stage });
-      if (action === 'cancel') {
-        current?.abort();
-        return ok({ stage });
-      }
-      const profile = active();
-      const db = getPowerSyncDatabase();
-      if (action === 'list') {
-        if (!profile || !db || current || listing) return refused();
-        listing = true;
-        try {
-          const releases = await managedReleases(root);
-          if (active() !== profile || db !== getPowerSyncDatabase() || current) return refused();
-          return ok({ releases });
-        } catch {
+    fail({ code: 'VALIDATION_ERROR', message: 'Provider maintenance unavailable' });
+  for (const product of ['codex', 'opencode'] as const) {
+    const isOpenCode = product === 'opencode';
+    const channel = isOpenCode
+      ? ProviderMaintenanceChannels.MANAGED_OPENCODE
+      : ProviderMaintenanceChannels.MANAGED_CODEX;
+    const versions = versionsFor(product);
+    ipcMain.handle(
+      channel,
+      async (
+        event,
+        request: {
+          action?: Action | 'cancel' | 'status' | 'list';
+          locale?: string;
+          version?: Version;
+        },
+      ) => {
+        const owner = window();
+        if (
+          !owner ||
+          event.sender !== owner.webContents ||
+          event.senderFrame !== owner.webContents.mainFrame
+        )
           return refused();
-        } finally {
-          listing = false;
+        if (
+          !request ||
+          Object.keys(request).some((key) => !['action', 'version', 'locale'].includes(key))
+        )
+          return refused();
+        if (current && current.channel !== channel) return refused();
+        if (isOpenCode && (process.platform !== 'win32' || process.arch !== 'x64'))
+          return refused();
+        const { action, version } = request;
+        if (action === 'status') return ok({ stage });
+        if (action === 'cancel') {
+          current?.controller.abort();
+          return ok({ stage });
         }
-      }
-      if (
-        !profile ||
-        !db ||
-        current ||
-        listing ||
-        typeof action !== 'string' ||
-        !Object.keys(labels).includes(action) ||
-        !version ||
-        !versions.includes(version)
-      )
-        return refused();
-      const controller = new AbortController();
-      current = controller;
-      stage = 'confirm';
-      const guard: Guard = async (path, commit) => {
-        await exclusive(profile, () =>
-          db.writeTransaction(async (tx) => {
-            const rows = await tx.getAll<{ record_json: string }>(
-              'SELECT record_json FROM ai_agent_instances UNION ALL SELECT record_json FROM ai_local_agent_connections',
-            );
-            for (const row of rows) {
-              if (!row.record_json || (await referenced(JSON.parse(row.record_json), path)))
-                throw Error('referenced');
-            }
-            if (active() !== profile || db !== getPowerSyncDatabase())
-              throw Error('profile changed');
-            await commit(() => {
-              controller.signal.throwIfAborted();
-              if (active() !== profile || db !== getPowerSyncDatabase() || !idle(db))
-                throw Error('active or changed');
-            });
-          }),
-        );
-      };
-      try {
-        const zh = request.locale !== 'en';
-        const verb = zh
-          ? labels[action]
-          : {
-              install: 'Install',
-              update: 'Update alongside to',
-              repair: 'Repair',
-              remove: 'Uninstall',
-              select: 'Use',
-            }[action];
-        const { response } = await dialog.showMessageBox(owner, {
-          type: 'question',
-          message: verb + ' Codex CLI ' + version + (zh ? '？' : '?'),
-          detail: zh
-            ? 'OpenAI 官方发行版 · 本机 x64 · MemoFlow 独立目录。不会自动保存实例设置。更新保留旧版。修复和卸载要求仅有一个账户且已解除所有引用。'
-            : 'Official OpenAI release · local x64 · isolated MemoFlow directory. Settings will not be saved automatically. Updates keep the prior version. Repair and uninstall require a single idle profile with no references.',
-          buttons: [zh ? '取消' : 'Cancel', verb],
-          defaultId: 0,
-          cancelId: 0,
-        });
-        if (response !== 1 || active() !== profile || db !== getPowerSyncDatabase())
-          return ok({ stage: 'cancelled' });
-        controller.signal.throwIfAborted();
-        const path = await maintain(root, version, action, controller.signal, guard, (s) => {
-          stage = s;
-        });
-        if (active() !== profile || db !== getPowerSyncDatabase()) return refused();
-        return ok({ stage: 'done', path });
-      } catch {
-        return controller.signal.aborted ? ok({ stage: 'cancelled' }) : refused();
-      } finally {
-        stage = 'idle';
-        current = undefined;
-      }
-    },
-  );
+        const profile = active();
+        const db = getPowerSyncDatabase();
+        if (action === 'list') {
+          if (!profile || !db || current || listing) return refused();
+          listing = true;
+          try {
+            const releases = await managedReleases(root, product);
+            if (active() !== profile || db !== getPowerSyncDatabase() || current) return refused();
+            return ok({ releases });
+          } catch {
+            return refused();
+          } finally {
+            listing = false;
+          }
+        }
+        if (
+          !profile ||
+          !db ||
+          current ||
+          listing ||
+          typeof action !== 'string' ||
+          !Object.keys(labels).includes(action) ||
+          !version ||
+          !versions.includes(version) ||
+          (isOpenCode && action === 'update')
+        )
+          return refused();
+        const controller = new AbortController();
+        current = { controller, channel };
+        stage = 'confirm';
+        const guard: Guard = async (path, commit) => {
+          await exclusive(profile, () =>
+            db.writeTransaction(async (tx) => {
+              const rows = await tx.getAll<{ record_json: string }>(
+                'SELECT record_json FROM ai_agent_instances UNION ALL SELECT record_json FROM ai_local_agent_connections',
+              );
+              for (const row of rows) {
+                if (!row.record_json || (await referenced(JSON.parse(row.record_json), path)))
+                  throw Error('referenced');
+              }
+              if (active() !== profile || db !== getPowerSyncDatabase())
+                throw Error('profile changed');
+              await commit(() => {
+                controller.signal.throwIfAborted();
+                if (active() !== profile || db !== getPowerSyncDatabase() || !idle(db))
+                  throw Error('active or changed');
+              });
+            }),
+          );
+        };
+        try {
+          const zh = request.locale !== 'en';
+          const verb = zh
+            ? labels[action]
+            : {
+                install: 'Install',
+                update: 'Update alongside to',
+                repair: 'Repair',
+                remove: 'Uninstall',
+                select: 'Use',
+              }[action];
+          const { response } = await dialog.showMessageBox(owner, {
+            type: 'question',
+            message:
+              verb + (isOpenCode ? ' OpenCode ' : ' Codex CLI ') + version + (zh ? '？' : '?'),
+            detail: isOpenCode
+              ? zh
+                ? 'OpenCode 官方发行版 · Windows x64 · MemoFlow 独立目录。仅校验文件，不运行程序。修复和卸载须在唯一账户空闲且未引用时进行。'
+                : 'Official OpenCode release · Windows x64 · isolated MemoFlow directory. Checks files without running them. Repair and removal require a single idle profile and no references.'
+              : zh
+                ? 'OpenAI 官方发行版 · 本机 x64 · MemoFlow 独立目录。不会自动保存实例设置。更新保留旧版。修复和卸载要求仅有一个账户且已解除所有引用。'
+                : 'Official OpenAI release · local x64 · isolated MemoFlow directory. Settings will not be saved automatically. Updates keep the prior version. Repair and uninstall require a single idle profile with no references.',
+            buttons: [zh ? '取消' : 'Cancel', verb],
+            defaultId: 0,
+            cancelId: 0,
+          });
+          if (response !== 1 || active() !== profile || db !== getPowerSyncDatabase())
+            return ok({ stage: 'cancelled' });
+          controller.signal.throwIfAborted();
+          const path = await maintain(root, version, action, controller.signal, guard, (s) => {
+            stage = s;
+          });
+          if (active() !== profile || db !== getPowerSyncDatabase()) return refused();
+          return ok({ stage: 'done', path });
+        } catch {
+          return controller.signal.aborted ? ok({ stage: 'cancelled' }) : refused();
+        } finally {
+          stage = 'idle';
+          current = undefined;
+        }
+      },
+    );
+  }
 }

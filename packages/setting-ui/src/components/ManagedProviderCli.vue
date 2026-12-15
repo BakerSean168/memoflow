@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
 import { settingUiHost } from '../setting-ui-host';
-const props = defineProps<{ disabled: boolean }>();
+const props = defineProps<{ disabled: boolean; driver: 'opencode' | 'codex' }>();
 const emit = defineEmits<{ choose: [path: string] }>();
 const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY, undefined);
 type Release = {
@@ -55,14 +55,19 @@ const running = ref(false);
 const stage = ref('');
 const { t, locale } = useI18n();
 function label(key: string) {
-  return key ? t('setting.agentInstances.managedCodex.' + key) : '';
+  return key ? t('setting.agentInstances.managedProviderCli.' + key) : '';
 }
 async function request(action: string) {
-  const reply = (await bridge?.invoke(ProviderMaintenanceChannels.MANAGED_CODEX, {
-    action,
-    version: version.value,
-    locale: locale.value.startsWith('zh') ? 'zh' : 'en',
-  })) as { ok: boolean; data?: { stage: string; path?: string; releases?: Release[] } };
+  const reply = (await bridge?.invoke(
+    props.driver === 'opencode'
+      ? ProviderMaintenanceChannels.MANAGED_OPENCODE
+      : ProviderMaintenanceChannels.MANAGED_CODEX,
+    {
+      action,
+      version: version.value,
+      locale: locale.value.startsWith('zh') ? 'zh' : 'en',
+    },
+  )) as { ok: boolean; data?: { stage: string; path?: string; releases?: Release[] } };
   if (!reply?.ok || !reply.data) throw Error('maintenance');
   return reply.data;
 }
@@ -97,10 +102,13 @@ async function run(action: string) {
 <template>
   <details v-if="bridge" class="px-3 text-xs" @toggle="expanded">
     <summary>
-      MemoFlow · Codex CLI (Windows / Linux x64 ·
+      MemoFlow ·
+      {{ driver === 'opencode' ? 'OpenCode (Windows x64' : 'Codex CLI (Windows / Linux x64' }} ·
       {{ label('local') }})
     </summary>
-    <p class="mt-2 text-muted-foreground">{{ label('source') }}</p>
+    <p class="mt-2 text-muted-foreground">
+      {{ label(driver === 'opencode' ? 'openCodeSource' : 'source') }}
+    </p>
     <div class="mt-2 flex flex-wrap items-center gap-2">
       <Button
         v-for="v in releases"

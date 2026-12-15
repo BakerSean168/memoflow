@@ -38,7 +38,8 @@ updated: 2026-12-15T00:00:00+08:00
 ### 基线之后的实例生命周期
 
 - #1528（`2d8334ee`，已合并）：与 T3 `ProviderInstanceRegistryHydration.ts` 的 `deriveProviderInstanceConfigMap` 不同，`desktop-profile-runtime-manager.ts` 仅在新 Profile 处于 pending、标记 ready 之前调用 `LocalAgentRepository.initializeNewProfile`，以单事务预置监督模式、业务写权限为空的 Codex 和 DSH。已存在配置或聊天则跳过。读取不再合成默认槽，已就绪的空 Profile 不补回。删除配置不卸载 CLI、不碰 Home；仍被聊天引用时拒绝删除，可禁用。见 `DesktopProfileRuntimeManager.spec.ts` 和 `agent-instance.registry.spec.ts`。
-- #1531（`8a6902d0`，已合并）：`ManagedCodex.vue` → `provider-installation-gate.ts` 的 `registerManagedCodex` → `provider-maintenance-runner.ts` 的 `maintain` → `vendor-cli-installation.ts` 的 `download` / `verify`。仅 Windows、Linux x64 原生 Codex 固定版本，经确认后校验摘要和版本，不运行通用厂商安装脚本。仅能移除未被引用的受管版本，不能卸载用户自装程序或其他驱动。见 `provider-maintenance-runner.spec.ts`，不代表实机验证。
+- #1531（`8a6902d0`，已合并）：`ManagedProviderCli.vue` → `provider-installation-gate.ts` 的 `registerManagedProviderCli` → `provider-maintenance-runner.ts` 的 `maintain` → `vendor-cli-installation.ts` 的 `download` / `verify`。仅 Windows、Linux x64 原生 Codex 固定版本，经确认后校验摘要和版本，不运行通用厂商安装脚本。仅能移除未被引用的受管版本，不能卸载用户自装程序或其他驱动。见 `provider-maintenance-runner.spec.ts`，不代表实机验证。
+- #1568：同一维护入口新增 OpenCode **Windows x64 标准版**，不包含 baseline、ARM64、Linux 或 WSL。来源为 [v2.4.3 asset 809619407](https://api.github.com/repos/anomalyco/opencode/releases/assets/809619407)，与 [固定 ACP 条目](https://github.com/agentclientprotocol/registry/blob/d568e535f7dc20b9b85a39e541b7dcc194d0183d/opencode/agent.json) 交叉核对。原始 `opencode-windows-x64.zip` 实测 132301057 字节、SHA-256 `4b78df40b66b70bb1f7c02690294d4a0467c38f4563b2f35309b402bc77ad92d`；仅一个 DEFLATE 条目 `opencode.exe`（132300935 → 278918024 字节），实测 SHA-256 `fe1f4ea81aae4936aa0c0a8f83c921fe8284aedc50ab23e64c987e2c65b00f1a`。执行文件不参与探测，维护只核对文件，不自动登录、授权或保存设置。只有一个版本，不开放升级；没有验证实机启动或 CPU 指令集，依赖 baseline 的机器应手动安装。
 
 ### 离线复核上游变化
 
