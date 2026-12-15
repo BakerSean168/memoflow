@@ -84,6 +84,10 @@ const props = defineProps<{
   /** 已归档会话投影（与设置页共用同一份数据通路）。 */
   archivedConversations?: ArchivedConversationEntry[];
   archivePage?: number;
+  archiveSearchTitle?: string;
+  archiveSearchLoading?: boolean;
+  archiveSearchFailed?: boolean;
+  archiveSearchHasMore?: boolean;
   archiveHasMore?: boolean;
   conversationStatuses?: ConversationAttentionMap;
   titleBusy?: Record<string, boolean>;
@@ -103,6 +107,8 @@ const emit = defineEmits<{
   (e: 'archive-conversation', id: string): void;
   (e: 'restore-conversation', id: string): void;
   (e: 'change-archive-page', direction: number): void;
+  (e: 'archive-search', value: string): void;
+  (e: 'advance-archive-search'): void;
   (e: 'refresh-conversations'): void;
 }>();
 
@@ -684,12 +690,42 @@ async function closeSearch() {
         /></span>
       </button>
       <div v-if="archivedOpen" id="conversation-archived-list">
+        <input
+          v-if="archiveSearchTitle !== undefined"
+          class="my-1 w-full rounded border bg-background px-2 py-1 text-xs"
+          type="text"
+          role="searchbox"
+          maxlength="80"
+          :value="archiveSearchTitle"
+          :placeholder="t('shell.conversation.searchPlaceholder')"
+          :aria-label="t('shell.conversation.searchPlaceholder')"
+          @input="(event) => emit('archive-search', (event.target as HTMLInputElement).value)"
+          @keydown.esc="
+            (event) => {
+              if (!event.isComposing && event.keyCode !== 229) emit('archive-search', '');
+            }
+          "
+        />
+        <button
+          v-if="archiveSearchFailed"
+          type="button"
+          class="px-2 py-1 text-xs"
+          @click="emit('advance-archive-search')"
+        >
+          {{ t('common.retry') }}
+        </button>
         <p
-          v-if="!archivedConversations?.length"
+          v-else-if="!archiveSearchLoading && !archivedConversations?.length"
           class="px-2 py-3 text-center text-[11px] leading-5 text-muted-foreground/65"
           data-testid="conversation-archived-empty"
         >
-          {{ t('shell.conversation.noArchivedConversations') }}
+          {{
+            t(
+              archiveSearchTitle?.trim()
+                ? 'shell.conversation.noMatches'
+                : 'shell.conversation.noArchivedConversations',
+            )
+          }}
         </p>
         <ul
           v-else
@@ -726,6 +762,15 @@ async function closeSearch() {
         </ul>
         <div class="flex items-center justify-between gap-2 px-2 py-1 text-[10px]">
           <button
+            v-if="archiveSearchTitle?.trim()"
+            type="button"
+            :disabled="archiveSearchLoading || !archiveSearchHasMore"
+            @click="emit('advance-archive-search')"
+          >
+            {{ t('shell.conversation.nextPage') }}
+          </button>
+          <button
+            v-if="!archiveSearchTitle?.trim()"
             type="button"
             data-testid="archived-conversation-previous-page"
             class="rounded px-1 py-0.5 transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
@@ -736,6 +781,7 @@ async function closeSearch() {
           </button>
           <button
             type="button"
+            v-if="!archiveSearchTitle?.trim()"
             data-testid="archived-conversation-next-page"
             class="rounded px-1 py-0.5 transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
             :disabled="!archiveHasMore || loading"

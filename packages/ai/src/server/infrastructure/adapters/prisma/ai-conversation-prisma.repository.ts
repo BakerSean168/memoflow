@@ -1,3 +1,4 @@
+import type { ArchivedTitleQuery } from '../../../domain/repositories/i-ai-conversation-repository';
 import type { ConversationEventSource } from '../../../domain/repositories/conversation-events.port';
 import type { PrismaClient, AiConversation as PrismaAiConversation } from '@memoflow/database';
 import type { IAIConversationRepository } from '../../../domain';
@@ -106,6 +107,31 @@ export class AIConversationPrismaRepository implements IAIConversationRepository
     const rows = await this.prisma.aiConversation.findMany({
       where: { identityId, deletedAt: null },
       orderBy: { updatedAt: 'desc' },
+    });
+    return rows.map((row) => this.toDomain(row));
+  }
+
+  async searchArchivedTitles(
+    identityId: string,
+    query: ArchivedTitleQuery,
+  ): Promise<AIConversation[]> {
+    const before = query.before;
+    const escaped = query.title.replace(/[\\%_]/g, '\\$&');
+    const rows = await this.prisma.aiConversation.findMany({
+      where: {
+        identityId,
+        deletedAt: null,
+        status: 'Archived',
+        name: { contains: escaped },
+        ...(before && {
+          OR: [
+            { updatedAt: { lt: new Date(before.updatedAt) } },
+            { updatedAt: new Date(before.updatedAt), id: { lt: before.id } },
+          ],
+        }),
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: query.limit,
     });
     return rows.map((row) => this.toDomain(row));
   }

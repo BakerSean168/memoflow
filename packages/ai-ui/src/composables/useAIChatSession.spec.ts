@@ -2874,6 +2874,43 @@ describe('conversation archive and undo', () => {
     return { session, owner, refresh, archived, pages, read };
   }
 
+  it('reads bounded search pages without filtering the active discovery list', async () => {
+    const { service, session } = setup();
+    session.archiveSearch.setArchiveSearchTitle(' 中文 ');
+    const found = Array.from({ length: 26 }, (_, index) => ({
+      ...createConversationDTO('result-' + index),
+      name: '中文',
+      updatedAt: 100 - index,
+      status: 'Archived',
+    }));
+    service.listConversations.mockResolvedValueOnce(
+      ok({ data: found, total: 26, page: 1, pageSize: 26 }),
+    );
+    await session.archiveSearch.loadArchiveSearch();
+    expect(service.listConversations).toHaveBeenLastCalledWith({
+      status: 'Archived',
+      archiveTitle: '中文',
+      pageSize: 26,
+    });
+    expect(session.archiveSearch.archiveSearchRows.value).toHaveLength(25);
+    expect(session.conversationList.value.map((row) => row.id)).toEqual(['conv-1']);
+    service.listConversations.mockResolvedValueOnce(
+      ok({ data: found.slice(25), total: 1, page: 1, pageSize: 26 }),
+    );
+    await session.archiveSearch.loadArchiveSearch();
+    expect(service.listConversations).toHaveBeenLastCalledWith({
+      status: 'Archived',
+      archiveTitle: '中文',
+      pageSize: 26,
+      beforeId: 'result-24',
+      beforeUpdatedAt: 76,
+    });
+    expect(session.archiveSearch.archiveSearchRows.value.map((row) => row.id)).toEqual([
+      'result-25',
+    ]);
+    expect(session.archiveSearch.archiveSearchHasMore.value).toBe(false);
+  });
+
   it('keeps the committed archive cursor on failure and retries the same page', async () => {
     const { session, refresh, pages, read } = archiveFixture();
     await refresh();

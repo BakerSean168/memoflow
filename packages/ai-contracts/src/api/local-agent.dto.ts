@@ -723,7 +723,20 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
       driver: LocalAgentDriverSchema,
     })
     .strict(),
-  z.object({ action: z.literal('list_conversations') }).strict(),
+  z
+    .object({
+      action: z.literal('list_conversations'),
+      search: z
+        .object({
+          title: z.string().trim().min(1).max(80),
+          limit: z.number().int().min(1).max(101),
+          before: z
+            .object({ updatedAt: z.number().int().nonnegative(), id: z.string().uuid() })
+            .optional(),
+        })
+        .optional(),
+    })
+    .strict(),
   z
     .object({
       action: z.literal('rename_conversation'),

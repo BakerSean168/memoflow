@@ -21,6 +21,40 @@ describe('local Agent persistence with real SQLite', () => {
     enabled: true,
     writeScopes: [],
   };
+  it('searches past the normal native list cap and paginates literal scoped matches', async () => {
+    const db = database();
+    const store = new LocalAgentRepository(db);
+    const connection = await store.createConnection('owner', input);
+    const seed = await store.createConversation('owner', {
+      connectionId: connection.id,
+      modelId: 'model',
+      name: 'literal%中文',
+    });
+    const template = await store.getConversation('owner', seed.id);
+    const insert = async (owner: string, n: number, name: string, status = 'Archived') => {
+      const id = '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+      await db.execute(
+        'INSERT INTO ai_local_conversations (id, identity_id, record_json) VALUES (?, ?, ?)',
+        [id, owner, JSON.stringify({ ...template, id, name, status, updatedAt: 50 })],
+      );
+      return id;
+    };
+    for (let n = 0; n < 1000; n++) await insert('owner', n, 'unrelated');
+    const low = await insert('owner', 1000, 'literal%中文');
+    const high = await insert('owner', 1001, 'literal%中文');
+    await insert('owner', 1002, 'literalX中文');
+    await insert('other', 1003, 'literal%中文');
+    expect((await store.listConversations('owner')).some((row) => row.id === high)).toBe(false);
+    const page = await store.searchArchivedTitles('owner', { title: '%中文', limit: 1 });
+    expect(page.map((row) => row.id)).toEqual([high]);
+    const next = await store.searchArchivedTitles('owner', {
+      title: '%中文',
+      limit: 2,
+      before: { id: high, updatedAt: 50 },
+    });
+    expect(next.map((row) => row.id)).toEqual([low]);
+  });
+
   it.each(['codex', 'antigravity'] as const)(
     '%s titles survive restart, remain owner-scoped and reject stale automatic writes',
     async (driver) => {

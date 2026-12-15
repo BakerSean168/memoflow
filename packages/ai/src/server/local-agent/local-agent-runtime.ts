@@ -1,3 +1,4 @@
+import type { ArchivedTitleQuery } from '../domain/repositories/i-ai-conversation-repository';
 import { MEMOFLOW_WORKFLOW_INSTRUCTIONS } from '@memoflow/agent-gateway';
 import { readSelectedLocalAgentKnowledge } from './selected-knowledge';
 import { createHash, randomUUID } from 'node:crypto';
@@ -1556,23 +1557,28 @@ export class LocalAgentRuntime {
     }
   }
 
-  async listConversations(identityId: string) {
+  async listConversations(identityId: string, search?: ArchivedTitleQuery) {
     this.assertActive();
-    return (await this.persist(() => this.options.store.listConversations(identityId))).map(
-      (value) =>
-        LocalAgentConversationSchema.parse({
-          id: value.id,
-          runtimeKind: value.runtimeKind,
-          connectionId: value.connectionId,
-          modelId: value.modelId,
-          name: value.name,
-          version: value.version ?? 1,
-          status: value.status,
-          driver: value.driver,
-          createdAt: value.createdAt,
-          updatedAt: value.updatedAt,
-          handoffReceipt: value.handoffReceipt,
-        }),
+    return (
+      await this.persist(() =>
+        search
+          ? this.options.store.searchArchivedTitles(identityId, search)
+          : this.options.store.listConversations(identityId),
+      )
+    ).map((value) =>
+      LocalAgentConversationSchema.parse({
+        id: value.id,
+        runtimeKind: value.runtimeKind,
+        connectionId: value.connectionId,
+        modelId: value.modelId,
+        name: value.name,
+        version: value.version ?? 1,
+        status: value.status,
+        driver: value.driver,
+        createdAt: value.createdAt,
+        updatedAt: value.updatedAt,
+        handoffReceipt: value.handoffReceipt,
+      }),
     );
   }
   async renameConversation(

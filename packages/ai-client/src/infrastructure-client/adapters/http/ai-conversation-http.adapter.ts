@@ -33,6 +33,9 @@ export class AIConversationHttpAdapter implements IAIConversationApiClient {
     page?: number;
     pageSize?: number;
     status?: 'Active' | 'Archived';
+    archiveTitle?: string;
+    beforeUpdatedAt?: number;
+    beforeId?: string;
   }): Promise<Result<ConversationListRes>> {
     return this.httpClient.get<ConversationListRes>(this.baseUrl, { params });
   }

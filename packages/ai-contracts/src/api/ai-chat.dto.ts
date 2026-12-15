@@ -53,11 +53,27 @@ export type UpdateConversationRes = AIConversationClientDTO;
 
 const positiveIntFromQuery = z.coerce.number().int().min(1);
 
-export const ListConversationsSchema = z.object({
-  status: z.enum(['Active', 'Archived']).optional(),
-  page: positiveIntFromQuery.optional().default(1),
-  pageSize: positiveIntFromQuery.max(100).optional().default(20),
+export const ArchivedConversationSearchSchema = z.object({
+  archiveTitle: z.string().trim().min(1).max(80),
+  beforeUpdatedAt: z.coerce.number().int().nonnegative().optional(),
+  beforeId: z.string().min(1).max(128).optional(),
 });
+export type ArchivedConversationSearch = z.infer<typeof ArchivedConversationSearchSchema>;
+
+export const ListConversationsSchema = z
+  .object({
+    status: z.enum(['Active', 'Archived']).optional(),
+    page: positiveIntFromQuery.optional().default(1),
+    pageSize: positiveIntFromQuery.max(100).optional().default(20),
+    ...ArchivedConversationSearchSchema.partial().shape,
+  })
+  .refine(
+    ({ archiveTitle, beforeUpdatedAt, beforeId, status }) =>
+      (!archiveTitle || status === 'Archived') &&
+      (beforeUpdatedAt === undefined) === (beforeId === undefined) &&
+      (beforeId === undefined || Boolean(archiveTitle)),
+    { message: 'Archive search requires archived status and a complete cursor' },
+  );
 export type ListConversationsQuery = z.infer<typeof ListConversationsSchema>;
 
 // Residual 691: list response dual body retired — OpenAPI + transport use ConversationListResSchema.

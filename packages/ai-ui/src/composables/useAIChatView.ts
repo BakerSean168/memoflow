@@ -757,6 +757,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       restoreConversation: restoreArchivedConversation,
       archivePage: chatSession.archivePage,
       archiveHasMore: chatSession.archiveHasMore,
+      archiveSearch: chatSession.archiveSearch,
       changeArchivePage: chatSession.changeArchivePage,
       deleteConversation: (id: string, silent = false) =>
         chatSession.deleteConversation(

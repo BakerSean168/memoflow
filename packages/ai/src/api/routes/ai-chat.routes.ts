@@ -66,13 +66,17 @@ export function registerAIChatRoutes(
       responses: { 200: successResponse(ConversationListResSchema, '获取成功') },
     },
     [auth],
-    (req, ctx) =>
-      controller.listConversations(
+    (req, ctx) => {
+      const { page, pageSize, status, archiveTitle, beforeUpdatedAt, beforeId } =
+        ListConversationsSchema.parse(req.query ?? {});
+      return controller.listConversations(
         ctx,
-        Number(req.query?.page ?? 1),
-        Number(req.query?.pageSize ?? 20),
-        ListConversationsSchema.parse(req.query ?? {}).status,
-      ),
+        page,
+        pageSize,
+        status,
+        archiveTitle ? { archiveTitle, beforeUpdatedAt, beforeId } : undefined,
+      );
+    },
   );
 
   r.route(

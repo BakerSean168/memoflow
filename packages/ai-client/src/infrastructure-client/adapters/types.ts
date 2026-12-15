@@ -57,6 +57,9 @@ export interface IAIConversationApiClient {
     page?: number;
     pageSize?: number;
     status?: 'Active' | 'Archived';
+    archiveTitle?: string;
+    beforeUpdatedAt?: number;
+    beforeId?: string;
   }): Promise<Result<ConversationListRes>>;
   getConversationById(id: string): Promise<Result<AIConversationClientDTO>>;
   deleteConversation(id: string): Promise<Result<void>>;

@@ -2,7 +2,10 @@ import type { ConversationEventsPowerSync } from './conversation-events.powersyn
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { AIEventMap } from '@memoflow/ai-contracts';
 import { AIConversation } from '../../../domain/aggregates/ai-conversation';
-import type { IAIConversationRepository } from '../../../domain/repositories/i-ai-conversation-repository';
+import type {
+  ArchivedTitleQuery,
+  IAIConversationRepository,
+} from '../../../domain/repositories/i-ai-conversation-repository';
 import { createTypedEventPublisher, eventBus, flushDomainEvents } from '@memoflow/utils/domain';
 import { encodeIsoInstant, sqliteIsoInstantMsExpr } from '@memoflow/time';
 import { PowerSyncAIConversationMapper, type PowerSyncAIConversationRow } from './mappers';
@@ -127,6 +130,26 @@ export class PowerSyncAIConversationRepository implements IAIConversationReposit
     const rows = await this.db.getAll<PowerSyncAIConversationRow>(
       `SELECT * FROM ai_conversations WHERE identity_id = ? AND deleted_at IS NULL ORDER BY ${sqliteIsoInstantMsExpr('updated_at')} DESC`,
       [identityId],
+    );
+    return rows.map((row) => PowerSyncAIConversationMapper.toDomain(row));
+  }
+
+  async searchArchivedTitles(
+    identityId: string,
+    query: ArchivedTitleQuery,
+  ): Promise<AIConversation[]> {
+    const time = sqliteIsoInstantMsExpr('updated_at');
+    const before = query.before;
+    const rows = await this.db.getAll<PowerSyncAIConversationRow>(
+      `SELECT * FROM ai_conversations WHERE identity_id = ? AND deleted_at IS NULL AND status = 'Archived'
+         AND instr(name, ?) > 0 ${before ? `AND (${time} < ? OR (${time} = ? AND id < ?))` : ''}
+       ORDER BY ${time} DESC, id DESC LIMIT ?`,
+      [
+        identityId,
+        query.title,
+        ...(before ? [before.updatedAt, before.updatedAt, before.id] : []),
+        query.limit,
+      ],
     );
     return rows.map((row) => PowerSyncAIConversationMapper.toDomain(row));
   }
