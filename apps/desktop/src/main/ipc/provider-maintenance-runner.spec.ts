@@ -1,9 +1,9 @@
 import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
-import { mkdtemp, rm, readFile, writeFile, unlink, symlink } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile, unlink, symlink, truncate } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { maintain, type Action, type Guard } from './provider-maintenance-runner';
+import { maintain, managedReleases, type Action, type Guard } from './provider-maintenance-runner';
 import { verify, download, type Version } from './vendor-cli-installation';
 vi.mock('./vendor-cli-installation', async (original) => ({
   ...(await original<typeof import('./vendor-cli-installation')>()),
@@ -174,4 +174,42 @@ it('routes only allowlisted main-frame calls and rechecks maintenance eligibilit
   expect((await invoke('repair')).data.stage).toBe('cancelled');
   expect(await readFile(path, 'utf8')).toBe('fixture');
   expect((await invoke('remove')).ok).toBe(true);
+});
+
+it('reports managed state without installing and retains the exact path after cancellation', async () => {
+  expect(await managedReleases(root)).toEqual([
+    {
+      version: '0.177.4',
+      state: 'missing',
+      source: expect.stringMatching(/^codex-.+\.zst$/),
+      recommended: true,
+    },
+    {
+      version: '0.177.3',
+      state: 'missing',
+      source: expect.stringMatching(/^codex-.+\.zst$/),
+      recommended: false,
+    },
+  ]);
+  const old = await run('install', '0.177.3');
+  expect(vi.mocked(verify).mock.lastCall?.[1]).toBe('0.177.3');
+  expect(await run('select', '0.177.3')).toBe(old);
+  const abort = new AbortController();
+  vi.mocked(download).mockImplementationOnce(async () => {
+    abort.abort();
+    return Buffer.from('fixture');
+  });
+  await expect(run('update', '0.177.4', undefined, abort.signal)).rejects.toThrow();
+  const probes = vi.mocked(verify).mock.calls.length;
+  for (let poll = 0; poll < 3; poll++) {
+    expect((await managedReleases(root)).map((row) => row.state)).toEqual(['missing', 'installed']);
+    expect(await run('select', '0.177.3')).toBe(old);
+  }
+  expect(vi.mocked(verify)).toHaveBeenCalledTimes(probes);
+  await writeFile(old!, 'damaged');
+  expect((await managedReleases(root)).map((row) => row.state)).toEqual(['missing', 'damaged']);
+  await run('repair', '0.177.3');
+  expect(await run('select', '0.177.3')).toBe(old);
+  await truncate(join(old!, '..', 'receipt'), 1_000_000);
+  expect((await managedReleases(root)).map((row) => row.state)).toEqual(['missing', 'blocked']);
 });

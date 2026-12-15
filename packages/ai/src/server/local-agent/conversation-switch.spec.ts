@@ -512,57 +512,113 @@ describe('in-thread Agent switch', () => {
     await runtime.dispose();
   });
 
-  it('keeps the native session when only the model changes on the same Agent', async () => {
-    const db = createLocalAgentSqlite();
-    databases.push(db);
-    const store = new LocalAgentRepository(db);
-    const directory = await home();
-    const first = await store.createConnection('owner', {
-      driver: 'codex',
-      name: 'Codex',
-      homePath: directory,
-      executablePath: join(directory, 'codex'),
-      enabled: true,
-      writeScopes: [],
-    });
-    const conversation = await store.createConversation('owner', {
-      connectionId: first.id,
-      modelId: 'model',
-      name: 'Same agent',
-    });
-    const log: { connectionId: string; context?: unknown; session?: string }[] = [];
-    const runtime = new LocalAgentRuntime({
-      store,
-      cwd: directory,
-      createDriver: scriptedDriver(log),
-    });
-    await drain(
-      runtime.dispatchMessage({
-        identityId: 'owner',
-        conversationId: conversation.id,
-        content: 'first question',
-      }),
-    );
-    await runtime.switchConversation('owner', conversation.id, {
-      connectionId: first.id,
-      modelId: 'model-2',
-    });
-    const stored = await store.getConversation('owner', conversation.id);
-    expect(stored.modelId).toBe('model-2');
-    expect(stored.nativeSessionId).toBe(`native-${first.id}`);
-    expect(stored.pendingHandoff).toBeUndefined();
-    await drain(
-      runtime.dispatchMessage({
-        identityId: 'owner',
-        conversationId: conversation.id,
-        content: 'second question',
-      }),
-    );
-    // The session (and its context) survives; no digest is replayed.
-    expect(log[1]?.session).toBe(`native-${first.id}`);
-    expect(JSON.stringify(log[1]?.context ?? {})).not.toContain('memoflow_thread_handoff');
-    await runtime.dispose();
-  });
+  it.each(['codex', 'claude'] as const)(
+    'keeps the bound %s session on a supported model switch',
+    async (driver) => {
+      const db = createLocalAgentSqlite();
+      databases.push(db);
+      const store = new LocalAgentRepository(db);
+      const directory = await home();
+      const first = await store.createConnection('owner', {
+        driver,
+        name: 'Codex',
+        homePath: directory,
+        executablePath: join(directory, driver),
+        enabled: true,
+        writeScopes: [],
+      });
+      const conversation = await store.createConversation('owner', {
+        connectionId: first.id,
+        modelId: 'model',
+        name: 'Same agent',
+      });
+      const log: { connectionId: string; context?: unknown; session?: string }[] = [];
+      const runtime = new LocalAgentRuntime({
+        store,
+        cwd: directory,
+        createDriver: scriptedDriver(log),
+      });
+      await drain(
+        runtime.dispatchMessage({
+          identityId: 'owner',
+          conversationId: conversation.id,
+          content: 'first question',
+        }),
+      );
+      await runtime.switchConversation('owner', conversation.id, {
+        connectionId: first.id,
+        modelId: 'model-2',
+      });
+      const stored = await store.getConversation('owner', conversation.id);
+      expect(stored.modelId).toBe('model-2');
+      expect(stored.nativeSessionId).toBe(`native-${first.id}`);
+      expect(stored.pendingHandoff).toBeUndefined();
+      await drain(
+        runtime.dispatchMessage({
+          identityId: 'owner',
+          conversationId: conversation.id,
+          content: 'second question',
+        }),
+      );
+      // The session (and its context) survives; no digest is replayed.
+      expect(log[1]?.session).toBe(`native-${first.id}`);
+      expect(JSON.stringify(log[1]?.context ?? {})).not.toContain('memoflow_thread_handoff');
+      await runtime.dispose();
+    },
+  );
+
+  it.each(['changed-launch', 'unknown-driver', 'no-account-binding'] as const)(
+    'refuses an unverified continuation: %s',
+    async (caseName) => {
+      const db = createLocalAgentSqlite();
+      databases.push(db);
+      const store = new LocalAgentRepository(db);
+      const directory = await home();
+      const config = {
+        driver: caseName === 'unknown-driver' ? ('pi' as const) : ('codex' as const),
+        name: 'Synthetic',
+        homePath: directory,
+        executablePath: join(directory, 'codex'),
+        enabled: true,
+        writeScopes: [],
+      };
+      const connection = await store.createConnection('owner', config);
+      const conversation = await store.createConversation('owner', {
+        connectionId: connection.id,
+        modelId: 'model',
+        name: 'Chat',
+      });
+      await store.bindSession(
+        'owner',
+        conversation.id,
+        'existing-session',
+        caseName === 'no-account-binding' ? undefined : 'a',
+      );
+      const before = await store.getConversation('owner', conversation.id);
+      if (caseName === 'changed-launch')
+        await store.updateConnection('owner', connection.id, connection.revision, {
+          ...config,
+          homePath: join(directory, 'other-account'),
+        });
+      const log: { connectionId: string; context?: unknown; session?: string }[] = [];
+      const runtime = new LocalAgentRuntime({
+        store,
+        cwd: directory,
+        createDriver: scriptedDriver(log),
+      });
+      await expect(
+        runtime.switchConversation('owner', conversation.id, {
+          connectionId: connection.id,
+          modelId: 'model-2',
+        }),
+      ).rejects.toMatchObject({ code: 'LOCAL_AGENT_SESSION_UNAVAILABLE' });
+      const after = await store.getConversation('owner', conversation.id);
+      expect(after).toMatchObject({ modelId: 'model', nativeSessionId: 'existing-session' });
+      expect(after.connectionFingerprint).toBe(before.connectionFingerprint);
+      expect(log).toEqual([]);
+      await runtime.dispose();
+    },
+  );
 
   it('recovers the target session when the first handoff turn fails', async () => {
     const db = createLocalAgentSqlite();
