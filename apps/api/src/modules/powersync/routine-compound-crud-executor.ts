@@ -1,6 +1,7 @@
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import type { CrudOperation } from './crud-executor.js';
 import { normalizeCrudData } from './crud-normalization.js';
+import { PowerSyncPermanentUploadError } from './permanent-upload-error.js';
 
 interface CountResult {
   readonly count: number;
@@ -113,7 +114,7 @@ async function executeOccurrence(
       select: OCCURRENCE_SELECT,
     });
     if (existing && existing.identityId !== identityId) {
-      throw new TypeError('Routine occurrence is unavailable for this identity');
+      throw occurrenceUnavailable(operation.id);
     }
     if (existing && existing.id !== operation.id) {
       assertOccurrenceKeysMatch(existing, data);
@@ -150,7 +151,7 @@ async function executeOccurrence(
         data: withoutElapsedSchedule(mutable, existing),
       });
       if (result.count !== 1) {
-        await convergeRacedOccurrence(delegate, identityId, idempotencyKey, data);
+        await convergeRacedOccurrence(delegate, identityId, idempotencyKey, data, operation.id);
       }
       return;
     }
@@ -159,7 +160,9 @@ async function executeOccurrence(
         where: { identityId, idempotencyKey, status: 'running' },
         data: withoutElapsedSchedule(mutable, existing),
       });
-      assertOccurrenceUpdated(result);
+      if (result.count !== 1) {
+        await convergeRacedOccurrence(delegate, identityId, idempotencyKey, data, operation.id);
+      }
     }
     await convergeOpenElapsedOccurrence(delegate, identityId, idempotencyKey, existing, data);
     return;
@@ -198,7 +201,7 @@ async function executeOccurrence(
       where: { id: operation.id, identityId },
       data: mutable,
     });
-    assertOccurrenceUpdated(result);
+    assertOccurrenceUpdated(result, operation.id);
     return;
   }
 
@@ -209,7 +212,7 @@ async function executeOccurrence(
     select: OCCURRENCE_SELECT,
   });
   if (existing && existing.identityId !== identityId) {
-    throw new TypeError('Routine occurrence is unavailable for this identity');
+    throw occurrenceUnavailable(operation.id);
   }
   if (!existing) {
     if (operation.op === 'DELETE') return;
@@ -225,7 +228,7 @@ async function executeOccurrence(
       where: { id: operation.id, identityId },
       data: mutable,
     });
-    assertOccurrenceUpdated(result);
+    assertOccurrenceUpdated(result, operation.id);
     return;
   }
 
@@ -256,12 +259,15 @@ async function executeOccurrence(
       data: mutable,
     });
     if (result.count !== 1) {
-      await convergeRacedOccurrence(delegate, identityId, idempotencyKey, data);
+      await convergeRacedOccurrence(delegate, identityId, idempotencyKey, data, operation.id);
     }
     return;
   }
   const result = await delegate.updateMany({ where: stableWhere, data: mutable });
-  assertOccurrenceUpdated(result);
+  if (result.count !== 1) {
+    await convergeRacedOccurrence(delegate, identityId, idempotencyKey, data, operation.id);
+    return;
+  }
   await convergeOpenElapsedOccurrence(delegate, identityId, idempotencyKey, existing, data);
 }
 
@@ -359,16 +365,32 @@ async function convergeRacedOccurrence(
   identityId: string,
   idempotencyKey: string,
   data: Record<string, unknown>,
+  rowId: string,
 ): Promise<void> {
   const raced = await delegate.findUnique({
     where: { idempotencyKey },
     select: OCCURRENCE_SELECT,
   });
-  if (raced && raced.resolutionState !== 'Open') {
+  // The row is gone or belongs to another identity: no retry of this upload
+  // can ever apply it, so reject the one local transaction (HTTP 422) and let
+  // the client quarantine it instead of wedging its whole queue on a 500.
+  if (!raced || raced.identityId !== identityId) throw occurrenceUnavailable(rowId);
+  if (raced.resolutionState !== 'Open') {
     await convergeTerminalOccurrence(delegate, identityId, idempotencyKey, raced, data);
     return;
   }
-  throw new Error('Routine occurrence is unavailable for this identity');
+  // A duplicate terminal execution status already landed; a terminal
+  // resolution still has to apply, so that case stays retryable below.
+  if (
+    isTerminalExecutionStatus(raced.status) &&
+    isTerminalExecutionStatus(data.status) &&
+    !isTerminalResolutionState(data.resolutionState)
+  ) {
+    return;
+  }
+  // Still Open under this identity: a concurrent writer is mid-flight and a
+  // whole-batch retry can converge, so keep the retryable failure.
+  throw new Error(`Routine occurrence is unavailable for this identity (rowId=${rowId})`);
 }
 
 function instantMs(value: unknown): number | null {
@@ -385,10 +407,21 @@ function isTerminalResolutionState(value: unknown): boolean {
   return typeof value === 'string' && TERMINAL_RESOLUTION_STATES.has(value);
 }
 
-function assertOccurrenceUpdated(result: CountResult): void {
-  if (result.count !== 1) {
-    throw new Error('Routine occurrence is unavailable for this identity');
-  }
+/**
+ * A PATCH whose target row does not exist on the server (locally generated
+ * occurrence whose PUT never landed, or a row removed server-side) can never
+ * apply on retry. Reject it as permanent upload data so the batch executor
+ * answers 422 for that one local transaction and the client quarantines only
+ * it, instead of a 500 that rolls back and retries the whole queue forever.
+ */
+function occurrenceUnavailable(rowId: string): PowerSyncPermanentUploadError {
+  return new PowerSyncPermanentUploadError(
+    `Routine occurrence is unavailable for this identity (rowId=${rowId})`,
+  );
+}
+
+function assertOccurrenceUpdated(result: CountResult, rowId: string): void {
+  if (result.count !== 1) throw occurrenceUnavailable(rowId);
 }
 
 function isTerminalExecutionStatus(value: unknown): boolean {
@@ -405,14 +438,14 @@ function assertOccurrenceKeysMatch(
 
 function requiredString(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    throw new TypeError(`Routine PowerSync CRUD requires ${field}`);
+    throw new PowerSyncPermanentUploadError(`Routine PowerSync CRUD requires ${field}`);
   }
   return value;
 }
 
 function assertKeyNotMutated(field: string, current: string, candidate: unknown): void {
   if (candidate !== undefined && candidate !== current) {
-    throw new TypeError(`Routine PowerSync CRUD cannot mutate ${field}`);
+    throw new PowerSyncPermanentUploadError(`Routine PowerSync CRUD cannot mutate ${field}`);
   }
 }
 
