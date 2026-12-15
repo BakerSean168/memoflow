@@ -514,8 +514,52 @@ describe('T3-style Agent settings and native instance configuration', () => {
       }
     },
   );
+  it('keeps optional imports local to the current desktop without resolving or launching a CLI', () => {
+    const fragment = (binaryPath: string, homePath?: string) =>
+      JSON.stringify({ driver: 'codex', config: { binaryPath, homePath } });
+    const windows = String.raw`C:\Program Files\Fixture\codex.exe`;
+    const posix = '/opt/Fixture Agent/bin/codex';
+    for (const [platform, executablePath, homePath, other] of [
+      ['Windows NT', windows, 'D:/Fixture Agent/Home', posix],
+      ['Linux x86_64', posix, '/home/Fixture Agent', windows],
+    ] as const) {
+      const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(platform);
+      try {
+        for (const local of ['codex', 'codex-work.1', executablePath]) {
+          expect(parseAgentImport(fragment(local, homePath))).toMatchObject({
+            executablePath: local,
+            homePath,
+            enabled: false,
+            writeScopes: [],
+          });
+        }
+        for (const invalid of [
+          other,
+          'https://fixture.invalid/agent',
+          'file:///fixture/agent',
+          '//fileserver/share/agent',
+          '\\\\wsl.localhost\\Ubuntu\\home\\agent',
+          '../other-home',
+          '$HOME/agent',
+          'codex --profile foreign',
+          executablePath + ' --profile foreign',
+          executablePath + '\n',
+        ]) {
+          expect(parseAgentImport(fragment(invalid))).toBe('importInvalid');
+          expect(parseAgentImport(fragment('codex', invalid))).toBe('importInvalid');
+        }
+        expect(parseAgentImport(fragment('codex', 'relative'))).toBe('importInvalid');
+      } finally {
+        userAgent.mockRestore();
+      }
+    }
+  });
   it('does not silently discard nonempty launch, account or remote configuration', () => {
     for (const input of [
+      { driver: 'codex', profileId: 'foreign-profile' },
+      { driver: 'codex', config: { environment: { VAR: 'test-only' } } },
+      { driver: 'codex', config: { sessionId: 'foreign-session' } },
+      { providerInstances: { first: { driver: 'pi' }, second: { driver: 'codex' } } },
       { driver: 'codex', config: { shadowHomePath: '/fixture/other' } },
       { driver: 'pi', config: { launchArgs: 'fixture' } },
       { driver: 'claudeAgent', config: { customModels: ['fixture'] } },

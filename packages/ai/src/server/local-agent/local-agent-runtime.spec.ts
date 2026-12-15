@@ -5,7 +5,7 @@ import type {
   LocalAgentConnection,
 } from '@memoflow/ai-contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,8 +41,8 @@ afterEach(async () => {
     ephemeralHomes.splice(0).map((home) => rm(home, { recursive: true, force: true })),
   );
 });
-async function setup(driver: 'codex' | 'claude' = 'codex') {
-  const db = createLocalAgentSqlite();
+async function setup(driver: 'codex' | 'claude' = 'codex', file?: string) {
+  const db = createLocalAgentSqlite(file);
   databases.push(db);
   const store = new LocalAgentRepository(db);
   // A real executable and credential file keep the zero-process cheap layer from
@@ -766,6 +766,65 @@ describe('local Agent conversation execution', () => {
     ]);
     await runtime.dispose();
   });
+  it('distinguishes the same live turn from its crash image without replaying execution', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mf-recovery-'));
+    ephemeralHomes.push(directory);
+    const path = join(directory, 'live.db');
+    const { store, conversation } = await setup('codex', path);
+    const createDriver = vi.fn(() => ({
+      async *run(): AsyncGenerator<NativeAgentEvent> {
+        yield { type: 'delta', content: 'Partial reply' };
+        yield {
+          type: 'activity',
+          toolCallId: 'unknown-tool',
+          label: 'goal_update',
+          state: 'running',
+        };
+        yield { type: 'completed' };
+      },
+      respond: vi.fn(() => false),
+      cancel() {},
+      async close() {},
+      async probe() {
+        return { status: 'ready' as const, models: [] };
+      },
+    }));
+    const options = { store, cwd: directory, createDriver };
+    const runtime = new LocalAgentRuntime(options);
+    const input = { identityId: 'owner', conversationId: conversation.id };
+    const stream = runtime.dispatchMessage({ ...input, content: 'Sent' });
+    const first = await stream.next();
+    if (!first.value) throw new Error('Missing initial event');
+    await stream.next();
+    await stream.next();
+    const live = await runtime.listMessages(input);
+    expect(live.activeRunId).toBe(first.value.runId);
+    expect(live.messages.at(-1)).toMatchObject({
+      content: 'Partial reply',
+      nativeActivities: [{ state: 'running', toolCallId: 'unknown-tool' }],
+    });
+    expect(live.messages.at(-1)?.runOutcome).toBeUndefined();
+    // Snapshot committed SQLite while the async iterator is suspended, before any
+    // cancel, disposal or completion handlers could write a different outcome.
+    const crash = join(directory, 'crash.db');
+    await copyFile(path, crash);
+    const db = createLocalAgentSqlite(crash);
+    databases.push(db);
+    const reopened = new LocalAgentRuntime({ ...options, store: new LocalAgentRepository(db) });
+    const after = await reopened.listMessages(input);
+    expect(after.activeRunId).toBeUndefined();
+    expect(after.messages.map((item) => item.content)).toEqual(['Sent', 'Partial reply']);
+    expect(after.messages.at(-1)).toMatchObject({
+      runOutcome: { status: 'interrupted' },
+      nativeActivities: [{ state: 'running', toolCallId: 'unknown-tool' }],
+    });
+    expect(await reopened.listAskUserSuspensions(input)).toEqual([]);
+    expect(createDriver).toHaveBeenCalledTimes(1);
+    await reopened.dispose();
+    await stream.return();
+    await runtime.dispose();
+  });
+
   it('keeps text already shown to the user when a running turn is cancelled', async () => {
     const { store, conversation } = await setup();
     const runtime = new LocalAgentRuntime({

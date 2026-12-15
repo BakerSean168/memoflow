@@ -113,6 +113,7 @@ export default {
     group: {
       overdue: '逾期未完成',
       today: '今天',
+      completedToday: '今日已完成',
     },
     previousPage: '上一页',
     nextPage: '下一页',

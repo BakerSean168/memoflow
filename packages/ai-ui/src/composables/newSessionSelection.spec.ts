@@ -49,29 +49,29 @@ describe('new-session selection priority', () => {
     expect(resolution.explicitDefaultFallback).toBe(false);
   });
 
-  it('falls back to sticky memory and reports it when the default is unavailable', () => {
+  it('keeps an unavailable native default instead of choosing sticky memory', () => {
     const resolution = resolveNewSessionSelection({
       explicit: { enabled: true, selection: nativeSelection },
       sticky: stickySelection,
       availability: () => 'unavailable',
     });
     expect(resolution).toEqual({
-      selection: stickySelection,
-      source: 'sticky',
-      explicitDefaultFallback: true,
+      selection: nativeSelection,
+      source: 'explicit',
+      explicitDefaultFallback: false,
     });
   });
 
-  it('falls back to the untouched composer when neither layer resolves', () => {
+  it('retains the exact native default when no other layer exists', () => {
     const resolution = resolveNewSessionSelection({
       explicit: { enabled: true, selection: nativeSelection },
       sticky: null,
       availability: () => 'unavailable',
     });
     expect(resolution).toEqual({
-      selection: null,
-      source: 'none',
-      explicitDefaultFallback: true,
+      selection: nativeSelection,
+      source: 'explicit',
+      explicitDefaultFallback: false,
     });
   });
 

@@ -69,7 +69,8 @@ export function useTaskToday(isActive: () => boolean = () => true) {
   async function load(force = false) {
     const request = ++requestGeneration;
     const identityScope = resolveIdentityScope();
-    detailsLoading.value = true;
+    // Only surface loading on initial/empty fetch; background refreshes should not flicker the UI.
+    if (templates.value.length === 0) detailsLoading.value = true;
     detailsError.value = false;
     try {
       await read(force);
