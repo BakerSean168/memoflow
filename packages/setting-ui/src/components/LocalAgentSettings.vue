@@ -256,6 +256,26 @@ function save() {
 // side effect of refresh, startup or chat restore.
 const local = inject(settingUiHost.AI_LOCAL_AGENT_KEY, undefined);
 const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY, undefined);
+const managedCliPanel = ref<HTMLElement>();
+const managedCliDriver = computed(() => {
+  if (wslDistribution.value !== undefined) return undefined;
+  if (props.driver === 'codex' || props.driver === 'opencode') return props.driver;
+  return undefined;
+});
+const canShowManagedRemediation = computed(() => {
+  const ua = globalThis.navigator?.userAgent ?? '';
+  if (!bridge || !discoveryHint.value || props.status?.status !== 'not_installed') return false;
+  if (!/x64|x86_64|WOW64/iu.test(ua)) return false;
+  return managedCliDriver.value === 'codex'
+    ? /Windows|Linux/iu.test(ua)
+    : managedCliDriver.value === 'opencode' && /Windows/iu.test(ua);
+});
+function showManagedRemediation() {
+  const panel = managedCliPanel.value?.querySelector('details');
+  if (!panel) return;
+  panel.open = true;
+  panel.querySelector('summary')?.focus();
+}
 const auth = ref<LocalAgentAuthState | null>(null);
 const authFailure = ref<LocalAgentAuthFailure | null>(null);
 const authBusy = ref(false);
@@ -545,6 +565,17 @@ onBeforeUnmount(stopPolling);
           >
             {{ discoveryHint }}
           </p>
+          <Button
+            v-if="canShowManagedRemediation"
+            type="button"
+            size="sm"
+            variant="link"
+            class="h-auto p-0 text-xs"
+            data-testid="ai-provider-managed-remediation"
+            :disabled="busy"
+            @click="showManagedRemediation"
+            >{{ t('setting.agentInstances.managedCliRemediation') }}</Button
+          >
           <div class="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span class="min-w-0 truncate whitespace-nowrap" role="status" :title="statusLabel">{{
               statusLabel
@@ -801,13 +832,14 @@ onBeforeUnmount(stopPolling);
             :disabled="busy"
             class="h-8 rounded-lg text-xs"
         /></SettingsPropertyRow>
-        <ManagedProviderCli
-          v-if="wslDistribution === undefined && (driver === 'codex' || driver === 'opencode')"
-          :driver="driver"
-          :key="driver + ':' + (connectionId ?? identity?.instanceSlug)"
-          :disabled="busy"
-          @choose="chooseManagedExecutable"
-        />
+        <div v-if="managedCliDriver" ref="managedCliPanel">
+          <ManagedProviderCli
+            :driver="managedCliDriver"
+            :key="managedCliDriver + ':' + (connectionId ?? identity?.instanceSlug)"
+            :disabled="busy"
+            @choose="chooseManagedExecutable"
+          />
+        </div>
         <AntigravityAcpDownload v-if="driver === 'antigravity'" :disabled="busy" />
         <ManualAgentSetup
           v-if="driver === 'claude' || driver === 'dsh'"

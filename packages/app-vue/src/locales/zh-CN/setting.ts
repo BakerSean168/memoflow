@@ -284,6 +284,7 @@ export default {
     deleteProviderConfirmTitle: '删除该 Provider？',
     configuredPath: '配置路径',
     hostPath: '本机 PATH',
+    managedCliRemediation: '查看托管 CLI 版本',
     discoveryMissing: '检查可执行文件路径，或将 CLI 加入本机 PATH，再重新检查。',
     discoveryNoModels: 'CLI 未返回模型。检查 CLI 的配置档案和模型设置，再重新检查。',
     discoveryAuthUnknown: '登录状态未知。获取模型列表不代表已登录。',
