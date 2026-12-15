@@ -49,7 +49,7 @@ function loaded(event: Event) {
 const pixels = computed(() => {
   const { width, height } = naturalSize.value;
   const room = available.value;
-  if (!width || !height || !room.width || !room.height) return;
+  if (!width || !height || !room.width || !room.height) return undefined;
   const scale = Math.min(1, room.width / width, room.height / height) * zoom.value;
   return { width: width * scale + 'px', height: height * scale + 'px' };
 });
