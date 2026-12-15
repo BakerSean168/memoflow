@@ -20,7 +20,7 @@ afterEach(async () => {
 function run(
   action: Action,
   version: Version = '0.177.4',
-  guard: Guard = async (_, commit) => commit(),
+  guard: Guard = async (_, commit) => commit(() => undefined),
   signal = new AbortController().signal,
 ) {
   return maintain(root, version, action, signal, guard, () => undefined);
@@ -81,4 +81,80 @@ it('rejects non-pinned data and arbitrary redirects before decompression', async
     'redirect',
   );
   expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+const shell = vi.hoisted(() => ({
+  expose: vi.fn(),
+  invoke: vi.fn(),
+  handle: vi.fn(),
+  confirm: vi.fn(),
+  database: vi.fn(),
+}));
+vi.mock('electron', () => ({
+  contextBridge: { exposeInMainWorld: shell.expose },
+  ipcRenderer: { invoke: shell.invoke },
+  ipcMain: { handle: shell.handle },
+  dialog: { showMessageBox: shell.confirm },
+}));
+vi.mock('../database/powersync', () => ({ getPowerSyncDatabase: shell.database }));
+it('routes only allowlisted main-frame calls and rechecks maintenance eligibility at commit', async () => {
+  const { SystemChannels } = await import('@memoflow/desktop-contracts');
+  const { registerManagedCodex } = await import('./provider-installation-gate');
+  await import('../../preload/preload');
+  const bridge = shell.expose.mock.calls.find(([name]) => name === 'electronAPI')?.[1];
+  const sender = { mainFrame: {} };
+  const event = { sender, senderFrame: sender.mainFrame };
+  let single = true;
+  let idle = true;
+  const rows: { record_json: string }[] = [];
+  shell.database.mockReturnValue({
+    writeTransaction: (fn: (tx: unknown) => Promise<void>) => fn({ getAll: async () => rows }),
+  });
+  shell.confirm.mockResolvedValue({ response: 1 });
+  registerManagedCodex(
+    root,
+    () => ({ webContents: sender }) as unknown as import('electron').BrowserWindow,
+    () => 'profile',
+    async (_, work) => {
+      if (!single) throw Error('multiple');
+      await work();
+    },
+    () => idle,
+  );
+  const channel = SystemChannels.MANAGED_CODEX;
+  const handler = shell.handle.mock.calls.find(([key]) => key === channel)?.[1];
+  shell.invoke.mockImplementation((key, payload) => {
+    expect(key).toBe(channel);
+    return handler(event, payload);
+  });
+  await expect(bridge.invoke(channel + ':unknown')).rejects.toThrow('not allowed');
+  expect(shell.invoke).not.toHaveBeenCalled();
+  const invoke = (action: string) => bridge.invoke(channel, { action, version: '0.177.3' });
+  event.senderFrame = {};
+  expect((await invoke('install')).ok).toBe(false);
+  event.senderFrame = sender.mainFrame;
+  const {
+    data: { path },
+  } = await invoke('install');
+  rows.push({
+    record_json: JSON.stringify({ nativeConfig: { executablePath: path }, enabled: false }),
+  });
+  for (const action of ['repair', 'remove']) expect((await invoke(action)).ok).toBe(false);
+  rows.length = 0;
+  single = false;
+  expect((await invoke('remove')).ok).toBe(false);
+  single = true;
+  vi.mocked(verify).mockImplementationOnce(async () => {
+    idle = false;
+  });
+  expect((await invoke('repair')).ok).toBe(false);
+  expect((await invoke('remove')).ok).toBe(false);
+  idle = true;
+  vi.mocked(download).mockImplementationOnce(async () => {
+    await invoke('cancel');
+    return Buffer.from('fixture');
+  });
+  expect((await invoke('repair')).data.stage).toBe('cancelled');
+  expect(await readFile(path, 'utf8')).toBe('fixture');
+  expect((await invoke('remove')).ok).toBe(true);
 });

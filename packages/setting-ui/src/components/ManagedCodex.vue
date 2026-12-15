@@ -10,26 +10,9 @@ const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY, undefined);
 const version = ref('0.177.4');
 const running = ref(false);
 const stage = ref('');
-const { locale } = useI18n();
-const labels = {
-  install: ['安装', 'Install'],
-  update: ['并排更新', 'Update alongside'],
-  select: ['使用', 'Use'],
-  repair: ['修复', 'Repair'],
-  remove: ['卸载', 'Uninstall'],
-  cancel: ['取消', 'Cancel'],
-  confirm: ['等待确认', 'Confirm'],
-  download: ['下载中', 'Downloading'],
-  verify: ['校验中', 'Verifying'],
-  done: ['完成，请核对路径后保存', 'Done. Review the path before saving.'],
-  failed: [
-    '未完成。请检查网络、版本是否已安装、文件完整性和实例引用。',
-    'Check network, installed version, file integrity and references.',
-  ],
-  cancelled: ['已取消', 'Cancelled'],
-};
+const { t } = useI18n();
 function label(key: string) {
-  return labels[key as keyof typeof labels]?.[locale.value.startsWith('zh') ? 0 : 1];
+  return key ? t('setting.agentInstances.managedCodex.' + key) : '';
 }
 async function request(action: string) {
   const reply = (await bridge?.invoke(SystemChannels.MANAGED_CODEX, {
@@ -70,7 +53,7 @@ async function run(action: string) {
   <details v-if="bridge" class="px-3 text-xs">
     <summary>
       MemoFlow · Codex CLI (Windows / Linux x64 ·
-      {{ locale.startsWith('zh') ? '仅本机，不适用于 WSL' : 'local only, not WSL' }})
+      {{ label('local') }})
     </summary>
     <div class="mt-2 flex flex-wrap items-center gap-2">
       <select v-model="version" aria-label="Codex CLI" :disabled="running || disabled">

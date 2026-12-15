@@ -730,6 +730,16 @@ export class LocalAgentRuntime {
     this.assertActive();
     await this.persist(() => this.options.store.setDefaultChoice(identityId, choice));
   }
+  isIdleForMaintenance(): boolean {
+    return (
+      !this.stopped &&
+      !this.runs.size &&
+      !this.probeFlights.size &&
+      !this.conversationLocks.size &&
+      !this.refreshQueue.size
+    );
+  }
+
   /** Stop every live turn that still holds this native connection revision. */
   cancelConnection(identityId: string, connectionId: string): void {
     for (const run of this.runs.values())

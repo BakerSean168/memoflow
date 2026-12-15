@@ -178,6 +178,7 @@ const desktopShutdownCoordinator = new DesktopShutdownCoordinator({
   },
 });
 const windowManager = new WindowManager();
+const maintenanceChecks = new WeakMap<PowerSyncDatabase, () => boolean>();
 let activeFocusWindowController: FocusWindowController | null = null;
 let activeInterventionWindowController: InterventionWindowController | null = null;
 type StartStopRuntime = { start: () => void; stop: () => void };
@@ -872,6 +873,7 @@ async function registerBusinessModules(
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     labelService,
   });
+  maintenanceChecks.set(db, aiComposed.idleForMaintenance);
 
   // Plugins compose after AI: the registry already belongs to the single MCP
   // server and the context service is shared, so activation only fills tools.
@@ -1040,7 +1042,8 @@ async function initializeShellRuntime(): Promise<void> {
     sharedResolver.roots.stateRoot,
     () => windowManager.getMainWindow(),
     () => profileRuntimeManager.getActiveProfileId(),
-    async () => (await profileRegistry.list()).map((p) => p.profileId),
+    (id, work) => profileRegistry.withSingleProfile(id, work),
+    (db) => maintenanceChecks.get(db)?.() === true,
   );
   const cloudSessionStore = new CloudSessionStore(sharedResolver.roots.dataRoot);
   const cloudConnectionManager = new DesktopCloudConnectionManager(

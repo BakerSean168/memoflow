@@ -1,3 +1,4 @@
+import { unlinkSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   lstat,
@@ -33,7 +34,7 @@ async function digest(path: string) {
   return sha(await readFile(path));
 }
 export type Action = 'install' | 'update' | 'repair' | 'remove' | 'select';
-export type Guard = (path: string, commit: () => Promise<void>) => Promise<void>;
+export type Guard = (path: string, commit: (check: () => void) => Promise<void>) => Promise<void>;
 export async function maintain(
   root: string,
   version: Version,
@@ -78,7 +79,7 @@ export async function maintain(
         throw Error('unowned');
       if (action === 'select' && before) return path;
       if (action === 'remove' && before) {
-        await guard(path, async () => {
+        await guard(path, async (check) => {
           signal.throwIfAborted();
           await directory(dir);
           if (
@@ -88,7 +89,8 @@ export async function maintain(
           )
             throw Error('changed');
           if ((await digest(path)) !== before) throw Error('changed');
-          await unlink(path);
+          check();
+          unlinkSync(path);
           await unlink(receipt);
           await rmdir(dir);
         });
@@ -111,7 +113,7 @@ export async function maintain(
       if ((await digest(binary)) !== hash) throw Error('changed');
       signal.throwIfAborted();
       if (exists) {
-        await guard(path, async () => {
+        await guard(path, async (check) => {
           await directory(dir);
           if (
             (await digest(path)) !== before ||
@@ -119,7 +121,8 @@ export async function maintain(
           )
             throw Error('changed');
           signal.throwIfAborted();
-          await rename(binary, path);
+          check();
+          renameSync(binary, path);
         });
       } else {
         await writeFile(marker, receiptFor(hash), { flag: 'wx', mode: 0o600 });

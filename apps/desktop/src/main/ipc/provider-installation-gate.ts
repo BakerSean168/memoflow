@@ -39,7 +39,8 @@ export function registerManagedCodex(
   root: string,
   window: () => BrowserWindow | null,
   active: () => string | null,
-  profiles: () => Promise<string[]>,
+  exclusive: (profile: string, work: () => Promise<void>) => Promise<void>,
+  idle: (db: NonNullable<ReturnType<typeof getPowerSyncDatabase>>) => boolean,
 ) {
   let current: AbortController | undefined;
   let stage = 'idle';
@@ -77,19 +78,24 @@ export function registerManagedCodex(
       current = controller;
       stage = 'confirm';
       const guard: Guard = async (path, commit) => {
-        const ids = await profiles();
-        if (ids.length !== 1 || ids[0] !== profile) throw Error('multiple profiles');
-        await db.writeTransaction(async (tx) => {
-          const rows = await tx.getAll<{ record_json: string }>(
-            'SELECT record_json FROM ai_agent_instances UNION ALL SELECT record_json FROM ai_local_agent_connections',
-          );
-          for (const row of rows) {
-            if (!row.record_json || (await referenced(JSON.parse(row.record_json), path)))
-              throw Error('referenced');
-          }
-          if (active() !== profile || db !== getPowerSyncDatabase()) throw Error('profile changed');
-          await commit();
-        });
+        await exclusive(profile, () =>
+          db.writeTransaction(async (tx) => {
+            const rows = await tx.getAll<{ record_json: string }>(
+              'SELECT record_json FROM ai_agent_instances UNION ALL SELECT record_json FROM ai_local_agent_connections',
+            );
+            for (const row of rows) {
+              if (!row.record_json || (await referenced(JSON.parse(row.record_json), path)))
+                throw Error('referenced');
+            }
+            if (active() !== profile || db !== getPowerSyncDatabase())
+              throw Error('profile changed');
+            await commit(() => {
+              controller.signal.throwIfAborted();
+              if (active() !== profile || db !== getPowerSyncDatabase() || !idle(db))
+                throw Error('active or changed');
+            });
+          }),
+        );
       };
       try {
         const { response } = await dialog.showMessageBox(owner, {
