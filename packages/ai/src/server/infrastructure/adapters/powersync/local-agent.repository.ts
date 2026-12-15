@@ -1,3 +1,4 @@
+import type { ArchivedTitleQuery } from '../../../domain/repositories/i-ai-conversation-repository';
 import { sanitizeConversationTitle, nextConversationTitleVersion } from '@memoflow/ai-contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -322,6 +323,28 @@ export class LocalAgentRepository {
       .map((row) => decode(row, StoredConversationSchema))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
+  async searchArchivedTitles(
+    owner: string,
+    query: ArchivedTitleQuery,
+  ): Promise<StoredLocalConversation[]> {
+    const time = "json_extract(record_json, '$.updatedAt')";
+    const before = query.before;
+    const rows = await this.db.getAll<unknown>(
+      `SELECT record_json FROM ai_local_conversations
+       WHERE identity_id = ? AND json_extract(record_json, '$.status') = 'Archived'
+         AND instr(json_extract(record_json, '$.name'), ?) > 0
+         ${before ? `AND (${time} < ? OR (${time} = ? AND id < ?))` : ''}
+       ORDER BY ${time} DESC, id DESC LIMIT ?`,
+      [
+        owner,
+        query.title,
+        ...(before ? [before.updatedAt, before.updatedAt, before.id] : []),
+        query.limit,
+      ],
+    );
+    return rows.map((row) => decode(row, StoredConversationSchema));
+  }
+
   async resolveConversation(owner: string, id: string) {
     const conversation = await this.getConversation(owner, id);
     const connection = await this.getConnection(owner, conversation.connectionId);

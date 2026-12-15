@@ -1,3 +1,4 @@
+import type { ArchivedConversationSearch } from '@memoflow/ai-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { ok, error } from '@memoflow/transport-contracts/result';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
@@ -18,14 +19,24 @@ export class ListConversationsUseCase {
     page: number = 1,
     limit: number = 20,
     status?: 'Active' | 'Archived',
+    search?: ArchivedConversationSearch,
   ): Promise<Result<ConversationListRes>> {
     try {
-      const allConversations = (
-        await this.conversationRepository.findByIdentityId(cx.identityId)
-      ).filter((item) => !item.deletedAt && (!status || item.status === status));
-      const total = allConversations.length;
-
-      const offset = (page - 1) * limit;
+      const allConversations = search
+        ? await this.conversationRepository.searchArchivedTitles(cx.identityId, {
+            title: search.archiveTitle,
+            limit,
+            ...(search.beforeId && search.beforeUpdatedAt !== undefined
+              ? { before: { id: search.beforeId, updatedAt: search.beforeUpdatedAt } }
+              : {}),
+          })
+        : (await this.conversationRepository.findByIdentityId(cx.identityId)).filter(
+            (item) => !item.deletedAt && (!status || item.status === status),
+          );
+      const total = search
+        ? await this.conversationRepository.countArchivedTitles(cx.identityId, search.archiveTitle)
+        : allConversations.length;
+      const offset = search ? 0 : (page - 1) * limit;
       const paginatedConversations = allConversations.slice(offset, offset + limit);
 
       let conversations = paginatedConversations.map((conversation) => conversation.toClientDTO());
@@ -57,6 +68,7 @@ export class ListConversationsUseCase {
         total,
         page,
         pageSize: limit,
+        ...(search ? { archiveSearch: true as const } : {}),
       });
     } catch (err) {
       logger.error('Failed to list conversations', {

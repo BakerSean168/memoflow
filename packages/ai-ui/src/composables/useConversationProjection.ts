@@ -161,6 +161,103 @@ export function useConversationProjection(input: {
     { flush: 'sync' },
   );
 
+  const archiveSearchTitle = ref('');
+  const archiveSearchRows = ref<ConversationSummary[]>([]);
+  const archiveSearchLoading = ref(false);
+  const archiveSearchFailed = ref(false);
+  const archiveSearchHasMore = ref(false);
+  let archiveSearchGeneration = 0;
+  type SearchCursor = { id: string; updatedAt: number };
+  type SearchCursors = { builtin?: SearchCursor; native?: SearchCursor };
+  const archiveSearchPage = ref(0);
+  let searchPages: SearchCursors[] = [{}];
+  let searchRequestedPage = 0;
+  const searchPageSize = 25;
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function setArchiveSearchTitle(title: string) {
+    clearTimeout(searchTimer);
+    archiveSearchGeneration++;
+    archiveSearchTitle.value = title;
+    archiveSearchRows.value = [];
+    archiveSearchFailed.value = false;
+    archiveSearchHasMore.value = false;
+    archiveSearchLoading.value = !!title.trim();
+    searchPages = [{}];
+    archiveSearchPage.value = searchRequestedPage = 0;
+    if (title.trim()) searchTimer = setTimeout(() => void loadArchiveSearch(), 200);
+  }
+  watch(identityScope, () => setArchiveSearchTitle(''), { flush: 'sync' });
+  onUnmounted(() => setArchiveSearchTitle(''));
+
+  function changeArchiveSearchPage(direction: -1 | 1) {
+    const page = archiveSearchPage.value + direction;
+    if (archiveSearchLoading.value || !searchPages[page]) return;
+    if (direction === 1 && !archiveSearchHasMore.value) return;
+    void loadArchiveSearch(page);
+  }
+
+  async function loadArchiveSearch(pageIndex = searchRequestedPage) {
+    const title = archiveSearchTitle.value.trim();
+    if (!title) return;
+    clearTimeout(searchTimer);
+    const generation = ++archiveSearchGeneration;
+    searchRequestedPage = pageIndex;
+    const cursors = searchPages[pageIndex] ?? {};
+    const { builtin, native } = cursors;
+    archiveSearchFailed.value = false;
+    archiveSearchLoading.value = true;
+    try {
+      const [result, local] = await Promise.all([
+        options.service
+          .listConversations({
+            pageSize: searchPageSize + 1,
+            status: 'Archived',
+            archiveTitle: title,
+            ...(builtin ? { beforeId: builtin.id, beforeUpdatedAt: builtin.updatedAt } : {}),
+          })
+          .then(unwrap),
+        options.localAgent?.listConversations({
+          title,
+          limit: searchPageSize + 1,
+          before: native,
+        }) ?? [],
+      ]);
+      if (!alive || generation !== archiveSearchGeneration) return;
+      if (result.archiveSearch !== true) throw new Error('Archive title search unavailable');
+      const merged: ConversationSummary[] = [...result.data, ...local];
+      merged.sort(
+        (a, b) =>
+          Number(b.updatedAt ?? 0) - Number(a.updatedAt ?? 0) ||
+          (a.runtimeKind !== b.runtimeKind
+            ? a.runtimeKind === 'local_agent'
+              ? -1
+              : 1
+            : a.id === b.id
+              ? 0
+              : String(a.id) < String(b.id)
+                ? 1
+                : -1),
+      );
+      const page = merged.slice(0, searchPageSize);
+      const next = { ...cursors };
+      for (const item of page)
+        next[item.runtimeKind === 'local_agent' ? 'native' : 'builtin'] = {
+          id: String(item.id),
+          updatedAt: Number(item.updatedAt ?? 0),
+        };
+      searchPages.splice(pageIndex + 1);
+      searchPages.push(next);
+      archiveSearchPage.value = pageIndex;
+      archiveSearchRows.value = page;
+      archiveSearchHasMore.value = merged.length > searchPageSize;
+    } catch {
+      if (generation === archiveSearchGeneration) archiveSearchFailed.value = true;
+    } finally {
+      if (generation === archiveSearchGeneration) archiveSearchLoading.value = false;
+    }
+  }
+
   function sortConversations(items: ConversationSummary[]): ConversationSummary[] {
     const sorted = items.sort((a, b) => Number(b.updatedAt ?? 0) - Number(a.updatedAt ?? 0));
     return [
@@ -919,8 +1016,11 @@ export function useConversationProjection(input: {
     silent = false,
   ): Promise<boolean> {
     if (!alive || statusMutations.has(id)) return false;
-    const before = conversationList.value.find((item) => item.id === id);
+    const before =
+      conversationList.value.find((item) => item.id === id) ??
+      (status === 'Active' ? archiveSearchRows.value.find((item) => item.id === id) : undefined);
     if (!before || before.status === status) return false;
+    const owner = identityScope();
     statusMutations.add(id);
     const optimistic = { ...before, status };
     upsertConversation(optimistic);
@@ -931,11 +1031,13 @@ export function useConversationProjection(input: {
           : unwrap(
               await options.service.updateConversation(id as DeleteConversationId, { status }),
             );
-      if (!alive) return false;
+      if (!alive || owner !== identityScope()) return false;
       upsertConversation(item);
+      if (status === 'Active')
+        archiveSearchRows.value = archiveSearchRows.value.filter((row) => row.id !== id);
       return true;
     } catch (error) {
-      if (!alive) return false;
+      if (!alive || owner !== identityScope()) return false;
       upsertConversation(before);
       if (!silent)
         toast.error(getAIErrorMessage(error, t, 'aiAssistant.dialogs.chat.archiveFailed'));
@@ -1071,6 +1173,17 @@ export function useConversationProjection(input: {
     generateConversationTitle,
     archivePage,
     archiveHasMore,
+    archiveSearch: {
+      archiveSearchTitle,
+      archiveSearchRows,
+      archiveSearchLoading,
+      archiveSearchFailed,
+      archiveSearchHasMore,
+      archiveSearchPage,
+      changeArchiveSearchPage,
+      setArchiveSearchTitle,
+      loadArchiveSearch,
+    },
     changeArchivePage,
     ensureConversationCreated,
     normalizeChatItem,

@@ -12,6 +12,57 @@ import { PowerSyncAIConversationRepository } from '../powersync/ai-conversation-
 import { createLocalAgentSqlite } from '../../../../testing/local-agent-sqlite';
 
 describe('conversation activity with real SQLite', () => {
+  it('finds a literal archived match beyond the discovery page through the owner use case', async () => {
+    const db = createLocalAgentSqlite();
+    try {
+      await db.execute(
+        'CREATE TABLE ai_conversations (id TEXT PRIMARY KEY, identity_id TEXT, name TEXT, status TEXT, version INTEGER, created_at TEXT, updated_at TEXT, deleted_at TEXT)',
+      );
+      const repo = new PowerSyncAIConversationRepository(db);
+      const insert = async (
+        id: string,
+        name: string,
+        owner = 'owner',
+        status = 'Archived',
+        deleted: string | null = null,
+      ) => {
+        await db.execute('INSERT INTO ai_conversations VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [
+          id,
+          owner,
+          name,
+          status,
+          1,
+          '2026-01-01T00:00:00.000Z',
+          '2026-01-01T00:00:00.000Z',
+          deleted,
+        ]);
+      };
+      for (let n = 0; n < 101; n++) await insert('z-' + n, 'unrelated');
+      await insert('a', 'literal_中文');
+      await insert('b', 'literal_中文');
+      await insert('x', 'literalX中文');
+      await insert('y', 'literal_中文', 'other');
+      await insert('y-active', 'literal_中文', 'owner', 'Active');
+      await insert('y-deleted', 'literal_中文', 'owner', 'Archived', '2026-01-01T00:00:00.000Z');
+      const list = new ListConversationsUseCase(repo);
+      const cx = { identityId: 'owner' } as Parameters<typeof list.execute>[0];
+      const page = await list.execute(cx, 1, 1, 'Archived', { archiveTitle: '_中文' });
+      if (!page.ok) throw new Error('archive query failed');
+      expect(page.data.data.map((row) => row.id)).toEqual(['b']);
+      expect(page.data).toMatchObject({ total: 2, archiveSearch: true });
+      const next = await list.execute(cx, 1, 2, 'Archived', {
+        archiveTitle: '_中文',
+        beforeId: 'b',
+        beforeUpdatedAt: Date.parse('2026-01-01T00:00:00.000Z'),
+      });
+      if (!next.ok) throw new Error('archive cursor failed');
+      expect(next.data.data.map((row) => row.id)).toEqual(['a']);
+      expect(next.data).toMatchObject({ total: 2, archiveSearch: true });
+    } finally {
+      db.close();
+    }
+  });
+
   it('persists a manual title across restart and rejects stale title CAS without a status write rolling it back', async () => {
     const db = createLocalAgentSqlite();
     try {

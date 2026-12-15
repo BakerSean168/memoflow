@@ -1,3 +1,4 @@
+import type { ArchivedConversationSearch } from '@memoflow/ai-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type {
@@ -97,6 +98,7 @@ export interface AssistantConversationPort {
     page?: number,
     pageSize?: number,
     status?: 'Active' | 'Archived',
+    search?: ArchivedConversationSearch,
   ): Promise<Result<ConversationListRes>>;
   getConversation(
     id: string,

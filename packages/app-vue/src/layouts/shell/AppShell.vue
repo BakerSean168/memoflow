@@ -295,7 +295,11 @@ async function handleSelectConversation(id: string) {
  */
 const archivedConversations = computed<ArchivedConversationEntry[]>(() => {
   const time = getProductTime();
-  return conversations.value
+  const search = aiRef.value?.archiveSearch;
+  const rows = search?.archiveSearchTitle.value.trim()
+    ? search.archiveSearchRows.value
+    : conversations.value;
+  return rows
     .filter((item) => item.status === 'Archived')
     .map((item) => {
       const ts = conversationTimestamp(item);
@@ -934,6 +938,16 @@ onBeforeUnmount(() => {
                   :groups="conversationGroups"
                   :archived-conversations="archivedConversations"
                   :archive-page="aiRef?.archivePage"
+                  :archive-search-title="aiRef?.archiveSearch?.archiveSearchTitle.value"
+                  :archive-search-loading="aiRef?.archiveSearch?.archiveSearchLoading.value"
+                  :archive-search-failed="aiRef?.archiveSearch?.archiveSearchFailed.value"
+                  :archive-search-has-more="aiRef?.archiveSearch?.archiveSearchHasMore.value"
+                  @archive-search="(value) => aiRef?.archiveSearch?.setArchiveSearchTitle(value)"
+                  :archive-search-page="aiRef?.archiveSearch?.archiveSearchPage.value"
+                  @change-archive-search-page="
+                    (direction) => aiRef?.archiveSearch?.changeArchiveSearchPage(direction)
+                  "
+                  @retry-archive-search="() => aiRef?.archiveSearch?.loadArchiveSearch()"
                   :archive-has-more="aiRef?.archiveHasMore"
                   @restore-conversation="handleRestoreConversation"
                   @change-archive-page="handleChangeArchivePage"

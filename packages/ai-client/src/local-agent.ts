@@ -73,7 +73,11 @@ export interface LocalAgentClient {
   subscribeCatalog(listener: (change: LocalAgentCatalogChange) => void): () => void;
   /** Read-only, unsaved default driver check; available only on Desktop. */
   probeDefaultDriver(driver: LocalAgentDriver): Promise<LocalAgentStatus>;
-  listConversations(): Promise<LocalAgentConversation[]>;
+  listConversations(search?: {
+    title: string;
+    limit: number;
+    before?: { updatedAt: number; id: string };
+  }): Promise<LocalAgentConversation[]>;
   renameConversation(
     id: string,
     name: string,
@@ -162,8 +166,11 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
     },
     probeDefaultDriver: (driver) =>
       invoke({ action: 'probe_default', driver }, LocalAgentStatusSchema),
-    listConversations: () =>
-      invoke({ action: 'list_conversations' }, z.array(LocalAgentConversationSchema).max(1000)),
+    listConversations: (search) =>
+      invoke(
+        { action: 'list_conversations', ...(search ? { search } : {}) },
+        z.array(LocalAgentConversationSchema).max(1000),
+      ),
     renameConversation: (id, name, expectedVersion, automatic) =>
       invoke(
         { action: 'rename_conversation', id, name, expectedVersion, automatic },

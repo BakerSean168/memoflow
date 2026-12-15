@@ -1,3 +1,4 @@
+import type { ArchivedConversationSearch } from '@memoflow/ai-contracts';
 import { fail, ok, type Result } from '@memoflow/transport-contracts/result';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import {
@@ -18,6 +19,7 @@ interface AIConversationControllerService {
     page?: number,
     pageSize?: number,
     status?: 'Active' | 'Archived',
+    search?: ArchivedConversationSearch,
   ): Promise<Result<ConversationListRes>>;
   getConversation(id: string, cx: ExecutionContext): Promise<Result<GetConversationRes | null>>;
   updateConversation(
@@ -57,8 +59,15 @@ export class AIChatController {
     page = 1,
     pageSize = 20,
     status?: 'Active' | 'Archived',
+    search?: ArchivedConversationSearch,
   ): Promise<Result<ConversationListRes>> {
-    return this.conversationService.listConversations(cx, page, pageSize, status);
+    return this.conversationService.listConversations(
+      cx,
+      page,
+      pageSize,
+      status,
+      ...(search ? ([search] as const) : []),
+    );
   }
 
   async getConversation(id: string, cx: ExecutionContext): Promise<Result<GetConversationRes>> {

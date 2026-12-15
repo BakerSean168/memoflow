@@ -18,6 +18,8 @@ export function createAIConversationRepositoryStub(
     save: async () => {},
     findByIdForIdentity: async () => null,
     findByIdentityId: async () => [],
+    countArchivedTitles: async () => 0,
+    searchArchivedTitles: async () => [],
     delete: async () => {},
     recordActivity: async () => {},
     ...overrides,

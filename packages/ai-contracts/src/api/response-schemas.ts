@@ -44,6 +44,7 @@ export const AIConversationClientDTOSchema = z.object({
 // Residual 691: AI chat list OpenAPI schemas are the sole list response shapes
 // (ConversationListRes is a z.infer alias).
 export const ConversationListResSchema = z.object({
+  archiveSearch: z.literal(true).optional(),
   data: z.array(AIConversationClientDTOSchema),
   total: z.number(),
   page: z.number(),

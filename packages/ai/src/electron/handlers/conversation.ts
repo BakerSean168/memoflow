@@ -41,14 +41,17 @@ export function registerConversationHandlers(
   );
   installed.push(AIChannels.CONVERSATION_UPDATE);
   ipcMain.handle(AIChannels.CONVERSATION_LIST, async (_, dto) =>
-    withAuthenticatedValue(ctx, async (requestContext) =>
-      assistantConversation.listConversations(
+    withAuthenticatedValue(ctx, async (requestContext) => {
+      const { page, pageSize, status, archiveTitle, beforeUpdatedAt, beforeId } =
+        ListConversationsSchema.parse(dto ?? {});
+      return assistantConversation.listConversations(
         requestContext,
-        Number(dto?.page ?? 1),
-        Number(dto?.pageSize ?? 20),
-        ListConversationsSchema.parse(dto ?? {}).status,
-      ),
-    ),
+        page,
+        pageSize,
+        status,
+        ...(archiveTitle ? ([{ archiveTitle, beforeUpdatedAt, beforeId }] as const) : []),
+      );
+    }),
   );
   installed.push(AIChannels.CONVERSATION_LIST);
   ipcMain.handle(AIChannels.CONVERSATION_GET, async (_, id) =>
@@ -129,7 +132,7 @@ export function registerConversationHandlers(
           case 'probe_default':
             return ok(await runtime.probeDefaultDriver(owner, input.driver));
           case 'list_conversations':
-            return ok(await runtime.listConversations(owner));
+            return ok(await runtime.listConversations(owner, input.search));
           case 'rename_conversation':
             return ok(
               await runtime.renameConversation(

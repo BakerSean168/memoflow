@@ -1,3 +1,4 @@
+import type { ArchivedTitleQuery } from '../../../domain/repositories/i-ai-conversation-repository';
 /**
  * AIConversation Memory Repository
  *
@@ -65,6 +66,34 @@ export class AIConversationMemoryRepository implements IAIConversationRepository
     return Array.from(this.conversations.values()).filter(
       (conversation) => String(conversation.identityId) === identityId,
     );
+  }
+
+  async countArchivedTitles(identityId: string, title: string): Promise<number> {
+    return (await this.findByIdentityId(identityId)).filter(
+      (row) => !row.deletedAt && row.status === 'Archived' && row.name.includes(title),
+    ).length;
+  }
+
+  async searchArchivedTitles(
+    identityId: string,
+    query: ArchivedTitleQuery,
+  ): Promise<AIConversation[]> {
+    const before = query.before;
+    return (await this.findByIdentityId(identityId))
+      .filter(
+        (row) => !row.deletedAt && row.status === 'Archived' && row.name.includes(query.title),
+      )
+      .filter(
+        (row) =>
+          !before ||
+          row.updatedAt.getTime() < before.updatedAt ||
+          (row.updatedAt.getTime() === before.updatedAt && String(row.id) < before.id),
+      )
+      .sort(
+        (a, b) =>
+          b.updatedAt.getTime() - a.updatedAt.getTime() || (String(a.id) < String(b.id) ? 1 : -1),
+      )
+      .slice(0, query.limit);
   }
 
   async delete(identityId: string, id: string): Promise<void> {

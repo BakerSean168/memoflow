@@ -436,6 +436,7 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
     restoreConversation,
     archivePage: conversation.archivePage,
     archiveHasMore: conversation.archiveHasMore,
+    archiveSearch: conversation.archiveSearch,
     changeArchivePage: conversation.changeArchivePage,
     ensureConversationCreated,
     prepareWorkflowTurn,
