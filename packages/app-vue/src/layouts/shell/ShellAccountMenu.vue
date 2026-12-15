@@ -89,9 +89,9 @@ const cloudStatusTone = computed<string | null>(() => {
   if (props.identityKind !== 'cloud') return null;
   switch (props.cloudState) {
     case 'ONLINE':
-      return 'bg-emerald-500';
+      return 'bg-success';
     case 'CHECKING':
-      return 'bg-amber-500';
+      return 'bg-warning';
     case 'OFFLINE':
       return 'bg-[hsl(var(--foreground-subtle))]';
     case 'REAUTH_REQUIRED':

@@ -47,12 +47,12 @@
 
         <path
           :d="realizedAreaPath"
-          :class="isAchieved ? 'text-emerald-500' : 'text-primary'"
+          :class="isAchieved ? 'text-success' : 'text-primary'"
           :fill="`url(#${areaGradientId})`"
         />
         <path
           :d="realizedCurvePath"
-          :class="isAchieved ? 'text-emerald-500' : 'text-primary'"
+          :class="isAchieved ? 'text-success' : 'text-primary'"
           fill="none"
           stroke="currentColor"
           stroke-width="1.9"
@@ -91,12 +91,12 @@
         />
         <span
           class="absolute h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full"
-          :class="isAchieved ? 'bg-emerald-500/20' : 'bg-primary/20'"
+          :class="isAchieved ? 'bg-success/20' : 'bg-primary/20'"
           :style="pointStyle(currentPoint)"
         />
         <span
           class="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
-          :class="isAchieved ? 'bg-emerald-500' : 'bg-primary'"
+          :class="isAchieved ? 'bg-success' : 'bg-primary'"
           :style="pointStyle(currentPoint)"
         />
         <template v-if="!isAchieved">
@@ -264,12 +264,12 @@
       </p>
       <div class="mt-0.5 flex h-6 items-center justify-center gap-1">
         <template v-if="isAchieved">
-          <span class="truncate text-[10px] font-medium tabular-nums text-emerald-400">
+          <span class="truncate text-[10px] font-medium tabular-nums text-success">
             {{ currentLabel }}
           </span>
           <span
             v-if="completionNote"
-            class="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-medium text-emerald-400"
+            class="shrink-0 rounded-full bg-success/15 px-1.5 py-0.5 text-[9px] font-medium text-success"
           >
             {{ completionNote }}
           </span>

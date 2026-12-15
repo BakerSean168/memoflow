@@ -163,12 +163,12 @@ const GROUP_HEADER_CLASSES: Record<
       'rounded-full bg-destructive/15 px-1.5 py-0.5 text-[10px] font-semibold text-destructive',
   },
   today: {
-    icon: 'text-sky-400',
+    icon: 'text-info',
     label: 'text-foreground/85 font-medium',
-    count: 'rounded-full bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-medium text-sky-400',
+    count: 'rounded-full bg-info/12 px-1.5 py-0.5 text-[10px] font-medium text-info',
   },
   done: {
-    icon: 'text-emerald-500/80',
+    icon: 'text-success/80',
     label: 'text-muted-foreground',
     count: 'text-muted-foreground',
   },

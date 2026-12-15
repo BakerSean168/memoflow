@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
 
         <p
           v-if="presentation.showOfflineNote"
-          class="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-100"
+          class="rounded-md border border-warning/40 bg-warning/10 px-2 py-1.5 text-[11px] text-warning"
           data-testid="sync-status-offline-note"
         >
           {{ t('shell.sync.offlineNote') }}

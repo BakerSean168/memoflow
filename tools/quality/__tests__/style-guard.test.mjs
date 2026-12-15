@@ -106,7 +106,7 @@ test('static inline style is rejected, runtime-bound style is allowed', () => {
   assert.doesNotMatch(result.stderr, /Sample\.vue:[45]/u);
 });
 
-test('token references, colors and typography are outside the managed dimensions', () => {
+test('token references and typography are outside the managed dimensions', () => {
   const dir = fixture();
   edit(
     dir,
@@ -118,6 +118,51 @@ test('token references, colors and typography are outside the managed dimensions
   );
   const result = runGuard(dir);
   assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test('changed mode blocks hardcoded palette colors but allows semantic tokens', () => {
+  const dir = fixture();
+  edit(
+    dir,
+    [
+      '<div class="flex w-[137px]" />',
+      '<div class="text-emerald-400 bg-amber-500/10 dark:text-rose-300" />',
+      '<div class="text-success bg-warning/10 text-tone-violet border-destructive/40" />',
+      '',
+    ].join('\n'),
+  );
+  const result = runGuard(dir);
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /text-emerald-400/u);
+  assert.match(result.stderr, /bg-amber-500\/10/u);
+  assert.match(result.stderr, /dark:text-rose-300/u);
+  assert.doesNotMatch(result.stderr, /Sample\.vue:3/u);
+});
+
+test('palette colors are exempt on the fixed-dark auth surface and via registry', () => {
+  const auth = collectViolations(
+    [
+      {
+        file: 'apps/web/src/auth/WebAuthView.vue',
+        lines: [{ line: 1, text: '<main class="bg-neutral-950 text-red-300" />' }],
+      },
+    ],
+    [],
+  );
+  assert.deepEqual(auth, []);
+
+  const registered = collectViolations(
+    [{ file: COMPONENT, lines: [{ line: 1, text: '<div class="bg-violet-500/12" />' }] }],
+    [{ file: COMPONENT, token: 'bg-violet-500/12', reason: 'fixed brand swatch' }],
+  );
+  assert.deepEqual(registered, []);
+  assert.deepEqual(
+    validateExemptions(
+      [{ file: COMPONENT, token: 'bg-violet-500/12', reason: 'fixed brand swatch' }],
+      () => '<div class="bg-violet-500/12" />',
+    ),
+    [],
+  );
 });
 
 test('collectViolations deduplicates per line and skips comments', () => {

@@ -386,7 +386,7 @@
                         <Badge
                           v-if="task.outcome === 'Succeeded'"
                           variant="outline"
-                          class="shrink-0 border-emerald-500/30 bg-emerald-500/12 px-1.5 py-0 text-[11px] font-medium text-emerald-400"
+                          class="shrink-0 border-success/30 bg-success/12 px-1.5 py-0 text-[11px] font-medium text-success"
                         >
                           {{ taskStateLabel(task) }}
                         </Badge>
@@ -618,12 +618,12 @@
                   />
                   <CheckCircle2
                     v-if="kr.isCompleted"
-                    class="h-4 w-4 shrink-0 text-emerald-500"
+                    class="h-4 w-4 shrink-0 text-success"
                     aria-hidden="true"
                   />
                   <span
                     v-if="krCompletionDelta(kr)"
-                    class="shrink-0 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-400"
+                    class="shrink-0 rounded-full bg-success/12 px-2 py-0.5 text-[11px] font-medium text-success"
                   >
                     {{ krCompletionDelta(kr) }}
                   </span>
@@ -631,7 +631,7 @@
                 <div class="flex shrink-0 items-center gap-2">
                   <span
                     class="font-mono text-sm font-medium tabular-nums"
-                    :class="kr.isCompleted ? 'text-emerald-400' : 'text-foreground'"
+                    :class="kr.isCompleted ? 'text-success' : 'text-foreground'"
                   >
                     {{ kr.progress.currentValue }} / {{ kr.progress.targetValue
                     }}{{ kr.progress.unit ? ` ${kr.progress.unit}` : '' }}
@@ -748,7 +748,7 @@
                           <Button
                             variant="ghost"
                             size="icon"
-                            class="h-8 w-8 text-sky-400 hover:bg-sky-500/12 hover:text-sky-300"
+                            class="h-8 w-8 text-info hover:bg-info/12 hover:text-info/80"
                             :aria-label="t('goal.route.krDetail')"
                             :data-testid="`goal-kr-detail-${kr.id}`"
                             @click="openKr(kr.id)"

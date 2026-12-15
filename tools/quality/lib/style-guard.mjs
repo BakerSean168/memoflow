@@ -6,8 +6,10 @@
  *
  * Managed dimensions are the geometry dimensions that already have a Tailwind
  * theme scale: spacing (padding/margin/gap/width/height/inset/translate), and
- * border radius. Colors and typography are different problems and are out of
- * scope for this guard.
+ * border radius. Hardcoded Tailwind palette colors are also managed: product
+ * surfaces must use the semantic color tokens (`success`, `warning`, `info`,
+ * `destructive`, …) so light/dark and accent themes stay coherent. Typography
+ * is a different problem and is out of scope for this guard.
  */
 
 /** Utilities whose theme scale is derived from the `--spacing` step (0.25rem). */
@@ -104,8 +106,32 @@ export const MANAGED_DIMENSIONS = Object.freeze([
 export const STYLE_EXTENSIONS = new Set(['.vue', '.tsx', '.jsx', '.ts', '.html']);
 
 export const STYLE_RULE_SUMMARY =
-  '间距/尺寸/圆角等有令牌刻度的维度只能用刻度类；任意值只允许用于无刻度的真几何场景，' +
-  '并在豁免登记文件按“文件 + token + 原因”逐条登记；内联 style 只允许绑定运行时计算值。';
+  '间距/尺寸/圆角等有令牌刻度的维度只能用刻度类；颜色只能用语义令牌类' +
+  '（success/warning/info/destructive 等），不许写 Tailwind 调色板色；' +
+  '任意值只允许用于无刻度的真几何场景，并在豁免登记文件按“文件 + token + 原因”逐条登记；' +
+  '内联 style 只允许绑定运行时计算值。';
+
+/**
+ * Tailwind palette color utilities (`text-emerald-400`, `dark:bg-amber-500/10`,
+ * `hover:text-rose-300`, …). Semantic token utilities (`text-success`,
+ * `bg-warning/10`, `text-tone-violet`) have no numeric shade and never match.
+ * The variant prefix is part of the token so exemptions stay exact.
+ */
+const PALETTE_COLOR_UTILITY =
+  /(?<![\w-])((?:[a-z][a-z-]*:)*(?:text|bg|border|ring|fill|stroke|from|via|to|divide|outline|decoration|accent|caret|placeholder|shadow)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:950|900|800|700|600|500|400|300|200|100|50)(?:\/\d+)?)(?![\w])/gu;
+
+/**
+ * Fixed-dark identity surfaces: the web auth views render on a permanent dark
+ * brand background regardless of theme, so the theme-switching semantic
+ * tokens would lose contrast there in light mode. Palette literals are the
+ * deliberate design there (like the palette definitions in theme.css, which
+ * is not a style file for this guard); everywhere else they are drift.
+ */
+const PALETTE_EXEMPT_PREFIXES = ['apps/web/src/auth/'];
+
+export function isPaletteExemptFile(file) {
+  return PALETTE_EXEMPT_PREFIXES.some((prefix) => file.startsWith(prefix));
+}
 
 const UTILITY_TO_DIMENSION = new Map();
 for (const dimension of MANAGED_DIMENSIONS) {
@@ -281,6 +307,24 @@ export function scanLine(text) {
     );
   }
 
+  for (const match of text.matchAll(PALETTE_COLOR_UTILITY)) {
+    const token = match[1];
+    if (seen.has(`palette:${token}`)) continue;
+    seen.add(`palette:${token}`);
+    findings.push(
+      finding(
+        'palette',
+        token,
+        'color',
+        `${token}：硬编码调色板色不随浅色/深色与强调色主题切换，产品界面必须使用语义令牌。`,
+        '按语义改用令牌类：达成/成功 success、警告 warning、信息 info、错误 destructive、' +
+          '分类色 tone-violet / chart-*（透明度后缀保留，如 bg-success/10）；' +
+          '确属固定色面时，在豁免登记文件追加' +
+          ` {"file":"<相对路径>","token":"${token}","reason":"<原因>"}。`,
+      ),
+    );
+  }
+
   for (const match of text.matchAll(STATIC_STYLE_ATTRIBUTE)) {
     const value = match[1] ?? match[2] ?? '';
     if (!value.trim() || seen.has('inline:static')) continue;
@@ -385,12 +429,22 @@ export function collectViolations(addedFiles, entries = []) {
     if (!isStyleFile(file)) continue;
     for (const { line, text } of lines) {
       for (const item of scanLine(text)) {
-        if (item.kind === 'arbitrary' && exempt.has(`${file}\0${item.token}`)) continue;
+        if (item.kind === 'palette' && isPaletteExemptFile(file)) continue;
+        if (
+          (item.kind === 'arbitrary' || item.kind === 'palette') &&
+          exempt.has(`${file}\0${item.token}`)
+        ) {
+          continue;
+        }
         violations.push({ file, line, ...item });
       }
     }
   }
   return violations;
+}
+
+function isPaletteColorToken(token) {
+  return [...token.matchAll(PALETTE_COLOR_UTILITY)].some((match) => match[1] === token);
 }
 
 function isUsableEntry(entry) {
@@ -431,10 +485,13 @@ export function validateExemptions(entries, readFile) {
       });
       return;
     }
-    if (typeof entry.token !== 'string' || !/\[[^\]]+\]$/u.test(entry.token)) {
+    if (
+      typeof entry.token !== 'string' ||
+      !(/\[[^\]]+\]$/u.test(entry.token) || isPaletteColorToken(entry.token))
+    ) {
       problems.push({
         kind: 'shape',
-        message: `${label}.token 必须是被豁免的完整任意值 token（含 [...])`,
+        message: `${label}.token 必须是被豁免的完整任意值 token（含 [...])或调色板色 token`,
       });
       return;
     }

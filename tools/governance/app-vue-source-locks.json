@@ -53,10 +53,10 @@
             "t('shell.auth.unverifiedBanner')",
             "t('shell.auth.unverifiedAction')",
             {
-              "pattern": "bg-amber-100"
+              "pattern": "bg-warning/10"
             },
             {
-              "pattern": "text-amber-950"
+              "pattern": "text-warning"
             }
           ],
           "reason": "unverified-email-banner: retained in full; no AST structural rule applies."
@@ -68,10 +68,10 @@
           },
           "require": [
             {
-              "pattern": "bg-amber-100"
+              "pattern": "bg-warning/10"
             },
             {
-              "pattern": "text-amber-950"
+              "pattern": "text-warning"
             }
           ],
           "reason": "unverified-email-banner: retained in full; no AST structural rule applies."

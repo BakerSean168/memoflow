@@ -1,6 +1,6 @@
 # Quality tools
 
-## Style discipline: arbitrary values and inline style
+## Style discipline: arbitrary values, palette colors and inline style
 
 `style-guard.mjs` enforces the style rule for newly added code. It is the
 changed-file companion to `fmt.mjs`: it only audits **lines added by the current
@@ -35,7 +35,17 @@ Options: `--base <ref>` (default `origin/main`), `--head <ref>`, `--root <dir>`,
 3. An arbitrary value that only references a CSS variable
    (`w-[var(--sidebar-width)]`, `w-[--sidebar-width]`) is a token reference,
    not a literal, and needs no registration.
-4. Inline `style="…"` is never allowed. `:style` (or `v-bind:style`) may only
+4. Colors must use the semantic token utilities (`text-success`,
+   `bg-warning/10`, `border-destructive/40`, `text-info`, `text-tone-violet`,
+   …). Hardcoded Tailwind palette utilities (`text-emerald-400`,
+   `dark:bg-amber-500/10`, `hover:text-rose-300`) do not follow light/dark or
+   accent themes and are rejected on added lines. The palette definitions in
+   `packages/ui-core/src/styles/theme.css` are not audited (CSS is not a
+   managed style file), stories/specs are excluded, and the fixed-dark web
+   auth identity surface under `apps/web/src/auth/` is exempt because the
+   theme-switching tokens would lose contrast there in light mode. Any other
+   fixed-color surface registers a per-token exemption like rule 2.
+5. Inline `style="…"` is never allowed. `:style` (or `v-bind:style`) may only
    bind a runtime-computed value (data, props, `computed`). A literal string or
    an object literal made only of literals
    (`:style="{ height: '200px' }"`) is static styling and fails.

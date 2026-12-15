@@ -309,8 +309,8 @@ const formatSnapshotTime = (timestamp: number) => {
 
 // 获取权重变化 avatar 的 Tailwind 类
 const getWeightChangeAvatarClass = (delta: number) => {
-  if (delta > 0) return 'bg-success/15 text-success dark:bg-green-900 dark:text-success';
-  if (delta < 0) return 'bg-destructive/15 text-destructive dark:bg-red-900 dark:text-destructive';
+  if (delta > 0) return 'bg-success/15 text-success';
+  if (delta < 0) return 'bg-destructive/15 text-destructive';
   return 'bg-[hsl(var(--surface-raised))] text-[hsl(var(--foreground-muted))]';
 };
 

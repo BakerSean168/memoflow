@@ -5,10 +5,10 @@
       <span
         v-for="tag in modelValue"
         :key="tag"
-        class="inline-flex items-center gap-1 rounded-md bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800 dark:bg-blue-900/30 dark:text-blue-400"
+        class="inline-flex items-center gap-1 rounded-md bg-info/15 px-2 py-0.5 text-xs font-medium text-info"
       >
         {{ tag }}
-        <button class="hover:text-blue-600 dark:hover:text-blue-300" @click="removeTag(tag)">
+        <button class="hover:text-info/70" @click="removeTag(tag)">
           <X :size="12" />
         </button>
       </span>

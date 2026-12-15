@@ -195,14 +195,14 @@ const GROUP_HEADER_CLASSES: Record<
   { icon: string; label: string; count: string }
 > = {
   pending: {
-    icon: 'text-amber-400',
-    label: 'text-amber-400/95 font-medium',
-    count: 'rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-400',
+    icon: 'text-warning',
+    label: 'text-warning/95 font-medium',
+    count: 'rounded-full bg-warning/15 px-1.5 py-0.5 text-[10px] font-semibold text-warning',
   },
   upcoming: {
-    icon: 'text-sky-400',
+    icon: 'text-info',
     label: 'text-foreground/85 font-medium',
-    count: 'rounded-full bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-medium text-sky-400',
+    count: 'rounded-full bg-info/12 px-1.5 py-0.5 text-[10px] font-medium text-info',
   },
 };
 function leftToneClass(occurrence: RoutineUpcomingOccurrence): string {
@@ -211,9 +211,9 @@ function leftToneClass(occurrence: RoutineUpcomingOccurrence): string {
       return 'text-destructive';
     case 'awaiting-completion':
     case 'due':
-      return 'text-amber-400';
+      return 'text-warning';
     case 'local-runtime':
-      return 'text-emerald-400';
+      return 'text-success';
     default:
       return 'text-muted-foreground';
   }
