@@ -138,6 +138,8 @@ export default {
     thoughtStopped: 'Stopped thinking',
     toolFailed: '{label}, tool call failed',
     resultCount: '{count} results',
+    resultCountUnavailable: 'Result count unavailable',
+    fileCountUnavailable: 'File count unavailable',
     fileCount: '{count} files changed',
     truncated: 'Content truncated',
     workedForDuration: 'Worked for {duration}',

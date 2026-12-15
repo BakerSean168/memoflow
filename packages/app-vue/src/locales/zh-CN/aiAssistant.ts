@@ -127,6 +127,8 @@ export default {
     thoughtStopped: '已停止思考',
     toolFailed: '{label}，工具调用失败',
     resultCount: '{count} 条结果',
+    resultCountUnavailable: '未提供结果数量',
+    fileCountUnavailable: '未提供变更文件数量',
     fileCount: '{count} 个文件已变更',
     truncated: '内容已截断',
     workedForDuration: '工作了 {duration}',

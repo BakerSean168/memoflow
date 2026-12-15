@@ -190,6 +190,53 @@ function withoutEvent(sequence: SequenceEvent[], predicate: (event: SequenceEven
 }
 
 describe('public driver trace differential', () => {
+  it.each([
+    [{ type: 'webSearch', results: null }, { kind: 'search' }],
+    [
+      { type: 'webSearch', results: [] },
+      { kind: 'search', resultCount: 0 },
+    ],
+    [
+      { type: 'webSearch', query: 'q'.repeat(241), results: [{ text: 'PRIVATE_RESULT' }] },
+      { kind: 'search', query: 'q'.repeat(240), resultCount: 1, truncated: true },
+    ],
+    [
+      { type: 'commandExecution', command: 'x'.repeat(240) },
+      { kind: 'command', command: 'x'.repeat(240) },
+    ],
+    [
+      { type: 'commandExecution', command: 'x'.repeat(241) },
+      { kind: 'command', command: 'x'.repeat(240), truncated: true },
+    ],
+    [{ type: 'fileChange' }, { kind: 'file' }],
+    [
+      { type: 'fileChange', changes: [] },
+      { kind: 'file', changeCount: 0 },
+    ],
+    [
+      { type: 'fileChange', changes: Array(1001).fill('PRIVATE_PATH') },
+      { kind: 'file', changeCount: 1000, truncated: true },
+    ],
+  ] as const)('preserves bounded public evidence on native replay %#', async (input, expected) => {
+    const trace = sanitized('t3-original-web-search.ndjson')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const record = JSON.parse(line);
+        const params = record.frame?.params;
+        if (params?.item?.type === 'webSearch') params.item = { id: params.item.id, ...input };
+        return JSON.stringify(record);
+      })
+      .join('\n');
+    const port = normalizeCodexTrace(trace);
+    expect(await legacySequence(trace)).toEqual(port);
+    const details = port.flatMap((event) =>
+      event.type === 'item.completed' && event.item.detail ? [event.item.detail] : [],
+    );
+    expect(details).toEqual([expected]);
+    expect(JSON.stringify(port)).not.toContain('PRIVATE_');
+  });
+
   it.each(['t3-original-web-search.ndjson', 'codex-native-research-run.ndjson'] as const)(
     'matches the shipped driver turn/item sequence for %s',
     async (name) => {

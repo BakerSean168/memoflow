@@ -77,9 +77,9 @@ function nativeItemStatus(status: unknown): NativeItemStatus {
   return 'completed';
 }
 
-function boundedText(value: unknown): string | undefined {
+function publicText(value: unknown): string | undefined {
   if (typeof value !== 'string' || !value.trim()) return undefined;
-  return value.length > ITEM_DETAIL_TEXT_MAX ? value.slice(0, ITEM_DETAIL_TEXT_MAX) : value;
+  return value;
 }
 
 /** Only fields Codex explicitly marks public may become a detail; entries stay bounded. */
@@ -92,27 +92,36 @@ function nativeItemDetail(
       item.action && typeof item.action === 'object'
         ? (item.action as Record<string, unknown>)
         : undefined;
-    const results = Array.isArray(item.results) ? item.results : [];
-    const query = boundedText(item.query) ?? boundedText(action?.query);
+    const results = Array.isArray(item.results) ? item.results : undefined;
+    const query = publicText(item.query) ?? publicText(action?.query);
     return {
       kind: 'search',
-      ...(query ? { query } : {}),
-      resultCount: Math.min(results.length, 1_000),
-      ...(results.length > 1_000 ? { truncated: true } : {}),
+      ...(query ? { query: query.slice(0, ITEM_DETAIL_TEXT_MAX) } : {}),
+      ...(results ? { resultCount: Math.min(results.length, 1_000) } : {}),
+      ...((results?.length ?? 0) > 1_000 || (query?.length ?? 0) > ITEM_DETAIL_TEXT_MAX
+        ? { truncated: true }
+        : {}),
     };
   }
   if (kind === 'mcp_tool')
     return { kind: 'tool', name: safeToolIdentifier(item.tool as string) ?? 'mcpToolCall' };
   // Codex's public command line is the work-log label, as in T3 Code.
   if (kind === 'command') {
-    const command = boundedText(item.command);
-    return command ? { kind: 'command', command } : { kind: 'tool', name: 'commandExecution' };
+    const command = publicText(item.command);
+    return command
+      ? {
+          kind: 'command',
+          command: command.slice(0, ITEM_DETAIL_TEXT_MAX),
+          ...(command.length > ITEM_DETAIL_TEXT_MAX ? { truncated: true } : {}),
+        }
+      : { kind: 'tool', name: 'commandExecution' };
   }
   if (kind === 'file_change') {
     const changes = Array.isArray(item.changes) ? item.changes : undefined;
     return {
       kind: 'file',
       ...(changes ? { changeCount: Math.min(changes.length, 1_000) } : {}),
+      ...((changes?.length ?? 0) > 1_000 ? { truncated: true } : {}),
     };
   }
   return undefined;
