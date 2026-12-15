@@ -1,5 +1,6 @@
 import { executeRowVersionGuardedCrudOperation } from './row-version-guard.js';
-import { executeCrudBatch } from './crud-executor.js';
+import { executeCrudBatch, PowerSyncTransactionRejectedError } from './crud-executor.js';
+import { PowerSyncPermanentUploadError } from './permanent-upload-error.js';
 import { describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
 import { asInstant, encodeIsoInstant } from '@memoflow/time';
@@ -314,7 +315,7 @@ describe('Routine compound-key PowerSync CRUD executor', () => {
           status: 'succeeded',
         },
       }),
-    ).rejects.toThrow('unavailable for this identity');
+    ).rejects.toBeInstanceOf(PowerSyncPermanentUploadError);
     expect(routineOccurrence.updateMany).not.toHaveBeenCalled();
   });
 
@@ -382,9 +383,55 @@ describe('Routine compound-key PowerSync CRUD executor', () => {
           old,
           data: { resolution_state: 'Satisfied' },
         }),
-      ).rejects.toThrow('Routine occurrence is unavailable for this identity');
+      ).rejects.toMatchObject({
+        name: 'PowerSyncPermanentUploadError',
+        code: 'sync_permanent_row',
+        message: 'Routine occurrence is unavailable for this identity (rowId=device-b-random-id)',
+      });
     },
   );
+
+  it('rejects only the poisoned local transaction so the rest of the queue drains', async () => {
+    const routineOccurrence = occurrenceDelegate(null);
+    routineOccurrence.updateMany.mockResolvedValue({ count: 0 });
+    const db = {
+      $transaction: async <T>(work: (tx: { routineOccurrence: unknown }) => Promise<T>) =>
+        work({ routineOccurrence }),
+    };
+    const poison = {
+      ops: [
+        {
+          op: 'PATCH' as const,
+          type: 'routine_occurrences',
+          id: 'device-b-random-id',
+          old: { idempotency_key: 'missing-business-key' },
+          data: { resolution_state: 'Satisfied' },
+        },
+      ],
+    };
+    const healthy = {
+      ops: [{ op: 'DELETE' as const, type: 'routine_occurrences', id: 'gone-row' }],
+    };
+
+    const rejection = await executeCrudBatch(db as never, 'identity-1', [poison, healthy]).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(rejection).toBeInstanceOf(PowerSyncTransactionRejectedError);
+    expect(rejection).toMatchObject({
+      code: 'sync_transaction_rejected',
+      transactionIndex: 0,
+      transactionCount: 2,
+      operationIndex: 0,
+      operation: { op: 'PATCH', type: 'routine_occurrences', id: 'device-b-random-id' },
+    });
+    // After the client quarantines that one transaction, the remaining
+    // queued transactions apply instead of retrying behind the poison row.
+    await expect(executeCrudBatch(db as never, 'identity-1', [healthy])).resolves.toMatchObject({
+      transactionCount: 1,
+      operationCount: 1,
+    });
+  });
 
   it('rejects a canonical row that disappears before the update', async () => {
     const routineOccurrence = occurrenceDelegate('succeeded');
@@ -396,7 +443,10 @@ describe('Routine compound-key PowerSync CRUD executor', () => {
         id: 'canonical-occurrence',
         data: { resolution_state: 'Satisfied' },
       }),
-    ).rejects.toThrow('Routine occurrence is unavailable for this identity');
+    ).rejects.toMatchObject({
+      name: 'Error',
+      message: 'Routine occurrence is unavailable for this identity (rowId=canonical-occurrence)',
+    });
   });
 
   it('rejects mutations to the canonical occurrence key', async () => {
