@@ -1,5 +1,5 @@
 import { unlinkSync, renameSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   lstat,
   readdir,
@@ -12,7 +12,7 @@ import {
   writeFile,
   mkdtemp,
 } from 'node:fs/promises';
-import { download, release, sha, verify, type Version } from './vendor-cli-installation';
+import { download, release, sha, verify, versions, type Version } from './vendor-cli-installation';
 
 async function inspect(path: string) {
   try {
@@ -33,6 +33,42 @@ async function digest(path: string) {
   if (!stat.isFile() || stat.nlink !== 1 || stat.size > 600_000_000) throw Error('unsafe file');
   return sha(await readFile(path));
 }
+const executableName = process.platform === 'win32' ? 'codex.exe' : 'codex';
+
+export async function managedReleases(root: string) {
+  const base = join(await realpath(root), 'managed-codex');
+  const releases = [];
+  for (const version of versions) {
+    const pin = release(version);
+    let state: 'missing' | 'installed' | 'damaged' | 'blocked' = 'missing';
+    try {
+      if (await inspect(base)) {
+        await directory(base);
+        const dir = join(base, version);
+        if (await inspect(dir)) {
+          await directory(dir);
+          const receipt = join(dir, 'receipt');
+          const prefix = version + ':' + pin.digest + ':';
+          if (!(await digest(receipt))) throw Error('receipt missing');
+          const record = await readFile(receipt, 'utf8');
+          if (!record.startsWith(prefix) || !/^[a-f0-9]{64}$/.test(record.slice(prefix.length)))
+            throw Error('unowned');
+          state =
+            record === prefix + (await digest(join(dir, executableName))) ? 'installed' : 'damaged';
+        }
+      }
+    } catch {
+      state = 'blocked';
+    }
+    releases.push({
+      version,
+      state,
+      source: basename(pin.url),
+      recommended: version === versions[0],
+    });
+  }
+  return releases;
+}
 export type Action = 'install' | 'update' | 'repair' | 'remove' | 'select';
 export type Guard = (path: string, commit: (check: () => void) => Promise<void>) => Promise<void>;
 export async function maintain(
@@ -51,7 +87,7 @@ export async function maintain(
   await mkdir(lock);
   try {
     const dir = join(base, version);
-    const name = process.platform === 'win32' ? 'codex.exe' : 'codex';
+    const name = executableName;
     const path = join(dir, name);
     if (action === 'update') {
       if (version !== '0.177.4') throw Error('not an upgrade');
@@ -86,7 +122,10 @@ export async function maintain(
         (action !== 'repair' && before !== expected)
       )
         throw Error('unowned');
-      if (action === 'select' && before) return path;
+      if (action === 'select' && before) {
+        signal.throwIfAborted();
+        return path;
+      }
       if (action === 'remove' && before) {
         await guard(path, async (check) => {
           signal.throwIfAborted();
