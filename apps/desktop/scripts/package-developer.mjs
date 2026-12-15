@@ -33,7 +33,11 @@ if (closure.status !== 0) throw new Error(`Cannot resolve runtime closure: ${clo
 const dependencies = JSON.parse(closure.stdout);
 fs.writeFileSync(
   path.join(stage, 'package.json'),
-  JSON.stringify({ ...manifest, dependencies, devDependencies: {} }, null, 2),
+  JSON.stringify(
+    { ...manifest, memoflowDeveloperPackage: true, dependencies, devDependencies: {} },
+    null,
+    2,
+  ),
 );
 for (const dir of ['dist-renderer', 'dist-electron']) {
   fs.rmSync(path.join(stage, dir), { recursive: true, force: true });
