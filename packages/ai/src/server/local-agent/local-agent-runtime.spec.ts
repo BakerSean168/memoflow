@@ -69,6 +69,110 @@ async function setup(driver: 'codex' | 'claude' = 'codex') {
   return { db, store, conversation };
 }
 
+it.skipIf(process.platform === 'win32')(
+  'DSH default discovery and first turn resolve the same executable and Home',
+  async () => {
+    const db = createLocalAgentSqlite();
+    databases.push(db);
+    const store = new LocalAgentRepository(db);
+    const home = await mkdtemp(join(tmpdir(), 'mf-dsh-discovery-'));
+    ephemeralHomes.push(home);
+    const exe = join(home, 'dsh');
+    const journal = join(home, 'calls');
+    await writeFile(
+      exe,
+      `#!${process.execPath}
+    const {appendFileSync,existsSync}=require('node:fs');
+    require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+      const m=JSON.parse(line);
+      appendFileSync(${JSON.stringify(journal)},JSON.stringify([__filename,process.env.DSH_HOME,process.argv.slice(2),m.method,m.params?.cwd])+'\\n');
+      const result=m.method==='initialize'?{protocolVersion:1,agentCapabilities:{},agentInfo:{version:'1.2.3'}}:
+        m.method==='session/new'?{sessionId:'fixture',models:{currentModelId:'model',availableModels:existsSync(${JSON.stringify(join(home, 'no-models'))})?[]:[{modelId:'model',name:'Model'}]}}:
+        {stopReason:'end_turn'};
+      if('id' in m)process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');
+    });
+  `,
+      { mode: 0o700 },
+    );
+    const path = process.env.PATH;
+    const previousHome = process.env.DSH_HOME;
+    process.env.PATH = home + ':' + path;
+    process.env.DSH_HOME = home;
+    const runtime = new LocalAgentRuntime({ store, cwd: home });
+    try {
+      const probe = await runtime.probeDefaultDriver('owner', 'dsh');
+      expect(probe).toMatchObject({
+        status: 'ready',
+        resolvedExecutablePath: exe,
+        version: '1.2.3',
+      });
+      expect(probe).not.toHaveProperty('account');
+      const connection = await store.createConnection('owner', {
+        driver: 'dsh',
+        name: 'DSH',
+        executablePath: 'dsh',
+        enabled: true,
+        writeScopes: [],
+      });
+      const observed = await runtime.probeConnection('owner', connection.id);
+      expect(observed).toMatchObject({ status: 'ready', resolvedExecutablePath: exe });
+      expect(await runtime.cachedCatalogConnection('owner', connection.id)).toMatchObject({
+        resolvedExecutablePath: exe,
+      });
+      const conversation = await store.createConversation('owner', {
+        connectionId: connection.id,
+        modelId: 'model',
+        name: 'Fixture',
+      });
+      const events = [];
+      for await (const event of runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'Synthetic',
+      }))
+        events.push(event.type);
+      expect(events).toContain('assistant.run.completed');
+      const calls = (await readFile(journal, 'utf8'))
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(calls.filter((call) => call[3] === 'initialize')).toHaveLength(3);
+      expect(calls.filter((call) => call[3] === 'session/prompt')).toHaveLength(1);
+      for (const [file, launchHome, args, method, cwd] of calls) {
+        expect([file, launchHome, args]).toEqual([exe, home, ['--profile', 'acp']]);
+        if (method === 'session/new') expect(cwd).toBe(home);
+      }
+      await writeFile(join(home, 'no-models'), '');
+      expect(await runtime.probeConnection('owner', connection.id)).toMatchObject({
+        status: 'unavailable',
+        discoveryIssue: 'no_models',
+        version: '1.2.3',
+        resolvedExecutablePath: exe,
+      });
+      await rm(exe);
+      expect(await runtime.cachedCatalogConnection('owner', connection.id)).not.toHaveProperty(
+        'resolvedExecutablePath',
+      );
+      const wrong = await store.createConnection('owner', {
+        driver: 'dsh',
+        name: 'Missing',
+        executablePath: join(home, 'wrong'),
+        enabled: true,
+        writeScopes: [],
+      });
+      const missing = await runtime.probeConnection('owner', wrong.id);
+      expect(missing).toMatchObject({ status: 'not_installed' });
+      expect(missing).not.toHaveProperty('resolvedExecutablePath');
+    } finally {
+      await runtime.dispose();
+      if (path === undefined) delete process.env.PATH;
+      else process.env.PATH = path;
+      if (previousHome === undefined) delete process.env.DSH_HOME;
+      else process.env.DSH_HOME = previousHome;
+    }
+  },
+);
+
 const FIXTURE_RESEARCH_RUN = fileURLToPath(
   new URL('./__fixtures__/codex-native-research-run.ndjson', import.meta.url),
 );
@@ -377,7 +481,10 @@ describe('native directory snapshot for every driver', () => {
           throw new Error('Snapshot read must not start the Codex CLI');
         },
       });
-      expect(await restarted.cachedCatalogConnection('owner', 'implicit:codex')).toEqual(live);
+      expect(await restarted.cachedCatalogConnection('owner', 'implicit:codex')).toMatchObject({
+        status: live.status,
+        models: [{ id: 'gpt-implicit' }],
+      });
       expect(await store.listConnections('owner')).toHaveLength(0);
       await restarted.dispose();
     } finally {

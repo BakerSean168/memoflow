@@ -3,7 +3,7 @@ import { readSelectedLocalAgentKnowledge } from './selected-knowledge';
 import { createHash, randomUUID } from 'node:crypto';
 import { createLogger } from '@memoflow/utils/logger';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import type {
   BusinessApproval,
@@ -1062,10 +1062,21 @@ export class LocalAgentRuntime {
     if (proof.status.status !== 'ready' || !fresh) this.scheduleRefresh(identityId, id);
 
     const failure = this.executionFailures.get(key);
+    let observedStatus = proof.status;
+    if (observedStatus.resolvedExecutablePath) {
+      const facts = this.executableFacts(connection);
+      if (
+        facts.resolvedExecutablePath !== observedStatus.resolvedExecutablePath ||
+        facts.executableSignature !== proof.executableSignature
+      ) {
+        const { resolvedExecutablePath: _path, ...withoutPath } = observedStatus;
+        observedStatus = withoutPath;
+      }
+    }
     const status =
-      proof.status.status === 'ready' && failure && failure.context === proof.visibilityContext
-        ? { ...proof.status, lastExecutionFailure: failure.failure }
-        : proof.status;
+      observedStatus.status === 'ready' && failure && failure.context === proof.visibilityContext
+        ? { ...observedStatus, lastExecutionFailure: failure.failure }
+        : observedStatus;
     return { status, fresh };
   }
 
@@ -1323,6 +1334,7 @@ export class LocalAgentRuntime {
       driver = this.driver(connection, identityId);
       this.probes.add(driver);
       const activeDriver = driver;
+      const before = this.executableFacts(connection);
       let timedOut = false;
       const timedOutPromise = new Promise<never>((_, reject) => {
         timeout = setTimeout(
@@ -1341,7 +1353,19 @@ export class LocalAgentRuntime {
       try {
         const status = await Promise.race([activeDriver.probe(), timedOutPromise]);
         this.assertActive();
-        return { status, reason: statusReason(status) };
+        const after = this.executableFacts(connection);
+        const path = before.resolvedExecutablePath;
+        // Diagnostic only: don't claim a path when resolution changed during the probe.
+        const discovered =
+          (status.status === 'ready' || status.discoveryIssue === 'no_models') &&
+          path &&
+          isAbsolute(path) &&
+          before.executableSignature &&
+          path === after.resolvedExecutablePath &&
+          before.executableSignature === after.executableSignature
+            ? { ...status, resolvedExecutablePath: path }
+            : status;
+        return { status: discovered, reason: statusReason(discovered) };
       } catch (cause) {
         if (cause instanceof LocalAgentError && cause.code === 'LOCAL_AGENT_UNAVAILABLE')
           return {

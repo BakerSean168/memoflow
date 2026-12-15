@@ -380,6 +380,7 @@ export const LocalAgentStatusSchema = z.discriminatedUnion('status', [
   z
     .object({
       status: z.literal('ready'),
+      resolvedExecutablePath: nativePath.optional(),
       models: z.array(LocalAgentModelSchema).max(2000),
       version: z.string().max(240).optional(),
       account: LocalAgentAccountSummarySchema.optional(),
@@ -393,6 +394,9 @@ export const LocalAgentStatusSchema = z.discriminatedUnion('status', [
   z
     .object({
       status: z.enum(['not_installed', 'login_required', 'unavailable']),
+      resolvedExecutablePath: nativePath.optional(),
+      version: z.string().max(240).optional(),
+      discoveryIssue: z.literal('no_models').optional(),
       message: z.string().max(500),
     })
     .strict(),
