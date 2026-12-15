@@ -1,5 +1,5 @@
 import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
-import { mkdtemp, rm, readFile, writeFile, unlink, symlink } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile, unlink, symlink, truncate } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
@@ -200,11 +200,16 @@ it('reports managed state without installing and retains the exact path after ca
     return Buffer.from('fixture');
   });
   await expect(run('update', '0.177.4', undefined, abort.signal)).rejects.toThrow();
-  expect((await managedReleases(root)).map((row) => row.state)).toEqual(['missing', 'installed']);
+  const probes = vi.mocked(verify).mock.calls.length;
+  for (let poll = 0; poll < 3; poll++) {
+    expect((await managedReleases(root)).map((row) => row.state)).toEqual(['missing', 'installed']);
+    expect(await run('select', '0.177.3')).toBe(old);
+  }
+  expect(vi.mocked(verify)).toHaveBeenCalledTimes(probes);
   await writeFile(old!, 'damaged');
   expect((await managedReleases(root)).map((row) => row.state)).toEqual(['missing', 'damaged']);
   await run('repair', '0.177.3');
   expect(await run('select', '0.177.3')).toBe(old);
-  await writeFile(join(old!, '..', 'receipt'), 'external');
+  await truncate(join(old!, '..', 'receipt'), 1_000_000);
   expect((await managedReleases(root)).map((row) => row.state)).toEqual(['missing', 'blocked']);
 });

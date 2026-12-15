@@ -1,10 +1,11 @@
-import { unlinkSync, renameSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { constants, unlinkSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import {
   lstat,
   readdir,
   mkdir,
-  readFile,
+  open,
   realpath,
   rename,
   rmdir,
@@ -27,12 +28,88 @@ async function directory(path: string) {
   if (!stat?.isDirectory() || stat.isSymbolicLink() || (await realpath(path)) !== path)
     throw Error('unsafe directory');
 }
-async function digest(path: string) {
+function sameFile(
+  left: Awaited<ReturnType<typeof inspect>>,
+  right: Awaited<ReturnType<typeof inspect>>,
+) {
+  return (
+    left !== null &&
+    right !== null &&
+    right.isFile() &&
+    right.nlink === 1 &&
+    left.dev === right.dev &&
+    left.ino === right.ino &&
+    left.ctimeMs === right.ctimeMs &&
+    left.size === right.size
+  );
+}
+
+async function readOwned<T>(
+  path: string,
+  limit: number,
+  consume: (chunk: Buffer<ArrayBuffer>) => void,
+  result: () => T,
+) {
   const stat = await inspect(path);
   if (!stat) return null;
-  if (!stat.isFile() || stat.nlink !== 1 || stat.size > 600_000_000) throw Error('unsafe file');
-  return sha(await readFile(path));
+  if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) throw Error('unsafe file');
+  const handle = await open(
+    path,
+    process.platform === 'win32'
+      ? 'r'
+      : constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    if (!sameFile(stat, await handle.stat())) throw Error('changed');
+    const buffer = Buffer.alloc(Math.min(limit + 1, 64 * 1024));
+    let total = 0;
+    while (total <= limit) {
+      const { bytesRead } = await handle.read(
+        buffer,
+        0,
+        Math.min(buffer.length, limit - total + 1),
+        total,
+      );
+      if (!bytesRead) break;
+      total += bytesRead;
+      if (total > limit) throw Error('too large');
+      consume(buffer.subarray(0, bytesRead));
+    }
+    if (
+      total !== stat.size ||
+      !sameFile(stat, await handle.stat()) ||
+      !sameFile(stat, await inspect(path))
+    )
+      throw Error('changed');
+    return result();
+  } finally {
+    await handle.close();
+  }
 }
+function digest(path: string) {
+  const hash = createHash('sha256');
+  return readOwned(
+    path,
+    600_000_000,
+    (chunk) => {
+      hash.update(chunk);
+    },
+    () => hash.digest('hex'),
+  );
+}
+
+function readReceipt(path: string) {
+  const chunks: string[] = [];
+  return readOwned(
+    path,
+    160,
+    (chunk) => {
+      chunks.push(chunk.toString('utf8'));
+    },
+    () => chunks.join(''),
+  );
+}
+
 const executableName = process.platform === 'win32' ? 'codex.exe' : 'codex';
 
 export async function managedReleases(root: string) {
@@ -49,9 +126,8 @@ export async function managedReleases(root: string) {
           await directory(dir);
           const receipt = join(dir, 'receipt');
           const prefix = version + ':' + pin.digest + ':';
-          if (!(await digest(receipt))) throw Error('receipt missing');
-          const record = await readFile(receipt, 'utf8');
-          if (!record.startsWith(prefix) || !/^[a-f0-9]{64}$/.test(record.slice(prefix.length)))
+          const record = await readReceipt(receipt);
+          if (!record?.startsWith(prefix) || !/^[a-f0-9]{64}$/.test(record.slice(prefix.length)))
             throw Error('unowned');
           state =
             record === prefix + (await digest(join(dir, executableName))) ? 'installed' : 'damaged';
@@ -97,8 +173,7 @@ export async function maintain(
       const marker = join(prior, 'receipt');
       if (
         !hash ||
-        !(await digest(marker)) ||
-        (await readFile(marker, 'utf8')) !== '0.177.3:' + release('0.177.3').digest + ':' + hash
+        (await readReceipt(marker)) !== '0.177.3:' + release('0.177.3').digest + ':' + hash
       )
         throw Error('missing managed predecessor');
     }
@@ -110,10 +185,9 @@ export async function maintain(
     let original: Awaited<ReturnType<typeof inspect>> = null;
     if (exists) {
       await directory(dir);
-      if (!(await digest(receipt))) throw Error('missing receipt');
+      record = (await readReceipt(receipt)) ?? '';
       original = await inspect(path);
       before = await digest(path);
-      record = await readFile(receipt, 'utf8');
       const expected = record.slice(receiptFor('').length);
       if (
         !record.startsWith(receiptFor('')) ||
@@ -130,11 +204,7 @@ export async function maintain(
         await guard(path, async (check) => {
           signal.throwIfAborted();
           await directory(dir);
-          if (
-            (await readdir(dir)).length !== 2 ||
-            !(await digest(receipt)) ||
-            (await readFile(receipt, 'utf8')) !== record
-          )
+          if ((await readdir(dir)).length !== 2 || (await readReceipt(receipt)) !== record)
             throw Error('changed');
           if ((await digest(path)) !== before) throw Error('changed');
           check();
@@ -165,8 +235,7 @@ export async function maintain(
           await directory(dir);
           if (
             record !== receiptFor(hash) ||
-            !(await digest(receipt)) ||
-            (await readFile(receipt, 'utf8')) !== record ||
+            (await readReceipt(receipt)) !== record ||
             (await digest(path)) !== before
           )
             throw Error('changed');
