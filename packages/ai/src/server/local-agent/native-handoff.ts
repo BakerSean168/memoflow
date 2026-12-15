@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import { selectableHandoffText, type HandoffSelection } from '@memoflow/ai-contracts';
+import {
+  selectHandoffHistory,
+  selectableHandoffText,
+  type HandoffSelection,
+} from '@memoflow/ai-contracts';
 import type { AssistantRuntimeMessageView, LocalAgentContextHandoff } from '@memoflow/ai-contracts';
 
 /**
@@ -100,27 +104,11 @@ export function buildContextHandoff(input: {
     omitted: items.length,
   });
   const marker = '\n\n';
-  let used = byteLength(header);
-  const selected = new Set<number>();
-
-  const firstUser = items.findIndex((item) => item.role === 'user');
-  if (firstUser >= 0) {
-    const rendered = renderItem(items[firstUser]!, firstUser);
-    if (used + byteLength(rendered) + byteLength(marker) <= maxBytes) {
-      selected.add(firstUser);
-      used += byteLength(rendered) + byteLength(marker);
-    }
-  }
-  for (let index = items.length - 1; index >= 0; index--) {
-    if (selected.has(index)) continue;
-    const rendered = renderItem(items[index]!, index);
-    const cost = byteLength(rendered) + byteLength(marker);
-    if (used + cost > maxBytes) break;
-    selected.add(index);
-    used += cost;
-  }
-
-  const ordered = [...selected].sort((left, right) => left - right);
+  const ordered = selectHandoffHistory(
+    items,
+    maxBytes - byteLength(header),
+    (item, index) => byteLength(renderItem(item, index)) + byteLength(marker),
+  );
   // Nothing fits the remaining budget: deliver no digest at all rather than a
   // header that claims coverage it does not carry. The caller keeps the
   // handoff pending for a later turn with room.

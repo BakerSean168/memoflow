@@ -111,7 +111,7 @@ export default {
     },
     handoffTitle: 'Switch to {target}',
     handoffHelp:
-      'History stays in this chat. Only checked message text is shared on the next turn (up to {limit} messages, subject to available context). Leave private details and credentials unchecked.',
+      'Up to {limit} messages are preselected. Review and uncheck any private details or credentials. Switching sends nothing. Only checked text that fits the context budget travels with your next message.',
     handoffYou: 'You',
     handoffCancel: 'Cancel',
     handoffShare: 'Switch and share {count}',
