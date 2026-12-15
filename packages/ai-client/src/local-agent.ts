@@ -74,6 +74,7 @@ export interface LocalAgentClient {
   ): Promise<LocalAgentConversation>;
   setConversationStatus(id: string, status: 'Active' | 'Archived'): Promise<LocalAgentConversation>;
   createConversation(conversation: LocalAgentConversationCreate): Promise<LocalAgentConversation>;
+  revokeHandoff(id: string, grantId: string): Promise<LocalAgentConversation>;
   /** Switch this conversation to another Agent/model in place; history is kept. */
   switchConversation(
     id: string,
@@ -160,6 +161,8 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
       invoke({ action: 'set_conversation_status', id, status }, LocalAgentConversationSchema),
     createConversation: (conversation) =>
       invoke({ action: 'create_conversation', conversation }, LocalAgentConversationSchema),
+    revokeHandoff: (id, grantId) =>
+      invoke({ action: 'revoke_handoff', id, grantId }, LocalAgentConversationSchema),
     switchConversation: (id, connectionId, modelId, selection) =>
       invoke(
         { action: 'switch_conversation', id, connectionId, modelId, selection },

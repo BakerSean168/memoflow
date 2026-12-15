@@ -111,6 +111,17 @@ export default {
     handoffYou: 'You',
     handoffCancel: 'Cancel',
     handoffShare: 'Switch and share {count}',
+    handoffSelected: 'Handoff: {selected} selected.',
+    handoffCounts: 'Handoff: {selected} selected, {included} in request, {omitted} not included.',
+    revokeHandoff: 'Revoke pending handoff',
+    receipt: {
+      pending: 'Pending next request.',
+      deferred: 'Budget exhausted. Deferred to a later request.',
+      retry: 'Turn incomplete. Handoff remains pending.',
+      assembled: 'Request assembled, delivery not confirmed.',
+      invalid: 'Authorization invalidated.',
+      revoked: 'Future handoff revoked. Previous requests cannot be recalled.',
+    },
     handoffSkip: 'Switch without history',
     newSessionDefaultUnavailable:
       'The new-session default Agent or model is unavailable; using your last selection or the default state instead.',
