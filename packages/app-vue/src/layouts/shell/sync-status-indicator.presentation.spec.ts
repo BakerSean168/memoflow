@@ -195,6 +195,17 @@ describe('presentSyncStatusIndicator', () => {
     expect(result).toMatchObject({ state: 'offline', showOfflineNote: true });
   });
 
+  it('shows account closure even with a stale network failure', () => {
+    expect(
+      presentSyncStatusIndicator({
+        cloudAccountBound: true,
+        cloudState: 'ACCOUNT_CLOSED',
+        snapshot: snapshot({ business: { phase: 'download_error', errorCategory: 'network' } }),
+        avatarPending: false,
+      }),
+    ).toMatchObject({ state: 'error', showAlertBadge: true, showOfflineNote: false });
+  });
+
   it('treats reauthentication as an authorization error even before a new failure lands', () => {
     const result = presentSyncStatusIndicator({
       cloudAccountBound: true,

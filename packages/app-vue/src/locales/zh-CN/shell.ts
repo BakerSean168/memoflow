@@ -175,6 +175,7 @@ export default {
     },
     error: {
       network: '网络不可用',
+      accountClosed: '云端账户已关闭或正在关闭。你仍可使用本机档案。',
       authorization: '登录状态失效',
       validation: '数据校验未通过',
       server: '服务器暂时不可用',
@@ -207,6 +208,7 @@ export default {
       CHECKING: '正在检查连接',
       ONLINE: '在线',
       OFFLINE: '离线',
+      ACCOUNT_CLOSED: '云端账户已关闭或正在关闭',
       REAUTH_REQUIRED: '需要重新登录',
       unknown: '尚未检查',
     },
