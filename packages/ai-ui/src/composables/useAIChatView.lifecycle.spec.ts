@@ -1541,3 +1541,85 @@ describe('chat composer across layouts', () => {
     expect(document.activeElement).toBe(textarea);
   });
 });
+
+it('queues only after clicking during a live native turn and sends the edited text once', async () => {
+  localStorage.clear();
+  const flow = await nativeFlow();
+  let wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'] | undefined;
+  try {
+    await flow.registry.execute('profile-a', {
+      action: 'update',
+      instanceId: 'codex',
+      expectedRevision: 0,
+      patch: {},
+    });
+    const [connection] = await flow.store.listConnections('profile-a');
+    await flow.local.probeConnection(connection!.id);
+    await flow.local.setDefaultChoice({
+      runtimeKind: 'local_agent',
+      connectionId: connection!.id,
+      modelId: 'fixture-model',
+    });
+    ({ wrapper } = await mountView(flow.provide));
+    await waitFor(() => expect(wrapper!.vm.canSendMessage).toBe(true));
+    for (const entity of wrapper.vm.composerContextEntities)
+      wrapper.vm.removeContextEntity(entity.entityType, entity.id);
+    const composer = wrapper.findComponent({ name: 'AIFooterComposer' });
+    const dispatch = flow.assistant.streamMessage.bind(flow.assistant);
+    const gate = Promise.withResolvers<void>();
+    const ready = Promise.withResolvers<void>();
+    const spy = vi
+      .spyOn(flow.assistant, 'streamMessage')
+      .mockImplementationOnce(async (command, handlers, signal) => {
+        const delayed: import('@memoflow/ai-contracts').AssistantRuntimeEvent[] = [];
+        await dispatch(
+          command,
+          {
+            onEvent: (event) => {
+              if (event.type === 'assistant.run.started') handlers.onEvent?.(event);
+              else delayed.push(event);
+            },
+          },
+          signal,
+        );
+        ready.resolve();
+        await gate.promise;
+        delayed.forEach((event) => handlers.onEvent?.(event));
+      });
+    composer.vm.$emit('update:modelValue', 'First');
+    composer.vm.$emit('send');
+    await ready.promise;
+    try {
+      composer.vm.$emit('update:modelValue', 'queued');
+      await nextTick();
+      const bar = () => wrapper!.get('[data-testid="queued-turn"]');
+      wrapper!.getComponent('[data-testid="queued-turn"] button-stub').vm.$emit('click');
+      await nextTick();
+      expect(bar().text()).toContain('queued');
+      wrapper!.getComponent('[data-testid="queued-turn"] button-stub').vm.$emit('click');
+      await nextTick();
+      expect(wrapper!.vm.chatMessage).toBe('queued');
+      composer.vm.$emit('update:modelValue', 'edited next');
+      await nextTick();
+      wrapper!.getComponent('[data-testid="queued-turn"] button-stub').vm.$emit('click');
+      await nextTick();
+      expect(bar().text()).toContain('edited next');
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      gate.resolve();
+    }
+    await waitFor(() => expect(wrapper!.vm.chatLoading).toBe(false));
+    await flushPromises();
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.calls[1]?.[0]).toMatchObject({
+      content: 'edited next',
+      selectedEntities: [],
+      attachments: [],
+    });
+    expect(flow.requests.filter(([method]) => method === 'turn/start')).toHaveLength(2);
+    expect(wrapper.find('[data-testid="queued-turn"]').exists()).toBe(false);
+  } finally {
+    wrapper?.unmount();
+    await flow.close();
+  }
+}, 30000);

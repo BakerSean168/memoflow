@@ -424,6 +424,47 @@
             data-testid="ai-composer-banner-stack"
             class="pointer-events-auto mx-auto max-w-3xl space-y-2 px-3"
           />
+          <div
+            v-if="queuedTurn?.item.value || queuedTurn?.canQueue.value"
+            class="pointer-events-auto mx-auto flex max-w-3xl items-center gap-2 px-3 py-1 text-xs"
+            data-testid="queued-turn"
+          >
+            <template v-if="queuedTurn.item.value">
+              <span role="status" class="shrink-0 text-muted-foreground">{{
+                t(
+                  queuedTurn.item.value.turn
+                    ? 'aiAssistant.composer.queueActive'
+                    : 'aiAssistant.composer.queueHeld',
+                )
+              }}</span>
+              <span class="min-w-0 flex-1 truncate">{{ queuedTurn.item.value.text }}</span>
+              <Button
+                size="sm"
+                variant="ghost"
+                :disabled="
+                  !!chatMessage ||
+                  composerAttachments.length > 0 ||
+                  composerContextEntities.length > 0
+                "
+                @click="
+                  queuedTurn.edit();
+                  requestComposerFocus();
+                "
+                >{{ t('aiAssistant.composer.queueEdit') }}</Button
+              >
+              <Button size="sm" variant="ghost" @click="queuedTurn.remove">{{
+                t('aiAssistant.composer.queueRemove')
+              }}</Button>
+            </template>
+            <Button
+              v-else
+              class="ml-auto"
+              size="sm"
+              variant="outline"
+              @click="queuedTurn.enqueue"
+              >{{ t('aiAssistant.composer.queueAdd') }}</Button
+            >
+          </div>
           <AIFooterComposer
             ref="composerRef"
             class="pointer-events-auto"
@@ -645,6 +686,7 @@ const {
   answerAskUser,
   cancelAskUser,
   chatMessage,
+  queuedTurn,
   chatLoading,
   chatConversationId,
   chatTimeline,
