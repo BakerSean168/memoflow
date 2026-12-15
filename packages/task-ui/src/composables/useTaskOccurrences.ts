@@ -28,6 +28,7 @@ export function useTaskOccurrences() {
   // Each surface owns just its selected range. A calendar week must never
   // contribute rows to Today, even while both cache entries are still fresh.
   const rangeRows = shallowRef<TaskOccurrenceDTO[] | null>([]);
+  const rangeError = shallowRef<string | null>(null);
   const instances = computed(() => rangeRows.value ?? store.instances);
   let observer: QueryObserver<TaskOccurrenceDTO[]> | undefined;
 
@@ -35,6 +36,7 @@ export function useTaskOccurrences() {
     observer?.destroy();
     observer = undefined;
     rangeRows.value = [];
+    rangeError.value = null;
   }
   watch(resolveIdentityScope, clearRange, { flush: 'sync' });
   onScopeDispose(clearRange);
@@ -54,12 +56,20 @@ export function useTaskOccurrences() {
     });
   }
 
-  const handleError = taskUiHost.createComposableHandleError({
-    t,
-    setError: (message) => store.setError(message),
-    report: (message) => {
-      toast.error(t('task.error.operationFailed'), { description: message });
-    },
+  function createErrorHandler(setError: (message: string) => void) {
+    return taskUiHost.createComposableHandleError({
+      t,
+      setError,
+      report: (message) => {
+        toast.error(t('task.error.operationFailed'), { description: message });
+      },
+    });
+  }
+
+  const handleError = createErrorHandler((message) => store.setError(message));
+  const handleRangeError = createErrorHandler((message) => {
+    rangeError.value = message;
+    store.setError(message);
   });
 
   async function executeTaskOperation<T>(
@@ -198,6 +208,7 @@ export function useTaskOccurrences() {
     const cachedInstances = runtime.queryClient.getQueryData<TaskOccurrenceDTO[]>(queryKey);
     observeRange(queryKey, identityScope);
     const selected = observer;
+    rangeError.value = null;
     store.setLoading(cachedInstances === undefined);
     store.setError(null);
     try {
@@ -225,7 +236,7 @@ export function useTaskOccurrences() {
         selected === observer &&
         identityScope === resolveIdentityScope()
       )
-        handleError(error, 'task.error.loadInstancesFailed');
+        handleRangeError(error, 'task.error.loadInstancesFailed');
       return identityScope === resolveIdentityScope() ? (cachedInstances ?? []) : [];
     } finally {
       if (selected === observer && identityScope === resolveIdentityScope())
@@ -340,6 +351,7 @@ export function useTaskOccurrences() {
 
   return {
     instances,
+    rangeError: computed(() => rangeError.value),
     fetchInstances,
     fetchInstancesByDateRange,
     startOccurrence,

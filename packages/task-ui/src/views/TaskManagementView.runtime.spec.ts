@@ -56,6 +56,7 @@ vi.mock('vue-router', () => ({
 vi.mock('../composables/useTaskOccurrences', () => ({
   useTaskOccurrences: () => ({
     instances: computed(() => useTaskStore().instances),
+    rangeError: ref<string | null>(null),
     fetchInstancesByDateRange: mocks.range,
     completeOccurrence: mocks.complete,
     uncompleteOccurrence: mocks.uncomplete,
