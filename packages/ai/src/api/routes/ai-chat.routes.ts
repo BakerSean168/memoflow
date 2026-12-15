@@ -74,7 +74,7 @@ export function registerAIChatRoutes(
         page,
         pageSize,
         status,
-        archiveTitle ? { archiveTitle, beforeUpdatedAt, beforeId } : undefined,
+        ...(archiveTitle ? ([{ archiveTitle, beforeUpdatedAt, beforeId }] as const) : []),
       );
     },
   );

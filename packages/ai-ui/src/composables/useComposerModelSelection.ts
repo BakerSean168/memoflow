@@ -4,6 +4,7 @@ import {
   HANDOFF_SELECTION_LIMIT,
   selectHandoffHistory,
   type HandoffSelection,
+  type HandoffExpectation,
   type AssistantRuntimeMessageView,
   AGENT_SUPPORTED_RUNTIME_MODES,
   resolveCompatibleRuntimeMode,
@@ -36,6 +37,7 @@ import { useAIModelSelection } from './useAIModelSelection';
 import type { useAIChatSession } from './useAIChatSession';
 import type { useLocalAssistantChoices } from './useLocalAssistantChoices';
 import type { ProviderListItem } from './types';
+import { captureVisibleHandoff } from './visibleHandoff';
 
 /**
  * Composer model selection and capability validation extracted from useAIChatView.ts
@@ -426,10 +428,86 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     () => finishHandoff(null),
     { flush: 'sync' },
   );
+  // Snapshotted before any async catalog refresh. Never read future or hidden rows into
+  // a one-click grant. Host projections and exact digests must still match this copy.
+  function captureHandoff(agentKey: string, modelId: string) {
+    const owner = resolveIdentity();
+    const conversationId = chatSession.chatConversationId.value;
+    const current = chatSession.runtimeChoice.value;
+    if (
+      !owner ||
+      !conversationId ||
+      current.runtimeKind !== 'local_agent' ||
+      !options.readHandoffHistory
+    )
+      return;
+    const instances = agentRegistrySnapshot.value?.instances;
+    const source = instances?.find(
+      (item) => item.enabled && item.legacyConnectionId === current.connectionId,
+    );
+    const target = instances?.find((item) => item.enabled && composerAgentKey(item) === agentKey);
+    if (
+      !source ||
+      !target?.legacyConnectionId ||
+      target.legacyConnectionId === current.connectionId
+    )
+      return;
+    const expected: HandoffExpectation = {
+      owner,
+      conversationId,
+      source: {
+        id: current.connectionId,
+        modelId: current.modelId,
+        revision: source.revision,
+        createdAt: source.createdAt,
+      },
+      target: {
+        id: target.legacyConnectionId,
+        modelId,
+        revision: target.revision,
+        createdAt: target.createdAt,
+      },
+    };
+    const visible = captureVisibleHandoff(chatSession.chatTimeline.value);
+    return {
+      expected,
+      visible,
+      sourceInstance: source.instanceId,
+      targetInstance: target.instanceId,
+    };
+  }
+  type Gesture = NonNullable<ReturnType<typeof captureHandoff>>;
+  function matchesGesture(gesture: Gesture) {
+    const { expected, sourceInstance, targetInstance } = gesture;
+    const current = chatSession.runtimeChoice.value;
+    return (
+      expected.owner === resolveIdentity() &&
+      expected.conversationId === chatSession.chatConversationId.value &&
+      current.runtimeKind === 'local_agent' &&
+      current.connectionId === expected.source.id &&
+      current.modelId === expected.source.modelId &&
+      (
+        [
+          ['source', sourceInstance],
+          ['target', targetInstance],
+        ] as const
+      ).every(([key, instanceId]) =>
+        agentRegistrySnapshot.value?.instances.some(
+          (item) =>
+            item.instanceId === instanceId &&
+            item.enabled &&
+            item.legacyConnectionId === expected[key].id &&
+            item.createdAt === expected[key].createdAt &&
+            item.revision === expected[key].revision,
+        ),
+      )
+    );
+  }
   async function switchNativeConversation(
     conversationId: string,
     connectionId: string,
     modelId: string,
+    gesture?: Gesture,
   ) {
     if (!localAgent) return false;
     const identity = resolveIdentity();
@@ -460,7 +538,12 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
           continue;
         messages.push({ id: message.id, role: message.role, content: message.content });
       }
-      if (messages.length) {
+      if (gesture) {
+        const eligible = messages.filter(gesture.visible(history));
+        selection = selectHandoffHistory(eligible, HANDOFF_SELECTION_LIMIT, () => 1).map(
+          (index) => eligible[index]!,
+        );
+      } else if (messages.length) {
         const instance = agentRegistrySnapshot.value?.instances.find(
           (item) => item.legacyConnectionId === connectionId,
         );
@@ -487,9 +570,21 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
           return false;
       }
     }
-    const switched = selection.length
-      ? await localAgent.switchConversation(conversationId, connectionId, modelId, selection)
-      : await localAgent.switchConversation(conversationId, connectionId, modelId);
+    if (gesture && (!matchesGesture(gesture) || !selection.length)) {
+      toast.error(t('aiAssistant.composer.handoffChanged'));
+      return false;
+    }
+    const switched = gesture
+      ? await localAgent.switchConversation(
+          conversationId,
+          connectionId,
+          modelId,
+          selection,
+          gesture.expected,
+        )
+      : selection.length
+        ? await localAgent.switchConversation(conversationId, connectionId, modelId, selection)
+        : await localAgent.switchConversation(conversationId, connectionId, modelId);
     if (disposed || identity !== resolveIdentity() || request !== explicitRuntimeSelection)
       return false;
     // Reopening a conversation reads the sidebar summary. Commit the host's
@@ -529,10 +624,16 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     }
   }
 
+  // Only the explicitly labelled switch action supplies this flag. Model options,
+  // keyboard shortcuts and automatic catalog resolution keep the review path.
+  function switchWithHistory(key: string, agentKey: string) {
+    return selectComposerModel(key, agentKey, undefined, true);
+  }
   async function selectComposerModel(
     key: string,
     agentKey: string,
     option?: { kind: keyof LocalAgentModelOptions; value: string },
+    carryHistory = false,
   ) {
     if (composerSwitchBlockedReason(agentKey)) return;
     const instance = agentRegistrySnapshot.value?.instances.find(
@@ -542,6 +643,11 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     const model =
       entry?.status === 'ready' ? entry.models.find((item) => item.key === key) : undefined;
     if (!instance || !model) return;
+    const gesture = carryHistory ? captureHandoff(agentKey, model.modelId) : undefined;
+    if (carryHistory && !gesture) {
+      toast.error(t('aiAssistant.composer.handoffChanged'));
+      return;
+    }
     const request = ++explicitRuntimeSelection;
     ++newThreadSelectionEpoch;
     const identity = resolveIdentity();
@@ -654,7 +760,7 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       // An open conversation moves to the new Agent in place (T3 provider.switch):
       // same conversation id and history, new Agent session with a handoff.
       if (conversationId) {
-        if (!(await switchNativeConversation(conversationId, id, model.modelId))) return;
+        if (!(await switchNativeConversation(conversationId, id, model.modelId, gesture))) return;
       } else {
         chatSession.runtimeChoice.value = {
           runtimeKind: 'local_agent',
@@ -873,6 +979,7 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     composerModelKey,
     composerSwitchBlockedReason,
     selectComposerModel,
+    switchWithHistory,
     selectPermission,
     applyNewSessionSelection,
     selectRuntimeChoice,

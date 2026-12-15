@@ -61,6 +61,7 @@ export function registerManagedProviderCli(
           action?: Action | 'cancel' | 'status' | 'list';
           locale?: string;
           version?: Version;
+          configuredPath?: string;
         },
       ) => {
         const owner = window();
@@ -72,13 +73,24 @@ export function registerManagedProviderCli(
           return refused();
         if (
           !request ||
-          Object.keys(request).some((key) => !['action', 'version', 'locale'].includes(key))
+          Object.keys(request).some(
+            (key) => !['action', 'version', 'locale', 'configuredPath'].includes(key),
+          )
         )
           return refused();
         if (current && current.channel !== channel) return refused();
         if (isOpenCode && (process.platform !== 'win32' || process.arch !== 'x64'))
           return refused();
-        const { action, version } = request;
+        const { action, version, configuredPath } = request;
+        if (
+          configuredPath !== undefined &&
+          (isOpenCode ||
+            action !== 'list' ||
+            typeof configuredPath !== 'string' ||
+            !isAbsolute(configuredPath) ||
+            configuredPath.length > 4096)
+        )
+          return refused();
         if (action === 'status') return ok({ stage });
         if (action === 'cancel') {
           current?.controller.abort();
@@ -90,7 +102,7 @@ export function registerManagedProviderCli(
           if (!profile || !db || current || listing) return refused();
           listing = true;
           try {
-            const releases = await managedReleases(root, product);
+            const releases = await managedReleases(root, product, configuredPath);
             if (active() !== profile || db !== getPowerSyncDatabase() || current) return refused();
             return ok({ releases });
           } catch {

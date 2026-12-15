@@ -315,7 +315,80 @@ describe('AIMessageContent', () => {
     expect(wrapper.get('[data-chat-mermaid] [data-mermaid-diagram] svg').exists()).toBe(true);
   });
 
-  it('zooms images through the gallery', async () => {
+  it('selects the clicked occurrence of reused images and pans before paging', async () => {
+    const wrapper = mountContent({
+      content: '![First](/assets/chart.png) ![Last](/assets/chart.png)',
+    });
+    try {
+      await wrapper.findAll('img[data-chat-image]')[1]!.trigger('click');
+      const gallery = document.querySelector<HTMLElement>('[data-testid="ai-chat-image-gallery"]')!;
+      expect(gallery.querySelector('img')?.alt).toBe('Last');
+      const view = gallery.querySelector<HTMLElement>('[role="region"]')!;
+      const zoom = () => gallery.querySelector('[aria-live]')?.textContent;
+      const press = async (key: string) => {
+        view.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        await nextTick();
+      };
+      await press('Enter');
+      expect(zoom()).toBe('200%');
+      Object.defineProperties(view, {
+        scrollWidth: { value: 500, configurable: true },
+        offsetWidth: { value: 200 },
+      });
+      const previous = view.scrollLeft;
+      await press('ArrowRight');
+      expect(view.scrollLeft).toBe(previous + 40);
+      expect(gallery.querySelector('img')?.alt).toBe('Last');
+      await press('0');
+      expect(zoom()).toBe('100%');
+      view.click();
+      await nextTick();
+      expect(zoom()).toBe('200%');
+      await press('+');
+      expect(zoom()).toBe('300%');
+      await press('-');
+      expect(zoom()).toBe('200%');
+      const wheel = new WheelEvent('wheel', { ctrlKey: true, deltaY: -500, cancelable: true });
+      // happy-dom WheelEvent does not inherit MouseEvent modifiers.
+      Object.defineProperty(wheel, 'ctrlKey', { value: true });
+      view.dispatchEvent(wheel);
+      await nextTick();
+      expect(wheel.defaultPrevented).toBe(true);
+      expect(zoom()).toBe('800%');
+      Object.defineProperty(view, 'scrollWidth', { value: 200 });
+      await press('ArrowRight');
+      expect(gallery.querySelector('img')?.alt).toBe('First');
+      expect(zoom()).toBe('100%');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('dismisses on a backdrop press but not a drag from the stage onto the image', async () => {
+    const wrapper = mountContent({ content: '![Chart](/assets/chart.png)' });
+    try {
+      await wrapper.get('img[data-chat-image]').trigger('click');
+      const gallery = document.querySelector<HTMLElement>('[data-testid="ai-chat-image-gallery"]')!;
+      const stage = gallery.querySelector<HTMLElement>('.ai-chat-gallery-stage')!;
+      const image = gallery.querySelector('img')!;
+      const press = (at: HTMLElement, type: string) =>
+        at.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0 }));
+      press(stage, 'pointerdown');
+      press(image, 'pointerup');
+      stage.click();
+      await nextTick();
+      expect(gallery.isConnected).toBe(true);
+      press(stage, 'pointerdown');
+      press(stage, 'pointerup');
+      stage.click();
+      await nextTick();
+      expect(gallery.isConnected).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('opens and closes the gallery', async () => {
     const wrapper = mountContent({ content: '![Chart](/assets/chart.png)' });
 
     await wrapper.get('img[data-chat-image]').trigger('click');

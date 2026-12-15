@@ -61,7 +61,13 @@ export class AIChatController {
     status?: 'Active' | 'Archived',
     search?: ArchivedConversationSearch,
   ): Promise<Result<ConversationListRes>> {
-    return this.conversationService.listConversations(cx, page, pageSize, status, search);
+    return this.conversationService.listConversations(
+      cx,
+      page,
+      pageSize,
+      status,
+      ...(search ? ([search] as const) : []),
+    );
   }
 
   async getConversation(id: string, cx: ExecutionContext): Promise<Result<GetConversationRes>> {

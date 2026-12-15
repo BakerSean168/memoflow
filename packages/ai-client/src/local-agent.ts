@@ -17,6 +17,7 @@ import {
   AssistantRuntimeChoiceSchema,
   type AssistantRuntimeChoice,
   type HandoffSelection,
+  type HandoffExpectation,
   type LocalAgentClientCommand,
   type LocalAgentConnection,
   type LocalAgentConnectionInput,
@@ -92,6 +93,7 @@ export interface LocalAgentClient {
     connectionId: string,
     modelId: string,
     selection?: HandoffSelection,
+    expected?: HandoffExpectation,
   ): Promise<LocalAgentConversation>;
   respond(response: LocalAgentRequestResponse): Promise<boolean>;
   /** Explicit Google sign-in for one saved Antigravity instance. */
@@ -180,9 +182,9 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
       invoke({ action: 'create_conversation', conversation }, LocalAgentConversationSchema),
     revokeHandoff: (id, grantId) =>
       invoke({ action: 'revoke_handoff', id, grantId }, LocalAgentConversationSchema),
-    switchConversation: (id, connectionId, modelId, selection) =>
+    switchConversation: (id, connectionId, modelId, selection, expected) =>
       invoke(
-        { action: 'switch_conversation', id, connectionId, modelId, selection },
+        { action: 'switch_conversation', id, connectionId, modelId, selection, expected },
         LocalAgentConversationSchema,
       ),
     async respond(response) {

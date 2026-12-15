@@ -109,6 +109,9 @@ export default {
         hint: 'Allow commands and edits without prompts.',
       },
     },
+    handoffDirect: 'Switch and include up to {limit} chat messages on your next turn',
+    handoffReview: 'Review or skip',
+    handoffChanged: 'No eligible chat text or the conversation changed. Choose Review or skip.',
     handoffTitle: 'Switch to {target}',
     handoffHelp:
       'Up to {limit} messages are preselected. Review and uncheck any private details or credentials. Switching sends nothing. Only checked text that fits the context budget travels with your next message.',
@@ -384,6 +387,8 @@ export default {
       showDiagram: 'Show diagram',
       mermaidError: 'The diagram could not be rendered. Its source is shown instead.',
       imagePreview: 'Image preview',
+      imageZoomHelp:
+        'Click or press Enter to zoom or fit. Pinch, Ctrl+scroll, or use + and − to zoom. Drag or scroll to pan. Press 0 to fit.',
       closeImage: 'Close image preview',
       previousImage: 'Previous image',
       nextImage: 'Next image',

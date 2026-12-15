@@ -7,6 +7,7 @@ import {
   AssistantRuntimeMessageViewSchema,
   AssistantRuntimeChoiceSchema,
   type LocalAgentContextHandoff,
+  type HandoffExpectation,
   type AssistantRuntimeChoice,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
   LocalAgentConnectionInputSchema,
@@ -423,7 +424,12 @@ export class LocalAgentRepository {
   async switchConversation(
     owner: string,
     id: string,
-    input: { connectionId: string; modelId: string; handoff?: LocalAgentContextHandoff },
+    input: {
+      connectionId: string;
+      modelId: string;
+      handoff?: LocalAgentContextHandoff;
+      expected?: HandoffExpectation;
+    },
   ): Promise<StoredLocalConversation> {
     return this.db.writeTransaction(async (tx) => {
       const conversation = await this.read(
@@ -441,6 +447,29 @@ export class LocalAgentRepository {
         tx,
       );
       if (!connection.enabled) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+      // Fence both endpoints again in the same transaction that writes the grant.
+      if (input.expected) {
+        const { source, target } = input.expected;
+        const previous = await this.read(
+          'ai_local_agent_connections',
+          owner,
+          conversation.connectionId,
+          LocalAgentConnectionSchema,
+          tx,
+        );
+        if (
+          !previous.enabled ||
+          source.id !== previous.id ||
+          source.modelId !== conversation.modelId ||
+          source.revision !== previous.revision ||
+          source.createdAt !== previous.createdAt ||
+          target.id !== connection.id ||
+          target.revision !== connection.revision ||
+          target.createdAt !== connection.createdAt ||
+          target.modelId !== input.modelId
+        )
+          throw new LocalAgentError('CONFLICT');
+      }
       const sameConnection = conversation.connectionId === connection.id;
       const fingerprint = connectionFingerprint(connection);
       const transition = nativeSessionTransition({

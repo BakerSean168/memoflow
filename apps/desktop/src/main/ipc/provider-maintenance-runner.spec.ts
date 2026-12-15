@@ -168,6 +168,17 @@ it('routes only allowlisted main-frame calls and rechecks maintenance eligibilit
   const {
     data: { path },
   } = await invoke('install');
+  expect(
+    (await handler(event, { action: 'list', configuredPath: path })).data.releases.filter(
+      (row: { configured?: boolean }) => row.configured,
+    ),
+  ).toMatchObject([{ version: '0.177.3' }]);
+  expect((await handler(event, { action: 'list', configuredPath: 'relative/codex' })).ok).toBe(
+    false,
+  );
+  expect(
+    (await handler(event, { action: 'repair', version: '0.177.3', configuredPath: path })).ok,
+  ).toBe(false);
   rows.push({
     record_json: JSON.stringify({ nativeConfig: { executablePath: path }, enabled: false }),
   });
@@ -207,6 +218,16 @@ it('reports managed state without installing and retains the exact path after ca
     },
   ]);
   const old = await run('install', '0.177.3');
+  expect(
+    (await managedReleases(root, 'codex', old!))
+      .filter((row) => row.configured)
+      .map((row) => row.version),
+  ).toEqual(['0.177.3']);
+  expect(
+    (await managedReleases(root, 'codex', join(root, 'external', 'codex'))).some(
+      (row) => row.configured,
+    ),
+  ).toBe(false);
   expect(vi.mocked(verify).mock.lastCall?.[1]).toBe('0.177.3');
   expect(await run('select', '0.177.3')).toBe(old);
   const abort = new AbortController();

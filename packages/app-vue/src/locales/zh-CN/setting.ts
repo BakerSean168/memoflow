@@ -133,6 +133,7 @@ export default {
     importDriver: '暂不支持此驱动。可导入 codex、claudeAgent、pi 或 opencode。',
     configInvalid: '请检查名称、程序路径、配置目录以及 ACP 参数或变量名。',
     managedProviderCli: {
+      selectedUpdate: '此实例使用 {current}。推荐版本：{recommended}。当前二进制文件会保留。',
       openCodeSource:
         '来源：OpenCode 官方 GitHub 发行版 2.4.3。核对压缩包与可执行文件的 SHA-256，不启动 CLI。',
       source: '来源：OpenAI 官方 GitHub 发行版。MemoFlow 校验固定的 SHA-256。',

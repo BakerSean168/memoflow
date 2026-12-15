@@ -150,14 +150,10 @@ function openImageGallery(image: HTMLImageElement) {
     src: candidate.getAttribute('src') ?? candidate.src,
     alt: candidate.alt,
   }));
-  const selected = candidateSource(image);
-  const index = sources.findIndex((candidate) => candidateSource(candidate) === selected);
+  // T3 markdownImageGallery.ts: a reused URL is not an occurrence identifier.
+  const index = sources.indexOf(image);
   if (index < 0) return;
   gallery.value = { images, index };
-}
-
-function candidateSource(image: HTMLImageElement): string {
-  return image.getAttribute('src') ?? image.src;
 }
 
 function handleClick(event: MouseEvent) {

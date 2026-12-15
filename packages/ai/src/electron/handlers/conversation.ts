@@ -49,7 +49,7 @@ export function registerConversationHandlers(
         page,
         pageSize,
         status,
-        archiveTitle ? { archiveTitle, beforeUpdatedAt, beforeId } : undefined,
+        ...(archiveTitle ? ([{ archiveTitle, beforeUpdatedAt, beforeId }] as const) : []),
       );
     }),
   );
@@ -153,6 +153,7 @@ export function registerConversationHandlers(
             return ok(
               await runtime.switchConversation(owner, input.id, {
                 selection: input.selection,
+                expected: input.expected,
                 connectionId: input.connectionId,
                 modelId: input.modelId,
               }),

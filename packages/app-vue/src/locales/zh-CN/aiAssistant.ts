@@ -99,6 +99,9 @@ export default {
         hint: '允许执行命令和编辑文件，无需逐项确认。',
       },
     },
+    handoffDirect: '切换，下次发言时携带最多 {limit} 条普通聊天正文',
+    handoffReview: '审阅或跳过',
+    handoffChanged: '没有可直接携带的聊天正文，或会话已更改。请使用「审阅或跳过」。',
     handoffTitle: '切换到 {target}',
     handoffHelp:
       '已自动勾选最多 {limit} 条对话正文。请检查并取消勾选隐私或凭据。确认切换不会发送消息，下一次发言时才会在上下文预算内携带勾选内容。',
@@ -357,6 +360,8 @@ export default {
       showDiagram: '显示图表',
       mermaidError: '图表渲染失败，已改为显示源码。',
       imagePreview: '图片预览',
+      imageZoomHelp:
+        '点击或按回车键切换缩放。双指捏合、按住 Ctrl 滚动或按 + 和 - 缩放。拖动或滚动平移，按 0 适应窗口。',
       closeImage: '关闭图片预览',
       previousImage: '上一张',
       nextImage: '下一张',

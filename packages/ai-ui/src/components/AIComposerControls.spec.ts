@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { productionLocaleMessages } from '@ai-ui-test-host/locales/production-messages';
 import { SERVER_STATE_IDENTITY_SCOPE_KEY } from '@ai-ui-test-host/platform/server-state';
 import AIComposerControls from './AIComposerControls.vue';
+import { hasVisibleHandoff } from '../composables/visibleHandoff';
 
 vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@memoflow/ui-vue-shadcn')>();
@@ -332,6 +333,60 @@ describe('T3 model picker / conditional traits / enforced permissions', () => {
     await wrapper.setProps({ agents });
     await wrapper.get('[data-testid="ai-model-picker-favorites"]').trigger('click');
     expect(wrapper.findAll('[data-testid="ai-model-picker-option"]')).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it('labels the direct handoff gesture and keeps review separate for an open native chat', async () => {
+    const source = { ...agents[2]!, configured: true };
+    const target = { ...source, id: 'local:claude', name: 'Claude', driver: 'claude' };
+    const model = {
+      ...models[0]!,
+      agentKey: target.id,
+      agentInstanceId: 'claude',
+      providerId: 'claude',
+    };
+    const wrapper = setup({
+      agents: [source, target],
+      models: [model],
+      native: true,
+      hasConversationHistory: true,
+      selectedAgentId: source.id,
+    });
+    await openModels(wrapper);
+    await wrapper.get('[data-testid="ai-model-picker-agent-local:claude"]').trigger('click');
+    const row = wrapper.get('[data-testid="ai-model-picker-option"]');
+    expect(row.text()).toContain('普通聊天正文');
+    const base = {
+      id: 'row',
+      role: 'user' as const,
+      content: 'question',
+      status: 'success' as const,
+    };
+    expect(hasVisibleHandoff([base], true)).toBe(false);
+    const unavailable = hasVisibleHandoff(
+      [
+        { ...base, content: 'password: private' },
+        { ...base, id: 'user-draft-unpaired' },
+        { ...base, status: 'interrupted' },
+        { ...base, attachments: [{ mediaType: 'image/png' }] },
+        { ...base, workflowInterruption: { draftPreserved: true } },
+      ],
+      false,
+    );
+    await wrapper.setProps({ hasConversationHistory: unavailable });
+    expect(wrapper.find('[data-testid="ai-model-picker-review"]').exists()).toBe(false);
+    expect(row.text()).not.toContain('普通聊天正文');
+    await wrapper.setProps({ hasConversationHistory: hasVisibleHandoff([base], false) });
+    await wrapper.get('[data-testid="ai-model-picker-review"]').trigger('click');
+    expect(wrapper.emitted('switchWithHistory')).toBeUndefined();
+    expect(wrapper.emitted('selectModel')).toEqual([[model.key, target.id]]);
+    await wrapper
+      .get('[data-testid="ai-model-picker-search"]')
+      .trigger('keydown', { key: '1', ctrlKey: true });
+    expect(wrapper.emitted('selectModel')).toHaveLength(2);
+    expect(wrapper.emitted('switchWithHistory')).toBeUndefined();
+    await row.trigger('click');
+    expect(wrapper.emitted('switchWithHistory')).toEqual([[model.key, target.id]]);
     wrapper.unmount();
   });
 
