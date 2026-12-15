@@ -473,6 +473,9 @@
             class="pointer-events-auto mx-auto flex max-w-3xl flex-col gap-1 px-3 py-1 text-xs"
             data-testid="queued-turn"
           >
+            <span v-if="queuedTurn.enqueueBlocked.value" role="status">
+              {{ t('aiAssistant.composer.queueBlocked') }}
+            </span>
             <template v-if="queuedTurn.item.value">
               <span role="status" class="text-muted-foreground">
                 {{
@@ -482,7 +485,7 @@
                       : 'aiAssistant.composer.queueHeld',
                   )
                 }}
-                · {{ queuedTurn.entries.value.length }}
+                · {{ queuedTurn.entries.value.length }} / {{ queuedTurn.capacity }}
                 <small v-if="!queuedTurn.item.value.token">{{
                   t('aiAssistant.composer.queueWindowOnly')
                 }}</small>

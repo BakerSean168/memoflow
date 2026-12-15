@@ -60,6 +60,7 @@ export default {
       discovery_failed: '模型目录加载失败，请重新检查或打开 Provider 设置。',
     },
     queueAdd: '加入待发队列',
+    queueBlocked: '无法加入队列，草稿仍在。请先检查暂停项，或重新打开会话后再试。',
     queueActive: '待发送',
     queueWindowOnly: '仅此窗口',
     queueLocalHint: '可用时将待发文本保存在本机',

@@ -80,34 +80,26 @@ export function useQueuedTurn(
   const prefix = (identity: string) => 'ai:held-queued-draft:v2:' + JSON.stringify(identity) + ':';
   const storageKey = (identity: string, id: string) => prefix(identity) + JSON.stringify(id);
   function draftKey() {
-    const target = choice.value;
     const identity = owner();
-    if (
-      !identity ||
-      !conversationId.value ||
-      options.surface !== 'desktop' ||
-      target.runtimeKind !== 'local_agent'
-    )
-      return;
-    const catalog = options.queueCatalog?.();
-    if (catalog?.status?.status !== 'ready' || !catalog.status.modelVisibilityContext) return;
-    const agent = catalog.connections.find((c) => c.id === target.connectionId && c.enabled);
-    if (!agent) return;
-    return JSON.stringify([
-      identity,
-      conversationId.value,
-      target.connectionId,
-      target.modelId,
-      agent.createdAt,
-      agent.revision,
-      catalog.status.modelVisibilityContext,
-    ]);
+    const id = conversationId.value;
+    if (choice.value && identity && id && options.surface === 'desktop')
+      return JSON.stringify([identity, id]);
+    return undefined;
+  }
+  function savedChat(scope: string) {
+    const tuple: unknown = JSON.parse(scope);
+    if (Array.isArray(tuple) && typeof tuple[0] === 'string' && typeof tuple[1] === 'string') {
+      return JSON.stringify(tuple.slice(0, 2));
+    }
+    return undefined;
   }
   type Turn = { id: string; draftKey: string; scope: string; runId?: string; complete: boolean };
   type Slot = { entries: readonly Entry[]; turn?: Turn; token?: string };
+  const enqueueBlocked = shallowRef(false);
   const active = shallowRef<Turn>();
   let editing: { turn: Turn; id: string; position: number } | undefined;
   let generation = 0;
+  const trackBinding = shallowRef(false);
   watch(
     draft,
     (text) => {
@@ -157,9 +149,9 @@ export function useQueuedTurn(
   function matches(key: string, scope: string, expected: Slot | undefined) {
     const saved = read(key);
     if (!saved && !expected?.token) return true;
-    if (saved?.scope === scope && saved.token === expected?.token) return true;
+    if (saved && savedChat(saved.scope) === scope && saved.token === expected?.token) return true;
     if (expected?.token) slots.delete(scope);
-    if (saved?.scope === scope && (!expected || expected.token))
+    if (saved && savedChat(saved.scope) === scope && (!expected || expected.token))
       slots.set(scope, { entries: saved.entries, token: saved.token });
     return false;
   }
@@ -176,7 +168,7 @@ export function useQueuedTurn(
       void lock(identity, () => {
         if (draftKey() !== scope || slots.has(scope)) return;
         const saved = read(storageKey(identity, id));
-        if (saved?.scope === scope)
+        if (saved && savedChat(saved.scope) === scope)
           slots.set(scope, { entries: saved.entries, token: saved.token });
       }).catch(() => undefined);
     },
@@ -221,7 +213,7 @@ export function useQueuedTurn(
     { flush: 'sync' },
   );
   watch(
-    () => draftKey() && binding(),
+    () => (trackBinding.value ? binding() : undefined),
     (scope) => {
       generation++;
       if (active.value && active.value.scope !== scope) hold();
@@ -235,6 +227,7 @@ export function useQueuedTurn(
     const scope = binding();
     const key = draftKey();
     if (!scope || !options.localAgent || !key) return;
+    trackBinding.value = true;
     const turn: Turn = { scope, draftKey: key, id: conversationId.value!, complete: false };
     if (remaining && queue.value === remaining) slots.set(key, { ...remaining, turn });
     active.value = turn;
@@ -264,6 +257,7 @@ export function useQueuedTurn(
     }
   }
   async function enqueue() {
+    enqueueBlocked.value = false;
     const turn = active.value;
     const identity = owner();
     const text = draft.value.trim();
@@ -301,7 +295,10 @@ export function useQueuedTurn(
         )
           return;
         const key = storageKey(identity, turn.id);
-        if (!matches(key, turn.draftKey, expected)) return;
+        if (!matches(key, turn.draftKey, expected)) {
+          enqueueBlocked.value = true;
+          return;
+        }
         // 24 recoverable chats per Profile, independent of the message limit.
         const memoryOnly = expected
           ? !expected.token
@@ -309,6 +306,7 @@ export function useQueuedTurn(
         insert(memoryOnly ? undefined : key);
       });
     } catch {
+      enqueueBlocked.value = current();
       // Never fork a persisted queue, or turn failed validation into permission.
       if (expected) hold(turn);
     }
@@ -477,6 +475,8 @@ export function useQueuedTurn(
     move,
     removeEntry,
     canQueue,
+    enqueueBlocked,
+    capacity: MAX_MESSAGES,
     enqueue,
     remove,
     edit,

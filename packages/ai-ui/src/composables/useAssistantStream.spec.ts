@@ -1280,8 +1280,12 @@ describe('explicit native next turn', () => {
     expect(queue.entries.value).toEqual(originalRows);
     expect(queue.item.value?.turn).toBeUndefined();
     identity.value = 'b'.repeat(64);
-    expect(queue.item.value).toBeUndefined();
-    identity.value = 'a'.repeat(64);
+    const revised = configure();
+    await vi.waitFor(() => expect(revised.stream.queuedTurn.entries.value).toEqual(originalRows));
+    expect(revised.stream.queuedTurn.item.value?.turn).toBeUndefined();
+    expect(revised.runtime.streamMessage).not.toHaveBeenCalled();
+    revised.wrapper.unmount();
+    expect(queue.entries.value).toEqual(originalRows);
     owner.value = 'profile-b';
     expect(queue.item.value).toBeUndefined();
     owner.value = 'profile-a';
