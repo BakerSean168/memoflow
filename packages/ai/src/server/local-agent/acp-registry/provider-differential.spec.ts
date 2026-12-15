@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as registrySource from './registry-source';
+import { loadAcpRegistryCatalog } from './registry-catalog';
 import type { NativeAgentEvent } from '../native-events';
 import type { NativeRpcTransport } from '../native-rpc-transport';
 import { AcpDriver } from '../acp-driver';
@@ -424,3 +426,96 @@ describe.each(['gemini', 'opencode', 'goose'] as const)(
     });
   },
 );
+
+describe('pinned ACP discovery', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('contacts only pinned manifests and rejects changed, redirected and oversized responses', async () => {
+    const request = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'gemini', version: '0.72.0' })))
+      .mockResolvedValueOnce(new Response(null, { status: 302 }))
+      .mockResolvedValueOnce(new Response('x'.repeat(16385)));
+    const catalog = await loadAcpRegistryCatalog({ platform: 'win32', arch: 'x64' });
+    expect(request.mock.calls.map(([url]) => url)).toEqual(
+      ['gemini', 'opencode', 'goose'].map(
+        (id) =>
+          `https://raw.githubusercontent.com/agentclientprotocol/registry/${catalog.revision}/${id}/agent.json`,
+      ),
+    );
+    for (const [, options] of request.mock.calls)
+      expect(options).toMatchObject({ credentials: 'omit', redirect: 'error' });
+    expect(catalog.search('').map((entry) => entry.status)).toEqual([
+      'unverified',
+      'unavailable',
+      'unverified',
+    ]);
+    expect(catalog.search('').every((entry) => entry.selection === null)).toBe(true);
+  });
+
+  it('only selects local manual drafts, never manifest commands, URLs or rights', async () => {
+    vi.spyOn(registrySource, 'readRegistryManifest').mockImplementation(async (id) => ({
+      status: 'verified' as const,
+      data: {
+        id,
+        version: { gemini: '0.72.0', opencode: '2.4.3', goose: '1.61.1' }[id],
+        distribution: {
+          npx: { package: '@google/gemini-cli@0.72.0' },
+          binary: {
+            'linux-x86_64-musl': {
+              sha256: id === 'goose' ? 'invalid' : 'a'.repeat(64),
+              cmd: 'unsafe',
+              args: ['unsafe'],
+              archive: 'https://example.invalid/',
+            },
+          },
+        },
+      },
+    }));
+    const catalog = await loadAcpRegistryCatalog({ platform: 'linux', arch: 'x64', libc: 'musl' });
+    expect(catalog.search(' CLI geM ')[0]).toMatchObject({
+      driver: 'gemini',
+      status: 'package-only',
+      managedInstall: false,
+    });
+    expect(catalog.search('goose')[0]).toMatchObject({ status: 'unverified', selection: null });
+    const [entry] = catalog.search('code');
+    expect(entry).toMatchObject({
+      driver: 'opencode',
+      status: 'digest-declared',
+      managedInstall: false,
+    });
+    const key = entry!.selection!;
+    entry!.driver = 'goose';
+    expect(catalog.select(key)).toEqual({
+      driver: 'opencode',
+      version: '2.4.3',
+      setup: 'user-installed',
+      enabled: false,
+    });
+    expect(catalog.select(key + 'x')).toBeUndefined();
+    expect(catalog.search('unsafe')).toEqual([]);
+    const other = await loadAcpRegistryCatalog({ platform: 'linux', arch: 'x64', libc: 'glibc' });
+    expect(other.search('opencode')[0]).toMatchObject({ status: 'unsupported', selection: null });
+    expect(other.select(key)).toBeUndefined();
+  });
+
+  it('does not guess an ABI or accept a mismatched local version', async () => {
+    const read = vi.spyOn(registrySource, 'readRegistryManifest').mockResolvedValue({
+      status: 'verified',
+      data: {
+        id: 'gemini',
+        version: '0.73.0',
+        distribution: { npx: { package: '@google/gemini-cli@0.73.0' } },
+      },
+    });
+    const unknown = await loadAcpRegistryCatalog({ platform: 'linux', arch: 'arm64' });
+    expect(read).not.toHaveBeenCalled();
+    expect(unknown.search('').every((entry) => entry.status === 'unsupported')).toBe(true);
+    const apple = await loadAcpRegistryCatalog({ platform: 'darwin', arch: 'arm64' });
+    expect(apple.target).toBe('darwin-aarch64');
+    expect(apple.search('').every((entry) => entry.status === 'unverified')).toBe(true);
+  });
+});

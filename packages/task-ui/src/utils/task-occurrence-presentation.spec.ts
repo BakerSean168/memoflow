@@ -70,6 +70,30 @@ describe('task occurrence presentation', () => {
     expect(isTaskOccurrenceOnTodaySurface(todayLater, now)).toBe(true);
     expect(isTaskOccurrenceOnTodaySurface(yesterdayOpen, now)).toBe(true);
     expect(isTaskOccurrenceOnTodaySurface(yesterdayCompleted, now)).toBe(false);
+    const overdueCompletedToday = occurrence('done-today', {
+      dueAt: day - 86_400_000 + 9 * 60 * 60_000,
+      status: 'Completed',
+      result: {
+        kind: 'Completed',
+        recordedAt: now - 60_000,
+        actualDurationMinutes: null,
+        note: null,
+        rating: null,
+      },
+    });
+    expect(isTaskOccurrenceOnTodaySurface(overdueCompletedToday, now)).toBe(true);
+    const overdueCompletedYesterday = occurrence('done-yesterday', {
+      dueAt: day - 2 * 86_400_000 + 9 * 60 * 60_000,
+      status: 'Completed',
+      result: {
+        kind: 'Completed',
+        recordedAt: day - 60_000,
+        actualDurationMinutes: null,
+        note: null,
+        rating: null,
+      },
+    });
+    expect(isTaskOccurrenceOnTodaySurface(overdueCompletedYesterday, now)).toBe(false);
     expect(isTaskOccurrenceOnTodaySurface(tomorrow, now)).toBe(false);
   });
 

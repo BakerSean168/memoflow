@@ -51,6 +51,7 @@
                 'task-strike-text--done': occurrence.status === 'Completed',
                 'task-strike-text--animate':
                   occurrence.status === 'Completed' && Boolean(completionPhase),
+                'task-strike-text--restore': completionPhase === 'restoring',
               }"
             >
               {{ template.name }}
@@ -150,44 +151,76 @@
 
         <div
           v-if="occurrence.checklistState.length"
-          class="mt-0.5 flex min-w-0 items-center justify-between gap-2 pl-8"
+          class="mt-1 flex min-w-0 items-center justify-between gap-2 pl-8 pr-1"
         >
+          <label
+            v-if="!checklistOpen && currentChecklistItem"
+            class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-[hsl(var(--hover)/0.45)] hover:text-foreground"
+            @click.stop
+          >
+            <Checkbox
+              :model-value="currentChecklistItem.completed"
+              :disabled="mutationDisabled"
+              :aria-label="currentChecklistItem.titleSnapshot"
+              :data-testid="`task-compact-checklist-inline-${currentChecklistItem.definitionId}`"
+              @update:model-value="
+                !mutationDisabled &&
+                emit(
+                  'checklist-change',
+                  String(occurrence.id),
+                  currentChecklistItem.definitionId,
+                  Boolean($event),
+                  occurrence.version,
+                )
+              "
+            />
+            <span class="min-w-0 flex-1 truncate">{{ currentChecklistItem.titleSnapshot }}</span>
+          </label>
+          <span
+            v-else-if="!checklistOpen"
+            class="flex min-w-0 items-center gap-1 px-1 text-[11px] text-emerald-500/85"
+          >
+            <CircleCheck class="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span class="truncate">{{ t('task.checklist.title') }}</span>
+          </span>
+          <span v-else class="px-1 text-[11px] font-medium text-muted-foreground">
+            {{ t('task.checklist.title') }}
+          </span>
+
           <button
             type="button"
-            class="flex min-w-0 items-center gap-1 rounded px-0.5 text-[10px] text-muted-foreground transition-colors hover:text-foreground"
+            class="flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-[hsl(var(--hover)/0.55)] hover:text-foreground"
             :aria-expanded="checklistOpen"
             :aria-label="compact ? checklistAria : undefined"
             :title="compact ? checklistAria : undefined"
             :data-testid="`task-compact-checklist-toggle-${occurrence.id}`"
-            @click.stop="checklistOpen = !checklistOpen"
+            @click.stop="toggleChecklist"
           >
-            <ChevronRight
-              class="h-3 w-3 shrink-0 transition-transform"
-              :class="{ 'rotate-90': checklistOpen }"
-            />
-            <template v-if="compact">
-              <ListChecks class="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span class="font-mono tabular-nums" aria-hidden="true">
-                {{ checklistCompleted }}/{{ occurrence.checklistState.length }}
-              </span>
-            </template>
-            <span v-else>
-              {{ t('task.checklist.title') }} {{ checklistCompleted }}/{{
-                occurrence.checklistState.length
-              }}
+            <ListChecks class="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span class="font-mono tabular-nums" aria-hidden="true">
+              {{ checklistCompleted }}/{{ occurrence.checklistState.length }}
             </span>
+            <ChevronRight
+              class="h-3 w-3 shrink-0 transition-transform duration-150"
+              :class="{ 'rotate-90': checklistOpen }"
+              aria-hidden="true"
+            />
           </button>
         </div>
       </div>
 
       <div
         v-if="checklistOpen && occurrence.checklistState.length"
-        class="ml-8 mr-2 border-l border-[hsl(var(--border-subtle))] pb-1.5 pl-2"
+        ref="checklistContainerRef"
+        class="ml-8 mr-2 max-h-36 overflow-y-auto border-l border-[hsl(var(--border-subtle))] pb-1.5 pl-2 pr-1"
         :data-testid="`task-compact-checklist-${occurrence.id}`"
       >
         <label
           v-for="item in occurrence.checklistState"
           :key="item.definitionId"
+          :data-active-checklist-item="
+            currentChecklistItem?.definitionId === item.definitionId ? 'true' : undefined
+          "
           class="flex min-w-0 items-center gap-2 rounded px-1 py-1 text-[11px] hover:bg-[hsl(var(--hover)/0.5)]"
         >
           <Checkbox
@@ -207,8 +240,8 @@
             "
           />
           <span
-            class="min-w-0 flex-1 truncate"
-            :class="{ 'line-through text-muted-foreground': item.completed }"
+            class="task-strike-text min-w-0 flex-1 truncate"
+            :class="{ 'task-strike-text--done task-strike-text--animate': item.completed }"
           >
             {{ item.titleSnapshot }}
           </span>
@@ -219,7 +252,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Checkbox,
@@ -275,7 +308,21 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const checklistOpen = ref(false);
+const checklistContainerRef = ref<HTMLElement | null>(null);
 const mutationDisabled = computed(() => props.busy || props.disabled);
+const currentChecklistItem = computed(
+  () => props.occurrence.checklistState.find((item) => !item.completed) ?? null,
+);
+
+async function toggleChecklist(): Promise<void> {
+  checklistOpen.value = !checklistOpen.value;
+  if (!checklistOpen.value) return;
+  await nextTick();
+  const active = checklistContainerRef.value?.querySelector<HTMLElement>(
+    '[data-active-checklist-item="true"]',
+  );
+  active?.scrollIntoView?.({ block: 'nearest' });
+}
 
 const terminal = computed(
   () =>

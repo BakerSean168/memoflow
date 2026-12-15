@@ -171,9 +171,8 @@ export function writeNewSessionDefault(config: NewSessionDefaultConfig, identity
 }
 
 /**
- * Explicit default > sticky > untouched composer. An unavailable explicit
- * default never silently becomes another instance: it falls back to sticky and
- * reports the fallback so the caller can surface one notice.
+ * Explicit native defaults retain their exact identity even when unavailable.
+ * Legacy selections keep their previous fallback behavior.
  */
 export function resolveNewSessionSelection(
   input: NewSessionSelectionInput,
@@ -181,7 +180,7 @@ export function resolveNewSessionSelection(
   const availability = input.availability ?? (() => 'ready');
   const explicit = input.explicit?.enabled ? input.explicit.selection : null;
   if (explicit) {
-    if (availability(explicit) !== 'unavailable')
+    if (explicit.runtimeKind === 'local_agent' || availability(explicit) !== 'unavailable')
       return { selection: explicit, source: 'explicit', explicitDefaultFallback: false };
     if (input.sticky)
       return { selection: input.sticky, source: 'sticky', explicitDefaultFallback: true };

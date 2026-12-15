@@ -3,7 +3,7 @@ import { readSelectedLocalAgentKnowledge } from './selected-knowledge';
 import { createHash, randomUUID } from 'node:crypto';
 import { createLogger } from '@memoflow/utils/logger';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import type {
   BusinessApproval,
@@ -896,7 +896,7 @@ export class LocalAgentRuntime {
       outcome.authority,
     ).catch(() => undefined);
     this.assertActive();
-    if (outcome.status.status !== 'ready') return outcome;
+    if (outcome.status.status !== 'ready' && !outcome.authority) return outcome;
     if (
       accepted === false ||
       !outcome.authority ||
@@ -940,7 +940,7 @@ export class LocalAgentRuntime {
       let identity: string;
       try {
         identity = await nativeIdentity(latest.driver, latest.homePath);
-      } catch (error) {
+      } catch {
         // A malformed credential file is itself a discovery result. Only a ready
         // catalog is unusable without an identity; failures may store a placeholder
         // digest that the next read rejects once nativeIdentity can run again.
@@ -1130,10 +1130,20 @@ export class LocalAgentRuntime {
     if (proof.status.status !== 'ready' || !fresh) this.scheduleRefresh(identityId, id);
 
     const failure = this.executionFailures.get(key);
+    let observedStatus = proof.status;
+    if (observedStatus.resolvedExecutablePath) {
+      if (
+        file.resolvedExecutablePath !== observedStatus.resolvedExecutablePath ||
+        file.executableSignature !== proof.executableSignature
+      ) {
+        const { resolvedExecutablePath: _path, ...withoutPath } = observedStatus;
+        observedStatus = withoutPath;
+      }
+    }
     const status =
-      proof.status.status === 'ready' && failure && failure.context === proof.visibilityContext
-        ? { ...proof.status, lastExecutionFailure: failure.failure }
-        : proof.status;
+      observedStatus.status === 'ready' && failure && failure.context === proof.visibilityContext
+        ? { ...observedStatus, lastExecutionFailure: failure.failure }
+        : observedStatus;
     return { status, fresh };
   }
 
@@ -1429,12 +1439,22 @@ export class LocalAgentRuntime {
       authority = await this.catalogAuthority(observed);
       return observed;
     }, identityId);
-    if (outcome.status.status !== 'ready' || !observed) return outcome;
+    const ready = outcome.status.status === 'ready';
+    if (
+      (outcome.status.status !== 'ready' && outcome.status.discoveryIssue !== 'no_models') ||
+      !observed
+    )
+      return outcome;
     if (authority && (await this.isCurrentCatalogAuthority(identityId, observed, authority))) {
       this.assertActive();
-      return { ...outcome, authority };
+      const path = authority.resolvedExecutablePath;
+      const status =
+        path && isAbsolute(path) && authority.executableSignature
+          ? { ...outcome.status, resolvedExecutablePath: path }
+          : outcome.status;
+      return { ...outcome, status, authority };
     }
-    return this.supersededCatalog();
+    return ready ? this.supersededCatalog() : outcome;
   }
 
   private async runProbe(
@@ -1691,14 +1711,16 @@ export class LocalAgentRuntime {
         .map((run) => run.runId),
     );
     const messages = [];
+    let activeRunId: string | undefined;
     for (const message of history.messages) {
       const restored =
         message.runOutcome?.status === 'interrupted' && activeRunIds.has(message.runOutcome.runId)
           ? { ...message, runOutcome: undefined }
           : message;
+      if (restored !== message) activeRunId = message.runOutcome?.runId;
       messages.push(await restoreNativeAttachmentMessage(restored, this.options.cwd));
     }
-    return { ...history, messages };
+    return { ...history, messages, activeRunId };
   }
   async deleteConversation(input: ConversationInput) {
     this.assertActive();

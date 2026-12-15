@@ -9,6 +9,7 @@ import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local
 import type { NativeAgentEvent } from './native-events';
 import { LocalAgentRuntime, type LocalAgentSnapshotChange } from './local-agent-runtime';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
+import { nativeExecutableSignature } from './snapshot-cheap-check';
 
 const databases: ReturnType<typeof createLocalAgentSqlite>[] = [];
 const directories: string[] = [];
@@ -273,6 +274,10 @@ describe('native discovery snapshot persistence', () => {
       active,
       { status: 'ready', models: [{ id: 'stale-model', name: 'Stale' }] },
       now - 25 * 60 * 60_000,
+      {
+        resolvedExecutablePath: executable,
+        executableSignature: nativeExecutableSignature(active),
+      },
     );
     let probes = 0;
     let releaseFirst!: () => void;

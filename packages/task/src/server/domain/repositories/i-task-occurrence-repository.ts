@@ -90,6 +90,14 @@ export interface ITaskOccurrenceRepository {
   /** Open occurrences strictly before one Product Time calendar date. */
   findOpenBeforeDate(identityId: string, beforeDate: Ymd): Promise<TaskOccurrence[]>;
 
+  /** Completed occurrences strictly before a calendar date whose completion falls in [windowStartMs, windowEndMs]. */
+  findCompletedBeforeDateInWindow?(
+    identityId: string,
+    beforeDate: Ymd,
+    windowStartMs: number,
+    windowEndMs: number,
+  ): Promise<TaskOccurrence[]>;
+
   /**
    * 批量删除任务实例
    */

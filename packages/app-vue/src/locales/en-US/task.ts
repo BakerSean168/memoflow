@@ -116,6 +116,7 @@ export default {
     group: {
       overdue: 'Overdue',
       today: 'Today',
+      completedToday: 'Completed today',
     },
     previousPage: 'Previous',
     nextPage: 'Next',

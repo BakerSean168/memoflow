@@ -33,6 +33,7 @@ export function useConversationProjection(input: {
   const chatConversationId = ref('');
   const runtimeChoice = ref<AssistantRuntimeChoice>({ runtimeKind: 'builtin' });
   const historyIncomplete = ref(false);
+  const observedActiveRun = ref(false);
   let historyGeneration = 0;
   let selectionGeneration = 0;
   function invalidateRuntimeHistory() {
@@ -40,9 +41,16 @@ export function useConversationProjection(input: {
     selectionGeneration++;
   }
   // Identity alone cannot reject an old A -> B -> A response.
-  watch([chatConversationId, runtimeChoice], invalidateRuntimeHistory, {
-    flush: 'sync',
-  });
+  watch(
+    [chatConversationId, runtimeChoice],
+    () => {
+      observedActiveRun.value = false;
+      invalidateRuntimeHistory();
+    },
+    {
+      flush: 'sync',
+    },
+  );
   const chatTimeline = ref<ChatItem[]>([]);
   const conversationTitle = ref('');
   const conversationListLoading = ref(false);
@@ -559,7 +567,20 @@ export function useConversationProjection(input: {
       throw new Error('Pending approval state unavailable');
     }
     historyIncomplete.value = Boolean(history.incomplete || pendingAskUser === null);
-    const timeline = history.messages.map((message, index) => normalizeChatItem(message, index));
+    const activeRunId = kind === 'local_agent' ? history.activeRunId : undefined;
+    observedActiveRun.value = Boolean(activeRunId);
+    const timeline = history.messages.map((message, index) => {
+      const item = normalizeChatItem(message, index);
+      if (
+        activeRunId &&
+        message.role === 'assistant' &&
+        message.localAgentSource?.runId === activeRunId &&
+        !message.runOutcome
+      ) {
+        item.status = 'generating';
+      }
+      return item;
+    });
     for (const suspension of pendingAskUser ?? []) {
       const id = `${suspension.approval ? 'approval' : 'ask-user'}-${suspension.runId}`;
       let item = timeline.find((candidate) => candidate.id === id);
@@ -900,6 +921,7 @@ export function useConversationProjection(input: {
   return {
     runtimeChoice,
     historyIncomplete,
+    observedActiveRun,
     chatConversationId,
     chatTimeline,
     conversationTitle,

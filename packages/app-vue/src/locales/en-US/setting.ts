@@ -129,6 +129,17 @@ export default {
     importDriver: 'Unsupported driver. Use codex, claudeAgent, pi or opencode.',
     configInvalid: 'Check the name, executable, home path and any ACP arguments or variable name.',
     managedCodex: {
+      source: 'Official OpenAI GitHub release. MemoFlow checks the pinned SHA-256.',
+      missing: 'Not installed',
+      installed: 'Installed',
+      damaged: 'Repair needed',
+      blocked: 'Ownership not verified',
+      recommended: 'Recommended',
+      refresh: 'Refresh status',
+      loading: 'Checking managed releases…',
+      unavailable:
+        'Status unavailable. Check the platform or try again after maintenance finishes.',
+
       install: 'Install',
       update: 'Update alongside',
       select: 'Use',
@@ -268,6 +279,13 @@ export default {
     removeBindingConfirmDescription:
       'This Agent will lose its configured model. You can connect a model service again later.',
     deleteProviderConfirmTitle: 'Delete this Provider?',
+    configuredPath: 'Configured path',
+    hostPath: 'Host PATH',
+    discoveryMissing:
+      'Check the executable path or make the CLI available on the host PATH, then recheck.',
+    discoveryNoModels:
+      'The CLI did not return any models. Check the CLI profile and model configuration, then recheck.',
+    discoveryAuthUnknown: 'Login status unknown. The model list does not confirm sign-in.',
     deleteLocalInstanceDescription:
       'Only this configuration is removed. The CLI, account directory and chats are kept. Instances referenced by chats can be disabled but not deleted.',
     deleteProviderConfirmDescription:

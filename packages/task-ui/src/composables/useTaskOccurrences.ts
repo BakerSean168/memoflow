@@ -116,9 +116,18 @@ export function useTaskOccurrences() {
         'includeOverdueOpen' in options &&
         options.includeOverdueOpen === true;
       // Match the owner read: inclusive product days, plus earlier open facts
-      // only when requested. A reschedule retains the occurrence id and key.
+      // only when requested, and earlier items completed within this range so
+      // overdue completion animations and "completed today" views stay intact.
       const first = calendar.toYmd(start);
-      const belongs = date < first ? includeOverdue && open : date <= calendar.toYmd(end);
+      const completedAt =
+        dto.status === 'Completed'
+          ? dto.result?.kind === 'Completed'
+            ? dto.result.recordedAt
+            : dto.updatedAt
+          : null;
+      const completedInRange = completedAt != null && completedAt >= start && completedAt <= end;
+      const belongs =
+        date < first ? includeOverdue && (open || completedInRange) : date <= calendar.toYmd(end);
       const index = rows.findIndex((item) => item.id === dto.id);
       if (!belongs && index === -1) continue;
       const next = rows.slice();

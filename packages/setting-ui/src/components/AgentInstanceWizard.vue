@@ -52,8 +52,7 @@ function onImportToggle(event: Event) {
     importError.value = '';
   }
 }
-const example =
-  '{"driver":"codex","displayName":"Codex Work","config":{"binaryPath":"codex","homePath":"/work/.codex"}}';
+const example = '{"driver":"codex","displayName":"Codex Work","config":{"binaryPath":"codex"}}';
 const driver = ref<AgentDriverKind>('codex');
 const name = ref('Codex');
 const slug = ref('codex');
