@@ -6,6 +6,7 @@ import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
 import { settingUiHost } from '../setting-ui-host';
 const props = defineProps<{
   setupOnly?: boolean;
+  configuredPath?: string;
   disabled: boolean;
   driver: 'opencode' | 'codex';
 }>();
@@ -16,10 +17,23 @@ type Release = {
   state: 'missing' | 'installed' | 'damaged' | 'blocked';
   source: string;
   recommended: boolean;
+  configured?: true;
 };
 const version = ref('');
 const releases = ref<Release[]>([]);
+const listedForPath = ref<string>();
 const loading = ref(false);
+const configuredRelease = computed(() =>
+  !props.configuredPath || props.configuredPath !== listedForPath.value
+    ? undefined
+    : releases.value.find((row) => row.configured && row.state === 'installed'),
+);
+const recommendedUpdate = computed(() => {
+  if (!configuredRelease.value || configuredRelease.value.recommended) return undefined;
+  return releases.value.find(
+    (row) => row.recommended && (row.state === 'installed' || row.state === 'missing'),
+  );
+});
 const unavailable = ref(false);
 const selected = computed(() => releases.value.find((row) => row.version === version.value));
 const actions = computed(() => {
@@ -28,10 +42,7 @@ const actions = computed(() => {
     return props.setupOnly ? ['select'] : ['select', 'repair', 'remove'];
   if (selected.value?.state === 'damaged') return ['repair'];
   if (selected.value?.state === 'missing')
-    return selected.value.recommended &&
-      releases.value.some((row) => !row.recommended && row.state === 'installed')
-      ? ['update']
-      : ['install'];
+    return recommendedUpdate.value?.version === selected.value.version ? ['update'] : ['install'];
   return [];
 });
 async function refresh() {
@@ -39,7 +50,10 @@ async function refresh() {
   loading.value = true;
   unavailable.value = false;
   try {
-    const rows = (await request('list')).releases ?? [];
+    const path = props.configuredPath;
+    const rows = (await request('list', path)).releases ?? [];
+    if (path !== props.configuredPath) return;
+    listedForPath.value = path;
     releases.value = rows;
     if (!rows.some((row) => row.version === version.value))
       version.value = (rows.find((row) => row.recommended) ?? rows[0])?.version ?? '';
@@ -63,7 +77,7 @@ const { t, locale } = useI18n();
 function label(key: string) {
   return key ? t('setting.agentInstances.managedProviderCli.' + key) : '';
 }
-async function request(action: string) {
+async function request(action: string, configuredPath?: string) {
   const reply = (await bridge?.invoke(
     props.driver === 'opencode'
       ? ProviderMaintenanceChannels.MANAGED_OPENCODE
@@ -72,6 +86,9 @@ async function request(action: string) {
       action,
       version: version.value,
       locale: locale.value.startsWith('zh') ? 'zh' : 'en',
+      ...(action === 'list' && configuredPath && /^(?:[A-Za-z]:[\\/]|\/)/u.test(configuredPath)
+        ? { configuredPath }
+        : {}),
     },
   )) as { ok: boolean; data?: { stage: string; path?: string; releases?: Release[] } };
   if (!reply?.ok || !reply.data) throw Error('maintenance');
@@ -83,6 +100,7 @@ async function run(action: string) {
     return;
   }
   if (running.value || loading.value || props.disabled || !actions.value.includes(action)) return;
+  const pathAtStart = props.configuredPath;
   running.value = true;
   stage.value = 'confirm';
   const timer = setInterval(() => {
@@ -95,7 +113,8 @@ async function run(action: string) {
   try {
     const result = await request(action);
     stage.value = result.stage;
-    if (result.path && !props.disabled) emit('choose', result.path);
+    if (result.path && !props.disabled && props.configuredPath === pathAtStart)
+      emit('choose', result.path);
   } catch {
     stage.value = 'failed';
   } finally {
@@ -114,6 +133,14 @@ async function run(action: string) {
     </summary>
     <p class="mt-2 text-muted-foreground">
       {{ label(driver === 'opencode' ? 'openCodeSource' : 'source') }}
+    </p>
+    <p v-if="recommendedUpdate && configuredRelease" class="mt-2" role="status">
+      {{
+        t('setting.agentInstances.managedProviderCli.selectedUpdate', {
+          current: configuredRelease.version,
+          recommended: recommendedUpdate.version,
+        })
+      }}
     </p>
     <div class="mt-2 flex flex-wrap items-center gap-2">
       <Button

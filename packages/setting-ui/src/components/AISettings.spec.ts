@@ -123,6 +123,7 @@ async function setup(
     noRegistry?: boolean;
     dom?: boolean;
     configured?: Array<AgentInstance['driver']>;
+    codexPath?: string;
     identityScope?: () => string;
   } = {},
 ) {
@@ -157,7 +158,11 @@ async function setup(
         instanceSlug: driver,
         name: item.name,
         executablePath:
-          driver === 'antigravity' ? 'C:\\opt\\agy-server\\agy_acp_server.exe' : driver,
+          driver === 'antigravity'
+            ? 'C:\\opt\\agy-server\\agy_acp_server.exe'
+            : driver === 'codex'
+              ? (options.codexPath ?? driver)
+              : driver,
         enabled: true,
         writeScopes: [],
         revision: 1,
@@ -1109,6 +1114,124 @@ describe('T3-style Agent settings and native instance configuration', () => {
     } finally {
       userAgent.mockRestore();
     }
+  });
+
+  it.each([
+    [undefined, 'missing', 'Install', false],
+    ['0.177.3', 'missing', 'Update alongside', true],
+    ['0.177.3', 'installed', 'Use', true],
+    ['0.177.4', 'installed', 'Use', false],
+  ])(
+    'scopes the Codex update to detected managed selection %s / %s',
+    async (matched, recommendedState, action, advisory) => {
+      const path = '/fixture/codex';
+      const { wrapper, bridge, registry } = await setup({
+        native: true,
+        configured: ['codex'],
+        codexPath: path,
+      });
+      const detail = wrapper.get('[data-testid="ai-provider-detail"]');
+      const panel = detail
+        .findAll('details')
+        .find((item) => item.text().startsWith('MemoFlow · Codex'))!;
+      bridge.invoke.mockResolvedValue(
+        ok({
+          releases: [
+            {
+              version: '0.177.4',
+              state: recommendedState,
+              source: 'fixture',
+              recommended: true,
+              configured: matched === '0.177.4',
+            },
+            {
+              version: '0.177.3',
+              state: 'installed',
+              source: 'fixture',
+              recommended: false,
+              configured: matched === '0.177.3',
+            },
+          ],
+        }),
+      );
+      (panel.element as HTMLDetailsElement).open = true;
+      panel.element.dispatchEvent(new Event('toggle'));
+      await flushPromises();
+      expect(panel.findAll('button').map((item) => item.text())).toContain(action);
+      expect(panel.text().includes('This instance uses 0.177.3')).toBe(advisory);
+      expect(
+        bridge.invoke.mock.calls.some(
+          ([, input]) => (input as { action?: string } | undefined)?.action === 'update',
+        ),
+      ).toBe(false);
+      expect(bridge.invoke.mock.calls.at(-1)?.[1]).toMatchObject({
+        action: 'list',
+        configuredPath: path,
+      });
+      await detail.get('[data-testid="ai-native-executable"]').setValue('/fixture/another-codex');
+      expect(panel.text()).not.toContain('This instance uses 0.177.3');
+      expect(panel.findAll('button').map((item) => item.text())).not.toContain('Update alongside');
+      if (!advisory) return;
+      const binary = detail.get('[data-testid="ai-native-executable"]');
+      await binary.setValue(path);
+      bridge.invoke.mockResolvedValueOnce(
+        ok({ stage: 'done', path: '/fixture/recommended-codex' }),
+      );
+      await panel
+        .findAll('button')
+        .find((item) => item.text() === action)!
+        .trigger('click');
+      await flushPromises();
+      expect(bridge.invoke.mock.calls).toContainEqual([
+        'providerMaintenance:managedCodex',
+        expect.objectContaining({
+          action: recommendedState === 'missing' ? 'update' : 'select',
+          version: '0.177.4',
+        }),
+      ]);
+      expect(binary.element).toHaveProperty('value', '/fixture/recommended-codex');
+      expect(registry.execute).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not publish a late managed recommendation after editing the executable draft', async () => {
+    const { wrapper, bridge } = await setup({
+      native: true,
+      configured: ['codex'],
+      codexPath: '/fixture/codex',
+    });
+    const detail = wrapper.get('[data-testid="ai-provider-detail"]');
+    const panel = detail
+      .findAll('details')
+      .find((item) => item.text().startsWith('MemoFlow · Codex'))!;
+    let complete!: () => void;
+    bridge.invoke.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          complete = () =>
+            resolve(
+              ok({
+                releases: [
+                  { version: '0.177.4', state: 'missing', source: 'fixture', recommended: true },
+                  {
+                    version: '0.177.3',
+                    state: 'installed',
+                    source: 'fixture',
+                    recommended: false,
+                    configured: true,
+                  },
+                ],
+              }),
+            );
+        }),
+    );
+    (panel.element as HTMLDetailsElement).open = true;
+    panel.element.dispatchEvent(new Event('toggle'));
+    await detail.get('[data-testid="ai-native-executable"]').setValue('/fixture/different');
+    complete();
+    await flushPromises();
+    expect(panel.text()).not.toContain('This instance uses 0.177.3');
+    expect(panel.text()).not.toContain('Update alongside');
   });
 
   it('renders a non-ready snapshot without starting a native probe', async () => {

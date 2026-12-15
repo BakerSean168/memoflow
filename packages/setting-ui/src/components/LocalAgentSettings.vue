@@ -835,7 +835,12 @@ onBeforeUnmount(stopPolling);
         <div v-if="managedCliDriver" ref="managedCliPanel">
           <ManagedProviderCli
             :driver="managedCliDriver"
-            :key="managedCliDriver + ':' + (connectionId ?? identity?.instanceSlug)"
+            :configured-path="
+              managedCliDriver === 'codex' && !draftDirty ? connection?.executablePath : undefined
+            "
+            :key="
+              managedCliDriver + ':' + (connectionId ?? identity?.instanceSlug) + ':' + revision
+            "
             :disabled="busy"
             @choose="chooseManagedExecutable"
           />
