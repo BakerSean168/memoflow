@@ -1588,10 +1588,9 @@ async function removeKr(keyResultId: string): Promise<void> {
     });
     if (!result.ok) {
       mutationError.value = presentErrorMessage(result.error);
-      return false;
+      return;
     }
     await refresh();
-    return true;
   } finally {
     isSaving.value = false;
   }
