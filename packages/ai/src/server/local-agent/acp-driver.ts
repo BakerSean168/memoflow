@@ -15,6 +15,7 @@ import { NativeRpcTransport, type NativeProcessOptions } from './native-rpc-tran
 import { NativeItemStream } from './native-item-stream';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
+import { resolveWslTarget } from './native-wsl';
 import { nativeVersion } from './native-executable';
 import {
   ANTIGRAVITY_AUTH_PROMPT_PREFIX,
@@ -245,7 +246,14 @@ export class AcpDriver {
     const antigravity = this.connection.driver === 'antigravity';
     if (!antigravity && this.connection.driver !== 'dsh')
       throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
-    let fingerprint = await nativeIdentity(this.connection.driver, this.connection.homePath);
+    const wsl = await resolveWslTarget(this.connection, this.cwd);
+    const cwd = wsl?.cwd ?? this.cwd;
+    let fingerprint = await nativeIdentity(
+      this.connection.driver,
+      this.connection.homePath,
+      null,
+      wsl?.distribution,
+    );
     if (!antigravity && input?.accountFingerprint && input.accountFingerprint !== fingerprint)
       throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
     if (this.stopped) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
@@ -270,6 +278,7 @@ export class AcpDriver {
       executable,
       args: antigravity ? (process.platform === 'linux' ? ['--uid='] : []) : ['--profile', 'acp'],
       cwd: this.cwd,
+      ...(wsl ? { wsl } : {}),
       env: antigravity
         ? antigravityEnvironment(this.connection, executable, this.temporaryDirectory!)
         : {
@@ -329,10 +338,10 @@ export class AcpDriver {
     const session = input?.nativeSessionId
       ? await transport.request('session/resume', {
           sessionId: input.nativeSessionId,
-          cwd: this.cwd,
+          cwd,
           mcpServers,
         })
-      : await transport.request('session/new', { cwd: this.cwd, mcpServers });
+      : await transport.request('session/new', { cwd, mcpServers });
     const sessionId = input?.nativeSessionId ?? sessionResponse.parse(session).sessionId;
     this.sessionId = sessionId;
     const state = modelsFromOptions(session);

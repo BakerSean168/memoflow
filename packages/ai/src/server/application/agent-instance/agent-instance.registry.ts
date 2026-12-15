@@ -279,12 +279,14 @@ export class AgentInstanceRegistry {
     const launchSupplied = supplied !== undefined && 'acpLaunch' in supplied;
     if (driver !== 'custom-acp' && (launchSupplied || value !== undefined))
       throw new AgentRegistryError('VALIDATION_ERROR');
-    const { acpLaunch: suppliedLaunch, ...suppliedFields } = supplied ?? {};
+    const { acpLaunch: suppliedLaunch, wslDistribution, ...suppliedFields } = supplied ?? {};
     const base: NonNullable<AgentInstance['nativeConfig']> = {
       ...previous,
       ...suppliedFields,
     };
     delete base.acpLaunch;
+    if (wslDistribution === null) delete base.wslDistribution;
+    else if (wslDistribution !== undefined) base.wslDistribution = wslDistribution;
     const launch = launchSupplied ? suppliedLaunch : savedLaunch;
     if (!launch) {
       if (value !== undefined) throw new AgentRegistryError('VALIDATION_ERROR');

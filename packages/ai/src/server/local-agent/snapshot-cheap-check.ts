@@ -5,6 +5,7 @@ import type { LocalAgentConnection } from '@memoflow/ai-contracts';
 import { antigravityExecutable, antigravityHasCachedAuth } from './antigravity-native';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { resolveNativeExecutable } from './native-executable';
+import { wslHostFile } from './native-wsl';
 import { nativeHome, nativeIdentity } from './native-identity';
 
 /** A model catalog older than this must be refreshed by a complete native probe. */
@@ -87,6 +88,12 @@ export function resolveEffectiveExecutable(
   environment: CheapCheckEnvironment = {},
 ): string {
   const platform = environment.platform ?? process.platform;
+  if (connection.wslDistribution) {
+    if (platform !== 'win32') throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    const path = wslHostFile(connection.wslDistribution, connection.executablePath);
+    if ((environment.isFile ?? defaultIsFile)(path)) return path;
+    throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+  }
   if (connection.driver === 'antigravity')
     return (environment.antigravityExecutable ?? antigravityExecutable)(connection.executablePath);
   if (platform === 'win32')
@@ -238,6 +245,8 @@ export async function cheapVerdict(
   previous: CheapSnapshotFacts | null,
   environment: CheapCheckEnvironment = {},
 ): Promise<CheapVerdict> {
+  // The Linux protocol, not Windows PATH or auth files, determines readiness.
+  if (connection.wslDistribution) return { kind: 'unknown' };
   try {
     resolveEffectiveExecutable(connection, environment);
   } catch {

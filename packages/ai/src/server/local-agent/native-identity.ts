@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import type { LocalAgentConnection, LocalAgentDriver } from '@memoflow/ai-contracts';
 import { LocalAgentError } from '../../shared/local-agent-error';
+import { wslHostFile } from './native-wsl';
 
 const record = z.record(z.string(), z.unknown());
 const files: Record<LocalAgentDriver, readonly string[]> = {
@@ -112,8 +113,10 @@ export async function nativeIdentity(
   driver: LocalAgentDriver,
   home?: string,
   account: unknown = null,
+  wslDistribution?: string,
 ) {
-  const directory = nativeHome(driver, home);
+  const directory =
+    wslDistribution && home ? wslHostFile(wslDistribution, home) : nativeHome(driver, home);
   const hash = createHash('sha256').update(JSON.stringify([driver, directory, account]));
   if (driver === 'antigravity') {
     // The official Agent rewrites the cache during authentication. File timestamps
@@ -165,6 +168,7 @@ export async function nativeIdentity(
       ]),
     );
   }
+  if (wslDistribution) return hash.digest('hex');
   for (const name of driver === 'claude'
     ? ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL']
     : driver === 'dsh'
@@ -198,6 +202,7 @@ export function nativeModelVisibilityContext(
           connection.driver,
           connection.executablePath,
           connection.homePath ?? null,
+          ...(connection.wslDistribution ? ['wsl', connection.wslDistribution] : []),
           verifiedAccountFingerprint,
         ]),
       )

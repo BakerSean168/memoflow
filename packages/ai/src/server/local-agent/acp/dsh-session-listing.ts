@@ -9,6 +9,7 @@ import type {
 } from '@memoflow/ai-contracts';
 import { LocalAgentError } from '../../../shared/local-agent-error';
 import { nativeHome, nativeIdentity } from '../native-identity';
+import { resolveWslTarget, wslHostFile } from '../native-wsl';
 import { NativeRpcTransport, type NativeProcessOptions } from '../native-rpc-transport';
 import { nativeExecutableSignature, resolveEffectiveExecutable } from '../snapshot-cheap-check';
 
@@ -96,7 +97,12 @@ export class DshSessionListing {
     )
       throw unavailable();
     if (connection.driver !== 'dsh') return null;
-    const home = nativeHome('dsh', connection.homePath);
+    const wsl = await resolveWslTarget(connection, cwd);
+    // File proofs belong to the host filesystem; ACP workspace keys belong
+    // to the selected runtime. Never launch a WSL connection as a native CLI.
+    const home = wsl
+      ? wslHostFile(wsl.distribution, wsl.home)
+      : nativeHome('dsh', connection.homePath);
     const environment = { launchCwd: cwd };
     const executable = resolveEffectiveExecutable(connection, environment);
     const signature = nativeExecutableSignature(connection, environment);
@@ -116,7 +122,8 @@ export class DshSessionListing {
       connection.homePath,
       home,
       await realpath(home),
-      await nativeIdentity('dsh', home),
+      wsl,
+      await nativeIdentity('dsh', connection.homePath, null, wsl?.distribution),
     ]);
     if (this.cancelled) throw unavailable();
     // Windows must resolve its npm launcher via NativeRpcTransport, not spawn the SDK JS file.
@@ -124,7 +131,8 @@ export class DshSessionListing {
       proof,
       home,
       cwd,
-      executable: process.platform === 'win32' ? connection.executablePath : executable,
+      wsl,
+      executable: wsl || process.platform === 'win32' ? connection.executablePath : executable,
     };
   }
 
@@ -139,7 +147,7 @@ export class DshSessionListing {
         executable: scope.executable,
         args: ['--profile', 'acp'],
         cwd: scope.cwd,
-        env: launchEnvironment(scope.home),
+        ...(scope.wsl ? { wsl: scope.wsl } : { env: launchEnvironment(scope.home) }),
         requestTimeoutMs: 15000,
       });
       this.transport = transport;
@@ -155,12 +163,13 @@ export class DshSessionListing {
 
       // Only the first bounded page. The cursor, arbitrary titles and native IDs
       // never leave this process; a key is for display, not resume authority.
-      const result = page.parse(await transport.request('session/list', { cwd: scope.cwd }));
+      const cwd = scope.wsl?.cwd ?? scope.cwd;
+      const result = page.parse(await transport.request('session/list', { cwd }));
       const secret = randomBytes(32);
       const seen = new Set<string>();
       const sessions = [];
       for (const row of result.sessions) {
-        if (row.cwd !== scope.cwd || seen.has(row.sessionId)) continue;
+        if (row.cwd !== cwd || seen.has(row.sessionId)) continue;
         seen.add(row.sessionId);
         sessions.push({
           key: createHmac('sha256', secret).update(row.sessionId).digest('hex'),

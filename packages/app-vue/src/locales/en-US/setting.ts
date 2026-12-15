@@ -229,6 +229,15 @@ export default {
     accentHint: 'An optional color marker for this instance.',
     customColor: 'Choose a custom accent color',
     binaryHint: 'Executable on this device. Leave the default to use your PATH.',
+    launchEnvironment: 'Agent launch',
+    launchWindows: 'Windows',
+    launchWsl: 'Local WSL',
+    wslDistribution: 'WSL distribution',
+    wslBinaryHint:
+      'Use the absolute Linux CLI path. WSL starts without shell profiles. If the CLI needs Node.js, it must be available to the non-interactive launcher or supplied by an explicit Linux wrapper.',
+    wslHomeHint: 'Required: absolute Linux configuration directory for this instance.',
+    wslHint:
+      'Use a registered local distribution and absolute Linux paths for the CLI and its configuration directory. Sign in inside WSL. MemoFlow business tools are not connected in WSL mode.',
     homeHint: 'Optional separate CLI configuration directory for this account.',
     customAcp: 'Custom ACP Agent',
     acpArgs: 'ACP entry arguments',

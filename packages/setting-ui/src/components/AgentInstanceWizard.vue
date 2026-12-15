@@ -15,9 +15,11 @@ import {
   AgentInstanceSlugSchema,
   LocalAgentConnectionInputSchema,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
+  isWslAgentDriver,
   type AgentDriverKind,
   type LocalAgentConnectionInput,
 } from '@memoflow/ai-contracts';
+import AgentWslLaunchField from './AgentWslLaunchField.vue';
 import { parseAgentImport } from './import-agent-instance';
 import { settingUiHost } from '../setting-ui-host';
 
@@ -60,6 +62,13 @@ const slug = ref('codex');
 const accent = ref('#6469da');
 const executablePath = ref('');
 const homePath = ref('');
+const wslDistribution = ref<string>();
+const showWsl = computed(
+  () =>
+    props.native &&
+    isWslAgentDriver(driver.value) &&
+    /Windows/iu.test(globalThis.navigator?.userAgent ?? ''),
+);
 const acpArgs = ref('');
 const acpCredentialEnv = ref('');
 const acpCredential = ref('');
@@ -99,18 +108,20 @@ const nativeInput = computed(() =>
     accentColor: accent.value,
     executablePath: executablePath.value.trim() || LOCAL_AGENT_DEFAULT_EXECUTABLES[driver.value],
     homePath: homePath.value.trim() || undefined,
+    wslDistribution: wslDistribution.value,
     enabled: !imported.value,
-    writeScopes: imported.value
-      ? []
-      : [
-          'goals:write',
-          'tasks:write',
-          'routines:write',
-          'notifications:write',
-          'schedules:write',
-          'relations:write',
-          'knowledge:write',
-        ],
+    writeScopes:
+      imported.value || wslDistribution.value !== undefined
+        ? []
+        : [
+            'goals:write',
+            'tasks:write',
+            'routines:write',
+            'notifications:write',
+            'schedules:write',
+            'relations:write',
+            'knowledge:write',
+          ],
     ...(isCustomAcp.value
       ? {
           acpLaunch: {
@@ -134,6 +145,7 @@ function defaultSlug(id: AgentDriverKind) {
   return candidate;
 }
 function clearLaunchDraft() {
+  wslDistribution.value = undefined;
   acpArgs.value = '';
   acpCredentialEnv.value = '';
   acpCredential.value = '';
@@ -443,13 +455,16 @@ watch(
             </div>
           </div>
           <div>
+            <AgentWslLaunchField v-if="showWsl" v-model="wslDistribution" :busy="busy" />
             <SettingsPropertyRow
               :label="t('aiAssistant.local.executable')"
               :description="
                 t(
                   driver === 'antigravity'
                     ? 'setting.agentInstances.antigravityBinaryHint'
-                    : 'setting.agentInstances.binaryHint',
+                    : wslDistribution !== undefined
+                      ? 'setting.agentInstances.wslBinaryHint'
+                      : 'setting.agentInstances.binaryHint',
                 )
               "
               :html-for="`${uid}-binary`"
@@ -507,7 +522,9 @@ watch(
                 t(
                   driver === 'antigravity'
                     ? 'setting.agentInstances.antigravityHomeHint'
-                    : 'setting.agentInstances.homeHint',
+                    : wslDistribution !== undefined
+                      ? 'setting.agentInstances.wslHomeHint'
+                      : 'setting.agentInstances.homeHint',
                 )
               "
               :html-for="`${uid}-home`"

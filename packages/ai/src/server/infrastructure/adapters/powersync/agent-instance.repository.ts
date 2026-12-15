@@ -45,6 +45,7 @@ function fromLegacy(connection: LocalAgentConnection): AgentInstance {
     nativeConfig: {
       executablePath: connection.executablePath,
       ...(connection.homePath ? { homePath: connection.homePath } : {}),
+      ...(connection.wslDistribution ? { wslDistribution: connection.wslDistribution } : {}),
       writeScopes: connection.writeScopes,
       nativePermissionMode: connection.nativePermissionMode,
       ...(connection.acpLaunch ? { acpLaunch: connection.acpLaunch } : {}),
@@ -140,6 +141,7 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
       executablePath:
         record.nativeConfig?.executablePath ?? LOCAL_AGENT_DEFAULT_EXECUTABLES[record.driver],
       homePath: record.nativeConfig?.homePath,
+      wslDistribution: record.nativeConfig?.wslDistribution,
       nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
       writeScopes: record.nativeConfig?.writeScopes ?? [],
       ...(record.nativeConfig?.acpLaunch ? { acpLaunch: record.nativeConfig.acpLaunch } : {}),
@@ -162,6 +164,9 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
         enabled: record.enabled,
         executablePath: record.nativeConfig?.executablePath ?? prior.executablePath,
         homePath: record.nativeConfig ? record.nativeConfig.homePath : prior.homePath,
+        wslDistribution: record.nativeConfig
+          ? record.nativeConfig.wslDistribution
+          : prior.wslDistribution,
         nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
         writeScopes: record.nativeConfig?.writeScopes ?? prior.writeScopes,
         instanceSlug: prior.instanceSlug,
@@ -198,6 +203,7 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
         executablePath:
           record.nativeConfig?.executablePath ?? LOCAL_AGENT_DEFAULT_EXECUTABLES[driver],
         homePath: record.nativeConfig?.homePath,
+        wslDistribution: record.nativeConfig?.wslDistribution,
         nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
         writeScopes: record.nativeConfig?.writeScopes ?? [],
         ...(record.nativeConfig?.acpLaunch ? { acpLaunch: record.nativeConfig.acpLaunch } : {}),

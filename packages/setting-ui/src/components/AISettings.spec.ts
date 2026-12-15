@@ -756,6 +756,105 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(JSON.stringify(registry.execute.mock.calls)).not.toContain('fixture-private');
     expect(localClient.probeConnection).not.toHaveBeenCalled();
   });
+  it('keeps Windows-managed CLI actions and native discovery results out of a WSL draft', async () => {
+    const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Windows NT');
+    try {
+      const { wrapper, bridge, localClient } = await setup({ native: true, configured: ['codex'] });
+      localClient.probeConnection.mockResolvedValue({
+        status: 'ready',
+        models: [{ id: 'native-model', name: 'Native Model' }],
+        resolvedExecutablePath: 'C:\\Windows-fixture\\codex.exe',
+        account: { type: 'chatgpt', email: 'fixture@example.test' },
+      });
+      await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
+      await flushPromises();
+      const detail = wrapper.get('[data-testid="ai-provider-detail"]');
+      expect(detail.find('[data-testid="ai-native-model"]').exists()).toBe(true);
+      const managed = () =>
+        wrapper.findAll('summary').find((item) => item.text().includes('MemoFlow · Codex CLI'));
+      const panel = managed()!.element.closest('details')!;
+      bridge.invoke.mockResolvedValueOnce(
+        ok({
+          releases: [
+            {
+              version: '0.177.4',
+              state: 'installed',
+              source: 'codex-fixture.zst',
+              recommended: true,
+            },
+          ],
+        }),
+      );
+      panel.open = true;
+      panel.dispatchEvent(new Event('toggle'));
+      await flushPromises();
+      const use = wrapper
+        .findAll('button')
+        .find((item) => panel.contains(item.element) && item.text() === 'Use')!;
+      let complete!: () => void;
+      bridge.invoke.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            complete = () => resolve(ok({ stage: 'done', path: 'C:\\Windows-fixture\\late.exe' }));
+          }),
+      );
+      await use.trigger('click');
+      const launch = detail.get('[data-testid="ai-agent-launch-environment"]');
+      await launch.setValue('wsl');
+      expect(managed()).toBeUndefined();
+      expect(detail.find('[data-testid="ai-native-model"]').exists()).toBe(false);
+      expect(detail.find('[data-testid="ai-provider-discovery-source"]').exists()).toBe(false);
+      expect(
+        detail.get('[data-testid="ai-provider-check-status"]').attributes('disabled'),
+      ).toBeDefined();
+      const executable = detail.get('[data-testid="ai-native-executable"]');
+      await executable.setValue('/opt/fixture/codex');
+      complete();
+      await flushPromises();
+      expect(executable.element).toHaveProperty('value', '/opt/fixture/codex');
+      await launch.setValue('native');
+      expect(managed()).toBeDefined();
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+
+  it('saves a Windows DSH provider for an explicit WSL distribution', async () => {
+    const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Windows NT');
+    try {
+      const { wrapper, registry } = await setup({ native: true });
+      const field = (id: string) =>
+        wrapper.get('[data-testid="ai-agent-wizard"]').get('[data-testid="' + id + '"]');
+      await openIdentity(wrapper, 'dsh');
+      await field('ai-instance-continue').trigger('click');
+      const launch = field('ai-agent-launch-environment');
+      (launch.element as HTMLSelectElement).value = 'wsl';
+      await launch.trigger('change');
+      expect(field('ai-agent-wsl-distribution').exists()).toBe(true);
+      await field('ai-agent-instance-save').trigger('click');
+      expect(registry.execute).not.toHaveBeenCalled();
+      await field('ai-agent-wsl-distribution').setValue('Ubuntu-24.04');
+      await field('ai-instance-executable').setValue('/home/test/bin/dsh');
+      await field('ai-instance-home').setValue('/home/test/.dsh');
+      await field('ai-agent-instance-save').trigger('click');
+      await flushPromises();
+      expect(registry.execute).toHaveBeenCalledWith({
+        action: 'create',
+        instance: expect.objectContaining({
+          driver: 'dsh',
+          nativeConfig: expect.objectContaining({
+            executablePath: '/home/test/bin/dsh',
+            homePath: '/home/test/.dsh',
+            wslDistribution: 'Ubuntu-24.04',
+            writeScopes: [],
+          }),
+        }),
+      });
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+
   it('rejects duplicate IDs, keeps identity/config drafts when going back and uses one footer', async () => {
     const { wrapper, registry } = await setup({ native: true });
     await openIdentity(wrapper, 'codex');

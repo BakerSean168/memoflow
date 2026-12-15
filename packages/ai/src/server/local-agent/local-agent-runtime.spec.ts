@@ -70,6 +70,54 @@ async function setup(driver: 'codex' | 'claude' = 'codex', file?: string) {
 }
 
 it.skipIf(process.platform === 'win32')(
+  'binds WSL discovery to the same distribution for live and cached catalogs',
+  async () => {
+    // The injected driver never starts WSL. On POSIX the synthetic UNC paths
+    // cannot access a Windows share or a real Linux provider home.
+    const { store } = await setup();
+    const cwd = await mkdtemp(join(tmpdir(), 'mf-wsl-catalog-'));
+    ephemeralHomes.push(cwd);
+    const connection = await store.createConnection('owner', {
+      driver: 'dsh',
+      name: 'WSL',
+      executablePath: '/opt/memoflow-fixture/dsh',
+      homePath: '/opt/memoflow-fixture/home',
+      wslDistribution: 'Fixture-Distro',
+      enabled: true,
+      writeScopes: [],
+    });
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd,
+      createDriver: () => ({
+        async probe() {
+          return { status: 'ready' as const, models: [{ id: 'model', name: 'Model' }] };
+        },
+        async *run(): AsyncGenerator<NativeAgentEvent> {
+          throw new Error('No turns during discovery');
+        },
+        respond: () => false,
+        cancel() {},
+        async close() {},
+      }),
+    });
+    try {
+      const live = await runtime.probeConnection('owner', connection.id);
+      expect(live).toMatchObject({ status: 'ready', models: [{ id: 'model' }] });
+      expect(await runtime.cachedCatalogConnection('owner', connection.id)).toEqual(live);
+      const read = store.getConnection.bind(store);
+      vi.spyOn(store, 'getConnection').mockImplementation(async (...args) => ({
+        ...(await read(...args)),
+        wslDistribution: 'Another-Distro',
+      }));
+      expect(await runtime.cachedCatalogConnection('owner', connection.id)).toBeNull();
+    } finally {
+      await runtime.dispose();
+    }
+  },
+);
+
+it.skipIf(process.platform === 'win32')(
   'DSH default discovery and first turn resolve the same executable and Home',
   async () => {
     const db = createLocalAgentSqlite();

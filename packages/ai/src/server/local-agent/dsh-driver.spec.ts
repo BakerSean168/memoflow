@@ -2,7 +2,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LocalAgentStatusSchema } from '@memoflow/ai-contracts';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import * as wslSupport from './native-wsl';
+import * as snapshot from './snapshot-cheap-check';
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
 import { DshSessionListing } from './acp/dsh-session-listing';
 import { AcpDriver } from './acp-driver';
@@ -504,6 +506,61 @@ it.each([
       expect(event.request).toMatchObject({ operation });
       driver.respond(event.request.requestId, { type: 'permission', decision: 'approve_once' });
     }
+  }
+});
+
+it('lists WSL metadata with the same distro and Linux workspace instead of Windows paths', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'mf-dsh-wsl-list-'));
+  const target = { distribution: 'Fixture-Distro', cwd: '/mnt/d/work', home: '/home/fixture/.dsh' };
+  const saved = {
+    ...connection,
+    executablePath: '/home/fixture/bin/dsh',
+    homePath: target.home,
+    wslDistribution: target.distribution,
+  };
+  const selection = {
+    connectionId: saved.id,
+    revision: saved.revision,
+    createdAt: saved.createdAt,
+  };
+  try {
+    const resolve = vi.spyOn(wslSupport, 'resolveWslTarget').mockResolvedValue(target);
+    vi.spyOn(wslSupport, 'wslHostFile').mockReturnValue(cwd);
+    vi.spyOn(snapshot, 'resolveEffectiveExecutable').mockReturnValue(process.execPath);
+    vi.spyOn(snapshot, 'nativeExecutableSignature').mockReturnValue('fixture');
+    const instances: FakeAcp[] = [];
+    const listing = new DshSessionListing(
+      async () => ({ owner: 'owner', connection: saved, cwd }),
+      (options) => {
+        const fake = new FakeAcp(options);
+        instances.push(fake);
+        const request = fake.request.bind(fake);
+        fake.request = async (method, params) => {
+          if (method !== 'session/list') return request(method, params);
+          fake.calls.push({ method, params });
+          return {
+            sessions: [
+              { sessionId: 'linux-session', cwd: target.cwd },
+              { sessionId: 'windows-session', cwd },
+            ],
+          };
+        };
+        return fake as unknown as NativeRpcTransport;
+      },
+    );
+    const result = await listing.list(selection);
+    expect(resolve).toHaveBeenCalledWith(saved, cwd);
+    expect(instances[0]?.options).toMatchObject({
+      wsl: target,
+      cwd,
+      executable: saved.executablePath,
+    });
+    expect(instances[0]?.calls[1]).toEqual({ method: 'session/list', params: { cwd: target.cwd } });
+    expect(result).toMatchObject({ status: 'available', sessions: [{ key: expect.any(String) }] });
+    expect(instances[0]?.closed).toBe(true);
+  } finally {
+    vi.restoreAllMocks();
+    await rm(cwd, { recursive: true, force: true });
   }
 });
 

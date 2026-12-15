@@ -14,6 +14,7 @@ import {
   type NativeServerRequest,
 } from '../native-rpc-transport';
 import { LocalAgentError } from '../../../shared/local-agent-error';
+import { resolveWslTarget, type WslTarget } from '../native-wsl';
 import { nativeIdentity } from '../native-identity';
 
 /**
@@ -87,6 +88,8 @@ export interface CodexAppServerHandlers {
 
 export class CodexAppServerClient {
   private transport?: NativeRpcTransport;
+  private closing = false;
+  wslTarget?: WslTarget;
   version?: string;
   account?: LocalAgentAccountSummary;
 
@@ -98,10 +101,14 @@ export class CodexAppServerClient {
   ) {}
 
   async connect(): Promise<string> {
+    const wsl = await resolveWslTarget(this.connection, this.cwd);
+    if (this.closing) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    this.wslTarget = wsl;
     const transport = this.makeTransport({
       executable: this.connection.executablePath,
       args: ['app-server', '--listen', 'stdio://'],
       cwd: this.cwd,
+      ...(wsl ? { wsl } : {}),
       env: {
         ...process.env,
         ...(this.connection.homePath ? { CODEX_HOME: this.connection.homePath } : {}),
@@ -145,6 +152,7 @@ export class CodexAppServerClient {
             ...(account.account.email ? { email: account.account.email } : {}),
           }
         : null,
+      wsl?.distribution,
     );
   }
 
@@ -230,6 +238,7 @@ export class CodexAppServerClient {
   }
 
   async close(): Promise<void> {
+    this.closing = true;
     await this.transport?.close();
   }
 }

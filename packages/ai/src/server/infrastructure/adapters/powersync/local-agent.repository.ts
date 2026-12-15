@@ -46,6 +46,7 @@ function connectionFingerprint(connection: LocalAgentConnection) {
         connection.driver,
         connection.executablePath,
         connection.homePath ?? null,
+        ...(connection.wslDistribution ? ['wsl', connection.wslDistribution] : []),
         launch
           ? [
               launch.args,
@@ -242,6 +243,7 @@ export class LocalAgentRepository {
         ...previous,
         ...parsed,
         homePath: parsed.homePath,
+        wslDistribution: parsed.wslDistribution,
         // Clearing is explicit: an omitted launch keeps the saved one, an absent
         // one on a custom Agent removes it (the credential is revoked separately).
         acpLaunch: parsed.acpLaunch,

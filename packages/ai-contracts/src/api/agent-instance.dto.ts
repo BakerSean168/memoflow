@@ -4,6 +4,7 @@ import {
   LocalAgentAcpLaunchSchema,
   LocalAgentConnectionInputBaseSchema,
   LocalAgentDriverSchema,
+  LocalAgentWslDistributionSchema,
 } from './local-agent.dto';
 
 export const AgentDriverKindSchema = LocalAgentDriverSchema;
@@ -11,6 +12,7 @@ export type AgentDriverKind = z.infer<typeof AgentDriverKindSchema>;
 export const AgentNativeConfigSchema = LocalAgentConnectionInputBaseSchema.pick({
   executablePath: true,
   homePath: true,
+  wslDistribution: true,
   writeScopes: true,
   nativePermissionMode: true,
   // Present only for a user-added ACP Agent: its own entry arguments and the
@@ -41,6 +43,7 @@ export type CreateAgentInstance = z.infer<typeof CreateAgentInstanceSchema>;
  */
 export const UpdateAgentNativeConfigSchema = AgentNativeConfigSchema.extend({
   acpLaunch: LocalAgentAcpLaunchSchema.nullable().optional(),
+  wslDistribution: LocalAgentWslDistributionSchema.nullable().optional(),
 }).strict();
 export type UpdateAgentNativeConfig = z.infer<typeof UpdateAgentNativeConfigSchema>;
 export const UpdateAgentInstanceSchema = z

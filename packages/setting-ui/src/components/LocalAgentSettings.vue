@@ -16,6 +16,7 @@ import {
   LocalAgentConnectionInputSchema,
   LocalAgentAuthStateSchema,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
+  isWslAgentDriver,
   type LocalAgentAuthFailure,
   type LocalAgentAuthState,
   type LocalAgentConnection,
@@ -27,6 +28,7 @@ import { SystemChannels } from '@memoflow/desktop-contracts';
 import { settingUiHost } from '../setting-ui-host';
 
 const { SettingsPropertyRow, AgentDriverIcon } = settingUiHost.components;
+import AgentWslLaunchField from './AgentWslLaunchField.vue';
 import AntigravityAcpDownload from './AntigravityAcpDownload.vue';
 import ManualAgentSetup from './ManualAgentSetup.vue';
 import ManagedProviderCli from './ManagedProviderCli.vue';
@@ -85,6 +87,13 @@ const form = reactive<LocalAgentConnectionInput>({
   writeScopes: [],
   nativePermissionMode: 'supervised',
 });
+const wslDistribution = ref<string>();
+const showWsl = computed(
+  () =>
+    isWslAgentDriver(props.driver) &&
+    (/Windows/iu.test(globalThis.navigator?.userAgent ?? '') ||
+      props.connection?.wslDistribution !== undefined),
+);
 const isCustomAcp = computed(() => props.driver === 'custom-acp');
 const acpArgs = ref('');
 const acpCredentialEnv = ref('');
@@ -93,6 +102,7 @@ watch(
   () => [props.connection?.id, props.connection?.revision, props.driver, props.enabled],
   () => {
     const current = props.connection;
+    wslDistribution.value = current?.wslDistribution;
     // Carry the saved launch into the form: saving any other field must not
     // erase the entry arguments or the credential binding.
     acpArgs.value = current?.acpLaunch?.args.join(' ') ?? '';
@@ -112,13 +122,42 @@ watch(
   },
   { immediate: true },
 );
-const models = computed(() => (props.status?.status === 'ready' ? props.status.models : []));
+const draftDirty = computed(() => {
+  const connection = props.connection;
+  if (!connection) return false;
+  return (
+    form.executablePath !== connection.executablePath ||
+    (form.homePath?.trim() ?? '') !== (connection.homePath ?? '') ||
+    wslDistribution.value !== connection.wslDistribution
+  );
+});
+// A pending launch edit must not surface the previous environment’s account,
+// executable or catalog, or permit a probe against the still-saved target.
+const launchChanged = computed(
+  () =>
+    wslDistribution.value !== props.connection?.wslDistribution ||
+    (wslDistribution.value !== undefined && draftDirty.value),
+);
+function chooseManagedExecutable(path: string) {
+  if (wslDistribution.value === undefined) form.executablePath = path;
+}
+const models = computed(() =>
+  !launchChanged.value && props.status?.status === 'ready' ? props.status.models : [],
+);
 const account = computed(() =>
-  props.enabled !== false && props.status?.status === 'ready' ? props.status.account : undefined,
+  !launchChanged.value && props.enabled !== false && props.status?.status === 'ready'
+    ? props.status.account
+    : undefined,
 );
 const showAccount = ref(false);
 watch(
-  () => [props.connection?.id, props.identity?.instanceSlug, props.driver, props.status],
+  () => [
+    props.connection?.id,
+    props.identity?.instanceSlug,
+    props.driver,
+    props.status,
+    launchChanged.value,
+  ],
   () => {
     showAccount.value = false;
   },
@@ -151,7 +190,7 @@ const executableSource = computed(() =>
     : t('setting.agentInstances.hostPath'),
 );
 const discoveryHint = computed(() => {
-  if (!form.enabled || draftDirty.value) return '';
+  if (!form.enabled || draftDirty.value || launchChanged.value) return '';
   const status = props.status;
   if (status?.status === 'not_installed') return t('setting.agentInstances.discoveryMissing');
   if (status?.status === 'ready' && !status.models.length)
@@ -163,6 +202,7 @@ const discoveryHint = computed(() => {
   return '';
 });
 const statusLabel = computed(() => {
+  if (launchChanged.value) return t('setting.agentInstances.unchecked');
   if (!form.enabled) return t('setting.ai.inactiveProvider');
   if (props.status?.status === 'ready')
     return (
@@ -186,6 +226,8 @@ const validated = computed(() =>
   LocalAgentConnectionInputSchema.safeParse({
     ...form,
     homePath: form.homePath?.trim() || undefined,
+    wslDistribution: wslDistribution.value,
+    writeScopes: wslDistribution.value === undefined ? form.writeScopes : [],
     ...(isCustomAcp.value
       ? {
           acpLaunch: {
@@ -260,15 +302,6 @@ const loginMessage = computed(() => {
   if (props.status?.status === 'unavailable')
     return t('setting.agentInstances.antigravityUnavailable');
   return '';
-});
-const draftDirty = computed(() => {
-  if (!connectionId.value) return false;
-  const connection = props.connection;
-  if (!connection) return false;
-  return (
-    form.executablePath !== connection.executablePath ||
-    (form.homePath?.trim() ?? '') !== (connection.homePath ?? '')
-  );
 });
 const showLoginAction = computed(
   () =>
@@ -488,14 +521,14 @@ onBeforeUnmount(stopPolling);
             {{ connection?.name ?? identity?.name ?? names[driver] }}
           </h3>
           <code
-            v-if="connection"
+            v-if="connection && !launchChanged"
             class="block truncate text-xs text-muted-foreground"
             :title="connection.executablePath"
             data-testid="ai-provider-command"
             >{{ connection.executablePath }}</code
           >
           <div
-            v-if="connection"
+            v-if="connection && !launchChanged"
             class="truncate text-xs text-muted-foreground"
             :title="status?.resolvedExecutablePath"
             data-testid="ai-provider-discovery-source"
@@ -521,7 +554,7 @@ onBeforeUnmount(stopPolling);
       </div>
       <div class="ml-auto flex shrink-0 items-center gap-1.5">
         <span
-          v-if="!draftDirty && status?.version"
+          v-if="!draftDirty && !launchChanged && status?.version"
           class="max-w-24 shrink-0 truncate font-mono text-xs text-muted-foreground"
           data-testid="ai-provider-runtime-version"
           >v{{ status.version.replace(/^v/, '') }}</span
@@ -532,7 +565,7 @@ onBeforeUnmount(stopPolling);
           variant="ghost"
           size="icon"
           class="size-7"
-          :disabled="busy || !enabled || draftDirty"
+          :disabled="busy || !enabled || draftDirty || launchChanged"
           :aria-label="t('aiAssistant.local.check')"
           :title="t('aiAssistant.local.check')"
           data-testid="ai-provider-check-status"
@@ -746,13 +779,16 @@ onBeforeUnmount(stopPolling);
         {{ t('aiAssistant.local.runtime') }}
       </h4>
       <div class="border-t border-border pt-5">
+        <AgentWslLaunchField v-if="showWsl" v-model="wslDistribution" :busy="busy" />
         <SettingsPropertyRow
           :label="t('aiAssistant.local.executable')"
           :description="
             t(
               driver === 'antigravity'
                 ? 'setting.agentInstances.antigravityBinaryHint'
-                : 'setting.agentInstances.binaryHint',
+                : wslDistribution !== undefined
+                  ? 'setting.agentInstances.wslBinaryHint'
+                  : 'setting.agentInstances.binaryHint',
             )
           "
           :html-for="`${uid}-executable`"
@@ -766,11 +802,11 @@ onBeforeUnmount(stopPolling);
             class="h-8 rounded-lg text-xs"
         /></SettingsPropertyRow>
         <ManagedProviderCli
-          v-if="driver === 'codex' || driver === 'opencode'"
+          v-if="wslDistribution === undefined && (driver === 'codex' || driver === 'opencode')"
           :driver="driver"
           :key="driver + ':' + (connectionId ?? identity?.instanceSlug)"
           :disabled="busy"
-          @choose="form.executablePath = $event"
+          @choose="chooseManagedExecutable"
         />
         <AntigravityAcpDownload v-if="driver === 'antigravity'" :disabled="busy" />
         <ManualAgentSetup
@@ -824,7 +860,9 @@ onBeforeUnmount(stopPolling);
             t(
               driver === 'antigravity'
                 ? 'setting.agentInstances.antigravityHomeHint'
-                : 'setting.agentInstances.homeHint',
+                : wslDistribution !== undefined
+                  ? 'setting.agentInstances.wslHomeHint'
+                  : 'setting.agentInstances.homeHint',
             )
           "
           :html-for="`${uid}-home`"
@@ -868,7 +906,7 @@ onBeforeUnmount(stopPolling);
           variant="ghost"
           size="sm"
           class="h-6 px-1 text-xs"
-          :disabled="busy || !form.enabled"
+          :disabled="busy || !form.enabled || launchChanged"
           @click="emit('check')"
           ><RefreshCw class="mr-1.5 size-3" />{{ t('setting.ai.refreshModels') }}</Button
         >
@@ -949,7 +987,7 @@ onBeforeUnmount(stopPolling);
           type="button"
           variant="outline"
           size="sm"
-          :disabled="busy || !form.enabled"
+          :disabled="busy || !form.enabled || launchChanged"
           @click="emit('check')"
           >{{ t('aiAssistant.local.check') }}</Button
         ><Button
