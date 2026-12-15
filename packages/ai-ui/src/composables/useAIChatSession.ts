@@ -73,6 +73,7 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
   const {
     runtimeChoice,
     historyIncomplete,
+    observedActiveRun,
     chatConversationId,
     chatTimeline,
     conversationTitle,
@@ -375,6 +376,16 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
 
   return {
     runtimeChoice,
+    observedActiveRun,
+    async refreshObservedHistory() {
+      const id = chatConversationId.value;
+      if (!id || chatLoading.value) return;
+      try {
+        await conversation.refreshRuntimeHistory(id);
+      } catch (error) {
+        toast.error(getAIErrorMessage(error, t, 'aiAssistant.dialogs.chat.loadFailed'));
+      }
+    },
     historyIncomplete,
     respondNativeRequest: stream.respondNativeRequest,
     answerAskUser: stream.answerAskUser,

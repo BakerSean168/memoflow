@@ -45,8 +45,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('AIActivityTimeline', () => {
   // T3 59c38681 MessagesTimeline.browser.test.tsx:893; Vue render/click translation.
-  // Known P1 baseline: missing aria-controls/detail ID; unexpected success fails.
-  it.fails("keeps expanded tool output outside the row's toggle button", async () => {
+  it("keeps expanded tool output outside the row's toggle button", async () => {
     const wrapper = render({
       ...item,
       toolActivities: [
@@ -69,6 +68,8 @@ describe('AIActivityTimeline', () => {
       const controls = toggle.attributes('aria-controls');
       expect(controls).toBeTruthy();
       expect(wrapper.find(`[id="${controls}"]`).element.contains(output.element)).toBe(true);
+      await toggle.trigger('click');
+      expect(toggle.attributes('aria-controls')).toBeUndefined();
     } finally {
       wrapper.unmount();
     }
@@ -258,36 +259,64 @@ describe('AIActivityTimeline', () => {
       nativeActivities: [{ toolCallId: 'search-1', label: 'webSearch', state: 'completed' }],
       items: nativeItems,
     };
-    setItemRunTiming(settled, {
+    const timing = {
       runId: 'native',
       startedAt: 1_000,
       completedAt: 9_420,
       pausedDurationMs: 0,
       terminalObserved: true,
+    };
+    setItemRunTiming(settled, timing);
+    const live = render({
+      ...item,
+      id: settled.id,
+      items: [
+        ...nativeItems.slice(0, 2),
+        {
+          ...nativeItems[2]!,
+          status: 'running',
+          detail: { kind: 'search', query: 'AI chip ramp', resultCount: 0 },
+        },
+      ],
     });
-    const wrapper = render(settled);
-    expect(wrapper.get('[data-testid="ai-agent-phase"]').text()).toBe('Worked for 8.4s');
-    expect(wrapper.find('[data-testid="ai-turn-elapsed"]').exists()).toBe(false);
+    expect(live.get('[data-testid="ai-tool-activity"]').text()).toContain('Searching');
+    await live.setProps({ item: settled });
+    // Rehydrate the public snapshot in a fresh component, without local disclosure state.
+    const replay: ChatItem = JSON.parse(JSON.stringify(settled));
+    setItemRunTiming(replay, timing);
+    for (const wrapper of [live, render(replay)]) {
+      expect(wrapper.find('[data-testid="ai-tool-activity"]').exists()).toBe(false);
 
-    await wrapper.get('[data-testid="ai-agent-phase"]').trigger('click');
-    await wrapper.get('[data-testid="ai-work-group-toggle"]').trigger('click');
-    const entries = wrapper.findAll('[data-testid="ai-work-entry"]');
-    expect(entries.map((entry) => entry.get('[data-thread-find-text]').text())).toEqual([
-      'Thought',
-      'Searched web search',
-      'Searched web search',
-      'Searched web search',
-    ]);
-    for (const entry of entries) await entry.trigger('click');
-    expect(wrapper.text()).toContain('Check chip news before open models.');
-    expect(wrapper.text()).toContain('AI chip ramp');
-    expect(wrapper.text()).toContain('open model release');
-    expect(wrapper.text()).toContain('inference billing');
-    expect(wrapper.text()).toContain('2 results');
-    // A single settled search group holds the reasoning fold plus tools, while
-    // the fold label stays one continuous click target.
-    expect(wrapper.findAll('[data-testid="ai-work-entry"]')).toHaveLength(4);
-    wrapper.unmount();
+      expect(wrapper.get('[data-testid="ai-agent-phase"]').text()).toBe('Worked for 8.4s');
+      expect(wrapper.find('[data-testid="ai-turn-elapsed"]').exists()).toBe(false);
+
+      await wrapper.get('[data-testid="ai-agent-phase"]').trigger('click');
+      await wrapper.get('[data-testid="ai-work-group-toggle"]').trigger('click');
+      const entries = wrapper.findAll('[data-testid="ai-work-entry"]');
+      expect(entries.map((entry) => entry.get('[data-thread-find-text]').text())).toEqual([
+        'Thought',
+        'Searched web search',
+        'Searched web search',
+        'Searched web search',
+      ]);
+      const details = [
+        'Check chip news before open models.',
+        'AI chip ramp',
+        'open model release',
+        'inference billing',
+      ];
+      for (const [index, entry] of entries.entries()) {
+        await entry.trigger('click');
+        const id = entry.attributes('aria-controls');
+        expect(id).toBeTruthy();
+        expect(wrapper.get(`[id="${id}"]`).text()).toContain(details[index]);
+      }
+      expect(wrapper.text()).toContain('2 results');
+      // A single settled search group holds the reasoning fold plus tools, while
+      // the fold label stays one continuous click target.
+      expect(wrapper.findAll('[data-testid="ai-work-entry"]')).toHaveLength(4);
+      wrapper.unmount();
+    }
   });
 
   it('shows a running native search as visible work before the turn settles', () => {

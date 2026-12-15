@@ -133,6 +133,16 @@ export default {
     importDriver: '暂不支持此驱动。可导入 codex、claudeAgent、pi 或 opencode。',
     configInvalid: '请检查名称、程序路径、配置目录以及 ACP 参数或变量名。',
     managedCodex: {
+      source: '来源：OpenAI 官方 GitHub 发行版。MemoFlow 校验固定的 SHA-256。',
+      missing: '未安装',
+      installed: '已安装',
+      damaged: '需要修复',
+      blocked: '无法证明归属',
+      recommended: '推荐',
+      refresh: '刷新状态',
+      loading: '正在检查托管版本…',
+      unavailable: '暂时无法检查。请确认本机平台受支持，或等维护结束后重试。',
+
       install: '安装',
       update: '并排更新',
       select: '使用',

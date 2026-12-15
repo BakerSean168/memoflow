@@ -183,7 +183,10 @@ describe('RoutineCapsulePreview quick workspace', () => {
     expect(wrapper.findAll('[data-testid="routine-capsule-occurrence"]')).toHaveLength(1);
     expect(wrapper.text()).toContain('Every minute');
     expect(wrapper.find('[aria-label="Every 1 min"]').exists()).toBe(true);
-    expect(wrapper.find('[aria-label="Pending"]').exists()).toBe(true);
+    // Simplified rows drop the left Pending marker (only overdue keeps an
+    // alert icon); the pending group header still carries the count.
+    expect(wrapper.find('[aria-label="Pending"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Pending 1"]').exists()).toBe(true);
     // Header is title-only now: the pending count moved to the capsule badge.
     expect(wrapper.find('[data-testid="routine-capsule-pending"]').exists()).toBe(false);
     expect(wrapper.find('[data-capsule-preview-summary]').exists()).toBe(false);

@@ -1116,6 +1116,52 @@ describe('useAIChatSession Mastra-native open chat', () => {
       expect(session.chatLoading.value).toBe(false);
     },
   );
+  it('loads a detached live snapshot and refreshes interrupted text without sending queued work', async () => {
+    const service = createServiceStub();
+    const runtime = createRuntimeStub();
+    const session = mountComposable(service, runtime, 'desktop');
+    const conversation = {
+      id: 'native-chat',
+      runtimeKind: 'local_agent' as const,
+      connectionId: 'codex',
+      modelId: 'native-model',
+      name: 'Chat',
+      driver: 'codex' as const,
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const reply = {
+      id: 'partial',
+      conversationId: 'native-chat',
+      role: 'assistant',
+      content: 'Partial',
+      localAgentSource: { runId: 'r', connectionId: 'codex', modelId: 'native-model' },
+    };
+    runtime.listMessages.mockResolvedValueOnce({
+      conversationId: 'native-chat',
+      activeRunId: 'r',
+      messages: [reply],
+      incomplete: true,
+    });
+    await session.selectConversation(conversation, service as never, vi.fn(), () => '');
+    expect(session.observedActiveRun.value).toBe(true);
+    expect(session.chatTimeline.value).toMatchObject([
+      { status: 'generating', content: 'Partial' },
+    ]);
+    expect(session.queuedTurn.item.value).toBeUndefined();
+    runtime.listMessages.mockResolvedValueOnce({
+      conversationId: 'native-chat',
+      messages: [{ ...reply, runOutcome: { runId: 'r', status: 'interrupted' } }],
+      incomplete: true,
+    });
+    await session.refreshObservedHistory();
+    expect(session.observedActiveRun.value).toBe(false);
+    expect(session.chatTimeline.value).toMatchObject([
+      { status: 'interrupted', content: 'Partial' },
+    ]);
+    expect(runtime.streamMessage).not.toHaveBeenCalled();
+  });
+
   it('keeps native creation/history/deletion separate from builtin shells and workflow recovery', async () => {
     const service = createServiceStub();
     const runtime = createRuntimeStub();

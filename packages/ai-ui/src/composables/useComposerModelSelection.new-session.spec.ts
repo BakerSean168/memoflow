@@ -133,7 +133,7 @@ describe('composer new-session initialisation', () => {
     expect(view.runtimeChoice.value).toEqual(nativeSelection);
   });
 
-  it('falls back to sticky memory and notices once when the explicit default is gone', () => {
+  it('does not switch native identity when its catalog entry disappears', () => {
     writeNewSessionDefault(
       {
         enabled: true,
@@ -146,13 +146,13 @@ describe('composer new-session initialisation', () => {
     expect(view.composer.applyNewSessionSelection()).toBe('applied');
     // The directory arrives and proves the default Agent is gone.
     view.setSnapshot(emptySnapshot());
-    expect(view.runtimeChoice.value).toEqual(nativeSelection);
-    expect(toastWarning).toHaveBeenCalledTimes(1);
+    expect(view.runtimeChoice.value).toMatchObject({ connectionId: 'removed-agent', modelId: 'x' });
+    expect(toastWarning).not.toHaveBeenCalled();
     view.setSnapshot(claudeSnapshot());
-    expect(toastWarning).toHaveBeenCalledTimes(1);
+    expect(toastWarning).not.toHaveBeenCalled();
   });
 
-  it('replaces a pending explicit default with sticky memory once the directory loads', () => {
+  it('preserves a pending native choice after directory load and on reopen', () => {
     writeNewSessionDefault(
       {
         enabled: true,
@@ -170,8 +170,10 @@ describe('composer new-session initialisation', () => {
       modelId: 'x',
     });
     view.setSnapshot(emptySnapshot());
-    expect(view.runtimeChoice.value).toEqual({ runtimeKind: 'builtin' });
-    expect(toastWarning).toHaveBeenCalledTimes(1);
+    view.chatConversationId.value = 'reopened';
+    expect(view.composer.applyNewSessionSelection()).toBe('none');
+    expect(view.runtimeChoice.value).toMatchObject({ connectionId: 'removed-agent', modelId: 'x' });
+    expect(toastWarning).not.toHaveBeenCalled();
   });
 
   it('leaves an existing conversation selection untouched', () => {

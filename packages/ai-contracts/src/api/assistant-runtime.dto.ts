@@ -634,6 +634,8 @@ export const AssistantRuntimeHistoryViewSchema = z
   .object({
     conversationId: z.string().min(1),
     messages: z.array(AssistantRuntimeMessageViewSchema),
+    /** Point-in-time observation only; not a reattachment token. */
+    activeRunId: z.string().min(1).optional(),
     incomplete: z.boolean().optional(),
   })
   .strict();

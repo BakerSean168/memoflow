@@ -484,6 +484,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
   const canSendMessage = computed(
     () =>
       !chatSession.chatLoading.value &&
+      !chatSession.observedActiveRun?.value &&
       !chatSession.attachmentIntakePending.value &&
       !goalWorkflow.goalAgentLoading.value &&
       !goalWorkflow.goalAgentResuming.value &&
@@ -702,6 +703,8 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       revokeHandoff,
       runtimeChoice: chatSession.runtimeChoice,
       historyIncomplete: chatSession.historyIncomplete,
+      observedActiveRun: chatSession.observedActiveRun,
+      refreshObservedHistory: chatSession.refreshObservedHistory,
       respondNativeRequest: chatSession.respondNativeRequest,
       answerAskUser: chatSession.answerAskUser,
       cancelAskUser: chatSession.cancelAskUser,
