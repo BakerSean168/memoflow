@@ -3,7 +3,6 @@ import { useI18n } from 'vue-i18n';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import { unwrap } from '@memoflow/transport-contracts/result';
 import { isTaskOccurrenceOnTodaySurface } from '../utils/task-occurrence-presentation';
-import { useTaskStore } from '../stores/task-store';
 import { useTaskOccurrences } from './useTaskOccurrences';
 import { taskUiHost } from '../task-ui-host';
 
@@ -26,7 +25,6 @@ export function useTaskTodayRange() {
 
 /** Canonical Today owner projection shared by Management, Home and Capsule. */
 export function useTaskToday(isActive: () => boolean = () => true) {
-  const store = useTaskStore();
   const { t } = useI18n();
   const { operations, instances, read } = useTaskTodayRange();
   const resolveIdentityScope = taskUiHost.useServerStateIdentityScope();
@@ -113,7 +111,7 @@ export function useTaskToday(isActive: () => boolean = () => true) {
     instances,
     detailsLoading,
     detailsError,
-    isLoading: computed(() => store.isLoading || detailsLoading.value),
+    isLoading: computed(() => operations.rangeLoading.value || detailsLoading.value),
     error: computed(
       () =>
         operations.rangeError.value ??
