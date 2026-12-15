@@ -335,6 +335,39 @@ describe('T3 model picker / conditional traits / enforced permissions', () => {
     wrapper.unmount();
   });
 
+  it('labels the direct handoff gesture and keeps review separate for an open native chat', async () => {
+    const source = { ...agents[2]!, configured: true };
+    const target = { ...source, id: 'local:claude', name: 'Claude', driver: 'claude' };
+    const model = {
+      ...models[0]!,
+      agentKey: target.id,
+      agentInstanceId: 'claude',
+      providerId: 'claude',
+    };
+    const wrapper = setup({
+      agents: [source, target],
+      models: [model],
+      native: true,
+      hasConversationHistory: true,
+      selectedAgentId: source.id,
+    });
+    await openModels(wrapper);
+    await wrapper.get('[data-testid="ai-model-picker-agent-local:claude"]').trigger('click');
+    const row = wrapper.get('[data-testid="ai-model-picker-option"]');
+    expect(row.text()).toContain('普通聊天正文');
+    await wrapper.get('[data-testid="ai-model-picker-review"]').trigger('click');
+    expect(wrapper.emitted('switchWithHistory')).toBeUndefined();
+    expect(wrapper.emitted('selectModel')).toEqual([[model.key, target.id]]);
+    await wrapper
+      .get('[data-testid="ai-model-picker-search"]')
+      .trigger('keydown', { key: '1', ctrlKey: true });
+    expect(wrapper.emitted('selectModel')).toHaveLength(2);
+    expect(wrapper.emitted('switchWithHistory')).toBeUndefined();
+    await row.trigger('click');
+    expect(wrapper.emitted('switchWithHistory')).toEqual([[model.key, target.id]]);
+    wrapper.unmount();
+  });
+
   it('browses another discovered native catalog and emits exactly one complete model choice', async () => {
     const native = {
       key: 'native-model',

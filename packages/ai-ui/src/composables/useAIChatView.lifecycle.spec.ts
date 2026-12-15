@@ -1249,7 +1249,27 @@ it('projects the active handoff from native summaries and revokes only its displ
     );
     const revoke = vi.spyOn(flow.local, 'revokeHandoff');
     const selection = [{ id: 'reviewed', role: 'user' as const, content: 'Only this' }];
-    const switched = await flow.local.switchConversation(chat.id, target.id, modelId, selection);
+    const expected = {
+      owner: 'profile-a',
+      conversationId: chat.id,
+      source: { id: source.id, modelId, revision: source.revision, createdAt: source.createdAt },
+      target: { id: target.id, modelId, revision: target.revision, createdAt: target.createdAt },
+    };
+    // Exercise both client serialization and authenticated host validation.
+    await expect(
+      flow.local.switchConversation(chat.id, target.id, modelId, selection, {
+        ...expected,
+        owner: 'profile-b',
+      }),
+    ).rejects.toThrow();
+    const switched = await flow.local.switchConversation(
+      chat.id,
+      target.id,
+      modelId,
+      selection,
+      expected,
+    );
+    expect(switched.pendingHandoff?.sourceBinding).toEqual(expected.source);
     ({ wrapper } = await mountView(flow.provide, {
       composerOnly: false,
       hideConversationSidebar: true,

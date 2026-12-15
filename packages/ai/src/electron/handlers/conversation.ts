@@ -150,6 +150,7 @@ export function registerConversationHandlers(
             return ok(
               await runtime.switchConversation(owner, input.id, {
                 selection: input.selection,
+                expected: input.expected,
                 connectionId: input.connectionId,
                 modelId: input.modelId,
               }),

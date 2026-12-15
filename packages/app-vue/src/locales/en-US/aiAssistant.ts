@@ -109,6 +109,9 @@ export default {
         hint: 'Allow commands and edits without prompts.',
       },
     },
+    handoffDirect: 'Switch and include up to {limit} chat messages on your next turn',
+    handoffReview: 'Review or skip',
+    handoffChanged: 'No eligible chat text or the conversation changed. Choose Review or skip.',
     handoffTitle: 'Switch to {target}',
     handoffHelp:
       'Up to {limit} messages are preselected. Review and uncheck any private details or credentials. Switching sends nothing. Only checked text that fits the context budget travels with your next message.',

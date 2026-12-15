@@ -552,6 +552,8 @@
                 :disabled="chatLoading"
                 :loading="composerLoading"
                 @refresh="refreshComposerCatalog"
+                :has-conversation-history="Boolean(chatConversationId && chatTimeline.length)"
+                @switch-with-history="switchWithHistory"
                 @select-model="selectComposerModel"
                 @model-option="selectNativeModelOption"
                 @permission="selectPermission"
@@ -807,6 +809,7 @@ const {
   composerCatalog,
   refreshComposerCatalog,
   selectComposerModel,
+  switchWithHistory,
 } = model;
 const handoffIds = ref<string[]>([]);
 function toggleHandoff(id: string, checked: boolean) {

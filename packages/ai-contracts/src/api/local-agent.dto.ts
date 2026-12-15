@@ -255,6 +255,25 @@ export type LocalAgentConversationCreate = z.infer<typeof LocalAgentConversation
  * limit, never permission to forward the full conversation.
  */
 export const HANDOFF_SELECTION_LIMIT = 12;
+/** One explicit picker action, never a saved permission. The authenticated owner is authoritative. */
+const HandoffEndpointSchema = z
+  .object({
+    id,
+    modelId: id,
+    revision: LocalAgentConnectionSchema.shape.revision,
+    createdAt: LocalAgentConnectionSchema.shape.createdAt,
+  })
+  .strict();
+export const HandoffExpectationSchema = z
+  .object({
+    owner: id,
+    conversationId: id,
+    source: HandoffEndpointSchema,
+    target: HandoffEndpointSchema,
+  })
+  .strict();
+export type HandoffExpectation = z.infer<typeof HandoffExpectationSchema>;
+
 export const HandoffSelectionSchema = z
   .array(
     z
@@ -294,6 +313,8 @@ export function selectableHandoffText(
 export const LocalAgentContextHandoffSchema = z
   .object({
     fromConnectionId: id,
+    /** Only present on a single-click switch. Recheck on delivery, including after restart. */
+    sourceBinding: HandoffEndpointSchema.optional(),
     fromDriver: LocalAgentDriverSchema,
     fromModelId: id,
     /** Connection the handoff was written for; only its first turn consumes it. */
@@ -757,6 +778,7 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
   z
     .object({
       action: z.literal('switch_conversation'),
+      expected: HandoffExpectationSchema.optional(),
       selection: HandoffSelectionSchema.optional(),
       id,
       connectionId: id,

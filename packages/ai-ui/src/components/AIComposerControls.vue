@@ -16,7 +16,11 @@ import {
 } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { Popover, PopoverContent, PopoverTrigger } from '@memoflow/ui-vue-shadcn';
-import { AIChatPermissionModeSchema, resolveCompatibleRuntimeMode } from '@memoflow/ai-contracts';
+import {
+  AIChatPermissionModeSchema,
+  HANDOFF_SELECTION_LIMIT,
+  resolveCompatibleRuntimeMode,
+} from '@memoflow/ai-contracts';
 import type {
   AIChatPermissionMode,
   AgentDriverKind,
@@ -46,6 +50,7 @@ const props = defineProps<{
   selectedModelKey: string;
   nativeModelOptions?: LocalAgentModelOptions;
   native: boolean;
+  hasConversationHistory?: boolean;
   permissionMode?: AIChatPermissionMode;
   disabled: boolean;
   loading?: boolean;
@@ -62,6 +67,7 @@ const emit = defineEmits<{
     agentId: string,
     option?: { kind: keyof LocalAgentModelOptions; value: string },
   ];
+  switchWithHistory: [modelKey: string, agentId: string];
   modelOption: [kind: keyof LocalAgentModelOptions, value?: string];
   settings: [];
   permission: [mode: AIChatPermissionMode];
@@ -376,6 +382,22 @@ function setMenu(menu: 'models', opened: boolean) {
 }
 function focusTraits() {
   traitsPanel.value?.focusSelected();
+}
+function offersHandoff(model: ComposerModel) {
+  return (
+    props.native &&
+    props.hasConversationHistory &&
+    model.agentKey !== props.selectedAgentId &&
+    model.agentKey.startsWith('local:') &&
+    props.agents.some((agent) => agent.id === model.agentKey && agent.configured) &&
+    props.agents.some((agent) => agent.id === props.selectedAgentId && agent.configured)
+  );
+}
+function chooseRow(model: ComposerModel) {
+  if (!offersHandoff(model)) return selectModel(model);
+  if (!canChooseModel(model)) return;
+  emit('switchWithHistory', model.key, model.agentKey);
+  openMenu.value = null;
 }
 function selectModel(model: ComposerModel) {
   if (!canChooseModel(model)) return;
@@ -728,7 +750,7 @@ watch([activeSection, search, () => enabledAgents.value.length], () => {
                         blockedMessage(agents.find((agent) => agent.id === model.agentKey)) ||
                         model.modelName + ' · ' + model.providerName
                       "
-                      @click="selectModel(model)"
+                      @click="chooseRow(model)"
                     >
                       <AgentDriverIcon
                         :driver="
@@ -755,10 +777,36 @@ watch([activeSection, search, () => enabledAgents.value.length], () => {
                           ·
                           {{ model.providerName }}
                         </span>
+                        <span v-if="offersHandoff(model)" class="mt-1 block text-xs text-primary">
+                          {{
+                            t('aiAssistant.composer.handoffDirect', {
+                              limit: HANDOFF_SELECTION_LIMIT,
+                            })
+                          }}
+                        </span>
                       </span>
                       <kbd
-                        v-if="index < 9"
+                        v-if="index < 9 && !offersHandoff(model)"
                         class="mt-0.5 shrink-0 text-[9px] text-muted-foreground"
+                        data-testid="ai-model-picker-shortcut"
+                        >Ctrl+{{ index + 1 }}</kbd
+                      >
+                    </button>
+                    <button
+                      v-if="offersHandoff(model)"
+                      type="button"
+                      class="shrink-0 rounded-md p-1 text-xs hover:bg-muted focus-visible:ring-2 focus-visible:ring-primary"
+                      data-testid="ai-model-picker-review"
+                      :aria-label="
+                        model.modelName + ' · ' + t('aiAssistant.composer.handoffReview')
+                      "
+                      :disabled="!canChooseModel(model)"
+                      @click="selectModel(model)"
+                    >
+                      {{ t('aiAssistant.composer.handoffReview') }}
+                      <kbd
+                        v-if="index < 9"
+                        class="block text-[9px] text-muted-foreground"
                         data-testid="ai-model-picker-shortcut"
                         >Ctrl+{{ index + 1 }}</kbd
                       >

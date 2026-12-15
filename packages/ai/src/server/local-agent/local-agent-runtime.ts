@@ -37,6 +37,7 @@ import {
   LocalAgentConversationSchema,
   HandoffSelectionSchema,
   type HandoffSelection,
+  type HandoffExpectation,
   AIChatPermissionModeSchema,
   AGENT_SUPPORTED_RUNTIME_MODES,
   resolveCompatibleRuntimeMode,
@@ -1708,10 +1709,27 @@ export class LocalAgentRuntime {
       grantId: conversation.handoffReceipt?.grantId,
       build: async (maxBytes) => {
         // Check again after knowledge hydration, immediately before driver.run.
+        const source = handoff.sourceBinding;
+        const previous =
+          source &&
+          (await this.persist(async () => {
+            try {
+              return await this.options.store.getConnection(identityId, handoff.fromConnectionId);
+            } catch (error) {
+              if (error instanceof LocalAgentError && error.code === 'NOT_FOUND') return null;
+              throw error;
+            }
+          }));
         const latest = await this.persist(() =>
           this.options.store.getConnection(identityId, handoff.toConnectionId),
         );
         if (
+          (source &&
+            (!previous ||
+              source.id !== previous.id ||
+              source.modelId !== handoff.fromModelId ||
+              previous.revision !== source.revision ||
+              previous.createdAt !== source.createdAt)) ||
           !handoff.targetProof ||
           handoff.targetProof !== (await this.handoffTargetProof(identityId, latest, modelId))
         ) {
@@ -1808,7 +1826,12 @@ export class LocalAgentRuntime {
   async switchConversation(
     identityId: string,
     id: string,
-    input: { connectionId: string; modelId: string; selection?: HandoffSelection },
+    input: {
+      connectionId: string;
+      modelId: string;
+      selection?: HandoffSelection;
+      expected?: HandoffExpectation;
+    },
   ): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
     return this.withConversationLock(identityId, id, () =>
       this.switchConversationLocked(identityId, id, input),
@@ -1818,7 +1841,12 @@ export class LocalAgentRuntime {
   private async switchConversationLocked(
     identityId: string,
     id: string,
-    input: { connectionId: string; modelId: string; selection?: HandoffSelection },
+    input: {
+      connectionId: string;
+      modelId: string;
+      selection?: HandoffSelection;
+      expected?: HandoffExpectation;
+    },
   ): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
     this.assertActive();
     if (
@@ -1834,6 +1862,21 @@ export class LocalAgentRuntime {
       this.options.store.getConnection(identityId, input.connectionId),
     );
     if (!target.enabled) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    const { expected } = input;
+    if (
+      expected &&
+      (expected.owner !== identityId ||
+        expected.conversationId !== id ||
+        expected.source.id !== current.connectionId ||
+        expected.source.modelId !== current.modelId ||
+        expected.target.id !== target.id ||
+        expected.target.modelId !== input.modelId ||
+        expected.target.revision !== target.revision ||
+        expected.target.createdAt !== target.createdAt ||
+        current.connectionId === target.id ||
+        !input.selection?.length)
+    )
+      throw new LocalAgentError('CONFLICT');
     // The switch must be usable immediately: an unknown catalog passes through so
     // the native session reports the real reason, but a fresh deterministic state
     // or a fresh catalog without the model fails before anything is written.
@@ -1875,6 +1918,7 @@ export class LocalAgentRuntime {
       throw new LocalAgentError('CONFLICT');
     const switched = await this.persist(() =>
       this.options.store.switchConversation(identityId, id, {
+        expected,
         connectionId: target.id,
         modelId: input.modelId,
         ...(!transfer
@@ -1882,6 +1926,7 @@ export class LocalAgentRuntime {
           : {
               handoff: {
                 fromConnectionId: current.connectionId,
+                ...(expected ? { sourceBinding: expected.source } : {}),
                 fromDriver: current.driver,
                 fromModelId: current.modelId,
                 toConnectionId: target.id,
