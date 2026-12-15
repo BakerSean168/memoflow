@@ -774,6 +774,7 @@
       :goal-start="goal?.start ?? null"
       :goal-target="goal?.target ?? null"
     />
+    <GoalCompletionPrompt :goals="completionPromptGoals" :complete-goal="completeFromPrompt" />
   </section>
 </template>
 
@@ -869,6 +870,7 @@ import LinkedCollectionExpander from '../components/LinkedCollectionExpander.vue
 import GoalKnowledgeMenuItems from '../components/GoalKnowledgeMenuItems.vue';
 import GoalReminderMenuItems from '../components/GoalReminderMenuItems.vue';
 import GoalStatusPicker from '../components/GoalStatusPicker.vue';
+import GoalCompletionPrompt from '../components/GoalCompletionPrompt.vue';
 import GoalTimeframePicker from '../components/GoalTimeframePicker.vue';
 import { useGoalWorkspace } from '../composables/useGoalWorkspace';
 
@@ -1197,6 +1199,12 @@ const hasMorePropertiesMenuItems = computed(
     reviewCount.value === 0,
 );
 
+const completionPromptGoals = computed(() => (goal.value ? [goal.value] : []));
+
+async function completeFromPrompt(): Promise<boolean> {
+  return runLifecycle('complete');
+}
+
 const pastTarget = computed(
   () =>
     !!goal.value &&
@@ -1435,8 +1443,8 @@ async function addCustomAbsoluteReminder(value: number): Promise<void> {
   });
 }
 
-async function runLifecycle(action: LifecycleAction): Promise<void> {
-  if (!goal.value || isSaving.value) return;
+async function runLifecycle(action: LifecycleAction): Promise<boolean> {
+  if (!goal.value || isSaving.value) return false;
   isSaving.value = true;
   mutationError.value = null;
   try {
@@ -1451,9 +1459,10 @@ async function runLifecycle(action: LifecycleAction): Promise<void> {
             : await service.abandonGoal(goalId.value, expectedVersion);
     if (!result.ok) {
       mutationError.value = presentErrorMessage(result.error);
-      return;
+      return false;
     }
     await refresh();
+    return true;
   } finally {
     isSaving.value = false;
   }

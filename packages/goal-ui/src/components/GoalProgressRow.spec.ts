@@ -17,7 +17,7 @@ const i18n = createI18n({
       common: { edit: 'Edit', delete: 'Delete' },
       goal: {
         list: {
-          pastTarget: 'Past Target',
+          pastTarget: 'Overdue',
           completed: 'Completed',
           abandoned: 'Abandoned',
           target: 'Target',
@@ -118,7 +118,7 @@ describe('GoalProgressRow (GOAL-5101)', () => {
     expect(wrapper.emitted('delete')).toHaveLength(1);
   });
 
-  it('derives Past Target display without persisting a lifecycle status', () => {
+  it('derives Overdue display without persisting a lifecycle status', () => {
     vi.setSystemTime(new Date('2026-08-27T12:00:00Z'));
     const wrapper = mount(GoalProgressRow, {
       props: {
@@ -129,13 +129,27 @@ describe('GoalProgressRow (GOAL-5101)', () => {
       },
       global: { plugins: [i18n] },
     });
-    expect(wrapper.text()).toContain('Past Target');
-    expect(wrapper.get('[data-testid="goal-row-past-target"]').text()).toBe('Past Target');
+    expect(wrapper.text()).toContain('Overdue');
+    expect(wrapper.get('[data-testid="goal-row-past-target"]').text()).toBe('Overdue');
     expect(wrapper.get('[data-testid="goal-row-target"]').text()).toContain('2026-08-20');
     expect(wrapper.get('[data-testid="goal-row-target"]').find('.text-warning').exists()).toBe(
       true,
     );
     expect(wrapper.find('.text-destructive\\/85').exists()).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('hides the Overdue badge for completed and abandoned goals', () => {
+    vi.setSystemTime(new Date('2026-08-27T12:00:00Z'));
+    for (const status of ['Completed', 'Abandoned'] as const) {
+      const wrapper = mount(GoalProgressRow, {
+        props: {
+          goal: goal({ target: { kind: 'day', date: requireYmd('2026-08-20') }, status }),
+        },
+        global: { plugins: [i18n] },
+      });
+      expect(wrapper.find('[data-testid="goal-row-past-target"]').exists()).toBe(false);
+    }
     vi.useRealTimers();
   });
 });

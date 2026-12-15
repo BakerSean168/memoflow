@@ -5,6 +5,9 @@ import { defineComponent, h } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { productionLocaleMessages } from '@goal-ui-test-host/locales/production-messages';
 import GoalListView from './GoalListView.vue';
+import { ref, nextTick } from 'vue';
+import type { GoalClientDTO } from '@memoflow/goal-contracts';
+import { useGoalCompletionPrompt } from '../composables/useGoalCompletionPrompt';
 
 const routerPush = vi.hoisted(() => vi.fn());
 const routerReplace = vi.hoisted(() => vi.fn());
@@ -50,6 +53,7 @@ vi.mock('../composables/useGoal', async () => {
       setSystemView,
       clearFilters,
       deleteGoal: vi.fn(),
+      completeGoal: vi.fn(async () => true),
       deleteConflict: computed(() => goalState.deleteConflict),
       dismissDeleteConflict,
     }),
@@ -224,3 +228,62 @@ describe('GoalListView', () => {
 });
 
 installGoalUiHost();
+
+describe('useGoalCompletionPrompt', () => {
+  function promptGoal(overrides: Partial<GoalClientDTO> = {}): GoalClientDTO {
+    return {
+      id: 'prompt-goal-1',
+      name: 'Reach 100',
+      status: 'InProgress',
+      archivedAt: null,
+      deletedAt: null,
+      totalKeyResults: 2,
+      overallProgress: 100,
+      ...overrides,
+    } as GoalClientDTO;
+  }
+
+  it('prompts only InProgress goals at 100% with key results', () => {
+    const goals = ref<GoalClientDTO[]>([
+      promptGoal({ id: 'a', status: 'Planned' } as Partial<GoalClientDTO>),
+      promptGoal({ id: 'b', overallProgress: 99.9 } as Partial<GoalClientDTO>),
+      promptGoal({ id: 'c', totalKeyResults: 0 } as Partial<GoalClientDTO>),
+    ]);
+    const { promptGoal: candidate } = useGoalCompletionPrompt(goals, async () => true);
+    expect(candidate.value).toBeNull();
+    goals.value = [...goals.value, promptGoal()];
+    expect(candidate.value?.id).toBe('prompt-goal-1');
+  });
+
+  it('suppresses after cancel until progress drops below 100, then may prompt again', async () => {
+    const goals = ref<GoalClientDTO[]>([
+      promptGoal({ id: 'prompt-goal-2' } as Partial<GoalClientDTO>),
+    ]);
+    const complete = vi.fn(async () => true);
+    const { promptGoal: candidate, dismiss } = useGoalCompletionPrompt(goals, complete);
+    expect(candidate.value?.id).toBe('prompt-goal-2');
+    dismiss();
+    expect(candidate.value).toBeNull();
+    goals.value = [
+      promptGoal({ id: 'prompt-goal-2', overallProgress: 80 } as Partial<GoalClientDTO>),
+    ];
+    await nextTick();
+    goals.value = [promptGoal({ id: 'prompt-goal-2' } as Partial<GoalClientDTO>)];
+    expect(candidate.value?.id).toBe('prompt-goal-2');
+    expect(complete).not.toHaveBeenCalled();
+  });
+
+  it('confirm runs the complete command and suppresses on success only', async () => {
+    const goals = ref<GoalClientDTO[]>([
+      promptGoal({ id: 'prompt-goal-3' } as Partial<GoalClientDTO>),
+    ]);
+    const complete = vi.fn(async () => false);
+    const { promptGoal: candidate, confirm } = useGoalCompletionPrompt(goals, complete);
+    await confirm();
+    expect(complete).toHaveBeenCalledWith('prompt-goal-3');
+    expect(candidate.value?.id).toBe('prompt-goal-3');
+    complete.mockResolvedValue(true);
+    await confirm();
+    expect(candidate.value).toBeNull();
+  });
+});
