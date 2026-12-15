@@ -15,7 +15,7 @@ type Rpc = {
         models?: Array<{ id: string; name: string }>;
         account?: { type: string; email?: string };
       }
-    | Array<{ id: string; driver: string }>;
+    | Array<{ id: string; driver: string; instanceSlug?: string }>;
   error?: { code: string };
 };
 type NativeBridge = {
@@ -120,25 +120,34 @@ test('operator-approved installed Windows Codex A-B-A Home isolation and native 
     const catalog = first.status.models ?? [];
     expect(catalog.length).toBeGreaterThan(0);
     expect(catalog.every((model) => model.id.length > 0)).toBe(true);
-    expect((await connections(app)).data).toEqual([]);
+    // Fresh profiles seed removable Codex/DSH defaults (#1528); probing or
+    // browsing must never add a ghost connection beyond that exact set.
+    const expectOnlySeededDefaults = async () => {
+      const data = (await connections(app!)).data as Array<{
+        id: string;
+        driver: string;
+        instanceSlug?: string;
+      }>;
+      expect(data).toHaveLength(2);
+      expect(data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ driver: 'codex', instanceSlug: 'codex' }),
+          expect.objectContaining({ driver: 'dsh', instanceSlug: 'dsh' }),
+        ]),
+      );
+      return data;
+    };
+    const seeded = await expectOnlySeededDefaults();
+    selectedId = seeded.find((entry) => entry.driver === 'codex')!.id;
 
-    // Explicit selection, never a passive probe, materializes the single default.
     const picker = first.window.getByTestId('ai-chat-model-selector');
     await expect(picker).toBeVisible();
     await picker.click();
-    // Sidebar browsing is read-only; the explicit Select Agent button
-    // materializes the default only after the user confirms the selection.
+    // Sidebar browsing is read-only and the seeded Codex instance is already
+    // materialized, so selecting a model creates no further connection.
     await first.window.getByTestId('ai-model-picker-agent-local:codex').click();
-    expect((await connections(app)).data).toEqual([]);
-    await first.window.getByTestId('ai-model-picker-select-agent').click();
-    await expect
-      .poll(async () => (await connections(app!)).data as Array<{ id: string; driver: string }>)
-      .toEqual([expect.objectContaining({ driver: 'codex' })]);
-    const persisted = (await connections(app)).data as Array<{ id: string; driver: string }>;
-    expect(persisted).toHaveLength(1);
-    selectedId = persisted[0]!.id;
-    // Selecting the Agent closes the picker; reopen it for a native Model ID.
-    await picker.click();
+    await expect(first.window.getByTestId('ai-model-picker-select-agent')).toHaveCount(0);
+    expect(await expectOnlySeededDefaults()).toEqual(seeded);
     await expect(first.window.getByTestId('ai-model-picker-option').first()).toBeVisible();
     await first.window.getByTestId('ai-model-picker-option').first().click();
     await first.window.getByTestId('ai-chat-composer').fill('UNSENT read-only Codex QA draft');
@@ -149,7 +158,7 @@ test('operator-approved installed Windows Codex A-B-A Home isolation and native 
         JSON.stringify({
           ready: true,
           modelCount: catalog.length,
-          savedConnections: 1,
+          savedConnections: 2,
           paidRequests: 0,
         }),
     );
@@ -164,8 +173,8 @@ test('operator-approved installed Windows Codex A-B-A Home isolation and native 
     expect(second.status.account).toBeUndefined();
     expect(second.status.models).toBeUndefined();
     const savedB = (await connections(app)).data as Array<{ id: string; driver: string }>;
-    expect(savedB).toHaveLength(1);
-    expect(savedB[0]!.id).toBe(selectedId);
+    expect(savedB).toHaveLength(2);
+    expect(savedB.find((entry) => entry.driver === 'codex')!.id).toBe(selectedId);
     await second.window.evaluate(() => {
       window.location.hash = '#/settings?tab=ai';
     });
@@ -178,7 +187,7 @@ test('operator-approved installed Windows Codex A-B-A Home isolation and native 
         JSON.stringify({
           loginRequired: true,
           noPriorAccountMetadata: true,
-          savedConnections: 1,
+          savedConnections: 2,
           paidRequests: 0,
         }),
     );
@@ -192,14 +201,14 @@ test('operator-approved installed Windows Codex A-B-A Home isolation and native 
       catalog.map((model) => model.id),
     );
     const savedA = (await connections(app)).data as Array<{ id: string; driver: string }>;
-    expect(savedA).toHaveLength(1);
-    expect(savedA[0]!.id).toBe(selectedId);
+    expect(savedA).toHaveLength(2);
+    expect(savedA.find((entry) => entry.driver === 'codex')!.id).toBe(selectedId);
     console.log(
       'CODEX_OPERATOR_RESTORED_A=' +
         JSON.stringify({
           ready: true,
           modelCount: catalog.length,
-          savedConnections: 1,
+          savedConnections: 2,
           paidRequests: 0,
         }),
     );

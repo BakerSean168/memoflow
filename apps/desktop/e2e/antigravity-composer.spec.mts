@@ -207,10 +207,18 @@ test('Windows AGY Composer selects, sends, persists and restores its native conn
         }),
       AIChannels.LOCAL_AGENT,
     );
-    expect(restored).toMatchObject({
-      ok: true,
-      data: [expect.objectContaining({ id: connectionId, driver: 'antigravity' })],
-    });
+    // Fresh profiles seed removable Codex/DSH defaults (#1528) alongside the
+    // explicitly saved AGY connection; restart restores exactly that set.
+    expect(restored.ok).toBe(true);
+    const restoredConnections = restored.data as Array<Record<string, unknown>>;
+    expect(restoredConnections).toHaveLength(3);
+    expect(restoredConnections).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: connectionId, driver: 'antigravity' }),
+        expect.objectContaining({ driver: 'codex', instanceSlug: 'codex', name: 'Codex' }),
+        expect.objectContaining({ driver: 'dsh', instanceSlug: 'dsh', name: 'DSH' }),
+      ]),
+    );
     const persisted = await page.evaluate(
       ({ channel, conversationId }) =>
         (window as unknown as BridgeWindow).electronAPI.invoke(channel, {
