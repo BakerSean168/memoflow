@@ -1177,6 +1177,17 @@ describe('T3-style Agent settings and native instance configuration', () => {
       for (const [, request] of bridge.invoke.mock.calls)
         expect(request).toMatchObject({ action: 'list' });
       expect(registry.execute).not.toHaveBeenCalled();
+      // The idle managed-CLI panel must not leave a blank status region next
+      // to the native connection status (Nightly packaged-gate regression).
+      expect(detail.get('[data-testid="ai-provider-status"]').text()).toContain(
+        'Fixture CLI missing',
+      );
+      expect(
+        detail
+          .findAll('[role="status"]')
+          .filter((item) => !item.text().trim())
+          .map((item) => item.html()),
+      ).toEqual([]);
       if (ua) {
         await detail.get('[data-testid="ai-agent-launch-environment"]').setValue('wsl');
         expect(detail.find('[data-testid="ai-provider-managed-remediation"]').exists()).toBe(false);

@@ -93,6 +93,14 @@ const { t, locale } = useI18n();
 function label(key: string) {
   return key ? t('setting.agentInstances.managedProviderCli.' + key) : '';
 }
+// An idle maintenance panel has nothing to announce: rendering an empty
+// role="status" span is screen-reader noise and makes the detail pane carry
+// a second, blank status element next to the native connection status.
+const maintenanceStatus = computed(() =>
+  [label(loading.value ? 'loading' : stage.value), unavailable.value ? label('unavailable') : '']
+    .filter(Boolean)
+    .join(' '),
+);
 async function request(action: string, configuredPath?: string) {
   const reply = (await bridge?.invoke(
     props.driver === 'opencode'
@@ -200,10 +208,7 @@ async function run(action: string) {
         "
         >{{ label('refresh') }}</Button
       >
-      <span role="status"
-        >{{ label(loading ? 'loading' : stage) }}
-        {{ unavailable ? label('unavailable') : '' }}</span
-      >
+      <span v-if="maintenanceStatus" role="status">{{ maintenanceStatus }}</span>
     </div>
     <p v-if="selected" class="mt-2 break-all text-muted-foreground">{{ selected.source }}</p>
   </details>
