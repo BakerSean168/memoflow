@@ -23,7 +23,7 @@ export * from './configs';
 
 // ============ API ============
 export * from './api';
-export * from './handoffBudget';
+export * from './handoff-budget';
 
 // ============ DTOs ============
 export * from './dtos';
