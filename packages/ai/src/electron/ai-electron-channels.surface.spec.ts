@@ -115,8 +115,12 @@ describe('AI Electron channel surface', () => {
     expect(mocks.channels).not.toContain(AIChannels.LOCAL_AGENT_PANEL_RESPONSE);
 
     await moduleDef.destroy?.();
-    expect(mocks.channels).toEqual([]);
-    expect(mocks.removeHandler).toHaveBeenCalledTimes(AI_ELECTRON_CHANNELS.length);
+    // Only the workspace-stop tombstone remains after teardown, so renderer
+    // subscription cleanup after a Profile switch cannot hit a missing
+    // handler. removeHandler also covers clearing the prior tombstone on
+    // register and replacing the real stop handler on destroy.
+    expect(mocks.channels).toEqual(['ai:runtime:workspace:stop']);
+    expect(mocks.removeHandler).toHaveBeenCalledTimes(AI_ELECTRON_CHANNELS.length + 2);
   });
 
   it('starts the assembled instance only after all channels are registered', async () => {
