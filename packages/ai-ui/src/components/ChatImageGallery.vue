@@ -30,7 +30,7 @@ function showNext() {
 
 // T3 ExpandedImageDialog: a press crossing image/control boundaries is not a
 // backdrop click. MemoFlow's full-size toolbar and stage cover the backdrop.
-let backdropPress = false;
+const backdropPress = ref(false);
 function isBackdrop(event: MouseEvent) {
   return (
     event.target instanceof Element &&
@@ -38,8 +38,8 @@ function isBackdrop(event: MouseEvent) {
   );
 }
 function onBackdropClick(event: MouseEvent) {
-  const close = backdropPress && isBackdrop(event);
-  backdropPress = false;
+  const close = backdropPress.value && isBackdrop(event);
+  backdropPress.value = false;
   if (close) emit('close');
 }
 
