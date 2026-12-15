@@ -148,6 +148,16 @@ const nativePath = z
   .min(1)
   .max(4096)
   .refine((value) => !/[\0\r\n]/u.test(value), 'Invalid native path');
+export const LocalAgentWslDistributionSchema = z
+  .string()
+  .trim()
+  .regex(/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,79}$/u);
+export function isWslAgentDriver(driver: LocalAgentDriver): driver is 'codex' | 'dsh' {
+  return driver === 'codex' || driver === 'dsh';
+}
+function isWslPath(value: string | undefined): boolean {
+  return !!value?.startsWith('/') && !value.includes('\\') && !value.split('/').includes('..');
+}
 export const AgentInstanceSlugSchema = z
   .string()
   .trim()
@@ -172,6 +182,7 @@ export const LocalAgentConnectionInputBaseSchema = z
     name: z.string().trim().min(1).max(120),
     executablePath: nativePath,
     homePath: nativePath.optional(),
+    wslDistribution: LocalAgentWslDistributionSchema.optional(),
     enabled: z.boolean(),
     nativePermissionMode: z.enum(['supervised', 'auto-approve']).optional(),
     writeScopes: z.array(LocalAgentWriteScopeSchema).max(7).default([]),
@@ -181,6 +192,18 @@ export const LocalAgentConnectionInputBaseSchema = z
   .strict();
 export const LocalAgentConnectionInputSchema = LocalAgentConnectionInputBaseSchema.superRefine(
   (value, context) => {
+    if (
+      value.wslDistribution &&
+      (!isWslAgentDriver(value.driver) ||
+        !isWslPath(value.executablePath) ||
+        !isWslPath(value.homePath))
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['wslDistribution'],
+        message: 'WSL requires Codex or DSH with absolute Linux executable and home paths',
+      });
+    }
     if (value.driver === 'custom-acp') {
       if (!value.executablePath)
         context.addIssue({

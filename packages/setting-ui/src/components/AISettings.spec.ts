@@ -654,6 +654,42 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(JSON.stringify(registry.execute.mock.calls)).not.toContain('fixture-private');
     expect(localClient.probeConnection).not.toHaveBeenCalled();
   });
+  it('saves a Windows DSH provider for an explicit WSL distribution', async () => {
+    const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Windows NT');
+    try {
+      const { wrapper, registry } = await setup({ native: true });
+      const field = (id: string) =>
+        wrapper.get('[data-testid="ai-agent-wizard"]').get('[data-testid="' + id + '"]');
+      await openIdentity(wrapper, 'dsh');
+      await field('ai-instance-continue').trigger('click');
+      const launch = field('ai-agent-launch-environment');
+      (launch.element as HTMLSelectElement).value = 'wsl';
+      await launch.trigger('change');
+      expect(field('ai-agent-wsl-distribution').exists()).toBe(true);
+      await field('ai-agent-instance-save').trigger('click');
+      expect(registry.execute).not.toHaveBeenCalled();
+      await field('ai-agent-wsl-distribution').setValue('Ubuntu-24.04');
+      await field('ai-instance-executable').setValue('/home/test/bin/dsh');
+      await field('ai-instance-home').setValue('/home/test/.dsh');
+      await field('ai-agent-instance-save').trigger('click');
+      await flushPromises();
+      expect(registry.execute).toHaveBeenCalledWith({
+        action: 'create',
+        instance: expect.objectContaining({
+          driver: 'dsh',
+          nativeConfig: expect.objectContaining({
+            executablePath: '/home/test/bin/dsh',
+            homePath: '/home/test/.dsh',
+            wslDistribution: 'Ubuntu-24.04',
+            writeScopes: [],
+          }),
+        }),
+      });
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+
   it('rejects duplicate IDs, keeps identity/config drafts when going back and uses one footer', async () => {
     const { wrapper, registry } = await setup({ native: true });
     await openIdentity(wrapper, 'codex');

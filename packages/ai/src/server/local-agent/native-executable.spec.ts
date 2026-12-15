@@ -1,7 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { execFile } from 'node:child_process';
+import { once } from 'node:events';
+import { execFile, spawn } from 'node:child_process';
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
 import { nativeVersion, probeNativeVersion, resolveNativeExecutable } from './native-executable';
+import { WSL_SUPERVISOR, wslHostFile, wslLaunch, wslPath } from './native-wsl';
 it('resolves Windows npm launchers with space paths to Node argv without a shell', () => {
   const root = 'C:\\Users\\Test User\\AppData\\Roaming\\npm';
   const files = new Set([
@@ -172,3 +174,87 @@ it('resolves the official Windows AGY ACP executable without a shell or npm fall
   files.add(root + '\\agy.cmd');
   expect(() => resolveNativeExecutable('agy', 'antigravity', options)).toThrow();
 });
+
+it('keeps two WSL providers in their own distro and does not use Windows credentials', () => {
+  const left = wslLaunch(
+    { distribution: 'Ubuntu Work', home: '/home/one/.dsh', cwd: '/mnt/c/Test Workspace' },
+    'dsh',
+    '/home/one/bin/dsh',
+    ['--profile', 'acp'],
+    'win32',
+  );
+  const right = wslLaunch(
+    { distribution: 'Debian', home: '/home/two/.codex', cwd: '/home/two/work' },
+    'codex',
+    '/home/two/bin/codex',
+    ['app-server', '--listen', 'stdio://'],
+    'win32',
+  );
+  expect(left.executable).toMatch(/System32\\wsl\.exe$/iu);
+  expect(left.args.slice(0, 5)).toEqual([
+    '--distribution',
+    'Ubuntu Work',
+    '--cd',
+    '/mnt/c/Test Workspace',
+    '--exec',
+  ]);
+  expect(left.args.slice(-4)).toEqual([
+    'DSH_HOME=/home/one/.dsh',
+    '/home/one/bin/dsh',
+    '--profile',
+    'acp',
+  ]);
+  expect(left.env.WSLENV).toBe('');
+  expect(right.args.slice(-5)).toEqual([
+    'CODEX_HOME=/home/two/.codex',
+    '/home/two/bin/codex',
+    'app-server',
+    '--listen',
+    'stdio://',
+  ]);
+  expect(() =>
+    wslLaunch(
+      { distribution: '--exec', home: '/home/one', cwd: '/tmp' },
+      'codex',
+      '/bin/codex',
+      [],
+      'win32',
+    ),
+  ).toThrow();
+});
+
+it('only maps WSL file paths for the selected distribution', async () => {
+  const path = wslHostFile('Ubuntu Work', '/home/test/no extension');
+  await expect(wslPath('Ubuntu Work', path)).resolves.toBe('/home/test/no extension');
+  await expect(wslPath('Debian', path)).rejects.toThrow();
+});
+
+it.skipIf(process.platform !== 'linux')(
+  'exits the Linux stream supervisor when the Windows side closes stdin',
+  async () => {
+    const child = spawn(
+      '/bin/bash',
+      [
+        '-c',
+        WSL_SUPERVISOR,
+        'fixture',
+        process.execPath,
+        '-e',
+        'process.stdout.write("ready\\n"); setInterval(() => {}, 1000);',
+      ],
+      { stdio: 'pipe' },
+    );
+    const watchdog = setTimeout(() => child.kill('SIGTERM'), 3000);
+    try {
+      const closed = once(child, 'close');
+      const [data] = await once(child.stdout, 'data');
+      expect(String(data)).toBe('ready\n');
+      child.stdin.end();
+      const [code, signal] = await closed;
+      expect([code, signal]).toEqual([0, null]);
+    } finally {
+      child.kill('SIGTERM');
+      clearTimeout(watchdog);
+    }
+  },
+);

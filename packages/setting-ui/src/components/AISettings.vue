@@ -301,6 +301,7 @@ async function createNative(input: LocalAgentConnectionInput, credential?: strin
           nativeConfig: {
             executablePath: input.executablePath,
             homePath: input.homePath,
+            ...(input.wslDistribution ? { wslDistribution: input.wslDistribution } : {}),
             writeScopes: input.writeScopes,
             nativePermissionMode: input.nativePermissionMode,
             ...(input.acpLaunch ? { acpLaunch: input.acpLaunch } : {}),
@@ -343,6 +344,11 @@ async function saveNative(input: LocalAgentConnectionInput, credential?: string)
         nativeConfig: {
           executablePath: input.executablePath,
           homePath: input.homePath,
+          ...(input.wslDistribution
+            ? { wslDistribution: input.wslDistribution }
+            : current.nativeConfig?.wslDistribution
+              ? { wslDistribution: null }
+              : {}),
           writeScopes: input.writeScopes,
           nativePermissionMode: input.nativePermissionMode,
           ...(input.acpLaunch ? { acpLaunch: input.acpLaunch } : {}),

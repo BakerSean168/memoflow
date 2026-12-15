@@ -126,6 +126,30 @@ describe('local Agent persistence with real SQLite', () => {
     });
   });
 
+  it('persists the WSL distribution locally and cannot resume a session in another distro', async () => {
+    const db = database();
+    const store = new LocalAgentRepository(db);
+    const wsl = { ...input, homePath: '/home/test/.codex', wslDistribution: 'Ubuntu' };
+    const connection = await store.createConnection('owner', wsl);
+    const chat = await store.createConversation('owner', {
+      connectionId: connection.id,
+      modelId: 'model',
+      name: 'Chat',
+    });
+    await store.bindSession('owner', chat.id, 'session-ubuntu', 'owner-ubuntu');
+    const reopened = new LocalAgentRepository(db);
+    await expect(reopened.getConnection('owner', connection.id)).resolves.toMatchObject(wsl);
+    const moved = await reopened.updateConnection('owner', connection.id, connection.revision, {
+      ...wsl,
+      wslDistribution: 'Debian',
+    });
+    await expect(reopened.resolveConversation('owner', chat.id)).rejects.toMatchObject({
+      code: 'LOCAL_AGENT_SESSION_UNAVAILABLE',
+    });
+    const local = await reopened.updateConnection('owner', connection.id, moved.revision, input);
+    expect(local.wslDistribution).toBeUndefined();
+  });
+
   it('persists reversible archive across repository restart without touching messages or native binding', async () => {
     const db = database();
     const store = new LocalAgentRepository(db);

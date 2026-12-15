@@ -16,6 +16,7 @@ import {
   LocalAgentConnectionInputSchema,
   LocalAgentAuthStateSchema,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
+  isWslAgentDriver,
   type LocalAgentAuthFailure,
   type LocalAgentAuthState,
   type LocalAgentConnection,
@@ -27,6 +28,7 @@ import { SystemChannels } from '@memoflow/desktop-contracts';
 import { settingUiHost } from '../setting-ui-host';
 
 const { SettingsPropertyRow, AgentDriverIcon } = settingUiHost.components;
+import AgentWslLaunchField from './AgentWslLaunchField.vue';
 import AntigravityAcpDownload from './AntigravityAcpDownload.vue';
 const props = defineProps<{
   connection: LocalAgentConnection | null;
@@ -85,6 +87,13 @@ const form = reactive<LocalAgentConnectionInput>({
   writeScopes: [],
   nativePermissionMode: 'supervised',
 });
+const wslDistribution = ref<string>();
+const showWsl = computed(
+  () =>
+    isWslAgentDriver(props.driver) &&
+    (/Windows/iu.test(globalThis.navigator?.userAgent ?? '') ||
+      props.connection?.wslDistribution !== undefined),
+);
 const isCustomAcp = computed(() => props.driver === 'custom-acp');
 const acpArgs = ref('');
 const acpCredentialEnv = ref('');
@@ -93,6 +102,7 @@ watch(
   () => [props.connection?.id, props.connection?.revision, props.driver, props.enabled],
   () => {
     const current = props.connection;
+    wslDistribution.value = current?.wslDistribution;
     // Carry the saved launch into the form: saving any other field must not
     // erase the entry arguments or the credential binding.
     acpArgs.value = current?.acpLaunch?.args.join(' ') ?? '';
@@ -169,6 +179,7 @@ const validated = computed(() =>
   LocalAgentConnectionInputSchema.safeParse({
     ...form,
     homePath: form.homePath?.trim() || undefined,
+    wslDistribution: wslDistribution.value,
     ...(isCustomAcp.value
       ? {
           acpLaunch: {
@@ -250,7 +261,8 @@ const draftDirty = computed(() => {
   if (!connection) return false;
   return (
     form.executablePath !== connection.executablePath ||
-    (form.homePath?.trim() ?? '') !== (connection.homePath ?? '')
+    (form.homePath?.trim() ?? '') !== (connection.homePath ?? '') ||
+    wslDistribution.value !== connection.wslDistribution
   );
 });
 const showLoginAction = computed(
@@ -703,6 +715,7 @@ onBeforeUnmount(stopPolling);
         {{ t('aiAssistant.local.runtime') }}
       </h4>
       <div class="border-t border-border pt-5">
+        <AgentWslLaunchField v-if="showWsl" v-model="wslDistribution" :busy="busy" />
         <SettingsPropertyRow
           :label="t('aiAssistant.local.executable')"
           :description="

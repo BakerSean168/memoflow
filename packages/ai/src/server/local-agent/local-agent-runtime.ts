@@ -71,6 +71,7 @@ import { AntigravityLoginManager } from './antigravity-login';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { AIExecutionError } from '../../shared/ai-execution-error';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
+import { wslPath } from './native-wsl';
 import { antigravityHasCachedAuth } from './antigravity-native';
 import {
   cheapVerdict,
@@ -890,7 +891,12 @@ export class LocalAgentRuntime {
         return;
       let identity: string;
       try {
-        identity = await nativeIdentity(latest.driver, latest.homePath);
+        identity = await nativeIdentity(
+          latest.driver,
+          latest.homePath,
+          null,
+          latest.wslDistribution,
+        );
       } catch (error) {
         // A malformed credential file is itself a discovery result. Only a ready
         // catalog is unusable without an identity; failures may store a placeholder
@@ -1018,7 +1024,12 @@ export class LocalAgentRuntime {
     // R7: credential identity is recomputed on every read; a cached digest never suffices.
     let identity: string;
     try {
-      identity = await nativeIdentity(connection.driver, connection.homePath);
+      identity = await nativeIdentity(
+        connection.driver,
+        connection.homePath,
+        null,
+        connection.wslDistribution,
+      );
       this.assertActive();
     } catch {
       await this.clearCatalog(identityId, id);
@@ -1433,7 +1444,12 @@ export class LocalAgentRuntime {
     const facts = this.executableFacts(connection);
     if (!connection.enabled || !facts.executableSignature) return null;
     try {
-      const identity = await nativeIdentity(connection.driver, connection.homePath);
+      const identity = await nativeIdentity(
+        connection.driver,
+        connection.homePath,
+        null,
+        connection.wslDistribution,
+      );
       return createHash('sha256')
         .update(
           JSON.stringify([
@@ -1835,7 +1851,7 @@ export class LocalAgentRuntime {
         createdAt: now,
       };
       this.assertActive();
-      const question = inspectGoalIntent(input.content);
+      const question = !connection.wslDistribution && inspectGoalIntent(input.content);
       if (question) {
         assistant.goalClarification = {
           draftId: assistant.id,
@@ -1897,46 +1913,50 @@ export class LocalAgentRuntime {
       // The user turn is durable. A rejected bridge must surface as a failed
       // run, but there is no running assistant to checkpoint until it opens.
       executionPending = true;
-      run.grant = await this.options.bridge?.open({
-        identityId: input.identityId,
-        connectionId: connection.id,
-        conversationId: conversation.id,
-        runId: run.runId,
-        goalIntent: input.content,
-        permissionMode: input.permissionMode ?? 'approval-required',
-        requestApproval: (toolName, signal, business) =>
-          new Promise<boolean | BusinessApprovalDecision>((resolve) => {
-            const requestId = randomUUID();
-            const finish = (
-              approved: BusinessApprovalDecision,
-              resolution: 'answered' | 'cancelled' = 'answered',
-            ) => {
-              signal.removeEventListener('abort', onAbort);
-              run.businessApprovals?.delete(requestId);
-              events.push({
-                type: 'request_resolved',
-                requestId,
-                resolution,
-              });
-              resolve(approved);
-            };
-            const onAbort = () => finish('decline', 'cancelled');
-            if (signal.aborted) return resolve(false);
-            run.businessApprovals!.set(requestId, finish);
-            signal.addEventListener('abort', onAbort, { once: true });
-            events.push({
-              type: 'request',
-              request: {
-                type: 'permission',
-                requestId,
-                title: `MemoFlow: ${toolName}`,
-                reason: '确认写入 MemoFlow 数据 / Confirm writing MemoFlow data',
-                scope: toolName,
-                ...(business ? { business: { ...business, agentName: connection.name } } : {}),
-              },
-            });
-          }),
-      });
+      // The Windows loopback endpoint is not an authority across the WSL
+      // boundary. This launch mode does not pass a business grant to Linux.
+      run.grant = connection.wslDistribution
+        ? undefined
+        : await this.options.bridge?.open({
+            identityId: input.identityId,
+            connectionId: connection.id,
+            conversationId: conversation.id,
+            runId: run.runId,
+            goalIntent: input.content,
+            permissionMode: input.permissionMode ?? 'approval-required',
+            requestApproval: (toolName, signal, business) =>
+              new Promise<boolean | BusinessApprovalDecision>((resolve) => {
+                const requestId = randomUUID();
+                const finish = (
+                  approved: BusinessApprovalDecision,
+                  resolution: 'answered' | 'cancelled' = 'answered',
+                ) => {
+                  signal.removeEventListener('abort', onAbort);
+                  run.businessApprovals?.delete(requestId);
+                  events.push({
+                    type: 'request_resolved',
+                    requestId,
+                    resolution,
+                  });
+                  resolve(approved);
+                };
+                const onAbort = () => finish('decline', 'cancelled');
+                if (signal.aborted) return resolve(false);
+                run.businessApprovals!.set(requestId, finish);
+                signal.addEventListener('abort', onAbort, { once: true });
+                events.push({
+                  type: 'request',
+                  request: {
+                    type: 'permission',
+                    requestId,
+                    title: `MemoFlow: ${toolName}`,
+                    reason: '确认写入 MemoFlow 数据 / Confirm writing MemoFlow data',
+                    scope: toolName,
+                    ...(business ? { business: { ...business, agentName: connection.name } } : {}),
+                  },
+                });
+              }),
+          });
       await this.persist(() => this.options.store.saveMessage(input.identityId, assistant!, false));
       this.assertActive();
       yield {
@@ -2052,6 +2072,16 @@ export class LocalAgentRuntime {
           }
         }
         const additionalContext = buildNativeAdditionalContext(sections);
+        const distribution = connection.wslDistribution;
+        const attachments =
+          distribution && staged?.attachments.length
+            ? await Promise.all(
+                staged.attachments.map(async (attachment) => ({
+                  ...attachment,
+                  path: await wslPath(distribution, attachment.path),
+                })),
+              )
+            : staged?.attachments;
         yield* driver.run({
           runtimeMode,
           // A switch clears the previous Agent's native session; resume is only
@@ -2066,9 +2096,9 @@ export class LocalAgentRuntime {
               : conversation.accountFingerprint,
           modelId,
           ...(input.modelOptions ? { modelOptions: input.modelOptions } : {}),
-          content: nativeAttachmentPrompt(input.content, staged?.attachments ?? []),
+          content: nativeAttachmentPrompt(input.content, attachments ?? []),
           ...(Object.keys(additionalContext).length ? { additionalContext } : {}),
-          attachments: staged?.attachments,
+          attachments,
           mcp: run.grant,
           signal: run.abort.signal,
         });

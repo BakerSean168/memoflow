@@ -160,7 +160,7 @@ export class CodexDriver {
         await this.client.request(input.nativeSessionId ? 'thread/resume' : 'thread/start', {
           ...(input.nativeSessionId ? { threadId: input.nativeSessionId } : {}),
           model: input.modelId,
-          cwd: this.cwd,
+          cwd: this.client.wslTarget?.cwd ?? this.cwd,
           config,
           approvalPolicy: policy.approvalPolicy,
           approvalsReviewer: policy.approvalsReviewer,
@@ -197,7 +197,11 @@ export class CodexDriver {
           approvalsReviewer: policy.approvalsReviewer,
           sandboxPolicy:
             policy.sandboxType === 'workspaceWrite'
-              ? { type: policy.sandboxType, writableRoots: [this.cwd], networkAccess: false }
+              ? {
+                  type: policy.sandboxType,
+                  writableRoots: [this.client.wslTarget?.cwd ?? this.cwd],
+                  networkAccess: false,
+                }
               : { type: policy.sandboxType },
           model: input.modelId,
           ...(input.modelOptions?.reasoningEffort

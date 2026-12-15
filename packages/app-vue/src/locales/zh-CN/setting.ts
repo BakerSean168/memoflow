@@ -172,6 +172,12 @@ export default {
     accentHint: '用于区分此实例的可选颜色标记。',
     customColor: '选择自定义强调色',
     binaryHint: '此设备上的可执行文件；默认名称从 PATH 中查找。',
+    launchEnvironment: 'Agent 启动方式',
+    launchWindows: 'Windows 本机',
+    launchWsl: '本机 WSL',
+    wslDistribution: 'WSL 发行版',
+    wslHint:
+      '填写本机已注册的发行版，以及 CLI 和配置目录的 Linux 绝对路径。请在 WSL 内登录；WSL 模式暂不连接 MemoFlow 业务工具。',
     homeHint: '可选：为不同账号指定独立的 CLI 配置目录。',
     customAcp: '自定义 ACP Agent',
     acpArgs: 'ACP 启动参数',

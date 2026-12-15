@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { LocalAgentDriver } from '@memoflow/ai-contracts';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { resolveNativeExecutable } from './native-executable';
+import { wslLaunch, type WslTarget } from './native-wsl';
 import { nativeFailure } from './native-failure';
 
 const rpcId = z.union([z.string().max(512), z.number().int()]);
@@ -28,6 +29,7 @@ export interface NativeProcessOptions {
   cwd: string;
   env?: NodeJS.ProcessEnv;
   requestTimeoutMs?: number;
+  wsl?: WslTarget;
 }
 type Pending = {
   resolve(value: unknown): void;
@@ -59,20 +61,26 @@ export class NativeRpcTransport {
   private diagnosticBuffer = '';
 
   constructor(private readonly options: NativeProcessOptions) {
-    const launch = resolveNativeExecutable(
-      options.executable,
+    const driver =
       options.driver ??
-        (options.protocol === 'pi' ? 'pi' : options.protocol === 'acp' ? 'dsh' : 'codex'),
-      { env: options.env },
+      (options.protocol === 'pi' ? 'pi' : options.protocol === 'acp' ? 'dsh' : 'codex');
+    if (options.wsl && driver !== 'dsh' && driver !== 'codex')
+      throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+    const launch = options.wsl
+      ? wslLaunch(options.wsl, driver as 'dsh' | 'codex', options.executable, options.args)
+      : resolveNativeExecutable(options.executable, driver, { env: options.env });
+    this.child = spawn(
+      launch.executable,
+      options.wsl ? launch.args : [...launch.args, ...options.args],
+      {
+        cwd: options.cwd,
+        env: options.wsl ? launch.env : { ...(options.env ?? process.env), ...launch.env },
+        shell: false,
+        windowsHide: true,
+        detached: process.platform !== 'win32',
+        stdio: 'pipe',
+      },
     );
-    this.child = spawn(launch.executable, [...launch.args, ...options.args], {
-      cwd: options.cwd,
-      env: { ...(options.env ?? process.env), ...launch.env },
-      shell: false,
-      windowsHide: true,
-      detached: process.platform !== 'win32',
-      stdio: 'pipe',
-    });
     this.exited = new Promise((resolve) =>
       this.child.once('close', () => {
         this.closed = true;
@@ -272,8 +280,8 @@ export class NativeRpcTransport {
     this.fail(new LocalAgentError('LOCAL_AGENT_UNAVAILABLE'));
     if (this.closed) return;
     this.child.stdin.end();
-    const timer = setTimeout(() => this.kill('SIGTERM'), 300);
-    const force = setTimeout(() => this.kill('SIGKILL'), 1000);
+    const timer = setTimeout(() => this.kill('SIGTERM'), this.options.wsl ? 1500 : 300);
+    const force = setTimeout(() => this.kill('SIGKILL'), this.options.wsl ? 3000 : 1000);
     try {
       await this.exited;
     } finally {
