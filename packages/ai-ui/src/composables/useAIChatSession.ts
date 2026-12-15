@@ -386,7 +386,7 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
       const id = chatConversationId.value;
       if (!id || chatLoading.value) return;
       try {
-        await conversation.refreshRuntimeHistory(id);
+        await conversation.refreshObservedHistory();
       } catch (error) {
         toast.error(getAIErrorMessage(error, t, 'aiAssistant.dialogs.chat.loadFailed'));
       }
