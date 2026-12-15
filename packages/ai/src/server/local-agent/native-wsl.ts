@@ -68,7 +68,7 @@ function wslEnvironment() {
 export function wslHostFile(distribution: string, linuxPath: string): string {
   checkDistribution(distribution);
   checkAbsoluteLinuxPath(linuxPath);
-  return '\\\\wsl.localhost\\' + distribution + linuxPath.replaceAll('/', '\\');
+  return '\\\\wsl.localhost\\' + distribution + linuxPath.replace(/\//gu, '\\');
 }
 
 export async function wslPath(distribution: string, path: string): Promise<string> {
