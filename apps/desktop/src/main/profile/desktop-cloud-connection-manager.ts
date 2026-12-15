@@ -255,7 +255,7 @@ export class DesktopCloudConnectionManager {
   private async checkRemoteSession(
     check: CloudCheck,
     token: string,
-  ): Promise<StoredCloudSession | 'OFFLINE' | 'REAUTH_REQUIRED'> {
+  ): Promise<StoredCloudSession | 'OFFLINE' | 'REAUTH_REQUIRED' | 'ACCOUNT_CLOSED'> {
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), SESSION_CHECK_TIMEOUT_MS);
     const signal = AbortSignal.any([check.controller.signal, timeout.signal]);
@@ -266,7 +266,9 @@ export class DesktopCloudConnectionManager {
       if (signal.aborted) rejectAborted();
     });
     // Persistence stays outside the raced request: a late response has no side effects.
-    const request = async (): Promise<StoredCloudSession | 'OFFLINE' | 'REAUTH_REQUIRED'> => {
+    const request = async (): Promise<
+      StoredCloudSession | 'OFFLINE' | 'REAUTH_REQUIRED' | 'ACCOUNT_CLOSED'
+    > => {
       const response = await this.fetchImpl(
         `${new URL(getApiBaseUrl()).origin}/api/auth/get-session`,
         {
@@ -275,6 +277,12 @@ export class DesktopCloudConnectionManager {
         },
       );
       if (response.status === 401) return 'REAUTH_REQUIRED';
+      if (response.status === 403) {
+        const body: unknown = await response.json().catch(() => undefined);
+        if (body && typeof body === 'object' && 'code' in body && body.code === 'ACCOUNT_CLOSED')
+          return 'ACCOUNT_CLOSED';
+        return 'OFFLINE';
+      }
       if (!response.ok) return 'OFFLINE';
       const parsed = BetterAuthSessionResponseSchema.safeParse(await response.json());
       if (

@@ -32,7 +32,14 @@ const removeProfileResultSchema = z
 const snapshotSchema = z.object({
   profile: profileSchema.nullable(),
   unlockState: z.enum(['LOCKED', 'UNLOCKED']),
-  cloudState: z.enum(['UNBOUND', 'CHECKING', 'ONLINE', 'OFFLINE', 'REAUTH_REQUIRED']),
+  cloudState: z.enum([
+    'UNBOUND',
+    'CHECKING',
+    'ONLINE',
+    'OFFLINE',
+    'REAUTH_REQUIRED',
+    'ACCOUNT_CLOSED',
+  ]),
   capabilities: z.object({
     local: z.boolean(),
     sync: z.boolean(),

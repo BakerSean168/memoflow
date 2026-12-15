@@ -112,8 +112,9 @@ export function presentSyncStatusIndicator(
   // The cloud connection badge is the primary reachability signal; a network
   // failure reported by either delivery path keeps the indicator honest when
   // that snapshot has not refreshed yet.
-  const offline = input.cloudState === 'OFFLINE' || errorCategory === 'network';
-  const errored = input.cloudState === 'REAUTH_REQUIRED' || errorCategory !== null;
+  const accountClosed = input.cloudState === 'ACCOUNT_CLOSED';
+  const offline = !accountClosed && (input.cloudState === 'OFFLINE' || errorCategory === 'network');
+  const errored = accountClosed || input.cloudState === 'REAUTH_REQUIRED' || errorCategory !== null;
 
   const state: SyncIndicatorState = offline
     ? 'offline'

@@ -421,7 +421,8 @@ const shellCloudConnected = computed(
     isAuthenticated.value &&
     (!isDesktop ||
       (desktopAccess.value?.profile?.profileKind === 'registered' &&
-        desktopAccess.value.cloudState !== 'REAUTH_REQUIRED')),
+        desktopAccess.value.cloudState !== 'REAUTH_REQUIRED' &&
+        desktopAccess.value.cloudState !== 'ACCOUNT_CLOSED')),
 );
 const shellIdentityKind = computed<'local' | 'registered-local' | 'cloud'>(() => {
   if (shellCloudConnected.value) return 'cloud';

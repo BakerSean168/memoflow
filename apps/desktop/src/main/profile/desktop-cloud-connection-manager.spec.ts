@@ -399,3 +399,41 @@ describe('DesktopCloudConnectionManager', () => {
     expect(runtime.enableCloudSync).not.toHaveBeenCalled();
   });
 });
+
+describe('Cloud closure restoration contract', () => {
+  it.each([
+    [
+      403,
+      '{"code":"ACCOUNT_CLOSED","error":"Account closure in progress or completed"}',
+      'ACCOUNT_CLOSED',
+    ],
+    [403, '{"code":"FORBIDDEN"}', 'OFFLINE'],
+    [403, '{', 'OFFLINE'],
+    [503, '{"code":"ACCOUNT_CLOSED"}', 'OFFLINE'],
+  ])(
+    'classifies HTTP %s and %s without leaving the opened local profile',
+    async (status, body, expected) => {
+      const sessions = {
+        load: vi.fn().mockResolvedValue(stored),
+        refresh: vi.fn(),
+        remove: vi.fn(),
+      };
+      const runtime = runtimeFixture();
+      const descriptor = profile('account-1');
+      const manager = new DesktopCloudConnectionManager(
+        sessions as never,
+        runtime as never,
+        vi.fn(
+          async () =>
+            new Response(body, { status, headers: { 'Content-Type': 'application/json' } }),
+        ),
+      );
+      const state = await manager.restore(descriptor);
+      expect(runtime.getActiveProfileDescriptorSync()?.profileId).toBe(descriptor.profileId);
+      expect(runtime.enableCloudSync).not.toHaveBeenCalled();
+      expect(sessions.refresh).not.toHaveBeenCalled();
+      expect(sessions.remove).not.toHaveBeenCalled();
+      expect(state).toBe(expected);
+    },
+  );
+});
