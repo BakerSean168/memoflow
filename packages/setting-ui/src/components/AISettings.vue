@@ -256,7 +256,7 @@ async function refresh() {
   }
 }
 async function mutate(work: () => Promise<unknown>, after?: () => void) {
-  if (!registry || busy.value) return;
+  if (disposed || !registry || busy.value) return;
   busy.value = true;
   failure.value = '';
   try {
@@ -350,6 +350,7 @@ async function saveNative(input: LocalAgentConnectionInput, credential?: string)
 async function removeSelected() {
   const current = selected.value;
   if (!current?.revision) return;
+  const owner = identityScope.value;
   const confirmed = await useConfirm({
     title: t('setting.agentInstances.deleteProviderConfirmTitle'),
     description: t('setting.agentInstances.deleteLocalInstanceDescription'),
@@ -357,7 +358,16 @@ async function removeSelected() {
     cancelText: t('common.cancel'),
     variant: 'destructive',
   });
-  if (!confirmed) return;
+  const target = selected.value;
+  if (
+    !confirmed ||
+    disposed ||
+    identityScope.value !== owner ||
+    target?.instanceId !== current.instanceId ||
+    target.legacyConnectionId !== current.legacyConnectionId ||
+    target.revision !== current.revision
+  )
+    return;
   await mutate(() =>
     registry!.execute({
       action: 'remove',
