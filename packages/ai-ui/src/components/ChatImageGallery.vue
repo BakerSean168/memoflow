@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
 
+import ZoomableImage from './ZoomableImage.vue';
+
 interface GalleryImage {
   src: string;
   alt: string;
@@ -11,6 +13,7 @@ interface GalleryImage {
 const props = defineProps<{ images: GalleryImage[]; startIndex: number }>();
 const emit = defineEmits<{ close: [] }>();
 
+const viewer = ref<InstanceType<typeof ZoomableImage>>();
 const { t } = useI18n();
 const index = ref(Math.min(Math.max(props.startIndex, 0), Math.max(props.images.length - 1, 0)));
 
@@ -25,10 +28,35 @@ function showNext() {
   index.value = (index.value + 1) % props.images.length;
 }
 
+// T3 ExpandedImageDialog: a press crossing image/control boundaries is not a
+// backdrop click. MemoFlow's full-size toolbar and stage cover the backdrop.
+const backdropPress = ref(false);
+function isBackdrop(event: MouseEvent) {
+  return (
+    event.target instanceof Element &&
+    !event.target.closest('button, [role="region"], .ai-chat-gallery-counter')
+  );
+}
+function onBackdropClick(event: MouseEvent) {
+  const close = backdropPress.value && isBackdrop(event);
+  backdropPress.value = false;
+  if (close) emit('close');
+}
+
 function onKeydown(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing || event.metaKey || event.altKey || event.ctrlKey)
+    return;
+  if (viewer.value?.pan(event.key)) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   if (event.key === 'Escape') emit('close');
   else if (event.key === 'ArrowLeft' && hasMultiple.value) showPrevious();
   else if (event.key === 'ArrowRight' && hasMultiple.value) showNext();
+  else return;
+  event.preventDefault();
+  event.stopPropagation();
 }
 
 onMounted(() => window.addEventListener('keydown', onKeydown));
@@ -43,7 +71,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
       role="dialog"
       aria-modal="true"
       :aria-label="t('aiAssistant.chatPage.message.imagePreview')"
-      @click.self="emit('close')"
+      @pointerdown="backdropPress = $event.button === 0 && isBackdrop($event)"
+      @pointerup="backdropPress = backdropPress && isBackdrop($event)"
+      @pointercancel="backdropPress = false"
+      @click="onBackdropClick"
     >
       <div class="ai-chat-gallery-toolbar">
         <span v-if="hasMultiple" class="ai-chat-gallery-counter">
@@ -95,7 +126,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
             <path d="m15 18-6-6 6-6" />
           </svg>
         </Button>
-        <img v-if="current" :src="current.src" :alt="current.alt" />
+        <ZoomableImage
+          v-if="current"
+          ref="viewer"
+          :key="index"
+          :src="current.src"
+          :alt="current.alt"
+        />
         <Button
           v-if="hasMultiple"
           type="button"
@@ -155,13 +192,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
   gap: 0.5rem;
   min-height: 0;
   padding: 0 0.75rem 1.25rem;
-}
-
-.ai-chat-gallery-stage img {
-  max-width: min(92vw, 72rem);
-  max-height: 82vh;
-  border-radius: 0.5rem;
-  object-fit: contain;
 }
 
 .ai-chat-gallery-button {
