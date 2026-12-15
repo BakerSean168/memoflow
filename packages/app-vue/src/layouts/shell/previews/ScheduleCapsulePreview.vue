@@ -7,8 +7,8 @@ import {
   CalendarDays,
   CircleAlert,
   Clock,
-  Repeat,
-  SquareCheck,
+  ListTodo,
+  Repeat2,
   Target,
   Timer,
 } from '@lucide/vue';
@@ -62,9 +62,9 @@ const GROUP_ICONS: Record<ScheduleCapsuleGroupKind, Component> = {
 };
 const SOURCE_ICONS: Record<CalendarEventItem['source'], Component> = {
   schedule: Calendar,
-  task: SquareCheck,
+  task: ListTodo,
   goal: Target,
-  routine: Repeat,
+  routine: Repeat2,
 };
 
 const groups = computed(() =>
@@ -345,50 +345,52 @@ onMounted(() => {
               @click="emit('select', row.event)"
             >
               <span
-                class="flex w-20 shrink-0 items-center gap-1 whitespace-nowrap text-xs tabular-nums"
-                :class="group.kind === 'in-progress' ? 'text-emerald-400' : 'text-muted-foreground'"
-                data-testid="schedule-capsule-time"
+                class="inline-flex shrink-0 text-muted-foreground"
                 role="img"
-                :aria-label="timeAria(row)"
-                :title="timeAria(row)"
+                :aria-label="calendarEventSourceLabel(row.event.source, t)"
+                :title="calendarEventSourceLabel(row.event.source, t)"
+                data-testid="schedule-capsule-meta"
               >
-                <CalendarDays
-                  v-if="row.projection.allDay"
-                  class="h-3 w-3 shrink-0"
+                <component
+                  :is="SOURCE_ICONS[row.event.source]"
+                  class="h-3.5 w-3.5"
                   aria-hidden="true"
                 />
-                <Clock v-else class="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span
-                  v-if="timeDigits(row).length"
-                  class="flex min-w-0 flex-col"
-                  aria-hidden="true"
-                >
-                  <span v-for="line in timeDigits(row)" :key="line" class="block truncate">{{
-                    line
-                  }}</span>
-                </span>
               </span>
               <span class="min-w-0 flex-1 truncate text-[13px] font-medium text-foreground">
                 {{ row.event.title }}
               </span>
-              <span class="flex shrink-0 items-center gap-1.5 text-muted-foreground">
+              <span
+                v-if="!row.projection.allDay || row.event.hasConflict"
+                class="flex shrink-0 items-center gap-1.5"
+              >
                 <span
-                  v-for="meta in rowMeta(row, group.kind)"
-                  :key="meta.key"
-                  class="inline-flex"
+                  v-if="!row.projection.allDay && timeDigits(row).length"
+                  class="flex items-center gap-1 whitespace-nowrap text-xs tabular-nums"
                   :class="
-                    meta.key === 'conflict'
-                      ? 'text-destructive'
-                      : meta.key === 'next'
-                        ? 'text-sky-400'
-                        : ''
+                    group.kind === 'in-progress' ? 'text-emerald-400' : 'text-muted-foreground'
                   "
+                  data-testid="schedule-capsule-time"
                   role="img"
-                  :aria-label="meta.label"
-                  :title="meta.label"
+                  :aria-label="timeAria(row)"
+                  :title="timeAria(row)"
+                >
+                  <Clock class="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span class="flex min-w-0 flex-col" aria-hidden="true">
+                    <span v-for="line in timeDigits(row)" :key="line" class="block truncate">{{
+                      line
+                    }}</span>
+                  </span>
+                </span>
+                <span
+                  v-if="row.event.hasConflict"
+                  class="inline-flex text-destructive"
+                  role="img"
+                  :aria-label="t('shell.schedule.conflict')"
+                  :title="t('shell.schedule.conflict')"
                   data-testid="schedule-capsule-meta"
                 >
-                  <component :is="meta.icon" class="h-3.5 w-3.5" aria-hidden="true" />
+                  <CircleAlert class="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
               </span>
             </button>

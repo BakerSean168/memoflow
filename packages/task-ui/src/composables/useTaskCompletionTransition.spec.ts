@@ -103,4 +103,29 @@ describe('useTaskCompletionTransition', () => {
     expect(transition.isCompleting('occ-1')).toBe(false);
     expect(transition.getPhase('occ-1')).toBeNull();
   });
+
+  it('plays restoring and leaving phases when undoing a settled Completed occurrence', () => {
+    const items = ref([makeOccurrence('occ-1', 'Completed')]);
+    const transition = useTaskCompletionTransition({
+      occurrences: items,
+      resolveGroup: (item) => (item.status === 'Completed' ? 'done' : 'today'),
+      restoreDurationMs: 300,
+      leaveDurationMs: 200,
+    });
+
+    items.value = [makeOccurrence('occ-1', 'Pending')];
+
+    expect(transition.isCompleting('occ-1')).toBe(true);
+    expect(transition.getPhase('occ-1')).toBe('restoring');
+    expect(transition.getEffectiveGroup(items.value[0])).toBe('done');
+
+    vi.advanceTimersByTime(300);
+    expect(transition.getPhase('occ-1')).toBe('leaving');
+    expect(transition.getEffectiveGroup(items.value[0])).toBe('done');
+
+    vi.advanceTimersByTime(200);
+    expect(transition.isCompleting('occ-1')).toBe(false);
+    expect(transition.getPhase('occ-1')).toBeNull();
+    expect(transition.getEffectiveGroup(items.value[0])).toBe('today');
+  });
 });
