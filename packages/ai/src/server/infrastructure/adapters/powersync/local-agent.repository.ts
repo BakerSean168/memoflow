@@ -7,6 +7,7 @@ import {
   AssistantRuntimeChoiceSchema,
   type LocalAgentContextHandoff,
   type AssistantRuntimeChoice,
+  LOCAL_AGENT_DEFAULT_EXECUTABLES,
   LocalAgentConnectionInputSchema,
   LocalAgentConnectionSchema,
   LocalAgentConversationCreateSchema,
@@ -61,6 +62,48 @@ function connectionFingerprint(connection: LocalAgentConnection) {
 /** Profile-scoped local records. Native checkpoints and credentials are never copied here. */
 export class LocalAgentRepository {
   constructor(private readonly db: IElectronDatabase) {}
+
+  /** Called only while the Profile descriptor is pending, before markReady.
+   * A failed first activation can retry this transaction; reads never backfill. */
+  async initializeNewProfile(owner: string): Promise<void> {
+    await this.db.writeTransaction(async (tx) => {
+      if (
+        await tx.getOptional(
+          `SELECT 1 FROM ai_local_agent_connections WHERE identity_id = ?
+          UNION ALL SELECT 1 FROM ai_agent_instances WHERE identity_id = ?
+          UNION ALL SELECT 1 FROM ai_agent_native_mappings WHERE identity_id = ?
+          UNION ALL SELECT 1 FROM ai_local_conversations WHERE identity_id = ?
+          UNION ALL SELECT 1 FROM ai_agent_conversation_bindings WHERE identity_id = ?
+          LIMIT 1`,
+          [owner, owner, owner, owner, owner],
+        )
+      )
+        return;
+      const now = Date.now();
+      for (const [driver, name] of [
+        ['codex', 'Codex'],
+        ['dsh', 'DSH'],
+      ] as const) {
+        const connection = LocalAgentConnectionSchema.parse({
+          id: randomUUID(),
+          driver,
+          name,
+          instanceSlug: driver,
+          executablePath: LOCAL_AGENT_DEFAULT_EXECUTABLES[driver],
+          enabled: true,
+          nativePermissionMode: 'supervised',
+          writeScopes: [],
+          revision: 1,
+          createdAt: now,
+          updatedAt: now,
+        });
+        await tx.execute(
+          'INSERT INTO ai_local_agent_connections (id, identity_id, record_json) VALUES (?, ?, ?)',
+          [connection.id, owner, JSON.stringify(connection)],
+        );
+      }
+    });
+  }
 
   private async read<T>(
     table: LocalTable,

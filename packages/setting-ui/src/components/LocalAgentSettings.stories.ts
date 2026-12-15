@@ -54,7 +54,6 @@ const meta = {
     enabled: true,
     status: readyStatus,
     canProbe: true,
-    isDefault: false,
     revision: 4,
     busy: false,
     error: false,
@@ -80,7 +79,16 @@ export const CliNotFound: Story = {
 };
 
 export const DefaultDriver: Story = {
-  args: { isDefault: true },
+  args: {
+    connection: {
+      ...connection,
+      instanceSlug: 'codex',
+      name: 'Codex',
+      executablePath: 'codex',
+      homePath: undefined,
+      writeScopes: [],
+    },
+  },
 };
 
 export const Busy: Story = {
