@@ -214,6 +214,15 @@ export function useAIChatView(options: UseAIChatViewOptions) {
     runtime: assistantRuntime,
     workspaceRuntime: workflowRuntime,
     localAgent,
+    queueIdentity: resolveIdentity,
+    queueCatalog: () =>
+      localChoices.canSend.value && toolMode.value === 'chat' && !workflowSelectionLocked.value
+        ? {
+            connections: localChoices.connections.value,
+            status: localChoices.status.value,
+            revision: configurationRevision?.value ?? 0,
+          }
+        : undefined,
     onNativeRunSettled: (connectionId) => {
       const selected = chatSession.runtimeChoice.value;
       if (selected.runtimeKind === 'local_agent' && selected.connectionId === connectionId) {
@@ -697,6 +706,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       answerAskUser: chatSession.answerAskUser,
       cancelAskUser: chatSession.cancelAskUser,
       chatMessage: chatSession.chatMessage,
+      queuedTurn: chatSession.queuedTurn,
       chatLoading: chatSession.chatLoading,
       chatConversationId: chatSession.chatConversationId,
       chatTimeline: chatSession.chatTimeline,
