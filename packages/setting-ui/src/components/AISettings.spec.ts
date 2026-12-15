@@ -363,30 +363,28 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(localClient.listConnections).not.toHaveBeenCalled();
     expect(wrapper.text()).not.toMatch(/OpenRouter|DeepSeek|Gemini/);
   });
-  it('confirms before deleting a Provider or resetting the built-in instance', async () => {
+  it('confirms before deleting a preset just like a named instance', async () => {
     const { wrapper, registry } = await setup({ extra: true });
     expect(wrapper.find('[data-testid="ai-agent-delete"]').exists()).toBe(false);
     await wrapper.get('[data-testid="ai-provider-toggle-codex"]').trigger('click');
     await flushPromises();
-    const reset = wrapper.get('header [data-testid="ai-agent-reset"]');
-    expect(reset.attributes('title')).toContain('keep model connections');
+    const remove = wrapper.get('header [data-testid="ai-agent-delete"]');
+    expect(wrapper.find('[data-testid="ai-agent-reset"]').exists()).toBe(false);
     confirmMock.mockResolvedValueOnce(false);
-    await reset.trigger('click');
+    await remove.trigger('click');
     await flushPromises();
-    expect(confirmMock).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        title: 'Reset the default instance?',
-        variant: 'destructive',
-      }),
+    expect(registry.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'remove' }),
     );
-    expect(registry.execute).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'reset' }));
-    await reset.trigger('click');
+    await remove.trigger('click');
     await flushPromises();
     expect(registry.execute).toHaveBeenCalledWith({
-      action: 'reset',
+      action: 'remove',
       instanceId: 'codex',
       expectedRevision: 1,
     });
+    expect(wrapper.find('[data-testid="ai-provider-select-agent:codex"]').exists()).toBe(false);
+    registry.execute.mockClear();
     await wrapper.get('[data-testid="ai-provider-select-agent:codex-other"]').trigger('click');
     expect(wrapper.find('header [data-testid="ai-agent-delete"]').exists()).toBe(true);
     expect(wrapper.find('footer [data-testid="ai-agent-delete"]').exists()).toBe(false);
@@ -396,7 +394,7 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(confirmMock).toHaveBeenLastCalledWith(
       expect.objectContaining({
         title: 'Delete this Provider?',
-        description: 'This Provider has 0 model binding(s). Deleting it cannot be undone.',
+        description: expect.stringContaining('CLI'),
         variant: 'destructive',
       }),
     );
@@ -410,7 +408,7 @@ describe('T3-style Agent settings and native instance configuration', () => {
       instanceId: 'codex-other',
       expectedRevision: 1,
     });
-    expect(wrapper.find('[data-testid="ai-provider-select-agent:codex"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ai-provider-select-agent:codex"]').exists()).toBe(false);
   });
   it('keeps the instance editor when an auxiliary request fails, and keeps it on refresh failure', async () => {
     const { wrapper, client, registry, localClient } = await setup({ native: true, bound: true });
@@ -1017,6 +1015,11 @@ it.each(['LOCAL_AGENT_RATE_LIMITED', 'LOCAL_AGENT_QUOTA_EXHAUSTED'] as const)(
     await flushPromises();
     const row = wrapper.get('[data-testid="ai-provider-select-agent:codex"]');
     expect(localClient.probeConnection).toHaveBeenCalledWith('native-codex');
+    expect(wrapper.get('[data-testid="ai-provider-command"]').text()).toBe('codex');
+    localClient.probeConnection.mockClear();
+    await wrapper.get('[data-testid="ai-provider-check-status"]').trigger('click');
+    await flushPromises();
+    expect(localClient.probeConnection).toHaveBeenCalledExactlyOnceWith('native-codex');
     expect(row.text()).toContain('Last request (native-model)');
     expect(row.text()).toContain(
       code === 'LOCAL_AGENT_RATE_LIMITED' ? 'rate limiting' : 'insufficient quota',

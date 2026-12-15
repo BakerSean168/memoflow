@@ -13,6 +13,7 @@ import type { Clock } from '@memoflow/time';
 import fs from 'node:fs';
 import type { PowerSyncDatabase } from '@powersync/node';
 import { createLogger } from '@memoflow/utils/logger';
+import { LocalAgentRepository } from '@memoflow/ai';
 import { createAccountPowerSyncRepositories } from '@memoflow/account';
 import type { ScheduleRuntimeController } from '../runtime/compose-schedule';
 import {
@@ -940,6 +941,11 @@ export class DesktopProfileRuntimeManager {
       }),
     };
     await this.ensureLocalAccount(db, descriptor);
+    // Only newly registered local/cloud Profiles are pending. An existing
+    // empty registry is intentional, including after deleting all providers.
+    if (descriptor.status === 'pending') {
+      await new LocalAgentRepository(db).initializeNewProfile(descriptor.localOwnerId);
+    }
     await this.profileRegistry.markReady(descriptor.profileId);
     logger.info('Profile prepared', {
       profileId: descriptor.profileId,

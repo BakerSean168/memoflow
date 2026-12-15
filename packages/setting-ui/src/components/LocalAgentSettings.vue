@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
-import { RefreshCw, RotateCcw, Trash2 } from '@lucide/vue';
+import { RefreshCw, Trash2 } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import {
   Button,
@@ -36,7 +36,6 @@ const props = defineProps<{
   enabled?: boolean;
   status?: LocalAgentStatus;
   canProbe?: boolean;
-  isDefault?: boolean;
   revision?: number;
   busy: boolean;
   error: boolean | string;
@@ -45,7 +44,6 @@ const emit = defineEmits<{
   save: [input: LocalAgentConnectionInput, credential?: string];
   check: [];
   remove: [];
-  reset: [];
   cancel: [];
   verified: [status: LocalAgentStatus];
 }>();
@@ -471,6 +469,13 @@ onBeforeUnmount(stopPolling);
           <h3 class="truncate text-base font-semibold">
             {{ connection?.name ?? identity?.name ?? names[driver] }}
           </h3>
+          <code
+            v-if="connection"
+            class="block truncate text-xs text-muted-foreground"
+            :title="connection.executablePath"
+            data-testid="ai-provider-command"
+            >{{ connection.executablePath }}</code
+          >
           <div class="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span class="min-w-0 truncate whitespace-nowrap" role="status" :title="statusLabel">{{
               statusLabel
@@ -486,30 +491,31 @@ onBeforeUnmount(stopPolling);
           >v{{ status.version.replace(/^v/, '') }}</span
         >
         <Button
+          v-if="connection || canProbe"
+          type="button"
+          variant="ghost"
+          size="icon"
+          class="size-7"
+          :disabled="busy || !enabled || draftDirty"
+          :aria-label="t('aiAssistant.local.check')"
+          :title="t('aiAssistant.local.check')"
+          data-testid="ai-provider-check-status"
+          @click="emit('check')"
+          ><RefreshCw class="size-3.5"
+        /></Button>
+        <Button
           v-if="revision ? revision > 0 : Boolean(connection)"
           type="button"
           variant="ghost"
           size="icon"
-          class="size-7 shrink-0 rounded-md text-muted-foreground"
-          :class="
-            isDefault
-              ? 'hover:bg-muted/70 hover:text-foreground'
-              : 'hover:bg-destructive/10 hover:text-destructive'
-          "
+          class="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           :disabled="busy"
-          :aria-label="
-            isDefault ? t('setting.agentInstances.resetDefault') : t('setting.ai.deleteProvider')
-          "
-          :title="
-            isDefault
-              ? t('setting.agentInstances.resetDefaultHint')
-              : t('setting.ai.deleteProvider')
-          "
-          :data-testid="isDefault ? 'ai-agent-reset' : 'ai-agent-delete'"
-          @click="isDefault ? emit('reset') : emit('remove')"
-        >
-          <RotateCcw v-if="isDefault" class="size-3.5" /><Trash2 v-else class="size-3.5" />
-        </Button>
+          :aria-label="t('setting.ai.deleteProvider')"
+          :title="t('setting.ai.deleteProvider')"
+          data-testid="ai-agent-delete"
+          @click="emit('remove')"
+          ><Trash2 class="size-3.5"
+        /></Button>
       </div>
     </header>
     <div class="border-t border-border pt-5">

@@ -268,6 +268,8 @@ export default {
     removeBindingConfirmDescription:
       'This Agent will lose its configured model. You can connect a model service again later.',
     deleteProviderConfirmTitle: 'Delete this Provider?',
+    deleteLocalInstanceDescription:
+      'Only this configuration is removed. The CLI, account directory and chats are kept. Instances referenced by chats can be disabled but not deleted.',
     deleteProviderConfirmDescription:
       'This Provider has {count} model binding(s). Deleting it cannot be undone.',
     instanceSaveError: 'Unable to save Agent instance',

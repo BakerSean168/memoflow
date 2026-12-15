@@ -13,8 +13,6 @@ import {
 } from '@memoflow/ai-contracts';
 import { AgentRegistryError, type IAgentInstanceRepository } from './agent-instance.repository';
 import type { IAIProviderSecretVault } from '../ports/provider-secret-vault.port';
-import { validatedAcpDrivers } from '../../local-agent/acp-registry/registry-support';
-
 const names = {
   codex: 'Codex',
   claude: 'Claude Code',
@@ -32,15 +30,6 @@ const names = {
  * every one is an explicit, separately named configuration.
  */
 const USER_ADDABLE_DRIVERS: readonly AgentDriverKind[] = ['custom-acp'];
-/** Kinds with a synthesized default instance; user-added kinds are never implicit. */
-const IMPLICIT_DRIVERS: readonly AgentDriverKind[] = [
-  'codex',
-  'claude',
-  'pi',
-  'dsh',
-  'antigravity',
-  ...validatedAcpDrivers(),
-];
 export function defaultAgentInstance(driver: AgentDriverKind): AgentInstance {
   return {
     instanceId: driver,
@@ -80,16 +69,7 @@ export class AgentInstanceRegistry {
   ) {}
   async list(owner: string): Promise<AgentRegistrySnapshot> {
     if (this.host === 'web') return { instances: [], bindings: [] };
-    const snapshot = AgentRegistrySnapshotSchema.parse(await this.repository.list(owner));
-    // Only providers with acceptance evidence appear here. A user-added Agent is
-    // listed from its saved instances, never synthesized.
-    const drivers: readonly AgentDriverKind[] = IMPLICIT_DRIVERS;
-    // A named instance never suppresses a driver's implicit default.
-    for (const driver of drivers) {
-      if (!snapshot.instances.some((instance) => instance.instanceId === driver))
-        snapshot.instances.push(defaultAgentInstance(driver));
-    }
-    return snapshot;
+    return AgentRegistrySnapshotSchema.parse(await this.repository.list(owner));
   }
   async execute(
     owner: string,
@@ -179,7 +159,6 @@ export class AgentInstanceRegistry {
     }
     if (input.action === 'remove') {
       if (
-        current.instanceId === current.driver ||
         !current.revision ||
         (await this.repository.hasConversationBindings(owner, current.instanceId))
       )
