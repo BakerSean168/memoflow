@@ -144,6 +144,23 @@ export function useConversationProjection(input: {
     }
   >();
 
+  // A refresh for the new Profile must neither join the old request nor reuse
+  // its rows, cursor or optimistic overlays, even across A -> B -> A.
+  watch(
+    identityScope,
+    () => {
+      listGeneration++;
+      listRequest = null;
+      pendingListChanges.clear();
+      versions.clear();
+      conversationList.value = [];
+      archivePage.value = 1;
+      archiveHasMore.value = false;
+      conversationListLoading.value = false;
+    },
+    { flush: 'sync' },
+  );
+
   function sortConversations(items: ConversationSummary[]): ConversationSummary[] {
     const sorted = items.sort((a, b) => Number(b.updatedAt ?? 0) - Number(a.updatedAt ?? 0));
     return [
@@ -451,14 +468,28 @@ export function useConversationProjection(input: {
     required = false,
     compactRevision?: number,
   ): Promise<void> {
-    const request = listRequest ?? performLoadConversationList(loadService, compactRevision);
-    listRequest = request;
-    const success = await request;
-    if (listRequest === request) listRequest = null;
+    const success = await requestConversationPage(loadService, archivePage.value, compactRevision);
     if (required && !success) throw new Error('Conversation snapshot unavailable');
   }
 
-  async function performLoadConversationList(loadService: AIChatService, compactRevision?: number) {
+  async function requestConversationPage(
+    loadService: AIChatService,
+    requestedPage: number,
+    compactRevision?: number,
+  ) {
+    const request =
+      listRequest ?? performLoadConversationList(loadService, requestedPage, compactRevision);
+    listRequest = request;
+    const success = await request;
+    if (listRequest === request) listRequest = null;
+    return success;
+  }
+
+  async function performLoadConversationList(
+    loadService: AIChatService,
+    requestedPage: number,
+    compactRevision?: number,
+  ) {
     const generation = ++listGeneration;
     const revision = mutationRevision;
     conversationListLoading.value = true;
@@ -474,18 +505,15 @@ export function useConversationProjection(input: {
             .then(unwrap),
           loadService
             .listConversations({
-              page: archivePage.value,
+              page: requestedPage,
               pageSize: ARCHIVE_PAGE_SIZE,
               status: 'Archived',
             })
             .then(unwrap),
-        ]).then(([active, archived]) => {
-          if (generation === listGeneration)
-            archiveHasMore.value = archived.total > archivePage.value * ARCHIVE_PAGE_SIZE;
-          return {
-            data: [...active.data, ...archived.data.filter((item) => item.status === 'Archived')],
-          };
-        }),
+        ]).then(([active, archived]) => ({
+          data: [...active.data, ...archived.data.filter((item) => item.status === 'Archived')],
+          hasMore: archived.total > requestedPage * ARCHIVE_PAGE_SIZE,
+        })),
         options.localAgent?.listConversations() ?? Promise.resolve([]),
       ]);
       if (generation !== listGeneration) return false;
@@ -538,6 +566,10 @@ export function useConversationProjection(input: {
         } else if (item.resourceVersion !== undefined) versions.set(id, item.resourceVersion);
       }
       conversationList.value = sortConversations([...merged.values()]);
+      if (builtin.status === 'fulfilled') {
+        archivePage.value = requestedPage;
+        archiveHasMore.value = builtin.value.hasMore;
+      }
       const current = conversationList.value.find((item) => item.id === chatConversationId.value);
       if (current) conversationTitle.value = current.name;
       if (builtin.status === 'rejected' || local.status === 'rejected')
@@ -906,8 +938,14 @@ export function useConversationProjection(input: {
   }
 
   async function changeArchivePage(direction: number) {
-    archivePage.value = Math.max(1, archivePage.value + direction);
-    await loadConversationList(options.service);
+    const requestedPage = Math.max(1, archivePage.value + direction);
+    if (requestedPage === archivePage.value) return;
+    // Focus and stream refreshes coalesce. A page change needs its own read
+    // after that snapshot, unless a newer request or Profile superseded it.
+    const generation = listGeneration;
+    if (listRequest) await listRequest;
+    if (!alive || generation !== listGeneration) return;
+    await requestConversationPage(options.service, requestedPage);
   }
 
   async function deleteConversation(
