@@ -977,6 +977,44 @@ describe('T3-style Agent settings and native instance configuration', () => {
       'Login status unknown',
     );
   });
+  it('opens managed versions from a missing native CLI without installing or querying WSL', async () => {
+    const userAgent = vi
+      .spyOn(window.navigator, 'userAgent', 'get')
+      .mockReturnValue('Windows NT; Win64; x64');
+    try {
+      const { wrapper, localClient, bridge, registry } = await setup({
+        native: true,
+        configured: ['codex'],
+      });
+      localClient.probeConnection.mockResolvedValue({
+        status: 'not_installed',
+        message: 'Fixture CLI missing',
+      });
+      await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
+      await flushPromises();
+      bridge.invoke.mockClear();
+      bridge.invoke.mockResolvedValue(ok({ releases: [] }));
+      const detail = wrapper.get('[data-testid="ai-provider-detail"]');
+      const shortcut = detail.get('[data-testid="ai-provider-managed-remediation"]');
+      const details = detail
+        .findAll('details')
+        .find((item) => item.text().startsWith('MemoFlow · Codex'))!;
+      expect(details.element.hasAttribute('open')).toBe(false);
+      await shortcut.trigger('click');
+      expect(details.element.hasAttribute('open')).toBe(true);
+      details.element.dispatchEvent(new Event('toggle'));
+      await flushPromises();
+      expect(bridge.invoke.mock.calls.length).toBeGreaterThan(0);
+      for (const [, request] of bridge.invoke.mock.calls)
+        expect(request).toMatchObject({ action: 'list' });
+      expect(registry.execute).not.toHaveBeenCalled();
+      await detail.get('[data-testid="ai-agent-launch-environment"]').setValue('wsl');
+      expect(detail.find('[data-testid="ai-provider-managed-remediation"]').exists()).toBe(false);
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+
   it('renders a non-ready snapshot without starting a native probe', async () => {
     const { wrapper, localClient } = await setup({ native: true });
     localClient.cachedCatalogConnection.mockResolvedValue({

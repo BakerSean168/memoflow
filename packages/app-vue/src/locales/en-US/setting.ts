@@ -309,6 +309,7 @@ export default {
     deleteProviderConfirmTitle: 'Delete this Provider?',
     configuredPath: 'Configured path',
     hostPath: 'Host PATH',
+    managedCliRemediation: 'Show managed CLI versions',
     discoveryMissing:
       'Check the executable path or make the CLI available on the host PATH, then recheck.',
     discoveryNoModels:
