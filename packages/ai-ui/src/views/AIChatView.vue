@@ -221,7 +221,17 @@
             >{{ t('aiAssistant.composer.revokeHandoff') }}</Button
           >
         </div>
-        <p v-if="historyIncomplete" role="status" class="px-4 text-xs text-muted-foreground">
+        <div
+          v-if="observedActiveRun"
+          role="status"
+          class="flex items-center gap-2 px-4 text-xs text-muted-foreground"
+        >
+          {{ t('aiAssistant.local.observedActiveRun') }}
+          <Button variant="ghost" size="sm" @click="refreshObservedHistory">{{
+            t('aiAssistant.local.refreshObservedHistory')
+          }}</Button>
+        </div>
+        <p v-else-if="historyIncomplete" role="status" class="px-4 text-xs text-muted-foreground">
           {{ t('aiAssistant.local.incompleteHistory') }}
         </p>
         <div v-show="!composerOnly" class="relative flex min-h-0 flex-1 flex-col">
@@ -715,6 +725,8 @@ const {
   handoffReceipt,
   revokeHandoff,
   historyIncomplete,
+  observedActiveRun,
+  refreshObservedHistory,
   respondNativeRequest,
   answerAskUser,
   cancelAskUser,
@@ -979,7 +991,13 @@ watch(
 );
 
 async function handleComposerSend() {
-  if (chatLoading.value || goalAgentLoading.value || goalAgentResuming.value) return;
+  if (
+    observedActiveRun?.value ||
+    chatLoading.value ||
+    goalAgentLoading.value ||
+    goalAgentResuming.value
+  )
+    return;
   // Hidden native models retain their historical identity, but cannot launch a
   // new inference turn, including through keyboard/programmatic submission.
   if (runtimeChoice.value.runtimeKind === 'local_agent' && !localAssistant.canSend.value) return;

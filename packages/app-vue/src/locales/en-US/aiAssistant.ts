@@ -251,6 +251,9 @@ export default {
     nextQuestion: 'Next question',
     answeredQuestions: '{count} questions answered',
     answerRequired: 'Choose an answer before sending.',
+    observedActiveRun:
+      'A turn was still running when this history was loaded. This view is not streaming it.',
+    refreshObservedHistory: 'Refresh history',
     incompleteHistory: 'This history is incomplete. Unfinished operations will not be replayed.',
     description:
       'Use a locally installed and configured Codex, Claude Code, Pi, or DeepSeek Harness (DSH). The built-in assistant remains available through your model connections.',

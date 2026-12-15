@@ -1559,14 +1559,16 @@ export class LocalAgentRuntime {
         .map((run) => run.runId),
     );
     const messages = [];
+    let activeRunId: string | undefined;
     for (const message of history.messages) {
       const restored =
         message.runOutcome?.status === 'interrupted' && activeRunIds.has(message.runOutcome.runId)
           ? { ...message, runOutcome: undefined }
           : message;
+      if (restored !== message) activeRunId = message.runOutcome?.runId;
       messages.push(await restoreNativeAttachmentMessage(restored, this.options.cwd));
     }
-    return { ...history, messages };
+    return { ...history, messages, activeRunId };
   }
   async deleteConversation(input: ConversationInput) {
     this.assertActive();
