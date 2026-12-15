@@ -4,7 +4,7 @@ import { normalize, isAbsolute } from 'node:path';
 import { ProviderMaintenanceChannels } from '@memoflow/desktop-contracts';
 import { ok, fail } from '@memoflow/transport-contracts/result';
 import { getPowerSyncDatabase } from '../database/powersync';
-import { maintain, type Guard, type Action } from './provider-maintenance-runner';
+import { maintain, managedReleases, type Guard, type Action } from './provider-maintenance-runner';
 import { versions, type Version } from './vendor-cli-installation';
 
 const labels = {
@@ -44,13 +44,18 @@ export function registerManagedCodex(
 ) {
   let current: AbortController | undefined;
   let stage = 'idle';
+  let listing = false;
   const refused = () =>
     fail({ code: 'VALIDATION_ERROR', message: 'Managed Codex maintenance unavailable' });
   ipcMain.handle(
     ProviderMaintenanceChannels.MANAGED_CODEX,
     async (
       event,
-      request: { action?: Action | 'cancel' | 'status'; locale?: string; version?: Version },
+      request: {
+        action?: Action | 'cancel' | 'status' | 'list';
+        locale?: string;
+        version?: Version;
+      },
     ) => {
       const owner = window();
       if (
@@ -67,10 +72,24 @@ export function registerManagedCodex(
       }
       const profile = active();
       const db = getPowerSyncDatabase();
+      if (action === 'list') {
+        if (!profile || !db || current || listing) return refused();
+        listing = true;
+        try {
+          const releases = await managedReleases(root);
+          if (active() !== profile || db !== getPowerSyncDatabase() || current) return refused();
+          return ok({ releases });
+        } catch {
+          return refused();
+        } finally {
+          listing = false;
+        }
+      }
       if (
         !profile ||
         !db ||
         current ||
+        listing ||
         typeof action !== 'string' ||
         !Object.keys(labels).includes(action) ||
         !version ||
