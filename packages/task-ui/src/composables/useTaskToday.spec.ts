@@ -158,6 +158,37 @@ describe('canonical Task Today projection', () => {
     expect(api.badge.count.value).toBe(2);
   });
 
+  it('keeps loading a new Today range after an unrelated Planner read finishes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const midnight = endOfDayMs(Date.now()) + 1;
+    vi.setSystemTime(midnight - 30_000);
+    const owner = service();
+    const { api } = mountTaskComposable(
+      () => ({ today: useTaskToday(), planner: useTaskOccurrences() }),
+      { service: owner },
+    );
+    await api.today.load();
+    expect(api.today.templates.value.length).toBeGreaterThan(0);
+
+    let finishToday!: (result: ReturnType<typeof ok<TaskOccurrenceClientDTO[]>>) => void;
+    owner.listOccurrencesByDateRange.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishToday = resolve;
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    const tomorrow = endOfDayMs(midnight) + 1;
+    await api.planner.fetchInstancesByDateRange(tomorrow, endOfDayMs(tomorrow));
+    expect(api.today.instances.value).toEqual([]);
+    expect(api.today.isLoading.value).toBe(true);
+
+    finishToday(ok([occurrence('new', 'active', midnight)]));
+    await flushPromises();
+    expect(api.today.instances.value.map((row) => row.id)).toEqual(['new']);
+    expect(api.today.isLoading.value).toBe(false);
+  });
+
   it('refreshes occurrences and referenced plan details while the quick panel stays mounted', async () => {
     const owner = service();
     const runtime = createTestServerStateRuntime();

@@ -28,6 +28,7 @@ export function useTaskOccurrences() {
   // Each surface owns just its selected range. A calendar week must never
   // contribute rows to Today, even while both cache entries are still fresh.
   const rangeRows = shallowRef<TaskOccurrenceDTO[] | null>([]);
+  const rangeLoading = shallowRef(false);
   const rangeError = shallowRef<string | null>(null);
   const instances = computed(() => rangeRows.value ?? store.instances);
   let observer: QueryObserver<TaskOccurrenceDTO[]> | undefined;
@@ -36,6 +37,7 @@ export function useTaskOccurrences() {
     observer?.destroy();
     observer = undefined;
     rangeRows.value = [];
+    rangeLoading.value = false;
     rangeError.value = null;
   }
   watch(resolveIdentityScope, clearRange, { flush: 'sync' });
@@ -209,7 +211,8 @@ export function useTaskOccurrences() {
     observeRange(queryKey, identityScope);
     const selected = observer;
     rangeError.value = null;
-    store.setLoading(cachedInstances === undefined);
+    rangeLoading.value = cachedInstances === undefined;
+    store.setLoading(rangeLoading.value);
     store.setError(null);
     try {
       const instances = await runtime.queryClient.fetchQuery<TaskOccurrenceDTO[]>({
@@ -239,8 +242,10 @@ export function useTaskOccurrences() {
         handleRangeError(error, 'task.error.loadInstancesFailed');
       return identityScope === resolveIdentityScope() ? (cachedInstances ?? []) : [];
     } finally {
-      if (selected === observer && identityScope === resolveIdentityScope())
+      if (selected === observer && identityScope === resolveIdentityScope()) {
+        rangeLoading.value = false;
         store.setLoading(false);
+      }
     }
   }
 
@@ -351,6 +356,7 @@ export function useTaskOccurrences() {
 
   return {
     instances,
+    rangeLoading: computed(() => rangeLoading.value),
     rangeError: computed(() => rangeError.value),
     fetchInstances,
     fetchInstancesByDateRange,
