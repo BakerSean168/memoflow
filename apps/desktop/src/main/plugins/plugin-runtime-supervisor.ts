@@ -87,6 +87,7 @@ export class PluginRuntimeSupervisor {
         return await this.exclusive(staged.manifest.id, async () => {
           if (this.registry.installations.has(staged.manifest.id))
             throw new Error('ALREADY_INSTALLED');
+          this.registry.assertDatasetClaims(staged.manifest);
           const installed = await this.installer.commit(staged);
           const record: PluginInstallation = {
             ...installed,
@@ -128,6 +129,7 @@ export class PluginRuntimeSupervisor {
           // A development update may have completed while the download was pending.
           if (!gt(staged.manifest.version, current.manifest.version))
             throw new Error('ALREADY_UP_TO_DATE');
+          this.registry.assertDatasetClaims(staged.manifest);
           const desiredEnabled = pluginDesiredEnabled(current);
           await this.stop(id, true);
           let record: PluginInstallation | undefined;
@@ -268,6 +270,7 @@ export class PluginRuntimeSupervisor {
       );
       if (!staged) return;
       try {
+        this.registry.assertDatasetClaims(staged.manifest);
         const update = await this.installer.commit(staged);
         try {
           await this.registry.save({ ...record, ...update, generation: record.generation + 1 });

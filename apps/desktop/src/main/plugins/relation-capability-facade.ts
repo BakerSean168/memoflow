@@ -16,7 +16,7 @@ export interface RelationCapabilityOwner {
   /** Goals the host has selected for this plugin; a request cannot widen it. */
   readonly selectedGoalIds: ReadonlySet<string>;
   /** Dataset ids declared by this plugin's manifest `context.datasets[]`. */
-  readonly datasetIds: ReadonlySet<string>;
+  readonly datasetIds: Pick<ReadonlySet<string>, 'has'>;
 }
 
 /** The only external object type the write closure links today. */
