@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Work row hierarchy and disclosure adapted from T3 Code TimelineWorkEntryRow (MIT).
 // The row consumes only the T3-parity `WorkLogEntry`; it never re-derives rows.
-import { computed, ref } from 'vue';
+import { computed, ref, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Ban,
@@ -22,6 +22,7 @@ const props = defineProps<{ entry: WorkLogEntry; createdAt?: number }>();
 const { t, te } = useI18n();
 const { formatMessageTimestamp, formatMessageTimestampTooltip } = useAIFormatters();
 const expanded = ref(false);
+const detailId = useId();
 
 const state = computed(() => {
   switch (props.entry.toolLifecycleStatus) {
@@ -152,6 +153,7 @@ const timestamp = computed(() => {
       :is="hasDetail ? 'button' : 'div'"
       :type="hasDetail ? 'button' : undefined"
       :aria-expanded="hasDetail ? expanded : undefined"
+      :aria-controls="hasDetail && expanded ? detailId : undefined"
       :aria-label="failed ? t('aiAssistant.activity.toolFailed', { label }) : undefined"
       class="flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       :class="hasDetail ? 'cursor-pointer hover:bg-muted/35' : ''"
@@ -190,6 +192,7 @@ const timestamp = computed(() => {
     </component>
     <div
       v-if="hasDetail && expanded"
+      :id="detailId"
       class="ms-2 min-w-0 border-s border-border ps-3 py-1"
       data-testid="ai-work-detail"
     >

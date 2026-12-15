@@ -899,10 +899,10 @@
       "name": "keeps expanded tool output outside the row's toggle button",
       "callee": "it",
       "sourceSha256": "98622b90877be30d268dd634375dec9e146ce048e605c5e490e9fd0c13905531",
-      "classification": "blocked",
+      "classification": "adapted",
       "targetTest": "AIActivityTimeline.spec.ts > keeps expanded tool output outside the row's toggle button",
-      "result": "1 failed baseline: missing aria-controls; registered it.fails without removing upstream assertion",
-      "reason": "Vue mount/trigger translates render/click; all upstream DOM assertions preserved. Production changes prohibited in P1; missing disclosure linkage requires P3."
+      "result": "Vue DOM disclosure assertions passed",
+      "reason": "Vue mount/trigger translates render/click; original DOM assertions preserved, including aria-controls linkage."
     },
     {
       "path": "apps/web/src/components/chat/MessagesTimeline.browser.test.tsx",
