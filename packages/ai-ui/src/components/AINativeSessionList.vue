@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { inject, onBeforeUnmount, ref, watch } from 'vue';
+import { Button } from '@memoflow/ui-vue-shadcn';
 import { useI18n } from 'vue-i18n';
 import type { NativeSessionListing, NativeSessionSelection } from '@memoflow/ai-contracts';
 import {
@@ -69,29 +70,33 @@ async function read(instance?: (typeof instances.value)[number]) {
 
 <template>
   <section v-if="desktop && client?.listNativeSessions" class="mt-1 text-xs">
-    <button
+    <Button
+      variant="ghost"
+      size="sm"
       type="button"
-      class="w-full rounded px-2 py-1 text-left font-semibold text-muted-foreground hover:bg-muted"
+      class="w-full justify-start px-2 text-xs font-semibold text-muted-foreground"
       data-testid="ai-native-history"
       :aria-expanded="open"
       @click="open ? clear() : read()"
     >
       {{ t('aiAssistant.chatPage.sidebar.nativeSessions') }}
-    </button>
+    </Button>
     <div v-if="open" class="space-y-1 px-2 py-1">
       <p class="text-muted-foreground">{{ t('aiAssistant.chatPage.sidebar.nativeScope') }}</p>
-      <button
+      <Button
+        variant="ghost"
+        size="sm"
         v-for="instance in instances"
         :key="instance.selection.connectionId"
         type="button"
-        class="block w-full truncate rounded px-2 py-1 text-left hover:bg-muted aria-pressed:bg-muted"
+        class="block w-full truncate px-2 text-left text-xs aria-pressed:bg-muted"
         :disabled="busy"
         :aria-pressed="instance.selection.connectionId === selected"
         data-testid="ai-native-instance"
         @click="read(instance)"
       >
         {{ instance.name }}
-      </button>
+      </Button>
       <div role="status">
         <p v-if="busy">{{ t('aiAssistant.chatPage.sidebar.nativeLoading') }}</p>
         <p v-else-if="failed">{{ t('aiAssistant.chatPage.sidebar.nativeFailed') }}</p>
