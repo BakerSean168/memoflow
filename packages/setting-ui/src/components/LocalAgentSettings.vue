@@ -220,7 +220,7 @@ const statusLabel = computed(() => {
       return t('setting.agentInstances.antigravityUnavailable');
     return t('setting.agentInstances.unchecked');
   }
-  return props.status?.message ?? t('setting.agentInstances.unchecked');
+  return props.status?.message || t('setting.agentInstances.unchecked');
 });
 const validated = computed(() =>
   LocalAgentConnectionInputSchema.safeParse({
@@ -576,9 +576,13 @@ onBeforeUnmount(stopPolling);
             >{{ t('setting.agentInstances.managedCliRemediation') }}</Button
           >
           <div class="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span class="min-w-0 truncate whitespace-nowrap" role="status" :title="statusLabel">{{
-              statusLabel
-            }}</span>
+            <span
+              class="min-w-0 truncate whitespace-nowrap"
+              role="status"
+              :title="statusLabel"
+              data-testid="ai-provider-status"
+              >{{ statusLabel }}</span
+            >
           </div>
         </div>
       </div>
@@ -675,6 +679,7 @@ onBeforeUnmount(stopPolling);
       </h4>
       <div class="border-t border-border pt-5">
         <p
+          v-if="loginMessage"
           class="min-w-0 truncate text-xs leading-5 text-muted-foreground"
           role="status"
           :title="loginMessage"

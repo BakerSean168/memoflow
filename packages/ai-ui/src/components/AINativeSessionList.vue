@@ -97,13 +97,15 @@ async function read(instance?: (typeof instances.value)[number]) {
       >
         {{ instance.name }}
       </Button>
-      <div role="status">
-        <p v-if="busy">{{ t('aiAssistant.chatPage.sidebar.nativeLoading') }}</p>
-        <p v-else-if="failed">{{ t('aiAssistant.chatPage.sidebar.nativeFailed') }}</p>
-        <p v-else-if="!instances.length">
+      <div>
+        <p v-if="busy" role="status">{{ t('aiAssistant.chatPage.sidebar.nativeLoading') }}</p>
+        <p v-else-if="failed" role="status">
+          {{ t('aiAssistant.chatPage.sidebar.nativeFailed') }}
+        </p>
+        <p v-else-if="!instances.length" role="status">
           {{ t('aiAssistant.chatPage.sidebar.nativeNoInstances') }}
         </p>
-        <p v-else-if="result?.status === 'unsupported'">
+        <p v-else-if="result?.status === 'unsupported'" role="status">
           {{ t('aiAssistant.chatPage.sidebar.nativeUnsupported') }}
         </p>
         <template v-else-if="result?.status === 'available'">
@@ -117,8 +119,10 @@ async function read(instance?: (typeof instances.value)[number]) {
               >
             </li>
           </ol>
-          <p v-if="result.hasMore">{{ t('aiAssistant.chatPage.sidebar.nativeLimited') }}</p>
-          <p v-else-if="!result.sessions.length">
+          <p v-if="result.hasMore" role="status">
+            {{ t('aiAssistant.chatPage.sidebar.nativeLimited') }}
+          </p>
+          <p v-else-if="!result.sessions.length" role="status">
             {{ t('aiAssistant.chatPage.sidebar.nativeEmpty') }}
           </p>
         </template>

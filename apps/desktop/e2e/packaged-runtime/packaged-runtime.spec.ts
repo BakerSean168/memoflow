@@ -256,16 +256,27 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
         localSettings.getByRole('button', { name: '检查登录与模型', exact: true }),
       ).toHaveCount(1);
       await localSettings.getByRole('button', { name: '检查登录与模型', exact: true }).click();
-      // The AGY detail renders both a native status and a Google sign-in
-      // status. Target the connection status only, and verify the native
-      // missing-executable result rather than racing an unrelated login label.
-      const nativeStatus = localSettings
-        .getByTestId('ai-provider-detail')
-        .locator('span[role="status"]');
+      // The detail pane can render several status regions (native connection,
+      // AGY sign-in, managed-CLI maintenance). Target the native connection
+      // status by testid, and verify the missing-executable result rather
+      // than racing an unrelated label or tripping strict mode on a sibling
+      // status element.
+      const detail = localSettings.getByTestId('ai-provider-detail');
+      const nativeStatus = detail.getByTestId('ai-provider-status');
+      await expect(nativeStatus).toHaveCount(1);
       await expect(nativeStatus).toContainText(
         driver === 'antigravity' ? 'Antigravity ACP Server' : 'could not be started',
         { timeout: 30_000 },
       );
+      // No status region in the detail pane may be blank: an empty
+      // role="status" is screen-reader noise (the idle managed-CLI span
+      // regressed this gate) and a strict-mode trap for status locators.
+      const blankStatuses = await detail
+        .locator('[role="status"]')
+        .evaluateAll(
+          (elements) => elements.filter((element) => !(element.textContent ?? '').trim()).length,
+        );
+      expect(blankStatuses, 'detail pane must not render empty role="status" elements').toBe(0);
       await expect(mainWindow.getByTestId('ai-provider-add')).toBeEnabled();
     }
     await testInfo.attach('packaged-local-agent-settings.png', {
@@ -312,7 +323,9 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
         .getByRole('listitem')
         .filter({ hasText: `Packaged unavailable ${driver}` });
       await expect(row).toBeVisible({ timeout: SETTINGS_READY_TIMEOUT_MS });
-      await row.getByRole('button').click();
+      await row
+        .getByRole('button', { name: `Packaged unavailable ${driver}`, exact: true })
+        .click();
       await restoredLocalSettings.getByTestId('ai-agent-delete').click();
       const confirmation = restartedWindow.getByRole('alertdialog', {
         name: '删除该 Provider？',
