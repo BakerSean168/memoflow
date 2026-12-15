@@ -312,6 +312,7 @@ export const SystemChannels = {
   GET_MEMORY_USAGE: 'system:getMemoryUsage',
   GET_IPC_CACHE_STATS: 'system:getIpcCacheStats',
   OPEN_EXTERNAL_URL: 'system:openExternalUrl',
+  MANAGED_CODEX: 'system:managedCodex',
   USER_FILES_SAVE_TEXT: 'system:userFiles:saveText',
   USER_FILES_OPEN_TEXT: 'system:userFiles:openText',
   /** Renderer → main readiness signal; main flushes queued in-app notices. */

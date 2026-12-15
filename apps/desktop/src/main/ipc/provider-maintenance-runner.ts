@@ -1,0 +1,137 @@
+import { join } from 'node:path';
+import {
+  lstat,
+  readdir,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rmdir,
+  unlink,
+  writeFile,
+  mkdtemp,
+} from 'node:fs/promises';
+import { download, release, sha, verify, type Version } from './vendor-cli-installation';
+
+async function inspect(path: string) {
+  try {
+    return await lstat(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw error;
+  }
+}
+async function directory(path: string) {
+  const stat = await inspect(path);
+  if (!stat?.isDirectory() || stat.isSymbolicLink() || (await realpath(path)) !== path)
+    throw Error('unsafe directory');
+}
+async function digest(path: string) {
+  const stat = await inspect(path);
+  if (!stat) return null;
+  if (!stat.isFile() || stat.nlink !== 1 || stat.size > 600_000_000) throw Error('unsafe file');
+  return sha(await readFile(path));
+}
+export type Action = 'install' | 'update' | 'repair' | 'remove' | 'select';
+export type Guard = (path: string, commit: () => Promise<void>) => Promise<void>;
+export async function maintain(
+  root: string,
+  version: Version,
+  action: Action,
+  signal: AbortSignal,
+  guard: Guard,
+  report: (stage: string) => void,
+) {
+  const pin = release(version);
+  const base = join(await realpath(root), 'managed-codex');
+  await mkdir(base, { recursive: true, mode: 0o700 });
+  await directory(base);
+  const lock = join(base, '.maintenance');
+  await mkdir(lock);
+  try {
+    const dir = join(base, version);
+    const name = process.platform === 'win32' ? 'codex.exe' : 'codex';
+    const path = join(dir, name);
+    if (action === 'update') {
+      if (version !== '0.177.4') throw Error('not an upgrade');
+      const prior = join(base, '0.177.3');
+      await directory(prior);
+      const hash = await digest(join(prior, name));
+      const marker = join(prior, 'receipt');
+      if (
+        !hash ||
+        !(await digest(marker)) ||
+        (await readFile(marker, 'utf8')) !== '0.177.3:' + release('0.177.3').digest + ':' + hash
+      )
+        throw Error('missing managed predecessor');
+    }
+    const receipt = join(dir, 'receipt');
+    const exists = await inspect(dir);
+    const receiptFor = (hash: string) => version + ':' + pin.digest + ':' + hash;
+    let before: string | null = null;
+    if (exists) {
+      await directory(dir);
+      if (!(await digest(receipt))) throw Error('missing receipt');
+      before = await digest(path);
+      const record = await readFile(receipt, 'utf8');
+      if (before ? record !== receiptFor(before) : !record.startsWith(receiptFor('')))
+        throw Error('unowned');
+      if (action === 'select' && before) return path;
+      if (action === 'remove' && before) {
+        await guard(path, async () => {
+          signal.throwIfAborted();
+          await directory(dir);
+          if (
+            (await readdir(dir)).length !== 2 ||
+            !(await digest(receipt)) ||
+            (await readFile(receipt, 'utf8')) !== record
+          )
+            throw Error('changed');
+          if ((await digest(path)) !== before) throw Error('changed');
+          await unlink(path);
+          await unlink(receipt);
+          await rmdir(dir);
+        });
+        return null;
+      }
+      if (action !== 'repair') throw Error('already installed or missing executable');
+    } else if (action !== 'install' && action !== 'update') throw Error('not installed');
+    report('download');
+    const bytes = await download(version, signal);
+    signal.throwIfAborted();
+    report('verify');
+    const stage = await mkdtemp(join(base, '.stage-'));
+    const binary = join(stage, name);
+    const marker = join(stage, 'receipt');
+    const home = await mkdtemp(join(base, '.probe-'));
+    try {
+      await writeFile(binary, bytes, { mode: 0o700, flag: 'wx' });
+      const hash = sha(bytes);
+      await verify(binary, version, home, signal);
+      if ((await digest(binary)) !== hash) throw Error('changed');
+      signal.throwIfAborted();
+      if (exists) {
+        await guard(path, async () => {
+          await directory(dir);
+          if (
+            (await digest(path)) !== before ||
+            (await readFile(receipt, 'utf8')) !== receiptFor(hash)
+          )
+            throw Error('changed');
+          signal.throwIfAborted();
+          await rename(binary, path);
+        });
+      } else {
+        await writeFile(marker, receiptFor(hash), { flag: 'wx', mode: 0o600 });
+        signal.throwIfAborted();
+        await rename(stage, dir);
+      }
+      return path;
+    } finally {
+      for (const file of [binary, marker]) await unlink(file).catch(() => undefined);
+      for (const folder of [stage, home]) await rmdir(folder).catch(() => undefined);
+    }
+  } finally {
+    await rmdir(lock);
+  }
+}
