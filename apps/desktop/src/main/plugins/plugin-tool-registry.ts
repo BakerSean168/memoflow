@@ -195,6 +195,7 @@ export class PluginToolRegistry {
     const abort = () => controller.abort();
     signal?.addEventListener('abort', abort, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let rejectOnAbort: (() => void) | undefined;
     try {
       if (signal?.aborted) {
         controller.abort();
@@ -208,6 +209,11 @@ export class PluginToolRegistry {
             controller.abort();
             reject(Object.assign(new Error('UNAVAILABLE'), { code: 'TIMEOUT' }));
           }, entry.tool.timeoutMs);
+          // Cancellation must settle promptly, not only at the timeout budget:
+          // a revoked or abandoned call cannot hold the host face open.
+          rejectOnAbort = () =>
+            reject(Object.assign(new Error('UNAVAILABLE'), { code: 'CANCELLED' }));
+          signal?.addEventListener('abort', rejectOnAbort, { once: true });
         }),
       ]);
       if (controller.signal.aborted) {
@@ -219,6 +225,7 @@ export class PluginToolRegistry {
     } finally {
       if (timer) clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
+      if (rejectOnAbort) signal?.removeEventListener('abort', rejectOnAbort);
     }
   }
   private async callWithAccess(

@@ -33,10 +33,7 @@ export function isHostOnlyContributionExport(
  * the mapped exports or their declared schemas changes the key, so an update
  * cannot silently widen an existing memory grant.
  */
-export function contributionConsentKey(
-  pluginId: string,
-  contribution: PluginContribution,
-): string {
+export function contributionConsentKey(pluginId: string, contribution: PluginContribution): string {
   return createHash('sha256')
     .update(
       JSON.stringify([

@@ -154,7 +154,10 @@ export interface PluginMemorySource {
   readonly grantKey: string;
   readonly generation: AbortSignal;
   select?(context: MemoryCallContext): Promise<PluginMemoryDestination>;
-  open(destinationRef: string, signal: AbortSignal): MemoryProviderPort | Promise<MemoryProviderPort>;
+  open(
+    destinationRef: string,
+    signal: AbortSignal,
+  ): MemoryProviderPort | Promise<MemoryProviderPort>;
 }
 
 export interface PluginMemorySourceManagerDeps {
@@ -304,9 +307,7 @@ function effectiveCapabilities(
   const effective: MemoryCapabilities = {
     ...(operations.search ? { search: true as const } : {}),
     ...(operations.get ? { get: true as const } : {}),
-    ...(kind === 'memory' &&
-    operations.remember &&
-    access === 'read_write'
+    ...(kind === 'memory' && operations.remember && access === 'read_write'
       ? { remember: true as const }
       : {}),
   };
@@ -399,9 +400,7 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
           const access = authorizationFor(pluginId, kind, contribution, consentKey);
           const { declared, effective } = effectiveCapabilities(kind, contribution, access);
           const available =
-            ready &&
-            access !== undefined &&
-            (effective.search === true || effective.get === true);
+            ready && access !== undefined && (effective.search === true || effective.get === true);
           const signature = createHash('sha256')
             .update(
               JSON.stringify([
@@ -460,7 +459,12 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
     if (!parsed || contributionConsentKey(entry.pluginId, parsed) !== entry.consentKey) {
       return false;
     }
-    const access = authorizationFor(entry.pluginId, entry.contributionKind, parsed, entry.consentKey);
+    const access = authorizationFor(
+      entry.pluginId,
+      entry.contributionKind,
+      parsed,
+      entry.consentKey,
+    );
     return access !== undefined && access === entry.access;
   }
 
@@ -490,8 +494,7 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
       if (callerSignal.aborted) return failure('cancelled');
       return undefined;
     };
-    const scope = (callerSignal: AbortSignal) =>
-      AbortSignal.any([callerSignal, controller.signal]);
+    const scope = (callerSignal: AbortSignal) => AbortSignal.any([callerSignal, controller.signal]);
     const probe = async (signal: AbortSignal) => {
       const pre = check(signal);
       if (pre) return pre;
@@ -627,7 +630,9 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
     };
     const wrapped: MemoryProviderPort = {
       probe,
-      ...(entry.contribution.operations.search && provider.search ? { search: read('search') } : {}),
+      ...(entry.contribution.operations.search && provider.search
+        ? { search: read('search') }
+        : {}),
       ...(entry.contribution.operations.get && provider.get ? { get: read('get') } : {}),
       ...(entry.capabilities.remember && provider.remember
         ? { remember: remember as NonNullable<MemoryProviderPort['remember']> }
@@ -951,9 +956,7 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
   }
 
   if (deps.supervisor) {
-    unsubscribers.push(
-      deps.supervisor.addInvalidationListener((pluginId) => invalidate(pluginId)),
-    );
+    unsubscribers.push(deps.supervisor.addInvalidationListener((pluginId) => invalidate(pluginId)));
   }
   unsubscribers.push(deps.registry.subscribeGrants((pluginId) => invalidate(pluginId)));
   if (deps.authorization?.subscribe) {
