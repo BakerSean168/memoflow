@@ -1528,6 +1528,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/modules/ai/mcp-memory-provider.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/modules/ai/memory-binding-store.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14251,7 +14259,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 126
+      "fileCount": 127
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -15407,7 +15415,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1279,
+    "unit": 1280,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,
