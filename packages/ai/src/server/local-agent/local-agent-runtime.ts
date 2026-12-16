@@ -1780,10 +1780,14 @@ export class LocalAgentRuntime {
     };
   }
 
-  async listMessages(input: ConversationInput) {
+  async listMessages(input: ConversationInput & { beforeCreatedAt?: number }) {
     this.assertActive();
     const history = await this.persist(() =>
-      this.options.store.listMessages(input.identityId, input.conversationId),
+      this.options.store.listMessages(
+        input.identityId,
+        input.conversationId,
+        input.beforeCreatedAt,
+      ),
     );
     // The store marks outcome-less incomplete replies `interrupted`; while
     // that run is still streaming here it has no terminal state yet.
@@ -1803,7 +1807,16 @@ export class LocalAgentRuntime {
           ? { ...message, runOutcome: undefined }
           : message;
       if (restored !== message) activeRunId = message.runOutcome?.runId;
-      messages.push(await restoreNativeAttachmentMessage(restored, this.options.cwd));
+      // Older pages are for find only. Do not read staging files or send preview bytes over IPC.
+      if (input.beforeCreatedAt !== undefined) {
+        const text = await restoreNativeAttachmentMessage(restored, undefined);
+        messages.push({
+          ...text,
+          attachments: text.attachments.map(({ mediaType, filename }) => ({ mediaType, filename })),
+        });
+      } else {
+        messages.push(await restoreNativeAttachmentMessage(restored, this.options.cwd));
+      }
     }
     return { ...history, messages, activeRunId };
   }

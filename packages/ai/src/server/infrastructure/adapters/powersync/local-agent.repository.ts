@@ -642,7 +642,7 @@ export class LocalAgentRepository {
       );
     });
   }
-  async listMessages(owner: string, conversationId: string) {
+  async listMessages(owner: string, conversationId: string, beforeCreatedAt?: number) {
     return this.db.writeTransaction(async (tx) => {
       await this.ensureHistoryOrder(
         tx,
@@ -655,11 +655,24 @@ export class LocalAgentRepository {
           tx,
         ),
       );
+      // ensureHistoryOrder and saveMessage keep timestamps strictly increasing per conversation.
+      const pageSize = 500;
       const rows = await tx.getAll<unknown>(
-        'SELECT record_json FROM ai_local_conversation_items WHERE identity_id = ? AND conversation_id = ? ORDER BY created_at DESC LIMIT 500',
-        [owner, conversationId],
+        `SELECT record_json FROM ai_local_conversation_items
+         WHERE identity_id = ? AND conversation_id = ? ${beforeCreatedAt === undefined ? '' : 'AND created_at < ?'}
+         ORDER BY created_at DESC LIMIT ?`,
+        [
+          owner,
+          conversationId,
+          ...(beforeCreatedAt === undefined ? [] : [beforeCreatedAt]),
+          pageSize + 1,
+        ],
       );
-      const items = rows.map((row) => decode(row, StoredMessageSchema)).reverse();
+      const hasOlder = rows.length > pageSize;
+      const items = rows
+        .slice(0, pageSize)
+        .map((row) => decode(row, StoredMessageSchema))
+        .reverse();
       return {
         conversationId,
         // An assistant message that never reached a terminal save and carries
@@ -677,7 +690,8 @@ export class LocalAgentRepository {
               }
             : message,
         ),
-        incomplete: rows.length === 500 || items.some((item) => !item.complete),
+        ...(hasOlder ? { olderBeforeCreatedAt: items[0]!.createdAt } : {}),
+        incomplete: hasOlder || items.some((item) => !item.complete),
       };
     });
   }

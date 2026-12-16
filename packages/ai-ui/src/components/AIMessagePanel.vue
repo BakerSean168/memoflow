@@ -28,10 +28,26 @@
         @keydown="onFindInputKeydown"
       />
       <span aria-live="polite" class="sr-only">{{ findAnnouncement?.text }}</span>
+      <span v-if="searchingOlder" role="status" :title="t('aiAssistant.chatPage.find.searching')">
+        <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
+        <span class="sr-only">{{ t('aiAssistant.chatPage.find.searching') }}</span>
+      </span>
+      <Button
+        v-else-if="olderFailed"
+        data-testid="ai-thread-find-retry"
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        class="text-destructive"
+        :aria-label="t('aiAssistant.chatPage.find.retry')"
+        :title="t('aiAssistant.chatPage.find.retry')"
+        @click="retry"
+        ><RefreshCw aria-hidden="true"
+      /></Button>
       <span
         aria-hidden="true"
         class="min-w-10 text-center text-xs tabular-nums text-muted-foreground"
-        :class="{ 'text-destructive': findLabel && !findMatches.length }"
+        :class="{ 'text-destructive': findLabel && !findTotal && !searchingOlder }"
         data-testid="ai-thread-find-count"
         >{{ findLabel }}</span
       >
@@ -40,7 +56,7 @@
         variant="ghost"
         size="icon-xs"
         :aria-label="t('aiAssistant.chatPage.find.previous')"
-        :disabled="!findMatches.length"
+        :disabled="!findTotal"
         @click="stepFind(-1)"
         ><ChevronUp aria-hidden="true"
       /></Button>
@@ -49,7 +65,7 @@
         variant="ghost"
         size="icon-xs"
         :aria-label="t('aiAssistant.chatPage.find.next')"
-        :disabled="!findMatches.length"
+        :disabled="!findTotal"
         ><ChevronDown aria-hidden="true"
       /></Button>
       <Button
@@ -71,6 +87,12 @@
       <template v-if="timeline.length">
         <div class="flex w-full min-w-0 flex-col">
           <template v-for="row in timelineRows" :key="row.id">
+            <div
+              v-if="olderProjection && row === timelineProjection.rows[0]"
+              class="my-4 border-t pt-2 text-center text-xs text-muted-foreground"
+            >
+              {{ t('aiAssistant.chatPage.find.recent') }}
+            </div>
             <article
               v-if="isUserRow(row)"
               :data-scroll-row="row.id"
@@ -304,7 +326,7 @@
             <AIActivityTimeline
               v-else
               :rows="[row]"
-              :context="timelineBoundary"
+              :context="boundaryFor(row)"
               :data-scroll-row="row.id"
               :data-row-kind="row.kind"
               :data-streaming="row.kind === 'working' ? liveStreaming : undefined"
@@ -481,7 +503,13 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { collectThreadFindMatches, type ThreadFindEntry } from '../composables/threadFind';
+import {
+  threadFindDocuments,
+  useThreadFindHistory,
+  type ThreadFindEntry,
+  type ThreadFindHistory,
+} from '../composables/threadFind';
+import { selectMatch } from '../t3-parity/thread-find-selection';
 import {
   stepThreadFindIndex,
   formatThreadFindCount,
@@ -498,6 +526,8 @@ import { renderChatMarkdown } from '../markdown/chat-markdown';
 import { preserveTimelineDisclosure } from '../composables/useTimelineScrollAnchoring';
 import {
   Check,
+  LoaderCircle,
+  RefreshCw,
   ChevronDown,
   ChevronUp,
   X,
@@ -549,6 +579,7 @@ import { getGoalWorkflowInterruptionMessage } from '../composables/error';
 const props = withDefaults(
   defineProps<{
     timeline: ChatItem[];
+    findHistory?: ThreadFindHistory;
     pendingUserInputTarget?: HTMLElement | null;
     conversationId?: string;
     toolMode: WorkflowMode;
@@ -719,12 +750,15 @@ const parityResolver = computed(() =>
   }),
 );
 
-function projectRows(options: {
-  expandedRunIds?: ReadonlySet<string>;
-  expandedWorkGroupIds?: ReadonlySet<string>;
-}) {
+function projectRows(
+  options: {
+    expandedRunIds?: ReadonlySet<string>;
+    expandedWorkGroupIds?: ReadonlySet<string>;
+  },
+  timeline = props.timeline,
+) {
   return deriveChatTimelineRowsFromItems(
-    { timeline: props.timeline, getRunTiming: getItemRunTiming },
+    { timeline, getRunTiming: getItemRunTiming },
     {
       ...(options.expandedRunIds ? { expandedRunIds: options.expandedRunIds } : {}),
       ...(options.expandedWorkGroupIds
@@ -741,19 +775,18 @@ function workEntryFindText(entry: WorkLogEntry): string[] {
   return [describeWorkEntry(entry).label];
 }
 
-const findEntries = computed<ThreadFindEntry[]>(() => {
-  void runTimingProjectionRevision.value;
-  const first = projectRows({});
+function projectFindEntries(timeline: ChatItem[]): ThreadFindEntry[] {
+  const first = projectRows({}, timeline);
   const runs = new Set(
     first.rows.flatMap((row) =>
       row.kind === 'turn-fold' || row.kind === 'attempt-fold' ? [row.runId] : [],
     ),
   );
-  const second = projectRows({ expandedRunIds: runs });
+  const second = projectRows({ expandedRunIds: runs }, timeline);
   const groups = new Set(
     second.rows.flatMap((row) => ('groupId' in row && row.groupId ? [row.groupId] : [])),
   );
-  const all = projectRows({ expandedRunIds: runs, expandedWorkGroupIds: groups });
+  const all = projectRows({ expandedRunIds: runs, expandedWorkGroupIds: groups }, timeline);
   return all.rows.flatMap((row) => {
     let texts: string[] = [];
     if (row.kind === 'message') {
@@ -803,32 +836,55 @@ const findEntries = computed<ThreadFindEntry[]>(() => {
         ]
       : [];
   });
+}
+const findEntries = computed(() => {
+  void runTimingProjectionRevision.value;
+  return projectFindEntries(props.timeline);
 });
-const findMatches = computed(() =>
+const {
+  documents: olderDocuments,
+  loading: searchingOlder,
+  failed: olderFailed,
+  visiblePage,
+  showPage,
+  retry,
+} = useThreadFindHistory(
+  () => props.findHistory,
+  () => (findOpen.value ? findQuery.value.trim() : ''),
+  () => locale.value,
+  projectFindEntries,
+);
+const findDocuments = computed(() =>
   findOpen.value && findQuery.value.trim()
-    ? collectThreadFindMatches(findEntries.value, findQuery.value)
+    ? [...olderDocuments.value, ...threadFindDocuments(findEntries.value, findQuery.value.trim())]
     : [],
 );
+const selection = computed(() => selectMatch(findDocuments.value, { index: findIndex.value }));
+const findTotal = computed(() => selection.value.totalMatches);
 const findLabel = computed(() =>
-  findQuery.value.trim() ? formatThreadFindCount(findIndex.value, findMatches.value.length) : '',
+  findQuery.value.trim() ? formatThreadFindCount(findIndex.value, findTotal.value) : '',
 );
 const findAnnouncement = ref<ThreadFindAnnouncement | null>(null);
 let navigationId = 0;
 function announceFind() {
   findAnnouncement.value = nextThreadFindAnnouncement(findAnnouncement.value, {
     navigationId: ++navigationId,
-    text: findLabel.value,
+    text: searchingOlder.value
+      ? t('aiAssistant.chatPage.find.searching')
+      : olderFailed.value
+        ? t('aiAssistant.chatPage.find.retry')
+        : findLabel.value,
     settled: true,
-    provisional: false,
+    provisional: searchingOlder.value || olderFailed.value,
   });
 }
 let highlights: ReturnType<typeof observeThreadFindHighlights>;
 let activeRange: Range | null = null;
 function readSelection() {
-  const match = findMatches.value[findIndex.value];
+  const { document: match, occurrence } = selection.value;
   return {
-    activeRowId: match?.rowId ?? null,
-    activeOccurrence: match?.occurrence ?? 0,
+    activeRowId: match?.entryId ?? null,
+    activeOccurrence: occurrence,
     navigationId,
     onActiveRange: (range: Range | null) => {
       activeRange = range;
@@ -851,7 +907,13 @@ watch(
 let findGeneration = 0;
 async function revealFind() {
   const generation = ++findGeneration;
-  const match = findMatches.value[findIndex.value];
+  const { document: match, occurrence } = selection.value;
+  // Even a jump back to recent messages must cancel a pending older page read.
+  const shown = showPage(match?.beforeCreatedAt);
+  if (match?.beforeCreatedAt !== undefined) {
+    await shown;
+    if (generation !== findGeneration || !findOpen.value) return;
+  }
   findExpandedRuns.value = new Set(match?.runId ? [match.runId] : []);
   findExpandedGroups.value = new Set(match?.groupId ? [match.groupId] : []);
   await nextTick();
@@ -859,7 +921,7 @@ async function revealFind() {
   const el = viewport.value;
   highlights?.select();
   const row = Array.from(el.querySelectorAll<HTMLElement>('[data-scroll-row]')).find(
-    (row) => row.dataset.scrollRow === match?.rowId,
+    (row) => row.dataset.scrollRow === match?.entryId,
   );
   if (row && match) {
     // Enter free reading before jumping, so streaming/resizes retain this hit.
@@ -867,7 +929,7 @@ async function revealFind() {
     const range =
       activeRange && row.contains(activeRange.startContainer)
         ? activeRange
-        : collectThreadFindRanges(row, findQuery.value.trim())[match.occurrence]?.range;
+        : collectThreadFindRanges(row, findQuery.value.trim())[occurrence]?.range;
     const parent = range?.startContainer.parentElement;
     const fold = parent?.closest('[data-thread-find-fold]');
     if (
@@ -902,7 +964,7 @@ function onFindInputKeydown(event: KeyboardEvent) {
   stepFind(event.shiftKey ? -1 : 1);
 }
 function stepFind(delta: number) {
-  findIndex.value = stepThreadFindIndex(findIndex.value, findMatches.value.length, delta);
+  findIndex.value = stepThreadFindIndex(findIndex.value, findTotal.value, delta);
   announceFind();
   void revealFind();
 }
@@ -941,7 +1003,7 @@ onBeforeUnmount(() => {
 });
 watch(() => props.conversationId, closeFind);
 function findFromViewport(query: string) {
-  if (!viewport.value || !query.trim() || !findMatches.value.length) return 0;
+  if (!viewport.value || !query.trim() || !findTotal.value) return 0;
   const entries = findEntries.value;
   const order = new Map(entries.map((entry, index) => [entry.rowId, index]));
   const start = readThreadFindPosition(
@@ -956,27 +1018,18 @@ function findFromViewport(query: string) {
     },
     props.contentInsetEndAdjustment,
   );
-  if (!start) return 0;
-  const first = order.get(start.entryId)!;
-  const index = findMatches.value.findIndex((match) => {
-    const position = order.get(match.rowId)!;
-    return position > first || (position === first && match.occurrence >= start.occurrence);
-  });
-  return Math.max(0, index);
+  return selectMatch(findDocuments.value, { start }).activeIndex;
 }
 watch(
-  [findQuery, findMatches],
-  ([query, matches], [previousQuery, previousMatches]) => {
+  [findQuery, findDocuments],
+  ([query, documents], [previousQuery, previousDocuments]) => {
     if (!findOpen.value) return;
-    const previous = previousMatches[findIndex.value];
-    if (query === previousQuery && previous) {
-      // A streamed update can insert hits before the selected occurrence. Keep
-      // the reader's position and let the DOM observer repaint without scrolling.
-      const index = matches.findIndex(
-        (match) => match.rowId === previous.rowId && match.occurrence === previous.occurrence,
-      );
-      if (index >= 0) {
-        findIndex.value = index;
+    const previous = selectMatch(previousDocuments, { index: findIndex.value });
+    if (query === previousQuery && previous.document) {
+      const start = { entryId: previous.document.entryId, occurrence: previous.occurrence };
+      const current = selectMatch(documents, { start });
+      if (current.document?.entryId === start.entryId && current.occurrence === start.occurrence) {
+        findIndex.value = current.activeIndex;
         return;
       }
     }
@@ -986,16 +1039,41 @@ watch(
   },
   { flush: 'post' },
 );
+watch(
+  searchingOlder,
+  (loading) => {
+    if (!loading && findOpen.value && findQuery.value.trim()) announceFind();
+  },
+  { flush: 'post' },
+);
 
-const timelineProjection = computed(() => {
+function visibleRows(timeline: ChatItem[]) {
   void runTimingProjectionRevision.value;
-  return projectRows({
-    expandedRunIds: new Set([...expandedRunIds.value, ...findExpandedRuns.value]),
-    expandedWorkGroupIds: new Set([...expandedWorkGroupIds.value, ...findExpandedGroups.value]),
-  });
+  return projectRows(
+    {
+      expandedRunIds: new Set([...expandedRunIds.value, ...findExpandedRuns.value]),
+      expandedWorkGroupIds: new Set([...expandedWorkGroupIds.value, ...findExpandedGroups.value]),
+    },
+    timeline,
+  );
+}
+const timelineProjection = computed(() => visibleRows(props.timeline));
+const olderProjection = computed(() =>
+  visiblePage.value.length ? visibleRows(visiblePage.value) : undefined,
+);
+const timelineRows = computed(() => {
+  const recent = timelineProjection.value.rows;
+  const earlier = olderProjection.value?.rows;
+  if (!earlier) return recent;
+  const selected = earlier.findIndex((row) => row.id === selection.value.document?.entryId);
+  return selected < 0
+    ? recent
+    : [...earlier.slice(Math.max(0, selected - 8), selected + 9), ...recent];
 });
-
-const timelineRows = computed(() => timelineProjection.value.rows);
+function boundaryFor(row: MessagesTimelineRow) {
+  const earlier = olderProjection.value;
+  return earlier?.rows.includes(row) ? earlier.boundary : timelineBoundary.value;
+}
 const timelineBoundary = computed<ChatTimelineBoundary>(() => timelineProjection.value.boundary);
 
 const liveStreaming = computed(() => {
@@ -1026,11 +1104,19 @@ function isAssistantRow(row: MessagesTimelineRow): row is MessageRowForRole<'ass
 const EMPTY_ITEM: ChatItem = { id: 'empty', role: 'assistant', content: '', status: 'success' };
 
 function userRowItem(row: { id: string }): ChatItem {
-  return timelineBoundary.value.itemByEntryId.get(row.id) ?? EMPTY_ITEM;
+  return (
+    timelineBoundary.value.itemByEntryId.get(row.id) ??
+    olderProjection.value?.boundary.itemByEntryId.get(row.id) ??
+    EMPTY_ITEM
+  );
 }
 
 function assistantRowItem(row: { id: string }): ChatItem {
-  return timelineBoundary.value.itemByEntryId.get(row.id) ?? EMPTY_ITEM;
+  return (
+    timelineBoundary.value.itemByEntryId.get(row.id) ??
+    olderProjection.value?.boundary.itemByEntryId.get(row.id) ??
+    EMPTY_ITEM
+  );
 }
 
 /** Narrow the interruption once; repeated item reads lose the template's guard. */

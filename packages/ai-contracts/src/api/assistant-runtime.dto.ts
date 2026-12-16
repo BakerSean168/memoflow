@@ -397,6 +397,18 @@ export type AssistantRuntimeHistoryClientRequest = z.infer<
   typeof AssistantRuntimeHistoryClientRequestSchema
 >;
 
+// Only Desktop local history supports paging. Delete and pending approvals use the base schema.
+const HistoryCursorSchema = z.number().int().nonnegative();
+export const AssistantRuntimeHistoryReadRequestSchema =
+  AssistantRuntimeHistoryClientRequestSchema.extend({
+    beforeCreatedAt: HistoryCursorSchema.optional(),
+  }).refine(
+    (request) => request.beforeCreatedAt === undefined || request.runtimeKind === 'local_agent',
+  );
+export type AssistantRuntimeHistoryReadRequest = z.infer<
+  typeof AssistantRuntimeHistoryReadRequestSchema
+>;
+
 export const AssistantRuntimeMessageAttachmentViewSchema = z
   .object({
     mediaType: z.string().trim().min(1).max(120),
@@ -636,6 +648,7 @@ export const AssistantRuntimeHistoryViewSchema = z
   .object({
     conversationId: z.string().min(1),
     messages: z.array(AssistantRuntimeMessageViewSchema),
+    olderBeforeCreatedAt: HistoryCursorSchema.optional(),
     /** Point-in-time observation only; not a reattachment token. */
     activeRunId: z.string().min(1).optional(),
     incomplete: z.boolean().optional(),

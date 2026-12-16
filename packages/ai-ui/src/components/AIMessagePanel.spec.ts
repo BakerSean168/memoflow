@@ -1,9 +1,10 @@
 import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
 installAiUiHost();
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { collectThreadFindMatches } from '../composables/threadFind';
-import { mount } from '@vue/test-utils';
+import { threadFindDocuments } from '../composables/threadFind';
+import { selectMatch } from '../t3-parity/thread-find-selection';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import {
   collectThreadFindRanges,
@@ -1091,6 +1092,99 @@ describe('conversation find', () => {
     }
   });
 
+  it('finds earlier pages on demand and keeps the current hit as older matches arrive', async () => {
+    const timeline: ChatItem[] = [
+      { id: 'now', role: 'user', status: 'success', content: 'needle today' },
+    ];
+    const load = vi.fn(async (before: number) => ({
+      timeline: [
+        {
+          id: String(before),
+          role: 'assistant' as const,
+          status: 'success' as const,
+          content: 'old **needle** ' + before,
+        },
+      ],
+      olderBeforeCreatedAt: before === 30 ? 10 : undefined,
+    }));
+    const wrapper = mount(AIMessagePanel, {
+      attachTo: document.body,
+      props: {
+        timeline,
+        toolMode: 'chat',
+        conversationId: 'a',
+        findHistory: { beforeCreatedAt: 30, load },
+      },
+      global: { plugins: [i18n] },
+    });
+    try {
+      wrapper.vm.openFind();
+      await nextTick();
+      const input = wrapper.get('[data-testid="ai-thread-find-input"]');
+      expect(load).not.toHaveBeenCalled();
+      await input.setValue('needle');
+      const count = wrapper.get('[data-testid="ai-thread-find-count"]');
+      await vi.waitFor(() => expect(count.text()).toBe('3/3'));
+      expect(load.mock.calls).toEqual([[30], [10]]);
+      await input.trigger('keydown', { key: 'Enter' });
+      await flushPromises();
+      expect(count.text()).toBe('1/3');
+      expect(wrapper.text()).toContain('old needle 10');
+      await input.trigger('keydown', { key: 'Enter' });
+      await flushPromises();
+      expect(wrapper.text()).toContain('old needle 30');
+      expect(wrapper.text()).not.toContain('old needle 10');
+      expect(timeline).toHaveLength(1);
+      wrapper.vm.closeFind();
+      await nextTick();
+      expect(wrapper.text()).not.toContain('old needle');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('retries an incomplete scan and ignores results from a previous conversation', async () => {
+    const timeline: ChatItem[] = [{ id: 'now', role: 'user', status: 'success', content: 'today' }];
+    let resolve!: (page: { timeline: ChatItem[] }) => void;
+    const load = vi
+      .fn(
+        () =>
+          new Promise<{ timeline: ChatItem[] }>((done) => {
+            resolve = done;
+          }),
+      )
+      .mockRejectedValueOnce(new Error('unavailable'));
+    const wrapper = mount(AIMessagePanel, {
+      attachTo: document.body,
+      props: {
+        timeline,
+        toolMode: 'chat',
+        conversationId: 'a',
+        findHistory: { beforeCreatedAt: 30, load },
+      },
+      global: { plugins: [i18n] },
+    });
+    try {
+      wrapper.vm.openFind();
+      await nextTick();
+      await wrapper.get('[data-testid="ai-thread-find-input"]').setValue('old');
+      await vi.waitFor(() =>
+        expect(wrapper.find('[data-testid="ai-thread-find-retry"]').exists()).toBe(true),
+      );
+      await wrapper.get('[data-testid="ai-thread-find-retry"]').trigger('click');
+      await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+      await wrapper.setProps({ conversationId: 'b', findHistory: undefined });
+      resolve({
+        timeline: [{ id: 'old', role: 'user', status: 'success', content: 'old secret' }],
+      });
+      await flushPromises();
+      expect(wrapper.text()).not.toContain('old secret');
+      expect(wrapper.find('[data-thread-find-bar]').exists()).toBe(false);
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('keeps the selected occurrence while streaming and ignores composition shortcuts', async () => {
     const timeline: ChatItem[] = [
       { id: 'u', role: 'user', status: 'success', content: 'match match' },
@@ -1248,10 +1342,45 @@ describe('conversation find', () => {
     }
     expect(highlights.size).toBe(0);
     expect(
-      collectThreadFindMatches(
+      threadFindDocuments(
         [{ rowId: 'a', runId: 't', groupId: null, texts: ['Needle needle'] }],
         'NEEDLE',
-      ),
-    ).toHaveLength(2);
+      )[0]?.count,
+    ).toBe(2);
+  });
+
+  // T3 Code 1019012e5 ThreadFind.test.ts, with the Vue projection fixture.
+  it('starts at the reading position and wraps when no later match exists', () => {
+    const item = (rowId: string, _position: number, text: string) => ({
+      rowId,
+      texts: [text],
+      runId: null,
+      groupId: null,
+    });
+    const documents = threadFindDocuments(
+      [
+        item('first', 1, 'needle'),
+        item('reading', 2, 'needle above, needle below'),
+        item('between', 3, 'nothing'),
+        item('last', 4, 'needle'),
+        item('end', 5, 'nothing'),
+      ],
+      'needle',
+    );
+    const from = (entryId: string, occurrence = 0) =>
+      selectMatch(documents, { start: { entryId, occurrence } });
+    assert.equal(from('reading').activeIndex, 1);
+    const below = from('reading', 1);
+    assert.equal(below.activeIndex, 2);
+    assert.equal(below.occurrence, 1);
+    assert.equal(from('between').document?.entryId, 'last');
+    assert.equal(from('reading', 2).activeIndex, 3);
+    assert.equal(from('end').document?.entryId, 'first');
+    assert.equal(from('missing').activeIndex, 0);
+    const explicit = selectMatch(documents, {
+      start: { entryId: 'last', occurrence: 0 },
+      index: 1,
+    });
+    assert.equal(explicit.document?.entryId, 'reading');
   });
 });

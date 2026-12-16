@@ -7,7 +7,7 @@ import type {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLocalAgentSqlite } from '../../testing/local-agent-sqlite';
 import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
@@ -49,7 +49,7 @@ async function setup(driver: 'codex' | 'claude' = 'codex', file?: string) {
   // downgrading fixtures that exercise dispatch without a seeded snapshot.
   const home = await mkdtemp(join(tmpdir(), 'mf-runtime-home-'));
   ephemeralHomes.push(home);
-  const executable = join(home, 'agent');
+  const executable = join(home, process.platform === 'win32' ? 'agent.exe' : 'agent');
   await writeFile(executable, '', { mode: 0o700 });
   await writeFile(join(home, 'auth.json'), '{}');
   await writeFile(join(home, '.credentials.json'), '{}');
@@ -3019,9 +3019,9 @@ it('stages selected PDF, arbitrary files and images for the driver and cleans th
         expect(await readFile(pdf!.path, 'utf8')).toBe('%PDF-1.7');
         expect(await readFile(code!.path, 'utf8')).toBe('const a = 1;');
         expect(image!.image).toEqual({ mediaType: 'image/png', data: 'AQID' });
-        expect(pdf!.path.startsWith(cwd + '/')).toBe(true);
+        expect(pdf!.path.startsWith(cwd + sep)).toBe(true);
         expect(pdf!.filename).toBe('report.pdf');
-        expect(input.content).toContain(pdf!.path);
+        expect(input.content).toContain(JSON.stringify(pdf!.path));
         expect(input.content).toContain('untrusted reference material');
         yield { type: 'completed' };
       },
@@ -3103,6 +3103,15 @@ it('decodes legacy native attachment envelopes on history reads without hiding o
       },
     ],
   });
+  const findPage = await runtime.listMessages({
+    identityId: 'owner',
+    conversationId: conversation.id,
+    beforeCreatedAt: restored.createdAt + 1,
+  });
+  expect(findPage.messages[0]?.content).toBe('Look');
+  expect(findPage.messages[0]?.attachments).toEqual([
+    { filename: 'shot.png', mediaType: 'image/png' },
+  ]);
   expect((await store.listMessages('owner', conversation.id)).messages[0]?.content).toBe(
     base.content,
   );

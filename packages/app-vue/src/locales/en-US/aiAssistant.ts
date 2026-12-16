@@ -367,6 +367,9 @@ export default {
       'No model is available yet. Open Settings to configure an AI provider and sync models.',
     find: {
       placeholder: 'Find in conversation',
+      searching: 'Searching earlier messages…',
+      retry: 'Retry earlier messages',
+      recent: 'Recent messages',
       previous: 'Previous match',
       next: 'Next match',
       close: 'Close find',

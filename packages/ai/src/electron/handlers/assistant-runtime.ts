@@ -18,6 +18,7 @@ import {
   AssistantRuntimeConversationDeleteResultSchema,
   AssistantRuntimeEventSchema,
   AssistantRuntimeHistoryClientRequestSchema,
+  AssistantRuntimeHistoryReadRequestSchema,
   AssistantRuntimeHistoryViewSchema,
   WorkspaceStreamRequestSchema,
   WorkspaceStreamAckSchema,
@@ -460,7 +461,7 @@ export function registerAssistantRuntimeHandlers(
   installed.push(AIChannels.RUNTIME_ASSISTANT_CANCEL);
   ipcMain.handle(AIChannels.RUNTIME_ASSISTANT_HISTORY, async (_, request) =>
     withAuthenticatedValue(ctx, async (requestContext) => {
-      const parsed = AssistantRuntimeHistoryClientRequestSchema.safeParse(request);
+      const parsed = AssistantRuntimeHistoryReadRequestSchema.safeParse(request);
       if (!parsed.success) {
         return fail({
           code: 'VALIDATION_ERROR',
@@ -478,6 +479,7 @@ export function registerAssistantRuntimeHandlers(
       try {
         const history = AssistantRuntimeHistoryViewSchema.parse(
           await runtime.listMessages({
+            beforeCreatedAt: parsed.data.beforeCreatedAt,
             identityId: requestContext.identityId,
             conversationId: parsed.data.conversationId,
           }),

@@ -1272,6 +1272,51 @@ describe('useAIChatSession Mastra-native open chat', () => {
     }
   });
 
+  it('isolates older find pages from handoff and rejects reads after a conversation change', async () => {
+    const service = createServiceStub();
+    const runtime = createRuntimeStub();
+    const session = mountComposable(service, runtime, 'desktop');
+    const conversation = {
+      id: 'native-chat',
+      runtimeKind: 'local_agent' as const,
+      connectionId: 'codex',
+      modelId: 'native-model',
+      name: 'Chat',
+      driver: 'codex' as const,
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    runtime.listMessages.mockResolvedValueOnce({
+      conversationId: conversation.id,
+      olderBeforeCreatedAt: 20,
+      incomplete: true,
+      messages: [{ id: 'now', role: 'user', content: 'recent', createdAt: 20 }],
+    });
+    await session.selectConversation(conversation, service as never, vi.fn(), () => '');
+    const source = session.findHistory.value!;
+    expect(source.beforeCreatedAt).toBe(20);
+    const page = {
+      conversationId: conversation.id,
+      messages: [{ id: 'old', role: 'user', content: 'old', createdAt: 10 }],
+    };
+    runtime.listMessages.mockResolvedValueOnce(page);
+    expect((await source.load(20)).timeline).toMatchObject([{ content: 'old' }]);
+    expect(runtime.listMessages).toHaveBeenLastCalledWith(conversation.id, 'local_agent', 20);
+    expect(session.chatTimeline.value.map((item) => item.content)).toEqual(['recent']);
+    expect(session.historyIncomplete.value).toBe(true);
+    const late = Promise.withResolvers<typeof page>();
+    runtime.listMessages.mockImplementationOnce(() => late.promise);
+    const oldRead = source.load(20);
+    session.chatConversationId.value = 'other';
+    session.chatConversationId.value = conversation.id;
+    late.resolve(page);
+    await expect(oldRead).rejects.toThrow();
+    expect(session.findHistory.value).toBeUndefined();
+    await expect(source.load(20)).rejects.toThrow();
+    expect(runtime.listMessages).toHaveBeenCalledTimes(3);
+    expect(runtime.streamMessage).not.toHaveBeenCalled();
+  });
+
   it('loads a detached live snapshot and refreshes interrupted text without sending queued work', async () => {
     const service = createServiceStub();
     const runtime = createRuntimeStub();

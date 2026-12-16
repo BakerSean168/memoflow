@@ -259,6 +259,7 @@
           <AIMessagePanel
             ref="messagePanelRef"
             :timeline="chatTimeline"
+            :find-history="findHistory"
             :conversation-id="chatConversationId"
             :content-inset-end-adjustment="composerInsetEnd"
             :pending-user-input-target="pendingUserInputTarget"
@@ -722,6 +723,7 @@ const {
   handoffReceipt,
   revokeHandoff,
   historyIncomplete,
+  findHistory,
   observedActiveRun,
   refreshObservedHistory,
   respondNativeRequest,

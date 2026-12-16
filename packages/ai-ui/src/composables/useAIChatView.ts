@@ -703,6 +703,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       revokeHandoff,
       runtimeChoice: chatSession.runtimeChoice,
       historyIncomplete: chatSession.historyIncomplete,
+      findHistory: chatSession.findHistory,
       observedActiveRun: chatSession.observedActiveRun,
       refreshObservedHistory: chatSession.refreshObservedHistory,
       respondNativeRequest: chatSession.respondNativeRequest,

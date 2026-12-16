@@ -32,6 +32,7 @@ import type {
   AssistantRuntimeCancelResult,
   AssistantRuntimeConversationDeleteResult,
   AssistantRuntimeHistoryClientRequest,
+  AssistantRuntimeHistoryReadRequest,
   AssistantRuntimeHistoryView,
   AIWorkflowCancelClientRequest,
   AIWorkflowGetClientRequest,
@@ -77,10 +78,7 @@ export type AIRpcMap = {
     AssistantRuntimeApprovalResult,
   ];
   'ai:runtime:assistant:cancel': [AssistantRuntimeClientCommand, AssistantRuntimeCancelResult];
-  'ai:runtime:assistant:history': [
-    AssistantRuntimeHistoryClientRequest,
-    AssistantRuntimeHistoryView,
-  ];
+  'ai:runtime:assistant:history': [AssistantRuntimeHistoryReadRequest, AssistantRuntimeHistoryView];
   'ai:runtime:assistant:delete': [
     AssistantRuntimeHistoryClientRequest,
     AssistantRuntimeConversationDeleteResult,

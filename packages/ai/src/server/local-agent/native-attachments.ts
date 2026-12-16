@@ -121,7 +121,7 @@ const LegacyNativeAttachmentsSchema = z
  */
 export async function restoreNativeAttachmentMessage(
   message: AssistantRuntimeMessageView,
-  cwd: string,
+  cwd: string | undefined,
 ): Promise<AssistantRuntimeMessageView> {
   if (message.role !== 'user') return message;
   const separator = message.content.lastIndexOf(ATTACHMENT_PROMPT_SEPARATOR);
@@ -143,7 +143,7 @@ export async function restoreNativeAttachmentMessage(
       (a) => a.filename === entry.filename && a.mediaType === entry.mediaType,
     );
     let previewDataUrl = existing?.previewDataUrl;
-    if (!previewDataUrl && IMAGE_MEDIA_TYPES.some((type) => type === entry.mediaType)) {
+    if (cwd && !previewDataUrl && IMAGE_MEDIA_TYPES.some((type) => type === entry.mediaType)) {
       try {
         // realpath also excludes symlinks escaping the Profile staging directory.
         const root = await realpath(cwd);

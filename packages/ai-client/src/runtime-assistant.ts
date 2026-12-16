@@ -17,6 +17,7 @@ import {
   AssistantRuntimeConversationDeleteResultSchema,
   AssistantRuntimeEventSchema,
   AssistantRuntimeHistoryClientRequestSchema,
+  AssistantRuntimeHistoryReadRequestSchema,
   AssistantRuntimeHistoryViewSchema,
   type AssistantRuntimeClientCommand,
   type AssistantRuntimeEvent,
@@ -58,6 +59,7 @@ export interface AssistantRuntimeClient {
   listMessages(
     conversationId: string,
     runtimeKind?: AssistantRuntimeKind,
+    beforeCreatedAt?: number,
   ): Promise<AssistantRuntimeHistoryView>;
   deleteConversation(conversationId: string, runtimeKind?: AssistantRuntimeKind): Promise<boolean>;
   streamMessage(
@@ -176,8 +178,9 @@ export class AssistantRuntimeHttpClient implements AssistantRuntimeClient {
   async listMessages(
     conversationId: string,
     runtimeKind?: AssistantRuntimeKind,
+    beforeCreatedAt?: number,
   ): Promise<AssistantRuntimeHistoryView> {
-    if (runtimeKind === 'local_agent')
+    if (runtimeKind === 'local_agent' || beforeCreatedAt !== undefined)
       throw createResultClientError('Local Agent history requires Desktop', 'NOT_SUPPORTED');
     const request = AssistantRuntimeHistoryClientRequestSchema.parse({
       conversationId,
@@ -366,9 +369,11 @@ export class AssistantRuntimeIpcClient implements AssistantRuntimeClient {
   async listMessages(
     conversationId: string,
     runtimeKind?: AssistantRuntimeKind,
+    beforeCreatedAt?: number,
   ): Promise<AssistantRuntimeHistoryView> {
-    const request = AssistantRuntimeHistoryClientRequestSchema.parse({
+    const request = AssistantRuntimeHistoryReadRequestSchema.parse({
       conversationId,
+      ...(beforeCreatedAt === undefined ? {} : { beforeCreatedAt }),
       ...(runtimeKind ? { runtimeKind } : {}),
     });
     const result = await this.ipcClient.invoke<unknown>(

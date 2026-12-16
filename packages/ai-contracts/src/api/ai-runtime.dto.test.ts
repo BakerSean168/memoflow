@@ -6,6 +6,7 @@ import {
   AssistantRuntimeAskUserSuspensionsSchema,
   assistantRuntimeAskUserQuestions,
   AssistantRuntimeHistoryClientRequestSchema,
+  AssistantRuntimeHistoryReadRequestSchema,
   AssistantRuntimeHistoryViewSchema,
   AIWorkflowCancelClientRequestSchema,
   AIWorkflowGetClientRequestSchema,
@@ -350,6 +351,23 @@ describe('AI vNext runtime contracts', () => {
         surface: 'web',
       }).success,
     ).toBe(false);
+  });
+
+  it('accepts an exclusive cursor only on local history reads', () => {
+    const page = { conversationId: 'chat', runtimeKind: 'local_agent', beforeCreatedAt: 100 };
+    expect(AssistantRuntimeHistoryReadRequestSchema.parse(page)).toEqual(page);
+    expect(AssistantRuntimeHistoryClientRequestSchema.safeParse(page).success).toBe(false);
+    for (const invalid of [
+      { runtimeKind: 'builtin' },
+      { runtimeKind: undefined },
+      { beforeCreatedAt: -1 },
+      { beforeCreatedAt: 1.5 },
+      { identityId: 'other' },
+    ]) {
+      expect(
+        AssistantRuntimeHistoryReadRequestSchema.safeParse({ ...page, ...invalid }).success,
+      ).toBe(false);
+    }
   });
 
   it('rejects identity injection and private fields on assistant history transport', () => {
