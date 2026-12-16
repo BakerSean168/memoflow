@@ -184,8 +184,18 @@ describe('RoutineCapsulePreview quick workspace', () => {
     expect(wrapper.text()).toContain('Every minute');
     expect(wrapper.find('[aria-label="Every 1 min"]').exists()).toBe(true);
     // Simplified rows drop the left Pending marker (only overdue keeps an
-    // alert icon); the pending group header still carries the count.
-    expect(wrapper.find('[aria-label="Pending"]').exists()).toBe(false);
+    // alert icon); the interval row shows Pending on the right clock badge
+    // and the pending group header carries the count.
+    expect(
+      wrapper.find('[data-testid="routine-capsule-open-elapsed"] [aria-label="Pending"]').exists(),
+    ).toBe(false);
+    expect(
+      wrapper
+        .find(
+          '[data-testid="routine-capsule-occurrence"] .routine-capsule-meta [aria-label="Pending"]',
+        )
+        .exists(),
+    ).toBe(true);
     expect(wrapper.find('[aria-label="Pending 1"]').exists()).toBe(true);
     // Header is title-only now: the pending count moved to the capsule badge.
     expect(wrapper.find('[data-testid="routine-capsule-pending"]').exists()).toBe(false);
@@ -283,6 +293,58 @@ describe('RoutineCapsulePreview quick workspace', () => {
       '20-20-20',
     );
     expect(wrapper.find('[data-testid="routine-capsule-group-expired"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows pending status or next trigger time on the right clock badge for interval rows', async () => {
+    vi.useFakeTimers();
+    const now = Date.parse('2026-09-28T09:00:00Z');
+    const nextAt = Date.parse('2026-09-28T09:50:00Z');
+    vi.setSystemTime(now);
+    getUpcomingOccurrences.mockResolvedValue({
+      ok: true,
+      data: {
+        occurrences: [
+          {
+            identityId: 'identity-1',
+            routineId: 'interval-pending',
+            occurrenceKey: 'interval-pending:1',
+            title: '20-20-20',
+            description: null,
+            occurrenceAt: now - 60_000,
+            intervalMs: 50 * 60_000,
+            timingStatus: 'awaiting-completion',
+            endAt: null,
+            revision: 1,
+            editable: false,
+          },
+          {
+            identityId: 'identity-1',
+            routineId: 'interval-scheduled',
+            occurrenceKey: 'interval-scheduled:2',
+            title: 'Stand and move',
+            description: null,
+            occurrenceAt: nextAt,
+            intervalMs: 50 * 60_000,
+            timingStatus: 'scheduled',
+            endAt: null,
+            revision: 1,
+            editable: false,
+          },
+        ],
+      },
+    });
+    const wrapper = mountPreview();
+    await flushPromises();
+
+    const pendingRow = wrapper.find('[data-testid="routine-capsule-group-pending"]');
+    expect(pendingRow.find('[aria-label="Every 50 min"]').exists()).toBe(true);
+    expect(pendingRow.find('.routine-capsule-meta [aria-label="Pending"]').exists()).toBe(true);
+
+    const upcomingRow = wrapper.find('[data-testid="routine-capsule-group-upcoming"]');
+    expect(upcomingRow.find('[aria-label="Every 50 min"]').exists()).toBe(true);
+    const clockMeta = upcomingRow.findAll('.routine-capsule-meta > span')[1];
+    expect(clockMeta?.text()).toMatch(/^\d{2}:\d{2}$/);
     wrapper.unmount();
   });
 
