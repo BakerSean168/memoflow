@@ -32,9 +32,12 @@ import { renderSafeMarkdown } from '../shared/utils/safe-markdown';
 import { isPluginTabModule, useAppShellStore } from '../layouts/shell/useAppShellStore';
 import { installPlatformRendererHost } from './platform-ui-host';
 
-export function installAiUiHost(): void {
+export function installAiUiHost(memoryClient?: import('@memoflow/ai-client').MemoryClient): void {
   bindAiUiHost({
     ...installPlatformRendererHost(),
+    // Desktop passes the IPC memory client; Web omits it and the memory
+    // surfaces stay explicitly unsupported instead of faking availability.
+    ...(memoryClient ? { memoryClient } : {}),
     AddProviderInstanceDialog,
     useGoalNativeSurface: (...args) => useGoalNativeSurface(...args),
     useKnowledgeContextNotes,

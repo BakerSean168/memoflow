@@ -53,6 +53,7 @@ import { createDesktopLocalAgentTools } from '../modules/ai/local-agent-tools';
 import type { IDesktopNativePanelBridge } from '../modules/ai/desktop-native-panel-bridge';
 import { bindLocalLabelReadPort } from '../modules/ai/label-read.adapter';
 import { bindLocalAgentArchiveReadPort } from '../modules/ai/agent-archive-read.adapter';
+import type { ComposedMemory } from './compose-memory';
 
 export interface ComposeAIElectronDependencies {
   readonly bindKnowledgeNote?: import('../modules/relation/bind-goal-knowledge-note').BindGoalKnowledgeNoteService;
@@ -86,6 +87,8 @@ export interface ComposeAIElectronDependencies {
     onSnapshotChange?: (change: LocalAgentSnapshotChange) => void;
   };
   readonly panelBridge?: IDesktopNativePanelBridge;
+  /** Profile-scoped memory composition (M11); absent keeps legacy chat only. */
+  readonly memory?: ComposedMemory;
 }
 
 /**
@@ -123,6 +126,33 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
   const agentRegistry = new AgentInstanceRegistry(agentInstanceRepository, 'desktop');
   const agentArchiveRead = new AgentInstanceReadService(agentInstanceRepository);
   const localStore = new LocalAgentRepository(dependencies.db);
+  const memory = dependencies.memory;
+  // BYOA turn scope: the native connection must belong to exactly one
+  // enabled registered Agent instance in this Profile. Ambiguity fails
+  // closed instead of delivering selected memory to the wrong instance.
+  const resolveMemoryScope = memory
+    ? async (identityId: string, connectionId: string) => {
+        if (identityId !== memory.identityId || !dependencies.localAgent.isActive()) {
+          return undefined;
+        }
+        const snapshot = await agentRegistry.list(identityId);
+        const instanceIds = new Set<string>();
+        for (const instance of snapshot.instances) {
+          if (!instance.enabled) continue;
+          if (
+            instance.legacyConnectionId === connectionId ||
+            snapshot.bindings.some(
+              (binding) =>
+                binding.instanceId === instance.instanceId && binding.connectionId === connectionId,
+            )
+          ) {
+            instanceIds.add(instance.instanceId);
+          }
+        }
+        if (instanceIds.size !== 1) return undefined;
+        return { profileId: memory.profileId, agentInstanceId: [...instanceIds][0]! };
+      }
+    : undefined;
   const localMcpClients = new LocalMcpClientRepository(dependencies.db);
   const localAgentRuntime = new LocalAgentRuntime({
     store: localStore,
@@ -153,6 +183,7 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
       },
     ),
     ...dependencies.localAgent,
+    ...(memory && resolveMemoryScope ? { memoryTurn: memory.service, resolveMemoryScope } : {}),
     // A user-added ACP Agent's credential is resolved here, at the spawn edge,
     // from the same host vault HTTP Providers use. Plaintext never leaves it.
     resolveCredential: async (identityId, credentialRef) => {
@@ -189,11 +220,21 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
     analyticsReadPort: dependencies.analyticsReadPort,
   });
 
-  const module = createAIElectronModule({ instance });
+  const module = createAIElectronModule({
+    instance,
+    ...(memory
+      ? {
+          memory: {
+            service: memory.service,
+            profileId: () => (dependencies.localAgent.isActive() ? memory.profileId : null),
+          },
+        }
+      : {}),
+  });
   const releaseVaultIndex = (owner: string, bindingId: string) =>
     knowledgeIndexRepository.removeByBinding(owner, bindingId);
   const idleForMaintenance = () => localAgentRuntime.isIdleForMaintenance();
-  if (!contextService) {
+  if (!contextService && !memory) {
     return {
       idleForMaintenance,
       module,
@@ -202,19 +243,25 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
     };
   }
   // The context index owns a libsql handle; closing it with the module avoids
-  // leaking one writer per Profile switch.
+  // leaking one writer per Profile switch. Memory disposal runs after the
+  // transport aborts in-flight calls, so a committed confirm still reports
+  // its real outcome instead of being cut off mid-flight.
   const destroy = module.destroy;
   return {
     module: {
       ...module,
       async destroy() {
-        await destroy?.call(module);
-        await contextService.close();
+        try {
+          await destroy?.call(module);
+        } finally {
+          await memory?.dispose();
+          await contextService?.close();
+        }
       },
     },
     portableCapability: instance.portableCapability,
     releaseVaultIndex,
     idleForMaintenance,
-    contextService,
+    ...(contextService ? { contextService } : {}),
   };
 }

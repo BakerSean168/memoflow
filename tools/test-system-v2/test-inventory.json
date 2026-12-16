@@ -2184,6 +2184,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/runtime/compose-memory.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/runtime/compose-routine.runtime.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14267,7 +14275,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 127
+      "fileCount": 128
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -15423,7 +15431,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1281,
+    "unit": 1282,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,
