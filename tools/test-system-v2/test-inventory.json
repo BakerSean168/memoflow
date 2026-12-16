@@ -3640,6 +3640,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/ai-client/src/memory-client.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-client/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/ai-client/src/memory.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4395,6 +4403,26 @@
     },
     {
       "path": "packages/ai/src/electron/index-lifecycle.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/electron/memory-handlers.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/electron/memory-turn.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -13766,7 +13794,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 123
+      "fileCount": 125
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14295,7 +14323,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 9
+      "fileCount": 10
     },
     {
       "id": "packages/ai-contracts/vitest.config.ts",
@@ -14316,7 +14344,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 123
+      "fileCount": 125
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14852,6 +14880,8 @@
       "packages/ai/src/api/routes/workspace-sse.http.spec.ts",
       "packages/ai/src/electron/ai-electron-channels.surface.spec.ts",
       "packages/ai/src/electron/index-lifecycle.spec.ts",
+      "packages/ai/src/electron/memory-handlers.spec.ts",
+      "packages/ai/src/electron/memory-turn.spec.ts",
       "packages/ai/src/evals/eval-runner.spec.ts",
       "packages/ai/src/server/application/agent-instance/agent-instance.registry.spec.ts",
       "packages/ai/src/server/application/ai-application-capabilities.surface.spec.ts",
@@ -15393,7 +15423,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1278,
+    "unit": 1281,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,
