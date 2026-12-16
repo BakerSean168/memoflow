@@ -1919,7 +1919,7 @@ export class LocalAgentRuntime {
         expected.target.revision !== target.revision ||
         expected.target.createdAt !== target.createdAt ||
         current.connectionId === target.id ||
-        !input.selection?.length)
+        (expected.resumeNative ? Boolean(input.selection?.length) : !input.selection?.length))
     )
       throw new LocalAgentError('CONFLICT');
     // The switch must be usable immediately: an unknown catalog passes through so

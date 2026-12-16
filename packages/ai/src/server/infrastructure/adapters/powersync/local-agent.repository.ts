@@ -415,11 +415,8 @@ export class LocalAgentRepository {
    * Move an existing conversation to another Agent/model without creating a new
    * one (T3 `provider.switch`).
    *
-   * History, item ordering and the conversation id are untouched. The native
-   * session and account fingerprint belong to the previous Agent, so both are
-   * cleared; the host records a handoff so the next turn of the new Agent is
-   * handed what ran before the switch. A live turn is rejected by the runtime
-   * before this method is reached.
+   * History, item ordering and the conversation id are untouched. Cross-instance
+   * switches clear native state unless explicitly resuming a compatible binding.
    */
   async switchConversation(
     owner: string,
@@ -459,6 +456,11 @@ export class LocalAgentRepository {
         );
         if (
           !previous.enabled ||
+          (input.expected.resumeNative &&
+            (input.handoff ||
+              conversation.pendingHandoff ||
+              previous.id === connection.id ||
+              connectionFingerprint(previous) !== conversation.connectionFingerprint)) ||
           source.id !== previous.id ||
           source.modelId !== conversation.modelId ||
           source.revision !== previous.revision ||
@@ -474,6 +476,7 @@ export class LocalAgentRepository {
       const fingerprint = connectionFingerprint(connection);
       const transition = nativeSessionTransition({
         sameInstance: sameConnection,
+        resumeNative: Boolean(input.expected?.resumeNative),
         sameLaunch: conversation.connectionFingerprint === fingerprint,
         driver: connection.driver,
         hasSession: Boolean(conversation.nativeSessionId),

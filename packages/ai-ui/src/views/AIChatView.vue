@@ -23,6 +23,12 @@
         <DialogDescription>{{
           t('aiAssistant.composer.handoffHelp', { limit: HANDOFF_SELECTION_LIMIT })
         }}</DialogDescription>
+        <div v-if="handoffPrompt.allowResume" class="space-y-2 rounded-md border p-3 text-sm">
+          <p>{{ t('aiAssistant.composer.resumeNativeHelp') }}</p>
+          <Button variant="outline" @click="finishHandoff('resume')">{{
+            t('aiAssistant.composer.resumeNative')
+          }}</Button>
+        </div>
         <div class="max-h-80 space-y-2 overflow-auto">
           <label
             v-for="message in handoffPrompt.messages"

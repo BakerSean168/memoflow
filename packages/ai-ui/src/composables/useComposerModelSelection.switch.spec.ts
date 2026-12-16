@@ -140,7 +140,7 @@ function mounted(
       },
       {
         id: 'connection-claude',
-        driver: 'claude',
+        driver: registrySnapshot.value.instances[1]!.driver,
         name: 'Claude Code',
         executablePath: 'claude',
         enabled: true,
@@ -325,10 +325,27 @@ describe('in-thread Agent and model switch', () => {
     );
   });
 
+  it('requests full continuation separately from selected history for matching drivers', async () => {
+    const view = mounted({ history: true });
+    view.registrySnapshot.value.instances[1]!.driver = 'codex';
+    const pending = view.composer.selectComposerModel('sonnet', 'local:connection-claude');
+    await vi.waitFor(() => expect(view.composer.handoffPrompt.value?.allowResume).toBe(true));
+    view.composer.finishHandoff('resume');
+    await pending;
+    expect(view.localAgent.switchConversation).toHaveBeenCalledWith(
+      'conversation-1',
+      'connection-claude',
+      'sonnet',
+      [],
+      expect.objectContaining({ resumeNative: true, owner: identity }),
+    );
+  });
+
   it('can switch without sharing the preselected history', async () => {
     const view = mounted({ history: true });
     const pending = view.composer.selectComposerModel('sonnet', 'local:connection-claude');
     await vi.waitFor(() => expect(view.composer.handoffPrompt.value).not.toBeNull());
+    expect(view.composer.handoffPrompt.value?.allowResume).toBe(false);
     view.composer.finishHandoff([]);
     await pending;
     expect(view.localAgent.switchConversation).toHaveBeenCalledWith(

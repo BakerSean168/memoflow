@@ -307,6 +307,7 @@ export const HandoffExpectationSchema = z
     conversationId: id,
     source: HandoffEndpointSchema,
     target: HandoffEndpointSchema,
+    resumeNative: z.literal(true).optional(),
   })
   .strict();
 export type HandoffExpectation = z.infer<typeof HandoffExpectationSchema>;

@@ -19,16 +19,20 @@ import { buildContextHandoff, selectedHandoffItems, handoffReferences } from './
  * real SQLite store and a scripted driver.
  */
 
+const codexBinary = process.platform === 'win32' ? 'codex.exe' : 'codex';
+const claudeBinary = process.platform === 'win32' ? 'claude.exe' : 'claude';
 const databases: ReturnType<typeof createLocalAgentSqlite>[] = [];
 const homes: string[] = [];
 afterEach(async () => {
   databases.splice(0).forEach((db) => db.close());
-  await Promise.all(homes.splice(0).map((home) => rm(home, { recursive: true, force: true })));
+  await Promise.all(
+    homes.splice(0).map((home) => rm(home, { recursive: true, force: true, maxRetries: 3 })),
+  );
 });
 
 async function home() {
   const directory = await mkdtemp(join(tmpdir(), 'mf-switch-'));
-  await writeFile(join(directory, 'claude'), 'fixture', { mode: 0o755 });
+  await writeFile(join(directory, claudeBinary), 'fixture', { mode: 0o755 });
   // Synthetic cached identities keep both directions independent of the runner's login.
   await writeFile(
     join(directory, 'auth.json'),
@@ -92,12 +96,12 @@ describe('in-thread Agent switch', () => {
     databases.push(db);
     const store = new LocalAgentRepository(db);
     const directory = await home();
-    await writeFile(join(directory, 'codex'), 'fixture', { mode: 0o755 });
+    await writeFile(join(directory, codexBinary), 'fixture', { mode: 0o755 });
     const first = await store.createConnection('owner', {
       driver: 'codex',
       name: 'Codex',
       homePath: directory,
-      executablePath: join(directory, 'codex'),
+      executablePath: join(directory, codexBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -105,7 +109,7 @@ describe('in-thread Agent switch', () => {
       driver: 'claude',
       name: 'Claude',
       homePath: directory,
-      executablePath: join(directory, 'claude'),
+      executablePath: join(directory, claudeBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -279,7 +283,7 @@ describe('in-thread Agent switch', () => {
       const source = await store.createConnection('owner', {
         driver: 'codex',
         name: 'Codex',
-        executablePath: join(directory, 'codex'),
+        executablePath: join(directory, codexBinary),
         homePath: directory,
         enabled: true,
         writeScopes: [],
@@ -287,7 +291,7 @@ describe('in-thread Agent switch', () => {
       const config = {
         driver: 'claude' as const,
         name: 'Claude',
-        executablePath: join(directory, 'claude'),
+        executablePath: join(directory, claudeBinary),
         homePath: directory,
         enabled: true,
         writeScopes: [],
@@ -346,7 +350,7 @@ describe('in-thread Agent switch', () => {
           driver: 'codex',
           name: 'Changed source',
           homePath: directory,
-          executablePath: join(directory, 'codex'),
+          executablePath: join(directory, codexBinary),
           enabled: drift !== 'source-disabled',
           writeScopes: [],
         });
@@ -373,7 +377,7 @@ describe('in-thread Agent switch', () => {
       driver: 'codex',
       name: 'Codex',
       homePath: directory,
-      executablePath: join(directory, 'codex'),
+      executablePath: join(directory, codexBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -381,7 +385,7 @@ describe('in-thread Agent switch', () => {
       driver: 'claude',
       name: 'Claude',
       homePath: directory,
-      executablePath: join(directory, 'claude'),
+      executablePath: join(directory, claudeBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -439,7 +443,7 @@ describe('in-thread Agent switch', () => {
       driver: 'codex',
       name: 'Codex',
       homePath: directory,
-      executablePath: join(directory, 'codex'),
+      executablePath: join(directory, codexBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -447,7 +451,7 @@ describe('in-thread Agent switch', () => {
       driver: 'claude',
       name: 'Claude',
       homePath: directory,
-      executablePath: join(directory, 'claude'),
+      executablePath: join(directory, claudeBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -515,7 +519,7 @@ describe('in-thread Agent switch', () => {
       driver: 'codex',
       name: 'Codex',
       homePath: directory,
-      executablePath: join(directory, 'codex'),
+      executablePath: join(directory, codexBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -523,7 +527,7 @@ describe('in-thread Agent switch', () => {
       driver: 'claude',
       name: 'Claude',
       homePath: directory,
-      executablePath: join(directory, 'claude'),
+      executablePath: join(directory, claudeBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -576,6 +580,83 @@ describe('in-thread Agent switch', () => {
     expect(stored.connectionId).toBe(first.id);
     await runtime.dispose();
   });
+
+  it.each(['codex', 'claude'] as const)(
+    'resumes %s only on explicit compatible instance changes',
+    async (driver) => {
+      const db = createLocalAgentSqlite();
+      databases.push(db);
+      const store = new LocalAgentRepository(db);
+      const directory = await home();
+      const executablePath = join(
+        directory,
+        process.platform === 'win32' ? driver + '.exe' : driver,
+      );
+      await writeFile(executablePath, 'fixture', { mode: 0o755 });
+      const create = (name: string, homePath = directory) =>
+        store.createConnection('owner', {
+          driver,
+          name,
+          homePath,
+          executablePath,
+          enabled: true,
+          writeScopes: [],
+        });
+      const first = await create('First');
+      const second = await create('Second');
+      const other = await create('Other', await home());
+      const { id } = await store.createConversation('owner', {
+        connectionId: first.id,
+        modelId: 'model',
+        name: 'Resume',
+      });
+      const log: { connectionId: string; session?: string; context?: unknown }[] = [];
+      const runtime = new LocalAgentRuntime({
+        store,
+        cwd: directory,
+        createDriver: scriptedDriver(log),
+      });
+      const send = () =>
+        drain(
+          runtime.dispatchMessage({ identityId: 'owner', conversationId: id, content: 'question' }),
+        );
+      await send();
+      const endpoint = ({ id, revision, createdAt }: LocalAgentConnection) => ({
+        id,
+        revision,
+        createdAt,
+        modelId: 'model',
+      });
+      const resume = (target: LocalAgentConnection, selection: HandoffSelection = []) =>
+        runtime.switchConversation('owner', id, {
+          connectionId: target.id,
+          modelId: 'model',
+          selection,
+          expected: {
+            owner: 'owner',
+            conversationId: id,
+            source: endpoint(first),
+            target: endpoint(target),
+            resumeNative: true,
+          },
+        });
+      await expect(resume(second, await visibleSelection(store, id))).rejects.toMatchObject({
+        code: 'CONFLICT',
+      });
+      await expect(resume(other)).rejects.toMatchObject({
+        code: 'LOCAL_AGENT_SESSION_UNAVAILABLE',
+      });
+      expect((await store.getConversation('owner', id)).connectionId).toBe(first.id);
+      await resume(second);
+      expect(log).toHaveLength(1);
+      await send();
+      expect(log[1]).toMatchObject({ connectionId: second.id, session: `native-${first.id}` });
+      expect(JSON.stringify(log[1])).not.toContain('memoflow_thread_handoff');
+      await runtime.switchConversation('owner', id, { connectionId: first.id, modelId: 'model' });
+      expect((await store.getConversation('owner', id)).nativeSessionId).toBeNull();
+      await runtime.dispose();
+    },
+  );
 
   it.each(['codex', 'claude'] as const)(
     'keeps the bound %s session on a supported model switch',
@@ -643,7 +724,7 @@ describe('in-thread Agent switch', () => {
         driver: caseName === 'unknown-driver' ? ('pi' as const) : ('codex' as const),
         name: 'Synthetic',
         homePath: directory,
-        executablePath: join(directory, 'codex'),
+        executablePath: join(directory, codexBinary),
         enabled: true,
         writeScopes: [],
       };
@@ -694,7 +775,7 @@ describe('in-thread Agent switch', () => {
       driver: 'codex',
       name: 'Codex',
       homePath: directory,
-      executablePath: join(directory, 'codex'),
+      executablePath: join(directory, codexBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -702,7 +783,7 @@ describe('in-thread Agent switch', () => {
       driver: 'claude',
       name: 'Claude',
       homePath: directory,
-      executablePath: join(directory, 'claude'),
+      executablePath: join(directory, claudeBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -793,7 +874,7 @@ describe('in-thread Agent switch', () => {
       driver: 'codex',
       name: 'Codex',
       homePath: directory,
-      executablePath: join(directory, 'codex'),
+      executablePath: join(directory, codexBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -801,7 +882,7 @@ describe('in-thread Agent switch', () => {
       driver: 'claude',
       name: 'Claude',
       homePath: directory,
-      executablePath: join(directory, 'claude'),
+      executablePath: join(directory, claudeBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -869,7 +950,7 @@ describe('in-thread Agent switch', () => {
       driver: 'codex',
       name: 'Codex',
       homePath: directory,
-      executablePath: join(directory, 'codex'),
+      executablePath: join(directory, codexBinary),
       enabled: true,
       writeScopes: [],
     });
@@ -877,7 +958,7 @@ describe('in-thread Agent switch', () => {
       driver: 'claude',
       name: 'Claude',
       homePath: directory,
-      executablePath: join(directory, 'claude'),
+      executablePath: join(directory, claudeBinary),
       enabled: true,
       writeScopes: [],
     });

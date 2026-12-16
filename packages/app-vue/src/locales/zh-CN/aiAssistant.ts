@@ -107,6 +107,9 @@ export default {
     },
     handoffDirect: '切换，下次发言时携带最多 {limit} 条普通聊天正文',
     handoffReview: '审阅或跳过',
+    resumeNative: '续接完整原生会话',
+    resumeNativeHelp:
+      '此操作会保留原生会话的全部上下文，包括下方未勾选的内容。仅适用于启动配置和账号一致的实例。',
     handoffChanged: '没有可直接携带的聊天正文，或会话已更改。请使用「审阅或跳过」。',
     handoffTitle: '切换到 {target}',
     handoffHelp:

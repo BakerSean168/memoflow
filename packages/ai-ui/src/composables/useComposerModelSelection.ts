@@ -414,11 +414,15 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     target: string;
     messages: HandoffSelection;
     recommendedIds: string[];
+    allowResume: boolean;
   } | null>(null);
-  let resolveHandoff: ((selection: HandoffSelection | null) => void) | undefined;
-  function finishHandoff(ids: readonly string[] | null) {
+  type ReviewResult = HandoffSelection | 'resume' | null;
+  let resolveHandoff: ((selection: ReviewResult) => void) | undefined;
+  function finishHandoff(ids: readonly string[] | 'resume' | null) {
     const selection =
-      ids && handoffPrompt.value?.messages.filter((message) => ids.includes(message.id));
+      ids === 'resume'
+        ? 'resume'
+        : ids && handoffPrompt.value?.messages.filter((message) => ids.includes(message.id));
     handoffPrompt.value = null;
     resolveHandoff?.(selection ?? null);
     resolveHandoff = undefined;
@@ -472,6 +476,9 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     return {
       expected,
       visible,
+      sameNativeDriver:
+        source.driver === target.driver &&
+        (target.driver === 'codex' || target.driver === 'claude'),
       sourceInstance: source.instanceId,
       targetInstance: target.instanceId,
     };
@@ -520,7 +527,8 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       conversationId === chatSession.chatConversationId.value &&
       !chatSession.chatLoading.value &&
       !isWorkflowSelectionLocked();
-    let selection: HandoffSelection | null = [];
+    let selection: HandoffSelection = [];
+    let resume: HandoffExpectation | undefined;
     if (
       options.readHandoffHistory &&
       source.runtimeKind === 'local_agent' &&
@@ -547,9 +555,11 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
         const instance = agentRegistrySnapshot.value?.instances.find(
           (item) => item.legacyConnectionId === connectionId,
         );
-        selection = await new Promise<HandoffSelection | null>((resolve) => {
+        const review = captureHandoff('local:' + connectionId, modelId);
+        const choice = await new Promise<ReviewResult>((resolve) => {
           resolveHandoff = resolve;
           handoffPrompt.value = {
+            allowResume: Boolean(review?.sameNativeDriver),
             target: (instance?.name ?? connectionId) + ' / ' + modelId,
             messages,
             recommendedIds: selectHandoffHistory(messages, HANDOFF_SELECTION_LIMIT, () => 1).map(
@@ -557,7 +567,11 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
             ),
           };
         });
-        if (!selection || !stillCurrent()) return false;
+        if (!choice || !stillCurrent()) return false;
+        if (choice === 'resume') {
+          if (!review?.sameNativeDriver || !matchesGesture(review)) return false;
+          resume = { ...review.expected, resumeNative: true };
+        } else selection = choice;
         const latest = agentRegistrySnapshot.value?.instances.find(
           (item) => item.legacyConnectionId === connectionId,
         );
@@ -574,13 +588,14 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       toast.error(t('aiAssistant.composer.handoffChanged'));
       return false;
     }
-    const switched = gesture
+    const expected = resume ?? gesture?.expected;
+    const switched = expected
       ? await localAgent.switchConversation(
           conversationId,
           connectionId,
           modelId,
           selection,
-          gesture.expected,
+          expected,
         )
       : selection.length
         ? await localAgent.switchConversation(conversationId, connectionId, modelId, selection)
