@@ -33,7 +33,9 @@ const notice = ref('');
 const savedSource = ref('');
 
 const writable = computed(() => memory?.writable.value ?? []);
-const target = computed(() => writable.value.find((binding) => binding.bindingId === targetId.value));
+const target = computed(() =>
+  writable.value.find((binding) => binding.bindingId === targetId.value),
+);
 const currentKey = computed(() => JSON.stringify([text.value, targetId.value]));
 const draftStale = computed(() => !!draft.value && preparedKey.value !== currentKey.value);
 const overLimit = computed(() => props.content.length > MEMORY_MAX_TEXT_CHARS);
@@ -155,7 +157,12 @@ function close(next: boolean) {
             </fieldset>
             <div v-if="draft" class="space-y-2 rounded-lg border p-3" data-testid="memory-draft">
               <p class="font-medium">
-                {{ t('aiAssistant.memory.draftTarget', { name: draft.displayName, sourceId: draft.sourceId }) }}
+                {{
+                  t('aiAssistant.memory.draftTarget', {
+                    name: draft.displayName,
+                    sourceId: draft.sourceId,
+                  })
+                }}
               </p>
               <p class="text-xs text-muted-foreground">
                 {{ t('aiAssistant.memory.draftScope') }}

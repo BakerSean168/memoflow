@@ -31,9 +31,7 @@ const consent = shallowRef<Consent>();
 const preview = shallowRef<{ binding: MemoryBindingSummary; value: MemoryPreview }>();
 
 const catalogError = computed(() =>
-  memory.catalog.value && memory.catalog.value.status !== 'ok'
-    ? memory.catalog.value.status
-    : '',
+  memory.catalog.value && memory.catalog.value.status !== 'ok' ? memory.catalog.value.status : '',
 );
 const selectedRefs = computed(() => new Set(memory.selection.items.value.map((item) => item.ref)));
 const selectedTokens = computed(() =>
@@ -82,7 +80,11 @@ async function confirmConsent() {
 }
 function toggleItem(item: MemoryPreview['items'][number]) {
   if (!preview.value) return;
-  const outcome = memory.selection.toggle(preview.value.value, preview.value.binding.displayName, item);
+  const outcome = memory.selection.toggle(
+    preview.value.value,
+    preview.value.binding.displayName,
+    item,
+  );
   notice.value =
     outcome === 'full'
       ? t('aiAssistant.memory.selectionFull')
@@ -131,7 +133,11 @@ function toggleItem(item: MemoryPreview['items'][number]) {
         </div>
         <div v-else-if="catalogError" class="space-y-2">
           <p role="status" class="text-xs">
-            {{ t('aiAssistant.memory.catalogFailed', { reason: t(`aiAssistant.memory.${catalogError}`) }) }}
+            {{
+              t('aiAssistant.memory.catalogFailed', {
+                reason: t(`aiAssistant.memory.${catalogError}`),
+              })
+            }}
           </p>
           <Button size="sm" variant="outline" @click="memory.refresh()">
             {{ t('aiAssistant.memory.retry') }}
