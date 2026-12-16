@@ -255,7 +255,8 @@ export class ClaudeDriver {
   async probe(): Promise<LocalAgentStatus> {
     try {
       const init = await this.connect();
-      if (!init.models.length) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+      if (!init.models.length && !this.connection.customModels?.length)
+        throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
       const version = await probeNativeVersion(this.connection, this.cwd);
       return {
         status: 'ready',
@@ -318,7 +319,10 @@ export class ClaudeDriver {
       const init = await this.connect(input);
       if (input.accountFingerprint && input.accountFingerprint !== init.fingerprint)
         throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
-      if (!init.models.some((model) => model.id === input.modelId))
+      if (
+        !init.models.some((model) => model.id === input.modelId) &&
+        !this.connection.customModels?.some((model) => model.slug === input.modelId)
+      )
         throw new LocalAgentError('LOCAL_AGENT_MODEL_UNSUPPORTED');
       if (this.cancelled) {
         yield { type: 'cancelled' };

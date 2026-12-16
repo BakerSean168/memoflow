@@ -158,6 +158,35 @@ export function isWslAgentDriver(driver: LocalAgentDriver): driver is 'codex' | 
 function isWslPath(value: string | undefined): boolean {
   return !!value?.startsWith('/') && !value.includes('\\') && !value.split('/').includes('..');
 }
+export function supportsCustomModels(driver: LocalAgentDriver) {
+  return driver === 'codex' || driver === 'claude';
+}
+
+const customSlug = z
+  .string()
+  .trim()
+  .min(1)
+  .max(240)
+  .regex(/^[^\s\p{Cc}]+$/u);
+const customName = z
+  .string()
+  .trim()
+  .max(240)
+  .regex(/^[^\p{Cc}]*$/u);
+const CustomModelEntrySchema = z
+  .object({
+    slug: customSlug,
+    name: customName.optional(),
+  })
+  .strict();
+export const LocalAgentCustomModelsSchema = z
+  .array(CustomModelEntrySchema)
+  .max(100)
+  .refine((models) => new Set(models.map((model) => model.slug)).size === models.length);
+export const LocalAgentCustomModelImportSchema = z
+  .array(z.union([customSlug, CustomModelEntrySchema]))
+  .max(100);
+
 export const AgentInstanceSlugSchema = z
   .string()
   .trim()
@@ -175,6 +204,7 @@ export const LocalAgentConnectionInputBaseSchema = z
   .object({
     driver: LocalAgentDriverSchema,
     instanceSlug: AgentInstanceSlugSchema.optional(),
+    customModels: LocalAgentCustomModelsSchema.optional(),
     accentColor: z
       .string()
       .regex(/^#[0-9a-fA-F]{6}$/u)
@@ -192,6 +222,13 @@ export const LocalAgentConnectionInputBaseSchema = z
   .strict();
 export const LocalAgentConnectionInputSchema = LocalAgentConnectionInputBaseSchema.superRefine(
   (value, context) => {
+    if (value.customModels?.length && !supportsCustomModels(value.driver)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['customModels'],
+        message: 'Unsupported custom model driver',
+      });
+    }
     if (
       value.wslDistribution &&
       (!isWslAgentDriver(value.driver) ||
@@ -254,7 +291,8 @@ export type LocalAgentConversationCreate = z.infer<typeof LocalAgentConversation
  * receives only explicitly selected text. The history boundary is an upper
  * limit, never permission to forward the full conversation.
  */
-export const HANDOFF_SELECTION_LIMIT = 12;
+// Bound IPC to the host history page. The actual handoff is selected by serialized cost.
+export const HANDOFF_SELECTION_LIMIT = 500;
 /** One explicit picker action, never a saved permission. The authenticated owner is authoritative. */
 const HandoffEndpointSchema = z
   .object({
@@ -315,6 +353,7 @@ export function selectableHandoffText(
 
 export const LocalAgentContextHandoffSchema = z
   .object({
+    delta: z.literal(true).optional(),
     fromConnectionId: id,
     /** Only present on a single-click switch. Recheck on delivery, including after restart. */
     sourceBinding: HandoffEndpointSchema.optional(),
@@ -381,6 +420,7 @@ export const LocalAgentModelSchema = z
   .object({
     id,
     name: z.string().min(1).max(240),
+    isCustom: z.literal(true).optional(),
     provider: z.string().max(240).optional(),
     reasoningEfforts: z.array(LocalAgentModelOptionValueSchema).max(20).optional(),
     defaultReasoningEffort: LocalAgentModelOptionValueSchema.optional(),
@@ -429,7 +469,7 @@ export const LocalAgentStatusSchema = z.discriminatedUnion('status', [
     .object({
       status: z.literal('ready'),
       resolvedExecutablePath: nativePath.optional(),
-      models: z.array(LocalAgentModelSchema).max(2000),
+      models: z.array(LocalAgentModelSchema).max(2100),
       version: z.string().max(240).optional(),
       account: LocalAgentAccountSummarySchema.optional(),
       modelVisibilityContext: LocalAgentModelVisibilityContextSchema.optional(),

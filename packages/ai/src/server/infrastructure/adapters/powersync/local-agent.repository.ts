@@ -26,6 +26,18 @@ import { LocalAgentError } from '../../../../shared/local-agent-error';
 const StoredConversationSchema = LocalAgentConversationSchema.extend({
   connectionFingerprint: z.string().min(1),
   historyOrderVersion: z.literal(1).optional(),
+  // Private provider checkpoints, never returned through the conversation DTO.
+  checkpoints: z
+    .array(
+      z.object({
+        connectionId: z.string(),
+        proof: z.string().length(64),
+        throughItemId: z.string(),
+        session: z.string().min(1),
+        account: z.string().min(1),
+      }),
+    )
+    .optional(),
   nativeSessionId: z.string().min(1).nullable(),
   accountFingerprint: z.string().min(1).nullable().default(null),
 });
@@ -411,15 +423,29 @@ export class LocalAgentRepository {
       );
     });
   }
+  sessionTransition(
+    conversation: StoredLocalConversation,
+    connection: LocalAgentConnection,
+    automatic: boolean,
+  ) {
+    return nativeSessionTransition({
+      sameInstance: conversation.connectionId === connection.id,
+      automatic: automatic && !conversation.pendingHandoff,
+      sameLaunch:
+        conversation.driver === connection.driver &&
+        conversation.connectionFingerprint === connectionFingerprint(connection),
+      driver: connection.driver,
+      hasSession: Boolean(conversation.nativeSessionId),
+      hasAccountBinding: Boolean(conversation.accountFingerprint),
+    });
+  }
+
   /**
    * Move an existing conversation to another Agent/model without creating a new
    * one (T3 `provider.switch`).
    *
-   * History, item ordering and the conversation id are untouched. The native
-   * session and account fingerprint belong to the previous Agent, so both are
-   * cleared; the host records a handoff so the next turn of the new Agent is
-   * handed what ran before the switch. A live turn is rejected by the runtime
-   * before this method is reached.
+   * History, item ordering and the conversation id are untouched. Cross-instance
+   * switches clear native state unless automatically resuming a compatible binding.
    */
   async switchConversation(
     owner: string,
@@ -428,6 +454,9 @@ export class LocalAgentRepository {
       connectionId: string;
       modelId: string;
       handoff?: LocalAgentContextHandoff;
+      checkpointProof?: string;
+      restoreThrough?: string;
+      restoreProof?: string;
       expected?: HandoffExpectation;
     },
   ): Promise<StoredLocalConversation> {
@@ -459,6 +488,9 @@ export class LocalAgentRepository {
         );
         if (
           !previous.enabled ||
+          (!input.handoff &&
+            !input.restoreThrough &&
+            connectionFingerprint(previous) !== conversation.connectionFingerprint) ||
           source.id !== previous.id ||
           source.modelId !== conversation.modelId ||
           source.revision !== previous.revision ||
@@ -472,22 +504,62 @@ export class LocalAgentRepository {
       }
       const sameConnection = conversation.connectionId === connection.id;
       const fingerprint = connectionFingerprint(connection);
-      const transition = nativeSessionTransition({
-        sameInstance: sameConnection,
-        sameLaunch: conversation.connectionFingerprint === fingerprint,
-        driver: connection.driver,
-        hasSession: Boolean(conversation.nativeSessionId),
-        hasAccountBinding: Boolean(conversation.accountFingerprint),
-      });
+      const transition = this.sessionTransition(
+        conversation,
+        connection,
+        Boolean(input.expected && !input.handoff),
+      );
+      if (input.expected && !input.handoff && !input.restoreThrough && transition !== 'continue')
+        throw new LocalAgentError('CONFLICT');
       if (transition === 'reject') throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
+      const checkpoint =
+        input.expected && input.restoreThrough && input.restoreProof
+          ? conversation.checkpoints?.find(
+              (c) =>
+                c.connectionId === connection.id &&
+                c.proof === input.restoreProof &&
+                c.throughItemId === input.restoreThrough,
+            )
+          : undefined;
+      if (input.restoreThrough && !checkpoint) throw new LocalAgentError('CONFLICT');
+      // A reviewed transfer or explicit skip must never revive an earlier binding.
+      const checkpoints = sameConnection
+        ? conversation.checkpoints
+        : input.expected
+          ? (conversation.checkpoints ?? []).filter(
+              (c) =>
+                c.connectionId !== connection.id && c.connectionId !== conversation.connectionId,
+            )
+          : undefined;
+      if (
+        checkpoints &&
+        input.checkpointProof &&
+        input.handoff?.throughItemId &&
+        !conversation.pendingHandoff &&
+        conversation.nativeSessionId &&
+        conversation.accountFingerprint
+      ) {
+        checkpoints.push({
+          connectionId: conversation.connectionId,
+          proof: input.checkpointProof,
+          throughItemId: input.handoff.throughItemId,
+          session: conversation.nativeSessionId,
+          account: conversation.accountFingerprint,
+        });
+      }
       const next = StoredConversationSchema.parse({
         ...conversation,
         connectionId: connection.id,
         driver: connection.driver,
         modelId: input.modelId,
         connectionFingerprint: fingerprint,
-        nativeSessionId: transition === 'continue' ? conversation.nativeSessionId : null,
-        accountFingerprint: transition === 'continue' ? conversation.accountFingerprint : null,
+        checkpoints: checkpoints?.length ? checkpoints : undefined,
+        nativeSessionId:
+          transition === 'continue' ? conversation.nativeSessionId : (checkpoint?.session ?? null),
+        accountFingerprint:
+          transition === 'continue'
+            ? conversation.accountFingerprint
+            : (checkpoint?.account ?? null),
         handoffReceipt: input.handoff?.selection?.length
           ? {
               grantId: randomUUID(),
@@ -642,7 +714,7 @@ export class LocalAgentRepository {
       );
     });
   }
-  async listMessages(owner: string, conversationId: string) {
+  async listMessages(owner: string, conversationId: string, beforeCreatedAt?: number) {
     return this.db.writeTransaction(async (tx) => {
       await this.ensureHistoryOrder(
         tx,
@@ -655,11 +727,24 @@ export class LocalAgentRepository {
           tx,
         ),
       );
+      // ensureHistoryOrder and saveMessage keep timestamps strictly increasing per conversation.
+      const pageSize = 500;
       const rows = await tx.getAll<unknown>(
-        'SELECT record_json FROM ai_local_conversation_items WHERE identity_id = ? AND conversation_id = ? ORDER BY created_at DESC LIMIT 500',
-        [owner, conversationId],
+        `SELECT record_json FROM ai_local_conversation_items
+         WHERE identity_id = ? AND conversation_id = ? ${beforeCreatedAt === undefined ? '' : 'AND created_at < ?'}
+         ORDER BY created_at DESC LIMIT ?`,
+        [
+          owner,
+          conversationId,
+          ...(beforeCreatedAt === undefined ? [] : [beforeCreatedAt]),
+          pageSize + 1,
+        ],
       );
-      const items = rows.map((row) => decode(row, StoredMessageSchema)).reverse();
+      const hasOlder = rows.length > pageSize;
+      const items = rows
+        .slice(0, pageSize)
+        .map((row) => decode(row, StoredMessageSchema))
+        .reverse();
       return {
         conversationId,
         // An assistant message that never reached a terminal save and carries
@@ -677,7 +762,8 @@ export class LocalAgentRepository {
               }
             : message,
         ),
-        incomplete: rows.length === 500 || items.some((item) => !item.complete),
+        ...(hasOlder ? { olderBeforeCreatedAt: items[0]!.createdAt } : {}),
+        incomplete: hasOlder || items.some((item) => !item.complete),
       };
     });
   }

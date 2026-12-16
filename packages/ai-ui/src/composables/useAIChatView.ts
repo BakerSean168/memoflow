@@ -703,6 +703,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       revokeHandoff,
       runtimeChoice: chatSession.runtimeChoice,
       historyIncomplete: chatSession.historyIncomplete,
+      findHistory: chatSession.findHistory,
       observedActiveRun: chatSession.observedActiveRun,
       refreshObservedHistory: chatSession.refreshObservedHistory,
       respondNativeRequest: chatSession.respondNativeRequest,
@@ -826,6 +827,14 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       },
     },
     model: {
+      existingProviderSlugs: computed(() =>
+        assistantSurface === 'desktop' &&
+        agentRegistryClient &&
+        localAgent &&
+        catalog.snapshot.value
+          ? catalog.snapshot.value.instances.map((instance) => instance.instanceId)
+          : null,
+      ),
       composerAgents,
       selectedComposerAgent,
       composerModels,

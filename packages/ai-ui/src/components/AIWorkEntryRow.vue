@@ -2,6 +2,7 @@
 // Work row hierarchy and disclosure adapted from T3 Code TimelineWorkEntryRow (MIT).
 // The row consumes only the T3-parity `WorkLogEntry`; it never re-derives rows.
 import { computed, ref, useId } from 'vue';
+import { useWorkEntryLabels } from '../composables/useWorkEntryLabels';
 import { useI18n } from 'vue-i18n';
 import {
   Ban,
@@ -19,29 +20,19 @@ import { useAIFormatters } from '../composables/useAIFormatters';
 import AIMessageContent from './AIMessageContent.vue';
 
 const props = defineProps<{ entry: WorkLogEntry; createdAt?: number }>();
-const { t, te } = useI18n();
+const { t } = useI18n();
 const { formatMessageTimestamp, formatMessageTimestampTooltip } = useAIFormatters();
 const expanded = ref(false);
 const detailId = useId();
 
-const state = computed(() => {
-  switch (props.entry.toolLifecycleStatus) {
-    case 'inProgress':
-      return 'running';
-    case 'failed':
-      return 'failed';
-    case 'declined':
-      return 'denied';
-    case 'stopped':
-      return 'interrupted';
-    default:
-      return 'completed';
-  }
-});
-
-const isReasoning = computed(
-  () => props.entry.itemType === 'reasoning' || props.entry.tone === 'thinking',
-);
+const { describeWorkEntry } = useWorkEntryLabels();
+const description = computed(() => describeWorkEntry(props.entry));
+const state = computed(() => description.value.state);
+const isReasoning = computed(() => description.value.isReasoning);
+const isSearch = computed(() => description.value.isSearch);
+const isFileChange = computed(() => description.value.isFileChange);
+const command = computed(() => description.value.command);
+const label = computed(() => description.value.label);
 
 const reasoningText = computed(() => (isReasoning.value ? (props.entry.detail ?? '') : ''));
 
@@ -63,65 +54,6 @@ const changeCount = computed(() => {
 });
 
 const nativeSearch = computed(() => payload.value?.['kind'] === 'search');
-
-const isSearch = computed(
-  () =>
-    props.entry.itemType === 'web_search' ||
-    props.entry.itemType === 'file_search' ||
-    payload.value?.type === 'search',
-);
-
-const isFileChange = computed(
-  () => props.entry.itemType === 'file_change' || payload.value?.type === 'file',
-);
-
-const command = computed(() => {
-  if (props.entry.command?.trim()) return props.entry.command;
-  const value = payload.value?.['command'];
-  return typeof value === 'string' ? value : '';
-});
-
-const ITEM_NAME_ALIASES: Record<string, string> = {
-  command_execution: 'command',
-  mcp_tool_call: 'mcp_tool',
-  dynamic_tool: 'tool',
-  file_search: 'file_search',
-};
-
-const toolName = computed(() => {
-  const entry = props.entry;
-  if (command.value.trim()) return command.value.trim();
-  if (entry.toolTitle?.trim()) return entry.toolTitle.trim();
-  const name = entry.label?.trim() ?? '';
-  const itemKey = entry.itemType
-    ? `aiAssistant.activity.itemNames.${ITEM_NAME_ALIASES[entry.itemType] ?? entry.itemType}`
-    : '';
-  if (name === '') return itemKey && te(itemKey) ? t(itemKey) : '';
-  const nameKey = `aiAssistant.activity.toolNames.${name}`;
-  if (te(nameKey)) return t(nameKey);
-  if (itemKey && (name === entry.itemType || name === 'web_search') && te(itemKey))
-    return t(itemKey);
-  return name;
-});
-
-const action = computed<'read' | 'edit' | 'search' | 'run'>(() => {
-  if (isSearch.value) return 'search';
-  if (isFileChange.value) return 'edit';
-  const name = `${props.entry.label} ${props.entry.toolTitle ?? ''}`;
-  if (/search|query|grep|find/i.test(name)) return 'search';
-  if (/read|list|overview|summary|upcoming|conflicts|fetch|get/i.test(name)) return 'read';
-  if (/edit|write|create|update|delete|patch/i.test(name)) return 'edit';
-  return 'run';
-});
-
-const label = computed(() => {
-  if (isReasoning.value) {
-    return t(
-      `aiAssistant.activity.${state.value === 'running' ? 'thinking' : state.value === 'failed' ? 'thoughtFailed' : state.value === 'interrupted' ? 'thoughtStopped' : 'thought'}`,
-    );
-  }
-  return t(`aiAssistant.activity.verbs.${action.value}.${state.value}`, { tool: toolName.value });
-});
 
 const hasDetail = computed(
   () =>

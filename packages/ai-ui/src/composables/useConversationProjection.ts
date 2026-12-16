@@ -8,7 +8,8 @@ import {
   type AssistantRuntimeChoice,
 } from '@memoflow/ai-contracts';
 import { unwrap } from '@memoflow/transport-contracts/result';
-import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
+import type { ThreadFindHistory } from './threadFind';
+import { computed, ref, shallowRef, watch, onMounted, onUnmounted } from 'vue';
 import { aiUiHost } from '../ai-ui-host';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
@@ -33,6 +34,7 @@ export function useConversationProjection(input: {
   const chatConversationId = ref('');
   const runtimeChoice = ref<AssistantRuntimeChoice>({ runtimeKind: 'builtin' });
   const historyIncomplete = ref(false);
+  const findHistory = shallowRef<ThreadFindHistory>();
   const observedActiveRun = ref(false);
   const identityScope = aiUiHost.useServerStateIdentityScope();
   type Observation = { owner: string; chat: string; run: string; reads: number; deadline: number };
@@ -56,6 +58,7 @@ export function useConversationProjection(input: {
     [chatConversationId, runtimeChoice, identityScope],
     () => {
       observedActiveRun.value = false;
+      findHistory.value = undefined;
       invalidateRuntimeHistory();
     },
     { flush: 'sync' },
@@ -417,6 +420,7 @@ export function useConversationProjection(input: {
       localAgentSource?: unknown;
     },
     index: number,
+    forFind = false,
   ): ChatItem {
     const attachments = Array.isArray(item.attachments)
       ? item.attachments.flatMap((attachment) => {
@@ -533,6 +537,8 @@ export function useConversationProjection(input: {
           pausedDurationMs: dtoRunTiming.pausedDurationMs ?? 0,
           terminalObserved: dtoRunTiming.completedAt != null,
         };
+        // A search scan must not update the active timeline's timing cache or trigger a repaint.
+        if (forFind) return Object.assign(normalized, { runTiming: timing });
         setItemRunTiming(normalized, timing);
         if (chatConversationId.value) {
           recordRunTiming(chatConversationId.value, timing, normalized.id);
@@ -838,6 +844,29 @@ export function useConversationProjection(input: {
           status: 'pending',
         });
       }
+    }
+    // Keep search-only history out of chatTimeline, pending approvals and Agent handoffs.
+    const beforeCreatedAt = history.olderBeforeCreatedAt;
+    if (kind !== 'local_agent' || beforeCreatedAt === undefined) {
+      findHistory.value = undefined;
+    } else if (findHistory.value?.beforeCreatedAt !== beforeCreatedAt) {
+      const source: ThreadFindHistory = {
+        beforeCreatedAt,
+        async load(cursor) {
+          const current = () => alive && findHistory.value === source && identityScope() === owner;
+          if (!current()) throw new Error('Conversation changed');
+          const page = await options.runtime.listMessages(conversationId, 'local_agent', cursor);
+          if (!current() || page.conversationId !== conversationId)
+            throw new Error('Conversation changed');
+          return {
+            timeline: page.messages.map((message, index) =>
+              normalizeChatItem(message, index, true),
+            ),
+            olderBeforeCreatedAt: page.olderBeforeCreatedAt,
+          };
+        },
+      };
+      findHistory.value = source;
     }
     chatTimeline.value = timeline;
   }
@@ -1145,6 +1174,7 @@ export function useConversationProjection(input: {
   return {
     runtimeChoice,
     historyIncomplete,
+    findHistory,
     observedActiveRun,
     chatConversationId,
     chatTimeline,

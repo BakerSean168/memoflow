@@ -15,6 +15,7 @@
  *   handleMultiSelectContextMenu 与 threadSelectionStore.ts。
  */
 import { useConversationRename } from '@memoflow/ai-ui/composables/useConversationRename';
+import { threadTitleMatchesQuery } from './thread-title-search';
 import { vKeyboardList } from '../../shared/keyboard/list-adapter';
 import { computed, inject, nextTick, onUnmounted, ref, watch } from 'vue';
 import {
@@ -171,7 +172,7 @@ const contextOpen = ref(false);
 const contextRow = ref<string | null>(null);
 const sidebarRoot = ref<HTMLElement | null>(null);
 
-const normalizedSearchQuery = computed(() => searchQuery.value.trim().toLocaleLowerCase());
+const normalizedSearchQuery = computed(() => searchQuery.value.trim());
 const filteredGroups = computed(() => {
   const groups = props.groups;
   if (!normalizedSearchQuery.value) return groups;
@@ -179,7 +180,7 @@ const filteredGroups = computed(() => {
     .map((group) => ({
       ...group,
       items: group.items.filter((item) =>
-        item.title.toLocaleLowerCase().includes(normalizedSearchQuery.value),
+        threadTitleMatchesQuery(item.title, normalizedSearchQuery.value),
       ),
     }))
     .filter((group) => group.items.length > 0);

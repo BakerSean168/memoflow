@@ -113,6 +113,126 @@ async function openPicker(wrapper: ReturnType<typeof setup>) {
 describe('model picker fixed interaction spec', () => {
   beforeEach(() => localStorage.clear());
 
+  it('moves the highlighted result without losing search focus or directly handing off history', async () => {
+    const wrapper = setup();
+    document.body.appendChild(wrapper.element);
+    try {
+      await wrapper.setProps({
+        hasConversationHistory: true,
+        models: [
+          { ...codexModel, modelName: 'Shared model' },
+          { ...claudeModel, modelName: 'Shared model' },
+        ],
+      });
+      await openPicker(wrapper);
+      const search = wrapper.get('[data-testid="ai-model-picker-search"]');
+      await search.setValue('shared');
+      const rows = wrapper.findAll('[data-testid="ai-model-picker-option"]');
+      const activeRow = () =>
+        document.getElementById(search.attributes('aria-activedescendant') ?? '');
+      expect(activeRow()?.contains(rows[0]!.element)).toBe(true);
+      const scrollIntoView = vi.fn();
+      Object.defineProperty(rows[1]!.element, 'scrollIntoView', { value: scrollIntoView });
+      await search.trigger('keydown', { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(search.element);
+      expect(activeRow()?.contains(rows[1]!.element)).toBe(true);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      await search.trigger('keydown', { key: 'ArrowUp', isComposing: true });
+      await search.trigger('keydown', { key: 'Enter' });
+      expect(wrapper.emitted('selectModel')).toEqual([['sonnet', 'local:claude']]);
+      expect(wrapper.emitted('switchWithHistory')).toBeUndefined();
+      await search.setValue('shared gpt');
+      expect(activeRow()?.contains(rows[0]!.element)).toBe(true);
+      await search.setValue('absent');
+      expect(search.attributes('aria-activedescendant')).toBeUndefined();
+    } finally {
+      wrapper.element.remove();
+      wrapper.unmount();
+    }
+  });
+
+  // ProviderModelPicker.composition.browser.test.tsx (T3 e783df705), Vue event target.
+  it('keeps composition keys out of model selection and dismissal', async () => {
+    const wrapper = setup();
+    await openPicker(wrapper);
+    const search = wrapper.get('[data-testid="ai-model-picker-search"]');
+    await search.setValue('Sonnet');
+    const escaped = vi.fn();
+    wrapper.element.addEventListener('keydown', escaped);
+    for (const nativeEvent of [{ isComposing: true }, { keyCode: 229 }]) {
+      for (const key of ['Enter', 'Escape']) {
+        const event = new KeyboardEvent('keydown', {
+          key,
+          ...nativeEvent,
+          bubbles: true,
+          cancelable: true,
+        });
+        search.element.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(false);
+        expect(escaped).not.toHaveBeenCalled();
+        expect(wrapper.emitted('selectModel')).toBeUndefined();
+      }
+    }
+    await search.trigger('keydown', { key: 'Enter' });
+    expect(wrapper.emitted('selectModel')).toEqual([['sonnet', 'local:claude']]);
+    wrapper.unmount();
+  });
+
+  it('moves from search to the provider rail and the selected effort without changing models', async () => {
+    const wrapper = setup();
+    document.body.appendChild(wrapper.element);
+    try {
+      await openPicker(wrapper);
+      const search = wrapper.get('[data-testid="ai-model-picker-search"]');
+      const codex = wrapper.get('[data-testid="ai-model-picker-agent-local:codex"]');
+      const claude = wrapper.get('[data-testid="ai-model-picker-agent-local:claude"]');
+      await search.trigger('keydown', { key: 'ArrowLeft' });
+      expect(document.activeElement).toBe(codex.element);
+      await codex.trigger('keydown', { key: 'ArrowDown' });
+      expect(document.activeElement).toBe(claude.element);
+      await claude.trigger('keydown', { key: 'ArrowRight' });
+      expect(document.activeElement).toBe(search.element);
+      await search.trigger('keydown', { key: 'Tab', shiftKey: true });
+      expect(document.activeElement).toBe(codex.element);
+      await codex.trigger('click');
+      expect(document.activeElement).toBe(search.element);
+      const medium = wrapper.get('[data-testid="ai-traits-effort-medium"]');
+      const scrollIntoView = vi.fn();
+      Object.defineProperty(medium.element, 'scrollIntoView', { value: scrollIntoView });
+      await search.trigger('keydown', { key: 'ArrowRight' });
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(document.activeElement).toBe(medium.element);
+      await medium.trigger('keydown', { key: 'ArrowLeft' });
+      expect(document.activeElement).toBe(search.element);
+      expect(wrapper.emitted('selectModel')).toBeUndefined();
+    } finally {
+      wrapper.element.remove();
+      wrapper.unmount();
+    }
+  });
+
+  it('respects the search caret and never commits a blocked hit or a composition shortcut', async () => {
+    const wrapper = setup();
+    await openPicker(wrapper);
+    const search = wrapper.get('[data-testid="ai-model-picker-search"]');
+    await search.setValue('Sonnet');
+    const input = search.element as HTMLInputElement;
+    input.setSelectionRange(1, 1);
+    await search.trigger('keydown', { key: 'ArrowRight' });
+    input.setSelectionRange(6, 6);
+    await search.trigger('keydown', { key: '1', ctrlKey: true, keyCode: 229 });
+    expect(wrapper.emitted('selectModel')).toBeUndefined();
+    await wrapper.setProps({
+      agents: [agents[0]!, { ...agents[1]!, switchBlockedReason: 'busy' }],
+    });
+    await search.trigger('keydown', { key: 'Enter' });
+    expect(wrapper.emitted('selectModel')).toBeUndefined();
+    await wrapper.setProps({ agents });
+    await search.trigger('keydown', { key: 'ArrowRight' });
+    expect(wrapper.emitted('selectModel')).toEqual([['sonnet', 'local:claude']]);
+    wrapper.unmount();
+  });
+
   it('lays out the Agent rail, the model list and the Reasoning column together', async () => {
     const wrapper = setup();
     await openPicker(wrapper);

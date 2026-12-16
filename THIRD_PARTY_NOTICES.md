@@ -117,6 +117,20 @@ AFFiNE, Bitwarden, Notesnook, Anytype, AppFlowy, Steam Offline Mode, Electron sa
   - Adapted the pure chat timeline/turn projection (`MessagesTimeline.logic.ts`), work-group/working row presentation (`TimelineWorkGroupRows.tsx`, `TimelineWorkEntryRow.tsx`), shared `secondTick` clock (`clock.ts`), and duration formatting (`orchestrationTimingCopy.ts`) into `packages/ai-ui/src/composables/agentActivity.ts`, `packages/ai-ui/src/components/AIWorkGroupRows.vue`, and `packages/ai-ui/src/components/AIMessagePanel.vue`.
   - Faithfully ported the fold/group/order/active-tools projection from `apps/web/src/components/chat/MessagesTimeline.logic.ts` at revision `59c38681cac474c9e627559c501ee8d7d59e6ed5` into `packages/ai-ui/src/t3-parity/MessagesTimeline.logic.ts`, with the upstream logic and active-tools tests adapted to Vitest under the same directory. The source hashes and scope are recorded in `packages/ai-ui/src/t3-parity/UPSTREAM.md` (#1165 P3 slice A).
 
+- [T3 Code 1019012e5](https://github.com/pingdotgg/t3code/tree/1019012e50d385922e5ee283c3bf8611583d109c) (MIT, Copyright (c) 2026 T3 Tools Inc., license below).
+  - Reused `normalizeCustomModelSlug` and adapted `readCustomModelEntries`, its test and `providerModelsFromSettings` from `packages/shared/src/model.ts`, `model.test.ts` and `packages/provider-core/src/server/snapshotProbe.ts`. Native model identifiers use `id` and only reported options are exposed.
+  - Reused `countSegments` and `selectMatch` from `apps/server/src/orchestration-v2/ThreadFind.ts` and adapted the reading-position test in `ThreadFind.test.ts` for Vue.
+- Source for model preferences, queued messages and in-thread find: [pingdotgg/t3code at e783df705](https://github.com/pingdotgg/t3code/tree/e783df705d01577366c19e6bb2743c1386b07261) (MIT, Copyright (c) 2026 T3 Tools Inc., license below).
+  - Ported history rendering, serialized cost, omission metadata and selection from `packages/provider-core/src/server/handoffBudget.ts` into `packages/ai/src/server/local-agent/handoff-budget.ts` with local types and ES2020 array operations.
+  - Copied the shared search ranking, thread search, block tags, client-runtime model search and associated tests into `packages/ai-ui/src/t3-parity` with local imports, Vitest and formatting. The web model ordering module uses the existing Effect 3 API names and string instance IDs.
+  - Copied the title matcher and its test from `packages/client-runtime/src/state/threadSearch.ts` and `threadSearch.test.ts`, with the string helpers from `packages/shared/src/path.ts` and `paletteSearch.ts`, for the conversation sidebar.
+  - Translated queue disclosure, reordering, the edit-latest shortcut and the open-question guard from `QueuedRunsControl.tsx`, `queuedRunEdit.ts` and the shared keybindings into the local Vue composer.
+  - Copied the instance tab, initials and contrast functions from `providerInstanceDisplay.ts` and the grapheme cutter from `String.ts`. Adapted `ProviderInstanceIcon.tsx` to Vue and local driver artwork.
+  - Adapted model row badges, provider navigation, focus changes and composition handling from `ModelListRow.tsx`, `ModelPickerContent.tsx`, `ProviderModelPicker.tsx` and `ProviderModelPicker.composition.browser.test.tsx` to Vue events and Vitest.
+  - Adapted the picker rail action and lazy shared wizard from `ModelPickerSidebar.tsx` and `ComposerAddProviderDialog.tsx` to the Vue host.
+  - Adapted folded message reveal from `TimelineUserMessageRow.tsx`, the find highlight theme from `apps/web/src/index.css` and the viewport reader from `threadFindPosition.ts`.
+  - Reused the framework-independent parts of `ProviderModelsSection.tsx`, `ModelPickerContent.tsx`, `threadFind.ts`, `threadFindHighlights.ts` and `ThreadFindBar.tsx`. Vue bindings use local Agent identity, timeline rows and Markdown controls.
+
 ## T3 Code Composer, Sidebar, and List Motion
 
 - Source: https://github.com/pingdotgg/t3code (revisions f9b19a7f8 and 0b42e2e2febf51627d6c150be686c02d26ef2739, files `apps/web/src/components/Sidebar.motion.ts`, `apps/web/src/components/sidebar/SidebarThreadRow.tsx`, `apps/web/src/components/Sidebar.logic.ts`).

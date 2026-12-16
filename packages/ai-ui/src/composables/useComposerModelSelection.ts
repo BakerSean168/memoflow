@@ -430,7 +430,7 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
   );
   // Snapshotted before any async catalog refresh. Never read future or hidden rows into
   // a one-click grant. Host projections and exact digests must still match this copy.
-  function captureHandoff(agentKey: string, modelId: string) {
+  function captureHandoff(agentKey: string, modelId: string, allowText: boolean) {
     const owner = resolveIdentity();
     const conversationId = chatSession.chatConversationId.value;
     const current = chatSession.runtimeChoice.value;
@@ -468,10 +468,13 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
         createdAt: target.createdAt,
       },
     };
-    const visible = captureVisibleHandoff(chatSession.chatTimeline.value);
+    const visible = allowText ? captureVisibleHandoff(chatSession.chatTimeline.value) : null;
     return {
       expected,
       visible,
+      sameNativeDriver:
+        source.driver === target.driver &&
+        (source.driver === 'codex' || source.driver === 'claude'),
       sourceInstance: source.instanceId,
       targetInstance: target.instanceId,
     };
@@ -522,6 +525,7 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
       !isWorkflowSelectionLocked();
     let selection: HandoffSelection | null = [];
     if (
+      (!gesture || gesture.visible) &&
       options.readHandoffHistory &&
       source.runtimeKind === 'local_agent' &&
       source.connectionId !== connectionId
@@ -538,7 +542,7 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
           continue;
         messages.push({ id: message.id, role: message.role, content: message.content });
       }
-      if (gesture) {
+      if (gesture?.visible) {
         const eligible = messages.filter(gesture.visible(history));
         selection = selectHandoffHistory(eligible, HANDOFF_SELECTION_LIMIT, () => 1).map(
           (index) => eligible[index]!,
@@ -570,7 +574,7 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
           return false;
       }
     }
-    if (gesture && (!matchesGesture(gesture) || !selection.length)) {
+    if (gesture && (!matchesGesture(gesture) || (!selection.length && !gesture.sameNativeDriver))) {
       toast.error(t('aiAssistant.composer.handoffChanged'));
       return false;
     }
@@ -624,16 +628,15 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     }
   }
 
-  // Only the explicitly labelled switch action supplies this flag. Model options,
-  // keyboard shortcuts and automatic catalog resolution keep the review path.
-  function switchWithHistory(key: string, agentKey: string) {
-    return selectComposerModel(key, agentKey, undefined, true);
+  // Incomplete timelines can resume but cannot supply automatic fallback text.
+  function switchWithHistory(key: string, agentKey: string, allowText = true) {
+    return selectComposerModel(key, agentKey, undefined, allowText ? 'auto' : 'resumeOnly');
   }
   async function selectComposerModel(
     key: string,
     agentKey: string,
     option?: { kind: keyof LocalAgentModelOptions; value: string },
-    carryHistory = false,
+    direct?: 'auto' | 'resumeOnly',
   ) {
     if (composerSwitchBlockedReason(agentKey)) return;
     const instance = agentRegistrySnapshot.value?.instances.find(
@@ -643,8 +646,8 @@ export function useComposerModelSelection(options: UseComposerModelSelectionOpti
     const model =
       entry?.status === 'ready' ? entry.models.find((item) => item.key === key) : undefined;
     if (!instance || !model) return;
-    const gesture = carryHistory ? captureHandoff(agentKey, model.modelId) : undefined;
-    if (carryHistory && !gesture) {
+    const gesture = direct ? captureHandoff(agentKey, model.modelId, direct === 'auto') : undefined;
+    if (direct && !gesture) {
       toast.error(t('aiAssistant.composer.handoffChanged'));
       return;
     }

@@ -169,8 +169,13 @@ export function createNativeAgentFlowFixture(directory: string) {
       if (channel === AIChannels.RUNTIME_ASSISTANT_ATTENTION_LIST) return ok({ items: [] });
       if (channel === AIChannels.RUNTIME_ASSISTANT_ASK_USER_PENDING) return ok([]);
       if (channel === AIChannels.RUNTIME_ASSISTANT_HISTORY) {
-        const { conversationId } = raw as { conversationId: string };
-        return ok(await active.listMessages({ identityId: owner, conversationId }));
+        const { conversationId, beforeCreatedAt } = raw as {
+          conversationId: string;
+          beforeCreatedAt?: number;
+        };
+        return ok(
+          await active.listMessages({ identityId: owner, conversationId, beforeCreatedAt }),
+        );
       }
       throw new Error(`Unexpected IPC channel ${channel}`);
     },

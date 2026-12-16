@@ -366,8 +366,8 @@ export function useQueuedTurn(
   async function edit(id = entries.value[0]?.id) {
     const expected = queue.value;
     const row = expected?.entries.find((x) => x.id === id);
-    if (!expected || !row) return;
-    await mutate(
+    if (!expected || !row) return false;
+    return mutate(
       expected,
       expected.entries.filter((x) => x.id !== id),
       () => !draft.value && plain(),

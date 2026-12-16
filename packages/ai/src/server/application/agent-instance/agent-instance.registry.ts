@@ -1,5 +1,6 @@
 import {
   AgentRegistryCommandSchema,
+  supportsCustomModels,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
   AgentInstanceSchema,
   AgentRegistrySnapshotSchema,
@@ -271,6 +272,8 @@ export class AgentInstanceRegistry {
     rollback: () => Promise<void>;
     replacedRef?: string;
   }> {
+    if (supplied?.customModels?.length && !supportsCustomModels(driver))
+      throw new AgentRegistryError('VALIDATION_ERROR');
     const savedLaunch = previous?.acpLaunch;
     const saved = savedLaunch?.credential;
     // Tri-state acpLaunch: omitted preserves the saved launch, `null` clears

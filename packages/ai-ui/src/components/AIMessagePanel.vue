@@ -3,10 +3,14 @@
     ref="viewport"
     class="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable bg-[hsl(var(--surface-sunken))] px-4 py-5 @md/ai:px-6 @xl/ai:px-10"
     data-testid="ai-message-panel"
+    :data-thread-find-highlights="findOpen ? '' : undefined"
   >
     <form
       v-if="findOpen"
-      class="sticky top-0 z-30 mb-3 flex items-center gap-2 rounded-lg border bg-background p-2 shadow-sm"
+      data-thread-find-bar
+      class="sticky top-3 z-40 mb-3 ml-auto flex h-9 w-full max-w-sm items-center gap-1 rounded-lg border bg-popover px-1 shadow-sm transition-opacity duration-150 motion-reduce:transition-none"
+      :aria-label="t('aiAssistant.chatPage.find.placeholder')"
+      @contextmenu.stop
       role="search"
       @submit.prevent="stepFind(1)"
     >
@@ -15,39 +19,63 @@
         v-model="findQuery"
         :aria-label="t('aiAssistant.chatPage.find.placeholder')"
         :placeholder="t('aiAssistant.chatPage.find.placeholder')"
-        class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+        class="h-8 min-w-0 flex-1 border-none bg-transparent text-sm shadow-none outline-none"
         data-testid="ai-thread-find-input"
-        @keydown.esc.stop.prevent="closeFind"
-        @keydown.enter.shift.prevent="stepFind(-1)"
+        type="search"
+        :maxlength="200"
+        :spellcheck="false"
+        autocomplete="off"
+        @keydown="onFindInputKeydown"
       />
-      <span role="status" class="text-xs tabular-nums" data-testid="ai-thread-find-count">{{
-        formatThreadFindCount(findIndex, findMatches.length)
-      }}</span>
+      <span aria-live="polite" class="sr-only">{{ findAnnouncement?.text }}</span>
+      <span v-if="searchingOlder" role="status" :title="t('aiAssistant.chatPage.find.searching')">
+        <LoaderCircle class="size-4 animate-spin" aria-hidden="true" />
+        <span class="sr-only">{{ t('aiAssistant.chatPage.find.searching') }}</span>
+      </span>
+      <Button
+        v-else-if="olderFailed"
+        data-testid="ai-thread-find-retry"
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        class="text-destructive"
+        :aria-label="t('aiAssistant.chatPage.find.retry')"
+        :title="t('aiAssistant.chatPage.find.retry')"
+        @click="retry"
+        ><RefreshCw aria-hidden="true"
+      /></Button>
+      <span
+        aria-hidden="true"
+        class="min-w-10 text-center text-xs tabular-nums text-muted-foreground"
+        :class="{ 'text-destructive': findLabel && !findTotal && !searchingOlder }"
+        data-testid="ai-thread-find-count"
+        >{{ findLabel }}</span
+      >
       <Button
         type="button"
         variant="ghost"
-        size="sm"
+        size="icon-xs"
         :aria-label="t('aiAssistant.chatPage.find.previous')"
-        :disabled="!findMatches.length"
+        :disabled="!findTotal"
         @click="stepFind(-1)"
-        >↑</Button
-      >
+        ><ChevronUp aria-hidden="true"
+      /></Button>
       <Button
         type="submit"
         variant="ghost"
-        size="sm"
+        size="icon-xs"
         :aria-label="t('aiAssistant.chatPage.find.next')"
-        :disabled="!findMatches.length"
-        >↓</Button
-      >
+        :disabled="!findTotal"
+        ><ChevronDown aria-hidden="true"
+      /></Button>
       <Button
         type="button"
         variant="ghost"
-        size="sm"
+        size="icon-xs"
         :aria-label="t('aiAssistant.chatPage.find.close')"
         @click="closeFind"
-        >×</Button
-      >
+        ><X aria-hidden="true"
+      /></Button>
     </form>
     <div
       class="mx-auto flex w-full max-w-[52rem] flex-col gap-6"
@@ -59,6 +87,12 @@
       <template v-if="timeline.length">
         <div class="flex w-full min-w-0 flex-col">
           <template v-for="row in timelineRows" :key="row.id">
+            <div
+              v-if="olderProjection && row === timelineProjection.rows[0]"
+              class="my-4 border-t pt-2 text-center text-xs text-muted-foreground"
+            >
+              {{ t('aiAssistant.chatPage.find.recent') }}
+            </div>
             <article
               v-if="isUserRow(row)"
               :data-scroll-row="row.id"
@@ -292,7 +326,7 @@
             <AIActivityTimeline
               v-else
               :rows="[row]"
-              :context="timelineBoundary"
+              :context="boundaryFor(row)"
               :data-scroll-row="row.id"
               :data-row-kind="row.kind"
               :data-streaming="row.kind === 'working' ? liveStreaming : undefined"
@@ -470,18 +504,33 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
-  collectThreadFindMatches,
-  collectRowFindRanges,
-  paintThreadFindHighlights,
-  clearThreadFindHighlights,
+  threadFindDocuments,
+  useThreadFindHistory,
+  type ThreadFindEntry,
+  type ThreadFindHistory,
+} from '../composables/threadFind';
+import { selectMatch } from '../t3-parity/thread-find-selection';
+import {
   stepThreadFindIndex,
   formatThreadFindCount,
-  type ThreadFindEntry,
-} from '../composables/threadFind';
+  nextThreadFindAnnouncement,
+  type ThreadFindAnnouncement,
+} from '../t3-parity/thread-find';
+import { readThreadFindPosition } from '../t3-parity/thread-find-position';
+import {
+  collectFindRuns,
+  collectThreadFindRanges,
+  observeThreadFindHighlights,
+} from '../t3-parity/thread-find-highlights';
 import { renderChatMarkdown } from '../markdown/chat-markdown';
 import { preserveTimelineDisclosure } from '../composables/useTimelineScrollAnchoring';
 import {
   Check,
+  LoaderCircle,
+  RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  X,
   Copy,
   ClipboardCheck,
   NotebookPen,
@@ -503,6 +552,8 @@ import AILocalRequestCard from './AILocalRequestCard.vue';
 import AIMessageContent from './AIMessageContent.vue';
 import AIUserMessageActions from './AIUserMessageActions.vue';
 import AIUserMessageContent from './AIUserMessageContent.vue';
+import { useWorkEntryLabels } from '../composables/useWorkEntryLabels';
+import type { WorkLogEntry } from '../t3-parity/types';
 import AIActivityTimeline from './AIActivityTimeline.vue';
 import { getItemRunTiming, runTimingProjectionRevision } from '../composables/agentActivity';
 import {
@@ -528,6 +579,7 @@ import { getGoalWorkflowInterruptionMessage } from '../composables/error';
 const props = withDefaults(
   defineProps<{
     timeline: ChatItem[];
+    findHistory?: ThreadFindHistory;
     pendingUserInputTarget?: HTMLElement | null;
     conversationId?: string;
     toolMode: WorkflowMode;
@@ -698,12 +750,15 @@ const parityResolver = computed(() =>
   }),
 );
 
-function projectRows(options: {
-  expandedRunIds?: ReadonlySet<string>;
-  expandedWorkGroupIds?: ReadonlySet<string>;
-}) {
+function projectRows(
+  options: {
+    expandedRunIds?: ReadonlySet<string>;
+    expandedWorkGroupIds?: ReadonlySet<string>;
+  },
+  timeline = props.timeline,
+) {
   return deriveChatTimelineRowsFromItems(
-    { timeline: props.timeline, getRunTiming: getItemRunTiming },
+    { timeline, getRunTiming: getItemRunTiming },
     {
       ...(options.expandedRunIds ? { expandedRunIds: options.expandedRunIds } : {}),
       ...(options.expandedWorkGroupIds
@@ -714,32 +769,30 @@ function projectRows(options: {
   );
 }
 
-function workEntryFindText(entry: { label: string; toolTitle?: string }): string[] {
-  const name = entry.toolTitle || entry.label;
-  if (!name) return [];
-  const key = `aiAssistant.activity.toolNames.${name}`;
-  return [te(key) ? t(key) : name];
+const { describeWorkEntry, groupSummary } = useWorkEntryLabels();
+function workEntryFindText(entry: WorkLogEntry): string[] {
+  if (entry.structuredPayload?.type === 'approval') return [];
+  return [describeWorkEntry(entry).label];
 }
 
-const findEntries = computed<ThreadFindEntry[]>(() => {
-  const first = projectRows({});
+function projectFindEntries(timeline: ChatItem[]): ThreadFindEntry[] {
+  const first = projectRows({}, timeline);
   const runs = new Set(
     first.rows.flatMap((row) =>
       row.kind === 'turn-fold' || row.kind === 'attempt-fold' ? [row.runId] : [],
     ),
   );
-  const second = projectRows({ expandedRunIds: runs });
+  const second = projectRows({ expandedRunIds: runs }, timeline);
   const groups = new Set(
     second.rows.flatMap((row) => ('groupId' in row && row.groupId ? [row.groupId] : [])),
   );
-  const all = projectRows({ expandedRunIds: runs, expandedWorkGroupIds: groups });
+  const all = projectRows({ expandedRunIds: runs, expandedWorkGroupIds: groups }, timeline);
   return all.rows.flatMap((row) => {
     let texts: string[] = [];
     if (row.kind === 'message') {
       if (row.message.role === 'user') texts = [row.message.text];
       else if (row.message.text.trim()) {
         const scope = document.createElement('div');
-        scope.setAttribute('data-thread-find-text', '');
         scope.innerHTML = renderChatMarkdown(row.message.text, {
           copyCode: '',
           copyTable: '',
@@ -749,13 +802,12 @@ const findEntries = computed<ThreadFindEntry[]>(() => {
           showDiagram: '',
           mermaidError: '',
         });
-        scope.querySelectorAll('button, svg, script, style').forEach((node) => node.remove());
-        texts = [scope.textContent ?? ''];
+        texts = collectFindRuns(scope).map((run) => run.text);
       }
     }
     if (row.kind === 'work') texts = row.groupedEntries.flatMap(workEntryFindText);
     if (row.kind === 'work-live') texts = workEntryFindText(row.entry);
-    if (row.kind === 'work-toggle') texts = [row.summary];
+    if (row.kind === 'work-toggle') texts = [groupSummary(row)];
     const workRunId =
       row.kind === 'work'
         ? (row.groupedEntries[0]?.runId ?? null)
@@ -784,35 +836,136 @@ const findEntries = computed<ThreadFindEntry[]>(() => {
         ]
       : [];
   });
+}
+const findEntries = computed(() => {
+  void runTimingProjectionRevision.value;
+  return projectFindEntries(props.timeline);
 });
-const findMatches = computed(() =>
-  findOpen.value ? collectThreadFindMatches(findEntries.value, findQuery.value) : [],
+const {
+  documents: olderDocuments,
+  loading: searchingOlder,
+  failed: olderFailed,
+  visiblePage,
+  showPage,
+  retry,
+} = useThreadFindHistory(
+  () => props.findHistory,
+  () => (findOpen.value ? findQuery.value.trim() : ''),
+  () => locale.value,
+  projectFindEntries,
+);
+const findDocuments = computed(() =>
+  findOpen.value && findQuery.value.trim()
+    ? [...olderDocuments.value, ...threadFindDocuments(findEntries.value, findQuery.value.trim())]
+    : [],
+);
+const selection = computed(() => selectMatch(findDocuments.value, { index: findIndex.value }));
+const findTotal = computed(() => selection.value.totalMatches);
+const findLabel = computed(() =>
+  findQuery.value.trim() ? formatThreadFindCount(findIndex.value, findTotal.value) : '',
+);
+const findAnnouncement = ref<ThreadFindAnnouncement | null>(null);
+let navigationId = 0;
+function announceFind() {
+  findAnnouncement.value = nextThreadFindAnnouncement(findAnnouncement.value, {
+    navigationId: ++navigationId,
+    text: searchingOlder.value
+      ? t('aiAssistant.chatPage.find.searching')
+      : olderFailed.value
+        ? t('aiAssistant.chatPage.find.retry')
+        : findLabel.value,
+    settled: true,
+    provisional: searchingOlder.value || olderFailed.value,
+  });
+}
+let highlights: ReturnType<typeof observeThreadFindHighlights>;
+let activeRange: Range | null = null;
+function readSelection() {
+  const { document: match, occurrence } = selection.value;
+  return {
+    activeRowId: match?.entryId ?? null,
+    activeOccurrence: occurrence,
+    navigationId,
+    onActiveRange: (range: Range | null) => {
+      activeRange = range;
+    },
+  };
+}
+watch(
+  [viewport, () => (findOpen.value ? findQuery.value.trim() : '')],
+  ([container, query], _, onCleanup) => {
+    if (!container || !query) return;
+    highlights = observeThreadFindHighlights(container, query, readSelection);
+    onCleanup(() => {
+      highlights?.dispose();
+      highlights = undefined;
+      activeRange = null;
+    });
+  },
+  { flush: 'post' },
 );
 let findGeneration = 0;
 async function revealFind() {
   const generation = ++findGeneration;
-  const match = findMatches.value[findIndex.value];
+  const { document: match, occurrence } = selection.value;
+  // Even a jump back to recent messages must cancel a pending older page read.
+  const shown = showPage(match?.beforeCreatedAt);
+  if (match?.beforeCreatedAt !== undefined) {
+    await shown;
+    if (generation !== findGeneration || !findOpen.value) return;
+  }
   findExpandedRuns.value = new Set(match?.runId ? [match.runId] : []);
   findExpandedGroups.value = new Set(match?.groupId ? [match.groupId] : []);
   await nextTick();
   if (generation !== findGeneration || !viewport.value || !findOpen.value) return;
   const el = viewport.value;
-  paintThreadFindHighlights(el, findQuery.value, match?.rowId ?? null, match?.occurrence ?? 0);
+  highlights?.select();
   const row = Array.from(el.querySelectorAll<HTMLElement>('[data-scroll-row]')).find(
-    (row) => row.dataset.scrollRow === match?.rowId,
+    (row) => row.dataset.scrollRow === match?.entryId,
   );
   if (row && match) {
     // Enter free reading before jumping, so streaming/resizes retain this hit.
     el.dispatchEvent(new Event('touchmove'));
-    const range = collectRowFindRanges(row, findQuery.value, el.ownerDocument)[match.occurrence];
-    for (const details of row.querySelectorAll('details')) details.open = true;
+    const range =
+      activeRange && row.contains(activeRange.startContainer)
+        ? activeRange
+        : collectThreadFindRanges(row, findQuery.value.trim())[occurrence]?.range;
+    const parent = range?.startContainer.parentElement;
+    const fold = parent?.closest('[data-thread-find-fold]');
+    if (
+      range &&
+      fold &&
+      range.getBoundingClientRect().bottom > fold.getBoundingClientRect().bottom
+    ) {
+      fold.dispatchEvent(new Event('beforematch'));
+      await nextTick();
+      if (generation !== findGeneration) return;
+    }
+    for (
+      let details = parent?.closest('details');
+      details && row.contains(details);
+      details = details.parentElement?.closest('details')
+    ) {
+      details.open = true;
+    }
     const target = range?.getBoundingClientRect?.() ?? row.getBoundingClientRect();
     el.scrollTop += target.top - el.getBoundingClientRect().top - 64;
     el.dispatchEvent(new Event('scroll'));
   }
 }
+function onFindInputKeydown(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return;
+  const mod = /Mac/i.test(navigator.platform)
+    ? event.metaKey && !event.ctrlKey
+    : event.ctrlKey && !event.metaKey;
+  if (event.key !== 'Enter' && !(mod && !event.altKey && event.key.toLowerCase() === 'g')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  stepFind(event.shiftKey ? -1 : 1);
+}
 function stepFind(delta: number) {
-  findIndex.value = stepThreadFindIndex(findIndex.value, findMatches.value.length, delta);
+  findIndex.value = stepThreadFindIndex(findIndex.value, findTotal.value, delta);
+  announceFind();
   void revealFind();
 }
 function openFind() {
@@ -826,15 +979,16 @@ function openFind() {
 function closeFind() {
   findGeneration++;
   findOpen.value = false;
+  findAnnouncement.value = null;
   findQuery.value = '';
   findExpandedRuns.value = new Set();
   findExpandedGroups.value = new Set();
-  clearThreadFindHighlights();
 }
 function findKeydown(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
     // Only the mounted, visible conversation owns the shortcut.
-    if (viewport.value?.closest('[style*="display: none"]')) return;
+    if (!viewport.value?.isConnected || viewport.value.closest('[style*="display: none"]')) return;
     event.preventDefault();
     openFind();
   } else if (event.key === 'Escape' && findOpen.value) {
@@ -842,46 +996,84 @@ function findKeydown(event: KeyboardEvent) {
     closeFind();
   }
 }
-let findObserver: MutationObserver | undefined;
-onMounted(() => {
-  window.addEventListener('keydown', findKeydown);
-  findObserver = new MutationObserver(() => {
-    if (!findOpen.value || !viewport.value) return;
-    const match = findMatches.value[findIndex.value];
-    paintThreadFindHighlights(
-      viewport.value,
-      findQuery.value,
-      match?.rowId ?? null,
-      match?.occurrence ?? 0,
-    );
-  });
-  if (viewport.value)
-    findObserver.observe(viewport.value, { childList: true, characterData: true, subtree: true });
-});
+onMounted(() => window.addEventListener('keydown', findKeydown));
 onBeforeUnmount(() => {
-  findObserver?.disconnect();
   window.removeEventListener('keydown', findKeydown);
   closeFind();
 });
 watch(() => props.conversationId, closeFind);
+function findFromViewport(query: string) {
+  if (!viewport.value || !query.trim() || !findTotal.value) return 0;
+  const entries = findEntries.value;
+  const order = new Map(entries.map((entry, index) => [entry.rowId, index]));
+  const start = readThreadFindPosition(
+    viewport.value,
+    query.trim(),
+    (rowId) => {
+      if (order.has(rowId)) return rowId;
+      const fold = timelineRows.value.find((row) => row.id === rowId);
+      if (fold?.kind === 'turn-fold' || fold?.kind === 'attempt-fold')
+        return entries.find((entry) => entry.runId === fold.runId)?.rowId;
+      return undefined;
+    },
+    props.contentInsetEndAdjustment,
+  );
+  return selectMatch(findDocuments.value, { start }).activeIndex;
+}
 watch(
-  [findQuery, findEntries],
-  () => {
-    findIndex.value = 0;
+  [findQuery, findDocuments],
+  ([query, documents], [previousQuery, previousDocuments]) => {
+    if (!findOpen.value) return;
+    const previous = selectMatch(previousDocuments, { index: findIndex.value });
+    if (query === previousQuery && previous.document) {
+      const start = { entryId: previous.document.entryId, occurrence: previous.occurrence };
+      const current = selectMatch(documents, { start });
+      if (current.document?.entryId === start.entryId && current.occurrence === start.occurrence) {
+        findIndex.value = current.activeIndex;
+        return;
+      }
+    }
+    findIndex.value = findFromViewport(query);
+    if (query !== previousQuery) announceFind();
     void revealFind();
   },
   { flush: 'post' },
 );
+watch(
+  searchingOlder,
+  (loading) => {
+    if (!loading && findOpen.value && findQuery.value.trim()) announceFind();
+  },
+  { flush: 'post' },
+);
 
-const timelineProjection = computed(() => {
+function visibleRows(timeline: ChatItem[]) {
   void runTimingProjectionRevision.value;
-  return projectRows({
-    expandedRunIds: new Set([...expandedRunIds.value, ...findExpandedRuns.value]),
-    expandedWorkGroupIds: new Set([...expandedWorkGroupIds.value, ...findExpandedGroups.value]),
-  });
+  return projectRows(
+    {
+      expandedRunIds: new Set([...expandedRunIds.value, ...findExpandedRuns.value]),
+      expandedWorkGroupIds: new Set([...expandedWorkGroupIds.value, ...findExpandedGroups.value]),
+    },
+    timeline,
+  );
+}
+const timelineProjection = computed(() => visibleRows(props.timeline));
+const olderProjection = computed(() =>
+  visiblePage.value.length ? visibleRows(visiblePage.value) : undefined,
+);
+const timelineRows = computed(() => {
+  const recent = timelineProjection.value.rows;
+  const earlier = olderProjection.value?.rows;
+  if (!earlier) return recent;
+  const selected = earlier.findIndex((row) => row.id === selection.value.document?.entryId);
+  return selected < 0
+    ? recent
+    : [...earlier.slice(Math.max(0, selected - 8), selected + 9), ...recent];
 });
-
-const timelineRows = computed(() => timelineProjection.value.rows);
+function boundaryFor(row: MessagesTimelineRow) {
+  const earlier = olderProjection.value;
+  return earlier?.rows.includes(row) ? earlier.boundary : timelineBoundary.value;
+}
 const timelineBoundary = computed<ChatTimelineBoundary>(() => timelineProjection.value.boundary);
 
 const liveStreaming = computed(() => {
@@ -912,11 +1104,19 @@ function isAssistantRow(row: MessagesTimelineRow): row is MessageRowForRole<'ass
 const EMPTY_ITEM: ChatItem = { id: 'empty', role: 'assistant', content: '', status: 'success' };
 
 function userRowItem(row: { id: string }): ChatItem {
-  return timelineBoundary.value.itemByEntryId.get(row.id) ?? EMPTY_ITEM;
+  return (
+    timelineBoundary.value.itemByEntryId.get(row.id) ??
+    olderProjection.value?.boundary.itemByEntryId.get(row.id) ??
+    EMPTY_ITEM
+  );
 }
 
 function assistantRowItem(row: { id: string }): ChatItem {
-  return timelineBoundary.value.itemByEntryId.get(row.id) ?? EMPTY_ITEM;
+  return (
+    timelineBoundary.value.itemByEntryId.get(row.id) ??
+    olderProjection.value?.boundary.itemByEntryId.get(row.id) ??
+    EMPTY_ITEM
+  );
 }
 
 /** Narrow the interruption once; repeated item reads lose the template's guard. */
@@ -927,13 +1127,24 @@ function assistantMessageContent(item: ChatItem): string {
 </script>
 
 <style>
-::highlight(memoflow-thread-find) {
-  background: #fde68a;
-  color: #171717;
+[data-thread-find-highlights]::highlight(memoflow-thread-find),
+[data-thread-find-highlights] ::highlight(memoflow-thread-find) {
+  color: var(--app-theme-search-match-foreground, oklch(0.216164 0.028283 77.423));
+  background-color: var(--app-theme-search-match-background, oklch(0.915 0.11 85));
 }
-::highlight(memoflow-thread-find-active) {
-  background: #fb923c;
-  color: #171717;
+.dark [data-thread-find-highlights]::highlight(memoflow-thread-find),
+.dark [data-thread-find-highlights] ::highlight(memoflow-thread-find) {
+  color: var(--app-theme-search-match-foreground, oklch(0.970151 0 0));
+  background-color: var(--app-theme-search-match-background, oklch(0.55 0.1 85));
+}
+
+[data-thread-find-highlights]::highlight(memoflow-thread-find-active),
+[data-thread-find-highlights] ::highlight(memoflow-thread-find-active) {
+  color: var(--app-theme-search-match-active-foreground, oklch(0.216164 0.028283 77.423));
+  background-color: var(
+    --app-theme-search-match-active-background,
+    oklch(0.774202 0.151946 74.331)
+  );
 }
 </style>
 

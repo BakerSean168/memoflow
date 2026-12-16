@@ -73,6 +73,7 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
   const {
     runtimeChoice,
     historyIncomplete,
+    findHistory,
     observedActiveRun,
     chatConversationId,
     chatTimeline,
@@ -392,6 +393,7 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
       }
     },
     historyIncomplete,
+    findHistory,
     respondNativeRequest: stream.respondNativeRequest,
     answerAskUser: stream.answerAskUser,
     cancelAskUser: stream.cancelAskUser,

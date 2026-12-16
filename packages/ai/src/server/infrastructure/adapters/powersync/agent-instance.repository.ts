@@ -47,6 +47,7 @@ function fromLegacy(connection: LocalAgentConnection): AgentInstance {
       ...(connection.homePath ? { homePath: connection.homePath } : {}),
       ...(connection.wslDistribution ? { wslDistribution: connection.wslDistribution } : {}),
       writeScopes: connection.writeScopes,
+      ...(connection.customModels ? { customModels: connection.customModels } : {}),
       nativePermissionMode: connection.nativePermissionMode,
       ...(connection.acpLaunch ? { acpLaunch: connection.acpLaunch } : {}),
     },
@@ -144,6 +145,7 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
       wslDistribution: record.nativeConfig?.wslDistribution,
       nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
       writeScopes: record.nativeConfig?.writeScopes ?? [],
+      customModels: record.nativeConfig?.customModels,
       ...(record.nativeConfig?.acpLaunch ? { acpLaunch: record.nativeConfig.acpLaunch } : {}),
     });
     return fromLegacy(native);
@@ -169,6 +171,7 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
           : prior.wslDistribution,
         nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
         writeScopes: record.nativeConfig?.writeScopes ?? prior.writeScopes,
+        customModels: record.nativeConfig?.customModels,
         instanceSlug: prior.instanceSlug,
         accentColor: record.accentColor,
         acpLaunch: record.nativeConfig?.acpLaunch,
@@ -206,6 +209,7 @@ export class AgentInstancePowerSyncRepository implements IAgentInstanceRepositor
         wslDistribution: record.nativeConfig?.wslDistribution,
         nativePermissionMode: record.nativeConfig?.nativePermissionMode ?? 'supervised',
         writeScopes: record.nativeConfig?.writeScopes ?? [],
+        customModels: record.nativeConfig?.customModels,
         ...(record.nativeConfig?.acpLaunch ? { acpLaunch: record.nativeConfig.acpLaunch } : {}),
         revision: record.revision,
         createdAt: record.createdAt,

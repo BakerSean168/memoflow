@@ -14,12 +14,14 @@ import {
 import {
   AgentInstanceSlugSchema,
   LocalAgentConnectionInputSchema,
+  supportsCustomModels,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
   isWslAgentDriver,
   type AgentDriverKind,
   type LocalAgentConnectionInput,
 } from '@memoflow/ai-contracts';
 import ManagedProviderCli from './ManagedProviderCli.vue';
+import CustomModelEditor from './CustomModelEditor.vue';
 import AgentWslLaunchField from './AgentWslLaunchField.vue';
 import { parseAgentImport } from './import-agent-instance';
 import { settingUiHost } from '../setting-ui-host';
@@ -49,6 +51,7 @@ const attempted = ref(false);
 const importText = ref('');
 const importError = ref('');
 const imported = ref(false);
+const customModels = ref<LocalAgentConnectionInput['customModels']>();
 const pendingImport = computed(() => Boolean(importText.value.trim() || importError.value));
 function onImportToggle(event: Event) {
   if (event.target instanceof HTMLDetailsElement && !event.target.open) {
@@ -123,6 +126,7 @@ const nativeInput = computed(() =>
     homePath: homePath.value.trim() || undefined,
     wslDistribution: wslDistribution.value,
     enabled: !imported.value,
+    ...(customModels.value?.length ? { customModels: customModels.value } : {}),
     writeScopes:
       imported.value || wslDistribution.value !== undefined
         ? []
@@ -166,6 +170,7 @@ function clearLaunchDraft() {
   importText.value = '';
   importError.value = '';
   imported.value = false;
+  customModels.value = undefined;
 }
 function reviewCatalog(id: 'gemini' | 'opencode' | 'goose') {
   if (!props.native || props.busy || pendingImport.value) return;
@@ -184,6 +189,7 @@ function reviewImport() {
   clearLaunchDraft();
   imported.value = true;
   driver.value = draft.driver;
+  customModels.value = draft.customModels;
   name.value = draft.name;
   slug.value = defaultSlug(draft.driver);
   accent.value = draft.accentColor ?? palette[0]!;
@@ -564,6 +570,11 @@ watch(
                 :disabled="busy"
             /></SettingsPropertyRow>
           </div>
+          <CustomModelEditor
+            v-if="supportsCustomModels(driver)"
+            v-model="customModels"
+            :disabled="busy"
+          />
           <p v-if="!nativeInput.success" role="alert" class="text-xs text-destructive">
             {{ t('setting.agentInstances.configInvalid') }}
           </p>

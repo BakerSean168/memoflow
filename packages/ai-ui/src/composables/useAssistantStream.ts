@@ -11,7 +11,7 @@ import type {
   AssistantRuntimeSelectedEntity,
   LocalAgentRequestResponse,
 } from '@memoflow/ai-contracts';
-import { nextTick, ref, shallowRef, watch, type Ref } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
 import { useQueuedTurn } from './useQueuedTurn';
@@ -74,11 +74,29 @@ export function useAssistantStream(input: {
   const { composerAttachments, clearComposerTurnState } = composer;
   const { t } = useI18n();
   const chatLoading = ref(false);
+  // T3 queuedRunEdit.ts: an open question owns the composer. Check it again
+  // inside the queue lock via plain(), since an answer may still be in flight.
+  const hasOpenQuestion = computed(() =>
+    chatTimeline.value.some((item) =>
+      item.askUserRequests?.some(
+        (request) =>
+          request.conversationId === chatConversationId.value &&
+          (request.status === 'pending' || request.status === 'sending'),
+      ),
+    ),
+  );
   const plain = () =>
+    !hasOpenQuestion.value &&
     !composer.attachmentIntakePending.value &&
     !composerAttachments.value.length &&
-    !composer.selectedEntities().length;
-  const queuedTurn = useQueuedTurn(options, chatConversationId, runtimeChoice, chatMessage, plain);
+    !composer.composerContextEntities.value.length;
+  const queuedTurn = {
+    ...useQueuedTurn(options, chatConversationId, runtimeChoice, chatMessage, plain),
+    editBlockedReason: computed(() => {
+      if (hasOpenQuestion.value) return t('aiAssistant.composer.queueAnswerFirst');
+      return chatMessage.value || !plain() ? t('aiAssistant.composer.queueClearDraft') : null;
+    }),
+  };
   const activeStreamAbortController = shallowRef<AbortController | null>(null);
   const activeRuntimeRunId = ref<string | null>(null);
   let pendingStreamDelta = '';
@@ -849,16 +867,7 @@ export function useAssistantStream(input: {
       return;
     // A suspended ask_user turn must be resolved before another message can
     // mutate the same conversation. Avoid overlapping native Agent runs.
-    if (
-      chatTimeline.value.some((item) =>
-        item.askUserRequests?.some(
-          (request) =>
-            request.conversationId === chatConversationId.value &&
-            (request.status === 'pending' || request.status === 'sending'),
-        ),
-      )
-    )
-      return;
+    if (hasOpenQuestion.value) return;
 
     let userDraftId = '';
     let assistantDraftId = '';

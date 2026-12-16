@@ -144,6 +144,14 @@ describe('AssistantRuntimeHttpClient', () => {
     expect(JSON.stringify(post.mock.calls)).not.toContain('identityId');
   });
 
+  it('rejects Desktop history cursors before issuing an HTTP request', async () => {
+    const post = vi.fn();
+    const client = new AssistantRuntimeHttpClient(httpStub({ post }));
+    await expect(client.listMessages('chat', 'local_agent', 99)).rejects.toThrow();
+    await expect(client.listMessages('chat', 'builtin', 99)).rejects.toThrow();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('deletes the owner-scoped Mastra conversation through the canonical runtime endpoint', async () => {
     const post = vi.fn().mockResolvedValue(ok({ deleted: true }));
     const client = new AssistantRuntimeHttpClient(httpStub({ post }));
@@ -302,6 +310,20 @@ describe('AssistantRuntimeIpcClient', () => {
       conversationId: 'conversation-1',
     });
     expect(JSON.stringify(invoke.mock.calls)).not.toContain('identityId');
+  });
+
+  it('pages only local history over IPC without a caller-supplied identity', async () => {
+    const history = { conversationId: 'chat', messages: [], olderBeforeCreatedAt: 42 };
+    const invoke = vi.fn(async () => ok(history));
+    const client = new AssistantRuntimeIpcClient({ invoke } as never);
+    await expect(client.listMessages('chat', 'local_agent', 99)).resolves.toEqual(history);
+    expect(invoke).toHaveBeenCalledWith(AIChannels.RUNTIME_ASSISTANT_HISTORY, {
+      conversationId: 'chat',
+      runtimeKind: 'local_agent',
+      beforeCreatedAt: 99,
+    });
+    await expect(client.listMessages('chat', 'builtin', 99)).rejects.toThrow();
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
 
   it('deletes the owner-scoped Mastra conversation over the canonical IPC channel', async () => {

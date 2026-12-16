@@ -140,7 +140,7 @@ function mounted(
       },
       {
         id: 'connection-claude',
-        driver: 'claude',
+        driver: registrySnapshot.value.instances[1]!.driver,
         name: 'Claude Code',
         executablePath: 'claude',
         enabled: true,
@@ -300,20 +300,7 @@ describe('in-thread Agent and model switch', () => {
     await vi.waitFor(() => expect(view.composer.handoffPrompt.value).not.toBeNull());
     const prompt = view.composer.handoffPrompt.value!;
     expect(prompt.messages).toHaveLength(15);
-    expect(prompt.recommendedIds).toEqual([
-      '0',
-      '4',
-      '5',
-      '6',
-      '7',
-      '8',
-      '9',
-      '10',
-      '11',
-      '12',
-      '13',
-      '14',
-    ]);
+    expect(prompt.recommendedIds).toEqual(Array.from({ length: 15 }, (_, i) => String(i)));
     expect(view.localAgent.switchConversation).not.toHaveBeenCalled();
     view.composer.finishHandoff(prompt.recommendedIds);
     await pending;
@@ -322,6 +309,20 @@ describe('in-thread Agent and model switch', () => {
       'connection-claude',
       'sonnet',
       prompt.recommendedIds.map((id) => ({ id, role: 'user', content: 'turn ' + id })),
+    );
+  });
+
+  it('lets the host resume a compatible binding even without visible fallback text', async () => {
+    const view = mounted({ history: true, livePair: true });
+    view.registrySnapshot.value.instances[1]!.driver = 'codex';
+    await view.composer.switchWithHistory('sonnet', 'local:connection-claude', false);
+    expect(view.composer.handoffPrompt.value).toBeNull();
+    expect(view.localAgent.switchConversation).toHaveBeenCalledWith(
+      'conversation-1',
+      'connection-claude',
+      'sonnet',
+      [],
+      expect.objectContaining({ owner: identity }),
     );
   });
 

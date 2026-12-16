@@ -280,6 +280,11 @@ describe('local Agent persistence with real SQLite', () => {
       createdAt: Date.now(),
     });
     for (let index = 0; index < 502; index++) {
+      if (index === 500) {
+        const exact = await store.listMessages('owner', conversation.id);
+        expect(exact.incomplete).toBe(false);
+        expect(exact.olderBeforeCreatedAt).toBeUndefined();
+      }
       if (index === 501) clock.mockReturnValue(1_700_000_000_000);
       await store.saveMessage('owner', message(index), true);
     }
@@ -289,6 +294,14 @@ describe('local Agent persistence with real SQLite', () => {
       Array.from({ length: 500 }, (_, index) => String(index + 2)),
     );
     expect(before.incomplete).toBe(true);
+    expect(before.olderBeforeCreatedAt).toBe(before.messages[0]!.createdAt);
+    const older = await store.listMessages('owner', conversation.id, before.olderBeforeCreatedAt);
+    expect(older.messages.map((item) => item.content)).toEqual(['0', '1']);
+    expect(older.olderBeforeCreatedAt).toBeUndefined();
+    expect(older.incomplete).toBe(false);
+    await expect(
+      store.listMessages('other', conversation.id, before.olderBeforeCreatedAt),
+    ).rejects.toThrow();
     await store.saveMessage(
       'owner',
       { ...message(2), content: 'updated', createdAt: Date.now() + 999_999 },

@@ -93,6 +93,36 @@ it('uses SDK initialization for a model catalog without sending a probe prompt',
   expect(prompts).toBe(0);
   expect(closed).toBe(true);
 });
+it('releases a Claude prompt only for a reported or explicitly configured slug', async () => {
+  const prompts: string[] = [];
+  const factory: ClaudeQueryFactory = ({ prompt, options }) => ({
+    async initializationResult() {
+      return {
+        account: { tokenSource: 'oauth' },
+        models: [{ value: 'sonnet', displayName: 'Sonnet' }],
+      };
+    },
+    async interrupt() {},
+    close() {},
+    async *[Symbol.asyncIterator]() {
+      for await (const _message of prompt) {
+        prompts.push(options.model!);
+        yield { type: 'result', subtype: 'success', session_id: 'native' };
+        break;
+      }
+    },
+  });
+  const custom = { ...connection, customModels: [{ slug: 'team/sonnet', name: 'Work' }] };
+  const driver = new ClaudeDriver(custom, '/tmp', factory);
+  await expect(driver.run({ modelId: 'Work', content: 'Hi' }).next()).rejects.toMatchObject({
+    code: 'LOCAL_AGENT_MODEL_UNSUPPORTED',
+  });
+  const configured = new ClaudeDriver(custom, '/tmp', factory);
+  for await (const _event of configured.run({ modelId: 'team/sonnet', content: 'Hi' })) {
+  }
+  expect(prompts).toEqual(['team/sonnet']);
+});
+
 it('passes model-validated effort to the Claude SDK query, not prompt text', async () => {
   let applied: string | undefined;
   const factory: ClaudeQueryFactory = ({ prompt, options }) => {

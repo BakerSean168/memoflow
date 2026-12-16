@@ -63,6 +63,7 @@ async function mountComposer(
   props: Partial<{
     modelValue: string;
     localAgent: boolean;
+    canEditQueued: boolean;
     loading: boolean;
     canSend: boolean;
     attachments: Array<{
@@ -271,6 +272,22 @@ describe('AIFooterComposer (Global Composer input)', () => {
     expect(wrapper.emitted('send')).toBeUndefined();
     expect(wrapper.vm.editor!.getText()).toBe('draft');
     wrapper.unmount();
+  });
+
+  it('requests the latest queued draft on Alt+Up once and leaves composition and populated drafts alone', async () => {
+    const wrapper = await mountComposer({ modelValue: '', canEditQueued: true });
+    const textarea = wrapper.get('[data-testid="ai-chat-composer"]');
+    const key = { key: 'ArrowUp', altKey: true };
+    await textarea.trigger('keydown', { ...key, isComposing: true, keyCode: 229 });
+    await textarea.trigger('keydown', { ...key, repeat: true });
+    await textarea.trigger('keydown', key);
+    expect(wrapper.emitted('edit-latest-queued')).toHaveLength(1);
+    await wrapper.setProps({ modelValue: 'my draft' });
+    await textarea.trigger('keydown', key);
+    await wrapper.setProps({ modelValue: '', canEditQueued: false });
+    await textarea.trigger('keydown', key);
+    expect(wrapper.emitted('edit-latest-queued')).toHaveLength(1);
+    expect(wrapper.emitted('send')).toBeUndefined();
   });
 
   it('sends on Enter and keeps Shift+Enter as newline', async () => {

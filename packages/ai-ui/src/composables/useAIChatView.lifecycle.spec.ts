@@ -90,6 +90,7 @@ const fixture = await vi.hoisted(async () => {
       incomplete: false,
     })),
     providers: ref<AIProviderConfigClientDTO[]>([]),
+    invalidateConfiguration: vi.fn(),
     loadProviders: vi.fn(async () => undefined),
     session,
     openGoal,
@@ -175,6 +176,7 @@ vi.mock('./useAI', async () => {
       service: fixture.service,
       providers: fixture.providers,
       isLoadingProviders: ref(false),
+      invalidateConfiguration: fixture.invalidateConfiguration,
       loadProviders: fixture.loadProviders,
       refreshProviderModels: vi.fn(async (providerId: string) => ({
         providerId,
@@ -304,6 +306,7 @@ interface MountViewOptions {
   composerVisible?: boolean;
   /** Swap the auto-stub for a probe that exposes a real textarea. */
   composerProbe?: boolean;
+  providerDialog?: boolean;
   attachTo?: Element;
 }
 
@@ -325,9 +328,18 @@ async function mountView(
       composerVisible: options.composerVisible ?? true,
     },
     global: {
-      stubs: options.composerProbe
-        ? { teleport: true, AIFooterComposer: AIFooterComposerProbe }
-        : { teleport: true },
+      stubs: {
+        teleport: true,
+        QueuedRunsControl: false,
+        ...(options.composerProbe ? { AIFooterComposer: AIFooterComposerProbe } : {}),
+        ...(options.providerDialog
+          ? {
+              AIFooterComposer: { template: '<div><slot name="provider-options" /></div>' },
+              AsyncComponentWrapper: false,
+              AddProviderInstanceDialog: false,
+            }
+          : {}),
+      },
       plugins: [
         pinia,
         router,
@@ -1213,6 +1225,67 @@ async function nativeFlow() {
 const waitFor = <T>(callback: () => T | Promise<T>) =>
   vi.waitFor(callback, { timeout: 10_000, interval: 100 });
 
+it('refreshes the picker after adding a disabled provider without switching or sending the open chat', async () => {
+  const { installSettingUiHost } = await import('@ai-ui-test-host/di/setting-ui-host');
+  installSettingUiHost();
+  const flow = await nativeFlow();
+  const revision = ref(0);
+  let wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'] | undefined;
+  try {
+    await flow.store.initializeNewProfile('profile-a');
+    const source = (await flow.store.listConnections('profile-a')).find(
+      (item) => item.driver === 'codex',
+    )!;
+    await flow.local.probeConnection(source.id);
+    const chat = await flow.local.createConversation({
+      name: 'Open chat',
+      connectionId: source.id,
+      modelId: 'fixture-model',
+    });
+    fixture.invalidateConfiguration.mockImplementationOnce(() => {
+      revision.value++;
+    });
+    ({ wrapper } = await mountView(
+      {
+        ...flow.provide,
+        [AI_CONFIGURATION_REVISION_KEY as symbol]: revision,
+      },
+      { providerDialog: true },
+    ));
+    await waitFor(() => expect(wrapper!.vm.existingProviderSlugs).toContain('codex'));
+    await wrapper.vm.selectConversation(chat);
+    const previousChoice = { ...wrapper.vm.runtimeChoice };
+    expect(previousChoice).toMatchObject({ connectionId: source.id });
+    wrapper.vm.chatMessage = 'Keep the draft while adding a provider';
+    const controls = wrapper.getComponent({ name: 'AIComposerControls' });
+    expect(controls.props('canAddProvider')).toBe(true);
+    controls.vm.$emit('addProvider');
+    await nextTick();
+    await vi.dynamicImportSettled();
+    const wizard = wrapper.getComponent({ name: 'AgentInstanceWizard' });
+    expect(wizard.props('existingSlugs')).toContain('codex');
+    wizard.vm.$emit('save-local', {
+      instanceSlug: 'extra-codex',
+      driver: 'codex',
+      name: 'Extra',
+      accentColor: '#6469da',
+      enabled: false,
+      executablePath: process.execPath,
+      writeScopes: [],
+    });
+    await waitFor(() => expect(wrapper!.vm.existingProviderSlugs).toContain('extra-codex'));
+    expect(revision.value).toBe(1);
+    expect(wrapper.findComponent({ name: 'AgentInstanceWizard' }).exists()).toBe(false);
+    expect(wrapper.vm.runtimeChoice).toEqual(previousChoice);
+    expect(wrapper.vm.chatConversationId).toBe(chat.id);
+    expect(wrapper.vm.chatMessage).toBe('Keep the draft while adding a provider');
+    expect(flow.requests.some(([method]) => method === 'turn/start')).toBe(false);
+  } finally {
+    wrapper?.unmount();
+    await flow.close();
+  }
+}, 30000);
+
 it('projects the active handoff from native summaries and revokes only its displayed grant', async () => {
   localStorage.clear();
   const flow = await nativeFlow();
@@ -1308,6 +1381,72 @@ it('projects the active handoff from native summaries and revokes only its displ
     await flow.close();
   }
 }, 30000);
+it('sends the exact configured Codex slug through registry, probe, cached picker and turn/start', async () => {
+  localStorage.clear();
+  const flow = await nativeFlow();
+  let wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'] | undefined;
+  try {
+    await flow.store.initializeNewProfile('profile-a');
+    const instance = (await flow.registry.list('profile-a')).instances.find(
+      (entry) => entry.instanceId === 'codex',
+    )!;
+    const id = instance.legacyConnectionId!;
+    const customModels = [
+      { slug: 'team/exact-v1', name: 'Team model' },
+      { slug: 'fixture-model', name: 'Renamed' },
+    ];
+    await flow.registryClient.execute({
+      action: 'update',
+      instanceId: 'codex',
+      expectedRevision: instance.revision,
+      patch: { nativeConfig: { customModels } },
+    });
+    expect((await flow.store.getConnection('profile-a', id)).customModels).toEqual(customModels);
+    const expected = {
+      status: 'ready',
+      models: [
+        { id: 'fixture-model', name: 'Renamed' },
+        { id: 'team/exact-v1', name: 'Team model', isCustom: true },
+      ],
+    };
+    expect(await flow.local.probeConnection(id)).toMatchObject(expected);
+    expect(await flow.local.cachedCatalogConnection(id)).toMatchObject(expected);
+    ({ wrapper } = await mountView(flow.provide));
+    await waitFor(() =>
+      expect(
+        wrapper!.vm.composerModels.some((m: { modelId: string }) => m.modelId === 'team/exact-v1'),
+      ).toBe(true),
+    );
+    await wrapper.vm.selectComposerModel('team/exact-v1', 'local:' + id);
+    await flushPromises();
+    const composer = wrapper.findComponent({ name: 'AIFooterComposer' });
+    expect(composer.props('canSend')).toBe(true);
+    composer.vm.$emit('update:modelValue', 'Hello');
+    composer.vm.$emit('send');
+    await waitFor(() => expect(wrapper!.vm.chatTimeline.at(-1)?.status).toBe('success'));
+    expect(flow.requests.filter(([method]) => method === 'turn/start')).toEqual([
+      ['turn/start', expect.objectContaining({ model: 'team/exact-v1' })],
+    ]);
+    const saved = (await flow.registry.list('profile-a')).instances.find(
+      (entry) => entry.instanceId === 'codex',
+    )!;
+    expect(saved.nativeConfig?.customModels).toEqual(customModels);
+    await flow.registryClient.execute({
+      action: 'update',
+      instanceId: 'codex',
+      expectedRevision: saved.revision,
+      patch: { nativeConfig: { customModels: [] } },
+    });
+    expect(await flow.local.probeConnection(id)).toMatchObject({
+      status: 'ready',
+      models: [{ id: 'fixture-model', name: 'Fixture model' }],
+    });
+  } finally {
+    wrapper?.unmount();
+    await flow.close();
+  }
+}, 30000);
+
 it.each(['first-run preset', 'saved instance'])(
   'integrates Registry → Probe → Select → Connection → Compose → Send for %s with Profile and quota isolation',
   async (kind) => {
@@ -1710,6 +1849,39 @@ it('queues only after clicking during a live native turn and sends the edited te
       expect(rows().map((row) => row.get('span').text())).toEqual(['another', 'edited next']);
       rows()[0]!.findAllComponents({ name: 'Button' }).at(-1)!.vm.$emit('click');
       await nextTick();
+      expect(rows().map((row) => row.get('span').text())).toEqual(['edited next']);
+      for (const text of ['two', 'three', 'four']) {
+        composer.vm.$emit('update:modelValue', text);
+        await nextTick();
+        wrapper!.getComponent('[data-testid="queue-add"]').vm.$emit('click');
+        await nextTick();
+      }
+      expect(rows()).toHaveLength(2);
+      expect(rows()[1]!.attributes('aria-setsize')).toBe('4');
+      const expand = () => bar().get('[data-testid="queue-toggle"]');
+      expect(expand().attributes('aria-expanded')).toBe('false');
+      rows()[1]!.findAllComponents({ name: 'Button' })[1]!.vm.$emit('click');
+      await nextTick();
+      expect(rows().map((row) => row.get('span').text())).toEqual([
+        'edited next',
+        'three',
+        'two',
+        'four',
+      ]);
+      await expand().trigger('click');
+      expect(rows()).toHaveLength(2);
+      composer.vm.$emit('edit-latest-queued');
+      await flushPromises();
+      expect(wrapper!.vm.chatMessage).toBe('four');
+      expect(rows()).toHaveLength(3);
+      composer.vm.$emit('edit-latest-queued');
+      await nextTick();
+      expect(wrapper!.vm.chatMessage).toBe('four');
+      composer.vm.$emit('update:modelValue', '');
+      for (let i = 0; i < 2; i++) {
+        rows()[1]!.findAllComponents({ name: 'Button' }).at(-1)!.vm.$emit('click');
+        await nextTick();
+      }
       expect(rows().map((row) => row.get('span').text())).toEqual(['edited next']);
       expect(spy).toHaveBeenCalledTimes(1);
     } finally {

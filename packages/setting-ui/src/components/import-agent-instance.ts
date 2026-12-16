@@ -1,6 +1,9 @@
 import {
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
   LocalAgentConnectionInputSchema,
+  LocalAgentCustomModelImportSchema,
+  supportsCustomModels,
+  readCustomModelEntries,
 } from '@memoflow/ai-contracts';
 
 // Only the shared, non-secret subset of a single T3 ProviderInstanceConfig.
@@ -30,7 +33,10 @@ function supportedConfig(
   return (
     (config.enabled === undefined || typeof config.enabled === 'boolean') &&
     (config.customModels === undefined ||
-      (Array.isArray(config.customModels) && config.customModels.length === 0)) &&
+      (Array.isArray(config.customModels) &&
+        (config.customModels.length === 0 ||
+          (supportsCustomModels(driver) &&
+            LocalAgentCustomModelImportSchema.safeParse(config.customModels).success)))) &&
     (config.setupMode === undefined || config.setupMode === 'existing') &&
     (config.idleCompaction === undefined || config.idleCompaction === 'default') &&
     ['launchArgs', 'shadowHomePath', 'autoCompactWindow', 'serverUrl', 'serverPassword'].every(
@@ -80,7 +86,9 @@ export function parseAgentImport(text: string) {
   if (!localImportPath(config.binaryPath, true) || !localImportPath(config.homePath, false))
     return 'importInvalid';
   const names = { codex: 'Codex', claude: 'Claude Code', pi: 'Pi', opencode: 'OpenCode' };
+  const customModels = readCustomModelEntries(config.customModels);
   const parsed = LocalAgentConnectionInputSchema.safeParse({
+    ...(customModels.length ? { customModels } : {}),
     driver,
     name: entry.displayName === undefined ? names[driver] : entry.displayName,
     accentColor: entry.accentColor,

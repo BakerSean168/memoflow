@@ -36,6 +36,7 @@ import type {
 } from '@memoflow/ai-contracts';
 import {
   LocalAgentConversationSchema,
+  providerModelsFromSettings,
   HandoffSelectionSchema,
   type HandoffSelection,
   type HandoffExpectation,
@@ -66,6 +67,7 @@ import {
 import type { AgentProviderRegistry } from './provider-core/provider-registry';
 import {
   buildContextHandoff,
+  type HandoffItem,
   handoffAppliesTo,
   selectedHandoffItems,
   handoffReferences,
@@ -229,6 +231,7 @@ export interface LocalAgentToolBridgePort {
     connectionId: string;
     conversationId: string;
     runId: string;
+    handoffItems?: ReadonlyMap<string, HandoffItem>;
     goalIntent?: string;
     permissionMode?: AIChatPermissionMode;
     requestApproval?: (
@@ -1505,7 +1508,14 @@ export class LocalAgentRuntime {
         );
       });
       try {
-        const status = await Promise.race([activeDriver.probe(), timedOutPromise]);
+        const reported = await Promise.race([activeDriver.probe(), timedOutPromise]);
+        const status =
+          reported.status === 'ready' && connection.customModels?.length
+            ? {
+                ...reported,
+                models: providerModelsFromSettings(reported.models, connection.customModels),
+              }
+            : reported;
         this.assertActive();
         return { status, reason: statusReason(status) };
       } catch (cause) {
@@ -1629,6 +1639,7 @@ export class LocalAgentRuntime {
       this.options.store.createConversation(identityId, input),
     );
     const {
+      checkpoints: _checkpoints,
       nativeSessionId: _native,
       connectionFingerprint: _configuration,
       accountFingerprint: _account,
@@ -1717,7 +1728,10 @@ export class LocalAgentRuntime {
   ): Promise<
     | {
         grantId: string | undefined;
-        build: (maxBytes: number) => Promise<ReturnType<typeof buildContextHandoff> | undefined>;
+        build: (
+          maxBytes: number,
+          recovery?: Map<string, HandoffItem>,
+        ) => Promise<ReturnType<typeof buildContextHandoff> | undefined>;
       }
     | undefined
   > {
@@ -1742,7 +1756,7 @@ export class LocalAgentRuntime {
     // the one shared budget remains after policy and explicit selections.
     return {
       grantId: conversation.handoffReceipt?.grantId,
-      build: async (maxBytes) => {
+      build: async (maxBytes, recovery) => {
         // Check again after knowledge hydration, immediately before driver.run.
         const source = handoff.sourceBinding;
         const latest = await this.persist(() =>
@@ -1774,16 +1788,22 @@ export class LocalAgentRuntime {
           toDriver: conversation.driver,
           toModelId: conversation.modelId,
           items,
+          recovery,
+          delta: handoff.delta,
           maxBytes,
         });
       },
     };
   }
 
-  async listMessages(input: ConversationInput) {
+  async listMessages(input: ConversationInput & { beforeCreatedAt?: number }) {
     this.assertActive();
     const history = await this.persist(() =>
-      this.options.store.listMessages(input.identityId, input.conversationId),
+      this.options.store.listMessages(
+        input.identityId,
+        input.conversationId,
+        input.beforeCreatedAt,
+      ),
     );
     // The store marks outcome-less incomplete replies `interrupted`; while
     // that run is still streaming here it has no terminal state yet.
@@ -1803,7 +1823,16 @@ export class LocalAgentRuntime {
           ? { ...message, runOutcome: undefined }
           : message;
       if (restored !== message) activeRunId = message.runOutcome?.runId;
-      messages.push(await restoreNativeAttachmentMessage(restored, this.options.cwd));
+      // Older pages are for find only. Do not read staging files or send preview bytes over IPC.
+      if (input.beforeCreatedAt !== undefined) {
+        const text = await restoreNativeAttachmentMessage(restored, undefined);
+        messages.push({
+          ...text,
+          attachments: text.attachments.map(({ mediaType, filename }) => ({ mediaType, filename })),
+        });
+      } else {
+        messages.push(await restoreNativeAttachmentMessage(restored, this.options.cwd));
+      }
     }
     return { ...history, messages, activeRunId };
   }
@@ -1825,6 +1854,7 @@ export class LocalAgentRuntime {
         this.options.store.recordHandoff(identityId, id, grantId, 'revoked'),
       );
       const {
+        checkpoints: _checkpoints,
         nativeSessionId: _native,
         connectionFingerprint: _configuration,
         accountFingerprint: _account,
@@ -1843,9 +1873,7 @@ export class LocalAgentRuntime {
    * the same invariants:
    *  - an active turn blocks the switch instead of being silently abandoned;
    *  - the conversation id, its items and their order are unchanged;
-   *  - the previous Agent's native session is not reused (a session belongs to
-   *    one Agent), so the new Agent starts a session and is handed a bounded,
-   *    explicitly labelled digest of what ran before the switch.
+   *  - returning to a verified native target delivers only its missing history.
    */
   async switchConversation(
     identityId: string,
@@ -1897,8 +1925,7 @@ export class LocalAgentRuntime {
         expected.target.modelId !== input.modelId ||
         expected.target.revision !== target.revision ||
         expected.target.createdAt !== target.createdAt ||
-        current.connectionId === target.id ||
-        !input.selection?.length)
+        current.connectionId === target.id)
     )
       throw new LocalAgentError('CONFLICT');
     // The switch must be usable immediately: an unknown catalog passes through so
@@ -1915,6 +1942,7 @@ export class LocalAgentRuntime {
     }
     if (current.connectionId === target.id && current.modelId === input.modelId) {
       const {
+        checkpoints: _checkpoints,
         nativeSessionId: _native,
         connectionFingerprint: _configuration,
         accountFingerprint: _account,
@@ -1925,16 +1953,20 @@ export class LocalAgentRuntime {
     }
     // A model-only change never expands or replaces an existing grant.
     const selection = HandoffSelectionSchema.parse(input.selection ?? []);
-    const transfer = current.connectionId !== target.id && selection.length > 0;
+    // A direct picker switch supplies both endpoints. Its visible text is a fallback
+    // only. Never replay it into a resumed session or override a reviewed selection.
+    const resume =
+      expected && this.options.store.sessionTransition(current, target, true) === 'continue';
+    if (expected && !resume && !selection.length) throw new LocalAgentError('CONFLICT');
+    const transfer = !resume && current.connectionId !== target.id && selection.length > 0;
     const targetProof = transfer
       ? await this.handoffTargetProof(identityId, target, input.modelId)
       : null;
     if (transfer && !targetProof) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
-    const sourceProof = expected
-      ? await this.handoffSourceProof(identityId, expected.source)
-      : null;
-    if (expected && !sourceProof) throw new LocalAgentError('CONFLICT');
-    const references = handoffReferences(selection);
+    const sourceProof =
+      expected && !resume ? await this.handoffSourceProof(identityId, expected.source) : null;
+    if (expected && !resume && !sourceProof) throw new LocalAgentError('CONFLICT');
+    let references = handoffReferences(selection);
     const history = transfer
       ? await this.persist(() => this.options.store.listMessages(identityId, id))
       : undefined;
@@ -1944,15 +1976,50 @@ export class LocalAgentRuntime {
       !selectedHandoffItems(history.messages, { throughItemId, selection: references }, id).length
     )
       throw new LocalAgentError('CONFLICT');
+    // T3 delta_since_target_last_seen. Only reuse an exact target binding with
+    // a known boundary in this conversation. Never infer recency from wall time.
+    let checkpointProof: string | null = null;
+    let restoreThrough: string | undefined;
+    if (expected && history && targetProof) {
+      if (
+        (current.driver === 'codex' || current.driver === 'claude') &&
+        current.nativeSessionId &&
+        !current.pendingHandoff
+      ) {
+        const source = await this.persist(() =>
+          this.options.store.getConnection(identityId, current.connectionId),
+        );
+        if (this.options.store.sessionTransition(current, source, false) === 'continue')
+          checkpointProof = await this.handoffTargetProof(identityId, source, current.modelId);
+      }
+      const saved = current.checkpoints?.find(
+        (c) => c.connectionId === target.id && c.proof === targetProof,
+      );
+      const boundary = saved
+        ? history.messages.findIndex((row) => row.id === saved.throughItemId)
+        : -1;
+      if (saved && boundary >= 0) {
+        const unseen = new Set(history.messages.slice(boundary + 1).map((row) => row.id));
+        const delta = references.filter((row) => unseen.has(row.id));
+        if (delta.length || boundary === history.messages.length - 1) {
+          references = delta;
+          restoreThrough = saved.throughItemId;
+        }
+      }
+    }
     const switched = await this.persist(() =>
       this.options.store.switchConversation(identityId, id, {
         expected,
+        checkpointProof: checkpointProof ?? undefined,
+        restoreThrough,
+        restoreProof: restoreThrough ? (targetProof ?? undefined) : undefined,
         connectionId: target.id,
         modelId: input.modelId,
-        ...(!transfer
+        ...(!transfer || !references.length
           ? {}
           : {
               handoff: {
+                ...(restoreThrough ? { delta: true as const } : {}),
                 fromConnectionId: current.connectionId,
                 ...(expected && sourceProof ? { sourceBinding: expected.source, sourceProof } : {}),
                 fromDriver: current.driver,
@@ -1967,6 +2034,7 @@ export class LocalAgentRuntime {
       }),
     );
     const {
+      checkpoints: _checkpoints,
       nativeSessionId: _native,
       connectionFingerprint: _configuration,
       accountFingerprint: _account,
@@ -2084,7 +2152,10 @@ export class LocalAgentRuntime {
     let pendingHandoff:
       | {
           grantId: string | undefined;
-          build: (maxBytes: number) => Promise<ReturnType<typeof buildContextHandoff> | undefined>;
+          build: (
+            maxBytes: number,
+            recovery?: Map<string, HandoffItem>,
+          ) => Promise<ReturnType<typeof buildContextHandoff> | undefined>;
         }
       | undefined;
     let assembledCount: number | undefined;
@@ -2216,6 +2287,7 @@ export class LocalAgentRuntime {
       executionPending = true;
       // The Windows loopback endpoint is not an authority across the WSL
       // boundary. This launch mode does not pass a business grant to Linux.
+      const recovery = pendingHandoff ? new Map<string, HandoffItem>() : undefined;
       run.grant = connection.wslDistribution
         ? undefined
         : await this.options.bridge?.open({
@@ -2223,6 +2295,7 @@ export class LocalAgentRuntime {
             connectionId: connection.id,
             conversationId: conversation.id,
             runId: run.runId,
+            handoffItems: recovery,
             goalIntent: input.content,
             permissionMode: input.permissionMode ?? 'approval-required',
             requestApproval: (toolName, signal, business) =>
@@ -2362,7 +2435,10 @@ export class LocalAgentRuntime {
           const remaining =
             NATIVE_CONTEXT_TOTAL_MAX_BYTES -
             Math.min(NATIVE_CONTEXT_TOTAL_MAX_BYTES, nativeContextSectionsBytes(sections));
-          const digest = await pendingHandoff.build(remaining);
+          const digest = await pendingHandoff.build(
+            remaining,
+            run.grant?.toolNames?.includes('memoflow_handoff_read') ? recovery : undefined,
+          );
           if (run.abort.signal.aborted) {
             yield { type: 'cancelled' as const };
             return;

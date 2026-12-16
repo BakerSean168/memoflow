@@ -5,6 +5,8 @@
       :class="collapsed ? 'max-h-44 overflow-hidden' : ''"
       :style="clipStyle"
       data-testid="ai-user-message-body"
+      :data-thread-find-fold="collapsed ? '' : undefined"
+      @beforematch="revealedForFind = true"
       :data-collapsed="collapsed ? 'true' : 'false'"
       :data-collapsible="tallEnough ? 'true' : 'false'"
     >
@@ -18,12 +20,12 @@
         variant="ghost"
         size="xs"
         class="-me-1 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-        :aria-expanded="expanded"
+        :aria-expanded="!collapsed"
         data-testid="ai-user-message-fold-toggle"
-        @click="expanded = !expanded"
+        @click="toggleFold"
       >
         {{
-          expanded
+          !collapsed
             ? t('aiAssistant.chatPage.message.showLess')
             : t('aiAssistant.chatPage.message.showFullMessage')
         }}
@@ -33,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
 import {
@@ -45,8 +47,20 @@ const props = defineProps<{ content: string; findActive?: boolean }>();
 const { t } = useI18n();
 
 const expanded = ref(false);
+const revealedForFind = ref(false);
+watch(
+  () => props.findActive,
+  (active) => {
+    if (!active) revealedForFind.value = false;
+  },
+);
 const { contentRef, tallEnough } = useTallEnoughToFold(() => props.content.trim().length > 0);
-const collapsed = computed(() => tallEnough.value && !expanded.value && !props.findActive);
+const collapsed = computed(() => tallEnough.value && !expanded.value && !revealedForFind.value);
+
+function toggleFold() {
+  expanded.value = collapsed.value;
+  revealedForFind.value = false;
+}
 
 const clipStyle = computed(() => {
   if (!collapsed.value) return undefined;

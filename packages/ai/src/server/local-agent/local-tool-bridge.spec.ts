@@ -94,6 +94,74 @@ it('drains a tool already using the Profile database before disposal returns', a
   }
 });
 
+it('exposes only the omitted text of this run and pages by ID', async () => {
+  const db = createLocalAgentSqlite();
+  const store = new LocalAgentRepository(db);
+  const connection = await store.createConnection('owner', {
+    driver: 'codex',
+    name: 'Codex',
+    executablePath: 'codex',
+    enabled: true,
+    writeScopes: [],
+  });
+  const bridge = new LocalAgentToolBridge({
+    store,
+    permissions: new PermissionLocalRepository(db),
+    isActive: () => true,
+    registerTools() {},
+  });
+  try {
+    const input = {
+      identityId: 'owner',
+      connectionId: connection.id,
+      conversationId: 'chat',
+      runId: 'run',
+    };
+    const grant = await bridge.open({
+      ...input,
+      handoffItems: new Map([
+        [
+          'a',
+          {
+            id: 'a',
+            role: 'assistant' as const,
+            content: 'x'.repeat(3999) + '🌲last',
+            createdAt: 1,
+          },
+        ],
+      ]),
+    });
+    const call = async (args: Record<string, unknown>, token = grant.token) => {
+      const res = await fetch(grant.url, {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + token,
+          accept: 'application/json, text/event-stream',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'memoflow_handoff_read', arguments: args },
+        }),
+      });
+      return res.text();
+    };
+    expect(await call({})).toContain('nextOffset');
+    expect(await call({ itemId: 'foreign' })).toContain('ITEM_UNAVAILABLE');
+    expect(await call({ itemId: 'a' })).toContain('3999');
+    expect(await call({ itemId: 'a', offset: 3999 })).toContain('🌲last');
+    const other = await bridge.open({ ...input, runId: 'next' });
+    expect(await call({ itemId: 'a', offset: 3999 }, other.token)).not.toContain('🌲last');
+    grant.revoke();
+    expect(await call({ itemId: 'a', offset: 3999 })).not.toContain('🌲last');
+  } finally {
+    await bridge.dispose();
+    db.close();
+  }
+});
+
 it('authenticates every native MCP call and revokes old Profile capabilities', async () => {
   const db = createLocalAgentSqlite();
   const store = new LocalAgentRepository(db);
@@ -728,7 +796,7 @@ it('accepts a persistent external client token until it is revoked', async () =>
 
     const { discoveryPath, discovery } = await discover(directory);
     expect(discovery.url).toBe(credential.endpoint.url);
-    expect((await stat(discoveryPath)).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect((await stat(discoveryPath)).mode & 0o777).toBe(0o600);
 
     await clients.revoke('owner', credential.client.id);
     const revoked = await call(credential.endpoint.url, credential.token);
@@ -851,7 +919,7 @@ it('keeps the copied MCP URL and persistent token usable after a Profile restart
       version: 1,
       port: Number(new URL(url).port),
     });
-    expect((await stat(host.hostPath)).mode & 0o777).toBe(0o600);
+    if (process.platform !== 'win32') expect((await stat(host.hostPath)).mode & 0o777).toBe(0o600);
     // Repeated cleanup of an old instance cannot erase the new live discovery.
     await first.dispose();
     expect((await discover(host.directory)).discovery.url).toBe(url);
