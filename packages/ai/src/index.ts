@@ -211,6 +211,7 @@ export { ContextServiceError } from './server/context/application/platform-conte
 export { MarkdownContextService } from './server/context/infrastructure/markdown-context-service';
 export {
   createMemoryService,
+  MemoryBindingRecordSchema,
   type MemoryBindingRecord,
   type MemoryBindingStore,
   type MemoryDestination,

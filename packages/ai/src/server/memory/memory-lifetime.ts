@@ -61,6 +61,7 @@ export class Temporary<T extends Lifetime> {
 
   put(key: string, value: T, signal: AbortSignal) {
     this.delete(key);
+    if (signal.aborted) return;
     const remove = () => {
       clearTimeout(timer);
       signal.removeEventListener('abort', remove);
