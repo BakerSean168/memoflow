@@ -644,7 +644,7 @@ class UserTextMemoryProviderCore implements MemoryProviderCore {
   }
 
   probe(signal: AbortSignal) {
-    return this.run(
+    return this.run<Awaited<ReturnType<MemoryProviderCore['probe']>>>(
       async () => {
         if (signal.aborted) return { status: 'cancelled' as const };
         const capabilities: MemoryCapabilities = this.readOnly
@@ -657,7 +657,7 @@ class UserTextMemoryProviderCore implements MemoryProviderCore {
   }
 
   get(input: Parameters<MemoryProviderCore['get']>[0]): Promise<TextMemoryReadResult> {
-    return this.run(
+    return this.run<TextMemoryReadResult>(
       async () => {
         if (input.signal.aborted) return { status: 'cancelled' as const };
         const chunks = previewChunks(this.text, 'text');
@@ -682,7 +682,7 @@ class UserTextMemoryProviderCore implements MemoryProviderCore {
   }
 
   remember(input: Parameters<MemoryProviderCore['remember']>[0]) {
-    return this.run(
+    return this.run<Awaited<ReturnType<MemoryProviderCore['remember']>>>(
       async () => {
         if (input.signal.aborted) return { status: 'cancelled' as const };
         if (this.readOnly) return { status: 'unauthorized' as const };
