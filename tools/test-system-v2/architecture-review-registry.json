@@ -27,7 +27,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "2451af27fb8e9cfa6d9f9ce008b9361e33866df15f925d7967cb2b97447ef360"
+      "sourceSha256": "5d7023e73f6bec8802aa47fa1e9469b6a2a81deb8c48674f14b3ae9b26ecfbcd"
     },
     {
       "path": "apps/desktop/src/main/profile/ProfileSnapshotService.spec.ts",
