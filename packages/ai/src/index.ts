@@ -209,3 +209,13 @@ export type {
 } from './server/context/application/platform-context-service';
 export { ContextServiceError } from './server/context/application/platform-context-service';
 export { MarkdownContextService } from './server/context/infrastructure/markdown-context-service';
+export {
+  createMemoryService,
+  type MemoryBindingRecord,
+  type MemoryBindingStore,
+  type MemoryDestination,
+  type MemoryOwner,
+  type MemoryService,
+  type MemoryServiceOptions,
+  type MemorySource,
+} from './server/memory/memory-service';
