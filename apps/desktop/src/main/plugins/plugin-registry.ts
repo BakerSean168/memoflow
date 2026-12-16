@@ -52,7 +52,22 @@ export class PluginRegistry {
    * their previous behavior. Rows are deleted on uninstall.
    */
   readonly grants = new Map<string, PluginGrantSet>();
+  private readonly grantListeners = new Set<(pluginId: string) => void>();
   constructor(private readonly db: IElectronDatabase) {}
+  /** Host-only notification for memory/contribution invalidation on grant changes. */
+  subscribeGrants(listener: (pluginId: string) => void): () => void {
+    this.grantListeners.add(listener);
+    return () => this.grantListeners.delete(listener);
+  }
+  private notifyGrants(pluginId: string) {
+    for (const listener of [...this.grantListeners]) {
+      try {
+        listener(pluginId);
+      } catch {
+        // A failed observer must not roll back a committed grant write.
+      }
+    }
+  }
   async load() {
     const grants = await this.db.getAll<{ plugin_id: string; metadata: string }>(
       'SELECT plugin_id, metadata FROM plugin_grants',
@@ -132,6 +147,7 @@ export class PluginRegistry {
         await tx.execute('DELETE FROM plugin_grants WHERE plugin_id = ?', [pluginId]);
       });
       this.grants.delete(pluginId);
+      this.notifyGrants(pluginId);
       return;
     }
     const metadata = JSON.stringify({ imports, exports });
@@ -144,6 +160,7 @@ export class PluginRegistry {
       );
     });
     this.grants.set(pluginId, { imports, exports });
+    this.notifyGrants(pluginId);
   }
   /** Install/update validation uses existing declarations, including disabled plugins. */
   assertDatasetClaims(manifest: PluginManifest) {
@@ -234,5 +251,6 @@ export class PluginRegistry {
     });
     this.installations.delete(id);
     this.grants.delete(id);
+    this.notifyGrants(id);
   }
 }
