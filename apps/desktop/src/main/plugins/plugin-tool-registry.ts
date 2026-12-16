@@ -88,7 +88,7 @@ export class PluginToolRegistry {
   }
   private assertExportGranted(entry: ToolEntry) {
     if (this.exportGate && !this.exportGate(entry.pluginId, entry.tool.name))
-      throw new Error('UNAVAILABLE');
+      throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
   }
   register(
     manifest: PluginManifest,
@@ -155,7 +155,7 @@ export class PluginToolRegistry {
         (!options.allowHostOnly && entry.hostOnly) ||
         entry.current() !== entry.generation
       )
-        throw new Error('UNAVAILABLE');
+        throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
       this.assertExportGranted(entry);
     };
     const access: PluginToolAccess = Object.freeze({
@@ -172,7 +172,8 @@ export class PluginToolRegistry {
     options: PluginToolAccessOptions = {},
   ): ToolAccessState {
     const entry = this.tools.get(normalizeCapability(capability));
-    if (!entry || entry.tool.name !== capability) throw new Error('UNAVAILABLE');
+    if (!entry || entry.tool.name !== capability)
+      throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
     const state = this.createAccess(entry, capability, options);
     state.assert();
     return state;
@@ -234,12 +235,14 @@ export class PluginToolRegistry {
     context: LocalToolContext,
   ): Promise<unknown> {
     access.assert();
-    if (context.signal.aborted) throw new Error('UNAVAILABLE');
+    if (context.signal.aborted)
+      throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
     await context.authorize(access.entry.tool.requiredScope);
     // Authorization is asynchronous: the entry, generation, owner boundary or
     // live grant can change while it is pending. Never start side effects then.
     access.assert();
-    if (context.signal.aborted) throw new Error('UNAVAILABLE');
+    if (context.signal.aborted)
+      throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
     const result = await this.invokeWithinBudget(access, input, context.signal);
     // A completion that raced a revoke, disable/update or cancellation is
     // discarded before output validation and delivery.

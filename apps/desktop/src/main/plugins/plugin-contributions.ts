@@ -16,8 +16,8 @@ export function hostOnlyContributionExports(manifest: PluginManifest): ReadonlyS
       if (operation) exports.add(operation.export);
     }
   };
-  for (const contribution of manifest.contributes.contextSources) add(contribution);
-  for (const contribution of manifest.contributes.memory) add(contribution);
+  for (const contribution of manifest.contributes?.contextSources ?? []) add(contribution);
+  for (const contribution of manifest.contributes?.memory ?? []) add(contribution);
   return exports;
 }
 

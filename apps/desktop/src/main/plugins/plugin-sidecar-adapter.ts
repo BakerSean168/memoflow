@@ -160,7 +160,7 @@ const MEMORY_SIDECAR_ENV_ALLOWLIST = [
 
 function isRestrictedMemorySidecar(installation: Readonly<PluginInstallation>): boolean {
   const contributions = installation.manifest.contributes;
-  return contributions.memory.length > 0 || contributions.contextSources.length > 0;
+  return (contributions?.memory.length ?? 0) > 0 || (contributions?.contextSources.length ?? 0) > 0;
 }
 
 /** One env construction shared by the first start and every in-place restart. */

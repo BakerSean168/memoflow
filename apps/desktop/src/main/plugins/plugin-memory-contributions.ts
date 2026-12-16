@@ -11,6 +11,7 @@ import {
 import {
   PluginContextSourceContributionSchema,
   PluginMemoryContributionSchema,
+  type PluginMemoryContribution,
   type PluginManifest,
 } from '@memoflow/plugin-contracts';
 import type { PluginInstallation, PluginRegistry } from './plugin-registry';
@@ -251,7 +252,7 @@ function errorFailure(error: unknown, callerSignal: AbortSignal, sourceAborted: 
   if (code === 'TIMEOUT') return failure('timeout');
   if (code === 'CANCELLED') return failure('cancelled');
   if (error instanceof z.ZodError) return failure('failed');
-  if (error instanceof Error && error.message === 'UNAVAILABLE') return failure('unavailable');
+  if (code === 'UNAVAILABLE') return failure('unavailable');
   return failure('failed');
 }
 
@@ -275,9 +276,9 @@ function contributionFor(
   contributionId: string,
 ): PluginContribution | undefined {
   if (kind === 'memory') {
-    return manifest.contributes.memory.find((item) => item.id === contributionId);
+    return manifest.contributes?.memory.find((item) => item.id === contributionId);
   }
-  return manifest.contributes.contextSources.find((item) => item.id === contributionId);
+  return manifest.contributes?.contextSources.find((item) => item.id === contributionId);
 }
 
 function parseContribution(
@@ -300,12 +301,12 @@ function effectiveCapabilities(
   const declared: MemoryCapabilities = {
     ...(operations.search ? { search: true as const } : {}),
     ...(operations.get ? { get: true as const } : {}),
-    ...(kind === 'memory' && operations.remember ? { remember: true as const } : {}),
+    ...(kind === 'memory' && rememberOperation(contribution) ? { remember: true as const } : {}),
   };
   const effective: MemoryCapabilities = {
     ...(operations.search ? { search: true as const } : {}),
     ...(operations.get ? { get: true as const } : {}),
-    ...(kind === 'memory' && operations.remember && access === 'read_write'
+    ...(kind === 'memory' && rememberOperation(contribution) && access === 'read_write'
       ? { remember: true as const }
       : {}),
   };
@@ -314,6 +315,11 @@ function effectiveCapabilities(
 
 function operationEffect(operation: string): PluginTool['effect'] {
   return operation === 'remember' ? 'write' : 'read';
+}
+
+/** Only memory contributions declare `remember`; context sources never do. */
+function rememberOperation(contribution: PluginContribution) {
+  return (contribution as PluginMemoryContribution).operations.remember;
 }
 
 /**
@@ -356,8 +362,8 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
       for (const kind of ['contextSource', 'memory'] as const) {
         const rawList =
           kind === 'memory'
-            ? installation.manifest.contributes.memory
-            : installation.manifest.contributes.contextSources;
+            ? (installation.manifest.contributes?.memory ?? [])
+            : (installation.manifest.contributes?.contextSources ?? []);
         for (const raw of rawList) {
           const contribution = parseContribution(kind, raw);
           if (!contribution) continue;
@@ -472,7 +478,7 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
       probe: result,
       search: result,
       get: result,
-      ...(entry.contributionKind === 'memory' && entry.contribution.operations.remember
+      ...(entry.contributionKind === 'memory' && rememberOperation(entry.contribution)
         ? { remember: result }
         : {}),
     };
@@ -752,7 +758,7 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
       const callerSignal = input.signal;
       const pre = check(callerSignal);
       if (pre) return pre;
-      const mapped = operations.remember;
+      const mapped = rememberOperation(entry.contribution);
       if (!mapped) return failure('unavailable');
       if (
         !RememberInputSchema.safeParse({
@@ -801,7 +807,7 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
       probe,
       ...(operations.search ? { search: read('search') } : {}),
       ...(operations.get ? { get: read('get') } : {}),
-      ...(entry.capabilities.remember && operations.remember
+      ...(entry.capabilities.remember && rememberOperation(entry.contribution)
         ? { remember: remember as NonNullable<MemoryProviderPort['remember']> }
         : {}),
     };
