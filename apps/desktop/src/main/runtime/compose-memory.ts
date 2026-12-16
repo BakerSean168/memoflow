@@ -402,7 +402,15 @@ export async function composeMemory(
           contractVersion: 1,
           displayName: external.displayName ?? MNEMOSYNE_MEMORY_CONTRIBUTION.displayName,
           kind: 'external',
-          capabilities: { search: true, get: true, remember: true },
+          capabilities: {
+            search: true,
+            ...((external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping).get
+              ? { get: true as const }
+              : {}),
+            ...((external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping).remember
+              ? { remember: true as const }
+              : {}),
+          },
         },
         // Remapping endpoint or bank rotates the grant: old bindings stop
         // matching instead of silently reading a different data space.
@@ -414,7 +422,9 @@ export async function composeMemory(
             status: 'ok',
             destinationRef: externalDestinationRef!,
             displayName: external.displayName ?? MNEMOSYNE_MEMORY_CONTRIBUTION.displayName,
-            access: 'read_write',
+            access: (external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping).remember
+              ? 'read_write'
+              : 'read',
           };
         },
         open(destinationRef: string): MemoryProviderPort {
@@ -576,6 +586,7 @@ export async function composeMemory(
       const known = new Set(result.value.sources.map((source) => source.sourceId));
       const extra: MemorySourceDescriptor[] = [];
       for (const entry of discoveries) {
+        if (result.value.sources.length + extra.length >= 100) break;
         if (entry.available || known.has(entry.contributionId)) continue;
         if (!entry.declaredCapabilities.search && !entry.declaredCapabilities.get) continue;
         extra.push({
@@ -614,6 +625,9 @@ export async function composeMemory(
         return { status: 'unavailable' };
       }
       const issuedAt = Math.floor(now());
+      for (const [id, pending] of pendingConsents) {
+        if (issuedAt >= pending.expiresAt) pendingConsents.delete(id);
+      }
       const selectionId = randomUUID();
       pendingConsents.set(selectionId, {
         agentInstanceId: request.agentInstanceId,
