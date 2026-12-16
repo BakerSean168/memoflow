@@ -173,9 +173,9 @@ async function handleAppReady(
  * On macOS, the application stays active until explicitly quit.
  * On other platforms, the application quits.
  */
-function handleWindowAllClosed(): void {
+function handleWindowAllClosed(shouldAllowProcessExit: () => boolean): void {
   // macOS: Keep application active until explicitly quit
-  if (process.platform !== 'darwin') {
+  if (process.platform !== 'darwin' && !shouldAllowProcessExit()) {
     app.quit();
   }
 }
@@ -279,7 +279,9 @@ export function registerAppLifecycleHandlers(
     });
 
   // Handle all windows closed
-  app.on('window-all-closed', handleWindowAllClosed);
+  app.on('window-all-closed', () =>
+    handleWindowAllClosed(() => shutdownCoordinator.shouldAllowProcessExit),
+  );
 
   // Cleanup before quit. DesktopShutdownCoordinator owns destructive cleanup;
   // this bridge owns only the normal Electron quit terminal action.

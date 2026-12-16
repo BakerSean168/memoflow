@@ -277,7 +277,9 @@ export class WindowManager {
       this.profileAccessWindowStateManager?.unmanage();
       this.profileAccessWindowStateManager = null;
       this.profileAccessWindow = null;
-      if (this.cleaningUp) return;
+      // An authorized terminal quit owns window teardown: closing the gate
+      // must not return to a preserved session or recreate a replacement gate.
+      if (this.cleaningUp || this.allowProcessExit()) return;
 
       const returnToSession = this.returnToActiveSessionOnGateClose;
       this.returnToActiveSessionOnGateClose = false;
