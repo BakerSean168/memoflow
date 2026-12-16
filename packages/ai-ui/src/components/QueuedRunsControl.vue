@@ -131,10 +131,12 @@ defineExpose({ editLatest });
           </div>
         </li>
       </ol>
-      <button
+      <Button
         v-if="collapsible"
         type="button"
-        class="flex items-center gap-1 self-end pe-1 text-xs text-muted-foreground hover:text-foreground"
+        variant="ghost"
+        size="sm"
+        class="h-auto shrink-0 gap-1 self-end px-1 py-0 text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-foreground"
         data-testid="queue-toggle"
         :aria-expanded="showAll"
         :aria-controls="queueListId"
@@ -151,7 +153,7 @@ defineExpose({ editLatest });
           class="size-3.5 transition-transform duration-150 motion-reduce:transition-none"
           :class="{ 'rotate-180': showAll }"
         />
-      </button>
+      </Button>
     </template>
     <Button
       v-if="queuedTurn.canQueue.value"

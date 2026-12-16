@@ -121,7 +121,9 @@ export const ModelPicker: Story = {
     await userEvent.type(search, 'Model');
     await expect(page.getAllByTestId('ai-model-picker-option')).toHaveLength(3);
     await expect(page.getByRole('button', { name: /Model Blocked/ })).toBeDisabled();
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    // T3 keeps focus in search with the first result highlighted; one ArrowDown
+    // moves to Model Beta.
+    await userEvent.keyboard('{ArrowDown}{Enter}');
     await expect(page.getByTestId('t3-model-selection')).toHaveTextContent('model-b');
   },
 };
