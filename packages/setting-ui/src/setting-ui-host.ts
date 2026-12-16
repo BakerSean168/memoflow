@@ -357,6 +357,7 @@ export interface SettingShellStore {
  * {@link PlatformRendererHost}; this port only declares the Settings slots.
  */
 export interface SettingUiHost extends PlatformRendererHost {
+  memoryClient?: import('@memoflow/ai-client').MemoryClient;
   SETTING_SERVICE_KEY: InjectionKey<SettingClientPort>;
   DATA_PORTABILITY_SERVICE_KEY: InjectionKey<SettingDataPortabilityPort>;
   DESKTOP_AUTH_API_KEY: InjectionKey<SettingDesktopAuthApi>;

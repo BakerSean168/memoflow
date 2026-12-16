@@ -3928,6 +3928,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/ai-ui/src/components/AIMemory.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/ai-ui/src/components/AIMessageContent.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14329,7 +14337,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 56
+      "fileCount": 57
     },
     {
       "id": "packages/ai/vitest.config.ts",
@@ -15415,7 +15423,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1280,
+    "unit": 1281,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,

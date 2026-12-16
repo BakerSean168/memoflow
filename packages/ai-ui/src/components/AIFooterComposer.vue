@@ -16,6 +16,24 @@
         @dragleave.prevent="dragging = false"
         @drop.prevent="handleDrop"
       >
+        <div
+          v-if="memory?.selection.items.value.length"
+          class="mb-2 flex max-h-28 flex-wrap gap-1 overflow-y-auto"
+        >
+          <Button
+            v-for="item in memory.selection.items.value"
+            :key="item.ref"
+            type="button"
+            variant="secondary"
+            size="sm"
+            class="h-7 max-w-full gap-1 px-2 text-xs"
+            :aria-label="t('aiAssistant.memory.remove', { name: item.label })"
+            @click="memory.selection.remove(item.ref)"
+          >
+            <span class="truncate">{{ item.label }} · {{ item.text }}</span>
+            <X class="size-3 shrink-0" aria-hidden="true" />
+          </Button>
+        </div>
         <input
           ref="fileInput"
           type="file"
@@ -196,6 +214,7 @@
             >
               <Paperclip class="h-4 w-4" />
             </Button>
+            <AIMemoryPicker v-if="memory?.agent.value" :key="memory.epoch.value" :memory="memory" />
           </template>
           <template #options>
             <slot name="provider-options">
@@ -254,7 +273,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import AIMemoryPicker from './AIMemoryPicker.vue';
+import { ChatMemoryKey } from '../composables/useChatMemory';
+import {
+  inject,
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue';
 import AIFooterComposerSurface from './AIFooterComposerSurface.vue';
 import AIFooterComposerFooterControls from './AIFooterComposerFooterControls.vue';
 import AIFooterComposerPrimaryActions from './AIFooterComposerPrimaryActions.vue';
@@ -317,6 +347,7 @@ import { aiUiHost } from '../ai-ui-host';
 import { COMPOSER_TEXTAREA_MAX_PX, type ComposerDensity } from '../ai-ui-host';
 import { resolveComposerDensity } from '../composables/composerDensity';
 
+const memory = inject(ChatMemoryKey, undefined);
 const props = withDefaults(
   defineProps<{
     localAgent?: boolean;

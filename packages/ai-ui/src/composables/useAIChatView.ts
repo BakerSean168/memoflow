@@ -1,5 +1,6 @@
 import { aiUiHost } from '../ai-ui-host';
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { ChatMemoryKey, useChatMemory } from './useChatMemory';
+import { computed, provide, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
@@ -481,6 +482,39 @@ export function useAIChatView(options: UseAIChatViewOptions) {
         knowledgeCaptureWorkflow.knowledgeCaptureRun.value,
       ].some((run) => run && !['completed', 'failed', 'cancelled'].includes(run.status)),
   );
+  const memoryAgentInstance = () => {
+    const choice = chatSession.runtimeChoice.value;
+    if (
+      toolMode.value !== 'chat' ||
+      workflowSelectionLocked.value ||
+      choice.runtimeKind !== 'local_agent'
+    )
+      return undefined;
+    return catalog.snapshot.value?.instances.find(
+      (instance) => instance.enabled && instance.legacyConnectionId === choice.connectionId,
+    );
+  };
+  if (aiUiHost.memoryClient) {
+    provide(
+      ChatMemoryKey,
+      useChatMemory({
+        client: aiUiHost.memoryClient,
+        selection: chatSession.memorySelection,
+        identity: resolveIdentity,
+        revision: () => configurationRevision?.value ?? 0,
+        conversation: chatSession.chatConversationId,
+        busy: chatSession.chatLoading,
+        ensureConversation: (signal) =>
+          chatSession.ensureConversationCreated(
+            service,
+            getDefaultConversationName('chat'),
+            signal,
+          ),
+        agent: () => memoryAgentInstance()?.instanceId,
+        agentName: () => memoryAgentInstance()?.name,
+      }),
+    );
+  }
   const canSendMessage = computed(
     () =>
       !chatSession.chatLoading.value &&

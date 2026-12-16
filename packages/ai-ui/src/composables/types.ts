@@ -150,6 +150,7 @@ export type ChatItem = {
   /** Message creation time (epoch ms); absent for items the runtime did not timestamp. */
   createdAt?: number;
   attachments?: ChatAttachmentView[];
+  memoryReceipt?: AssistantRuntimeMessageView['memoryReceipt'];
   errorMessage?: string;
   workflowInterruption?: {
     failure?: AIWorkflowTerminalFailure;

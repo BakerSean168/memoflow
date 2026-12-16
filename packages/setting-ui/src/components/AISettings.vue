@@ -34,6 +34,7 @@ import LocalAgentSettings from './LocalAgentSettings.vue';
 import AIActivitySettings from './AIActivitySettings.vue';
 import AIPermissionSettings from './AIPermissionSettings.vue';
 import ExternalMcpClients from './ExternalMcpClients.vue';
+import AIMemorySettings from './AIMemorySettings.vue';
 import NewSessionDefaultSettings from './NewSessionDefaultSettings.vue';
 import ProviderSettingsSection from './ProviderSettingsSection.vue';
 
@@ -609,6 +610,16 @@ onBeforeUnmount(() => {
         />
         <ProviderSettingsSection />
         <NewSessionDefaultSettings :instances="instances" :bindings="snapshot?.bindings ?? []" />
+        <SettingsSection
+          :title="t('aiAssistant.memory.title')"
+          :description="t('aiAssistant.memory.description')"
+        >
+          <AIMemorySettings
+            :key="JSON.stringify([identityScope, selectedId])"
+            :agent="selected"
+            @changed="ai.invalidateConfiguration()"
+          />
+        </SettingsSection>
         <SettingsSection
           v-if="local"
           :title="t('setting.ai.moreSectionTitle')"
