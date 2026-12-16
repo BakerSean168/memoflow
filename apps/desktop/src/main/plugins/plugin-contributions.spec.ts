@@ -9,7 +9,7 @@ import {
   pluginPackageArchive,
   rejectedPluginManifests,
   uiPluginManifest,
-} from '../../../../../packages/plugin-contracts/fixtures/plugin-packages';
+} from '@memoflow/plugin-contracts/fixtures/plugin-packages';
 import { DesktopPluginHost } from './plugin-host';
 import { PluginInstaller, unpackPluginArchive, validatePluginPackage } from './plugin-installer';
 import { PluginRegistry } from './plugin-registry';
@@ -26,7 +26,7 @@ function memoryDb() {
   return db;
 }
 
-function withVersion<T extends object>(manifest: T, version: string): T {
+function withVersion(manifest: object, version: string) {
   return { ...structuredClone(manifest), version };
 }
 
@@ -80,7 +80,7 @@ describe('no-UI plugin package installation', () => {
           );
         }
         if (url.endsWith(`/${releaseVersion}.tgz`)) {
-          return new Response(pluginPackageArchive(releaseManifest));
+          return new Response(Uint8Array.from(pluginPackageArchive(releaseManifest)));
         }
         throw new Error('UNEXPECTED_URL ' + url);
       });
@@ -152,7 +152,7 @@ describe('no-UI plugin package installation', () => {
           );
         }
         if (url.endsWith(`/${releaseVersion}.tgz`)) {
-          return new Response(pluginPackageArchive(releaseManifest));
+          return new Response(Uint8Array.from(pluginPackageArchive(releaseManifest)));
         }
         throw new Error('UNEXPECTED_URL ' + url);
       });
