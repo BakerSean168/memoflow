@@ -826,6 +826,14 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       },
     },
     model: {
+      existingProviderSlugs: computed(() =>
+        assistantSurface === 'desktop' &&
+        agentRegistryClient &&
+        localAgent &&
+        catalog.snapshot.value
+          ? catalog.snapshot.value.instances.map((instance) => instance.instanceId)
+          : null,
+      ),
       composerAgents,
       selectedComposerAgent,
       composerModels,

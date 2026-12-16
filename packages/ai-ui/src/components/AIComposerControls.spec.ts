@@ -281,6 +281,65 @@ describe('T3 model picker / conditional traits / enforced permissions', () => {
     wrapper.unmount();
   });
 
+  it('distinguishes provider instances using T3 initials, full graphemes and contrasting tab colors', async () => {
+    const wrapper = setup({
+      agents: [
+        { ...agents[0], name: 'ClaudeProx' },
+        { ...agents[1], name: '工作账号' },
+        { ...agents[2], name: '👩🏽‍💻 Work', accentColor: '#ffffff' },
+      ],
+    });
+    await openModels(wrapper);
+    const badges = wrapper
+      .get('[data-testid="ai-model-picker-sidebar"]')
+      .findAll('[data-provider-instance-badge]');
+    expect(badges.map((badge) => badge.text())).toEqual(['CP', '工作', '👩🏽‍💻W']);
+    expect(
+      badges[2]!.element.parentElement?.style.getPropertyValue('--provider-accent-foreground'),
+    ).toBe('#000000');
+    await wrapper.get('[data-testid="ai-model-picker-search"]').setValue('Model Alpha');
+    expect(wrapper.find('[data-testid="ai-model-picker-sidebar"]').exists()).toBe(false);
+    const rows = wrapper.findAll('[data-testid="ai-model-picker-option"]');
+    expect(rows.map((row) => row.get('[data-provider-instance-badge]').text())).toEqual([
+      'CP',
+      '工作',
+    ]);
+    await wrapper.get('[data-testid="ai-model-picker-search"]').setValue('');
+    await wrapper.setProps({ agents: [agents[2]!] });
+    expect(wrapper.find('[data-provider-instance-badge]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('opens the shared add-provider wizard from the rail without changing the current conversation', async () => {
+    const wrapper = setup({ canAddProvider: true });
+    await openModels(wrapper);
+    await wrapper.get('[data-testid="ai-model-picker-add-provider"]').trigger('click');
+    expect(wrapper.emitted('selectModel')).toBeUndefined();
+    expect(wrapper.emitted('switchWithHistory')).toBeUndefined();
+    expect(wrapper.emitted('settings')).toBeUndefined();
+    expect(wrapper.emitted('addProvider')).toHaveLength(1);
+    wrapper.unmount();
+    const unavailable = setup();
+    await openModels(unavailable);
+    expect(unavailable.find('[data-testid="ai-model-picker-add-provider"]').exists()).toBe(false);
+    unavailable.unmount();
+  });
+
+  it('ranks favorites first and matches tokens across provider and model fields like T3', async () => {
+    const wrapper = setup();
+    await openModels(wrapper);
+    const options = () => wrapper.findAll('[data-testid="ai-model-picker-option"]');
+    await wrapper.findAll('[data-testid="ai-model-picker-toggle-favorite"]')[1]!.trigger('click');
+    expect(options()[0]!.text()).toContain('Gemini Flash');
+    const search = wrapper.get('[data-testid="ai-model-picker-search"]');
+    await search.setValue('google gmni');
+    expect(options().map((row) => row.attributes('data-model-key'))).toEqual([models[1]!.key]);
+    await search.setValue('anyrouter alpha');
+    expect(options().map((row) => row.attributes('data-model-key'))).toEqual([models[2]!.key]);
+    expect(wrapper.emitted('selectModel')).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it('favorites a tuple without switching models, persists favorite and filters its tab', async () => {
     const wrapper = setup();
     await openModels(wrapper);
@@ -331,6 +390,7 @@ describe('T3 model picker / conditional traits / enforced permissions', () => {
     expect(wrapper.findAll('[data-testid="ai-model-picker-option"]')).toHaveLength(0);
     expect(localStorage.getItem('ai:composer:model-favorites:v1:profile-a')).toBe(saved);
     await wrapper.setProps({ agents });
+    await wrapper.get('[data-testid="ai-model-picker-search"]').setValue('');
     await wrapper.get('[data-testid="ai-model-picker-favorites"]').trigger('click');
     expect(wrapper.findAll('[data-testid="ai-model-picker-option"]')).toHaveLength(1);
     wrapper.unmount();
@@ -384,6 +444,10 @@ describe('T3 model picker / conditional traits / enforced permissions', () => {
       .get('[data-testid="ai-model-picker-search"]')
       .trigger('keydown', { key: '1', ctrlKey: true });
     expect(wrapper.emitted('selectModel')).toHaveLength(2);
+    await wrapper
+      .get('[data-testid="ai-model-picker-search"]')
+      .trigger('keydown', { key: 'Enter' });
+    expect(wrapper.emitted('selectModel')).toHaveLength(3);
     expect(wrapper.emitted('switchWithHistory')).toBeUndefined();
     await row.trigger('click');
     expect(wrapper.emitted('switchWithHistory')).toEqual([[model.key, target.id]]);
@@ -512,7 +576,10 @@ describe('T3 model picker / conditional traits / enforced permissions', () => {
     (search.element as HTMLInputElement).focus();
     await search.trigger('keydown', { key: 'ArrowDown' });
     const row = wrapper.get('[data-testid="ai-model-picker-option"]');
-    expect(document.activeElement).toBe(row.element);
+    expect(document.activeElement).toBe(search.element);
+    expect(search.attributes('aria-activedescendant')).toBe(
+      row.element.closest('[role="gridcell"]')?.id,
+    );
     expect(row.attributes('data-model-key')).toBe(models[0]!.key);
     await row.trigger('click');
     expect(wrapper.emitted('selectModel')).toEqual([[models[0]!.key, 'agent:mastra']]);

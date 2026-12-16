@@ -1,6 +1,12 @@
 <template>
   <p v-if="!aiControlsAvailable" role="status">Web AI 不可用，请使用桌面端 BYOA。</p>
   <template v-else>
+    <component
+      :is="aiUiHost.AddProviderInstanceDialog"
+      v-if="addProviderOpen && existingProviderSlugs"
+      :existing-slugs="existingProviderSlugs"
+      @close="addProviderOpen = false"
+    />
     <Dialog
       v-if="handoffPrompt"
       :open="true"
@@ -574,6 +580,8 @@
               <AIComposerControls
                 ref="composerControlsRef"
                 :agents="composerAgents"
+                :can-add-provider="Boolean(existingProviderSlugs)"
+                @add-provider="addProviderOpen = true"
                 :selected-agent-id="selectedComposerAgent"
                 :models="composerModels"
                 :catalog="composerCatalog"
@@ -830,6 +838,7 @@ const {
   canSendMessage,
   selectModel,
   composerAgents,
+  existingProviderSlugs,
   selectedComposerAgent,
   composerModels,
   composerModelKey,
@@ -845,6 +854,14 @@ const {
   selectComposerModel,
   switchWithHistory,
 } = model;
+const addProviderOpen = ref(false);
+watch(
+  existingProviderSlugs,
+  (slugs) => {
+    if (!slugs) addProviderOpen.value = false;
+  },
+  { flush: 'sync' },
+);
 const canCarryHistory = computed(() =>
   Boolean(
     chatConversationId.value && hasVisibleHandoff(chatTimeline.value, historyIncomplete.value),

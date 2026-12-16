@@ -4,7 +4,6 @@ import { RefreshCw, Trash2 } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import {
   Button,
-  Checkbox,
   Input,
   Select,
   SelectContent,
@@ -27,7 +26,7 @@ import {
 import { SystemChannels } from '@memoflow/desktop-contracts';
 import { settingUiHost } from '../setting-ui-host';
 
-const { SettingsPropertyRow, AgentDriverIcon } = settingUiHost.components;
+const { SettingsPropertyRow, AgentDriverIcon, ProviderModelsSection } = settingUiHost.components;
 import AgentWslLaunchField from './AgentWslLaunchField.vue';
 import AntigravityAcpDownload from './AntigravityAcpDownload.vue';
 import ManualAgentSetup from './ManualAgentSetup.vue';
@@ -52,10 +51,7 @@ const emit = defineEmits<{
 }>();
 const { t } = useI18n();
 const uid = `ai-native-${useId()}`;
-const modelVisibility = settingUiHost.useNativeModelVisibility(
-  settingUiHost.useServerStateIdentityScope(),
-  () => (props.status?.status === 'ready' ? props.status.modelVisibilityContext : undefined),
-);
+const resolveIdentity = settingUiHost.useServerStateIdentityScope();
 const visibilityInstanceId = computed(
   () =>
     props.identity?.instanceSlug ??
@@ -63,10 +59,6 @@ const visibilityInstanceId = computed(
     props.connection?.id ??
     props.driver,
 );
-function updateModelVisibility(modelId: string, visible: boolean | 'indeterminate') {
-  if (typeof visible !== 'boolean') return;
-  modelVisibility.setVisible(visibilityInstanceId.value, modelId, visible);
-}
 const names: Readonly<Record<LocalAgentDriver, string>> = {
   codex: 'Codex',
   claude: 'Claude Code',
@@ -953,63 +945,14 @@ onBeforeUnmount(stopPolling);
           ><RefreshCw class="mr-1.5 size-3" />{{ t('setting.ai.refreshModels') }}</Button
         >
       </div>
-      <div class="border-t border-border pt-5">
-        <p v-if="!models.length" class="text-xs leading-5 text-muted-foreground">
-          {{ t('setting.ai.modelInventoryHint') }}
-        </p>
-        <p
-          v-if="models.length && !modelVisibility.canPersist.value"
-          data-testid="ai-native-model-visibility-unavailable"
-          class="mb-2 text-xs leading-5 text-muted-foreground"
-        >
-          {{ t('setting.ai.modelVisibilityContextUnavailable') }}
-        </p>
-        <div
-          v-for="model in models"
-          :key="model.id"
-          class="min-w-0 border-b border-[hsl(var(--border-subtle))] py-2 text-xs last:border-b-0"
-          data-testid="ai-native-model"
-        >
-          <div class="flex min-w-0 items-center justify-between gap-2">
-            <p class="min-w-0 truncate font-medium" :title="model.name">{{ model.name }}</p>
-            <label class="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-              <Checkbox
-                :model-value="modelVisibility.isVisible(visibilityInstanceId, model.id)"
-                :disabled="busy || enabled === false || !modelVisibility.canPersist.value"
-                :aria-label="t('setting.ai.showModelNamed', { name: model.name })"
-                :data-testid="`ai-native-model-visible:${model.id}`"
-                @update:model-value="updateModelVisibility(model.id, $event)"
-              />
-              {{ t('setting.ai.showModel') }}
-            </label>
-          </div>
-          <p
-            class="mt-0.5 break-all font-mono text-[11px] text-muted-foreground"
-            data-testid="ai-native-model-id"
-          >
-            {{ model.id }}
-          </p>
-          <div
-            v-if="model.reasoningEfforts?.length || model.serviceTiers?.length"
-            class="mt-1.5 flex flex-wrap gap-1.5"
-          >
-            <span
-              v-if="model.reasoningEfforts?.length"
-              class="rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-              :title="model.reasoningEfforts.join(', ')"
-              data-testid="ai-native-model-reasoning"
-              >{{ t('setting.ai.modelReasoning') }}</span
-            >
-            <span
-              v-if="model.serviceTiers?.length"
-              class="rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
-              :title="model.serviceTiers.map((tier) => tier.name).join(', ')"
-              data-testid="ai-native-model-service-tier"
-              >{{ t('setting.ai.modelServiceTiers') }}</span
-            >
-          </div>
-        </div>
-      </div>
+      <ProviderModelsSection
+        :identity="resolveIdentity()"
+        :instance-id="visibilityInstanceId"
+        :connection-id="connection?.id"
+        :context="status?.status === 'ready' ? status.modelVisibilityContext : undefined"
+        :models="models"
+        :disabled="busy || enabled === false || launchChanged"
+      />
     </section>
     <p v-if="!validated.success" role="alert" class="px-3 text-xs text-destructive">
       {{ t('setting.agentInstances.configInvalid') }}

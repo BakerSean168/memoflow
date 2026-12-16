@@ -3,6 +3,7 @@ import { useKnowledgeContextNotes, useReferenceableKnowledgeNotes } from '@memof
 import { useRecentKnowledgeNotes } from '@memoflow/repository-ui';
 import { useTask } from '@memoflow/task-ui';
 import { useGoal } from '@memoflow/goal-ui';
+import { AddProviderInstanceDialog } from '@memoflow/setting-ui/host';
 import { bindAiUiHost } from '@memoflow/ai-ui/host';
 import {
   resetWorkspaceEvents,
@@ -34,6 +35,7 @@ import { installPlatformRendererHost } from './platform-ui-host';
 export function installAiUiHost(): void {
   bindAiUiHost({
     ...installPlatformRendererHost(),
+    AddProviderInstanceDialog,
     useGoalNativeSurface: (...args) => useGoalNativeSurface(...args),
     useKnowledgeContextNotes,
     useReferenceableKnowledgeNotes: (...args) => useReferenceableKnowledgeNotes(...args),

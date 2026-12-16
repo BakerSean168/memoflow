@@ -24,13 +24,12 @@ import type {
   PermissionSnapshot,
 } from '@memoflow/ai-contracts';
 import { useSettingIdentityScope } from '../composables/useSettingIdentityScope';
-import { settingUiHost } from '../setting-ui-host';
+import { AddProviderInstanceDialog, settingUiHost } from '../setting-ui-host';
 
 export type AISettingsPage = 'overview' | 'mcp-clients' | 'permissions' | 'activity';
 export type AIActivityTab = 'mcp' | 'permissions';
 
-const { SettingsSection, SettingsStatusBlock, AgentDriverIcon } = settingUiHost.components;
-import AgentInstanceWizard from './AgentInstanceWizard.vue';
+const { SettingsSection, SettingsStatusBlock, ProviderInstanceIcon } = settingUiHost.components;
 import LocalAgentSettings from './LocalAgentSettings.vue';
 import AIActivitySettings from './AIActivitySettings.vue';
 import AIPermissionSettings from './AIPermissionSettings.vue';
@@ -282,47 +281,9 @@ async function toggle(instance: AgentInstance, enabled: boolean) {
     }),
   );
 }
-async function createNative(input: LocalAgentConnectionInput, credential?: string) {
-  if (!local || !input.instanceSlug) return;
-  await mutate(
-    () =>
-      registry!.execute({
-        action: 'create',
-        instance: {
-          instanceId: input.instanceSlug!,
-          driver: input.driver,
-          name: input.name,
-          accentColor: input.accentColor ?? '#6469da',
-          enabled: input.enabled,
-          nativeConfig: {
-            executablePath: input.executablePath,
-            homePath: input.homePath,
-            ...(input.wslDistribution ? { wslDistribution: input.wslDistribution } : {}),
-            writeScopes: input.writeScopes,
-            nativePermissionMode: input.nativePermissionMode,
-            ...(input.acpLaunch ? { acpLaunch: input.acpLaunch } : {}),
-          },
-        },
-        // Write-only: the host vaults it and persists only the opaque handle.
-        ...(credential ? { credentialValue: credential } : {}),
-      }),
-    () => {
-      selectedId.value = input.instanceSlug!;
-      wizardOpen.value = false;
-    },
-  );
-}
-async function rename(name: string) {
-  const current = selected.value;
-  if (!current) return;
-  await mutate(() =>
-    registry!.execute({
-      action: 'update',
-      instanceId: current.instanceId,
-      expectedRevision: current.revision,
-      patch: { name },
-    }),
-  );
+function onProviderCreated(instanceId: string) {
+  selectedId.value = instanceId;
+  void refresh();
 }
 async function saveNative(input: LocalAgentConnectionInput, credential?: string) {
   const current = selected.value;
@@ -568,10 +529,12 @@ onBeforeUnmount(() => {
                       :data-testid="`ai-provider-select-agent:${instance.instanceId}`"
                       @click="select(instance)"
                     >
-                      <AgentDriverIcon
-                        :driver="instance.driver"
-                        class="mt-0.5 size-4"
-                        :style="{ color: instance.accentColor }"
+                      <ProviderInstanceIcon
+                        :driver-kind="instance.driver"
+                        :display-name="instance.name"
+                        :accent-color="instance.accentColor"
+                        :show-badge="Boolean(instance.accentColor)"
+                        size="compact"
                       />
                       <span class="min-w-0 flex-1"
                         ><span class="flex min-w-0 items-baseline gap-1.5"
@@ -717,14 +680,11 @@ onBeforeUnmount(() => {
             </Button>
           </div>
         </SettingsSection>
-        <AgentInstanceWizard
-          :open="wizardOpen"
-          :native="Boolean(local)"
+        <AddProviderInstanceDialog
+          v-if="wizardOpen"
           :existing-slugs="instances.map((item) => item.instanceId)"
-          :busy="busy"
-          :error="failure || false"
           @close="wizardOpen = false"
-          @save-local="createNative"
+          @created="onProviderCreated"
         />
       </template>
 

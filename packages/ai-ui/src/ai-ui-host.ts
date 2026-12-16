@@ -23,7 +23,7 @@ export interface GoalAIEditSurface {
 import type { GoalClientDTO } from '@memoflow/goal-contracts';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { GoalNativeEditSession } from '@memoflow/goal-client';
-import type { InjectionKey, Ref } from 'vue';
+import type { Component, InjectionKey, Ref } from 'vue';
 import type { PlatformLabelCatalog, PlatformRendererHost } from '@memoflow/ui-host-contracts';
 import type { RouteLocationNormalized } from 'vue-router';
 import type {
@@ -52,6 +52,7 @@ export type ComposerDensity = 'comfortable' | 'compact' | 'icon';
  * declares the AI slots.
  */
 export interface AiUiHost extends PlatformRendererHost {
+  AddProviderInstanceDialog: Component;
   useGoalNativeSurface: () => GoalAIEditSurface;
   useKnowledgeContextNotes: () => {
     notes: Ref<

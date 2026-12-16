@@ -90,6 +90,7 @@ const fixture = await vi.hoisted(async () => {
       incomplete: false,
     })),
     providers: ref<AIProviderConfigClientDTO[]>([]),
+    invalidateConfiguration: vi.fn(),
     loadProviders: vi.fn(async () => undefined),
     session,
     openGoal,
@@ -175,6 +176,7 @@ vi.mock('./useAI', async () => {
       service: fixture.service,
       providers: fixture.providers,
       isLoadingProviders: ref(false),
+      invalidateConfiguration: fixture.invalidateConfiguration,
       loadProviders: fixture.loadProviders,
       refreshProviderModels: vi.fn(async (providerId: string) => ({
         providerId,
@@ -304,6 +306,7 @@ interface MountViewOptions {
   composerVisible?: boolean;
   /** Swap the auto-stub for a probe that exposes a real textarea. */
   composerProbe?: boolean;
+  providerDialog?: boolean;
   attachTo?: Element;
 }
 
@@ -325,9 +328,18 @@ async function mountView(
       composerVisible: options.composerVisible ?? true,
     },
     global: {
-      stubs: options.composerProbe
-        ? { teleport: true, AIFooterComposer: AIFooterComposerProbe }
-        : { teleport: true },
+      stubs: {
+        teleport: true,
+        QueuedRunsControl: false,
+        ...(options.composerProbe ? { AIFooterComposer: AIFooterComposerProbe } : {}),
+        ...(options.providerDialog
+          ? {
+              AIFooterComposer: { template: '<div><slot name="provider-options" /></div>' },
+              AsyncComponentWrapper: false,
+              AddProviderInstanceDialog: false,
+            }
+          : {}),
+      },
       plugins: [
         pinia,
         router,
@@ -1212,6 +1224,67 @@ async function nativeFlow() {
 // A full app-vue run on a shared 4-core host starves these polls well past the 1s default.
 const waitFor = <T>(callback: () => T | Promise<T>) =>
   vi.waitFor(callback, { timeout: 10_000, interval: 100 });
+
+it('refreshes the picker after adding a disabled provider without switching or sending the open chat', async () => {
+  const { installSettingUiHost } = await import('@ai-ui-test-host/di/setting-ui-host');
+  installSettingUiHost();
+  const flow = await nativeFlow();
+  const revision = ref(0);
+  let wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'] | undefined;
+  try {
+    await flow.store.initializeNewProfile('profile-a');
+    const source = (await flow.store.listConnections('profile-a')).find(
+      (item) => item.driver === 'codex',
+    )!;
+    await flow.local.probeConnection(source.id);
+    const chat = await flow.local.createConversation({
+      name: 'Open chat',
+      connectionId: source.id,
+      modelId: 'fixture-model',
+    });
+    fixture.invalidateConfiguration.mockImplementationOnce(() => {
+      revision.value++;
+    });
+    ({ wrapper } = await mountView(
+      {
+        ...flow.provide,
+        [AI_CONFIGURATION_REVISION_KEY as symbol]: revision,
+      },
+      { providerDialog: true },
+    ));
+    await waitFor(() => expect(wrapper!.vm.existingProviderSlugs).toContain('codex'));
+    await wrapper.vm.selectConversation(chat);
+    const previousChoice = { ...wrapper.vm.runtimeChoice };
+    expect(previousChoice).toMatchObject({ connectionId: source.id });
+    wrapper.vm.chatMessage = 'Keep the draft while adding a provider';
+    const controls = wrapper.getComponent({ name: 'AIComposerControls' });
+    expect(controls.props('canAddProvider')).toBe(true);
+    controls.vm.$emit('addProvider');
+    await nextTick();
+    await vi.dynamicImportSettled();
+    const wizard = wrapper.getComponent({ name: 'AgentInstanceWizard' });
+    expect(wizard.props('existingSlugs')).toContain('codex');
+    wizard.vm.$emit('save-local', {
+      instanceSlug: 'extra-codex',
+      driver: 'codex',
+      name: 'Extra',
+      accentColor: '#6469da',
+      enabled: false,
+      executablePath: process.execPath,
+      writeScopes: [],
+    });
+    await waitFor(() => expect(wrapper!.vm.existingProviderSlugs).toContain('extra-codex'));
+    expect(revision.value).toBe(1);
+    expect(wrapper.findComponent({ name: 'AgentInstanceWizard' }).exists()).toBe(false);
+    expect(wrapper.vm.runtimeChoice).toEqual(previousChoice);
+    expect(wrapper.vm.chatConversationId).toBe(chat.id);
+    expect(wrapper.vm.chatMessage).toBe('Keep the draft while adding a provider');
+    expect(flow.requests.some(([method]) => method === 'turn/start')).toBe(false);
+  } finally {
+    wrapper?.unmount();
+    await flow.close();
+  }
+}, 30000);
 
 it('projects the active handoff from native summaries and revokes only its displayed grant', async () => {
   localStorage.clear();

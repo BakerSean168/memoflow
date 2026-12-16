@@ -155,8 +155,11 @@ export function useAIModelCatalog(options: Options, state = createAIModelCatalog
             ...entry,
             models:
               status?.status === 'ready'
-                ? entry.models.filter((model) =>
-                    visibility.isVisible(id, model.modelId, status.modelVisibilityContext),
+                ? visibility.project(
+                    id,
+                    entry.models,
+                    (model) => model.modelId,
+                    status.modelVisibilityContext,
                   )
                 : entry.models,
           },

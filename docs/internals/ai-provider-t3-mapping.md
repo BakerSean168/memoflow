@@ -7,7 +7,7 @@ tags:
   - t3code
 description: T3 Code Agent Provider 体系的逐文件映射（类型、注册表、凭证、模型发现）与 MemoFlow 落点
 created: 2026-12-10T00:00:00+08:00
-updated: 2026-12-15T00:00:00+08:00
+updated: 2026-12-16T00:00:00+08:00
 ---
 
 # Agent Provider × T3 Code 映射
@@ -17,6 +17,20 @@ updated: 2026-12-15T00:00:00+08:00
 > 审查基准：T3 Code `7faf301d`（`/home/baker/projects/t3code`，2026-12-10 拉取）；MemoFlow 主干 `f0239ac2`。只读 TypeScript 源码，不含构建产物。
 >
 > 口径：**对应** 表示 MemoFlow 已有承担同一职责的代码；**新建** 表示本片新增；**未移植** 表示 MemoFlow 当前没有对应代码（并给出原因或归属切片的判断依据）。不把 T3 没有的机制写成 T3 有。
+
+## 模型偏好与选择器
+
+[T3 Code 的模型设置](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/settings/ProviderModelsSection.tsx)和[聊天选择器](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/chat/ModelPickerContent.tsx)共用实例级偏好。MemoFlow 从同一版本直接移植了 [modelSearch.ts](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/packages/client-runtime/src/modelSearch.ts)、[searchRanking.ts](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/packages/shared/src/searchRanking.ts) 和相应测试。[modelOrdering.ts](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/modelOrdering.ts) 仅适配实例 ID 类型和 Effect 3 的排序 API。模型检索按词跨名称、标识和 Provider 匹配，精确名称优先，收藏参与排名。
+
+[ProviderModelsSection.vue](../../packages/ai-ui/src/components/ProviderModelsSection.vue) 保留上游的分组、批量切换和组内移动规则。单条隐藏时保持原位，重新打开或批量切换时再分组。超过 8 条时显示筛选框。筛选时禁用调序，批量操作仍作用于当前实例报告的全部模型。
+
+[ProviderInstanceIcon.vue](../../packages/ai-ui/src/components/ProviderInstanceIcon.vue) 复用 [providerInstanceDisplay.ts](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/packages/client-runtime/src/state/providerInstanceDisplay.ts) 和 [String.ts](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/packages/shared/src/String.ts) 的徽标显示条件、字素切分、缩写、对比色与尺寸算法。侧栏显示实例标记，模型列表和设置页跟随 [ProviderInstanceCard.tsx](https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/web/src/components/settings/ProviderInstanceCard.tsx) 使用紧凑尺寸。驱动图标继续使用本地资源。
+
+桌面端沿用 [ModelPickerSidebar.tsx](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/chat/ModelPickerSidebar.tsx) 和 [ComposerAddProviderDialog.tsx](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/chat/ComposerAddProviderDialog.tsx) 的入口与延迟加载方式。聊天选择器和设置页共用[新增实例向导](../../packages/setting-ui/src/components/AddProviderInstanceDialog.vue)，保存后刷新目录，选用新实例仍需用户操作。
+
+键盘交互与 [ModelPickerContent.tsx](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/chat/ModelPickerContent.tsx) 和 [ProviderModelPicker.tsx](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/chat/ProviderModelPicker.tsx) 对应。输入非空关键词时隐藏实例栏，在结果中区分同驱动的实例。上下键移动高亮并滚动到当前结果，焦点留在搜索框，允许继续输入。回车选择高亮结果，输入法组字期间保留回车和 Esc。空搜索框按左键或 Shift+Tab 回到实例栏，实例栏按右键回到搜索框，光标位于查询末尾时按右键可进入推理档位。跨 Agent 时，行主操作保留普通聊天交接提示，搜索框回车、数字快捷键与预览选项仍走审阅路径。
+
+收藏沿用 Profile 与实例的组合键。显示和顺序还绑定已验证的原生账号上下文。偏好不改探针结果，也不会将未报告的模型加入目录。隐藏当前模型会保留会话的选择并阻止新发送。在账号上下文已验证时，设置页为当前实例不再报告的收藏保留一行，允许取消收藏。这些条目没有显示开关，不参与目录批量切换，也不会出现在聊天可选模型里。上游自定义模型编辑器与跨设备偏好同步仍未移植。
 
 ## f2cb0959对照：Provider P01–P09
 

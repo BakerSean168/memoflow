@@ -387,6 +387,7 @@ async function setup(
 }
 async function openIdentity(wrapper: VueWrapper, driver = 'codex') {
   await wrapper.get('[data-testid="ai-provider-add"]').trigger('click');
+  await vi.dynamicImportSettled();
   await flushPromises();
   await wrapper.get(`[data-testid="ai-provider-catalog-${driver}"]`).trigger('click');
   await wrapper.get('[data-testid="ai-instance-continue"]').trigger('click');
@@ -648,6 +649,7 @@ describe('T3-style Agent settings and native instance configuration', () => {
     const { wrapper, registry, localClient } = await setup({ native: true });
     const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
     await field('ai-provider-add').trigger('click');
+    await vi.dynamicImportSettled();
     await flushPromises();
     await field('ai-import-toggle').trigger('click');
     await field('ai-import-text').setValue(
@@ -712,6 +714,7 @@ describe('T3-style Agent settings and native instance configuration', () => {
       const { wrapper, registry } = await setup({ native: true });
       const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
       await field('ai-provider-add').trigger('click');
+      await vi.dynamicImportSettled();
       await flushPromises();
       await field('ai-import-toggle').trigger('click');
       await field('ai-import-text').setValue(JSON.stringify({ driver }));
@@ -1395,6 +1398,76 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(rows[1].get('[data-testid="ai-native-model-id"]').text()).toBe('other-native-model');
     expect(rows[1].find('[data-testid="ai-native-model-reasoning"]').exists()).toBe(false);
     expect(rows[1].find('[data-testid="ai-native-model-service-tier"]').exists()).toBe(false);
+  });
+
+  it('filters and groups models, reorders within groups and toggles the entire reported inventory', async () => {
+    const { wrapper, localClient } = await setup({ native: true });
+    const models = Array.from({ length: 9 }, (_, i) => ({ id: 'm' + i, name: 'Model ' + i }));
+    localClient.probeDefaultDriver.mockResolvedValue({
+      status: 'ready',
+      modelVisibilityContext: 'mvc1:' + 'a'.repeat(64),
+      models,
+    });
+    await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
+    await flushPromises();
+    const ids = () =>
+      wrapper.findAll('[data-testid="ai-native-model-id"]').map((row) => row.text());
+    const button = (id: string) => wrapper.get('[data-testid="ai-native-model-' + id + '"]');
+    await button('up:m1').trigger('click');
+    expect(ids().slice(0, 2)).toEqual(['m1', 'm0']);
+    await button('favorite:m2').trigger('click');
+    expect(ids().slice(0, 3)).toEqual(['m2', 'm1', 'm0']);
+    expect(button('up:m1').attributes('disabled')).toBeDefined();
+    expect(localStorage.getItem('ai:composer:model-favorites:v1:desktop-profile-a')).toContain(
+      'local:codex::m2',
+    );
+    await button('filter').setValue('MODEL 5');
+    expect(ids()).toEqual(['m5']);
+    expect(button('up:m5').attributes('disabled')).toBeDefined();
+    await button('bulk').trigger('click');
+    await button('filter').setValue('');
+    expect(button('visible:m0').attributes('aria-checked')).toBe('false');
+    expect(button('visible:m5').attributes('aria-checked')).toBe('false');
+    await button('bulk').trigger('click');
+    expect(button('visible:m5').attributes('aria-checked')).toBe('true');
+    expect(models[0]!.id).toBe('m0');
+  });
+
+  it('can clear an unreported favorite without adding it to the verified model catalog', async () => {
+    const key = 'ai:composer:model-favorites:v1:desktop-profile-a';
+    localStorage.setItem(
+      key,
+      JSON.stringify(['local:codex::missing::model', 'local:codex-work::other']),
+    );
+    const { wrapper, localClient } = await setup({ native: true });
+    const models = [{ id: 'reported', name: 'Reported' }];
+    localClient.probeDefaultDriver.mockResolvedValue({
+      status: 'ready',
+      modelVisibilityContext: 'mvc1:' + 'd'.repeat(64),
+      models,
+    });
+    await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
+    await flushPromises();
+    const ids = () =>
+      wrapper.findAll('[data-testid="ai-native-model-id"]').map((row) => row.text());
+    expect(ids()).toEqual(['missing::model', 'reported']);
+    expect(wrapper.find('[data-testid="ai-native-model-visible:missing::model"]').exists()).toBe(
+      false,
+    );
+    await wrapper.get('[data-testid="ai-native-model-bulk"]').trigger('click');
+    expect(
+      localStorage.getItem(
+        'ai:native-model-hidden:v2:desktop-profile-a:codex:mvc1:' + 'd'.repeat(64),
+      ),
+    ).toBe('["reported"]');
+    await wrapper.get('[data-testid="ai-native-model-favorite:missing::model"]').trigger('click');
+    expect(ids()).toEqual(['reported']);
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(['local:codex-work::other']);
+    expect(models).toHaveLength(1);
   });
 
   it('stores a per-Agent model visibility preference while keeping the discovered catalog intact', async () => {
@@ -2461,6 +2534,7 @@ it('only fetches ACP metadata on demand and reviews a disabled local instance wi
   const { wrapper, registry, localClient } = await setup({ native: true });
   const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
   await field('ai-provider-add').trigger('click');
+  await vi.dynamicImportSettled();
   await flushPromises();
   expect(localClient.readAcpCatalog).not.toHaveBeenCalled();
   await field('acp-catalog-load').trigger('click');

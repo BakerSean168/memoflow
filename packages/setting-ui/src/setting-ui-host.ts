@@ -11,7 +11,7 @@
  * keeps DI, server-state, i18n/theme synchronisation, keyboard runtime,
  * platform bridges and cross-domain facades.
  */
-import type { Component, InjectionKey, Ref } from 'vue';
+import { defineAsyncComponent, type Component, type InjectionKey, type Ref } from 'vue';
 import type {
   PermissionCommand,
   PermissionSnapshot,
@@ -161,13 +161,6 @@ export interface SettingAgentRegistryPort {
   execute(
     command: Exclude<AgentRegistryCommand, { action: 'list' }>,
   ): Promise<AgentInstance | AgentRegistrySnapshot | AgentConversationSelection | null>;
-}
-
-/** Renderer-only model visibility projection owned by the AI feature. */
-export interface SettingNativeModelVisibility {
-  canPersist: Readonly<Ref<boolean>>;
-  isVisible(instanceId: string, modelId: string): boolean;
-  setVisible(instanceId: string, modelId: string, visible: boolean): boolean;
 }
 
 /** Identity-scoped Composer memory shared with the AI feature (issue #925). */
@@ -406,11 +399,6 @@ export interface SettingUiHost extends PlatformRendererHost {
     t: (key: string, params?: Record<string, unknown>) => string,
   ): string;
   sortAgentInstances(instances: readonly AgentInstance[]): AgentInstance[];
-  useNativeModelVisibility(
-    resolveIdentity: () => string,
-    resolveContext: () => string | undefined,
-  ): SettingNativeModelVisibility;
-
   useNotificationPreferences(): SettingNotificationPreferenceFacade;
 
   useAppShellStore(): SettingShellStore;
@@ -431,6 +419,8 @@ export interface SettingUiHost extends PlatformRendererHost {
     | 'ReleaseNotes'
     | 'ProductSurfaceHeader'
     | 'AgentDriverIcon'
+    | 'ProviderInstanceIcon'
+    | 'ProviderModelsSection'
     | 'AccountSettingsComposition'
     | 'CloudPasswordSection'
     | 'ExternalAgentConnectionsSection',
@@ -447,6 +437,11 @@ export interface SettingCloudAuthService {
 export interface SettingExternalAgentService {
   [key: string]: unknown;
 }
+
+// The chat host needs only this dialog. Keep the Settings pages out of the initial chat bundle.
+export const AddProviderInstanceDialog = defineAsyncComponent(
+  () => import('./components/AddProviderInstanceDialog.vue'),
+);
 
 // Bound once in the renderer composition root. Holds no user state: every member
 // still consults the host's existing DI, i18n, keyboard and cache owners.

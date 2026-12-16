@@ -110,7 +110,7 @@ export function useLocalAssistantChoices(
     const id = choice.value.connectionId;
     const instanceId =
       connections.value.find((connection) => connection.id === id)?.instanceSlug ?? id;
-    return status.value.models.filter((model) => modelVisibility.isVisible(instanceId, model.id));
+    return modelVisibility.project(instanceId, status.value.models, (model) => model.id);
   });
   const lastExecutionFailure = computed(() =>
     status.value?.status === 'ready' &&

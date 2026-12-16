@@ -50,6 +50,14 @@ export default defineConfig({
           __dirname,
           'src/components/AgentDriverIcon.vue',
         ),
+        'components/ProviderInstanceIcon.vue': path.resolve(
+          __dirname,
+          'src/components/ProviderInstanceIcon.vue',
+        ),
+        'components/ProviderModelsSection.vue': path.resolve(
+          __dirname,
+          'src/components/ProviderModelsSection.vue',
+        ),
         'views/AIChatView.vue': path.resolve(__dirname, 'src/views/AIChatView.vue'),
         'composables/chatViewHelpers': path.resolve(
           __dirname,

@@ -29,7 +29,8 @@ import {
   getNativeAgentExecutionFailureMessage,
 } from '@memoflow/ai-ui/composables/error';
 import { useAI } from '@memoflow/ai-ui/composables/useAI';
-import { useNativeModelVisibility } from '@memoflow/ai-ui/composables/nativeModelVisibility';
+import ProviderInstanceIcon from '@memoflow/ai-ui/components/ProviderInstanceIcon.vue';
+import ProviderModelsSection from '@memoflow/ai-ui/components/ProviderModelsSection.vue';
 import { sortAgentInstances } from '@memoflow/ai-ui/agent-instance-order';
 import ProductSurfaceHeader from '../shared/components/ProductSurfaceHeader.vue';
 import ReleaseNotes from '../shared/components/ReleaseNotes.vue';
@@ -99,7 +100,6 @@ export function installSettingUiHost(): void {
     getAIErrorMessage,
     getNativeAgentExecutionFailureMessage,
     sortAgentInstances,
-    useNativeModelVisibility,
     useNotificationPreferences,
     useAppShellStore,
     returnFromSettingsScene,
@@ -114,6 +114,8 @@ export function installSettingUiHost(): void {
       ReleaseNotes,
       ProductSurfaceHeader,
       AgentDriverIcon,
+      ProviderInstanceIcon,
+      ProviderModelsSection,
       AccountSettingsComposition,
       CloudPasswordSection,
       ExternalAgentConnectionsSection,

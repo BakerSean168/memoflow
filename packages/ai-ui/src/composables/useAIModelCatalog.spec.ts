@@ -1,5 +1,6 @@
 import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
 installAiUiHost();
+import { useNativeModelVisibility } from './nativeModelVisibility';
 import { effectScope, ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import type {
@@ -105,6 +106,43 @@ function setup() {
   };
 }
 describe('identity-scoped read-only model catalog', () => {
+  it('applies the reported instance order and bulk visibility without probing or changing another account', async () => {
+    const { catalog, scope, native } = setup();
+    const context = 'mvc1:' + 'e'.repeat(64);
+    const models = [
+      { id: 'a', name: 'A' },
+      { id: 'b', name: 'B' },
+      { id: 'c', name: 'C' },
+    ];
+    native.cachedCatalogConnection.mockResolvedValue({
+      status: 'ready',
+      modelVisibilityContext: context,
+      models,
+    });
+    const prefs = useNativeModelVisibility(
+      () => 'profile-a',
+      () => context,
+    );
+    try {
+      await catalog.refresh();
+      const ids = (id: string) =>
+        listSelectableModels(catalog.entries.value, id).map((model) => model.modelId);
+      const calls = native.cachedCatalogConnection.mock.calls.length;
+      prefs.setModelOrder('work', ['b', 'a']);
+      expect(ids('work')).toEqual(['b', 'a', 'c']);
+      expect(ids('codex')).toEqual(['a', 'b', 'c']);
+      prefs.setHiddenModels('work', ['a', 'b', 'c']);
+      expect(ids('work')).toEqual([]);
+      expect(prefs.project('work', models, (model) => model.id, 'mvc1:' + 'f'.repeat(64))).toEqual(
+        models,
+      );
+      expect(native.cachedCatalogConnection).toHaveBeenCalledTimes(calls);
+    } finally {
+      scope.stop();
+      localStorage.clear();
+    }
+  });
+
   it('aggregates every enabled instance from persisted snapshots without probing', async () => {
     const { catalog, native, refreshProviderModels, scope } = setup();
     await catalog.refresh();
