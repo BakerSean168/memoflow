@@ -200,6 +200,30 @@ describe('Windows main-window close lifecycle', () => {
     expect(app.quit).toHaveBeenCalledTimes(1);
   });
 
+  it('does not re-enter app.quit when the gate closes during authorized terminal exit', () => {
+    manager.configureCloseBehavior(preference, () => true);
+    const gate = manager.createProfileAccessWindow();
+    gate.close();
+    expect(app.quit).not.toHaveBeenCalled();
+  });
+
+  it('does not recreate the gate when an add-account gate closes during authorized terminal exit', async () => {
+    await open();
+    const transition = manager.transitionToProfileAccessWindow(undefined, true, 'login');
+    await Promise.resolve();
+    const gate = manager.getProfileAccessWindow()!;
+    gate.emit('ready-to-show');
+    await transition;
+    expect(manager.getProfileAccessWindow()).toBe(gate);
+
+    // Shutdown cleanup deactivates the runtime before Electron closes windows.
+    activeProfileId = null;
+    manager.configureCloseBehavior(preference, () => true);
+    gate.close();
+
+    expect(manager.getProfileAccessWindow()).toBeNull();
+  });
+
   it('logging in from an add-account gate never adopts the outgoing renderer', async () => {
     const main = await open();
     const transition = manager.transitionToProfileAccessWindow(undefined, true, 'login');

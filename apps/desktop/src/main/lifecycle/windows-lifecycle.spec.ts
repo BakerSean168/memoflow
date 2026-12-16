@@ -98,14 +98,16 @@ describe('Windows shell lifecycle', () => {
     vi.restoreAllMocks();
   });
   async function register(initialize = async () => {}) {
+    const coordinator = new DesktopShutdownCoordinator({ cleanup: async () => {} });
     registerAppLifecycleHandlers(
       initialize,
       () => runtime as unknown as DesktopMainRuntime,
       manager as unknown as WindowManager,
-      new DesktopShutdownCoordinator({ cleanup: async () => {} }),
+      coordinator,
     );
     await vi.waitFor(() => expect(runtime.setNotification).toHaveBeenCalled());
     await Promise.resolve();
+    return coordinator;
   }
   it('keeps an explicitly hidden startup in tray and never enables auto-launch', async () => {
     await register();
@@ -298,5 +300,16 @@ describe('Windows shell lifecycle', () => {
     await register();
     app.emit('window-all-closed');
     expect(app.quit).toHaveBeenCalled();
+  });
+
+  it('does not re-enter app.quit when windows close during authorized terminal exit', async () => {
+    const coordinator = await register();
+    await coordinator.request('normal-quit');
+    coordinator.beginTerminalExit('normal-quit');
+    vi.mocked(app.quit).mockClear();
+
+    app.emit('window-all-closed');
+
+    expect(app.quit).not.toHaveBeenCalled();
   });
 });
