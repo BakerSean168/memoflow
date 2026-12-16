@@ -6,6 +6,7 @@ import {
 } from '@memoflow/desktop-contracts';
 import {
   type AssistantRuntimeEvent,
+  type MemoryRef,
   AssistantRuntimeApprovalCommandSchema,
   AssistantAttentionListRequestSchema,
   AssistantAttentionListResponseSchema,
@@ -304,6 +305,22 @@ export function registerAssistantRuntimeHandlers(
         abortController,
         webContentsId: event.sender.id,
       });
+      const dispatchInput: Parameters<typeof runtime.dispatchMessage>[0] & {
+        memoryRefs?: readonly MemoryRef[];
+      } = {
+        identityId: requestContext.identityId,
+        conversationId: messageCommand.conversationId,
+        content: messageCommand.content,
+        modelId: messageCommand.modelId,
+        permissionMode: messageCommand.permissionMode,
+        ...(messageCommand.runtimeKind === 'local_agent' && messageCommand.nativeModelOptions
+          ? { modelOptions: messageCommand.nativeModelOptions }
+          : {}),
+        ...(messageCommand.memoryRefs ? { memoryRefs: messageCommand.memoryRefs } : {}),
+        attachments: messageCommand.attachments,
+        selectedEntities: messageCommand.selectedEntities,
+        signal: abortController.signal,
+      };
       runAssistantStream({
         activeStreamSessions,
         attentionObserver,
@@ -313,19 +330,7 @@ export function registerAssistantRuntimeHandlers(
         runtimeKind: messageCommand.runtimeKind === 'local_agent' ? 'local_agent' : 'builtin',
         conversationId: messageCommand.conversationId,
         abortController,
-        events: runtime.dispatchMessage({
-          identityId: requestContext.identityId,
-          conversationId: messageCommand.conversationId,
-          content: messageCommand.content,
-          modelId: messageCommand.modelId,
-          permissionMode: messageCommand.permissionMode,
-          ...(messageCommand.runtimeKind === 'local_agent' && messageCommand.nativeModelOptions
-            ? { modelOptions: messageCommand.nativeModelOptions }
-            : {}),
-          attachments: messageCommand.attachments,
-          selectedEntities: messageCommand.selectedEntities,
-          signal: abortController.signal,
-        }),
+        events: runtime.dispatchMessage(dispatchInput),
       });
 
       return ok(null);

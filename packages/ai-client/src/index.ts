@@ -195,4 +195,9 @@ export {
   createAgentRegistryIpcClient,
   type AgentRegistryClient,
 } from './agent-instance';
-export type { MemoryClient } from './memory';
+export {
+  createMemoryHttpClient,
+  createMemoryIpcClient,
+  createMemoryUnavailableClient,
+  type MemoryClient,
+} from './memory';
