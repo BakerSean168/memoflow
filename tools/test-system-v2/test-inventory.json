@@ -1912,6 +1912,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/plugins/plugin-memory-contributions.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/plugins/plugin-runtime-composition.spec.ts",
       "primarySuite": "unit",
       "collectors": [
