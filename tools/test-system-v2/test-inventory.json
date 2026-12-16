@@ -1560,6 +1560,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/modules/ai/text-memory-provider.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/modules/autolaunch/auto-launch-manager.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14189,7 +14197,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 123
+      "fileCount": 124
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -15342,7 +15350,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1272,
+    "unit": 1273,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,
