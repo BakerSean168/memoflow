@@ -11,8 +11,6 @@ import {
 import {
   PluginContextSourceContributionSchema,
   PluginMemoryContributionSchema,
-  type PluginContextSourceContribution,
-  type PluginMemoryContribution,
   type PluginManifest,
 } from '@memoflow/plugin-contracts';
 import type { PluginInstallation, PluginRegistry } from './plugin-registry';
