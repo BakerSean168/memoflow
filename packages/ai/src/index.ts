@@ -118,6 +118,13 @@ export type {
 // Host capability ports are re-exported through the package root so desktop
 // composers import only `@memoflow/ai` (no `/ports` subpath).
 export type {
+  MemoryCallContext,
+  MemoryTurnContext,
+  MemoryServicePort,
+  MemoryProviderItem,
+  MemoryProviderPort,
+  MemoryTurnItem,
+  MemoryTurnPort,
   AnalyticsOwnerReads,
   AnalyticsScheduleItem,
   AnalyticsTaskBoard,

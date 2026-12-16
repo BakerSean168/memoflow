@@ -1,4 +1,5 @@
 import { GoalIntentClarificationSchema } from './goal-intent-clarification';
+import { MemoryRefsSchema, MemoryDeliveryReceiptSchema } from './memory.dto';
 import { z } from 'zod';
 import {
   AssistantRuntimeKindSchema,
@@ -315,6 +316,8 @@ export const AssistantRuntimeClientCommandSchema = z
           .array(AssistantRuntimeAttachmentSchema)
           .max(ASSISTANT_RUNTIME_ATTACHMENT_MAX_COUNT)
           .default([]),
+        /** Omitted when no previews were selected. Never replay on continuation. */
+        memoryRefs: MemoryRefsSchema.optional(),
         selectedEntities: z.array(AssistantRuntimeSelectedEntitySchema).max(12).default([]),
         identityId: z.never().optional(),
       })
@@ -609,6 +612,7 @@ export const AssistantRuntimeMessageViewSchema = z
     /** Set when the stored reasoning exceeded the replay bound and was cut. */
     reasoningTruncated: z.boolean().optional(),
     attachments: z.array(AssistantRuntimeMessageAttachmentViewSchema).max(4).default([]),
+    memoryReceipt: MemoryDeliveryReceiptSchema.optional(),
     approvalReceipt: AssistantApprovalReceiptSchema.optional(),
     runOutcome: AssistantRunOutcomeSchema.optional(),
     runTiming: AssistantRunTimingSchema.optional(),

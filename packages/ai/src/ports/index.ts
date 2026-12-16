@@ -1,4 +1,11 @@
 export type {
+  MemoryCallContext,
+  MemoryTurnContext,
+  MemoryServicePort,
+  MemoryProviderItem,
+  MemoryProviderPort,
+  MemoryTurnItem,
+  MemoryTurnPort,
   AnalyticsOwnerReads,
   AnalyticsScheduleItem,
   AnalyticsTaskBoard,

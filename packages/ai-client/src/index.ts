@@ -195,3 +195,4 @@ export {
   createAgentRegistryIpcClient,
   type AgentRegistryClient,
 } from './agent-instance';
+export type { MemoryClient } from './memory';

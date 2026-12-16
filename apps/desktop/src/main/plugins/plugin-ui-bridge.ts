@@ -104,6 +104,7 @@ export class PluginUiBridgeHost {
     const installation = this.deps.registry.installations.get(pluginId);
     if (!installation) throw new Error('NOT_INSTALLED');
     if (installation.state !== 'enabled') throw new Error('PLUGIN_NOT_ENABLED');
+    if (!installation.manifest.ui) throw new Error('PLUGIN_UI_UNAVAILABLE');
     const session = this.createSession();
     this.sessions.set(session, {
       pluginId,

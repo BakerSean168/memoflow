@@ -1,8 +1,20 @@
 import { z } from 'zod';
 import { PluginManifestCardSchema, isHostCard } from './cards';
+import {
+  PluginContextSourceContributionSchema,
+  PluginMemoryContributionSchema,
+  type PluginContextSourceContribution,
+  type PluginMemoryContribution,
+} from './contributions';
 
-/** 1.1 adds owner-UI-only capability isolation and live theme events. */
-export const PLUGIN_API_VERSION = '1.1.0';
+/**
+ * 1.1 adds owner-UI-only capability isolation and live theme events.
+ * 1.2 adds versioned context-source/memory declarations and no-UI packages.
+ * Additive manifest fields stay under `manifestVersion: 1`; packages gate on
+ * `engines.memoflowPluginApi` and the host rejects unknown fields on older
+ * releases because the manifest schema is strict.
+ */
+export const PLUGIN_API_VERSION = '1.2.0';
 
 export const PluginIdSchema = z.string().regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/);
 const relativePath = z
@@ -67,13 +79,17 @@ export const PluginManifestSchema = z
       .union([z.enum(['manual', 'startup']), z.array(z.string().min(1))])
       .default('manual'),
     artifacts: z.array(relativePath).min(1),
-    /** `1` and the package's `memoflow/1` token both mean bridge protocol 1. */
+    /**
+     * `1` and the package's `memoflow/1` token both mean bridge protocol 1.
+     * Omitted for pure data plugins; any declared page requires a UI entry.
+     */
     ui: z
       .object({
         entry: relativePath,
         bridge: z.union([z.literal(1), z.literal('memoflow/1')]),
       })
-      .strict(),
+      .strict()
+      .optional(),
     capabilities: z
       .object({ imports: z.array(z.string().min(1)), exports: z.array(z.string().min(1)) })
       .strict(),
@@ -98,6 +114,8 @@ export const PluginManifestSchema = z
       .object({
         pages: z.array(z.record(z.string(), z.unknown())).default([]),
         cards: z.array(PluginManifestCardSchema).default([]),
+        contextSources: z.array(PluginContextSourceContributionSchema).default([]),
+        memory: z.array(PluginMemoryContributionSchema).default([]),
       })
       .strict(),
     settingsSchema: z.record(z.string(), z.unknown()).default({}),
@@ -141,6 +159,72 @@ export const PluginManifestSchema = z
           message: 'Card source must be a declared export',
         });
     });
+    if (manifest.contributes.pages.length > 0 && !manifest.ui)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contributes', 'pages'],
+        message: 'Pages require a UI entry',
+      });
+    const declaredExports = new Set(manifest.capabilities.exports);
+    const contributionIds = new Set<string>();
+    const mappedExports = new Set<string>();
+    const checkContributions = (
+      kind: 'contextSources' | 'memory',
+      contributions: readonly (PluginContextSourceContribution | PluginMemoryContribution)[],
+    ) => {
+      contributions.forEach((contribution, index) => {
+        const path = (...fields: (string | number)[]): (string | number)[] => [
+          'contributes',
+          kind,
+          index,
+          ...fields,
+        ];
+        if (!contribution.id.startsWith(manifest.id + '.')) {
+          ctx.addIssue({
+            code: 'custom',
+            path: path('id'),
+            message: 'Contribution id must stay in the plugin namespace',
+          });
+        }
+        if (contributionIds.has(contribution.id)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: path('id'),
+            message: 'Duplicate contribution id',
+          });
+        } else {
+          contributionIds.add(contribution.id);
+        }
+        for (const [operation, declaration] of Object.entries(contribution.operations)) {
+          if (!declaration) continue;
+          const exportPath = path('operations', operation, 'export');
+          if (!declaration.export.startsWith(`plugin.${manifest.id}.`)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: exportPath,
+              message: 'Contribution export must belong to this plugin',
+            });
+          } else if (!declaredExports.has(declaration.export)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: exportPath,
+              message: 'Contribution export must be a declared export',
+            });
+          }
+          if (mappedExports.has(declaration.export)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: exportPath,
+              message: 'Conflicting contribution operation mapping',
+            });
+          } else {
+            mappedExports.add(declaration.export);
+          }
+        }
+      });
+    };
+    checkContributions('contextSources', manifest.contributes.contextSources);
+    checkContributions('memory', manifest.contributes.memory);
   });
 export type PluginManifest = z.infer<typeof PluginManifestSchema>;
 

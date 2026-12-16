@@ -60,6 +60,14 @@ const sharedConfig = createSharedConfig({
   environment: 'node',
   aliasEntries: [
     { find: /^electron$/, replacement: './test-support/electron.stub.ts' },
+    // Shared package-contract fixtures stay outside the published dist build.
+    {
+      find: '@memoflow/plugin-contracts/fixtures/plugin-packages',
+      replacement: path.resolve(
+        import.meta.dirname,
+        '../../packages/plugin-contracts/fixtures/plugin-packages.ts',
+      ),
+    },
     // Test-only seam: renderer specs mount the shared settings section with the
     // same production i18n catalogue the real shell loads.
     {
