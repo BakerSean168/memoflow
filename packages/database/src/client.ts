@@ -47,8 +47,11 @@ export const prisma: PrismaClient = (() => {
   const connectionString = resolveDatabaseConnectionString();
 
   // ✅ 直接传 connectionString 给 adapter（Prisma 7 推荐方式）
+  // 钉死会话时区 UTC：Prisma pg 驱动把 Date 序列化为 UTC 墙上时间且不带偏移，
+  // 会话时区非 UTC 时 timestamptz 会被按本地时区解析，差出时区偏移（曾差 8 小时）。
   const adapter = new PrismaPg({
     connectionString,
+    options: '-c timezone=UTC',
   });
 
   // 创建 PrismaClient
