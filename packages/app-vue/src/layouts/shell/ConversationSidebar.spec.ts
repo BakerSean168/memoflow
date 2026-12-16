@@ -4,6 +4,7 @@ import { ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { Toaster, toast } from 'vue-sonner';
 import ConversationSidebar from './ConversationSidebar.vue';
+import { threadTitleMatchesQuery } from './thread-title-search';
 import ShellAccountMenu from './ShellAccountMenu.vue';
 import { listAdapterFor } from '../../shared/keyboard/list-adapter';
 import { PROFILE_EDITOR_INTENT_KEY } from '../../di/keys';
@@ -195,7 +196,66 @@ describe('ConversationSidebar attention', () => {
   });
 });
 
+// T3 Code e783df705, packages/client-runtime/src/state/threadSearch.test.ts
+it('matches thread titles regardless of accents and case, like the server search', () => {
+  expect(threadTitleMatchesQuery('Résumé draft', 'resume')).toBe(true);
+  expect(threadTitleMatchesQuery('Resume draft', ' RÉSUMÉ ')).toBe(true);
+  expect(threadTitleMatchesQuery('Cafe\u0301 menu', 'café')).toBe(true);
+  expect(threadTitleMatchesQuery('Anything', '')).toBe(true);
+  expect(threadTitleMatchesQuery('Résumé draft', 'invoice')).toBe(false);
+  expect(threadTitleMatchesQuery('Fix mobile sidebar scroll', 'fix scroll')).toBe(true);
+  expect(threadTitleMatchesQuery('Fix mobile sidebar scroll', 'sidebar  fix')).toBe(true);
+  expect(threadTitleMatchesQuery('Fix mobile sidebar scroll', '"mobile  sidebar"')).toBe(true);
+  expect(threadTitleMatchesQuery('Fix mobile sidebar scroll', '"fix scroll"')).toBe(false);
+  expect(threadTitleMatchesQuery('Fix mobile sidebar scroll', 'fix invoice')).toBe(false);
+  expect(threadTitleMatchesQuery('Julius\u2019s PR', "julius's")).toBe(true);
+
+  const toLocaleLowerCase = String.prototype.toLocaleLowerCase;
+  String.prototype.toLocaleLowerCase = function () {
+    return toLocaleLowerCase.call(this, 'tr');
+  };
+  try {
+    expect(threadTitleMatchesQuery('İstanbul trip', 'istanbul')).toBe(true);
+  } finally {
+    String.prototype.toLocaleLowerCase = toLocaleLowerCase;
+  }
+});
+
 describe('ConversationSidebar search', () => {
+  it('matches title words in any order and keeps quoted searches contiguous like T3', async () => {
+    const wrapper = mount(ConversationSidebar, {
+      props: {
+        groups: [
+          {
+            labelKey: 'shell.conversation.today',
+            items: [
+              { id: 'a', title: 'Résumé 项目 同步' },
+              { id: 'b', title: '同步 Résumé' },
+              { id: 'c', title: '项目总结' },
+            ],
+          },
+        ],
+        activeConversationId: null,
+      },
+      global: { plugins: [i18n] },
+    });
+    try {
+      await wrapper.get('[data-testid="conversation-search-toggle"]').trigger('click');
+      const input = wrapper.get('[data-testid="conversation-search-input"]');
+      const ids = () =>
+        wrapper.findAll('[data-keyboard-item]').map((row) => row.attributes('data-keyboard-item'));
+      await input.setValue('同步  RESUME');
+      expect(ids()).toEqual(['a', 'b']);
+      await input.setValue('“同步  resume”');
+      expect(ids()).toEqual(['b']);
+      await input.setValue('"resume 同步"');
+      expect(ids()).toEqual([]);
+      expect(wrapper.emitted('archive-search')).toBeUndefined();
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('returns keyboard focus to search after Escape and preserves conversation navigation', async () => {
     const wrapper = mount(ConversationSidebar, {
       attachTo: document.body,

@@ -4192,6 +4192,38 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/ai-ui/src/t3-parity/modelSearch.test.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "packages/ai-ui/src/t3-parity/searchRanking.test.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "packages/ai-ui/src/t3-parity/threadFind.test.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "packages/ai-ui/src/t3-parity/threadSearch.test.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/ai-ui/tests/t3-parity/adapters/compare.test.mjs",
       "primarySuite": "unit",
       "collectors": [
@@ -14185,7 +14217,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 52
+      "fileCount": 56
     },
     {
       "id": "packages/ai/vitest.config.ts",
@@ -15267,7 +15299,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1263,
+    "unit": 1267,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,
