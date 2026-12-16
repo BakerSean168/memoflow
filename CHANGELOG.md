@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.27.0](https://github.com/BakerSean168/memoflow/compare/v0.26.0...v0.27.0) (2026-12-16)
+
+### Features
+
+- **ai:** align in-thread find and queued message editing with T3 ([7181974](https://github.com/BakerSean168/memoflow/commit/7181974e1747180c47312a73f91f75435f95bc1a))
+- **ai:** automatically resume compatible native sessions on direct switches ([cd2444a](https://github.com/BakerSean168/memoflow/commit/cd2444a74ed8a3ec578a8e7c8d963540bc0b6a45))
+- **ai:** page local conversation history for T3 in-thread find ([4d95d25](https://github.com/BakerSean168/memoflow/commit/4d95d25fc5a0ecdfac02ab642b371281aae34eb8))
+- **ai:** port T3 custom model merging for Codex and Claude instances ([a47fb77](https://github.com/BakerSean168/memoflow/commit/a47fb77e0586c9159348037fb71a4605f4ef776d))
+- **ai:** port T3 history budgeting, resume return sessions and recover omitted text per turn ([2dcfcc5](https://github.com/BakerSean168/memoflow/commit/2dcfcc5ec7a90bbf91194a16b96741c8ec7d0eb0))
+- **ai:** port T3 search, model ordering and thread find helpers ([e667789](https://github.com/BakerSean168/memoflow/commit/e66778952f91d51f490f09b4bfead3aaef16d635))
+- **ai:** resume compatible Codex and Claude instances on explicit review ([b679f19](https://github.com/BakerSean168/memoflow/commit/b679f19352e189e1c105fb00ff618cedd172b811))
+- **ai:** share T3 model preferences and provider setup between settings and chat ([b1be3c6](https://github.com/BakerSean168/memoflow/commit/b1be3c692e8aa0b5fe2a0907d7f2370b4ffd1dd5))
+- **ai:** 对齐 T3 的 Provider 管理、聊天查找与自动上下文交接 ([1c2e4fa](https://github.com/BakerSean168/memoflow/commit/1c2e4faae335013e8d23b70ff78edd9aea8fe680))
+
+### Bug Fixes
+
+- **ai:** satisfy native control governance and update model picker story ([b4ba0f0](https://github.com/BakerSean168/memoflow/commit/b4ba0f0619a98073ab4a4244324e8ff5940eb98f))
+- **desktop:** avoid recreating the gate during authorized quit ([4436ea0](https://github.com/BakerSean168/memoflow/commit/4436ea09fbc7229415581d5a1e5c4e68467d3b5c))
+- **desktop:** avoid restoring windows while an authorized quit is closing them ([d0aae18](https://github.com/BakerSean168/memoflow/commit/d0aae18f2691f3deecf871a220ea0103f51d0745))
+- **routine-ui:** show clock status or next trigger time on interval capsule rows ([#1634](https://github.com/BakerSean168/memoflow/issues/1634)) ([e4d36a1](https://github.com/BakerSean168/memoflow/commit/e4d36a1fcbc128a700878a21f4b0d55faaf28b76))
+
 ## [0.26.0](https://github.com/BakerSean168/memoflow/compare/v0.25.0...v0.26.0) (2026-12-15)
 
 ### Features
