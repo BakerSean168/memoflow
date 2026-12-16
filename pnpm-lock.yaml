@@ -756,6 +756,9 @@ importers:
       '@memoflow/utils':
         specifier: workspace:*
         version: link:../../packages/utils
+      '@modelcontextprotocol/client':
+        specifier: 2.3.1
+        version: 2.3.1
       '@powersync/common':
         specifier: 2.3.0
         version: 2.3.0
