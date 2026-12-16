@@ -133,11 +133,53 @@ async function stagePackageAssets(codeDirectory: string, assetsDir: string): Pro
   await walk(sourceRoot, assetsDir);
 }
 
+/**
+ * Environment allowlist for package-local sidecars that expose context-source
+ * or memory contributions. The process still runs with the user's OS
+ * privileges (this is not a sandbox); the allowlist only prevents unrelated
+ * host credentials from being inherited implicitly. Existing non-memory
+ * sidecars keep the legacy inherited environment.
+ */
+const MEMORY_SIDECAR_ENV_ALLOWLIST = [
+  'PATH',
+  'PATHEXT',
+  'SystemRoot',
+  'WINDIR',
+  'SystemDrive',
+  'ComSpec',
+  'HOME',
+  'USERPROFILE',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'TEMP',
+  'TMP',
+  'TMPDIR',
+  'LANG',
+  'LC_ALL',
+] as const;
+
+function isRestrictedMemorySidecar(installation: Readonly<PluginInstallation>): boolean {
+  const contributions = installation.manifest.contributes;
+  return contributions.memory.length > 0 || contributions.contextSources.length > 0;
+}
+
 /** One env construction shared by the first start and every in-place restart. */
-function sidecarEnvironment(directories: SidecarDirectories): NodeJS.ProcessEnv {
+function sidecarEnvironment(
+  directories: SidecarDirectories,
+  restricted = false,
+): NodeJS.ProcessEnv {
+  const base: NodeJS.ProcessEnv = {};
+  if (restricted) {
+    for (const key of MEMORY_SIDECAR_ENV_ALLOWLIST) {
+      const value = process.env[key];
+      if (value !== undefined) base[key] = value;
+    }
+  } else {
+    // Legacy package-local kernels inherit the host environment as before.
+    Object.assign(base, process.env);
+  }
   return {
-    // Inherit the host environment; only the two profile paths are host-owned.
-    ...process.env,
+    ...base,
     MEMOFLOW_PLUGIN_DATA_DIR: directories.dataDir,
     MEMOFLOW_PLUGIN_ASSETS_DIR: directories.assetsDir,
   };
@@ -215,6 +257,7 @@ class SidecarProcess {
     directories: SidecarDirectories,
     private readonly platform: NodeJS.Platform,
     private readonly onTerminated?: (intentional: boolean) => void,
+    private readonly restrictedEnv = false,
   ) {
     this.exitPromise = new Promise<void>((resolvePromise) => {
       this.resolveExit = resolvePromise;
@@ -222,7 +265,7 @@ class SidecarProcess {
     try {
       this.child = spawn(binary, [], {
         cwd,
-        env: sidecarEnvironment(directories),
+        env: sidecarEnvironment(directories, this.restrictedEnv),
         stdio: ['pipe', 'pipe', 'pipe'],
         // A POSIX process group lets dispose reclaim the sidecar's own children.
         detached: platform !== 'win32',
@@ -419,6 +462,7 @@ interface SidecarSession {
   readonly generation: number;
   readonly installation: Readonly<PluginInstallation>;
   readonly declaration: SidecarDeclaration;
+  readonly restrictedEnv: boolean;
   tools: readonly PluginTool[];
   process?: SidecarProcess;
   restartProcess?: SidecarProcess;
@@ -475,12 +519,14 @@ class SidecarToolProvider implements PluginLocalToolProvider {
     if (!stat?.isFile()) throw new Error(SIDECAR_ERRORS.startFailed);
     const directories = await this.prepareDirectories(installation);
     const toolNames = await readAdapterToolNames(installation.codeDirectory);
+    const restrictedEnv = isRestrictedMemorySidecar(installation);
 
     const session: SidecarSession = {
       pluginId,
       generation,
       installation,
       declaration,
+      restrictedEnv,
       tools: [],
       restartAttempts: 0,
       restarting: false,
@@ -492,6 +538,7 @@ class SidecarToolProvider implements PluginLocalToolProvider {
       directories,
       this.platform,
       (intentional) => this.onTerminated(session, sidecar, intentional),
+      restrictedEnv,
     );
     // Until the session is published below, an early exit is an enable failure
     // and the catch block reaps it rather than scheduling a restart.
@@ -580,7 +627,7 @@ class SidecarToolProvider implements PluginLocalToolProvider {
       session.restarting = false;
       return;
     }
-    const { installation, declaration } = session;
+    const { installation, declaration, restrictedEnv } = session;
     let sidecar: SidecarProcess | undefined;
     try {
       const binary = resolveBinary(installation, declaration, this.platform);
@@ -601,6 +648,7 @@ class SidecarToolProvider implements PluginLocalToolProvider {
         directories,
         this.platform,
         (intentional) => this.onTerminated(session, attempt, intentional),
+        restrictedEnv,
       );
       sidecar = attempt;
       // Registered before the handshake so dispose can reap an in-flight attempt.
@@ -644,7 +692,11 @@ class SidecarToolProvider implements PluginLocalToolProvider {
     const annotations = descriptor.annotations;
     const readOnly = annotations?.readOnlyHint === true;
     const destructive = annotations?.destructiveHint === true;
-    const effect = readOnly ? 'read' : destructive ? 'write' : 'propose';
+    // Unknown or contradictory hints never become a read. A tool marked both
+    // read-only and destructive stays `propose`, so memory read/write adapters
+    // reject it instead of guessing.
+    const effect =
+      readOnly && destructive ? 'propose' : readOnly ? 'read' : destructive ? 'write' : 'propose';
     const requiredScope =
       effect === 'write' ? 'plugin:write' : effect === 'propose' ? 'plugin:propose' : 'plugin:read';
     return {
