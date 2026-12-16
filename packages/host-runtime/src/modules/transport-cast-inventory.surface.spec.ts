@@ -24,7 +24,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { posix, relative, resolve, sep, win32 } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(__dirname, '../../../../');
@@ -112,14 +112,27 @@ function listSourceFiles(dir: string): string[] {
   return out;
 }
 
+function inventoryPath(root: string, file: string, paths = { relative, sep }) {
+  return paths.relative(root, file).split(paths.sep).join('/');
+}
+
 describe('production transport cast inventory (Phase 4 Step 5)', () => {
+  it('matches repository keys on Windows and POSIX without dropping nested directories', () => {
+    const key = 'packages/goal/src/server/domain/aggregates/goal.ts';
+    for (const paths of [win32, posix]) {
+      const root = paths === win32 ? 'D:\\Memo Flow' : '/tmp/Memo Flow';
+      expect(inventoryPath(root, paths.join(root, key), paths)).toBe(key);
+      expect(inventoryPath(root, paths.join(root, 'nested', key), paths)).toBe(`nested/${key}`);
+    }
+  });
+
   it('no unallowlisted `as unknown as` casts appear in production roots', () => {
     const violations: string[] = [];
 
     for (const rel of AUDITED_PATHS) {
       const abs = resolve(ROOT, rel);
       for (const file of listSourceFiles(abs)) {
-        const relPath = file.replace(`${ROOT}/`, '');
+        const relPath = inventoryPath(ROOT, file);
         if (ALLOWLIST[relPath]) continue;
         const src = readFileSync(file, 'utf8');
         // Strip block and line comments across the WHOLE file first, so
