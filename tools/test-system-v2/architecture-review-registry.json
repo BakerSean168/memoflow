@@ -18,7 +18,8 @@
         "keeps the four-run bound and same-conversation conflict",
         "starts the Profile MCP host without any native Agent connection or model configuration",
         "keeps the local runtime available when its optional MCP listener cannot start",
-        "replays the P0 research run through adapter, runtime, persistence and reload with one stable item order"
+        "replays the P0 research run through adapter, runtime, persistence and reload with one stable item order",
+        "pages legacy native attachment envelopes with attachment metadata intact for in-thread find"
       ],
       "reason": "readFile 读取运行期 model-catalog，不是源码；原 Structural 错分。新增 MCP 用例使用真实本机 HTTP 与本地仓储，验证服务独立启动和监听失败隔离，不依赖远程服务。",
       "confirmedDependencies": ["database"],
@@ -26,7 +27,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "1f44a6651b447c3efef86ef7a91015a2c9415315be6068932214c3006196e7eb"
+      "sourceSha256": "2451af27fb8e9cfa6d9f9ce008b9361e33866df15f925d7967cb2b97447ef360"
     },
     {
       "path": "apps/desktop/src/main/profile/ProfileSnapshotService.spec.ts",
@@ -2819,14 +2820,15 @@
         "shell-account-card-panel",
         "shell-account-email",
         "shell-edit-profile",
-        "shell-switch-account"
+        "shell-switch-account",
+        "threadTitleMatchesQuery"
       ],
       "reason": "单组件 Happy DOM，键盘事件合成无法代替真浏览器原生 FocusTrap/Menu RovingTabindex。 本轮为代表性源码与断言审查；没有声称单个 case 的运行成功或替代等价。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "83cb078322e8d0d6cf4dd4e2d6c85fb463d494d1aa64c6961c026cfaf998ae10"
+      "sourceSha256": "4dabcede34295e69adda2a59d2a1fba47b1bf713828dda63b947bba4cfeaaa56"
     },
     {
       "path": "packages/app-vue/src/layouts/shell/WindowHeader.spec.ts",
