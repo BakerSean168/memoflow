@@ -3,6 +3,7 @@ import {
   installAccountUiHost,
   installGoalUiHost,
   installAiUiHost,
+  installSettingUiHost,
   installNotificationUiHost,
   installRepositoryUiHost,
   installRoutineUiHost,
@@ -36,6 +37,7 @@ import {
   createAgentRegistryIpcClient,
   createRuntimeUsageIpcClient,
   createWorkflowRuntimeIpcClient,
+  createMemoryIpcClient,
 } from '@memoflow/ai-client';
 import { createDataPortabilityIpcClient } from '@memoflow/data-portability/client';
 import {
@@ -120,6 +122,12 @@ export function installDesktopAppServices(
   const bridge = requireElectronBridge('installDesktopAppServices');
 
   const resultIpcClient = createResultIpcClient({ bridge });
+
+  // Memory management/preview/confirm ride the same IPC result client;
+  // rebinding the UI hosts hands the client to settings and chat surfaces.
+  const memoryClient = createMemoryIpcClient(resultIpcClient);
+  installAiUiHost(memoryClient);
+  installSettingUiHost(memoryClient);
 
   app.provide(ACCOUNT_SERVICE_KEY, createAccountIpcClient(resultIpcClient));
   app.provide(ACCOUNT_AVATAR_STORE_KEY, createDesktopAccountAvatarStore(resultIpcClient));

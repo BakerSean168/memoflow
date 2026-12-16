@@ -18,7 +18,7 @@ import { registerProfileImportIpc } from './profile/profile-import-ipc';
  */
 
 import path from 'node:path';
-import { app, session, BrowserWindow, shell, nativeImage } from 'electron';
+import { app, session, BrowserWindow, shell, nativeImage, dialog } from 'electron';
 import { ProfileAvatarStore } from './profile/profile-avatar-store';
 import { clearDesktopStorageCache } from './paths/clear-storage-cache';
 import { runIdentityResetOnce } from './profile/identity-reset';
@@ -100,6 +100,7 @@ import { composeSetting } from './runtime/compose-setting';
 import { composeDataPortability } from './runtime/compose-data-portability';
 import { composeAI } from './runtime/compose-ai';
 import { composePlugins } from './runtime/compose-plugins';
+import { composeMemory, type ExternalMemoryConfig } from './runtime/compose-memory';
 import { getProfilePartition } from './profile/profile-partition';
 import {
   createElectronPluginUiHost,
@@ -833,6 +834,52 @@ async function registerBusinessModules(
   // installations whose manifest declares `sidecar`, so other plugins keep the
   // zero-tool behavior they had before the seam existed.
   const pluginLocalToolProviders = new PluginLocalToolProviderRegistry();
+  // Profile-scoped memory (M11): one composition feeds the AI IPC surface,
+  // the BYOA turn port and plugin contribution discovery. A composition
+  // failure degrades to legacy chat with memory unavailable; it never
+  // blocks Profile activation or starts an external connection.
+  const externalMemory = ((): ExternalMemoryConfig | undefined => {
+    const endpoint = process.env.MEMOFLOW_MEMORY_MCP_ENDPOINT?.trim();
+    const bank = process.env.MEMOFLOW_MEMORY_MCP_BANK?.trim();
+    if (!endpoint || !bank) return undefined;
+    try {
+      const url = new URL(endpoint);
+      if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) {
+        throw new Error('invalid endpoint');
+      }
+    } catch {
+      logger.warn('[memory] Ignoring invalid MEMOFLOW_MEMORY_MCP_ENDPOINT configuration');
+      return undefined;
+    }
+    const credentialEnv = process.env.MEMOFLOW_MEMORY_MCP_CREDENTIAL_ENV?.trim();
+    return {
+      endpoint,
+      bank,
+      // Credential by reference only: the value is read at request time
+      // from the named environment variable and never persisted.
+      ...(credentialEnv
+        ? {
+            resolveCredential: async () => process.env[credentialEnv]?.trim() || undefined,
+          }
+        : {}),
+    };
+  })();
+  const memoryComposed = await composeMemory({
+    profileId: profilePaths.profileId,
+    identityId: profileIdentityId,
+    storageDir: profilePaths.storageDir,
+    dialogs: {
+      showOpenDialog: (options) => dialog.showOpenDialog(options),
+    },
+    registry: pluginRegistry,
+    tools: pluginTools,
+    isActive: () =>
+      mainRuntime?.profileRuntimeManager.getActiveProfileId() === profilePaths.profileId,
+    external: externalMemory,
+  }).catch((error: unknown) => {
+    logger.warn('[memory] Memory composition unavailable for this Profile', { error });
+    return undefined;
+  });
   const aiComposed = composeAI({
     db,
     pluginTools,
@@ -872,6 +919,7 @@ async function registerBusinessModules(
     notificationInbox: notificationComposed.inbox,
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     labelService,
+    memory: memoryComposed,
   });
   maintenanceChecks.set(db, aiComposed.idleForMaintenance);
 
@@ -885,6 +933,7 @@ async function registerBusinessModules(
     },
     registry: pluginRegistry,
     tools: pluginTools,
+    memory: memoryComposed,
     localToolProviders: pluginLocalToolProviders.providers,
     // Explicit, local developer startup only. Never available to packaged builds or renderer IPC.
     developmentUpdate:

@@ -38,6 +38,7 @@ import type { PluginUiHostPorts } from '../plugins/plugin-ui-runtime';
 import { createPluginCardService } from '../plugins/plugin-cards';
 import { createPluginManagementService } from '../plugins/plugin-management';
 import type { PluginUiCapabilityFace } from '../plugins/plugin-ui-bridge';
+import type { ComposedMemory } from './compose-memory';
 
 export interface PluginCapabilitySources {
   readonly goals?: Pick<GoalApplicationPort, 'getGoal'>;
@@ -75,6 +76,8 @@ export interface ComposePluginsDependencies {
    */
   readonly localToolProviders?: ReadonlyMap<string, PluginLocalToolProvider>;
   readonly installer?: PluginInstaller;
+  /** Profile memory composition; receives plugin invalidation (M11). */
+  readonly memory?: Pick<ComposedMemory, 'attachSupervisor'>;
   readonly developmentUpdate?: {
     pluginId: string;
     archive: string;
@@ -308,6 +311,9 @@ export function composePlugins(dependencies: ComposePluginsDependencies) {
     host,
     (pluginId) => ui.notifyInvalidated(pluginId),
   );
+  // Memory sources share this supervisor: disable/update/uninstall aborts
+  // the contribution generation before any late result can be delivered.
+  dependencies.memory?.attachSupervisor(supervisor);
 
   /**
    * Host management face: list, lifecycle transitions and explicit grant
