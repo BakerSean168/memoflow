@@ -324,6 +324,271 @@ describe('plugin composition and capability proxy skeleton', () => {
   });
 });
 
+describe('plugin tool registry authorization rechecks', () => {
+  const PLUGIN_ID = 'demo.body';
+  const READ = 'plugin.demo.body.summary';
+  const WRITE = 'plugin.demo.body.save';
+  const UI = 'plugin.demo.body.ui.panel';
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+
+  type Handler = (input: Record<string, unknown>) => Promise<{
+    content: Array<{ type: 'text'; text: string }>;
+    isError?: boolean;
+  }>;
+
+  function fakeMcpServer() {
+    const handlers = new Map<string, Handler>();
+    return {
+      handlers,
+      registerTool: vi.fn((name: string, _config: unknown, handler: Handler) => {
+        handlers.set(name, handler);
+      }),
+    };
+  }
+
+  function setup(timeoutMs = 1000) {
+    const { db } = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    const record = installation();
+    record.manifest = manifest({
+      capabilities: { imports: [], exports: [READ, WRITE, UI] },
+    });
+    registry.installations.set(PLUGIN_ID, record);
+    const tools = new PluginToolRegistry();
+    composePlugins({
+      db: db as never,
+      paths: { pluginCodeRoot: '/code', pluginDataRoot: '/data' },
+      registry,
+      tools,
+    });
+    const execute = vi.fn(async (_input: unknown, _signal: AbortSignal) => ({ ok: true }));
+    const makeTool = (
+      name: string,
+      effect: PluginTool['effect'] = 'read',
+      timeout = timeoutMs,
+    ): PluginTool => ({
+      name,
+      description: name,
+      inputSchema: z.object({}).passthrough(),
+      outputSchema: z.object({ ok: z.boolean() }),
+      effect,
+      requiredScope: 'plugin:read',
+      timeoutMs: timeout,
+      idempotency: 'none',
+      execute,
+    });
+    tools.register(record.manifest, record.generation, () => record.generation, [
+      makeTool(READ),
+      makeTool(WRITE, 'write'),
+      makeTool(UI),
+    ]);
+    return { registry, record, tools, execute, makeTool };
+  }
+
+  const toolContext = (
+    authorize: () => Promise<void> = async () => {},
+    signal = new AbortController().signal,
+  ) =>
+    ({
+      authorize: vi.fn(authorize),
+      track: async <T>(work: () => Promise<T>) => work(),
+      signal,
+    }) as never;
+
+  const unavailable = {
+    isError: true,
+    content: [{ type: 'text', text: 'UNAVAILABLE' }],
+  };
+
+  it('does not execute a tool when its export is revoked while authorize is pending', async () => {
+    const { registry, tools, execute } = setup();
+    const authorizeGate = deferred<void>();
+    const server = fakeMcpServer();
+    tools.registerTools(
+      server as never,
+      toolContext(() => authorizeGate.promise),
+    );
+    const handler = server.handlers.get('plugin_demo_body_save')!;
+
+    const pending = handler({});
+    expect(execute).not.toHaveBeenCalled();
+    await registry.saveGrants(PLUGIN_ID, { imports: [], exports: [] });
+    authorizeGate.resolve(undefined);
+
+    await expect(pending).resolves.toEqual(unavailable);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('does not execute a tool when its generation changes while authorize is pending', async () => {
+    const { record, tools, execute } = setup();
+    const authorizeGate = deferred<void>();
+    const server = fakeMcpServer();
+    tools.registerTools(
+      server as never,
+      toolContext(() => authorizeGate.promise),
+    );
+    const handler = server.handlers.get('plugin_demo_body_save')!;
+
+    const pending = handler({});
+    record.generation += 1;
+    authorizeGate.resolve(undefined);
+
+    await expect(pending).resolves.toEqual(unavailable);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('does not execute a tool when the caller cancels while authorize is pending', async () => {
+    const { tools, execute } = setup();
+    const authorizeGate = deferred<void>();
+    const controller = new AbortController();
+    const server = fakeMcpServer();
+    tools.registerTools(
+      server as never,
+      toolContext(() => authorizeGate.promise, controller.signal),
+    );
+    const handler = server.handlers.get('plugin_demo_body_save')!;
+
+    const pending = handler({});
+    controller.abort();
+    authorizeGate.resolve(undefined);
+
+    await expect(pending).resolves.toEqual(unavailable);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('discards an invokeRead result revoked before it resolves', async () => {
+    const { registry, tools, execute } = setup();
+    const gate = deferred<{ ok: boolean }>();
+    execute.mockImplementationOnce(async () => gate.promise);
+
+    const pending = tools.invokeRead(READ, {});
+    await registry.saveGrants(PLUGIN_ID, { imports: [], exports: [] });
+    gate.resolve({ ok: true });
+
+    await expect(pending).rejects.toThrow('UNAVAILABLE');
+  });
+
+  it('discards an invokeRead result whose generation changes before it resolves', async () => {
+    const { record, tools, execute } = setup();
+    const gate = deferred<{ ok: boolean }>();
+    execute.mockImplementationOnce(async () => gate.promise);
+
+    const pending = tools.invokeRead(READ, {});
+    record.generation += 1;
+    gate.resolve({ ok: true });
+
+    await expect(pending).rejects.toThrow('UNAVAILABLE');
+  });
+
+  it('re-checks an owned UI export before executing after the authorize handoff', async () => {
+    const { tools, execute } = setup();
+    let checks = 0;
+    tools.setExportGrantGate((pluginId, capability) => {
+      if (pluginId !== PLUGIN_ID || capability !== UI) return true;
+      checks += 1;
+      return checks === 1;
+    });
+
+    await expect(tools.invokeOwned(PLUGIN_ID, UI, {})).rejects.toThrow('UNAVAILABLE');
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('requires the exact raw capability name instead of a normalized alias', async () => {
+    const { tools, execute } = setup();
+
+    await expect(tools.invokeRead('plugin.demo.body-summary', {})).rejects.toThrow('UNAVAILABLE');
+    expect(execute).not.toHaveBeenCalled();
+    await expect(tools.invokeRead(READ, {})).resolves.toEqual({ ok: true });
+    expect(execute).toHaveBeenCalledTimes(1);
+    await expect(tools.invokeOwned(PLUGIN_ID, 'plugin.demo.body-ui.panel', {})).rejects.toThrow(
+      'UNAVAILABLE',
+    );
+  });
+
+  it('binds a captured MCP handler to its original registration across re-enable', async () => {
+    const { record, tools, execute, makeTool } = setup();
+    const server = fakeMcpServer();
+    tools.registerTools(server as never, toolContext());
+    const handler = server.handlers.get('plugin_demo_body_save')!;
+    const replacementExecute = vi.fn(async () => ({ ok: true }));
+
+    tools.unregister(PLUGIN_ID);
+    record.generation += 1;
+    tools.register(record.manifest, record.generation, () => record.generation, [
+      { ...makeTool(WRITE, 'write'), execute: replacementExecute },
+    ]);
+
+    await expect(handler({})).resolves.toEqual(unavailable);
+    expect(replacementExecute).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('times out a slow tool, aborts its signal and discards a late value', async () => {
+    vi.useFakeTimers();
+    try {
+      const { tools, execute } = setup(1000);
+      const gate = deferred<{ ok: boolean }>();
+      const started = deferred<void>();
+      let signal: AbortSignal | undefined;
+      execute.mockImplementationOnce(async (_input, toolSignal) => {
+        signal = toolSignal;
+        started.resolve(undefined);
+        return gate.promise;
+      });
+      const server = fakeMcpServer();
+      tools.registerTools(server as never, toolContext());
+      const handler = server.handlers.get('plugin_demo_body_save')!;
+
+      const pending = handler({});
+      await started.promise;
+      await vi.advanceTimersByTimeAsync(1000);
+      await expect(pending).resolves.toEqual(unavailable);
+      expect(signal?.aborted).toBe(true);
+
+      gate.resolve({ ok: true });
+      await vi.advanceTimersByTimeAsync(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('exposes a reusable guard for exact capability, owner, generation and live grant', async () => {
+    const { registry, record, tools } = setup();
+    const write = tools.checkCapability(WRITE, { ownerPluginId: PLUGIN_ID });
+    expect(write).toMatchObject({
+      pluginId: PLUGIN_ID,
+      capability: WRITE,
+      effect: 'write',
+      generation: record.generation,
+    });
+    expect(() => write.assert()).not.toThrow();
+    expect(() => tools.checkCapability(WRITE, { ownerPluginId: 'demo.other' })).toThrow(
+      'UNAVAILABLE',
+    );
+    expect(() => tools.checkCapability(READ, { effect: 'write' })).toThrow('UNAVAILABLE');
+    expect(() => tools.checkCapability(UI)).toThrow('UNAVAILABLE');
+    expect(() =>
+      tools.checkCapability(UI, { ownerPluginId: PLUGIN_ID, allowUiOnly: true }),
+    ).not.toThrow();
+    expect(() => tools.checkCapability('plugin.demo.body-summary')).toThrow('UNAVAILABLE');
+
+    await registry.saveGrants(PLUGIN_ID, { imports: [], exports: [READ] });
+    expect(() => write.assert()).toThrow('UNAVAILABLE');
+    const read = tools.checkCapability(READ);
+    record.generation += 1;
+    expect(() => read.assert()).toThrow('UNAVAILABLE');
+  });
+});
+
 describe('knowledge capability owner-write boundary', () => {
   async function createRuntime() {
     const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-plugin-knowledge-'));
