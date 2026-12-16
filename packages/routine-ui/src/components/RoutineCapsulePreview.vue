@@ -77,30 +77,46 @@
             }}</span>
           </Button>
           <div class="grid shrink-0 place-items-center">
-            <span
-              v-if="occurrence.intervalMs"
-              class="routine-capsule-meta col-start-1 row-start-1 flex items-center gap-1 text-xs text-muted-foreground transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0 motion-reduce:transition-none"
-              role="img"
-              :aria-label="
-                t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })
-              "
-              :title="t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })"
+            <div
+              v-if="occurrence.intervalMs || leftDigits(occurrence)"
+              class="routine-capsule-meta col-start-1 row-start-1 flex items-center gap-2 justify-self-end text-xs text-muted-foreground transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0 motion-reduce:transition-none"
             >
-              <Repeat class="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span class="tabular-nums" aria-hidden="true">{{
-                occurrence.intervalMs / 60000
-              }}</span>
-            </span>
-            <span
-              v-else-if="leftDigits(occurrence)"
-              class="routine-capsule-meta col-start-1 row-start-1 flex items-center gap-1 text-xs tabular-nums text-muted-foreground transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 [@media(hover:none)]:opacity-0 motion-reduce:transition-none"
-              role="img"
-              :aria-label="leftLabel(occurrence)"
-              :title="leftLabel(occurrence)"
-            >
-              <Clock class="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span aria-hidden="true">{{ leftDigits(occurrence) }}</span>
-            </span>
+              <span
+                v-if="occurrence.intervalMs"
+                class="flex items-center gap-1"
+                role="img"
+                :aria-label="
+                  t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })
+                "
+                :title="t('routine.home.everyMinutes', { minutes: occurrence.intervalMs / 60000 })"
+              >
+                <Repeat class="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span class="tabular-nums" aria-hidden="true">{{
+                  occurrence.intervalMs / 60000
+                }}</span>
+              </span>
+              <span
+                v-if="occurrence.intervalMs"
+                class="flex items-center gap-1 tabular-nums"
+                :class="leftToneClass(occurrence)"
+                role="img"
+                :aria-label="intervalClockText(occurrence)"
+                :title="intervalClockText(occurrence)"
+              >
+                <Clock class="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span aria-hidden="true">{{ intervalClockText(occurrence) }}</span>
+              </span>
+              <span
+                v-else-if="leftDigits(occurrence)"
+                class="flex items-center gap-1 tabular-nums"
+                role="img"
+                :aria-label="leftLabel(occurrence)"
+                :title="leftLabel(occurrence)"
+              >
+                <Clock class="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span aria-hidden="true">{{ leftDigits(occurrence) }}</span>
+              </span>
+            </div>
             <div
               class="routine-capsule-actions col-start-1 row-start-1 justify-self-end opacity-0 pointer-events-none transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100 motion-reduce:transition-none"
             >
@@ -247,6 +263,11 @@ function leftLabel(occurrence: RoutineUpcomingOccurrence): string {
 }
 function leftDigits(occurrence: RoutineUpcomingOccurrence): string | null {
   return leftIcon(occurrence) === Clock ? formatProductHm(occurrence.occurrenceAt) : null;
+}
+function intervalClockText(occurrence: RoutineUpcomingOccurrence): string {
+  if (isRoutinePending(occurrence)) return t('routine.capsule.pending');
+  if (occurrence.timingStatus === 'local-runtime') return t('routine.home.localRuntime');
+  return formatProductHm(occurrence.occurrenceAt);
 }
 let request = 0;
 function todayRange(now = Date.now()) {
