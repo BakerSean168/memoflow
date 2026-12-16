@@ -67,6 +67,8 @@ const CURRENT_CHANNELS = [
   AIChannels.KNOWLEDGE_REINDEX,
   AIChannels.ANALYTICS_QUERY,
   AIChannels.EVALUATION_OVERVIEW_GET,
+  AIChannels.MEMORY_OPERATION,
+  AIChannels.MEMORY_ABORT,
 ] as const;
 
 function createFakeInstance() {
