@@ -174,10 +174,12 @@ describe('plugin memory contribution discovery and authorization', () => {
     demo.generation += 1;
     h.tools.unregister('demo.data');
     h.invalidate('demo.data');
-    expect(h.manager.sources().map((source) => source.descriptor.sourceId).sort()).toEqual([
-      'acme.notes.memory',
-      'acme.notes.notes',
-    ]);
+    expect(
+      h.manager
+        .sources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['acme.notes.memory', 'acme.notes.notes']);
     const acme = h.manager
       .sources()
       .find((source) => source.descriptor.sourceId === 'acme.notes.memory')!;
@@ -245,9 +247,9 @@ describe('plugin memory contribution discovery and authorization', () => {
     const memory = discovered.find((entry) => entry.contributionId === 'demo.data.memory')!;
     expect(memory.available).toBe(false);
     expect(memory.authorization).toBeUndefined();
-    expect(
-      h.manager.sources().map((source) => source.descriptor.sourceId),
-    ).not.toContain('demo.data.memory');
+    expect(h.manager.sources().map((source) => source.descriptor.sourceId)).not.toContain(
+      'demo.data.memory',
+    );
     await h.manager.dispose();
   });
 
@@ -262,9 +264,9 @@ describe('plugin memory contribution discovery and authorization', () => {
       export: 'plugin.demo.data.memory.search',
     };
     acme.manifest = foreign as PluginManifest;
-    expect(
-      h.manager.discover().map((entry) => entry.contributionId),
-    ).not.toContain('acme.notes.memory');
+    expect(h.manager.discover().map((entry) => entry.contributionId)).not.toContain(
+      'acme.notes.memory',
+    );
 
     // Direct host-only invocation with the wrong owner is closed too.
     await expect(
@@ -379,9 +381,7 @@ describe('revocation re-checks at async boundaries', () => {
       items: [{ id: 'item-1', text: 'late secret', truncated: false }],
     });
     await expect(pending).resolves.toEqual({ status: 'unauthorized' });
-    expect(h.manager.sources().map((s) => s.descriptor.sourceId)).not.toContain(
-      'demo.data.memory',
-    );
+    expect(h.manager.sources().map((s) => s.descriptor.sourceId)).not.toContain('demo.data.memory');
     await h.manager.dispose();
   });
 
