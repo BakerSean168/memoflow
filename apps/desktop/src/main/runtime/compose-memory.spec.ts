@@ -689,4 +689,672 @@ describe('composeMemory (M11 assembly)', () => {
     ]);
     expect(entry.discoverPluginSources()).toEqual([]);
   });
+
+  // --- M12 (#1650) cross-boundary acceptance -------------------------------
+  // Real temporary Markdown/text files, an isolated fake MCP service and the
+  // real BYOA runtime, composed exactly as the desktop assembles them.
+  // Windows Electron / packaged / live-account runs stay with the user Daily
+  // acceptance; nothing here substitutes for those.
+
+  const otherAgentInstanceId = 'personal';
+
+  function ctxFor(
+    agent: string,
+    conversationId = 'chat-1',
+    profile = profileId,
+    identity = identityId,
+  ): MemoryCallContext & { conversationId: string } {
+    return {
+      profileId: profile,
+      identityId: identity,
+      agentInstanceId: agent,
+      conversationId,
+      signal: new AbortController().signal,
+    };
+  }
+
+  async function freshBinding(entry: ComposedMemory, agent: string, bindingId: string) {
+    const catalog = await entry.service.discover(ctxFor(agent), { agentInstanceId: agent });
+    if (catalog.status !== 'ok') throw new Error(`discover failed: ${catalog.status}`);
+    const binding = catalog.value.bindings.find((row) => row.bindingId === bindingId);
+    if (!binding) throw new Error(`binding ${bindingId} missing for ${agent}`);
+    return binding;
+  }
+
+  function targetOf(
+    agent: string,
+    binding: { bindingId: string; bindingVersion: number },
+    conversationId = 'chat-1',
+  ) {
+    return {
+      agentInstanceId: agent,
+      conversationId,
+      bindingId: binding.bindingId,
+      bindingVersion: binding.bindingVersion,
+    };
+  }
+
+  async function bindTextFor(
+    entry: ComposedMemory,
+    agent: string,
+    text: string,
+    conversationId = 'chat-1',
+  ) {
+    const bound = await entry.service.bind(ctxFor(agent, conversationId), {
+      agentInstanceId: agent,
+      sourceId: TEXT_MEMORY_SOURCE_ID,
+      access: 'read_write',
+      defaultWrite: false,
+      input: { kind: 'text', text },
+    });
+    if (bound.status !== 'ok') throw new Error(`text bind failed: ${bound.status}`);
+    return bound.value;
+  }
+
+  async function bindSelectedFor(
+    entry: ComposedMemory,
+    agent: string,
+    sourceId: string,
+    conversationId = 'chat-1',
+    defaultWrite = false,
+  ) {
+    const selected = await entry.service.select(ctxFor(agent, conversationId), {
+      agentInstanceId: agent,
+      sourceId,
+    });
+    if (selected.status !== 'ok') throw new Error(`select ${sourceId} failed: ${selected.status}`);
+    const bound = await entry.service.bind(ctxFor(agent, conversationId), {
+      agentInstanceId: agent,
+      sourceId,
+      access: 'read_write',
+      defaultWrite,
+      input: { kind: 'selection', selectionId: selected.value.selectionId },
+    });
+    if (bound.status !== 'ok') throw new Error(`bind ${sourceId} failed: ${bound.status}`);
+    return bound.value;
+  }
+
+  async function previewFor(
+    entry: ComposedMemory,
+    agent: string,
+    binding: { bindingId: string; bindingVersion: number },
+    conversationId = 'chat-1',
+    operation: 'get' | 'search' = 'get',
+    query?: string,
+  ) {
+    const preview = await entry.service.preview(ctxFor(agent, conversationId), {
+      ...targetOf(agent, binding, conversationId),
+      operation,
+      ...(query === undefined ? {} : { query }),
+    });
+    if (preview.status !== 'ok') throw new Error(`preview failed: ${preview.status}`);
+    return preview.value;
+  }
+
+  async function confirmWrite(
+    entry: ComposedMemory,
+    agent: string,
+    binding: { bindingId: string; bindingVersion: number },
+    text: string,
+    conversationId = 'chat-1',
+  ) {
+    const draft = await entry.service.prepare(ctxFor(agent, conversationId), {
+      ...targetOf(agent, binding, conversationId),
+      text,
+    });
+    if (draft.status !== 'ok') throw new Error(`prepare failed: ${draft.status}`);
+    const confirmed = await entry.service.confirm(ctxFor(agent, conversationId), {
+      ...targetOf(agent, binding, conversationId),
+      draftId: draft.value.draftId,
+    });
+    if (confirmed.status !== 'saved') throw new Error(`confirm failed: ${confirmed.status}`);
+    return confirmed;
+  }
+
+  /** Real runtime store with two connections/conversations and a recording driver. */
+  async function makeRuntime(entry: ComposedMemory, agents: string[]) {
+    const db = createLocalAgentSqlite();
+    const store = new LocalAgentRepository(db);
+    const runs: unknown[] = [];
+    const scopeByConnection = new Map<string, string>();
+    const conversations: { connectionId: string; conversationId: string }[] = [];
+    for (const [index, agent] of agents.entries()) {
+      const home = path.join(root, `agent-home-${index}`);
+      await fs.mkdir(home, { recursive: true });
+      const executable = path.join(home, process.platform === 'win32' ? 'agent.exe' : 'agent');
+      await fs.writeFile(executable, '', { mode: 0o700 });
+      await fs.writeFile(path.join(home, 'auth.json'), '{}');
+      const connection = await store.createConnection(identityId, {
+        driver: 'codex',
+        name: `Fixture ${agent}`,
+        executablePath: executable,
+        homePath: home,
+        enabled: true,
+        writeScopes: [],
+      });
+      const conversation = await store.createConversation(identityId, {
+        connectionId: connection.id,
+        modelId: 'model',
+        name: `Chat ${agent}`,
+      });
+      scopeByConnection.set(connection.id, agent);
+      conversations.push({ connectionId: connection.id, conversationId: conversation.id });
+    }
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: root,
+      memoryTurn: entry.service,
+      resolveMemoryScope: async (owner, connectionId) => {
+        const agent = scopeByConnection.get(connectionId);
+        return owner === identityId && agent ? { profileId, agentInstanceId: agent } : undefined;
+      },
+      createDriver: () =>
+        ({
+          async *run(input: unknown) {
+            runs.push(input);
+            yield { type: 'completed' };
+          },
+          respond: () => false,
+          cancel() {},
+          async close() {},
+          async probe() {
+            return { status: 'ready' as const, models: [{ id: 'model', name: 'Model' }] };
+          },
+        }) as never,
+    });
+    return { db, runtime, runs, conversations };
+  }
+
+  function receiptOf(events: unknown[]) {
+    return (events.at(-1) as { data?: { memoryReceipt?: unknown } }).data?.memoryReceipt;
+  }
+
+  it('M12: Markdown, plain text and isolated MCP coexist without migration or cross-reads', async () => {
+    const notesFile = path.join(root, '三来源.md');
+    const original = '# 笔记\r\n\r\n文件标记甲\r\n';
+    await fs.writeFile(notesFile, original, 'utf8');
+    const mapping: McpMemoryMapping = {
+      search: {
+        tool: 'mnemosyne_recall',
+        args: { query: '{query}', limit: '{limit}', bank: '{bank}' },
+      },
+      get: { tool: 'mnemosyne_get', args: { memory_id: '{itemId}', bank: '{bank}' } },
+      remember: {
+        tool: 'mnemosyne_remember',
+        args: { content: '{text}', bank: '{bank}', source: 'memoflow', scope: 'global' },
+      },
+    };
+    const fake = fakeMcp(mapping);
+    fake.state.items = ['远端标记丙 external seed'];
+    const entry = await compose({
+      dialogFile: notesFile,
+      external: {
+        endpoint: 'http://127.0.0.1:9/mcp',
+        bank: 'm12-isolated-bank',
+        connect: fake.connect,
+        mapping,
+      },
+    });
+
+    const textBinding = await bindTextFor(entry, agentInstanceId, '纯文本标记乙');
+    const fileBinding = await bindSelectedFor(entry, agentInstanceId, FILE_MEMORY_SOURCE_ID);
+    const externalBinding = await bindSelectedFor(
+      entry,
+      agentInstanceId,
+      EXTERNAL_MEMORY_SOURCE_ID,
+    );
+    // Binding alone connects to nothing and rewrites nothing.
+    expect(fake.state.connects).toBe(0);
+    expect(await fs.readFile(notesFile, 'utf8')).toBe(original);
+
+    const filePreview = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, fileBinding.bindingId),
+    );
+    expect(filePreview.items.map((item) => item.text).join('\n')).toContain('文件标记甲');
+    expect(filePreview.items.map((item) => item.text).join('\n')).not.toContain('纯文本标记乙');
+    expect(filePreview.items.map((item) => item.text).join('\n')).not.toContain('远端标记丙');
+
+    const textPreview = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, textBinding.bindingId),
+    );
+    expect(textPreview.items[0]!.text).toContain('纯文本标记乙');
+    expect(textPreview.items[0]!.text).not.toContain('文件标记甲');
+
+    const externalPreview = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, externalBinding.bindingId),
+      'chat-1',
+      'search',
+      '远端标记丙',
+    );
+    expect(externalPreview.items.map((item) => item.text).join('\n')).toContain('远端标记丙');
+    expect(externalPreview.items.map((item) => item.text).join('\n')).not.toContain('文件标记甲');
+    // A query for file content against the external source returns no file data.
+    const crossQuery = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, externalBinding.bindingId),
+      'chat-1',
+      'search',
+      '文件标记甲',
+    );
+    expect(crossQuery.items).toEqual([]);
+
+    // Confirmed write lands only in the chosen destination.
+    await confirmWrite(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, externalBinding.bindingId),
+      '只写远端的确认事实 external confirmed',
+    );
+    expect(fake.state.items.join('\n')).toContain('只写远端的确认事实');
+    expect(await fs.readFile(notesFile, 'utf8')).toBe(original);
+    const textAfter = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, textBinding.bindingId),
+    );
+    expect(textAfter.items[0]!.text).not.toContain('只写远端的确认事实');
+
+    // Switch the default write target to the file and write there instead:
+    // earlier destinations keep their data, nothing migrates.
+    const switched = await entry.service.bind(ctx(), {
+      agentInstanceId,
+      sourceId: FILE_MEMORY_SOURCE_ID,
+      access: 'read_write',
+      defaultWrite: true,
+      input: {
+        kind: 'existing',
+        bindingId: fileBinding.bindingId,
+        bindingVersion: (await freshBinding(entry, agentInstanceId, fileBinding.bindingId))
+          .bindingVersion,
+      },
+    });
+    expect(switched.status).toBe('ok');
+    await confirmWrite(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, fileBinding.bindingId),
+      '只写文件的确认事实',
+    );
+    expect(await fs.readFile(notesFile, 'utf8')).toContain('只写文件的确认事实');
+    expect(fake.state.items.join('\n')).not.toContain('只写文件的确认事实');
+    const catalog = await entry.service.discover(ctx(), { agentInstanceId });
+    if (catalog.status !== 'ok') throw new Error('catalog failed');
+    const defaults = catalog.value.bindings.filter((binding) => binding.defaultWrite);
+    expect(defaults).toHaveLength(1);
+    expect(defaults[0]!.sourceId).toBe(FILE_MEMORY_SOURCE_ID);
+
+    // Revoking the external binding blocks reads; remote records stay put.
+    const externalFresh = await freshBinding(entry, agentInstanceId, externalBinding.bindingId);
+    const revoked = await entry.service.revoke(ctx(), {
+      agentInstanceId,
+      bindingId: externalFresh.bindingId,
+      bindingVersion: externalFresh.bindingVersion,
+    });
+    expect(revoked.status).toBe('ok');
+    const afterRevoke = await entry.service.preview(ctx(), {
+      ...targetOf(agentInstanceId, externalFresh),
+      operation: 'search',
+      query: '远端标记丙',
+    });
+    expect(afterRevoke.status).toBe('unauthorized');
+    expect(fake.state.items.join('\n')).toContain('远端标记丙');
+    expect(await fs.readFile(notesFile, 'utf8')).toContain('文件标记甲');
+  });
+
+  it('M12: two Agent instances are isolated and switching Agent hands over only the selection', async () => {
+    const notesFile = path.join(root, 'agents.md');
+    await fs.writeFile(notesFile, '仅工作 Agent 的文件标记\n', 'utf8');
+    const entry = await compose({ dialogFile: notesFile });
+    const { db, runtime, runs, conversations } = await makeRuntime(entry, [
+      agentInstanceId,
+      otherAgentInstanceId,
+    ]);
+    const [workChat, otherChat] = conversations as [
+      { conversationId: string },
+      { conversationId: string },
+    ];
+
+    const fileBinding = await bindSelectedFor(
+      entry,
+      agentInstanceId,
+      FILE_MEMORY_SOURCE_ID,
+      workChat.conversationId,
+    );
+    const textBinding = await bindTextFor(
+      entry,
+      agentInstanceId,
+      '可交接的纯文本标记',
+      workChat.conversationId,
+    );
+
+    // The other Agent instance sees no bindings and cannot use work's.
+    const otherCatalog = await entry.service.discover(
+      ctxFor(otherAgentInstanceId, otherChat.conversationId),
+      {
+        agentInstanceId: otherAgentInstanceId,
+      },
+    );
+    if (otherCatalog.status !== 'ok') throw new Error('other discover failed');
+    expect(otherCatalog.value.bindings).toEqual([]);
+    const stolenPreview = await entry.service.preview(
+      ctxFor(otherAgentInstanceId, otherChat.conversationId),
+      {
+        ...targetOf(otherAgentInstanceId, fileBinding, otherChat.conversationId),
+        operation: 'get',
+      },
+    );
+    expect(stolenPreview.status).toBe('unauthorized');
+    const stolenPrepare = await entry.service.prepare(
+      ctxFor(otherAgentInstanceId, otherChat.conversationId),
+      {
+        ...targetOf(otherAgentInstanceId, fileBinding, otherChat.conversationId),
+        text: '越权写入',
+      },
+    );
+    expect(stolenPrepare.status).toBe('unauthorized');
+    expect(await fs.readFile(notesFile, 'utf8')).toBe('仅工作 Agent 的文件标记\n');
+
+    // Work previews both sources; its refs are pinned to work + its chat.
+    const filePreview = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, fileBinding.bindingId),
+      workChat.conversationId,
+    );
+    const textPreview = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, textBinding.bindingId),
+      workChat.conversationId,
+    );
+
+    // Delivering work's refs in the other Agent's conversation is blocked
+    // wholesale: the driver never runs and the receipt accounts per item.
+    const blockedEvents = await Array.fromAsync(
+      runtime.dispatchMessage({
+        identityId,
+        conversationId: otherChat.conversationId,
+        content: '借用别人的记忆',
+        memoryRefs: [filePreview.items[0]!.ref, textPreview.items[0]!.ref],
+      }),
+    );
+    expect(runs).toHaveLength(0);
+    expect(receiptOf(blockedEvents)).toEqual({
+      status: 'not_delivered',
+      items: [
+        { status: 'omitted', reason: 'unauthorized' },
+        { status: 'omitted', reason: 'unauthorized' },
+      ],
+    });
+
+    // Explicit handover: the other Agent binds the text source itself,
+    // previews, and only the selected item reaches its driver payload.
+    const otherTextBinding = await bindTextFor(
+      entry,
+      otherAgentInstanceId,
+      '可交接的纯文本标记',
+      otherChat.conversationId,
+    );
+    const otherPreview = await previewFor(
+      entry,
+      otherAgentInstanceId,
+      await freshBinding(entry, otherAgentInstanceId, otherTextBinding.bindingId),
+      otherChat.conversationId,
+    );
+    const events = await Array.fromAsync(
+      runtime.dispatchMessage({
+        identityId,
+        conversationId: otherChat.conversationId,
+        content: '只用选中的',
+        memoryRefs: [otherPreview.items[0]!.ref],
+      }),
+    );
+    expect(runs).toHaveLength(1);
+    expect(JSON.stringify(runs[0])).toContain('可交接的纯文本标记');
+    expect(JSON.stringify(runs[0])).not.toContain('仅工作 Agent 的文件标记');
+    expect(receiptOf(events)).toEqual({
+      status: 'delivered',
+      items: [{ status: 'delivered', sourceId: TEXT_MEMORY_SOURCE_ID, truncated: false }],
+    });
+
+    await runtime.dispose();
+    db.close();
+  });
+
+  it('M12: revocation blocks preview, delivery and writes; delivered content stays delivered', async () => {
+    const notesFile = path.join(root, 'revoke.md');
+    await fs.writeFile(notesFile, '撤权前已交付的标记\n', 'utf8');
+    const entry = await compose({ dialogFile: notesFile });
+    const { db, runtime, runs, conversations } = await makeRuntime(entry, [agentInstanceId]);
+    const chat = conversations[0]!.conversationId;
+
+    const binding = await bindSelectedFor(entry, agentInstanceId, FILE_MEMORY_SOURCE_ID, chat);
+    const firstPreview = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, binding.bindingId),
+      chat,
+    );
+    const deliveredEvents = await Array.fromAsync(
+      runtime.dispatchMessage({
+        identityId,
+        conversationId: chat,
+        content: '先交付一次',
+        memoryRefs: [firstPreview.items[0]!.ref],
+      }),
+    );
+    expect(runs).toHaveLength(1);
+    expect(receiptOf(deliveredEvents)).toMatchObject({ status: 'delivered' });
+
+    // A second preview and a prepared draft exist when consent is revoked.
+    const secondPreview = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, binding.bindingId),
+      chat,
+    );
+    const draft = await entry.service.prepare(ctxFor(agentInstanceId, chat), {
+      ...targetOf(
+        agentInstanceId,
+        await freshBinding(entry, agentInstanceId, binding.bindingId),
+        chat,
+      ),
+      text: '撤权后不得落盘',
+    });
+    if (draft.status !== 'ok') throw new Error(`prepare failed: ${draft.status}`);
+
+    const fresh = await freshBinding(entry, agentInstanceId, binding.bindingId);
+    const revoked = await entry.service.revoke(ctxFor(agentInstanceId, chat), {
+      agentInstanceId,
+      bindingId: fresh.bindingId,
+      bindingVersion: fresh.bindingVersion,
+    });
+    expect(revoked.status).toBe('ok');
+
+    const previewAfter = await entry.service.preview(ctxFor(agentInstanceId, chat), {
+      ...targetOf(agentInstanceId, fresh, chat),
+      operation: 'get',
+    });
+    expect(previewAfter.status).toBe('unauthorized');
+    const prepareAfter = await entry.service.prepare(ctxFor(agentInstanceId, chat), {
+      ...targetOf(agentInstanceId, fresh, chat),
+      text: '撤权后不得准备',
+    });
+    expect(prepareAfter.status).toBe('unauthorized');
+    const confirmAfter = await entry.service.confirm(ctxFor(agentInstanceId, chat), {
+      ...targetOf(agentInstanceId, fresh, chat),
+      draftId: draft.value.draftId,
+    });
+    expect(confirmAfter.status).toBe('unauthorized');
+    expect(await fs.readFile(notesFile, 'utf8')).toBe('撤权前已交付的标记\n');
+
+    // The pre-revocation preview ref no longer delivers; driver not called.
+    const blockedEvents = await Array.fromAsync(
+      runtime.dispatchMessage({
+        identityId,
+        conversationId: chat,
+        content: '撤权后再发',
+        memoryRefs: [secondPreview.items[0]!.ref],
+      }),
+    );
+    expect(runs).toHaveLength(1);
+    // Revocation invalidates the pinned preview itself, so the receipt
+    // reports it expired rather than delivering or substituting content.
+    expect(receiptOf(blockedEvents)).toEqual({
+      status: 'not_delivered',
+      items: [{ status: 'omitted', reason: 'expired' }],
+    });
+
+    // Already-delivered history is not rewritten: its receipt remains, and
+    // the body itself was never persisted into history.
+    const history = await runtime.listMessages({ identityId, conversationId: chat });
+    const receipts = history.messages
+      .map((message) => message.memoryReceipt)
+      .filter((receipt) => receipt !== undefined);
+    expect(receipts).toContainEqual(receiptOf(deliveredEvents));
+    expect(JSON.stringify(history.messages)).not.toContain('撤权前已交付的标记');
+
+    // Plain legacy chat keeps working after revocation, with no receipt.
+    const legacyEvents = await Array.fromAsync(
+      runtime.dispatchMessage({ identityId, conversationId: chat, content: '普通聊天照常' }),
+    );
+    expect(runs).toHaveLength(2);
+    expect(receiptOf(legacyEvents)).toBeUndefined();
+
+    await runtime.dispose();
+    db.close();
+  });
+
+  it('M12: receipt reconciles per item when one of two selections is revoked', async () => {
+    const notesFile = path.join(root, 'receipt.md');
+    await fs.writeFile(notesFile, '回执文件标记\n', 'utf8');
+    const entry = await compose({ dialogFile: notesFile });
+    const { db, runtime, runs, conversations } = await makeRuntime(entry, [agentInstanceId]);
+    const chat = conversations[0]!.conversationId;
+
+    const fileBinding = await bindSelectedFor(entry, agentInstanceId, FILE_MEMORY_SOURCE_ID, chat);
+    const textBinding = await bindTextFor(entry, agentInstanceId, '回执文本标记', chat);
+    const filePreview = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, fileBinding.bindingId),
+      chat,
+    );
+    const textPreview = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, textBinding.bindingId),
+      chat,
+    );
+
+    const textFresh = await freshBinding(entry, agentInstanceId, textBinding.bindingId);
+    const revoked = await entry.service.revoke(ctxFor(agentInstanceId, chat), {
+      agentInstanceId,
+      bindingId: textFresh.bindingId,
+      bindingVersion: textFresh.bindingVersion,
+    });
+    expect(revoked.status).toBe('ok');
+
+    // No implicit consent to proceed with a partially stale selection: the
+    // whole turn is blocked, nothing reaches the driver, and the receipt
+    // accounts for both selections in order.
+    const events = await Array.fromAsync(
+      runtime.dispatchMessage({
+        identityId,
+        conversationId: chat,
+        content: '两项一起发',
+        memoryRefs: [filePreview.items[0]!.ref, textPreview.items[0]!.ref],
+      }),
+    );
+    expect(runs).toHaveLength(0);
+    const receipt = receiptOf(events) as {
+      status: string;
+      items: { status: string; reason?: string }[];
+    };
+    expect(receipt.status).toBe('not_delivered');
+    expect(receipt.items).toHaveLength(2);
+    expect(receipt.items[1]).toEqual({ status: 'omitted', reason: 'expired' });
+    expect(receipt.items[0]!.status).toBe('omitted');
+
+    const history = await runtime.listMessages({ identityId, conversationId: chat });
+    expect(history.messages.at(-1)?.memoryReceipt).toEqual(receipt);
+    expect(JSON.stringify(history.messages)).not.toContain('回执文件标记');
+    expect(JSON.stringify(history.messages)).not.toContain('回执文本标记');
+
+    await runtime.dispose();
+    db.close();
+  });
+
+  it('M12: Profile switch isolates bindings and legacy plugins stay out of the catalog', async () => {
+    const notesFile = path.join(root, 'profiles.md');
+    await fs.writeFile(notesFile, 'Profile 甲的标记\n', 'utf8');
+    const host = emptyPluginHost();
+    const legacyManifest = PluginManifestSchema.parse({
+      manifestVersion: 1,
+      id: 'legacy.notes',
+      version: '1.0.0',
+      publisher: { id: 'legacy' },
+      engines: { memoflowPluginApi: '^1.0.0' },
+      platforms: ['desktop'],
+      artifacts: ['ui/index.html'],
+      ui: { entry: 'ui/index.html', bridge: 1 },
+      capabilities: { imports: [], exports: [] },
+      context: { datasets: [] },
+      contributes: {},
+    });
+    host.registry.installations.set('legacy.notes', {
+      manifest: legacyManifest,
+      repository: 'https://github.com/legacy/notes',
+      codeDirectory: '/tmp/legacy.notes',
+      state: 'enabled',
+      generation: 1,
+    });
+    const entry = await compose({ dialogFile: notesFile, host });
+    const binding = await bindSelectedFor(entry, agentInstanceId, FILE_MEMORY_SOURCE_ID);
+    expect(entry.discoverPluginSources()).toEqual([]);
+
+    const otherStorage = path.join(root, 'profile-b-storage');
+    await fs.mkdir(otherStorage, { recursive: true });
+    const other = await compose({
+      dialogFile: notesFile,
+      storage: otherStorage,
+      profile: 'p_bbbbbbbbbbbbbbbbbbbbbbbb',
+      identity: 'owner-b',
+    });
+    const otherCtx = ctxFor(agentInstanceId, 'chat-1', 'p_bbbbbbbbbbbbbbbbbbbbbbbb', 'owner-b');
+    const otherCatalog = await other.service.discover(otherCtx, { agentInstanceId });
+    if (otherCatalog.status !== 'ok') throw new Error('other profile discover failed');
+    expect(otherCatalog.value.bindings).toEqual([]);
+    const crossPreview = await other.service.preview(otherCtx, {
+      ...targetOf(agentInstanceId, binding),
+      operation: 'get',
+    });
+    expect(crossPreview.status).toBe('unauthorized');
+
+    // Presenting the wrong Profile identity to the owning composition is
+    // rejected even with a valid binding id and version.
+    const forged = await entry.service.preview(
+      ctxFor(agentInstanceId, 'chat-1', 'p_bbbbbbbbbbbbbbbbbbbbbbbb', 'owner-b'),
+      {
+        ...targetOf(agentInstanceId, await freshBinding(entry, agentInstanceId, binding.bindingId)),
+        operation: 'get',
+      },
+    );
+    expect(forged.status).toBe('unauthorized');
+
+    // The owning Profile is unaffected by the other Profile's attempts.
+    const ownPreview = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, binding.bindingId),
+    );
+    expect(ownPreview.items[0]!.text).toContain('Profile 甲的标记');
+  });
 });
