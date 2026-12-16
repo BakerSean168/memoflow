@@ -396,6 +396,33 @@ describe('T3 model picker / conditional traits / enforced permissions', () => {
     wrapper.unmount();
   });
 
+  it('uses the automatic switch for a second Codex instance even on incomplete timelines', async () => {
+    const source = { ...agents[2]!, configured: true };
+    const target = { ...source, id: 'local:other', name: 'Other' };
+    const model = {
+      ...models[0]!,
+      agentKey: target.id,
+      agentInstanceId: 'other',
+      providerId: 'other',
+    };
+    const wrapper = setup({
+      agents: [source, target],
+      models: [model],
+      native: true,
+      hasNativeConversation: true,
+      hasConversationHistory: false,
+      selectedAgentId: source.id,
+    });
+    await openModels(wrapper);
+    await wrapper.get('[data-testid="ai-model-picker-agent-local:other"]').trigger('click');
+    expect(wrapper.get('[data-testid="ai-model-picker-option"]').text()).toContain('自动续接');
+    await wrapper
+      .get('[data-testid="ai-model-picker-search"]')
+      .trigger('keydown', { key: 'Enter' });
+    expect(wrapper.emitted('switchWithHistory')).toEqual([[model.key, target.id]]);
+    wrapper.unmount();
+  });
+
   it('labels the direct handoff gesture and keeps review separate for an open native chat', async () => {
     const source = { ...agents[2]!, configured: true };
     const target = { ...source, id: 'local:claude', name: 'Claude', driver: 'claude' };
@@ -416,6 +443,7 @@ describe('T3 model picker / conditional traits / enforced permissions', () => {
     await wrapper.get('[data-testid="ai-model-picker-agent-local:claude"]').trigger('click');
     const row = wrapper.get('[data-testid="ai-model-picker-option"]');
     expect(row.text()).toContain('普通聊天正文');
+    expect(row.text()).not.toContain('自动续接');
     const base = {
       id: 'row',
       role: 'user' as const,

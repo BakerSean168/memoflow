@@ -1918,8 +1918,7 @@ export class LocalAgentRuntime {
         expected.target.modelId !== input.modelId ||
         expected.target.revision !== target.revision ||
         expected.target.createdAt !== target.createdAt ||
-        current.connectionId === target.id ||
-        (expected.resumeNative ? Boolean(input.selection?.length) : !input.selection?.length))
+        current.connectionId === target.id)
     )
       throw new LocalAgentError('CONFLICT');
     // The switch must be usable immediately: an unknown catalog passes through so
@@ -1946,15 +1945,19 @@ export class LocalAgentRuntime {
     }
     // A model-only change never expands or replaces an existing grant.
     const selection = HandoffSelectionSchema.parse(input.selection ?? []);
-    const transfer = current.connectionId !== target.id && selection.length > 0;
+    // A direct picker switch supplies both endpoints. Its visible text is a fallback
+    // only. Never replay it into a resumed session or override a reviewed selection.
+    const resume =
+      expected && this.options.store.sessionTransition(current, target, true) === 'continue';
+    if (expected && !resume && !selection.length) throw new LocalAgentError('CONFLICT');
+    const transfer = !resume && current.connectionId !== target.id && selection.length > 0;
     const targetProof = transfer
       ? await this.handoffTargetProof(identityId, target, input.modelId)
       : null;
     if (transfer && !targetProof) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
-    const sourceProof = expected
-      ? await this.handoffSourceProof(identityId, expected.source)
-      : null;
-    if (expected && !sourceProof) throw new LocalAgentError('CONFLICT');
+    const sourceProof =
+      expected && !resume ? await this.handoffSourceProof(identityId, expected.source) : null;
+    if (expected && !resume && !sourceProof) throw new LocalAgentError('CONFLICT');
     const references = handoffReferences(selection);
     const history = transfer
       ? await this.persist(() => this.options.store.listMessages(identityId, id))

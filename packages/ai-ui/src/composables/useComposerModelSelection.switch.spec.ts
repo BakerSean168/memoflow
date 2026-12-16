@@ -325,19 +325,17 @@ describe('in-thread Agent and model switch', () => {
     );
   });
 
-  it('requests full continuation separately from selected history for matching drivers', async () => {
-    const view = mounted({ history: true });
+  it('lets the host resume a compatible binding even without visible fallback text', async () => {
+    const view = mounted({ history: true, livePair: true });
     view.registrySnapshot.value.instances[1]!.driver = 'codex';
-    const pending = view.composer.selectComposerModel('sonnet', 'local:connection-claude');
-    await vi.waitFor(() => expect(view.composer.handoffPrompt.value?.allowResume).toBe(true));
-    view.composer.finishHandoff('resume');
-    await pending;
+    await view.composer.switchWithHistory('sonnet', 'local:connection-claude', false);
+    expect(view.composer.handoffPrompt.value).toBeNull();
     expect(view.localAgent.switchConversation).toHaveBeenCalledWith(
       'conversation-1',
       'connection-claude',
       'sonnet',
       [],
-      expect.objectContaining({ resumeNative: true, owner: identity }),
+      expect.objectContaining({ owner: identity }),
     );
   });
 
@@ -345,7 +343,6 @@ describe('in-thread Agent and model switch', () => {
     const view = mounted({ history: true });
     const pending = view.composer.selectComposerModel('sonnet', 'local:connection-claude');
     await vi.waitFor(() => expect(view.composer.handoffPrompt.value).not.toBeNull());
-    expect(view.composer.handoffPrompt.value?.allowResume).toBe(false);
     view.composer.finishHandoff([]);
     await pending;
     expect(view.localAgent.switchConversation).toHaveBeenCalledWith(

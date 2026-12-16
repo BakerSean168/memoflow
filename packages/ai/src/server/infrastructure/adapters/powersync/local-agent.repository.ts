@@ -411,12 +411,29 @@ export class LocalAgentRepository {
       );
     });
   }
+  sessionTransition(
+    conversation: StoredLocalConversation,
+    connection: LocalAgentConnection,
+    automatic: boolean,
+  ) {
+    return nativeSessionTransition({
+      sameInstance: conversation.connectionId === connection.id,
+      automatic: automatic && !conversation.pendingHandoff,
+      sameLaunch:
+        conversation.driver === connection.driver &&
+        conversation.connectionFingerprint === connectionFingerprint(connection),
+      driver: connection.driver,
+      hasSession: Boolean(conversation.nativeSessionId),
+      hasAccountBinding: Boolean(conversation.accountFingerprint),
+    });
+  }
+
   /**
    * Move an existing conversation to another Agent/model without creating a new
    * one (T3 `provider.switch`).
    *
    * History, item ordering and the conversation id are untouched. Cross-instance
-   * switches clear native state unless explicitly resuming a compatible binding.
+   * switches clear native state unless automatically resuming a compatible binding.
    */
   async switchConversation(
     owner: string,
@@ -456,11 +473,8 @@ export class LocalAgentRepository {
         );
         if (
           !previous.enabled ||
-          (input.expected.resumeNative &&
-            (input.handoff ||
-              conversation.pendingHandoff ||
-              previous.id === connection.id ||
-              connectionFingerprint(previous) !== conversation.connectionFingerprint)) ||
+          (!input.handoff &&
+            connectionFingerprint(previous) !== conversation.connectionFingerprint) ||
           source.id !== previous.id ||
           source.modelId !== conversation.modelId ||
           source.revision !== previous.revision ||
@@ -474,14 +488,13 @@ export class LocalAgentRepository {
       }
       const sameConnection = conversation.connectionId === connection.id;
       const fingerprint = connectionFingerprint(connection);
-      const transition = nativeSessionTransition({
-        sameInstance: sameConnection,
-        resumeNative: Boolean(input.expected?.resumeNative),
-        sameLaunch: conversation.connectionFingerprint === fingerprint,
-        driver: connection.driver,
-        hasSession: Boolean(conversation.nativeSessionId),
-        hasAccountBinding: Boolean(conversation.accountFingerprint),
-      });
+      const transition = this.sessionTransition(
+        conversation,
+        connection,
+        Boolean(input.expected && !input.handoff),
+      );
+      if (input.expected && !input.handoff && transition !== 'continue')
+        throw new LocalAgentError('CONFLICT');
       if (transition === 'reject') throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
       const next = StoredConversationSchema.parse({
         ...conversation,

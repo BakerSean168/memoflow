@@ -57,6 +57,7 @@ const props = defineProps<{
   nativeModelOptions?: LocalAgentModelOptions;
   native: boolean;
   hasConversationHistory?: boolean;
+  hasNativeConversation?: boolean;
   permissionMode?: AIChatPermissionMode;
   disabled: boolean;
   loading?: boolean;
@@ -421,10 +422,17 @@ function addProvider() {
 function focusTraits() {
   traitsPanel.value?.focusSelected();
 }
+function canResumeDriver(model: ComposerModel) {
+  const driver = agentsById.value.get(model.agentKey)?.driver;
+  return (
+    (driver === 'codex' || driver === 'claude') &&
+    driver === agentsById.value.get(props.selectedAgentId)?.driver
+  );
+}
 function offersHandoff(model: ComposerModel) {
   return (
     props.native &&
-    props.hasConversationHistory &&
+    (props.hasConversationHistory || (props.hasNativeConversation && canResumeDriver(model))) &&
     model.agentKey !== props.selectedAgentId &&
     model.agentKey.startsWith('local:') &&
     props.agents.some((agent) => agent.id === model.agentKey && agent.configured) &&
@@ -555,8 +563,10 @@ function onSearchKeydown(event: KeyboardEvent) {
     event.stopPropagation();
     if (event.repeat) return;
     const highlighted = highlightedModel.value;
-    // A search shortcut has no explicit consent to carry conversation history.
-    if (highlighted) selectModel(highlighted);
+    if (highlighted) {
+      if (canResumeDriver(highlighted)) chooseRow(highlighted);
+      else selectModel(highlighted);
+    }
   }
 }
 
@@ -619,7 +629,10 @@ function keyboardNavigation(event: KeyboardEvent) {
     event.preventDefault();
     event.stopPropagation();
     const model = visibleModels.value[Number(event.key) - 1];
-    if (model) selectModel(model);
+    if (model) {
+      if (canResumeDriver(model)) chooseRow(model);
+      else selectModel(model);
+    }
     return;
   }
   if (
@@ -980,14 +993,21 @@ watch([activeSection, search, () => enabledAgents.value.length], () => {
                           </span>
                           <span v-if="offersHandoff(model)" class="mt-1 block text-xs text-primary">
                             {{
-                              t('aiAssistant.composer.handoffDirect', {
-                                limit: HANDOFF_SELECTION_LIMIT,
-                              })
+                              t(
+                                canResumeDriver(model)
+                                  ? props.hasConversationHistory
+                                    ? 'aiAssistant.composer.handoffAuto'
+                                    : 'aiAssistant.composer.handoffResumeOnly'
+                                  : 'aiAssistant.composer.handoffDirect',
+                                {
+                                  limit: HANDOFF_SELECTION_LIMIT,
+                                },
+                              )
                             }}
                           </span>
                         </span>
                         <kbd
-                          v-if="index < 9 && !offersHandoff(model)"
+                          v-if="index < 9 && (!offersHandoff(model) || canResumeDriver(model))"
                           class="mt-0.5 shrink-0 text-[9px] text-muted-foreground"
                           data-testid="ai-model-picker-shortcut"
                           >Ctrl+{{ index + 1 }}</kbd
@@ -1006,7 +1026,7 @@ watch([activeSection, search, () => enabledAgents.value.length], () => {
                       >
                         {{ t('aiAssistant.composer.handoffReview') }}
                         <kbd
-                          v-if="index < 9"
+                          v-if="index < 9 && !canResumeDriver(model)"
                           class="block text-[9px] text-muted-foreground"
                           data-testid="ai-model-picker-shortcut"
                           >Ctrl+{{ index + 1 }}</kbd

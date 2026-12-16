@@ -117,10 +117,10 @@ export default {
       },
     },
     handoffDirect: 'Switch and include up to {limit} chat messages on your next turn',
+    handoffResumeOnly: 'Resume when compatible without forwarding chat text',
+    handoffAuto:
+      'Resume when compatible, otherwise include up to {limit} chat messages on your next turn',
     handoffReview: 'Review or skip',
-    resumeNative: 'Resume full native session',
-    resumeNativeHelp:
-      'This keeps the entire native context, including unchecked messages below. Requires the same launch configuration and account.',
     handoffChanged: 'No eligible chat text or the conversation changed. Choose Review or skip.',
     handoffTitle: 'Switch to {target}',
     handoffHelp:

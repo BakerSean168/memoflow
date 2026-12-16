@@ -582,7 +582,7 @@ describe('in-thread Agent switch', () => {
   });
 
   it.each(['codex', 'claude'] as const)(
-    'resumes %s only on explicit compatible instance changes',
+    'resumes %s automatically on compatible direct switches',
     async (driver) => {
       const db = createLocalAgentSqlite();
       databases.push(db);
@@ -637,23 +637,24 @@ describe('in-thread Agent switch', () => {
             conversationId: id,
             source: endpoint(first),
             target: endpoint(target),
-            resumeNative: true,
           },
         });
-      await expect(resume(second, await visibleSelection(store, id))).rejects.toMatchObject({
-        code: 'CONFLICT',
-      });
-      await expect(resume(other)).rejects.toMatchObject({
-        code: 'LOCAL_AGENT_SESSION_UNAVAILABLE',
-      });
+      const fallback = await visibleSelection(store, id);
+      await expect(resume(other)).rejects.toMatchObject({ code: 'CONFLICT' });
       expect((await store.getConversation('owner', id)).connectionId).toBe(first.id);
-      await resume(second);
+      await resume(second, fallback);
+      expect((await store.getConversation('owner', id)).pendingHandoff).toBeUndefined();
       expect(log).toHaveLength(1);
       await send();
       expect(log[1]).toMatchObject({ connectionId: second.id, session: `native-${first.id}` });
       expect(JSON.stringify(log[1])).not.toContain('memoflow_thread_handoff');
       await runtime.switchConversation('owner', id, { connectionId: first.id, modelId: 'model' });
       expect((await store.getConversation('owner', id)).nativeSessionId).toBeNull();
+      await send();
+      await resume(other, fallback);
+      const switched = await store.getConversation('owner', id);
+      expect(switched.nativeSessionId).toBeNull();
+      expect(switched.pendingHandoff?.selection).toHaveLength(fallback.length);
       await runtime.dispose();
     },
   );
