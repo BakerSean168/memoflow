@@ -64,9 +64,8 @@ export class TextMemoryError extends Error {
 
 /** Map host-side file errors to the M01 failure union without leaking paths or messages. */
 export function toMemoryFailure(error: unknown): MemoryFailure {
-  return {
-    status: error instanceof TextMemoryError ? failureStatusByCode[error.code] : 'failed',
-  };
+  const mapped = error instanceof TextMemoryError ? error : mapFsError(error);
+  return { status: failureStatusByCode[mapped.code] };
 }
 
 export interface TextMemoryFileHandle {
@@ -213,6 +212,9 @@ export class TextMemoryFilePicker {
     }
     if (options.signal?.aborted) return { status: 'cancelled' };
     if (chosen.canceled || chosen.filePaths.length === 0) return { status: 'cancelled' };
+    if (chosen.filePaths.length !== 1) {
+      return { status: 'failed', code: 'selection_invalid', failure: 'unauthorized' };
+    }
 
     try {
       const filePath = chosen.filePaths[0];
@@ -347,7 +349,9 @@ export function createUserTextMemoryProvider(
 ): TextMemoryProvider {
   const maxBytes = options.maxBytes ?? TEXT_MEMORY_MAX_FILE_BYTES;
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new TextMemoryError('failed');
-  if (typeof options.text !== 'string') throw new TextMemoryError('failed');
+  if (typeof options.text !== 'string' || !isWellFormedText(options.text)) {
+    throw new TextMemoryError('invalid_encoding');
+  }
   if (Buffer.byteLength(options.text, TEXT_MEMORY_ENCODING) > maxBytes) {
     throw new TextMemoryError('too_large', maxBytes);
   }
@@ -472,16 +476,10 @@ class TextMemoryFileProviderCore implements MemoryProviderCore {
               const selected = chunks.find((chunk) => chunk.id === input.itemId);
               if (!selected) return { status: 'failed' as const };
               const budget = previewBudget(input.maxChars);
-              const items: MemoryProviderItem[] =
-                budget > 0 && input.limit !== 0
-                  ? [
-                      {
-                        id: selected.id,
-                        text: selected.text.slice(0, budget),
-                        truncated: selected.text.length > budget,
-                      },
-                    ]
-                  : [];
+              const text = budget > 0 && input.limit > 0 ? sliceText(selected.text, budget) : '';
+              const items: MemoryProviderItem[] = text
+                ? [{ id: selected.id, text, truncated: selected.text.length > text.length }]
+                : [];
               return { status: 'ok' as const, revision: snapshot.revision, items };
             }
             return {
@@ -667,16 +665,10 @@ class UserTextMemoryProviderCore implements MemoryProviderCore {
           const selected = chunks.find((chunk) => chunk.id === input.itemId);
           if (!selected) return { status: 'failed' as const };
           const budget = previewBudget(input.maxChars);
-          const items: MemoryProviderItem[] =
-            budget > 0 && input.limit !== 0
-              ? [
-                  {
-                    id: selected.id,
-                    text: selected.text.slice(0, budget),
-                    truncated: selected.text.length > budget,
-                  },
-                ]
-              : [];
+          const text = budget > 0 && input.limit > 0 ? sliceText(selected.text, budget) : '';
+          const items: MemoryProviderItem[] = text
+            ? [{ id: selected.id, text, truncated: selected.text.length > text.length }]
+            : [];
           return { status: 'ok' as const, revision: this.revision, items };
         }
         return {
@@ -752,7 +744,7 @@ function filePreviewKind(filePath: string): 'markdown' | 'text' {
 
 function selectionDisplayName(filePath: string): string {
   const name = basename(filePath).trim();
-  return (name || 'Text file').slice(0, MAX_DISPLAY_NAME_LENGTH).trim() || 'Text file';
+  return sliceText(name || 'Text file', MAX_DISPLAY_NAME_LENGTH).trim() || 'Text file';
 }
 
 function modeIsWritable(mode: number): boolean {
@@ -908,8 +900,35 @@ function withPathLock<T>(key: string, operation: () => Promise<T>): Promise<T> {
   });
 }
 
+function isWellFormedText(text: string): boolean {
+  for (let index = 0; index < text.length; index++) {
+    const code = text.charCodeAt(index);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = text.charCodeAt(index + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return false;
+      index++;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Slice by UTF-16 budget without leaving a lone surrogate at the cut. */
+function sliceText(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const sliced = text.slice(0, maxChars);
+  const last = sliced.charCodeAt(sliced.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? sliced.slice(0, -1) : sliced;
+}
+
 function validConfirmedText(text: string): boolean {
-  return typeof text === 'string' && text.trim().length > 0 && text.length <= MEMORY_MAX_TEXT_CHARS;
+  return (
+    typeof text === 'string' &&
+    text.trim().length > 0 &&
+    text.length <= MEMORY_MAX_TEXT_CHARS &&
+    isWellFormedText(text)
+  );
 }
 
 function newlineStyle(content: string): '\r\n' | '\n' {
@@ -1033,7 +1052,7 @@ function selectPreviewItems(
   let consumed = 0;
   for (const chunk of chunks) {
     if (items.length >= maxItems || remaining <= 0) break;
-    const text = chunk.text.slice(0, remaining);
+    const text = sliceText(chunk.text, remaining);
     if (!text) break;
     items.push({
       id: chunk.id,

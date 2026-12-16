@@ -582,6 +582,144 @@ describe('text memory file provider', () => {
     }
   });
 
+  it('never rewrites the original file on pick, probe or preview, in either mode', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-text-no-rewrite-'));
+    try {
+      const filePath = join(root, '原文 original.md');
+      const original = Buffer.concat([BOM, Buffer.from('# 标题\r\n正文 a😀b', 'utf8')]);
+      await fs.writeFile(filePath, original);
+      const past = new Date('2020-01-02T03:04:05.000Z');
+      await fs.utimes(filePath, past, past);
+      const before = await fs.stat(filePath);
+
+      const picker = new TextMemoryFilePicker({ dialogs: pickerDialogs(filePath) });
+      const picked = await picker.pick({ readOnly: true });
+      expect(picked).toMatchObject({ status: 'ok', readOnly: true });
+      if (picked.status !== 'ok') throw new Error(picked.status);
+      const readOnlyProvider = await picker.open(picked.selection.selectionId);
+      expect(readOnlyProvider.remember).toBeUndefined();
+      expect(await readOnlyProvider.probe(neverAbort())).toMatchObject({ status: 'ok' });
+      const preview = await read(readOnlyProvider, { maxChars: 11 });
+      if (preview.status !== 'ok') throw new Error(preview.status);
+      // The UTF-16 budget must not split the emoji surrogate pair.
+      expect(preview.items.map((item) => item.text).join('')).toBe('# 标题\r\n正文 a');
+      const clipped = await read(readOnlyProvider, { itemId: 'chunk-0', maxChars: 11 });
+      if (clipped.status !== 'ok') throw new Error(clipped.status);
+      expect(clipped.items[0]?.truncated).toBe(true);
+      expect(await read(readOnlyProvider, { itemId: 'chunk-0', limit: 0 })).toMatchObject({
+        status: 'ok',
+        items: [],
+      });
+      await readOnlyProvider.close();
+      picker.close();
+
+      const writable = createTextMemoryFileProvider({ path: filePath });
+      const probed = await writable.probe(neverAbort());
+      if (probed.status !== 'ok') throw new Error(probed.status);
+      expect(await read(writable)).toMatchObject({ status: 'ok' });
+      expect(
+        await remember(writable, { text: '\uD800broken', expectedRevision: probed.revision }),
+      ).toEqual({ status: 'failed' });
+      await writable.close();
+
+      expect(await fs.readFile(filePath)).toEqual(original);
+      const after = await fs.stat(filePath);
+      expect(after.mtimeMs).toBe(before.mtimeMs);
+      expect(after.size).toBe(before.size);
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('fails closed on invalid encoding, oversize, vanished paths and denied reads', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-text-fail-closed-'));
+    try {
+      const utf16Path = join(root, 'utf16.txt');
+      const utf16Bytes = Buffer.from([0xff, 0xfe, 0x61, 0x00, 0x62, 0x00]);
+      await fs.writeFile(utf16Path, utf16Bytes);
+      const utf16 = createTextMemoryFileProvider({ path: utf16Path });
+      expect(await utf16.probe(neverAbort())).toEqual({ status: 'failed' });
+      expect(await read(utf16)).toEqual({ status: 'failed' });
+      expect(await remember(utf16, { text: 'x', expectedRevision: 'file:stale' })).toEqual({
+        status: 'failed',
+      });
+      await utf16.close();
+      expect(await fs.readFile(utf16Path)).toEqual(utf16Bytes);
+
+      const largePath = join(root, 'large.txt');
+      await fs.writeFile(largePath, 'x'.repeat(20), 'utf8');
+      const large = createTextMemoryFileProvider({ path: largePath, maxBytes: 16 });
+      expect(await large.probe(neverAbort())).toEqual({ status: 'failed' });
+      expect(await read(large)).toEqual({ status: 'failed' });
+      await large.close();
+
+      const nearLimitPath = join(root, 'near-limit.txt');
+      await fs.writeFile(nearLimitPath, '123456789012', 'utf8');
+      const nearLimit = createTextMemoryFileProvider({ path: nearLimitPath, maxBytes: 16 });
+      const nearProbed = await nearLimit.probe(neverAbort());
+      if (nearProbed.status !== 'ok') throw new Error(nearProbed.status);
+      expect(
+        await remember(nearLimit, { text: '12345', expectedRevision: nearProbed.revision }),
+      ).toEqual({ status: 'failed' });
+      await nearLimit.close();
+      expect(await fs.readFile(nearLimitPath, 'utf8')).toBe('123456789012');
+
+      const vanishedPath = join(root, 'vanished.md');
+      await fs.writeFile(vanishedPath, 'gone soon', 'utf8');
+      const vanished = createTextMemoryFileProvider({ path: vanishedPath });
+      const vanishedProbed = await vanished.probe(neverAbort());
+      if (vanishedProbed.status !== 'ok') throw new Error(vanishedProbed.status);
+      await fs.rm(vanishedPath);
+      expect(await vanished.probe(neverAbort())).toEqual({ status: 'unavailable' });
+      expect(await read(vanished)).toEqual({ status: 'unavailable' });
+      expect(
+        await remember(vanished, { text: 'x', expectedRevision: vanishedProbed.revision }),
+      ).toEqual({ status: 'unavailable' });
+      await vanished.close();
+      await expect(fs.stat(vanishedPath)).rejects.toMatchObject({ code: 'ENOENT' });
+
+      const grantPath = join(root, 'grant.txt');
+      await fs.writeFile(grantPath, 'grant', 'utf8');
+      const grantPicker = new TextMemoryFilePicker({
+        dialogs: pickerDialogs(grantPath),
+        createSelectionId: () => VALID_SELECTION_ID,
+      });
+      expect((await grantPicker.pick()).status).toBe('ok');
+      await fs.rm(grantPath);
+      await expect(grantPicker.resolve(VALID_SELECTION_ID)).rejects.toMatchObject({
+        code: 'not_found',
+      });
+      grantPicker.close();
+
+      const deniedPath = join(root, 'denied-read.txt');
+      await fs.writeFile(deniedPath, 'keep', 'utf8');
+      const base = baseFileSystem();
+      const deniedFs: TextMemoryFileSystem = {
+        ...base,
+        async open() {
+          throw Object.assign(new Error('denied'), { code: 'EACCES' });
+        },
+      };
+      const deniedPicker = new TextMemoryFilePicker({
+        dialogs: pickerDialogs(deniedPath),
+        fileSystem: deniedFs,
+      });
+      await expect(deniedPicker.pick()).resolves.toMatchObject({
+        status: 'failed',
+        code: 'permission_denied',
+        failure: 'unauthorized',
+      });
+      deniedPicker.close();
+      const denied = createTextMemoryFileProvider({ path: deniedPath, fileSystem: deniedFs });
+      expect(await denied.probe(neverAbort())).toEqual({ status: 'unauthorized' });
+      expect(await read(denied)).toEqual({ status: 'unauthorized' });
+      await denied.close();
+      expect(await fs.readFile(deniedPath, 'utf8')).toBe('keep');
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('releases handles and grants on disconnect while keeping user files usable', async () => {
     const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-text-disconnect-'));
     try {
