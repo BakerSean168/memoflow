@@ -610,8 +610,15 @@ onBeforeUnmount(() => {
         />
         <ProviderSettingsSection />
         <NewSessionDefaultSettings :instances="instances" :bindings="snapshot?.bindings ?? []" />
-        <SettingsSection :title="t('aiAssistant.memory.title')" :description="t('aiAssistant.memory.description')">
-          <AIMemorySettings :key="JSON.stringify([identityScope, selectedId])" :agent="selected" @changed="ai.invalidateConfiguration()" />
+        <SettingsSection
+          :title="t('aiAssistant.memory.title')"
+          :description="t('aiAssistant.memory.description')"
+        >
+          <AIMemorySettings
+            :key="JSON.stringify([identityScope, selectedId])"
+            :agent="selected"
+            @changed="ai.invalidateConfiguration()"
+          />
         </SettingsSection>
         <SettingsSection
           v-if="local"

@@ -992,7 +992,8 @@ export function useAssistantStream(input: {
           status: 'generating',
         },
       );
-      const takeMemory = !queued && choice.runtimeKind === 'local_agent' ? composer.memory?.consume() : undefined;
+      const takeMemory =
+        !queued && choice.runtimeKind === 'local_agent' ? composer.memory?.consume() : undefined;
       if (!draftEdited) {
         chatMessage.value = '';
         draftEdited = false; // The synchronous watch observed our own consumption.

@@ -9,18 +9,13 @@ import {
   type MemoryWriteDraft,
   type MemoryWriteResult,
 } from '@memoflow/ai-contracts';
-import {
-  computed,
-  onScopeDispose,
-  ref,
-  shallowRef,
-  watch,
-  type InjectionKey,
-  type Ref,
-} from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, watch, type InjectionKey, type Ref } from 'vue';
 
 export type MemorySelectionItem = MemoryPreviewItem &
-  Pick<MemoryPreview, 'expiresAt' | 'conversationId' | 'bindingId' | 'bindingVersion' | 'sourceId'> & {
+  Pick<
+    MemoryPreview,
+    'expiresAt' | 'conversationId' | 'bindingId' | 'bindingVersion' | 'sourceId'
+  > & {
     label: string;
   };
 
@@ -85,6 +80,7 @@ export type MemoryPreviewInput = { bindingId: string; bindingVersion: number } &
 export function useChatMemory(input: {
   client: MemoryClient;
   agent: () => string | undefined;
+  agentName?: () => string | undefined;
   identity: () => string;
   revision: () => number;
   conversation: Ref<string | null>;
@@ -94,6 +90,7 @@ export function useChatMemory(input: {
 }) {
   const { client, selection, conversation, busy } = input;
   const agent = computed(input.agent);
+  const agentName = computed(() => input.agentName?.() ?? agent.value);
   const catalog = shallowRef<MemoryResult<'discover'>>();
   const catalogLoading = ref(false);
   const sources = computed(() =>
@@ -169,11 +166,7 @@ export function useChatMemory(input: {
     }
   }
 
-  function findBinding(
-    bindingId: string,
-    bindingVersion: number,
-    agentInstanceId = agent.value,
-  ) {
+  function findBinding(bindingId: string, bindingVersion: number, agentInstanceId = agent.value) {
     if (!agentInstanceId) return;
     return bindings.value.find(
       (binding) =>
@@ -373,6 +366,7 @@ export function useChatMemory(input: {
   return {
     client,
     agent,
+    agentName,
     catalog,
     catalogLoading,
     bindings,

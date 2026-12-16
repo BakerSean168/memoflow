@@ -16,10 +16,20 @@
         @dragleave.prevent="dragging = false"
         @drop.prevent="handleDrop"
       >
-        <div v-if="memory?.selection.items.value.length" class="mb-2 flex max-h-28 flex-wrap gap-1 overflow-y-auto">
-          <Button v-for="item in memory.selection.items.value" :key="item.ref" type="button" variant="secondary" size="sm"
-            class="h-7 max-w-full gap-1 px-2 text-xs" :aria-label="t('aiAssistant.memory.remove', { name: item.label })"
-            @click="memory.selection.remove(item.ref)">
+        <div
+          v-if="memory?.selection.items.value.length"
+          class="mb-2 flex max-h-28 flex-wrap gap-1 overflow-y-auto"
+        >
+          <Button
+            v-for="item in memory.selection.items.value"
+            :key="item.ref"
+            type="button"
+            variant="secondary"
+            size="sm"
+            class="h-7 max-w-full gap-1 px-2 text-xs"
+            :aria-label="t('aiAssistant.memory.remove', { name: item.label })"
+            @click="memory.selection.remove(item.ref)"
+          >
             <span class="truncate">{{ item.label }} · {{ item.text }}</span>
             <X class="size-3 shrink-0" aria-hidden="true" />
           </Button>
@@ -265,7 +275,16 @@
 <script setup lang="ts">
 import AIMemoryPicker from './AIMemoryPicker.vue';
 import { ChatMemoryKey } from '../composables/useChatMemory';
-import { inject, computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import {
+  inject,
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue';
 import AIFooterComposerSurface from './AIFooterComposerSurface.vue';
 import AIFooterComposerFooterControls from './AIFooterComposerFooterControls.vue';
 import AIFooterComposerPrimaryActions from './AIFooterComposerPrimaryActions.vue';

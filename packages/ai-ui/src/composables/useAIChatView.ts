@@ -482,22 +482,38 @@ export function useAIChatView(options: UseAIChatViewOptions) {
         knowledgeCaptureWorkflow.knowledgeCaptureRun.value,
       ].some((run) => run && !['completed', 'failed', 'cancelled'].includes(run.status)),
   );
+  const memoryAgentInstance = () => {
+    const choice = chatSession.runtimeChoice.value;
+    if (
+      toolMode.value !== 'chat' ||
+      workflowSelectionLocked.value ||
+      choice.runtimeKind !== 'local_agent'
+    )
+      return undefined;
+    return catalog.snapshot.value?.instances.find(
+      (instance) => instance.enabled && instance.legacyConnectionId === choice.connectionId,
+    );
+  };
   if (aiUiHost.memoryClient) {
-    provide(ChatMemoryKey, useChatMemory({
-      client: aiUiHost.memoryClient,
-      selection: chatSession.memorySelection,
-      identity: resolveIdentity,
-      revision: () => configurationRevision?.value ?? 0,
-      conversation: chatSession.chatConversationId,
-      busy: chatSession.chatLoading,
-      ensureConversation: signal => chatSession.ensureConversationCreated(service, getDefaultConversationName('chat'), signal),
-      agent: () => {
-        const choice = chatSession.runtimeChoice.value;
-        if (toolMode.value !== 'chat' || workflowSelectionLocked.value || choice.runtimeKind !== 'local_agent') return;
-        return catalog.snapshot.value?.instances.find(instance =>
-          instance.enabled && instance.legacyConnectionId === choice.connectionId)?.instanceId;
-      },
-    }));
+    provide(
+      ChatMemoryKey,
+      useChatMemory({
+        client: aiUiHost.memoryClient,
+        selection: chatSession.memorySelection,
+        identity: resolveIdentity,
+        revision: () => configurationRevision?.value ?? 0,
+        conversation: chatSession.chatConversationId,
+        busy: chatSession.chatLoading,
+        ensureConversation: (signal) =>
+          chatSession.ensureConversationCreated(
+            service,
+            getDefaultConversationName('chat'),
+            signal,
+          ),
+        agent: () => memoryAgentInstance()?.instanceId,
+        agentName: () => memoryAgentInstance()?.name,
+      }),
+    );
   }
   const canSendMessage = computed(
     () =>

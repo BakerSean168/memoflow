@@ -254,7 +254,10 @@
                     "
                     :generating="assistantRowItem(row).status === 'generating'"
                   />
-                  <AIMemoryReceipt v-if="assistantRowItem(row).memoryReceipt && terminalRow(row)" :receipt="assistantRowItem(row).memoryReceipt!" />
+                  <AIMemoryReceipt
+                    v-if="assistantRowItem(row).memoryReceipt && terminalRow(row)"
+                    :receipt="assistantRowItem(row).memoryReceipt!"
+                  />
                   <p
                     v-if="assistantRowItem(row).status === 'error'"
                     class="mt-2 break-words text-xs text-destructive"
@@ -1117,8 +1120,12 @@ function userRowItem(row: { id: string }): ChatItem {
 
 function terminalRow(row: { id: string }) {
   const item = assistantRowItem(row);
-  const text = item.items?.filter(entry => entry.kind === 'assistant_text' && entry.content.trim());
-  return text?.length ? row.id === `${item.id}#${text[text.length - 1]!.itemId}` : row.id === item.id;
+  const text = item.items?.filter(
+    (entry) => entry.kind === 'assistant_text' && entry.content.trim(),
+  );
+  return text?.length
+    ? row.id === `${item.id}#${text[text.length - 1]!.itemId}`
+    : row.id === item.id;
 }
 
 function assistantRowItem(row: { id: string }): ChatItem {

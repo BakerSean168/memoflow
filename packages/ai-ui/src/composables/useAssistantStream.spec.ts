@@ -155,20 +155,26 @@ function pendingRequest(timeline: Ref<ChatItem[]>): ChatAskUserRequest | undefin
 }
 
 describe('memory delivery', () => {
-  it.each(['failed', 'cancelled', 'completed'] as const)('keeps the host receipt when the run is %s', async (outcome) => {
-    const { timeline, runtime, stream } = createHarness();
-    const memoryReceipt = { status: 'not_delivered', items: [{ status: 'omitted', reason: 'budget' }] };
-    runtime.streamMessage.mockImplementation(async (_command, handlers) => {
-      handlers.onEvent?.(assistantRunStarted());
-      handlers.onEvent?.({
-        ...assistantRunStarted(),
-        type: `assistant.run.${outcome}`,
-        data: { memoryReceipt, content: '', message: 'failed', code: 'FAILED' },
-      } as AssistantRuntimeEvent);
-    });
-    await stream.handleSendChat({} as never, MODEL, 'New chat', () => undefined);
-    expect(timeline.value.at(-1)?.memoryReceipt).toEqual(memoryReceipt);
-  });
+  it.each(['failed', 'cancelled', 'completed'] as const)(
+    'keeps the host receipt when the run is %s',
+    async (outcome) => {
+      const { timeline, runtime, stream } = createHarness();
+      const memoryReceipt = {
+        status: 'not_delivered',
+        items: [{ status: 'omitted', reason: 'budget' }],
+      };
+      runtime.streamMessage.mockImplementation(async (_command, handlers) => {
+        handlers.onEvent?.(assistantRunStarted());
+        handlers.onEvent?.({
+          ...assistantRunStarted(),
+          type: `assistant.run.${outcome}`,
+          data: { memoryReceipt, content: '', message: 'failed', code: 'FAILED' },
+        } as AssistantRuntimeEvent);
+      });
+      await stream.handleSendChat({} as never, MODEL, 'New chat', () => undefined);
+      expect(timeline.value.at(-1)?.memoryReceipt).toEqual(memoryReceipt);
+    },
+  );
 });
 
 describe('useAssistantStream ask_user lifecycle', () => {
