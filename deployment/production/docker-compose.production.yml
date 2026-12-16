@@ -21,7 +21,7 @@ services:
       POSTGRES_USER: ${DB_USER:?set DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
       POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
-      TZ: ${TZ:-Asia/Shanghai}
+      TZ: ${TZ:-UTC}
     ports:
       - '127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432'
     volumes:
@@ -34,6 +34,8 @@ services:
       - max_wal_senders=10
       - -c
       - max_replication_slots=10
+      - -c
+      - timezone=UTC
     networks:
       - memoflow-network
     healthcheck:
@@ -185,7 +187,7 @@ services:
       POWERSYNC_SNAPSHOT_DIR: ${POWERSYNC_SNAPSHOT_DIR:-/var/lib/memoflow/powersync-snapshots}
       SNAPSHOT_REBUILD_ENABLED: ${SNAPSHOT_REBUILD_ENABLED:-false}
       SNAPSHOT_REBUILD_SCHEDULE: '${SNAPSHOT_REBUILD_SCHEDULE:-0 */4 * * *}'
-      TZ: ${TZ:-Asia/Shanghai}
+      TZ: ${TZ:-UTC}
     volumes:
       - api-logs:/app/apps/api/logs
       - api-uploads:/app/uploads
@@ -229,7 +231,7 @@ services:
       PS_JWK_N: ${POWERSYNC_PUBLIC_KEY_N:?set POWERSYNC_PUBLIC_KEY_N}
       PS_JWK_E: ${POWERSYNC_PUBLIC_KEY_E:-AQAB}
       PS_JWK_KID: ${POWERSYNC_KEY_ID:?set POWERSYNC_KEY_ID}
-      TZ: ${TZ:-Asia/Shanghai}
+      TZ: ${TZ:-UTC}
     volumes:
       - ./docker/powersync/powersync.yaml:/config/powersync.yaml:ro
       - ./docker/powersync/sync-config.yaml:/config/sync-config.yaml:ro
