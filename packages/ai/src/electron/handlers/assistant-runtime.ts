@@ -6,7 +6,6 @@ import {
 } from '@memoflow/desktop-contracts';
 import {
   type AssistantRuntimeEvent,
-  type MemoryRef,
   AssistantRuntimeApprovalCommandSchema,
   AssistantAttentionListRequestSchema,
   AssistantAttentionListResponseSchema,
@@ -305,9 +304,7 @@ export function registerAssistantRuntimeHandlers(
         abortController,
         webContentsId: event.sender.id,
       });
-      const dispatchInput: Parameters<typeof runtime.dispatchMessage>[0] & {
-        memoryRefs?: readonly MemoryRef[];
-      } = {
+      const dispatchInput: Parameters<typeof runtime.dispatchMessage>[0] = {
         identityId: requestContext.identityId,
         conversationId: messageCommand.conversationId,
         content: messageCommand.content,
