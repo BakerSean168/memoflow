@@ -117,6 +117,26 @@ export function createPluginCardService(deps: PluginCardServiceDeps) {
   }
 
   /**
+   * Delivery-point recheck after parallel card reads or aggregation waits:
+   * the handle must still be the enabled generation and each ready source
+   * card must still be declared and granted. Revocation degrades that card to
+   * `unavailable`; a stale/disabled handle keeps the existing handle errors so
+   * readRequest maps them and readAll drops the group.
+   */
+  function settle(handle: PluginCardHandle, views: readonly PluginCardView[]): PluginCardView[] {
+    const installation = current(handle);
+    const declared = new Set(installation.manifest.capabilities.exports);
+    const granted = deps.granted(installation.manifest.id);
+    return views.map((view) => {
+      const card = view.card;
+      if (card.kind === 'link') return view;
+      if (!declared.has(card.source.capability) || !granted.has(card.source.capability))
+        return unavailable(card, 'CAPABILITY_UNAVAILABLE');
+      return view;
+    });
+  }
+
+  /**
    * Returns host-renderable views for one surface. Link cards are static; every
    * other card fetches its value through the export port only when the manifest
    * declares the source export and the plugin is granted it. A failing,
@@ -130,10 +150,10 @@ export function createPluginCardService(deps: PluginCardServiceDeps) {
     const installation = current(handle);
     const cards = deps.registry.cardsForSurface(installation.manifest.id, surface);
     const declared = new Set(installation.manifest.capabilities.exports);
-    const granted = deps.granted(installation.manifest.id);
-    return Promise.all(
+    const views = await Promise.all(
       cards.map(async (card) => {
         if (card.kind === 'link') return { state: 'ready' as const, card, value: card.value };
+        const granted = deps.granted(installation.manifest.id);
         if (!declared.has(card.source.capability) || !granted.has(card.source.capability))
           return unavailable(card, 'CAPABILITY_UNAVAILABLE');
         try {
@@ -146,6 +166,7 @@ export function createPluginCardService(deps: PluginCardServiceDeps) {
         }
       }),
     );
+    return settle(handle, views);
   }
 
   const failure = (code: PluginCardErrorCode): PluginCardsReadResponse => ({
@@ -174,21 +195,34 @@ export function createPluginCardService(deps: PluginCardServiceDeps) {
       }
     }
     const groups: PluginCardGroup[] = [];
+    const groupFor = (pluginId: string, cards: PluginCardView[]): PluginCardGroup =>
+      Object.freeze({
+        pluginId,
+        cards: Object.freeze(cards) as PluginCardView[],
+      });
     for (const handle of handles) {
       try {
         const cards = await read(handle, surface);
-        if (cards.length)
-          groups.push(
-            Object.freeze({
-              pluginId: handle.pluginId,
-              cards: Object.freeze(cards) as PluginCardView[],
-            }),
-          );
+        if (cards.length) groups.push(groupFor(handle.pluginId, cards));
       } catch {
         // Stale or disabled handle: this plugin contributes nothing to the surface.
       }
     }
-    return Object.freeze(groups);
+    // Earlier groups waited while later plugins read. Re-check each handle and
+    // live grant before delivering the aggregate; revocation degrades a card,
+    // while a stale/disabled handle drops that group as above.
+    const settled: PluginCardGroup[] = [];
+    for (const group of groups) {
+      const handle = handles.find((candidate) => candidate.pluginId === group.pluginId);
+      if (!handle) continue;
+      try {
+        const cards = settle(handle, group.cards);
+        if (cards.length) settled.push(groupFor(group.pluginId, cards));
+      } catch {
+        // Stale or disabled during another plugin's read: contributes nothing.
+      }
+    }
+    return Object.freeze(settled);
   }
 
   /** IPC adapter: validates the wire request and never throws across the boundary. */

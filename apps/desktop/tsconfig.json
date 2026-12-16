@@ -11,6 +11,9 @@
     "sourceMap": false,
     "paths": {
       "@memoflow/plugin-contracts": ["../../packages/plugin-contracts/src/index.ts"],
+      "@memoflow/plugin-contracts/fixtures/plugin-packages": [
+        "../../packages/plugin-contracts/fixtures/plugin-packages.ts"
+      ],
       "@memoflow/cloud-auth-contracts": ["../../packages/cloud-auth-contracts/src/index.ts"],
       "@memoflow/cloud-auth-contracts/*": ["../../packages/cloud-auth-contracts/src/*.ts"],
       "@memoflow/agent-gateway": ["../../packages/agent-gateway/src/index.ts"],
