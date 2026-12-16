@@ -6,7 +6,7 @@ tags:
   - t3code
 description: MemoFlow 通用 Agent Chat 与 T3 Code 的行为对齐基线、缺陷复现与 native/runtime/contract/persistence 映射
 created: 2026-11-30T00:00:00+08:00
-updated: 2026-12-15T00:00:00+08:00
+updated: 2026-12-16T00:00:00+08:00
 ---
 
 # AI Chat × T3 Code 行为映射（基线冻结）
@@ -14,6 +14,23 @@ updated: 2026-12-15T00:00:00+08:00
 > 本页是 #1129 母单与 #1150 验收补缺单的**基线证据**，不是实施计划。它固定审查 SHA、记录四个用户可见问题的复现机制、给出全层映射状态，并说明旧历史与其他 provider 的降级口径。实施批次与验收清单仍由 GitHub Issue 持有。
 >
 > 状态口径只有五种：**已等价**（有代码/测试证据，行为一致）、**已确认缺陷**（源码可复现，不依赖运行）、**待实测**（静态不可判定，须真实事件或截图）、**业务差异**（有意保留的 MemoFlow 业务）、**已裁定排除**（用户明确不做）。本单不把未实测项预判为失败。
+
+## 会话内查找与待发消息
+
+下列交互基于 T3 Code `e783df705`。原 C01–C06 对照保留其当时的版本。对照 [f2cb0959 到 ffbbc5dfd 的源码变化](https://github.com/pingdotgg/t3code/compare/f2cb0959d8b78014f3f003d84b206569dbb4af05...ffbbc5dfdd13054f3c5f4b0fd336693324b56d64) 时，需区分以下边界。
+
+- [ContextHandoffService.ts](https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/ContextHandoffService.ts) 新增按页倒读父会话的 `readSideChatDigest`。[Orchestrator.ts](https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/server/src/orchestration-v2/Orchestrator.ts) 将其接到旁支会话。MemoFlow 的同聊天 Agent 切换继续使用 [可分享正文选择](../../packages/ai-ui/src/composables/visibleHandoff.ts)，没有将父会话的工具输出并入交接。
+- [ChatComposer.tsx](https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/web/src/components/chat/ChatComposer.tsx) 的旁支引用跳转、执行行跨线程标题订阅以及 [MessagesTimeline.logic.ts](https://github.com/pingdotgg/t3code/blob/ffbbc5dfdd13054f3c5f4b0fd336693324b56d64/apps/web/src/components/chat/MessagesTimeline.logic.ts) 的 `home-widget` 行依赖上游线程和组件协议。MemoFlow 的本地时间线没有这些事件类型。
+
+### 当前交互
+
+[会话侧栏](../../packages/app-vue/src/layouts/shell/ConversationSidebar.vue) 用上游 [threadTitleMatchesQuery](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/packages/client-runtime/src/state/threadSearch.ts) 筛选已载入的活动会话标题。[字符串处理函数](../../packages/app-vue/src/layouts/shell/thread-title-search.ts) 和[上游测试用例](../../packages/app-vue/src/layouts/shell/ConversationSidebar.spec.ts)一并移植。普通查询允许词语分散或调换顺序，双引号限定连续短语，拉丁字母忽略重音。归档搜索仍由独立分页接口处理。
+
+会话内查找使用 T3 Code [threadSearch.ts](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/packages/shared/src/threadSearch.ts) 和 [threadFindBlockTags.ts](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/packages/shared/src/threadFindBlockTags.ts) 的原始算法。计数和高亮共用匹配规则，保留原文偏移，允许跨行内标记匹配，段落之间不拼接。Vue 对接了 [threadFindHighlights.ts](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/chat/threadFindHighlights.ts) 的 DOM 范围计算和 [threadFindPosition.ts](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/chat/threadFindPosition.ts) 的可见位置读取。查找从视口开始，流式刷新按行 ID 和行内命中序号保持当前位置。
+
+长消息按 [TimelineUserMessageRow.tsx](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/chat/TimelineUserMessageRow.tsx) 的 `beforematch` 机制展开被折叠的当前命中。关闭查找时还原自动展开的长消息。工具行与检索共用本地化的可见标签，不检索审批卡的内容。检索范围限于已载入的对话投影，包括可展开的历史行。尚未接入上游按需回读历史页的服务。
+
+[QueuedRunsControl.vue](../../packages/ai-ui/src/components/QueuedRunsControl.vue) 沿用[上游队列控件](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/chat/QueuedRunsControl.tsx)的折叠规则。超过三条时先显示前两条，向下移动折叠边界上的消息会展开列表。空输入框内按 `Alt+↑` 可取回最后一条待发消息。沿用 [queuedRunEdit.ts](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/packages/client-runtime/src/queuedRunEdit.ts) 的提问保护。问题待回答或正在提交时暂停取回，取得队列锁后重新检查。编辑仍由本地队列将纯文本移回草稿，未实现宿主侧运行中转向或后台投递。
 
 ## f2cb0959对照：会话 C01–C06
 

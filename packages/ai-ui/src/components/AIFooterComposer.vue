@@ -320,6 +320,7 @@ import { resolveComposerDensity } from '../composables/composerDensity';
 const props = withDefaults(
   defineProps<{
     localAgent?: boolean;
+    canEditQueued?: boolean;
     modelValue: string;
     loading: boolean;
     canSend: boolean;
@@ -350,6 +351,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:modelValue': [value: string];
   'knowledge-query': [query: string | null];
+  'edit-latest-queued': [];
   send: [];
   stop: [];
   'select-model': [modelKey: string];
@@ -561,6 +563,21 @@ defineExpose({ composerTextarea, editor });
 
 function handleKeydown(event: KeyboardEvent, view: EditorView): boolean {
   if (isComposing.value || event.isComposing || event.keyCode === 229) return false;
+  // T3 thread.editQueuedMessage is scoped to the focused, empty editor.
+  if (
+    props.canEditQueued &&
+    !props.modelValue &&
+    !props.attachments.length &&
+    !props.contextEntities.length &&
+    event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey &&
+    event.key === 'ArrowUp'
+  ) {
+    if (!event.repeat) emit('edit-latest-queued');
+    return true;
+  }
   if (mentionQuery.value !== null) {
     if (event.key === 'ArrowDown' && mentionSuggestions.value.length) {
       mentionActiveIndex.value = (mentionActiveIndex.value + 1) % mentionSuggestions.value.length;

@@ -3,10 +3,14 @@
     ref="viewport"
     class="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable bg-[hsl(var(--surface-sunken))] px-4 py-5 @md/ai:px-6 @xl/ai:px-10"
     data-testid="ai-message-panel"
+    :data-thread-find-highlights="findOpen ? '' : undefined"
   >
     <form
       v-if="findOpen"
-      class="sticky top-0 z-30 mb-3 flex items-center gap-2 rounded-lg border bg-background p-2 shadow-sm"
+      data-thread-find-bar
+      class="sticky top-3 z-40 mb-3 ml-auto flex h-9 w-full max-w-sm items-center gap-1 rounded-lg border bg-popover px-1 shadow-sm transition-opacity duration-150 motion-reduce:transition-none"
+      :aria-label="t('aiAssistant.chatPage.find.placeholder')"
+      @contextmenu.stop
       role="search"
       @submit.prevent="stepFind(1)"
     >
@@ -15,39 +19,47 @@
         v-model="findQuery"
         :aria-label="t('aiAssistant.chatPage.find.placeholder')"
         :placeholder="t('aiAssistant.chatPage.find.placeholder')"
-        class="min-w-0 flex-1 bg-transparent text-sm outline-none"
+        class="h-8 min-w-0 flex-1 border-none bg-transparent text-sm shadow-none outline-none"
         data-testid="ai-thread-find-input"
-        @keydown.esc.stop.prevent="closeFind"
-        @keydown.enter.shift.prevent="stepFind(-1)"
+        type="search"
+        :maxlength="200"
+        :spellcheck="false"
+        autocomplete="off"
+        @keydown="onFindInputKeydown"
       />
-      <span role="status" class="text-xs tabular-nums" data-testid="ai-thread-find-count">{{
-        formatThreadFindCount(findIndex, findMatches.length)
-      }}</span>
+      <span aria-live="polite" class="sr-only">{{ findAnnouncement?.text }}</span>
+      <span
+        aria-hidden="true"
+        class="min-w-10 text-center text-xs tabular-nums text-muted-foreground"
+        :class="{ 'text-destructive': findLabel && !findMatches.length }"
+        data-testid="ai-thread-find-count"
+        >{{ findLabel }}</span
+      >
       <Button
         type="button"
         variant="ghost"
-        size="sm"
+        size="icon-xs"
         :aria-label="t('aiAssistant.chatPage.find.previous')"
         :disabled="!findMatches.length"
         @click="stepFind(-1)"
-        >↑</Button
-      >
+        ><ChevronUp aria-hidden="true"
+      /></Button>
       <Button
         type="submit"
         variant="ghost"
-        size="sm"
+        size="icon-xs"
         :aria-label="t('aiAssistant.chatPage.find.next')"
         :disabled="!findMatches.length"
-        >↓</Button
-      >
+        ><ChevronDown aria-hidden="true"
+      /></Button>
       <Button
         type="button"
         variant="ghost"
-        size="sm"
+        size="icon-xs"
         :aria-label="t('aiAssistant.chatPage.find.close')"
         @click="closeFind"
-        >×</Button
-      >
+        ><X aria-hidden="true"
+      /></Button>
     </form>
     <div
       class="mx-auto flex w-full max-w-[52rem] flex-col gap-6"
@@ -469,19 +481,26 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { collectThreadFindMatches, type ThreadFindEntry } from '../composables/threadFind';
 import {
-  collectThreadFindMatches,
-  collectRowFindRanges,
-  paintThreadFindHighlights,
-  clearThreadFindHighlights,
   stepThreadFindIndex,
   formatThreadFindCount,
-  type ThreadFindEntry,
-} from '../composables/threadFind';
+  nextThreadFindAnnouncement,
+  type ThreadFindAnnouncement,
+} from '../t3-parity/thread-find';
+import { readThreadFindPosition } from '../t3-parity/thread-find-position';
+import {
+  collectFindRuns,
+  collectThreadFindRanges,
+  observeThreadFindHighlights,
+} from '../t3-parity/thread-find-highlights';
 import { renderChatMarkdown } from '../markdown/chat-markdown';
 import { preserveTimelineDisclosure } from '../composables/useTimelineScrollAnchoring';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
+  X,
   Copy,
   ClipboardCheck,
   NotebookPen,
@@ -503,6 +522,8 @@ import AILocalRequestCard from './AILocalRequestCard.vue';
 import AIMessageContent from './AIMessageContent.vue';
 import AIUserMessageActions from './AIUserMessageActions.vue';
 import AIUserMessageContent from './AIUserMessageContent.vue';
+import { useWorkEntryLabels } from '../composables/useWorkEntryLabels';
+import type { WorkLogEntry } from '../t3-parity/types';
 import AIActivityTimeline from './AIActivityTimeline.vue';
 import { getItemRunTiming, runTimingProjectionRevision } from '../composables/agentActivity';
 import {
@@ -714,14 +735,14 @@ function projectRows(options: {
   );
 }
 
-function workEntryFindText(entry: { label: string; toolTitle?: string }): string[] {
-  const name = entry.toolTitle || entry.label;
-  if (!name) return [];
-  const key = `aiAssistant.activity.toolNames.${name}`;
-  return [te(key) ? t(key) : name];
+const { describeWorkEntry, groupSummary } = useWorkEntryLabels();
+function workEntryFindText(entry: WorkLogEntry): string[] {
+  if (entry.structuredPayload?.type === 'approval') return [];
+  return [describeWorkEntry(entry).label];
 }
 
 const findEntries = computed<ThreadFindEntry[]>(() => {
+  void runTimingProjectionRevision.value;
   const first = projectRows({});
   const runs = new Set(
     first.rows.flatMap((row) =>
@@ -739,7 +760,6 @@ const findEntries = computed<ThreadFindEntry[]>(() => {
       if (row.message.role === 'user') texts = [row.message.text];
       else if (row.message.text.trim()) {
         const scope = document.createElement('div');
-        scope.setAttribute('data-thread-find-text', '');
         scope.innerHTML = renderChatMarkdown(row.message.text, {
           copyCode: '',
           copyTable: '',
@@ -749,13 +769,12 @@ const findEntries = computed<ThreadFindEntry[]>(() => {
           showDiagram: '',
           mermaidError: '',
         });
-        scope.querySelectorAll('button, svg, script, style').forEach((node) => node.remove());
-        texts = [scope.textContent ?? ''];
+        texts = collectFindRuns(scope).map((run) => run.text);
       }
     }
     if (row.kind === 'work') texts = row.groupedEntries.flatMap(workEntryFindText);
     if (row.kind === 'work-live') texts = workEntryFindText(row.entry);
-    if (row.kind === 'work-toggle') texts = [row.summary];
+    if (row.kind === 'work-toggle') texts = [groupSummary(row)];
     const workRunId =
       row.kind === 'work'
         ? (row.groupedEntries[0]?.runId ?? null)
@@ -786,7 +805,48 @@ const findEntries = computed<ThreadFindEntry[]>(() => {
   });
 });
 const findMatches = computed(() =>
-  findOpen.value ? collectThreadFindMatches(findEntries.value, findQuery.value) : [],
+  findOpen.value && findQuery.value.trim()
+    ? collectThreadFindMatches(findEntries.value, findQuery.value)
+    : [],
+);
+const findLabel = computed(() =>
+  findQuery.value.trim() ? formatThreadFindCount(findIndex.value, findMatches.value.length) : '',
+);
+const findAnnouncement = ref<ThreadFindAnnouncement | null>(null);
+let navigationId = 0;
+function announceFind() {
+  findAnnouncement.value = nextThreadFindAnnouncement(findAnnouncement.value, {
+    navigationId: ++navigationId,
+    text: findLabel.value,
+    settled: true,
+    provisional: false,
+  });
+}
+let highlights: ReturnType<typeof observeThreadFindHighlights>;
+let activeRange: Range | null = null;
+function readSelection() {
+  const match = findMatches.value[findIndex.value];
+  return {
+    activeRowId: match?.rowId ?? null,
+    activeOccurrence: match?.occurrence ?? 0,
+    navigationId,
+    onActiveRange: (range: Range | null) => {
+      activeRange = range;
+    },
+  };
+}
+watch(
+  [viewport, () => (findOpen.value ? findQuery.value.trim() : '')],
+  ([container, query], _, onCleanup) => {
+    if (!container || !query) return;
+    highlights = observeThreadFindHighlights(container, query, readSelection);
+    onCleanup(() => {
+      highlights?.dispose();
+      highlights = undefined;
+      activeRange = null;
+    });
+  },
+  { flush: 'post' },
 );
 let findGeneration = 0;
 async function revealFind() {
@@ -797,22 +857,53 @@ async function revealFind() {
   await nextTick();
   if (generation !== findGeneration || !viewport.value || !findOpen.value) return;
   const el = viewport.value;
-  paintThreadFindHighlights(el, findQuery.value, match?.rowId ?? null, match?.occurrence ?? 0);
+  highlights?.select();
   const row = Array.from(el.querySelectorAll<HTMLElement>('[data-scroll-row]')).find(
     (row) => row.dataset.scrollRow === match?.rowId,
   );
   if (row && match) {
     // Enter free reading before jumping, so streaming/resizes retain this hit.
     el.dispatchEvent(new Event('touchmove'));
-    const range = collectRowFindRanges(row, findQuery.value, el.ownerDocument)[match.occurrence];
-    for (const details of row.querySelectorAll('details')) details.open = true;
+    const range =
+      activeRange && row.contains(activeRange.startContainer)
+        ? activeRange
+        : collectThreadFindRanges(row, findQuery.value.trim())[match.occurrence]?.range;
+    const parent = range?.startContainer.parentElement;
+    const fold = parent?.closest('[data-thread-find-fold]');
+    if (
+      range &&
+      fold &&
+      range.getBoundingClientRect().bottom > fold.getBoundingClientRect().bottom
+    ) {
+      fold.dispatchEvent(new Event('beforematch'));
+      await nextTick();
+      if (generation !== findGeneration) return;
+    }
+    for (
+      let details = parent?.closest('details');
+      details && row.contains(details);
+      details = details.parentElement?.closest('details')
+    ) {
+      details.open = true;
+    }
     const target = range?.getBoundingClientRect?.() ?? row.getBoundingClientRect();
     el.scrollTop += target.top - el.getBoundingClientRect().top - 64;
     el.dispatchEvent(new Event('scroll'));
   }
 }
+function onFindInputKeydown(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return;
+  const mod = /Mac/i.test(navigator.platform)
+    ? event.metaKey && !event.ctrlKey
+    : event.ctrlKey && !event.metaKey;
+  if (event.key !== 'Enter' && !(mod && !event.altKey && event.key.toLowerCase() === 'g')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  stepFind(event.shiftKey ? -1 : 1);
+}
 function stepFind(delta: number) {
   findIndex.value = stepThreadFindIndex(findIndex.value, findMatches.value.length, delta);
+  announceFind();
   void revealFind();
 }
 function openFind() {
@@ -826,15 +917,16 @@ function openFind() {
 function closeFind() {
   findGeneration++;
   findOpen.value = false;
+  findAnnouncement.value = null;
   findQuery.value = '';
   findExpandedRuns.value = new Set();
   findExpandedGroups.value = new Set();
-  clearThreadFindHighlights();
 }
 function findKeydown(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
     // Only the mounted, visible conversation owns the shortcut.
-    if (viewport.value?.closest('[style*="display: none"]')) return;
+    if (!viewport.value?.isConnected || viewport.value.closest('[style*="display: none"]')) return;
     event.preventDefault();
     openFind();
   } else if (event.key === 'Escape' && findOpen.value) {
@@ -842,32 +934,54 @@ function findKeydown(event: KeyboardEvent) {
     closeFind();
   }
 }
-let findObserver: MutationObserver | undefined;
-onMounted(() => {
-  window.addEventListener('keydown', findKeydown);
-  findObserver = new MutationObserver(() => {
-    if (!findOpen.value || !viewport.value) return;
-    const match = findMatches.value[findIndex.value];
-    paintThreadFindHighlights(
-      viewport.value,
-      findQuery.value,
-      match?.rowId ?? null,
-      match?.occurrence ?? 0,
-    );
-  });
-  if (viewport.value)
-    findObserver.observe(viewport.value, { childList: true, characterData: true, subtree: true });
-});
+onMounted(() => window.addEventListener('keydown', findKeydown));
 onBeforeUnmount(() => {
-  findObserver?.disconnect();
   window.removeEventListener('keydown', findKeydown);
   closeFind();
 });
 watch(() => props.conversationId, closeFind);
+function findFromViewport(query: string) {
+  if (!viewport.value || !query.trim() || !findMatches.value.length) return 0;
+  const entries = findEntries.value;
+  const order = new Map(entries.map((entry, index) => [entry.rowId, index]));
+  const start = readThreadFindPosition(
+    viewport.value,
+    query.trim(),
+    (rowId) => {
+      if (order.has(rowId)) return rowId;
+      const fold = timelineRows.value.find((row) => row.id === rowId);
+      if (fold?.kind === 'turn-fold' || fold?.kind === 'attempt-fold')
+        return entries.find((entry) => entry.runId === fold.runId)?.rowId;
+      return undefined;
+    },
+    props.contentInsetEndAdjustment,
+  );
+  if (!start) return 0;
+  const first = order.get(start.entryId)!;
+  const index = findMatches.value.findIndex((match) => {
+    const position = order.get(match.rowId)!;
+    return position > first || (position === first && match.occurrence >= start.occurrence);
+  });
+  return Math.max(0, index);
+}
 watch(
-  [findQuery, findEntries],
-  () => {
-    findIndex.value = 0;
+  [findQuery, findMatches],
+  ([query, matches], [previousQuery, previousMatches]) => {
+    if (!findOpen.value) return;
+    const previous = previousMatches[findIndex.value];
+    if (query === previousQuery && previous) {
+      // A streamed update can insert hits before the selected occurrence. Keep
+      // the reader's position and let the DOM observer repaint without scrolling.
+      const index = matches.findIndex(
+        (match) => match.rowId === previous.rowId && match.occurrence === previous.occurrence,
+      );
+      if (index >= 0) {
+        findIndex.value = index;
+        return;
+      }
+    }
+    findIndex.value = findFromViewport(query);
+    if (query !== previousQuery) announceFind();
     void revealFind();
   },
   { flush: 'post' },
@@ -927,13 +1041,24 @@ function assistantMessageContent(item: ChatItem): string {
 </script>
 
 <style>
-::highlight(memoflow-thread-find) {
-  background: #fde68a;
-  color: #171717;
+[data-thread-find-highlights]::highlight(memoflow-thread-find),
+[data-thread-find-highlights] ::highlight(memoflow-thread-find) {
+  color: var(--app-theme-search-match-foreground, oklch(0.216164 0.028283 77.423));
+  background-color: var(--app-theme-search-match-background, oklch(0.915 0.11 85));
 }
-::highlight(memoflow-thread-find-active) {
-  background: #fb923c;
-  color: #171717;
+.dark [data-thread-find-highlights]::highlight(memoflow-thread-find),
+.dark [data-thread-find-highlights] ::highlight(memoflow-thread-find) {
+  color: var(--app-theme-search-match-foreground, oklch(0.970151 0 0));
+  background-color: var(--app-theme-search-match-background, oklch(0.55 0.1 85));
+}
+
+[data-thread-find-highlights]::highlight(memoflow-thread-find-active),
+[data-thread-find-highlights] ::highlight(memoflow-thread-find-active) {
+  color: var(--app-theme-search-match-active-foreground, oklch(0.216164 0.028283 77.423));
+  background-color: var(
+    --app-theme-search-match-active-background,
+    oklch(0.774202 0.151946 74.331)
+  );
 }
 </style>
 

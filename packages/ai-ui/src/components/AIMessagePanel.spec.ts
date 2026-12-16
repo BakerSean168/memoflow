@@ -2,14 +2,13 @@ import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
 installAiUiHost();
 import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import {
-  collectThreadFindMatches,
-  collectRowFindRanges,
-  paintThreadFindHighlights,
-  clearThreadFindHighlights,
-} from '../composables/threadFind';
+import { collectThreadFindMatches } from '../composables/threadFind';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
+import {
+  collectThreadFindRanges,
+  observeThreadFindHighlights,
+} from '../t3-parity/thread-find-highlights';
 import AIMessagePanel from './AIMessagePanel.vue';
 import AIComposerPendingUserInput from './AIComposerPendingUserInput.vue';
 import { semanticElevationClass } from '@ai-ui-test-host/shared/constants/semantic-elevation';
@@ -53,6 +52,7 @@ const i18n = createI18n({
           },
         },
         chatPage: {
+          find: enAI.chatPage.find,
           welcomeTitle: 'What do you want to move forward today?',
           welcomeDescription: 'Pick a shortcut card.',
           noModel: {
@@ -894,6 +894,25 @@ describe('long user message fold', () => {
     expect(body.attributes('data-collapsible')).toBe('true');
     expect(body.attributes('data-collapsed')).toBe('true');
     expect(body.classes()).toContain('max-h-44');
+    wrapper.vm.openFind();
+    await nextTick();
+    const search = wrapper.get('[data-testid="ai-thread-find-input"]');
+    await search.setValue('missing');
+    expect(body.attributes('data-collapsed')).toBe('true');
+    const rect = vi
+      .spyOn(Range.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ top: 380, bottom: 400 } as DOMRect);
+    try {
+      await search.setValue('Line 39');
+      await nextTick();
+      await nextTick();
+      expect(body.attributes('data-collapsed')).toBe('false');
+      wrapper.vm.closeFind();
+      await nextTick();
+      expect(body.attributes('data-collapsed')).toBe('true');
+    } finally {
+      rect.mockRestore();
+    }
     await wrapper.get('[data-testid="ai-user-message-fold-toggle"]').trigger('click');
     expect(body.attributes('data-collapsed')).toBe('false');
     expect(body.classes()).not.toContain('max-h-44');
@@ -1027,6 +1046,85 @@ describe('composer question banner', () => {
 });
 
 describe('conversation find', () => {
+  it('matches T3 Unicode and whitespace offsets without joining separate Markdown blocks', () => {
+    const row = document.createElement('article');
+    row.dataset.scrollRow = 'r';
+    row.innerHTML =
+      '<div data-thread-find-text><p>İ Cafe\u0301   <b>“test”</b></p><p>next</p></div>';
+    expect(
+      collectThreadFindRanges(row, 'café "test"').map(({ range }) => range.toString()),
+    ).toEqual(['Cafe\u0301   “test”']);
+    expect(collectThreadFindRanges(row, '”next')).toEqual([]);
+  });
+
+  it('starts at the first visible message and wraps to older matches', async () => {
+    const timeline: ChatItem[] = [
+      { id: 'old', role: 'user', status: 'success', content: 'earlier match' },
+      { id: 'new', role: 'user', status: 'success', content: 'visible match' },
+    ];
+    const wrapper = mount(AIMessagePanel, {
+      attachTo: document.body,
+      props: { timeline, toolMode: 'chat' },
+      global: { plugins: [i18n] },
+    });
+    try {
+      const rect = (top: number, bottom: number) => ({ top, bottom }) as DOMRect;
+      vi.spyOn(wrapper.element, 'getBoundingClientRect').mockReturnValue(rect(50, 500));
+      const rows = wrapper.findAll('article');
+      vi.spyOn(rows[0]!.element, 'getBoundingClientRect').mockReturnValue(rect(0, 40));
+      vi.spyOn(rows[1]!.element, 'getBoundingClientRect').mockReturnValue(rect(70, 130));
+      const rangeRect = vi
+        .spyOn(Range.prototype, 'getBoundingClientRect')
+        .mockReturnValue(rect(80, 110));
+      try {
+        wrapper.vm.openFind();
+        await nextTick();
+        await wrapper.get('[data-testid="ai-thread-find-input"]').setValue('match');
+        expect(wrapper.get('[data-testid="ai-thread-find-count"]').text()).toBe('2/2');
+        await wrapper.get('form[role="search"]').trigger('submit');
+        expect(wrapper.get('[data-testid="ai-thread-find-count"]').text()).toBe('1/2');
+      } finally {
+        rangeRect.mockRestore();
+      }
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
+  it('keeps the selected occurrence while streaming and ignores composition shortcuts', async () => {
+    const timeline: ChatItem[] = [
+      { id: 'u', role: 'user', status: 'success', content: 'match match' },
+      { id: 'a', role: 'assistant', status: 'generating', content: 'answer' },
+    ];
+    const wrapper = mount(AIMessagePanel, {
+      attachTo: document.body,
+      props: { timeline, toolMode: 'chat' },
+      global: { plugins: [i18n] },
+    });
+    try {
+      wrapper.vm.openFind();
+      await nextTick();
+      const input = wrapper.get('[data-testid="ai-thread-find-input"]');
+      const count = wrapper.get('[data-testid="ai-thread-find-count"]');
+      await input.setValue('match');
+      await wrapper.get('form[role="search"]').trigger('submit');
+      expect(count.text()).toBe('2/2');
+      await wrapper.setProps({
+        timeline: [timeline[0]!, { ...timeline[1]!, content: 'answer match' }],
+      });
+      await nextTick();
+      expect(count.text()).toBe('2/3');
+      await input.trigger('keydown', { key: 'Enter', shiftKey: true, isComposing: true });
+      expect(count.text()).toBe('2/3');
+      await input.trigger('keydown', { key: 'g', ctrlKey: true, shiftKey: true });
+      expect(count.text()).toBe('1/3');
+      await input.trigger('keydown', { key: 'Enter', shiftKey: true });
+      expect(count.text()).toBe('3/3');
+    } finally {
+      wrapper.unmount();
+    }
+  });
+
   it('finds folded prose and tools, navigates all occurrences and restores disclosures on Escape', async () => {
     const timeline: ChatItem[] = [
       { id: 'u', role: 'user', status: 'success', content: 'Start' },
@@ -1081,6 +1179,16 @@ describe('conversation find', () => {
     await nextTick();
     expect(wrapper.get('[data-testid="ai-thread-find-count"]').text()).toBe('3/3');
     expect(wrapper.find('[data-testid="ai-agent-history"]').exists()).toBe(true);
+    const label = wrapper
+      .findAll('[data-testid="ai-work-entry"] [data-thread-find-text]')
+      .find((node) => node.text().includes('needle'))!
+      .text();
+    expect(label).not.toBe('needle');
+    await wrapper.get('[data-testid="ai-thread-find-input"]').setValue(label);
+    expect(wrapper.get('[data-testid="ai-thread-find-count"]').text()).toBe('1/1');
+    await wrapper.get('[data-testid="ai-thread-find-input"]').setValue('needle');
+    await wrapper.get('form[role="search"]').trigger('submit');
+    await wrapper.get('form[role="search"]').trigger('submit');
     await wrapper.get('form[role="search"]').trigger('submit');
     expect(wrapper.get('[data-testid="ai-thread-find-count"]').text()).toBe('1/3');
     await wrapper.get('[data-testid="ai-thread-find-input"]').trigger('keydown', { key: 'Escape' });
@@ -1094,28 +1202,51 @@ describe('conversation find', () => {
     row.dataset.scrollRow = 'a';
     row.innerHTML =
       '<div data-thread-find-text>nee<strong>dle</strong> needle<button data-thread-find-ignore>needle</button></div>';
-    expect(collectRowFindRanges(row, 'needle', document).map((range) => range.toString())).toEqual([
+    expect(collectThreadFindRanges(row, 'needle').map(({ range }) => range.toString())).toEqual([
       'needle',
       'needle',
     ]);
     const container = document.createElement('div');
     container.append(row);
-    const highlights = new Map<string, unknown>();
+    const highlights = new Map<string, Set<Range>>();
+    const view = document.defaultView!;
+    const box = { top: 10, bottom: 20, height: 10 } as DOMRect;
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue(box);
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(box);
+    const rects = vi
+      .spyOn(Element.prototype, 'getClientRects')
+      .mockReturnValue([box] as unknown as DOMRectList);
+    const bounds = vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(box);
     vi.stubGlobal('CSS', { highlights });
-    vi.stubGlobal(
-      'Highlight',
-      class {
-        constructor(...ranges: Range[]) {
-          Object.assign(this, { ranges });
-        }
-      },
-    );
-    paintThreadFindHighlights(container, 'needle', 'a', 1);
-    expect(highlights.size).toBe(2);
-    expect((highlights.get('memoflow-thread-find') as { ranges: Range[] }).ranges).toHaveLength(1);
-    clearThreadFindHighlights();
+    vi.stubGlobal('Highlight', Set);
+    let activeOccurrence = 1;
+    const onActiveRange = vi.fn();
+    const paint = observeThreadFindHighlights(container, 'needle', () => ({
+      activeRowId: 'a',
+      activeOccurrence,
+      navigationId: activeOccurrence,
+      onActiveRange,
+    }));
+    try {
+      expect(view.CSS.highlights).toBe(highlights);
+      expect(highlights.size).toBe(2);
+      expect(highlights.get('memoflow-thread-find')?.size).toBe(1);
+      const selected = () => [...highlights.get('memoflow-thread-find-active')!][0]!;
+      const previous = selected();
+      expect(previous.toString()).toBe('needle');
+      activeOccurrence = 0;
+      paint!.select();
+      expect(selected()).not.toBe(previous);
+      expect(selected().toString()).toBe('needle');
+      expect(highlights.get('memoflow-thread-find')?.has(previous)).toBe(true);
+      expect(onActiveRange).toHaveBeenLastCalledWith(selected());
+    } finally {
+      paint?.dispose();
+      bounds.mockRestore();
+      rects.mockRestore();
+      vi.unstubAllGlobals();
+    }
     expect(highlights.size).toBe(0);
-    vi.unstubAllGlobals();
     expect(
       collectThreadFindMatches(
         [{ rowId: 'a', runId: 't', groupId: null, texts: ['Needle needle'] }],

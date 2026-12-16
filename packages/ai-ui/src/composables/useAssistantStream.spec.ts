@@ -21,6 +21,9 @@ const i18n = createI18n({
     'en-US': {
       common: { unknown: 'Unknown', operationFailed: 'Operation failed' },
       aiAssistant: {
+        composer: {
+          queueAnswerFirst: 'Answer the question to edit queued messages',
+        },
         chatPage: {
           tools: {
             stale: 'This decision is stale or already settled.',
@@ -106,6 +109,7 @@ function createHarness(queueIdentity?: () => string) {
   } satisfies Parameters<typeof useAssistantStream>[0]['conversation'];
   const composer = {
     composerAttachments: ref([]),
+    composerContextEntities: ref([]),
     attachmentIntakePending: ref(false),
     clearComposerTurnState: vi.fn(),
     selectedEntities: vi.fn(() => []),
@@ -975,7 +979,6 @@ describe('useAssistantStream ask_user lifecycle', () => {
   });
 
   it('captures server event run timing excluding approval pauses and preserves timing across history refresh', async () => {
-    const timeline = ref<ChatItem[]>([]);
     const runtime = {
       streamMessage: vi.fn(
         async (
@@ -1056,6 +1059,7 @@ describe('useAssistantStream ask_user lifecycle', () => {
     } as unknown as Parameters<typeof useAssistantStream>[0]['options'];
     const composer = {
       composerAttachments: ref([]),
+      composerContextEntities: ref([]),
       attachmentIntakePending: ref(false),
       clearComposerTurnState: vi.fn(),
       selectedEntities: vi.fn(() => []),
@@ -1161,6 +1165,35 @@ describe('explicit native next turn', () => {
       fixture.chatMessage.value = 'held text';
       await queue.enqueue();
       expect(queue.entries.value[0]?.text).toBe('held text');
+      // The question can arrive after the edit click, before the queue lock is granted.
+      beforeLock = () => {
+        fixture.timeline.value = [
+          {
+            id: 'question',
+            role: 'assistant',
+            content: '',
+            status: 'success',
+            askUserRequests: [
+              {
+                toolCallId: TOOL_CALL_ID,
+                question: 'Pick one',
+                runId: RUN_ID,
+                conversationId: CONVERSATION_ID,
+                status: 'pending',
+              },
+            ],
+          },
+        ];
+      };
+      await queue.edit();
+      expect(fixture.chatMessage.value).toBe('');
+      expect(queue.entries.value[0]?.text).toBe('held text');
+      expect(queue.editBlockedReason.value).toBe('Answer the question to edit queued messages');
+      pendingRequest(fixture.timeline)!.status = 'sending';
+      await queue.edit();
+      expect(fixture.chatMessage.value).toBe('');
+      pendingRequest(fixture.timeline)!.status = 'answered';
+      expect(queue.editBlockedReason.value).toBeNull();
       beforeLock = () => {
         fixture.chatMessage.value = 'typed before transfer';
       };

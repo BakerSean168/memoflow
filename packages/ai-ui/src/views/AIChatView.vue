@@ -171,6 +171,18 @@
               {{ conversationHeading }}
             </h1>
             <div class="flex min-w-0 items-center justify-end gap-2">
+              <Button
+                v-if="chatTimeline.length"
+                variant="ghost"
+                size="icon"
+                class="h-7 w-7"
+                :aria-label="t('aiAssistant.chatPage.find.placeholder')"
+                :title="t('aiAssistant.chatPage.find.placeholder')"
+                data-testid="ai-chat-find"
+                @click="messagePanelRef?.openFind()"
+              >
+                <Search class="h-4 w-4" />
+              </Button>
               <AIRuntimeUsageBadge :usage="lastRuntimeUsage" />
               <div v-if="!hideConversationSidebar" class="flex items-center gap-1 md:hidden">
                 <Button
@@ -474,84 +486,18 @@
             data-testid="ai-composer-banner-stack"
             class="pointer-events-auto mx-auto max-w-3xl space-y-2 px-3"
           />
-          <div
-            v-if="queuedTurn?.item.value || queuedTurn?.canQueue.value"
-            class="pointer-events-auto mx-auto flex max-w-3xl flex-col gap-1 px-3 py-1 text-xs"
-            data-testid="queued-turn"
-          >
-            <span v-if="queuedTurn.enqueueBlocked.value" role="status">
-              {{ t('aiAssistant.composer.queueBlocked') }}
-            </span>
-            <template v-if="queuedTurn.item.value">
-              <span role="status" class="text-muted-foreground">
-                {{
-                  t(
-                    queuedTurn.item.value.turn
-                      ? 'aiAssistant.composer.queueActive'
-                      : 'aiAssistant.composer.queueHeld',
-                  )
-                }}
-                · {{ queuedTurn.entries.value.length }} / {{ queuedTurn.capacity }}
-                <small v-if="!queuedTurn.item.value.token">{{
-                  t('aiAssistant.composer.queueWindowOnly')
-                }}</small>
-              </span>
-              <ol class="max-h-36 overflow-y-auto">
-                <li
-                  v-for="(entry, index) in queuedTurn.entries.value"
-                  :key="entry.id"
-                  class="flex items-center gap-1"
-                >
-                  <span class="min-w-0 flex-1 truncate" :title="entry.text">{{ entry.text }}</span>
-                  <template v-if="queuedTurn.entries.value.length > 1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      :disabled="index === 0"
-                      :aria-label="t('menu.moveUp')"
-                      @click="queuedTurn.move(entry.id, -1)"
-                      >↑</Button
-                    >
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      :disabled="index === queuedTurn.entries.value.length - 1"
-                      :aria-label="t('menu.moveDown')"
-                      @click="queuedTurn.move(entry.id, 1)"
-                      >↓</Button
-                    >
-                  </template>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    :disabled="
-                      !!chatMessage ||
-                      composerAttachments.length > 0 ||
-                      composerContextEntities.length > 0
-                    "
-                    @click="void queuedTurn.edit(entry.id).then(requestComposerFocus)"
-                    >{{ t('aiAssistant.composer.queueEdit') }}</Button
-                  >
-                  <Button size="sm" variant="ghost" @click="queuedTurn.removeEntry(entry.id)">{{
-                    t('aiAssistant.composer.queueRemove')
-                  }}</Button>
-                </li>
-              </ol>
-            </template>
-            <Button
-              v-if="queuedTurn.canQueue.value"
-              class="ml-auto"
-              size="sm"
-              variant="outline"
-              data-testid="queue-add"
-              :title="t('aiAssistant.composer.queueLocalHint')"
-              @click="queuedTurn.enqueue"
-            >
-              {{ t('aiAssistant.composer.queueAdd') }}
-            </Button>
-          </div>
+          <QueuedRunsControl
+            v-if="queuedTurn && (queuedTurn.item.value || queuedTurn.canQueue.value)"
+            :key="chatConversationId ?? ''"
+            ref="queueControl"
+            :queued-turn="queuedTurn"
+            :edit-blocked-reason="queuedTurn.editBlockedReason.value"
+            @focus-composer="requestComposerFocus"
+          />
           <AIFooterComposer
             ref="composerRef"
+            :can-edit-queued="!!queuedTurn?.item.value && !queuedTurn.editBlockedReason.value"
+            @edit-latest-queued="queueControl?.editLatest()"
             class="pointer-events-auto"
             v-model="chatMessage"
             :loading="chatLoading || goalAgentLoading || goalAgentResuming"
@@ -613,7 +559,7 @@ const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable',
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
-import { ChevronDown, Menu, Plus } from '@lucide/vue';
+import { ChevronDown, Menu, Plus, Search } from '@lucide/vue';
 import { HANDOFF_SELECTION_LIMIT } from '@memoflow/ai-contracts';
 import {
   Dialog,
@@ -627,6 +573,7 @@ import {
 import AIConversationSidebar from '../components/AIConversationSidebar.vue';
 import AIMessagePanel from '../components/AIMessagePanel.vue';
 import AIComposerControls from '../components/AIComposerControls.vue';
+import QueuedRunsControl from '../components/QueuedRunsControl.vue';
 import AIFooterComposer from '../components/AIFooterComposer.vue';
 import AIGoalWorkflowPanel from '../components/AIGoalWorkflowPanel.vue';
 import AITaskWorkflowPanel from '../components/AITaskWorkflowPanel.vue';
@@ -672,7 +619,8 @@ const shellStore = aiUiHost.useAppShellStore();
  */
 const composerHostVisible = computed(() => props.composerOnly || props.composerVisible);
 
-const messagePanelRef = ref<{ viewport?: HTMLElement | null } | null>(null);
+const queueControl = ref<InstanceType<typeof QueuedRunsControl> | null>(null);
+const messagePanelRef = ref<{ viewport?: HTMLElement | null; openFind: () => void } | null>(null);
 const composerRef = ref<{
   composerTextarea?: HTMLElement | null;
 } | null>(null);

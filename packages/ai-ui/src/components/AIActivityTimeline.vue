@@ -165,7 +165,7 @@
           <SquarePen v-else-if="row.summaryKind === 'edit'" class="size-3.5" />
           <Wrench v-else class="size-3.5" />
         </span>
-        <span class="min-w-0 flex-1 truncate">{{ groupSummary(row) }}</span>
+        <span data-thread-find-text class="min-w-0 flex-1 truncate">{{ groupSummary(row) }}</span>
         <ChevronRight
           aria-hidden="true"
           class="size-3 shrink-0 text-muted-foreground/75 transition-transform duration-200"
@@ -231,6 +231,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useWorkEntryLabels } from '../composables/useWorkEntryLabels';
 import AIWorkEntryRow from './AIWorkEntryRow.vue';
 import AIApprovalCard from './AIApprovalCard.vue';
 import { Button, DEFAULT_LIST_AUTO_ANIMATE_OPTIONS, vAutoAnimate } from '@memoflow/ui-vue-shadcn';
@@ -277,6 +278,7 @@ const emit = defineEmits<{
 }>();
 
 const { t, te, locale } = useI18n();
+const { groupSummary } = useWorkEntryLabels();
 
 const localExpandedRuns = ref(new Set<string>());
 const localExpandedGroups = ref(new Set<string>());
@@ -458,22 +460,6 @@ function liveThought(entry: WorkLogEntry): string {
       .map((line) => line.trim())
       .find((line) => line.length > 0) ?? ''
   );
-}
-
-function groupSummary(row: Extract<MessagesTimelineRow, { kind: 'work-toggle' }>): string {
-  const count = row.hiddenCount;
-  const zh = locale.value.toLowerCase().startsWith('zh');
-  const unit: Record<string, [string, string, string]> = {
-    read: ['read', 'reads', '次读取'],
-    search: ['search', 'searches', '次搜索'],
-    edit: ['edit', 'edits', '次编辑'],
-    tool: ['tool call', 'tool calls', '次工具调用'],
-    mixed: ['tool call', 'tool calls', '次工具调用'],
-  };
-  const [singular, plural, zhUnit] = unit[row.summaryKind] ?? unit.tool!;
-  if (zh) return `共 ${count} ${zhUnit}`;
-  const base = `${count} ${count === 1 ? singular : plural}`;
-  return row.hasFailure ? `${base} · ${count === 1 ? 'failed' : 'failed'}` : base;
 }
 
 defineExpose({ emitToggleRun, emitToggleWorkGroup });

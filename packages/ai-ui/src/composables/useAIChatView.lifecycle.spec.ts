@@ -1784,6 +1784,39 @@ it('queues only after clicking during a live native turn and sends the edited te
       rows()[0]!.findAllComponents({ name: 'Button' }).at(-1)!.vm.$emit('click');
       await nextTick();
       expect(rows().map((row) => row.get('span').text())).toEqual(['edited next']);
+      for (const text of ['two', 'three', 'four']) {
+        composer.vm.$emit('update:modelValue', text);
+        await nextTick();
+        wrapper!.getComponent('[data-testid="queue-add"]').vm.$emit('click');
+        await nextTick();
+      }
+      expect(rows()).toHaveLength(2);
+      expect(rows()[1]!.attributes('aria-setsize')).toBe('4');
+      const expand = () => bar().get('[data-testid="queue-toggle"]');
+      expect(expand().attributes('aria-expanded')).toBe('false');
+      rows()[1]!.findAllComponents({ name: 'Button' })[1]!.vm.$emit('click');
+      await nextTick();
+      expect(rows().map((row) => row.get('span').text())).toEqual([
+        'edited next',
+        'three',
+        'two',
+        'four',
+      ]);
+      await expand().trigger('click');
+      expect(rows()).toHaveLength(2);
+      composer.vm.$emit('edit-latest-queued');
+      await flushPromises();
+      expect(wrapper!.vm.chatMessage).toBe('four');
+      expect(rows()).toHaveLength(3);
+      composer.vm.$emit('edit-latest-queued');
+      await nextTick();
+      expect(wrapper!.vm.chatMessage).toBe('four');
+      composer.vm.$emit('update:modelValue', '');
+      for (let i = 0; i < 2; i++) {
+        rows()[1]!.findAllComponents({ name: 'Button' }).at(-1)!.vm.$emit('click');
+        await nextTick();
+      }
+      expect(rows().map((row) => row.get('span').text())).toEqual(['edited next']);
       expect(spy).toHaveBeenCalledTimes(1);
     } finally {
       gate.resolve();
