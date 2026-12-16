@@ -458,7 +458,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <p v-if="!aiControlsAvailable" role="status">{{ t('aiAssistant.memory.web') }}</p>
+  <p v-if="!aiControlsAvailable" role="status">Web AI 不可用，请使用桌面端 BYOA。</p>
   <template v-else>
     <section data-testid="ai-settings-panel" class="space-y-8">
       <template v-if="page === 'overview'">

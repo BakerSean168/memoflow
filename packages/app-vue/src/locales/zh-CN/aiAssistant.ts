@@ -927,7 +927,6 @@ export default {
       'Agent 自带记忆由 Agent 自己管理，MemoFlow 不重复注入，也不代为清除；需要隔离历史时请开启新会话。',
     noAgent: '先选择一个 Agent 实例，才能为它管理记忆来源。',
     unsupported: '当前环境不支持记忆来源管理，请在桌面端使用。',
-    web: 'Web 端 AI 不可用，记忆来源管理也不可用，请使用桌面端 BYOA。',
     manage: '管理 {agent} 的记忆来源',
     scope: '以下授权只适用于 {agents} 与当前 Profile，不会自动共享给其他 Agent。',
     empty: '还没有为这个 Agent 授权任何记忆来源。添加后它才能读取你选中的内容。',

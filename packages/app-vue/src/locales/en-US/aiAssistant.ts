@@ -979,7 +979,6 @@ export default {
     noAgent: 'Select an Agent instance first to manage its memory sources.',
     unsupported:
       'Memory source management is not supported in this environment. Use the desktop app.',
-    web: 'AI is unavailable on Web, so memory source management is unavailable too. Use desktop BYOA.',
     manage: 'Manage memory sources for {agent}',
     scope:
       'These grants apply only to {agents} in the current Profile and are not shared with other Agents automatically.',
