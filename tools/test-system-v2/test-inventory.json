@@ -1536,6 +1536,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/modules/ai/memory-binding-store.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/modules/ai/native-codex-panel-mcp-operator.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -1561,6 +1569,14 @@
     },
     {
       "path": "apps/desktop/src/main/modules/ai/stable-knowledge-note-ref-boundary.surface.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/main/modules/ai/text-memory-provider.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/desktop/vitest.config.ts"
@@ -1905,6 +1921,14 @@
     },
     {
       "path": "apps/desktop/src/main/plugins/plugin-mcp-aggregation.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/main/plugins/plugin-memory-contributions.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/desktop/vitest.config.ts"
@@ -5373,6 +5397,16 @@
     },
     {
       "path": "packages/ai/src/server/local-agent/snapshot-cheap-check.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/memory/memory-service.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -13724,7 +13758,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 122
+      "fileCount": 123
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14197,7 +14231,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 124
+      "fileCount": 127
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14274,7 +14308,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 122
+      "fileCount": 123
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14911,6 +14945,7 @@
       "packages/ai/src/server/local-agent/provider-core/trace-differential.spec.ts",
       "packages/ai/src/server/local-agent/selected-knowledge.spec.ts",
       "packages/ai/src/server/local-agent/snapshot-cheap-check.spec.ts",
+      "packages/ai/src/server/memory/memory-service.spec.ts",
       "packages/ai/src/server/permissions/authorize.spec.ts",
       "packages/ai/src/server/permissions/gateway-permission-checkpoint.spec.ts",
       "packages/ai/src/server/permissions/permission-grants.spec.ts",
@@ -15350,7 +15385,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1273,
+    "unit": 1277,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,

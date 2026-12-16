@@ -270,6 +270,63 @@ describe('plugin sidecar adapter', () => {
     }
   });
 
+  it('restricts the environment allowlist for memory-contribution sidecars', async () => {
+    const { root, codeDirectory } = await prepare(FIXTURE);
+    const record = makeRecord(codeDirectory, true);
+    // A package-local memory sidecar must not inherit host credentials; only
+    // the allowlisted system variables plus the profile paths are passed.
+    record.manifest = PluginManifestSchema.parse({
+      ...rawManifest(),
+      capabilities: {
+        imports: [],
+        exports: [
+          'plugin.fixture.sidecar.echo',
+          'plugin.fixture.sidecar.crash',
+          'plugin.fixture.sidecar.slow',
+          'plugin.fixture.sidecar.memory.search',
+        ],
+      },
+      contributes: {
+        memory: [
+          {
+            id: 'fixture.sidecar.memory',
+            contractVersion: 1,
+            displayName: 'Fixture memory',
+            visibility: 'host',
+            operations: { search: { export: 'plugin.fixture.sidecar.memory.search' } },
+          },
+        ],
+      },
+      sidecar: {
+        protocol: 'mcp-stdio',
+        binaries: {
+          linux: 'bin/sidecar.mjs',
+          darwin: 'bin/sidecar.mjs',
+          win32: 'bin/sidecar.mjs',
+        },
+        handshakeTimeoutMs: 5_000,
+      },
+    });
+    const pluginDataRoot = join(root, 'data');
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => record.generation,
+      platform: 'linux',
+      pluginDataRoot,
+    });
+    process.env.MEMOFLOW_FIXTURE_SENTINEL = 'must-not-leak';
+    try {
+      await provider.toolsFor(record);
+      const env = await readEnv(codeDirectory);
+      expect(env.dataDir).toBe(join(pluginDataRoot, PLUGIN_ID));
+      expect(env.assetsDir).toBe(join(pluginDataRoot, PLUGIN_ID, 'assets'));
+      expect(env.sentinel).toBeNull();
+    } finally {
+      delete process.env.MEMOFLOW_FIXTURE_SENTINEL;
+      await provider.dispose?.();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('stages package assets into the profile assets directory before spawn', async () => {
     const { root, codeDirectory } = await prepare(FIXTURE);
     const anatomy = join(codeDirectory, 'assets', 'anatomy');

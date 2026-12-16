@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { LocalAgentToolBridge, LocalToolContext } from '@memoflow/ai';
 import type { PluginManifest } from '@memoflow/plugin-contracts';
+import { hostOnlyContributionExports } from './plugin-contributions';
 
 type McpServer = Parameters<
   ConstructorParameters<typeof LocalAgentToolBridge>[0]['registerTools']
@@ -28,6 +29,12 @@ export interface PluginToolAccessOptions {
    * face. Agent tools and host card reads never set this.
    */
   readonly allowUiOnly?: boolean;
+  /**
+   * Exports mapped by a context-source or memory contribution are host-only.
+   * Only the dedicated host contribution adapter may set this; Agent MCP,
+   * cards and plugin UI invoke never do.
+   */
+  readonly allowHostOnly?: boolean;
 }
 
 /**
@@ -48,6 +55,8 @@ interface ToolEntry {
   generation: number;
   current: () => number;
   tool: PluginTool;
+  /** Mapped by contributes.contextSources/memory: callable only by the host adapter. */
+  hostOnly: boolean;
 }
 
 interface ToolAccessState {
@@ -79,7 +88,7 @@ export class PluginToolRegistry {
   }
   private assertExportGranted(entry: ToolEntry) {
     if (this.exportGate && !this.exportGate(entry.pluginId, entry.tool.name))
-      throw new Error('UNAVAILABLE');
+      throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
   }
   register(
     manifest: PluginManifest,
@@ -88,6 +97,7 @@ export class PluginToolRegistry {
     tools: readonly PluginTool[],
   ) {
     if (tools.length > 10) throw new Error('TOOL_LIMIT');
+    const hostOnlyExports = hostOnlyContributionExports(manifest);
     const pending = new Map<string, ToolEntry>();
     for (const tool of tools) {
       if (
@@ -105,7 +115,13 @@ export class PluginToolRegistry {
         throw new Error('INVALID_TOOL');
       const name = normalizeCapability(tool.name);
       if (pending.has(name) || this.tools.has(name)) throw new Error('DUPLICATE_TOOL');
-      pending.set(name, { pluginId: manifest.id, generation, current, tool });
+      pending.set(name, {
+        pluginId: manifest.id,
+        generation,
+        current,
+        tool,
+        hostOnly: hostOnlyExports.has(tool.name),
+      });
     }
     for (const [name, entry] of pending) this.tools.set(name, entry);
   }
@@ -136,9 +152,10 @@ export class PluginToolRegistry {
         (options.ownerPluginId !== undefined && entry.pluginId !== options.ownerPluginId) ||
         (options.effect !== undefined && entry.tool.effect !== options.effect) ||
         (!options.allowUiOnly && isUiOnlyPluginCapability(entry.pluginId, entry.tool.name)) ||
+        (!options.allowHostOnly && entry.hostOnly) ||
         entry.current() !== entry.generation
       )
-        throw new Error('UNAVAILABLE');
+        throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
       this.assertExportGranted(entry);
     };
     const access: PluginToolAccess = Object.freeze({
@@ -155,7 +172,8 @@ export class PluginToolRegistry {
     options: PluginToolAccessOptions = {},
   ): ToolAccessState {
     const entry = this.tools.get(normalizeCapability(capability));
-    if (!entry || entry.tool.name !== capability) throw new Error('UNAVAILABLE');
+    if (!entry || entry.tool.name !== capability)
+      throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
     const state = this.createAccess(entry, capability, options);
     state.assert();
     return state;
@@ -178,10 +196,11 @@ export class PluginToolRegistry {
     const abort = () => controller.abort();
     signal?.addEventListener('abort', abort, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let rejectOnAbort: (() => void) | undefined;
     try {
       if (signal?.aborted) {
         controller.abort();
-        throw new Error('UNAVAILABLE');
+        throw Object.assign(new Error('UNAVAILABLE'), { code: 'CANCELLED' });
       }
       const parsedInput = entry.tool.inputSchema.parse(input);
       const result = await Promise.race([
@@ -189,15 +208,25 @@ export class PluginToolRegistry {
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             controller.abort();
-            reject(new Error('UNAVAILABLE'));
+            reject(Object.assign(new Error('UNAVAILABLE'), { code: 'TIMEOUT' }));
           }, entry.tool.timeoutMs);
+          // Cancellation must settle promptly, not only at the timeout budget:
+          // a revoked or abandoned call cannot hold the host face open.
+          rejectOnAbort = () =>
+            reject(Object.assign(new Error('UNAVAILABLE'), { code: 'CANCELLED' }));
+          signal?.addEventListener('abort', rejectOnAbort, { once: true });
         }),
       ]);
-      if (controller.signal.aborted) throw new Error('UNAVAILABLE');
+      if (controller.signal.aborted) {
+        throw Object.assign(new Error('UNAVAILABLE'), {
+          code: signal?.aborted ? 'CANCELLED' : 'TIMEOUT',
+        });
+      }
       return result;
     } finally {
       if (timer) clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
+      if (rejectOnAbort) signal?.removeEventListener('abort', rejectOnAbort);
     }
   }
   private async callWithAccess(
@@ -206,12 +235,14 @@ export class PluginToolRegistry {
     context: LocalToolContext,
   ): Promise<unknown> {
     access.assert();
-    if (context.signal.aborted) throw new Error('UNAVAILABLE');
+    if (context.signal.aborted)
+      throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
     await context.authorize(access.entry.tool.requiredScope);
     // Authorization is asynchronous: the entry, generation, owner boundary or
     // live grant can change while it is pending. Never start side effects then.
     access.assert();
-    if (context.signal.aborted) throw new Error('UNAVAILABLE');
+    if (context.signal.aborted)
+      throw Object.assign(new Error('UNAVAILABLE'), { code: 'UNAVAILABLE' });
     const result = await this.invokeWithinBudget(access, input, context.signal);
     // A completion that raced a revoke, disable/update or cancellation is
     // discarded before output validation and delivery.
@@ -235,6 +266,34 @@ export class PluginToolRegistry {
     access.assert();
     return access.entry.tool.outputSchema.parse(result);
   }
+  /**
+   * Host-only contribution face (M04): exact raw capability, declared owner and
+   * expected read/write effect, with the same M02 generation, grant, timeout,
+   * cancellation and input/output checks as every other face. Agent MCP,
+   * cards and plugin UI invoke cannot reach this path.
+   */
+  async invokeHostOnly(
+    capability: string,
+    input: unknown,
+    options: {
+      readonly ownerPluginId: string;
+      readonly effect: PluginTool['effect'];
+      readonly signal: AbortSignal;
+    },
+  ): Promise<unknown> {
+    const access = this.resolveAccess(capability, {
+      ownerPluginId: options.ownerPluginId,
+      effect: options.effect,
+      allowHostOnly: true,
+    });
+    if (options.signal.aborted) {
+      throw Object.assign(new Error('UNAVAILABLE'), { code: 'CANCELLED' });
+    }
+    access.assert();
+    const result = await this.invokeWithinBudget(access, input, options.signal);
+    access.assert();
+    return access.entry.tool.outputSchema.parse(result);
+  }
   /** UI owner face: resolve the same registered implementation used by MCP. */
   async invokeOwned(pluginId: string, capability: string, input: unknown): Promise<unknown> {
     const access = this.resolveAccess(capability, {
@@ -249,7 +308,7 @@ export class PluginToolRegistry {
   registerTools(server: McpServer, context: LocalToolContext) {
     for (const [name, entry] of this.tools) {
       const { tool, pluginId } = entry;
-      if (isUiOnlyPluginCapability(pluginId, tool.name)) continue;
+      if (isUiOnlyPluginCapability(pluginId, tool.name) || entry.hostOnly) continue;
       // Capture the exact registration entry for this server snapshot: an old
       // handler cannot bind to a replacement registered after re-enable.
       const access = this.createAccess(entry, tool.name, { allowUiOnly: false });
