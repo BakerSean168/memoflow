@@ -7,6 +7,7 @@ import {
 } from '@memoflow/desktop-contracts';
 import {
   MemoryRequestSchemas,
+  MemoryResultSchemas,
   type MemoryOperation,
   type MemoryRequest,
   type MemoryResult,
@@ -15,7 +16,6 @@ import { fail, ok } from '@memoflow/transport-contracts/result';
 import type { IResultIpcClient } from '@memoflow/ipc-client';
 import type { MemoryServicePort } from '../server/application/ports/memory.port';
 import type { AITransportModuleInstance } from '../server/infrastructure';
-import { createMemoryIpcClient } from '@memoflow/ai-client';
 
 const mocks = vi.hoisted(() => {
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
@@ -246,6 +246,104 @@ function createClient(sender: Sender, override?: Partial<IResultIpcClient>): IRe
   } as unknown as IResultIpcClient;
 }
 
+type EnvelopeClient = {
+  [K in MemoryOperation]: (
+    request: MemoryRequest<K>,
+    signal?: AbortSignal,
+  ) => Promise<MemoryResult<K>>;
+};
+
+/**
+ * Contract mirror of the renderer client envelope. This server-tier spec
+ * cannot import the client-tier package; the real client pins the same
+ * envelope shape in packages/ai-client/src/memory-client.spec.ts.
+ */
+function createEnvelopeClient(ipc: IResultIpcClient): EnvelopeClient {
+  let sequence = 0;
+  const invoke = async <K extends MemoryOperation>(
+    operation: K,
+    request: MemoryRequest<K>,
+    signal?: AbortSignal,
+  ): Promise<MemoryResult<K>> => {
+    const parsed = MemoryRequestSchemas[operation].safeParse(request);
+    if (!parsed.success) {
+      throw Object.assign(new Error('Invalid memory request'), { code: 'VALIDATION_ERROR' });
+    }
+    if (signal?.aborted) return { status: 'cancelled' } as MemoryResult<K>;
+    sequence += 1;
+    const requestId = `envelope-${sequence}`;
+    let onAbort: (() => void) | undefined;
+    const abortPromise = signal
+      ? new Promise<MemoryResult<K>>((resolve) => {
+          onAbort = () => {
+            void Promise.resolve(ipc.invoke(AIChannels.MEMORY_ABORT, { requestId })).catch(
+              () => undefined,
+            );
+            resolve({ status: 'cancelled' } as MemoryResult<K>);
+          };
+          signal.addEventListener('abort', onAbort, { once: true });
+        })
+      : undefined;
+    const invokePromise = (async (): Promise<MemoryResult<K>> => {
+      let response: { ok: boolean; data?: unknown; error?: { code?: string } };
+      try {
+        response = (await ipc.invoke(AIChannels.MEMORY_OPERATION, {
+          requestId,
+          operation,
+          request: parsed.data,
+        })) as typeof response;
+      } catch {
+        return { status: 'failed' } as MemoryResult<K>;
+      }
+      if (response.ok) {
+        const result = MemoryResultSchemas[operation].safeParse(response.data);
+        if (!result.success) {
+          throw Object.assign(new Error('Memory response failed protocol validation'), {
+            code: 'AI_MEMORY_PROTOCOL_ERROR',
+          });
+        }
+        return result.data as MemoryResult<K>;
+      }
+      switch (response.error?.code) {
+        case 'AUTH_REQUIRED':
+        case 'AUTH_RESTORING':
+        case 'UNAUTHORIZED':
+        case 'FORBIDDEN':
+          return { status: 'unauthorized' } as MemoryResult<K>;
+        case 'SERVICE_UNAVAILABLE':
+        case 'NOT_SUPPORTED':
+          return { status: 'unavailable' } as MemoryResult<K>;
+        case 'CONFLICT':
+          return { status: 'conflict' } as MemoryResult<K>;
+        case 'ABORTED':
+        case 'CANCELLED':
+          return { status: 'cancelled' } as MemoryResult<K>;
+        case 'VALIDATION_ERROR':
+          throw Object.assign(new Error('Invalid memory request'), {
+            code: 'VALIDATION_ERROR',
+          });
+        default:
+          return { status: 'failed' } as MemoryResult<K>;
+      }
+    })();
+    try {
+      return abortPromise ? await Promise.race([invokePromise, abortPromise]) : await invokePromise;
+    } finally {
+      if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    }
+  };
+  return {
+    discover: (request, signal) => invoke('discover', request, signal),
+    select: (request, signal) => invoke('select', request, signal),
+    bind: (request, signal) => invoke('bind', request, signal),
+    revoke: (request, signal) => invoke('revoke', request, signal),
+    preview: (request, signal) => invoke('preview', request, signal),
+    prepare: (request, signal) => invoke('prepare', request, signal),
+    confirm: (request, signal) => invoke('confirm', request, signal),
+    cancel: (request, signal) => invoke('cancel', request, signal),
+  };
+}
+
 describe('AI Electron memory IPC handlers', () => {
   let fake: ReturnType<typeof createFakeInstance>;
   let service: ServiceMock;
@@ -277,7 +375,7 @@ describe('AI Electron memory IPC handlers', () => {
 
   it('round-trips every operation through the client with host-derived call context', async () => {
     const ipc = createClient(sender);
-    const client = createMemoryIpcClient(ipc);
+    const client = createEnvelopeClient(ipc);
     for (const operation of Object.keys(requests) as MemoryOperation[]) {
       const request = requests[operation];
       const result = await (
@@ -303,7 +401,7 @@ describe('AI Electron memory IPC handlers', () => {
 
   it('keeps local cancellation and identity out of the IPC envelope', async () => {
     const ipc = createClient(sender);
-    const client = createMemoryIpcClient(ipc);
+    const client = createEnvelopeClient(ipc);
     await client.discover(requests.discover);
     const call = vi.mocked(ipc.invoke).mock.calls[0]!;
     expect(call[0]).toBe(AIChannels.MEMORY_OPERATION);
@@ -359,7 +457,7 @@ describe('AI Electron memory IPC handlers', () => {
     }
 
     const ipc = createClient(sender);
-    const client = createMemoryIpcClient(ipc);
+    const client = createEnvelopeClient(ipc);
     await expect(
       client.discover({ ...requests.discover, identityId: 'attacker' } as never),
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
@@ -369,7 +467,7 @@ describe('AI Electron memory IPC handlers', () => {
   it('fails closed on expired references, permission denial and write-unknown outcomes', async () => {
     service.preview.mockResolvedValueOnce({ status: 'expired' });
     service.confirm.mockResolvedValueOnce({ status: 'unknown' });
-    const client = createMemoryIpcClient(createClient(sender));
+    const client = createEnvelopeClient(createClient(sender));
     await expect(client.preview(requests.preview)).resolves.toEqual({ status: 'expired' });
     await expect(client.confirm(requests.confirm)).resolves.toEqual({ status: 'unknown' });
 
@@ -385,7 +483,7 @@ describe('AI Electron memory IPC handlers', () => {
   });
 
   it('verifies the Agent instance and conversation scope before any service call', async () => {
-    const client = createMemoryIpcClient(createClient(sender));
+    const client = createEnvelopeClient(createClient(sender));
     fake.agentRegistry.list.mockResolvedValueOnce({
       instances: [
         {
@@ -450,17 +548,17 @@ describe('AI Electron memory IPC handlers', () => {
         path: 'C:\\secret\\notes.md',
       },
     } as never);
-    const client = createMemoryIpcClient(createClient(sender));
+    const client = createEnvelopeClient(createClient(sender));
     await expect(client.select(requests.select)).resolves.toEqual({ status: 'failed' });
 
-    const disconnected = createMemoryIpcClient(
+    const disconnected = createEnvelopeClient(
       createClient(sender, {
         invoke: vi.fn(async () => fail({ code: 'INTERNAL_ERROR', message: 'IPC disconnected' })),
       }),
     );
     await expect(disconnected.discover(requests.discover)).resolves.toEqual({ status: 'failed' });
 
-    const throwing = createMemoryIpcClient(
+    const throwing = createEnvelopeClient(
       createClient(sender, {
         invoke: vi.fn(async () => {
           throw new Error('bridge lost');
@@ -469,7 +567,7 @@ describe('AI Electron memory IPC handlers', () => {
     );
     await expect(throwing.discover(requests.discover)).resolves.toEqual({ status: 'failed' });
 
-    const malformed = createMemoryIpcClient(
+    const malformed = createEnvelopeClient(
       createClient(sender, {
         invoke: vi.fn(async () => ok({ status: 'ok', value: { private: 'secret' } })),
       }),
@@ -493,7 +591,7 @@ describe('AI Electron memory IPC handlers', () => {
       return { status: 'cancelled' };
     });
     const ipc = createClient(sender);
-    const client = createMemoryIpcClient(ipc);
+    const client = createEnvelopeClient(ipc);
     const controller = new AbortController();
     const pending = client.preview(requests.preview, controller.signal);
     await startedPromise;
@@ -621,7 +719,7 @@ describe('AI Electron memory IPC handlers', () => {
       },
     });
     await next.register(createContext('identity-2'));
-    const client = createMemoryIpcClient(createClient(nextSender));
+    const client = createEnvelopeClient(createClient(nextSender));
     await expect(client.discover(requests.discover)).resolves.toEqual(results.discover);
     expect(nextService.discover).toHaveBeenCalledWith(
       expect.objectContaining({ profileId: 'profile-b', identityId: 'identity-2' }),
@@ -634,7 +732,7 @@ describe('AI Electron memory IPC handlers', () => {
     await moduleDef.destroy?.();
     const withoutService = createAIElectronModule({ instance: fake.instance });
     await withoutService.register(createContext());
-    const client = createMemoryIpcClient(createClient(createSender()));
+    const client = createEnvelopeClient(createClient(createSender()));
     await expect(client.discover(requests.discover)).resolves.toEqual({ status: 'unavailable' });
     const start = mocks.handlers.get(AIChannels.RUNTIME_ASSISTANT_START)!;
     const command = {
@@ -658,7 +756,7 @@ describe('AI Electron memory IPC handlers', () => {
       },
     });
     await withoutProfile.register(createContext());
-    const profileClient = createMemoryIpcClient(createClient(createSender()));
+    const profileClient = createEnvelopeClient(createClient(createSender()));
     await expect(profileClient.discover(requests.discover)).resolves.toEqual({
       status: 'unavailable',
     });
@@ -692,7 +790,7 @@ describe('AI Electron memory IPC handlers', () => {
       },
     });
     await switching.register(createContext());
-    const client = createMemoryIpcClient(createClient(createSender()));
+    const client = createEnvelopeClient(createClient(createSender()));
 
     const preview = client.preview(requests.preview);
     await vi.waitFor(() => expect(service.preview).toHaveBeenCalledTimes(1));
