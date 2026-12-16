@@ -492,6 +492,76 @@ describe('host summary cards: export grants', () => {
       'ready',
     ]);
   });
+
+  it('discards an invokeRead result when its export grant is revoked before it returns', async () => {
+    const delay = deferred<unknown>();
+    const { root, registry, composed } = await setup('slow', {
+      delay: delay.promise,
+      timeoutMs: 120_000,
+    });
+    roots.push(root);
+    const handle = composed.cards.open(PLUGIN_ID);
+
+    const pending = composed.cards.read(handle, 'plugin-home');
+    await registry.saveGrants(PLUGIN_ID, { imports: [], exports: [WEIGHT] });
+    delay.resolve({ value: 'revoked payload' });
+
+    const views = await pending;
+    expect(views[0]).toMatchObject({ state: 'ready', value: 72.4 });
+    expect(views[1]).toMatchObject({
+      state: 'unavailable',
+      reason: 'CAPABILITY_UNAVAILABLE',
+    });
+    expect(views[2]).toMatchObject({ state: 'ready', value: 'Open training goal' });
+    expect(JSON.stringify(views)).not.toContain('revoked payload');
+  });
+
+  it('re-checks grants at delivery when parallel card aggregation waits on another export', async () => {
+    const delay = deferred<unknown>();
+    const { root, registry, composed } = await setup('slow', {
+      delay: delay.promise,
+      timeoutMs: 120_000,
+    });
+    roots.push(root);
+    const handle = composed.cards.open(PLUGIN_ID);
+
+    const pending = composed.cards.read(handle, 'plugin-home');
+    // The fast metric already finished; revoke it while the summary is pending.
+    await registry.saveGrants(PLUGIN_ID, { imports: [], exports: [NOTE] });
+    delay.resolve({ value: 'still current' });
+
+    const views = await pending;
+    expect(views[0]).toMatchObject({
+      state: 'unavailable',
+      reason: 'CAPABILITY_UNAVAILABLE',
+    });
+    expect(views[1]).toMatchObject({ state: 'ready', value: 'still current' });
+    expect(views[2]).toMatchObject({ state: 'ready', value: 'Open training goal' });
+  });
+
+  it('fails a pending card read after the plugin is disabled and re-enabled at a new generation', async () => {
+    const delay = deferred<unknown>();
+    const { root, composed } = await setup('slow', {
+      delay: delay.promise,
+      timeoutMs: 120_000,
+    });
+    roots.push(root);
+    const handle = composed.cards.open(PLUGIN_ID);
+
+    const pending = composed.cards.readRequest({
+      pluginId: PLUGIN_ID,
+      surface: 'plugin-home',
+      generation: handle.generation,
+    });
+    await composed.supervisor.disable(PLUGIN_ID);
+    await composed.supervisor.enable(PLUGIN_ID);
+    delay.resolve({ value: 'old generation payload' });
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'CARD_STALE_HANDLE' },
+    });
+  });
 });
 
 interface AggregatePlugin {
@@ -503,6 +573,8 @@ interface AggregatePlugin {
   kind: 'metric' | 'summary';
   /** Runs inside the real export call; used to simulate a concurrent lifecycle bump. */
   onRead?: () => void;
+  /** Optional delayed export value, used to hold aggregation open. */
+  pending?: Promise<unknown>;
 }
 
 function aggregateManifest(plugin: AggregatePlugin): PluginManifest {
@@ -568,15 +640,14 @@ function aggregateHarness(plugins: readonly AggregatePlugin[]) {
     tools.register(manifest, record.generation, () => record.generation, [
       readTool(plugin.capability, () => {
         plugin.onRead?.();
-        return { value: plugin.value };
+        return plugin.pending ?? { value: plugin.value };
       }),
     ]);
   }
   const service = createPluginCardService({
     registry,
     exports: { call: (capability, input) => tools.invokeRead(capability, input) },
-    granted: (pluginId) =>
-      new Set(registry.installations.get(pluginId)?.manifest.capabilities.exports ?? []),
+    granted: (pluginId) => new Set(registry.grantedExports(pluginId)),
   });
   return { registry, service };
 }
@@ -682,6 +753,62 @@ describe('host summary cards: cross-plugin aggregation', () => {
       ok: false,
       error: { code: 'CARD_INVALID_REQUEST' },
     });
+  });
+
+  it('re-checks grants for an earlier group while a later plugin read is pending', async () => {
+    const delay = deferred<unknown>();
+    const alpha = aggregatePlugin({ id: 'demo.alpha', cardId: 'alpha-summary' });
+    const beta = aggregatePlugin({
+      id: 'demo.beta',
+      cardId: 'beta-summary',
+      pending: delay.promise,
+    });
+    const { registry, service } = aggregateHarness([alpha, beta]);
+    let started = false;
+    beta.onRead = () => {
+      started = true;
+    };
+
+    const pending = service.readAllRequest({ surface: 'goal-detail' });
+    await vi.waitFor(() => expect(started).toBe(true));
+    await registry.saveGrants('demo.alpha', { imports: [], exports: [] });
+    delay.resolve({ value: 'beta latest' });
+
+    const response = await pending;
+    expect(response.ok).toBe(true);
+    if (!response.ok) return;
+    expect(response.groups.map((group) => group.pluginId)).toEqual(['demo.alpha', 'demo.beta']);
+    expect(response.groups[0]!.cards[0]).toMatchObject({
+      state: 'unavailable',
+      reason: 'CAPABILITY_UNAVAILABLE',
+    });
+    expect(response.groups[1]!.cards[0]).toMatchObject({ state: 'ready', value: 'beta latest' });
+  });
+
+  it('drops an earlier group disabled while a later plugin read is pending', async () => {
+    const delay = deferred<unknown>();
+    const alpha = aggregatePlugin({ id: 'demo.alpha', cardId: 'alpha-summary' });
+    const beta = aggregatePlugin({
+      id: 'demo.beta',
+      cardId: 'beta-summary',
+      pending: delay.promise,
+    });
+    const { registry, service } = aggregateHarness([alpha, beta]);
+    let started = false;
+    beta.onRead = () => {
+      started = true;
+    };
+
+    const pending = service.readAllRequest({ surface: 'goal-detail' });
+    await vi.waitFor(() => expect(started).toBe(true));
+    registry.installations.get('demo.alpha')!.state = 'disabled';
+    delay.resolve({ value: 'beta latest' });
+
+    const response = await pending;
+    expect(response.ok).toBe(true);
+    if (!response.ok) return;
+    expect(response.groups.map((group) => group.pluginId)).toEqual(['demo.beta']);
+    expect(response.groups[0]!.cards[0]).toMatchObject({ state: 'ready', value: 'beta latest' });
   });
 
   it('freezes the aggregated groups and their card lists', async () => {

@@ -69,7 +69,7 @@ void app.whenReady().then(async () => {
   win.webContents.on('console-message', (_event, level, message) => {
     if (level >= 2) console.log('PLUGIN_CONSOLE', message);
   });
-  const url = `${PLUGIN_UI_SCHEME}://${manifest.id}/${manifest.version}/${manifest.ui.entry}?session=session-1234567890`;
+  const url = `${PLUGIN_UI_SCHEME}://${manifest.id}/${manifest.version}/${manifest.ui?.entry ?? 'ui/index.html'}?session=session-1234567890`;
   const receipt = {
     protocolVersion: 1,
     plugin: { id: manifest.id, version: manifest.version },

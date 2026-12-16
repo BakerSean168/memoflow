@@ -125,7 +125,7 @@ export function validatePluginPackage(
   for (const path of [
     ...Object.keys(checksums),
     ...manifest.artifacts,
-    manifest.ui.entry,
+    ...(manifest.ui ? [manifest.ui.entry] : []),
     'context/schema.json',
   ]) {
     if (!files.has(path)) throw new Error('MISSING_ARTIFACT: ' + path);

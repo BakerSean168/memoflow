@@ -50,9 +50,14 @@ const MIME_TYPES: Readonly<Record<string, string>> = {
  * the concrete scheme origin because `sandbox` gives the frame an opaque origin,
  * where CSP `'self'` would not match.
  */
-const pluginUiCsp = (pluginId: string, version: string, manifest: PluginManifest) => {
+const pluginUiCsp = (
+  pluginId: string,
+  version: string,
+  manifest: PluginManifest,
+  uiEntry: string,
+) => {
   const origin = `${PLUGIN_UI_SCHEME}://${pluginId}`;
-  const uiPrefix = manifestUiDirectory(manifest.ui.entry);
+  const uiPrefix = manifestUiDirectory(uiEntry);
   const localAssets = `${origin}/${encodeURIComponent(version)}/${uiPrefix}`;
   // Compressed GLB meshes use a local WebAssembly decoder. No JS eval is enabled.
   const hasMeshAssets = manifest.artifacts.some((artifact) => {
@@ -196,8 +201,8 @@ function manifestUiDirectory(entry: string): string {
   return path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : '';
 }
 
-function manifestEntry(manifest: PluginManifest): string {
-  return pluginUiEntryPath(manifest.ui.entry);
+function manifestUiEntry(manifest: PluginManifest): string | undefined {
+  return manifest.ui ? pluginUiEntryPath(manifest.ui.entry) : undefined;
 }
 
 /**
@@ -214,6 +219,8 @@ export function createPluginUiResourceHandler(deps: PluginUiResourceHandlerDeps)
     const verified = verifiedInstallation(deps, parsed.pluginId, parsed.version);
     if ('failure' in verified) return verified.failure;
     const { installation } = verified;
+    const uiEntry = manifestUiEntry(installation.manifest);
+    if (!uiEntry) return failure(404, 'UI_UNAVAILABLE');
     let codeRoot: string;
     let codeDirectory: string;
     try {
@@ -223,9 +230,7 @@ export function createPluginUiResourceHandler(deps: PluginUiResourceHandlerDeps)
       return failure(404, 'NOT_INSTALLED');
     }
     if (!within(codeRoot, codeDirectory)) return failure(404, 'NOT_INSTALLED');
-    const relative = parsed.segments.length
-      ? parsed.segments.join('/')
-      : manifestEntry(installation.manifest);
+    const relative = parsed.segments.length ? parsed.segments.join('/') : uiEntry;
     let target: string;
     try {
       target = await fs.realpath(resolve(codeDirectory, relative));
@@ -249,7 +254,7 @@ export function createPluginUiResourceHandler(deps: PluginUiResourceHandlerDeps)
     // ES modules, modulepreloads, and fonts in an opaque-origin iframe
     // are CORS requests even when they belong to the same plugin. Expose only
     // declared static UI artifacts, never private profile/plugin data or failures.
-    const uiRoot = resolve(codeDirectory, dirname(manifestEntry(installation.manifest)));
+    const uiRoot = resolve(codeDirectory, dirname(uiEntry));
     const isUiArtifact =
       within(uiRoot, target) &&
       installation.manifest.artifacts.some((artifact) => pluginUiEntryPath(artifact) === relative);
@@ -262,6 +267,7 @@ export function createPluginUiResourceHandler(deps: PluginUiResourceHandlerDeps)
           parsed.pluginId,
           parsed.version,
           installation.manifest,
+          uiEntry,
         ),
         'content-type': MIME_TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream',
         'content-length': String(body.byteLength),

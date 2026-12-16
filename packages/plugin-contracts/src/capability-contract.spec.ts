@@ -98,7 +98,7 @@ describe('frozen package manifest shape', () => {
     const manifest = PluginManifestSchema.parse(bodySenseManifest);
     expect(manifest.id).toBe('bodysense.body');
     expect(manifest.activation).toEqual(bodySenseManifest.activation);
-    expect(manifest.ui.bridge).toBe('memoflow/1');
+    expect(manifest.ui?.bridge).toBe('memoflow/1');
     expect(manifest.network).toEqual({ connectOrigins: [], resourceOrigins: [] });
     // The package card is a declaration only; the host has no renderable card.
     expect(manifest.contributes.cards.map(isHostCard)).toEqual([false]);
