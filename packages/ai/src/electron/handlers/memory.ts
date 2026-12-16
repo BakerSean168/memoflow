@@ -78,7 +78,10 @@ const MemoryAbortEnvelopeSchema = z.strictObject({
   requestId: z.string().min(1).max(200),
 });
 
-type ScopeFailure = { readonly code: 'FORBIDDEN' | 'SERVICE_UNAVAILABLE'; readonly message: string };
+type ScopeFailure = {
+  readonly code: 'FORBIDDEN' | 'SERVICE_UNAVAILABLE';
+  readonly message: string;
+};
 
 const UNAVAILABLE: ScopeFailure = { code: 'SERVICE_UNAVAILABLE', message: 'Memory unavailable' };
 const FORBIDDEN: ScopeFailure = {
@@ -243,12 +246,7 @@ export function registerMemoryHandlers(
         };
         let rawResult: MemoryResult<MemoryOperation>;
         try {
-          rawResult = await callMemoryService(
-            service,
-            operation,
-            context,
-            parsedRequest.data,
-          );
+          rawResult = await callMemoryService(service, operation, context, parsedRequest.data);
         } catch {
           if (abortController.signal.aborted || memoryState.disposed) {
             return ok({ status: 'cancelled' } as MemoryResult<MemoryOperation>);

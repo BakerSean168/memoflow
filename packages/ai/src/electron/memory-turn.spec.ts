@@ -118,17 +118,11 @@ describe('AI Electron memory turn transport', () => {
     const start = mocks.handlers.get(AIChannels.RUNTIME_ASSISTANT_START)!;
     const sender = createSender();
     expect(
-      await start(
-        { sender },
-        { streamId: 'stream-1', command: createMessageCommand([ref]) },
-      ),
+      await start({ sender }, { streamId: 'stream-1', command: createMessageCommand([ref]) }),
     ).toEqual(ok(null));
     await vi.waitFor(() => expect(sender.send).toHaveBeenCalledTimes(2));
     expect(
-      await start(
-        { sender },
-        { streamId: 'stream-2', command: createMessageCommand() },
-      ),
+      await start({ sender }, { streamId: 'stream-2', command: createMessageCommand() }),
     ).toEqual(ok(null));
     await vi.waitFor(() => expect(sender.send).toHaveBeenCalledTimes(4));
 

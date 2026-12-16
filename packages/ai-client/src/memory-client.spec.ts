@@ -190,9 +190,9 @@ describe('createMemoryIpcClient', () => {
         }),
     );
     const client = createMemoryIpcClient(createIpc(invoke));
-    await expect(
-      client.discover(requests.discover, AbortSignal.abort()),
-    ).resolves.toEqual({ status: 'cancelled' });
+    await expect(client.discover(requests.discover, AbortSignal.abort())).resolves.toEqual({
+      status: 'cancelled',
+    });
     expect(invoke).not.toHaveBeenCalled();
 
     const controller = new AbortController();
@@ -231,9 +231,9 @@ describe('Web memory client parity', () => {
       await expect(
         client.discover({ ...requests.discover, identityId: 'attacker' } as never),
       ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
-      await expect(
-        client.discover(requests.discover, AbortSignal.abort()),
-      ).resolves.toEqual({ status: 'cancelled' });
+      await expect(client.discover(requests.discover, AbortSignal.abort())).resolves.toEqual({
+        status: 'cancelled',
+      });
     }
     for (const method of ['get', 'post', 'put', 'patch', 'delete', 'stream'] as const) {
       expect(http[method]).not.toHaveBeenCalled();

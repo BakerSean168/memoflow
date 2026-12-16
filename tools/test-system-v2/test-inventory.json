@@ -1872,6 +1872,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/plugins/plugin-contributions.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/plugins/plugin-installer.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -3600,6 +3608,22 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/ai-client/src/memory-client.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-client/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "packages/ai-client/src/memory.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-client/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/ai-client/src/runtime-assistant.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -3745,6 +3769,14 @@
     },
     {
       "path": "packages/ai-contracts/src/api/local-agent.dto.test.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-contracts/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "packages/ai-contracts/src/api/memory.dto.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai-contracts/vitest.config.ts"
@@ -4340,6 +4372,26 @@
       ]
     },
     {
+      "path": "packages/ai/src/electron/memory-handlers.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/electron/memory-turn.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
       "path": "packages/ai/src/evals/eval-runner.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4381,6 +4433,16 @@
     },
     {
       "path": "packages/ai/src/server/application/ports/knowledge-source-note.surface.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/application/ports/memory.port.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -9312,6 +9374,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/plugin-contracts/src/contributions.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/plugin-contracts/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/powersync-schema/src/index.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13674,7 +13744,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 121
+      "fileCount": 124
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14147,7 +14217,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 122
+      "fileCount": 123
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14203,14 +14273,14 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 8
+      "fileCount": 10
     },
     {
       "id": "packages/ai-contracts/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 20
+      "fileCount": 21
     },
     {
       "id": "packages/ai-ui/vitest.config.ts",
@@ -14224,7 +14294,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 121
+      "fileCount": 124
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14406,7 +14476,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 1
+      "fileCount": 2
     },
     {
       "id": "packages/powersync-schema/vitest.config.ts",
@@ -14760,11 +14830,14 @@
       "packages/ai/src/api/routes/workspace-sse.http.spec.ts",
       "packages/ai/src/electron/ai-electron-channels.surface.spec.ts",
       "packages/ai/src/electron/index-lifecycle.spec.ts",
+      "packages/ai/src/electron/memory-handlers.spec.ts",
+      "packages/ai/src/electron/memory-turn.spec.ts",
       "packages/ai/src/evals/eval-runner.spec.ts",
       "packages/ai/src/server/application/agent-instance/agent-instance.registry.spec.ts",
       "packages/ai/src/server/application/ai-application-capabilities.surface.spec.ts",
       "packages/ai/src/server/application/ai-conversation-portability.spec.ts",
       "packages/ai/src/server/application/ports/knowledge-source-note.surface.spec.ts",
+      "packages/ai/src/server/application/ports/memory.port.spec.ts",
       "packages/ai/src/server/application/services/agent-instance-read.service.spec.ts",
       "packages/ai/src/server/application/services/assistant-conversation-external-projection.spec.ts",
       "packages/ai/src/server/application/services/conversation-attention-observer.spec.ts",
@@ -15299,7 +15372,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1267,
+    "unit": 1275,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,

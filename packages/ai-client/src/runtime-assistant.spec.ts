@@ -577,10 +577,7 @@ describe('AssistantRuntimeIpcClient', () => {
       getBridge: () => badBridge.bridge,
     } as never);
     await expect(
-      badClient.streamMessage(
-        { ...command, runtimeKind: 'local_agent', surface: 'desktop' },
-        {},
-      ),
+      badClient.streamMessage({ ...command, runtimeKind: 'local_agent', surface: 'desktop' }, {}),
     ).rejects.toMatchObject({ code: 'AI_RUNTIME_PROTOCOL_ERROR' });
   });
 

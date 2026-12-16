@@ -281,9 +281,7 @@ describe('AI Electron memory IPC handlers', () => {
     for (const operation of Object.keys(requests) as MemoryOperation[]) {
       const request = requests[operation];
       const result = await (
-        client[operation] as (
-          request: unknown,
-        ) => Promise<MemoryResult<MemoryOperation>>
+        client[operation] as (request: unknown) => Promise<MemoryResult<MemoryOperation>>
       )(request);
       expect(result).toEqual(results[operation]);
     }
@@ -338,7 +336,11 @@ describe('AI Electron memory IPC handlers', () => {
         operation: 'bind',
         request: {
           ...requests.bind,
-          input: { kind: 'selection', selectionId: '00f8b547-8c71-4e06-8ee2-3454f8cd68ec', path: 'C:\\notes.md' },
+          input: {
+            kind: 'selection',
+            selectionId: '00f8b547-8c71-4e06-8ee2-3454f8cd68ec',
+            path: 'C:\\notes.md',
+          },
         },
       },
       {
@@ -482,16 +484,14 @@ describe('AI Electron memory IPC handlers', () => {
     const startedPromise = new Promise<void>((resolve) => {
       started = resolve;
     });
-    service.preview.mockImplementationOnce(
-      async (context: { signal: AbortSignal }) => {
-        started();
-        await new Promise<void>((resolve) => {
-          if (context.signal.aborted) resolve();
-          else context.signal.addEventListener('abort', () => resolve(), { once: true });
-        });
-        return { status: 'cancelled' };
-      },
-    );
+    service.preview.mockImplementationOnce(async (context: { signal: AbortSignal }) => {
+      started();
+      await new Promise<void>((resolve) => {
+        if (context.signal.aborted) resolve();
+        else context.signal.addEventListener('abort', () => resolve(), { once: true });
+      });
+      return { status: 'cancelled' };
+    });
     const ipc = createClient(sender);
     const client = createMemoryIpcClient(ipc);
     const controller = new AbortController();
@@ -523,18 +523,16 @@ describe('AI Electron memory IPC handlers', () => {
     const release = new Promise<void>((resolve) => {
       releaseService = resolve;
     });
-    service.preview.mockImplementationOnce(
-      async (context: { signal: AbortSignal }) => {
-        await Promise.race([
-          release,
-          new Promise<void>((resolve) => {
-            if (context.signal.aborted) resolve();
-            else context.signal.addEventListener('abort', () => resolve(), { once: true });
-          }),
-        ]);
-        return { status: 'cancelled' };
-      },
-    );
+    service.preview.mockImplementationOnce(async (context: { signal: AbortSignal }) => {
+      await Promise.race([
+        release,
+        new Promise<void>((resolve) => {
+          if (context.signal.aborted) resolve();
+          else context.signal.addEventListener('abort', () => resolve(), { once: true });
+        }),
+      ]);
+      return { status: 'cancelled' };
+    });
     const operation = mocks.handlers.get(AIChannels.MEMORY_OPERATION)!;
     const abort = mocks.handlers.get(AIChannels.MEMORY_ABORT)!;
     const pending = operation(
@@ -549,26 +547,20 @@ describe('AI Electron memory IPC handlers', () => {
       error: { code: 'FORBIDDEN' },
     });
     expect(context.signal.aborted).toBe(false);
-    expect(await abort({ sender }, { requestId: 'request-1' })).toEqual(
-      ok({ accepted: true }),
-    );
+    expect(await abort({ sender }, { requestId: 'request-1' })).toEqual(ok({ accepted: true }));
     expect(context.signal.aborted).toBe(true);
     releaseService();
     await expect(pending).resolves.toEqual(ok({ status: 'cancelled' }));
     expect(sender.listenerCount('destroyed')).toBe(0);
-    expect(await abort({ sender }, { requestId: 'request-1' })).toEqual(
-      ok({ accepted: false }),
-    );
+    expect(await abort({ sender }, { requestId: 'request-1' })).toEqual(ok({ accepted: false }));
 
-    service.preview.mockImplementationOnce(
-      async (input: { signal: AbortSignal }) => {
-        await new Promise<void>((resolve) => {
-          if (input.signal.aborted) resolve();
-          else input.signal.addEventListener('abort', () => resolve(), { once: true });
-        });
-        return { status: 'cancelled' };
-      },
-    );
+    service.preview.mockImplementationOnce(async (input: { signal: AbortSignal }) => {
+      await new Promise<void>((resolve) => {
+        if (input.signal.aborted) resolve();
+        else input.signal.addEventListener('abort', () => resolve(), { once: true });
+      });
+      return { status: 'cancelled' };
+    });
     let destroyed = false;
     const closingSender = createSender(9, destroyed);
     const closing = operation(
@@ -589,18 +581,16 @@ describe('AI Electron memory IPC handlers', () => {
     const release = new Promise<void>((resolve) => {
       releaseService = resolve;
     });
-    service.preview.mockImplementationOnce(
-      async (context: { signal: AbortSignal }) => {
-        await Promise.race([
-          release,
-          new Promise<void>((resolve) => {
-            if (context.signal.aborted) resolve();
-            else context.signal.addEventListener('abort', () => resolve(), { once: true });
-          }),
-        ]);
-        return { status: 'cancelled' };
-      },
-    );
+    service.preview.mockImplementationOnce(async (context: { signal: AbortSignal }) => {
+      await Promise.race([
+        release,
+        new Promise<void>((resolve) => {
+          if (context.signal.aborted) resolve();
+          else context.signal.addEventListener('abort', () => resolve(), { once: true });
+        }),
+      ]);
+      return { status: 'cancelled' };
+    });
     const oldOperation = mocks.handlers.get(AIChannels.MEMORY_OPERATION)!;
     const pending = oldOperation(
       { sender },
