@@ -30,7 +30,9 @@ updated: 2026-12-16T00:00:00+08:00
 
 键盘交互与 [ModelPickerContent.tsx](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/chat/ModelPickerContent.tsx) 和 [ProviderModelPicker.tsx](https://github.com/pingdotgg/t3code/blob/e783df705d01577366c19e6bb2743c1386b07261/apps/web/src/components/chat/ProviderModelPicker.tsx) 对应。输入非空关键词时隐藏实例栏，在结果中区分同驱动的实例。上下键移动高亮并滚动到当前结果，焦点留在搜索框，允许继续输入。回车选择高亮结果，输入法组字期间保留回车和 Esc。空搜索框按左键或 Shift+Tab 回到实例栏，实例栏按右键回到搜索框，光标位于查询末尾时按右键可进入推理档位。跨 Agent 时，行主操作保留普通聊天交接提示，搜索框回车、数字快捷键与预览选项仍走审阅路径。
 
-收藏沿用 Profile 与实例的组合键。显示和顺序还绑定已验证的原生账号上下文。偏好不改探针结果，也不会将未报告的模型加入目录。隐藏当前模型会保留会话的选择并阻止新发送。在账号上下文已验证时，设置页为当前实例不再报告的收藏保留一行，允许取消收藏。这些条目没有显示开关，不参与目录批量切换，也不会出现在聊天可选模型里。上游自定义模型编辑器与跨设备偏好同步仍未移植。
+收藏沿用 Profile 与实例的组合键。显示和顺序还绑定已验证的原生账号上下文。偏好不改探针结果，也不会将未报告的模型加入目录。隐藏当前模型会保留会话的选择并阻止新发送。在账号上下文已验证时，设置页为当前实例不再报告的收藏保留一行，允许取消收藏。这些条目没有显示开关，不参与目录批量切换，也不会出现在聊天可选模型里。T3 [服务端设置](https://github.com/pingdotgg/t3code/blob/1019012e50d385922e5ee283c3bf8611583d109c/packages/contracts/src/settings.ts#L1478-L1482) 另有收藏、显隐与排序字段，MemoFlow 的这些偏好仍保存在本机 Profile。
+
+Codex 和 Claude Code 实例可在新增向导、导入草稿和实例设置中维护模型 ID 与显示名。[模型合并](../../packages/ai-contracts/src/api/custom-models.ts) 移植自 [model.ts](https://github.com/pingdotgg/t3code/blob/1019012e50d385922e5ee283c3bf8611583d109c/packages/shared/src/model.ts) 和 [snapshotProbe.ts](https://github.com/pingdotgg/t3code/blob/1019012e50d385922e5ee283c3bf8611583d109c/packages/provider-core/src/server/snapshotProbe.ts)。同 ID 仅覆盖名称，保留原生能力。新 ID 标为自定义，不参与批量隐藏。目录仅在驱动探测就绪后合并，能否运行由原生服务决定。自定义能力描述、Pi 和 OpenCode 的自定义 ID 暂未支持，导入遇到这些非空配置会拒绝。
 
 ## f2cb0959对照：Provider P01–P09
 
@@ -205,7 +207,7 @@ T3 的模型列表有四个来源，按优先级叠加：
 1. **驱动探测**：`snapshotProbe.ts` / 各驱动 `create` 内启动或查询 CLI，得到 `ServerProviderModel[]`（随版本、账号变化）。
 2. **内置/远程清单**：`ModelManifest.ts` 拉取 `model-manifest.json`（1 小时 TTL，失败 5 分钟退避，离线用打包版本），给出 slug、名称、别名、capabilities、`releasedAt`、`minVersion`。
 3. **目录归类**：`ModelCatalog.applyModelCatalog` 把清单与探测结果合并：legacy 标记、`defaultChatModel`、别名迁移、`updateRequiredModels`（Codex 装了旧 CLI 时提示升级）。
-4. **用户自定义**：`CustomModelSetting` 允许实例在 `config.models` 里追加自定义模型（`customModelEntries`，`packages/shared/model`）。
+4. **用户自定义**：`CustomModelSetting` 允许实例在 `config.customModels` 里追加自定义模型（`readCustomModelEntries`，`packages/shared/src/model.ts`）。
 
 选择时 `DEFAULT_MODEL_BY_PROVIDER` 和 `MODEL_SLUG_ALIASES_BY_PROVIDER` 提供每种驱动的默认与别名。
 

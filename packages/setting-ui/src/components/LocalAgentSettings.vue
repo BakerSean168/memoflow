@@ -13,6 +13,7 @@ import {
 } from '@memoflow/ui-vue-shadcn';
 import {
   LocalAgentConnectionInputSchema,
+  supportsCustomModels,
   LocalAgentAuthStateSchema,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
   isWslAgentDriver,
@@ -27,6 +28,7 @@ import { SystemChannels } from '@memoflow/desktop-contracts';
 import { settingUiHost } from '../setting-ui-host';
 
 const { SettingsPropertyRow, AgentDriverIcon, ProviderModelsSection } = settingUiHost.components;
+import CustomModelEditor from './CustomModelEditor.vue';
 import AgentWslLaunchField from './AgentWslLaunchField.vue';
 import AntigravityAcpDownload from './AntigravityAcpDownload.vue';
 import ManualAgentSetup from './ManualAgentSetup.vue';
@@ -109,6 +111,7 @@ watch(
       homePath: current?.homePath ?? '',
       enabled: props.enabled ?? current?.enabled ?? true,
       nativePermissionMode: current?.nativePermissionMode ?? 'supervised',
+      customModels: current?.customModels?.map((entry) => ({ ...entry })),
       writeScopes: [...(current?.writeScopes ?? ['goals:write', 'tasks:write'])],
     });
   },
@@ -945,6 +948,11 @@ onBeforeUnmount(stopPolling);
           ><RefreshCw class="mr-1.5 size-3" />{{ t('setting.ai.refreshModels') }}</Button
         >
       </div>
+      <CustomModelEditor
+        v-if="supportsCustomModels(driver)"
+        v-model="form.customModels"
+        :disabled="busy"
+      />
       <ProviderModelsSection
         :identity="resolveIdentity()"
         :instance-id="visibilityInstanceId"

@@ -300,6 +300,7 @@ async function setup(
             name: saved.name,
             executablePath: saved.nativeConfig?.executablePath ?? saved.driver,
             homePath: saved.nativeConfig?.homePath,
+            customModels: saved.nativeConfig?.customModels,
             enabled: saved.enabled,
             writeScopes: saved.nativeConfig?.writeScopes ?? [],
             revision: 1,
@@ -330,6 +331,7 @@ async function setup(
         name: next.name,
         executablePath: next.nativeConfig?.executablePath ?? next.driver,
         homePath: next.nativeConfig?.homePath,
+        customModels: next.nativeConfig?.customModels,
         enabled: next.enabled,
         writeScopes: next.nativeConfig?.writeScopes ?? [],
         revision: next.revision,
@@ -638,13 +640,76 @@ describe('T3-style Agent settings and native instance configuration', () => {
       { providerInstances: { first: { driver: 'pi' }, second: { driver: 'codex' } } },
       { driver: 'codex', config: { shadowHomePath: '/fixture/other' } },
       { driver: 'pi', config: { launchArgs: 'fixture' } },
-      { driver: 'claudeAgent', config: { customModels: ['fixture'] } },
+      { driver: 'pi', config: { customModels: ['fixture'] } },
+      { driver: 'claudeAgent', config: { customModels: [{ slug: 'fixture', capabilities: {} }] } },
+      { driver: 'codex', config: { customModels: [{ slug: 'one', command: 'ignored' }] } },
       { driver: 'opencode', config: { serverPassword: 'fixture' } },
       { driver: 'opencode', config: { serverUrl: 'https://fixture.invalid' } },
       { driver: 'opencode', usageAccess: 'other' },
     ])
       expect(parseAgentImport(JSON.stringify(input))).toBe('importFields');
   });
+  it('imports custom model IDs as disabled drafts and edits and removes them on one instance', async () => {
+    const { wrapper, registry, localClient } = await setup({ native: true });
+    const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
+    await field('ai-provider-add').trigger('click');
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    await field('ai-import-toggle').trigger('click');
+    await field('ai-import-text').setValue(
+      JSON.stringify({
+        driver: 'claudeAgent',
+        displayName: 'Work',
+        config: { customModels: [' team/exact ', { slug: 'team/exact', name: 'Ignored' }] },
+      }),
+    );
+    await field('ai-import-review').trigger('click');
+    await field('ai-instance-continue').trigger('click');
+    expect(field('ai-custom-model-slug').element).toHaveProperty('value', 'team/exact');
+    await field('ai-custom-model-name').setValue('Team');
+    await field('ai-agent-instance-save').trigger('click');
+    await flushPromises();
+    expect(registry.execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: 'create',
+        instance: expect.objectContaining({
+          enabled: false,
+          nativeConfig: expect.objectContaining({
+            customModels: [{ slug: 'team/exact', name: 'Team' }],
+          }),
+        }),
+      }),
+    );
+    expect(localClient.probeConnection).not.toHaveBeenCalled();
+    await field('ai-custom-model-add').trigger('click');
+    const slugs = wrapper.findAll('[data-testid="ai-custom-model-slug"]');
+    await slugs[1]!.setValue('team/exact');
+    expect(field('ai-native-save').attributes('disabled')).toBeDefined();
+    await slugs[1]!.setValue('another');
+    await field('ai-custom-model-remove').trigger('click');
+    await field('ai-provider-detail').trigger('submit');
+    await flushPromises();
+    expect(registry.execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: 'update',
+        patch: expect.objectContaining({
+          nativeConfig: expect.objectContaining({ customModels: [{ slug: 'another' }] }),
+        }),
+      }),
+    );
+    await field('ai-custom-model-remove').trigger('click');
+    await field('ai-provider-detail').trigger('submit');
+    await flushPromises();
+    expect(registry.execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: 'update',
+        patch: expect.objectContaining({
+          nativeConfig: expect.objectContaining({ customModels: [] }),
+        }),
+      }),
+    );
+  });
+
   it('reviews a T3 instance, isolates its draft and edits/removes only its new ID', async () => {
     const { wrapper, registry, localClient } = await setup({ native: true });
     const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');

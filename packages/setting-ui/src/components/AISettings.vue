@@ -307,6 +307,7 @@ async function saveNative(input: LocalAgentConnectionInput, credential?: string)
               ? { wslDistribution: null }
               : {}),
           writeScopes: input.writeScopes,
+          ...(input.customModels ? { customModels: input.customModels } : {}),
           nativePermissionMode: input.nativePermissionMode,
           ...(input.acpLaunch ? { acpLaunch: input.acpLaunch } : {}),
         },

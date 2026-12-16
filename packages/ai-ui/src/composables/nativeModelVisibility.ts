@@ -62,7 +62,15 @@ export function useNativeModelVisibility(
   ): T[] {
     const { hiddenModels, modelOrder } = preferences(instanceId, context);
     const hidden = new Set(hiddenModels);
-    const visible = models.filter((model) => !hidden.has(id(model)));
+    const visible = models.filter(
+      (model) =>
+        (typeof model === 'object' &&
+          model !== null &&
+          'isCustom' in model &&
+          model.isCustom === true) ||
+        !hidden.has(id(model)),
+    );
+
     if (!modelOrder.length) return visible;
     return sortModelsForProviderInstance(
       visible.map((model) => ({ slug: id(model), model })),

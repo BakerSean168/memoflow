@@ -45,6 +45,7 @@ async function createNative(input: LocalAgentConnectionInput, credential?: strin
           homePath: input.homePath,
           ...(input.wslDistribution ? { wslDistribution: input.wslDistribution } : {}),
           writeScopes: input.writeScopes,
+          ...(input.customModels ? { customModels: input.customModels } : {}),
           nativePermissionMode: input.nativePermissionMode,
           ...(input.acpLaunch ? { acpLaunch: input.acpLaunch } : {}),
         },

@@ -14,6 +14,7 @@ export const AgentNativeConfigSchema = LocalAgentConnectionInputBaseSchema.pick(
   homePath: true,
   wslDistribution: true,
   writeScopes: true,
+  customModels: true,
   nativePermissionMode: true,
   // Present only for a user-added ACP Agent: its own entry arguments and the
   // name of the environment variable its vault-held credential is injected as.

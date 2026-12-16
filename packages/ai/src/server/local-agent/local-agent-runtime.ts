@@ -36,6 +36,7 @@ import type {
 } from '@memoflow/ai-contracts';
 import {
   LocalAgentConversationSchema,
+  providerModelsFromSettings,
   HandoffSelectionSchema,
   type HandoffSelection,
   type HandoffExpectation,
@@ -1505,7 +1506,14 @@ export class LocalAgentRuntime {
         );
       });
       try {
-        const status = await Promise.race([activeDriver.probe(), timedOutPromise]);
+        const reported = await Promise.race([activeDriver.probe(), timedOutPromise]);
+        const status =
+          reported.status === 'ready' && connection.customModels?.length
+            ? {
+                ...reported,
+                models: providerModelsFromSettings(reported.models, connection.customModels),
+              }
+            : reported;
         this.assertActive();
         return { status, reason: statusReason(status) };
       } catch (cause) {

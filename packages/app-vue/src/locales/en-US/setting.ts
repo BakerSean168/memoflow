@@ -117,6 +117,14 @@ export default {
     description: 'Manage plugins, install official plugins and adjust access.',
   },
   agentInstances: {
+    customModel: 'Custom model',
+    addCustomModel: 'Add model',
+    modelSlug: 'Model ID',
+    customModelName: 'Display name (optional)',
+    removeCustomModel: 'Remove model',
+    customModelHint:
+      'Use the exact ID accepted by the Agent. An existing ID only changes its display name.',
+    invalidCustomModel: 'Model IDs must be unique, nonempty and contain no whitespace.',
     acpCatalog: {
       load: 'Browse verified ACP presets',
       loading: 'Checking the official ACP registry…',

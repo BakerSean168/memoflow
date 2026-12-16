@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // T3 Code e783df705, apps/web/src/components/settings/ProviderModelsSection.tsx.
-// The native probe reports built-in models only. Preferences never edit that catalog.
+// Visibility applies to built-ins. Custom models are managed by their instance editor.
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ArrowDown, ArrowUp, Star } from '@lucide/vue';
@@ -40,9 +40,9 @@ watch(
   },
 );
 
-type ListedModel = LocalAgentModel & { slug: string; isCustom: false };
+type ListedModel = Omit<LocalAgentModel, 'isCustom'> & { slug: string; isCustom: boolean };
 const models = computed<ListedModel[]>(() =>
-  props.models.map((model) => ({ ...model, slug: model.id, isCustom: false })),
+  props.models.map((model) => ({ ...model, slug: model.id, isCustom: Boolean(model.isCustom) })),
 );
 const favoriteKey = (key: string) => ({
   key,
@@ -52,7 +52,9 @@ const favoriteKey = (key: string) => ({
 const favorites = computed(() =>
   visibility.canPersist.value ? favoriteSlugs(favoriteKey('')) : [],
 );
-const allHidden = computed(() => models.value.every((model) => hidden.value.has(model.slug)));
+const allHidden = computed(() =>
+  models.value.every((model) => model.isCustom || hidden.value.has(model.slug)),
+);
 
 function clearFilter(event: KeyboardEvent) {
   if (!query.value || event.isComposing || event.keyCode === 229) return;
@@ -231,7 +233,7 @@ const list = computed(() => {
           variant="ghost"
           size="sm"
           class="h-6 px-1 text-xs"
-          v-if="models.length"
+          v-if="models.some((model) => !model.isCustom)"
           data-testid="ai-native-model-bulk"
           :disabled="!canWritePreferences"
           @click="toggleAll"
@@ -320,6 +322,9 @@ const list = computed(() => {
               /></Button>
               <span v-if="!reported" class="text-xs text-muted-foreground">{{
                 t('setting.ai.unreportedFavorite')
+              }}</span>
+              <span v-else-if="model.isCustom" class="text-xs text-muted-foreground">{{
+                t('setting.agentInstances.customModel')
               }}</span>
               <label
                 v-else

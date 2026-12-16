@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readCustomModelEntries, providerModelsFromSettings } from './custom-models';
+import { LocalAgentConnectionInputSchema } from './local-agent.dto';
 import { AssistantRuntimeItemDetailSchema } from './assistant-runtime.dto';
 import {
   AssistantRuntimeClientCommandSchema,
@@ -17,6 +19,51 @@ import {
 } from './ai-runtime.dto';
 
 describe('AI vNext runtime contracts', () => {
+  // T3 Code 1019012e5 packages/shared/src/model.test.ts, without capability overrides.
+  it('resolves bare slugs and entries, trimming and deduplicating on slug', () => {
+    expect(
+      readCustomModelEntries([
+        ' bare ',
+        { slug: 'named', name: ' Named ' },
+        'bare',
+        { slug: 'named', name: 'Second' },
+        '',
+        { name: 'no slug' },
+        42,
+      ]),
+    ).toEqual([
+      { slug: 'bare', name: 'bare' },
+      { slug: 'named', name: 'Named' },
+    ]);
+    const models = [{ id: 'named', name: 'Original', reasoningEfforts: ['high'] }];
+    expect(
+      providerModelsFromSettings(models, [
+        { slug: 'named', name: 'Renamed' },
+        { slug: 'team/Bare' },
+      ]),
+    ).toEqual([
+      { id: 'named', name: 'Renamed', reasoningEfforts: ['high'] },
+      { id: 'team/Bare', name: 'team/Bare', isCustom: true },
+    ]);
+    expect(models[0]!.name).toBe('Original');
+  });
+  it('rejects duplicate custom IDs, unsupported drivers and unimplemented capabilities', () => {
+    const base = {
+      name: 'Work',
+      driver: 'codex',
+      executablePath: 'codex',
+      enabled: false,
+      customModels: [{ slug: 'team/Work' }],
+    };
+    expect(LocalAgentConnectionInputSchema.safeParse(base).success).toBe(true);
+    for (const patch of [
+      { driver: 'pi' },
+      { customModels: [{ slug: 'm' }, { slug: ' m ' }] },
+      { customModels: [{ slug: 'm', capabilities: {} }] },
+    ]) {
+      expect(LocalAgentConnectionInputSchema.safeParse({ ...base, ...patch }).success).toBe(false);
+    }
+  });
   it('keeps absent native counts distinct from zero without admitting raw output', () => {
     for (const detail of [
       { kind: 'search' },

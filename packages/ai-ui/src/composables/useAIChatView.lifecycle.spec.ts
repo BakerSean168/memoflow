@@ -1381,6 +1381,72 @@ it('projects the active handoff from native summaries and revokes only its displ
     await flow.close();
   }
 }, 30000);
+it('sends the exact configured Codex slug through registry, probe, cached picker and turn/start', async () => {
+  localStorage.clear();
+  const flow = await nativeFlow();
+  let wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'] | undefined;
+  try {
+    await flow.store.initializeNewProfile('profile-a');
+    const instance = (await flow.registry.list('profile-a')).instances.find(
+      (entry) => entry.instanceId === 'codex',
+    )!;
+    const id = instance.legacyConnectionId!;
+    const customModels = [
+      { slug: 'team/exact-v1', name: 'Team model' },
+      { slug: 'fixture-model', name: 'Renamed' },
+    ];
+    await flow.registryClient.execute({
+      action: 'update',
+      instanceId: 'codex',
+      expectedRevision: instance.revision,
+      patch: { nativeConfig: { customModels } },
+    });
+    expect((await flow.store.getConnection('profile-a', id)).customModels).toEqual(customModels);
+    const expected = {
+      status: 'ready',
+      models: [
+        { id: 'fixture-model', name: 'Renamed' },
+        { id: 'team/exact-v1', name: 'Team model', isCustom: true },
+      ],
+    };
+    expect(await flow.local.probeConnection(id)).toMatchObject(expected);
+    expect(await flow.local.cachedCatalogConnection(id)).toMatchObject(expected);
+    ({ wrapper } = await mountView(flow.provide));
+    await waitFor(() =>
+      expect(
+        wrapper!.vm.composerModels.some((m: { modelId: string }) => m.modelId === 'team/exact-v1'),
+      ).toBe(true),
+    );
+    await wrapper.vm.selectComposerModel('team/exact-v1', 'local:' + id);
+    await flushPromises();
+    const composer = wrapper.findComponent({ name: 'AIFooterComposer' });
+    expect(composer.props('canSend')).toBe(true);
+    composer.vm.$emit('update:modelValue', 'Hello');
+    composer.vm.$emit('send');
+    await waitFor(() => expect(wrapper!.vm.chatTimeline.at(-1)?.status).toBe('success'));
+    expect(flow.requests.filter(([method]) => method === 'turn/start')).toEqual([
+      ['turn/start', expect.objectContaining({ model: 'team/exact-v1' })],
+    ]);
+    const saved = (await flow.registry.list('profile-a')).instances.find(
+      (entry) => entry.instanceId === 'codex',
+    )!;
+    expect(saved.nativeConfig?.customModels).toEqual(customModels);
+    await flow.registryClient.execute({
+      action: 'update',
+      instanceId: 'codex',
+      expectedRevision: saved.revision,
+      patch: { nativeConfig: { customModels: [] } },
+    });
+    expect(await flow.local.probeConnection(id)).toMatchObject({
+      status: 'ready',
+      models: [{ id: 'fixture-model', name: 'Fixture model' }],
+    });
+  } finally {
+    wrapper?.unmount();
+    await flow.close();
+  }
+}, 30000);
+
 it.each(['first-run preset', 'saved instance'])(
   'integrates Registry → Probe → Select → Connection → Compose → Send for %s with Profile and quota isolation',
   async (kind) => {

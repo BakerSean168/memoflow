@@ -21,6 +21,8 @@ describe('native model visibility: identity-scoped durable preference', () => {
     await nextTick();
     expect(visible.value).toBe(false);
     expect(settings.isVisible('codex', 'model-b')).toBe(true);
+    const custom = { id: 'model-a', isCustom: true };
+    expect(settings.project('codex', [custom], (model) => model.id)).toEqual([custom]);
     expect(settings.isVisible('claude', 'model-a')).toBe(true);
 
     // New component/restart gets the same preference from Profile-scoped storage.

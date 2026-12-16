@@ -109,6 +109,13 @@ export default {
   },
   plugins: { title: '插件', description: '管理插件、安装官方插件并调整授权。' },
   agentInstances: {
+    customModel: '自定义模型',
+    addCustomModel: '添加模型',
+    modelSlug: '模型 ID',
+    customModelName: '显示名称（可选）',
+    removeCustomModel: '移除模型',
+    customModelHint: '使用 Agent 接受的完整模型 ID。若 ID 已存在，只修改显示名称。',
+    invalidCustomModel: '模型 ID 不能为空、包含空白或重复。',
     acpCatalog: {
       load: '浏览已验证的 ACP 预设',
       loading: '正在核对 ACP 官方目录…',

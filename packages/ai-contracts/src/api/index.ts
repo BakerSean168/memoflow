@@ -3,6 +3,7 @@
  */
 
 export * from './ai-runtime.dto';
+export * from './custom-models';
 export * from './assistant-attention.dto';
 export * from './workspace-event.dto';
 export * from './ai-goal-create-workflow.dto';
