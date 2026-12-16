@@ -17,6 +17,8 @@ describe('AIChannels / AIStreamChannels vNext surface', () => {
     expect(AIChannels.RUNTIME_WORKFLOW_GOAL_SURFACE_LEASE).toBe(
       'ai:runtime:workflow:goal-surface-lease',
     );
+    expect(AIChannels.MEMORY_OPERATION).toBe('ai:memory:operation');
+    expect(AIChannels.MEMORY_ABORT).toBe('ai:memory:abort');
     expect(AIStreamChannels.RUNTIME_ASSISTANT_EVENT).toBe('ai:runtime:assistant:event');
     expect(AIStreamChannels.RUNTIME_ASSISTANT_ERROR).toBe('ai:runtime:assistant:error');
     expect(AIStreamChannels.LOCAL_AGENT_CATALOG).toBe('ai:local-agent:catalog');

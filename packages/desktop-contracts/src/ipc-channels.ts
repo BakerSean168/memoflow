@@ -221,6 +221,10 @@ export const AIChannels = {
   KNOWLEDGE_REINDEX: 'ai:knowledge:reindex',
   ANALYTICS_QUERY: 'ai:analytics:query',
   EVALUATION_OVERVIEW_GET: 'ai:evaluations:overview:get',
+  /** Host-validated scoped memory management operation envelope. */
+  MEMORY_OPERATION: 'ai:memory:operation',
+  /** Abort one in-flight memory operation owned by the same authenticated window. */
+  MEMORY_ABORT: 'ai:memory:abort',
 } as const;
 
 export const AIStreamChannels = {

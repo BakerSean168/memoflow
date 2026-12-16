@@ -220,6 +220,9 @@ export class AssistantRuntimeHttpClient implements AssistantRuntimeClient {
     signal?: AbortSignal,
   ): Promise<void> {
     const validatedCommand = validateMessageCommand(command);
+    if (validatedCommand.memoryRefs?.length) {
+      throw createResultClientError('Memory references require Desktop', 'NOT_SUPPORTED');
+    }
     if (validatedCommand.runtimeKind === 'local_agent')
       throw createResultClientError('Local Agent execution requires Desktop', 'NOT_SUPPORTED');
     let response: Response;
