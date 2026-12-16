@@ -34,14 +34,34 @@ export class PluginRuntimeSupervisor {
   private readonly stopController = new AbortController();
   /** Installs and updates publish code directories; they never run concurrently. */
   private installTail: Promise<unknown> = Promise.resolve();
+  private readonly invalidationListeners = new Set<(pluginId: string) => void>();
   constructor(
     readonly registry: PluginRegistry,
     readonly tools: PluginToolRegistry,
     private readonly installer: PluginInstaller,
     private readonly host: PluginRuntimeHost,
     /** Called after generation++ so sandboxed UI frames can be torn down. */
-    private readonly onInvalidated?: (pluginId: string) => void,
-  ) {}
+    onInvalidated?: (pluginId: string) => void,
+  ) {
+    if (onInvalidated) this.invalidationListeners.add(onInvalidated);
+  }
+  /**
+   * Host-only listener for stop/update/uninstall/enable-rollback invalidation.
+   * Memory/contribution managers use it to abort generations before teardown.
+   */
+  addInvalidationListener(listener: (pluginId: string) => void): () => void {
+    this.invalidationListeners.add(listener);
+    return () => this.invalidationListeners.delete(listener);
+  }
+  private notifyInvalidated(pluginId: string) {
+    for (const listener of [...this.invalidationListeners]) {
+      try {
+        listener(pluginId);
+      } catch {
+        // One observer must not keep the remaining runtimes alive.
+      }
+    }
+  }
   private requireInstallation(id: string): PluginInstallation {
     const record = this.registry.installations.get(id);
     if (!record) throw new Error('NOT_INSTALLED');
@@ -197,6 +217,7 @@ export class PluginRuntimeSupervisor {
       this.handles.set(id, handle);
     } catch (error) {
       this.tools.unregister(id);
+      this.notifyInvalidated(id);
       await handle?.dispose();
       await this.registry.save({
         ...enabling,
@@ -229,7 +250,7 @@ export class PluginRuntimeSupervisor {
     const handle = this.handles.get(id);
     this.handles.delete(id);
     this.tools.unregister(id);
-    this.onInvalidated?.(id);
+    this.notifyInvalidated(id);
     this.registry.installations.set(id, stopping);
     try {
       await this.registry.save(stopping);
