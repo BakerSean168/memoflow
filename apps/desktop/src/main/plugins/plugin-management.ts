@@ -39,6 +39,7 @@ const listFailure = (code: PluginManagementErrorCode): PluginManagementListRespo
 
 /** Human-readable page labels; page records are plugin-authored and opaque. */
 function pageLabels(installation: PluginInstallation): string[] {
+  if (!installation.manifest.ui) return [];
   return installation.manifest.contributes.pages.map((page, index) => {
     for (const key of ['path', 'id', 'title', 'name']) {
       const value = page[key];
@@ -72,6 +73,7 @@ function pageRoute(value: string | undefined): string | null {
  * did not declare one.
  */
 function pageEntries(installation: PluginInstallation): PluginPageEntry[] {
+  if (!installation.manifest.ui) return [];
   return installation.manifest.contributes.pages.map((page, index) => {
     const fallback = `page-${index + 1}`;
     const path = pageString(page, 'path');

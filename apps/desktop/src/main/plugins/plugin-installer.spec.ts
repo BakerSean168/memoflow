@@ -106,21 +106,21 @@ describe('archive unpacking', () => {
 });
 
 describe('owner-UI package compatibility', () => {
-  it('accepts legacy packages and the 1.1 contract, but not a newer incompatible API', () => {
-    expect(PLUGIN_API_VERSION).toBe('1.1.0');
-    expect(satisfies('1.0.0', '>=1.1.0 <2.0.0')).toBe(false);
+  it('accepts legacy packages and the 1.2 contract, but not a newer incompatible API', () => {
+    expect(PLUGIN_API_VERSION).toBe('1.2.0');
+    expect(satisfies('1.1.0', '>=1.2.0 <2.0.0')).toBe(false);
     expect(validatePluginPackage(unpackPluginArchive(packageArchive()), '1.0.0').version).toBe(
       '1.0.0',
     );
     expect(
       validatePluginPackage(
-        unpackPluginArchive(packageArchive('0.2.0', false, false, '>=1.1.0 <2.0.0')),
+        unpackPluginArchive(packageArchive('0.2.0', false, false, '>=1.2.0 <2.0.0')),
         '0.2.0',
       ).version,
     ).toBe('0.2.0');
     expect(() =>
       validatePluginPackage(
-        unpackPluginArchive(packageArchive('0.2.0', false, false, '>=1.2.0')),
+        unpackPluginArchive(packageArchive('0.2.0', false, false, '>=1.3.0')),
         '0.2.0',
       ),
     ).toThrow('INCOMPATIBLE_API');
