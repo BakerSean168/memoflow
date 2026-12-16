@@ -785,7 +785,10 @@ describe('host memory grants', () => {
     release.resolve();
     await disposePromise;
     expect(disposed).toBe(true);
-    expect((await bindPromise).status).toBe('ok');
+    await expect(bindPromise).resolves.toMatchObject({
+      agentInstanceId: 'work',
+      bindingVersion: 1,
+    });
     expect(saved).toHaveLength(1);
   });
 
@@ -811,7 +814,7 @@ describe('host memory grants', () => {
     await entered.promise;
     aborter.abort();
     release.resolve();
-    expect((await bindPromise).status).toBe('cancelled');
+    await expect(bindPromise).rejects.toThrow('cancelled');
     expect(saved).toEqual([]);
   });
 });

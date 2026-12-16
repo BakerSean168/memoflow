@@ -225,4 +225,124 @@ describe('DesktopMemoryBindingStore', () => {
     expect((await restarted.resolve(context, [ref]))[0].status).not.toBe('resolved');
     await restarted.dispose();
   });
+
+  it('confirms a write into real file storage and reads it back after restart', async () => {
+    const notesFile = path.join(root, 'notes.txt');
+    await fs.writeFile(notesFile, 'existing line\n', 'utf8');
+    const revisionOf = (content: string) => `rev-${Buffer.byteLength(content, 'utf8')}`;
+    const readNotes = () => fs.readFile(notesFile, 'utf8');
+    const capabilities = { search: true, get: true, remember: true };
+    const source: MemorySource = {
+      descriptor: {
+        sourceId: 'private.notes',
+        contractVersion: 1,
+        kind: 'external',
+        displayName: 'Notes file',
+        capabilities,
+      },
+      grantKey: 'installation-1',
+      generation: new AbortController().signal,
+      open: () => {
+        const provider: MemoryProviderPort = {
+          async probe() {
+            return { status: 'ok', revision: revisionOf(await readNotes()), capabilities };
+          },
+          async search() {
+            const content = await readNotes();
+            return {
+              status: 'ok',
+              revision: revisionOf(content),
+              items: [{ id: 'file', text: content.trim(), truncated: false }],
+            };
+          },
+          async get() {
+            const content = await readNotes();
+            return {
+              status: 'ok',
+              revision: revisionOf(content),
+              items: [{ id: 'file', text: content.trim(), truncated: false }],
+            };
+          },
+          async remember({ text, expectedRevision }) {
+            const content = await readNotes();
+            if (revisionOf(content) !== expectedRevision) return { status: 'conflict' };
+            const next = `${content}${text}\n`;
+            await fs.writeFile(notesFile, next, 'utf8');
+            return { status: 'saved', revision: revisionOf(next) };
+          },
+        };
+        return provider;
+      },
+      async select() {
+        return {
+          status: 'ok',
+          destinationRef: 'notes-file',
+          displayName: 'Notes file',
+          access: 'read_write',
+        };
+      },
+    };
+    const context = {
+      ...ownerA,
+      agentInstanceId: 'work',
+      conversationId: 'chat',
+      runId: 'turn',
+      signal: new AbortController().signal,
+    };
+    const options = { ...ownerA, store, sources: () => [source], isCurrent: () => true };
+    const service = await createMemoryService(options);
+    const selection = await service.select(context, {
+      agentInstanceId: 'work',
+      sourceId: 'private.notes',
+    });
+    if (selection.status !== 'ok') throw new Error('select failed');
+    const bound = await service.bind(context, {
+      agentInstanceId: 'work',
+      sourceId: 'private.notes',
+      access: 'read_write',
+      defaultWrite: true,
+      input: { kind: 'selection', selectionId: selection.value.selectionId },
+    });
+    if (bound.status !== 'ok') throw new Error('bind failed');
+    const target = {
+      agentInstanceId: 'work',
+      conversationId: 'chat',
+      bindingId: bound.value.bindingId,
+      bindingVersion: bound.value.bindingVersion,
+    };
+    const draft = await service.prepare(context, { ...target, text: 'confirmed real memory' });
+    if (draft.status !== 'ok') throw new Error('prepare failed');
+    // Prepare alone must not touch the real destination.
+    expect(await readNotes()).toBe('existing line\n');
+    const confirmed = await service.confirm(context, {
+      ...target,
+      draftId: draft.value.draftId,
+    });
+    expect(confirmed).toMatchObject({ status: 'saved', bindingId: bound.value.bindingId });
+    // Cross-boundary check: read the actual destination file, not a mock.
+    expect(await readNotes()).toBe('existing line\nconfirmed real memory\n');
+    const bindingFiles = await fs.readdir(path.join(root, 'memory', 'bindings'));
+    const bindingRaw = await fs.readFile(
+      path.join(root, 'memory', 'bindings', bindingFiles[0]),
+      'utf8',
+    );
+    expect(bindingRaw).not.toContain('confirmed real memory');
+    await service.dispose();
+
+    const restarted = await createMemoryService(options);
+    const preview = await restarted.preview(context, { ...target, operation: 'get' });
+    if (preview.status !== 'ok') throw new Error('preview after restart failed');
+    expect(preview.value.items[0].text).toContain('confirmed real memory');
+
+    const revoked = await restarted.revoke(context, {
+      agentInstanceId: 'work',
+      bindingId: bound.value.bindingId,
+      bindingVersion: bound.value.bindingVersion,
+    });
+    expect(revoked.status).toBe('ok');
+    const denied = await restarted.prepare(context, { ...target, text: 'must not land' });
+    expect(denied.status).not.toBe('ok');
+    expect(await readNotes()).toBe('existing line\nconfirmed real memory\n');
+    await restarted.dispose();
+  });
 });
