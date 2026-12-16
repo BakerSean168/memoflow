@@ -94,6 +94,19 @@ export const ContextSectionSchema = z
   .strict();
 export type ContextSection = z.infer<typeof ContextSectionSchema>;
 
+export const MEMORY_MAX_TEXT_CHARS = 16_384;
+/** Only the host may project a preview into the shared invocation budget. */
+export const MemoryContextSectionSchema = ContextSectionSchema.extend({
+  category: z.literal('memory'),
+  trust: z.literal('memory'),
+  sensitivity: z.literal('private'),
+  provenance: z.strictObject({ kind: z.literal('memory') }),
+  content: z.string().min(1).max(MEMORY_MAX_TEXT_CHARS),
+})
+  .strict()
+  .refine((section) => section.tokenCount <= section.tokenBudget);
+export type MemoryContextSection = z.infer<typeof MemoryContextSectionSchema>;
+
 const KnowledgeEvidenceContentSchema = z
   .object({
     title: z.string().optional(),

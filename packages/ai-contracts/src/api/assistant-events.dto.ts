@@ -1,3 +1,4 @@
+import { MemoryDeliveryReceiptSchema } from './memory.dto';
 import { z } from 'zod';
 import {
   AssistantRuntimeAskUserAnswersSchema,
@@ -196,6 +197,7 @@ export const AssistantRuntimeEventSchema = z.discriminatedUnion('type', [
     ...RuntimeEventBaseShape,
     type: z.literal('assistant.run.completed'),
     data: z.object({
+      memoryReceipt: MemoryDeliveryReceiptSchema.optional(),
       content: z.string(),
       assistantMessageId: z.string().min(1).optional(),
       items: z.array(AssistantRuntimeItemViewSchema).max(256).optional(),
@@ -205,6 +207,7 @@ export const AssistantRuntimeEventSchema = z.discriminatedUnion('type', [
     ...RuntimeEventBaseShape,
     type: z.literal('assistant.run.failed'),
     data: z.object({
+      memoryReceipt: MemoryDeliveryReceiptSchema.optional(),
       code: z.string().min(1),
       message: z.string(),
     }),
@@ -212,7 +215,10 @@ export const AssistantRuntimeEventSchema = z.discriminatedUnion('type', [
   z.object({
     ...RuntimeEventBaseShape,
     type: z.literal('assistant.run.cancelled'),
-    data: z.object({ reason: z.string().optional() }),
+    data: z.object({
+      reason: z.string().optional(),
+      memoryReceipt: MemoryDeliveryReceiptSchema.optional(),
+    }),
   }),
 ]);
 export type AssistantRuntimeEvent = z.infer<typeof AssistantRuntimeEventSchema>;
