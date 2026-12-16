@@ -48,6 +48,19 @@ describe('versioned context and memory contributions', () => {
     });
   });
 
+  it('only accepts source identifiers and display names usable in the memory catalog', () => {
+    const manifest = structuredClone(dataPluginManifest);
+    const source = manifest.contributes.memory[0]!;
+    for (const id of ['demo.data.test_memory', 'demo.data.a..b', 'demo.data.' + 'a'.repeat(111)]) {
+      source.id = id;
+      expect(PluginManifestSchema.safeParse(manifest).success).toBe(false);
+    }
+    source.id = 'demo.data.' + 'a'.repeat(110);
+    expect(PluginManifestSchema.safeParse(manifest).success).toBe(true);
+    source.displayName = '   ';
+    expect(PluginManifestSchema.safeParse(manifest).success).toBe(false);
+  });
+
   it('allows a read-only memory source without remember', () => {
     const readOnly = structuredClone(dataPluginManifest);
     delete (readOnly.contributes.memory[0].operations as { remember?: unknown }).remember;

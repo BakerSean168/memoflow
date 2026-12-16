@@ -25,12 +25,12 @@ export type PluginContextSourceOperation = (typeof PLUGIN_CONTEXT_SOURCE_OPERATI
 export const PLUGIN_MEMORY_OPERATIONS = ['search', 'get', 'remember'] as const;
 export type PluginMemoryOperation = (typeof PLUGIN_MEMORY_OPERATIONS)[number];
 
+// Public source IDs cross the AI wire unchanged. Keep plugin namespaces dotted.
 const contributionId = z
   .string()
-  .min(1)
-  .max(160)
-  .regex(/^[a-z0-9][a-z0-9._-]*$/);
-const displayName = z.string().min(1).max(120);
+  .max(120)
+  .regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/);
+const displayName = z.string().trim().min(1).max(120);
 const description = z.string().min(1).max(500);
 const jsonSchema = z.record(z.string(), z.unknown());
 const exportCapability = z
