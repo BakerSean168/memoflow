@@ -89,6 +89,7 @@ export function useAssistantStream(input: {
     !hasOpenQuestion.value &&
     !composer.attachmentIntakePending.value &&
     !composerAttachments.value.length &&
+    !composer.memory?.items.value.length &&
     !composer.composerContextEntities.value.length;
   const queuedTurn = {
     ...useQueuedTurn(options, chatConversationId, runtimeChoice, chatMessage, plain),
@@ -758,6 +759,7 @@ export function useAssistantStream(input: {
       event.type === 'assistant.run.cancelled'
     ) {
       flushPendingStreamDelta(assistantDraftId);
+      if (event.data.memoryReceipt) item.memoryReceipt = event.data.memoryReceipt;
       settleVisibleApprovals(event.type === 'assistant.run.cancelled' ? 'cancelled' : 'failed', {
         conversationId: event.conversationId,
         assistantDraftId,
@@ -990,6 +992,7 @@ export function useAssistantStream(input: {
           status: 'generating',
         },
       );
+      const takeMemory = !queued && choice.runtimeKind === 'local_agent' ? composer.memory?.consume() : undefined;
       if (!draftEdited) {
         chatMessage.value = '';
         draftEdited = false; // The synchronous watch observed our own consumption.
@@ -998,6 +1001,7 @@ export function useAssistantStream(input: {
       }
       if (!queued) await nextTick();
       adjustComposerHeight();
+      const memoryRefs = takeMemory?.(conversationId);
       turn = queuedTurn.begin(queued?.remaining);
       await options.runtime.streamMessage(
         {
@@ -1020,6 +1024,7 @@ export function useAssistantStream(input: {
                   : {}),
               }),
           attachments: pendingAttachments,
+          ...(memoryRefs?.length ? { memoryRefs } : {}),
           selectedEntities: pendingEntities,
         },
         {

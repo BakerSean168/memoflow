@@ -34,6 +34,7 @@ import LocalAgentSettings from './LocalAgentSettings.vue';
 import AIActivitySettings from './AIActivitySettings.vue';
 import AIPermissionSettings from './AIPermissionSettings.vue';
 import ExternalMcpClients from './ExternalMcpClients.vue';
+import AIMemorySettings from './AIMemorySettings.vue';
 import NewSessionDefaultSettings from './NewSessionDefaultSettings.vue';
 import ProviderSettingsSection from './ProviderSettingsSection.vue';
 
@@ -457,7 +458,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <p v-if="!aiControlsAvailable" role="status">Web AI 不可用，请使用桌面端 BYOA。</p>
+  <p v-if="!aiControlsAvailable" role="status">{{ t('aiAssistant.memory.web') }}</p>
   <template v-else>
     <section data-testid="ai-settings-panel" class="space-y-8">
       <template v-if="page === 'overview'">
@@ -609,6 +610,9 @@ onBeforeUnmount(() => {
         />
         <ProviderSettingsSection />
         <NewSessionDefaultSettings :instances="instances" :bindings="snapshot?.bindings ?? []" />
+        <SettingsSection :title="t('aiAssistant.memory.title')" :description="t('aiAssistant.memory.description')">
+          <AIMemorySettings :key="JSON.stringify([identityScope, selectedId])" :agent="selected" @changed="ai.invalidateConfiguration()" />
+        </SettingsSection>
         <SettingsSection
           v-if="local"
           :title="t('setting.ai.moreSectionTitle')"

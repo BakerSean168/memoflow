@@ -52,6 +52,7 @@ export type ComposerDensity = 'comfortable' | 'compact' | 'icon';
  * declares the AI slots.
  */
 export interface AiUiHost extends PlatformRendererHost {
+  memoryClient?: import('@memoflow/ai-client').MemoryClient;
   AddProviderInstanceDialog: Component;
   useGoalNativeSurface: () => GoalAIEditSurface;
   useKnowledgeContextNotes: () => {

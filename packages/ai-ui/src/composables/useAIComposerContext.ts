@@ -4,6 +4,7 @@ import {
   ASSISTANT_RUNTIME_NATIVE_TOTAL_MAX_BYTES,
   type AssistantRuntimeSelectedEntity,
 } from '@memoflow/ai-contracts';
+import { useMemorySelection } from './useChatMemory';
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
@@ -33,6 +34,7 @@ function isRuntimeSelectableEntity(
 
 export function useAIComposerContext(isLocalAgent: () => boolean = () => false) {
   const { t } = useI18n();
+  const memory = useMemorySelection();
   const composerAttachments = ref<ComposerAttachment[]>([]);
   const composerContextEntities = ref<ComposerContextEntity[]>([]);
   const suppressedSurfaceContextKey = ref<string | null>(null);
@@ -263,6 +265,7 @@ export function useAIComposerContext(isLocalAgent: () => boolean = () => false) 
   }
 
   function clearComposerTurnState() {
+    memory.items.value = [];
     attachmentGeneration++;
     pendingCount = 0;
     attachmentIntakePending.value = false;
@@ -270,6 +273,7 @@ export function useAIComposerContext(isLocalAgent: () => boolean = () => false) 
   }
 
   function clearComposerContext() {
+    memory.reset();
     clearComposerTurnState();
     composerContextEntities.value = [];
     suppressedSurfaceContextKey.value = null;
@@ -288,6 +292,7 @@ export function useAIComposerContext(isLocalAgent: () => boolean = () => false) 
     });
   }
   return {
+    memory,
     selectedEntities,
     composerAttachments,
     attachmentIntakePending,
