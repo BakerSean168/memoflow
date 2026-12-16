@@ -257,7 +257,8 @@ export function registerMemoryHandlers(
         }
 
         const result = parseOperationResult(operation, rawResult);
-        if (abortController.signal.aborted) {
+        const profileChanged = resolveProfileId(memory) !== profileId;
+        if (abortController.signal.aborted || profileChanged) {
           const status =
             result !== null && typeof result === 'object' && 'status' in result
               ? (result as { status?: unknown }).status
@@ -266,8 +267,13 @@ export function registerMemoryHandlers(
             result !== null &&
             operation === 'confirm' &&
             (status === 'saved' || status === 'unknown');
+          // A completed write must still be reported so the caller never
+          // retries it; every other result is withheld from the old Profile.
           if (writeOutcome) return ok(result);
-          return ok({ status: 'cancelled' } as MemoryResult<MemoryOperation>);
+          if (abortController.signal.aborted) {
+            return ok({ status: 'cancelled' } as MemoryResult<MemoryOperation>);
+          }
+          return fail(UNAVAILABLE);
         }
         if (!result) return fail({ code: 'INTERNAL_ERROR', message: 'Memory operation failed' });
         if (memoryState.disposed) return fail(UNAVAILABLE);

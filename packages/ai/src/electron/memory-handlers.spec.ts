@@ -674,4 +674,48 @@ describe('AI Electron memory IPC handlers', () => {
     });
     await withoutProfile.destroy?.();
   });
+
+  it('withholds results when the Profile changes mid-flight but keeps a saved write outcome', async () => {
+    await moduleDef.destroy?.();
+    let currentProfile = 'profile-a';
+    let releasePreview!: () => void;
+    const previewGate = new Promise<void>((resolve) => {
+      releasePreview = resolve;
+    });
+    service.preview.mockImplementationOnce(async () => {
+      await previewGate;
+      return results.preview;
+    });
+    let releaseConfirm!: () => void;
+    const confirmGate = new Promise<void>((resolve) => {
+      releaseConfirm = resolve;
+    });
+    service.confirm.mockImplementationOnce(async () => {
+      await confirmGate;
+      return results.confirm;
+    });
+    const switching = createAIElectronModule({
+      instance: fake.instance,
+      memory: {
+        service: service as unknown as MemoryServicePort,
+        profileId: () => currentProfile,
+      },
+    });
+    await switching.register(createContext());
+    const client = createMemoryIpcClient(createClient(createSender()));
+
+    const preview = client.preview(requests.preview);
+    await vi.waitFor(() => expect(service.preview).toHaveBeenCalledTimes(1));
+    currentProfile = 'profile-b';
+    releasePreview();
+    await expect(preview).resolves.toEqual({ status: 'unavailable' });
+
+    currentProfile = 'profile-a';
+    const confirm = client.confirm(requests.confirm);
+    await vi.waitFor(() => expect(service.confirm).toHaveBeenCalledTimes(1));
+    currentProfile = 'profile-b';
+    releaseConfirm();
+    await expect(confirm).resolves.toEqual(results.confirm);
+    await switching.destroy?.();
+  });
 });
