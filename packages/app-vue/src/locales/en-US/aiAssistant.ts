@@ -116,15 +116,15 @@ export default {
         hint: 'Allow commands and edits without prompts.',
       },
     },
-    handoffDirect: 'Switch and include up to {limit} chat messages on your next turn',
+    handoffDirect: 'Include chat text and tool outcome counts within the next turn’s budget',
     handoffResumeOnly: 'Resume when compatible without forwarding chat text',
     handoffAuto:
-      'Resume when compatible, otherwise include up to {limit} chat messages on your next turn',
+      'Resume when compatible, otherwise include chat text and tool outcome counts within budget',
     handoffReview: 'Review or skip',
     handoffChanged: 'No eligible chat text or the conversation changed. Choose Review or skip.',
     handoffTitle: 'Switch to {target}',
     handoffHelp:
-      'Up to {limit} messages are preselected. Review and uncheck any private details or credentials. Switching sends nothing. Only checked text that fits the context budget travels with your next message.',
+      'Up to {limit} messages are preselected. Review and uncheck any private details or credentials. Switching sends nothing. The next turn includes checked text within budget and can retrieve omitted checked messages during that turn.',
     handoffYou: 'You',
     handoffCancel: 'Cancel',
     handoffShare: 'Switch and share {count}',

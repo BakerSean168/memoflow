@@ -291,7 +291,8 @@ export type LocalAgentConversationCreate = z.infer<typeof LocalAgentConversation
  * receives only explicitly selected text. The history boundary is an upper
  * limit, never permission to forward the full conversation.
  */
-export const HANDOFF_SELECTION_LIMIT = 12;
+// Bound IPC to the host history page. The actual handoff is selected by serialized cost.
+export const HANDOFF_SELECTION_LIMIT = 500;
 /** One explicit picker action, never a saved permission. The authenticated owner is authoritative. */
 const HandoffEndpointSchema = z
   .object({
@@ -352,6 +353,7 @@ export function selectableHandoffText(
 
 export const LocalAgentContextHandoffSchema = z
   .object({
+    delta: z.literal(true).optional(),
     fromConnectionId: id,
     /** Only present on a single-click switch. Recheck on delivery, including after restart. */
     sourceBinding: HandoffEndpointSchema.optional(),

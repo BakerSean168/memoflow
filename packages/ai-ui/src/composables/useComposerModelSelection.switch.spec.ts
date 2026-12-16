@@ -300,20 +300,7 @@ describe('in-thread Agent and model switch', () => {
     await vi.waitFor(() => expect(view.composer.handoffPrompt.value).not.toBeNull());
     const prompt = view.composer.handoffPrompt.value!;
     expect(prompt.messages).toHaveLength(15);
-    expect(prompt.recommendedIds).toEqual([
-      '0',
-      '4',
-      '5',
-      '6',
-      '7',
-      '8',
-      '9',
-      '10',
-      '11',
-      '12',
-      '13',
-      '14',
-    ]);
+    expect(prompt.recommendedIds).toEqual(Array.from({ length: 15 }, (_, i) => String(i)));
     expect(view.localAgent.switchConversation).not.toHaveBeenCalled();
     view.composer.finishHandoff(prompt.recommendedIds);
     await pending;

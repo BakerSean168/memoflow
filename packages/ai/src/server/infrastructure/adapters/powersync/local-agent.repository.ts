@@ -26,6 +26,18 @@ import { LocalAgentError } from '../../../../shared/local-agent-error';
 const StoredConversationSchema = LocalAgentConversationSchema.extend({
   connectionFingerprint: z.string().min(1),
   historyOrderVersion: z.literal(1).optional(),
+  // Private provider checkpoints, never returned through the conversation DTO.
+  checkpoints: z
+    .array(
+      z.object({
+        connectionId: z.string(),
+        proof: z.string().length(64),
+        throughItemId: z.string(),
+        session: z.string().min(1),
+        account: z.string().min(1),
+      }),
+    )
+    .optional(),
   nativeSessionId: z.string().min(1).nullable(),
   accountFingerprint: z.string().min(1).nullable().default(null),
 });
@@ -442,6 +454,9 @@ export class LocalAgentRepository {
       connectionId: string;
       modelId: string;
       handoff?: LocalAgentContextHandoff;
+      checkpointProof?: string;
+      restoreThrough?: string;
+      restoreProof?: string;
       expected?: HandoffExpectation;
     },
   ): Promise<StoredLocalConversation> {
@@ -474,6 +489,7 @@ export class LocalAgentRepository {
         if (
           !previous.enabled ||
           (!input.handoff &&
+            !input.restoreThrough &&
             connectionFingerprint(previous) !== conversation.connectionFingerprint) ||
           source.id !== previous.id ||
           source.modelId !== conversation.modelId ||
@@ -493,17 +509,57 @@ export class LocalAgentRepository {
         connection,
         Boolean(input.expected && !input.handoff),
       );
-      if (input.expected && !input.handoff && transition !== 'continue')
+      if (input.expected && !input.handoff && !input.restoreThrough && transition !== 'continue')
         throw new LocalAgentError('CONFLICT');
       if (transition === 'reject') throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
+      const checkpoint =
+        input.expected && input.restoreThrough && input.restoreProof
+          ? conversation.checkpoints?.find(
+              (c) =>
+                c.connectionId === connection.id &&
+                c.proof === input.restoreProof &&
+                c.throughItemId === input.restoreThrough,
+            )
+          : undefined;
+      if (input.restoreThrough && !checkpoint) throw new LocalAgentError('CONFLICT');
+      // A reviewed transfer or explicit skip must never revive an earlier binding.
+      const checkpoints = sameConnection
+        ? conversation.checkpoints
+        : input.expected
+          ? (conversation.checkpoints ?? []).filter(
+              (c) =>
+                c.connectionId !== connection.id && c.connectionId !== conversation.connectionId,
+            )
+          : undefined;
+      if (
+        checkpoints &&
+        input.checkpointProof &&
+        input.handoff?.throughItemId &&
+        !conversation.pendingHandoff &&
+        conversation.nativeSessionId &&
+        conversation.accountFingerprint
+      ) {
+        checkpoints.push({
+          connectionId: conversation.connectionId,
+          proof: input.checkpointProof,
+          throughItemId: input.handoff.throughItemId,
+          session: conversation.nativeSessionId,
+          account: conversation.accountFingerprint,
+        });
+      }
       const next = StoredConversationSchema.parse({
         ...conversation,
         connectionId: connection.id,
         driver: connection.driver,
         modelId: input.modelId,
         connectionFingerprint: fingerprint,
-        nativeSessionId: transition === 'continue' ? conversation.nativeSessionId : null,
-        accountFingerprint: transition === 'continue' ? conversation.accountFingerprint : null,
+        checkpoints: checkpoints?.length ? checkpoints : undefined,
+        nativeSessionId:
+          transition === 'continue' ? conversation.nativeSessionId : (checkpoint?.session ?? null),
+        accountFingerprint:
+          transition === 'continue'
+            ? conversation.accountFingerprint
+            : (checkpoint?.account ?? null),
         handoffReceipt: input.handoff?.selection?.length
           ? {
               grantId: randomUUID(),

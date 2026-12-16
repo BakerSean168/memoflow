@@ -1,4 +1,8 @@
-import { selectableHandoffText, type HandoffSelection } from '@memoflow/ai-contracts';
+import {
+  HandoffSelectionSchema,
+  selectableHandoffText,
+  type HandoffSelection,
+} from '@memoflow/ai-contracts';
 import type { AssistantRuntimeEvent, LocalAgentConnection } from '@memoflow/ai-contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -175,6 +179,23 @@ describe('in-thread Agent switch', () => {
       ).rejects.toThrow();
     }
     expect((await store.getConversation('owner', conversation.id)).connectionId).toBe(first.id);
+    // A round trip before sending has an empty delta, even after restarting.
+    await runtime.switchConversation('owner', conversation.id, {
+      expected,
+      selection,
+      connectionId: second.id,
+      modelId: 'model',
+    });
+    const undo = await runtime.switchConversation('owner', conversation.id, {
+      expected: { ...expected, source: expected.target, target: expected.source },
+      selection,
+      connectionId: first.id,
+      modelId: 'model',
+    });
+    expect(undo.pendingHandoff).toBeUndefined();
+    expect((await store.getConversation('owner', conversation.id)).nativeSessionId).toBe(
+      'native-' + first.id,
+    );
     const switched = await runtime.switchConversation('owner', conversation.id, {
       expected,
       selection,
@@ -254,6 +275,30 @@ describe('in-thread Agent switch', () => {
       }),
     );
     expect(JSON.stringify(log[2]?.context ?? {})).not.toContain('memoflow_thread_handoff');
+    // Return to the original native session with only the intervening turns.
+    const back = await runtime.switchConversation('owner', conversation.id, {
+      connectionId: first.id,
+      modelId: 'model',
+      expected: { ...expected, source: expected.target, target: expected.source },
+      selection: await visibleSelection(store, conversation.id),
+    });
+    expect(back.handoffReceipt?.selected).toBe(4);
+    expect(JSON.stringify(back)).not.toContain('native-' + first.id);
+    await drain(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'return',
+      }),
+    );
+    expect(log[3]?.session).toBe('native-' + first.id);
+    const delta = JSON.stringify(log[3]?.context);
+    expect(delta).toContain('third question');
+    expect(delta).not.toContain('first question');
+    await runtime.switchConversation('owner', conversation.id, {
+      connectionId: second.id,
+      modelId: 'model',
+    });
     // Switching back does not imply permission to replay either Agent's history.
     const clean = await runtime.switchConversation('owner', conversation.id, {
       connectionId: first.id,
@@ -267,9 +312,9 @@ describe('in-thread Agent switch', () => {
         content: 'fresh start',
       }),
     );
-    expect(log[3]?.connectionId).toBe(first.id);
-    expect(log[3]?.session).toBeUndefined();
-    expect(JSON.stringify(log[3]?.context ?? {})).not.toContain('memoflow_thread_handoff');
+    expect(log[4]?.connectionId).toBe(first.id);
+    expect(log[4]?.session).toBeUndefined();
+    expect(JSON.stringify(log[4]?.context ?? {})).not.toContain('memoflow_thread_handoff');
     await runtime.dispose();
   });
 
@@ -494,11 +539,7 @@ describe('in-thread Agent switch', () => {
     expect(receipt).toMatchObject({ state: 'assembled', selected: 6 });
     expect(receipt.included).toBeLessThan(receipt.selected);
     expect(serialized).toContain(
-      'Covered messages: ' +
-        receipt.included +
-        '. Omitted from this digest: ' +
-        (6 - receipt.included) +
-        '.',
+      `Selected ${receipt.included} intact items; omitted ${6 - receipt.included} `,
     );
     expect(serialized).toContain('goal-1');
     expect(serialized).toContain('memoflow_thread_handoff');
@@ -1030,12 +1071,64 @@ describe('context handoff budget', () => {
     }
   });
 
+  it('hands off more than twelve short messages and identifies omitted items for recovery', () => {
+    const history = Array.from({ length: 35 }, (_, i) => ({
+      ...items[0]!,
+      id: 'id-' + i,
+      content: 'message ' + i,
+    }));
+    const selection = history.map(({ id, role, content }) => ({ id, role, content }));
+    expect(HandoffSelectionSchema.parse(selection)).toHaveLength(35);
+    const full = buildContextHandoff({ ...base, items: history, maxBytes: 64000 });
+    expect(full.included).toBe(35);
+    const recovery = new Map();
+    const small = buildContextHandoff({ ...base, items: history, maxBytes: 2500, recovery });
+    expect(recovery.size).toBe(small.omitted);
+    expect(recovery.has('id-34')).toBe(false);
+    expect(small.text).toContain('memoflow_handoff_read');
+    expect(small.text).toContain('Omitted item IDs');
+    expect(small.text).toContain('message 34');
+    expect(Buffer.byteLength(small.text)).toBeLessThanOrEqual(2500);
+  });
+
+  it('shares terminal tool counts only with automatic replies and keeps raw labels out', () => {
+    const history = items.map((item) => ({
+      ...item,
+      conversationId: 'thread-1',
+      attachments: [],
+      nativeActivities: [
+        { toolCallId: 'private-id', label: 'private path', state: 'failed' as const },
+      ],
+    }));
+    const grant = { throughItemId: 'a2', selection: handoffReferences([items[1]!]) };
+    const render = (automatic: boolean) =>
+      buildContextHandoff({
+        ...base,
+        maxBytes: 64000,
+        items: selectedHandoffItems(
+          history,
+          {
+            ...grant,
+            ...(automatic
+              ? { sourceBinding: { id: 'source', revision: 1, modelId: 'model', createdAt: 1 } }
+              : {}),
+          },
+          'thread-1',
+        ),
+      }).text;
+    expect(render(true)).toContain('1 failed');
+    expect(render(true)).not.toContain('private');
+    expect(render(false)).not.toContain('Tool outcomes');
+  });
+
   it('labels every message with its role and ids and states the coverage', () => {
     const handoff = buildContextHandoff({ ...base, items, maxBytes: 64_000 });
     expect(handoff.text).toContain('Provider context handoff. Thread: thread-1.');
     expect(handoff.text).toContain('Previous Agent: codex (gpt). Current Agent: claude (sonnet).');
-    expect(handoff.text).toContain('[Historical user message #1; id=u1;');
-    expect(handoff.text).toContain('Covered messages: 4. Omitted from this digest: 0.');
+    expect(handoff.text).toContain(
+      '[Historical user; user_message; thread=thread-1; run=imported; provider-thread=none; item=u1;',
+    );
+    expect(handoff.text).toContain('Selected 4 intact items; omitted 0 items.');
     expect(handoff.throughItemId).toBe('a2');
   });
 

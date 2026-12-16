@@ -17,11 +17,7 @@ import {
 } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { Popover, PopoverContent, PopoverTrigger } from '@memoflow/ui-vue-shadcn';
-import {
-  AIChatPermissionModeSchema,
-  HANDOFF_SELECTION_LIMIT,
-  resolveCompatibleRuntimeMode,
-} from '@memoflow/ai-contracts';
+import { AIChatPermissionModeSchema, resolveCompatibleRuntimeMode } from '@memoflow/ai-contracts';
 import type {
   AIChatPermissionMode,
   AgentDriverKind,
@@ -999,9 +995,6 @@ watch([activeSection, search, () => enabledAgents.value.length], () => {
                                     ? 'aiAssistant.composer.handoffAuto'
                                     : 'aiAssistant.composer.handoffResumeOnly'
                                   : 'aiAssistant.composer.handoffDirect',
-                                {
-                                  limit: HANDOFF_SELECTION_LIMIT,
-                                },
                               )
                             }}
                           </span>
