@@ -18,12 +18,13 @@ import {
   MEMOFLOW_NATIVE_TOOL_POLICY,
 } from './local-agent-runtime';
 import {
-  assembledMemoryReceipt,
-  buildNativeAdditionalContext,
+  allocateNativeContext,
+  memoryReceiptFromAllocation,
   nativeMemorySections,
   NATIVE_CONTEXT_ENTRY_MAX_BYTES,
   NATIVE_CONTEXT_TOTAL_MAX_BYTES,
   settleMemoryReceipt,
+  type NativeMemoryPlanNode,
 } from './native-context';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { LocalAgentToolBridge } from './local-tool-bridge';
@@ -3706,7 +3707,8 @@ describe('explicit turn memory', () => {
     const item = preview(ref);
     if (item.status !== 'resolved') throw new Error('fixture must resolve');
     const previews = [item.section];
-    const context = buildNativeAdditionalContext([
+    // Policy alone exhausts the shared budget, so the memory section is dropped.
+    const allocation = allocateNativeContext([
       {
         key: 'memoflow_tool_policy',
         kind: 'application',
@@ -3714,12 +3716,137 @@ describe('explicit turn memory', () => {
       },
       ...nativeMemorySections(previews),
     ]);
-    expect(Object.keys(context).some((key) => key.startsWith('memoflow_memory_'))).toBe(false);
-    const assembled = assembledMemoryReceipt(previews, context);
+    expect(Object.keys(allocation.context).some((key) => key.startsWith('memoflow_memory_'))).toBe(
+      false,
+    );
+    const nodes: NativeMemoryPlanNode[] = previews.map((preview, sectionIndex) => ({
+      preview,
+      ref,
+      sectionIndex: 1 + sectionIndex,
+    }));
+    const assembled = memoryReceiptFromAllocation(nodes, allocation);
     expect(assembled).toEqual({
       status: 'not_delivered',
       items: [{ status: 'omitted', sourceId: 'local.markdown', reason: 'budget' }],
     });
     expect(settleMemoryReceipt(assembled, 'delivered')).toEqual(assembled);
+  });
+
+  it('projects an assembled memory item from the same allocation pass as the payload', () => {
+    // The policy is kept whole, then the memory section; the receipt records
+    // the same per-section result the payload was built from.
+    const item = preview(ref);
+    if (item.status !== 'resolved') throw new Error('fixture must resolve');
+    const previews = [item.section];
+    const sections = [
+      { key: 'memoflow_tool_policy', kind: 'application' as const, value: 'policy' },
+      ...nativeMemorySections(previews),
+    ];
+    const allocation = allocateNativeContext(sections, {
+      totalBytes: 64_000,
+      entryBytes: 64_000,
+    });
+    const nodes: NativeMemoryPlanNode[] = previews.map((preview, sectionIndex) => ({
+      preview,
+      ref,
+      sectionIndex: 1 + sectionIndex,
+    }));
+    expect(allocation.sections.map((section) => section.status)).toEqual([
+      'assembled',
+      'assembled',
+    ]);
+    expect(memoryReceiptFromAllocation(nodes, allocation)).toEqual({
+      status: 'assembled',
+      items: [{ status: 'assembled', sourceId: 'local.markdown', truncated: false }],
+    });
+  });
+
+  it('keeps the memory receipt independent of an agent switch and of a turn with neither', async () => {
+    const { store, conversation } = await setup();
+    const options = memoryOptions();
+    const runs: NativeAgentRunInput[] = [];
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: ephemeralHomes.at(-1)!,
+      ...options,
+      createDriver: capturingDriver(runs),
+    });
+    const events = await Array.fromAsync(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content,
+        memoryRefs: [ref],
+      }),
+    );
+    // Memory only: the payload carries the memory section and the receipt
+    // reports it, with no handoff receipt on the conversation.
+    const keys = Object.keys(runs[0]!.additionalContext ?? {});
+    expect(keys).toContain('memoflow_memory_01');
+    expect(keys.some((key) => key.startsWith('memoflow_thread_handoff'))).toBe(false);
+    expect(receiptOf(events)).toEqual({
+      status: 'delivered',
+      items: [{ status: 'delivered', sourceId: 'local.markdown', truncated: false }],
+    });
+    expect((await runtime.listConversations('owner'))[0]?.handoffReceipt).toBeUndefined();
+    // Neither: a later plain turn carries no memory section and no receipt.
+    const plain = await Array.fromAsync(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'Next',
+      }),
+    );
+    expect(runs.at(-1)?.additionalContext ?? {}).toEqual({});
+    expect(receiptOf(plain)).toBeUndefined();
+    await runtime.dispose();
+  });
+
+  it('marks a cancelled turn as not delivered without implying the item was withdrawn', async () => {
+    const { store, conversation } = await setup();
+    const options = memoryOptions();
+    const abort = new AbortController();
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd: ephemeralHomes.at(-1)!,
+      ...options,
+      createDriver: () => ({
+        async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+          if (input.signal?.aborted) {
+            yield { type: 'cancelled' };
+            return;
+          }
+          yield { type: 'completed' };
+        },
+        respond: () => false,
+        cancel() {},
+        async close() {},
+        async probe() {
+          return { status: 'ready' as const, models: [] };
+        },
+      }),
+    });
+    const events: AssistantRuntimeEvent[] = [];
+    for await (const event of runtime.dispatchMessage({
+      identityId: 'owner',
+      conversationId: conversation.id,
+      content,
+      memoryRefs: [ref],
+      signal: abort.signal,
+    })) {
+      events.push(event);
+      if (event.type === 'assistant.run.started') {
+        // Cancel right after the turn starts, before the provider yields.
+        abort.abort();
+      }
+    }
+    const receipt = receiptOf(events) as {
+      status: string;
+      items: Array<{ status: string; reason?: string }>;
+    };
+    expect(events.at(-1)?.type).toBe('assistant.run.cancelled');
+    expect(receipt.status).toBe('not_delivered');
+    expect(receipt.items).toEqual([{ status: 'omitted', reason: 'cancelled' }]);
+    await runtime.dispose();
   });
 });

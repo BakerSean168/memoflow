@@ -1,4 +1,13 @@
-import { renderHistory, selectHistory } from './handoff-budget';
+/*
+ * T3 Code handoff digest construction sits on `handoff-budget.ts` (e783df705,
+ * MIT); the marker-only digest and the receipt projection are local additions.
+ */
+import {
+  renderHistory,
+  selectHistory,
+  type OrchestrationV2HistoricalMessage,
+} from './handoff-budget';
+import { utf8Bytes } from './native-context';
 import { createHash } from 'node:crypto';
 import { selectableHandoffText, type HandoffSelection } from '@memoflow/ai-contracts';
 import type { AssistantRuntimeMessageView, LocalAgentContextHandoff } from '@memoflow/ai-contracts';
@@ -19,57 +28,95 @@ export interface BuiltContextHandoff {
   readonly omitted: number;
 }
 
-export function buildContextHandoff(input: {
-  conversationId: string;
-  fromDriver: string;
-  fromModelId: string;
-  toDriver: string;
-  toModelId: string;
-  items: readonly HandoffItem[];
-  /** Remaining shared context budget; the digest never exceeds it. */
-  maxBytes: number;
-  recovery?: Map<string, HandoffItem>;
-  delta?: boolean;
-}): BuiltContextHandoff {
+/** Inputs that stay the same for every assembly attempt of one switch. */
+export interface HandoffInput {
+  readonly conversationId: string;
+  readonly fromDriver: string;
+  readonly fromModelId: string;
+  readonly toDriver: string;
+  readonly toModelId: string;
+  readonly items: readonly HandoffItem[];
+  readonly recovery?: Map<string, HandoffItem>;
+  readonly delta?: boolean;
+}
+
+function normalize(input: HandoffInput, recovery: boolean) {
   const items = input.items.filter((item) => item.content.trim().length > 0);
   const coverage = [
     `Provider context handoff. Thread: ${input.conversationId}.`,
     `Previous Agent: ${input.fromDriver} (${input.fromModelId}). Current Agent: ${input.toDriver} (${input.toModelId}).`,
     ...(input.delta ? ['Only history since this native session was last active is included.'] : []),
-    ...(input.recovery
+    ...(recovery
       ? [
           'During this turn use memoflow_handoff_read with itemId to recover omitted chat text. Call without itemId to list available IDs.',
         ]
       : []),
   ].join('\n');
+  const messages: OrchestrationV2HistoricalMessage[] = items.map((item) => ({
+    threadId: input.conversationId,
+    runId: null,
+    providerThreadId: null,
+    itemId: item.id,
+    role: item.role,
+    kind: item.role + '_message',
+    status: 'completed',
+    text: item.toolOutcome
+      ? item.content + '\n[Tool outcomes: ' + item.toolOutcome + ']'
+      : item.content,
+  }));
+  return { items, coverage, messages };
+}
+
+function build(
+  input: HandoffInput,
+  maxBytes: number,
+  options: { includeNone?: boolean },
+): BuiltContextHandoff {
+  const recovery = input.recovery !== undefined;
+  const { items, coverage, messages } = normalize(input, recovery);
   const selected = selectHistory({
     coverage,
-    budget: input.maxBytes,
-    messages: items.map((item) => ({
-      threadId: input.conversationId,
-      runId: null,
-      providerThreadId: null,
-      itemId: item.id,
-      role: item.role,
-      kind: item.role + '_message',
-      status: 'completed',
-      text: item.toolOutcome
-        ? item.content + '\n[Tool outcomes: ' + item.toolOutcome + ']'
-        : item.content,
-    })),
+    budget: maxBytes,
+    messages,
+    ...(options.includeNone ? { includeNone: true } : {}),
   });
   const included = selected.messages.length;
-  if (!included) return { text: '', throughItemId: null, included: 0, omitted: items.length };
+  if (!included && !options.includeNone)
+    return { text: '', throughItemId: null, included: 0, omitted: items.length };
   if (input.recovery) {
+    input.recovery.clear();
     const omitted = new Set(selected.omittedItemIds);
     for (const item of items) if (omitted.has(item.id)) input.recovery.set(item.id, item);
   }
   return {
     text: renderHistory(selected.messages, selected.context),
-    throughItemId: selected.messages[included - 1]!.itemId,
+    throughItemId: included ? selected.messages[included - 1]!.itemId : null,
     included,
     omitted: selected.omittedItems,
   };
+}
+
+export function buildContextHandoff(input: HandoffInput & { readonly maxBytes: number }) {
+  return build(input, input.maxBytes, {});
+}
+
+/**
+ * The digest when none of its content fits: coverage, counters and recovery
+ * guidance rendered with every item omitted. Its UTF-8 size is exact, so a
+ * shared-budget allocator can charge the payload the bytes it will occupy.
+ * `recovery` says whether the recovery guidance is part of the digest, which
+ * an allocator knows before it builds anything.
+ */
+export function markerOnlyHandoff(
+  input: Omit<HandoffInput, 'recovery'> & { readonly maxBytes: number },
+  recovery: boolean,
+) {
+  const built = build(
+    { ...input, ...(recovery ? { recovery: new Map<string, HandoffItem>() } : {}) },
+    input.maxBytes,
+    { includeNone: true },
+  );
+  return built.text.length > 0 && utf8Bytes(built.text) <= input.maxBytes ? built : undefined;
 }
 
 /** Bind a selection to its exact role and visible body. */
@@ -151,4 +198,27 @@ export function handoffAppliesTo(
   connectionId: string,
 ): handoff is LocalAgentContextHandoff {
   return handoff !== undefined && handoff.toConnectionId === connectionId;
+}
+
+/** Session-level projection of one switch handoff assembly: counts only, never bodies. */
+export interface HandoffReceipt {
+  readonly selected: number;
+  readonly included: number;
+}
+
+/**
+ * Reconcile the rendered digest against the payload the allocator kept.
+ * The payload must be exactly the digest (never a truncated copy of it); a
+ * mismatch refuses the run instead of reporting a receipt that lies.
+ */
+export function reconcileHandoffReceipt(
+  built: BuiltContextHandoff,
+  assembledText: string,
+  selectedCount: number,
+): HandoffReceipt {
+  if (built.text !== assembledText)
+    throw new RangeError('handoff receipt does not match the assembled payload');
+  if (built.included > selectedCount || built.included + built.omitted !== selectedCount)
+    throw new RangeError('handoff receipt counts do not reconcile with the selected items');
+  return { selected: selectedCount, included: built.included };
 }

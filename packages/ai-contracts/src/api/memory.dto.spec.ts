@@ -229,6 +229,7 @@ describe('memory delivery', () => {
       { status: 'delivered', items: [delivered] },
       { status: 'assembled', items: [{ ...delivered, status: 'assembled' }] },
       { status: 'not_delivered', items: [{ status: 'omitted', reason: 'send_failed' }] },
+      { status: 'not_delivered', items: [{ status: 'omitted', reason: 'cancelled' }] },
     ])
       expect(MemoryDeliveryReceiptSchema.parse(receipt)).toEqual(receipt);
     expect(

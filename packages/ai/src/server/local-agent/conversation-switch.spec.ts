@@ -12,7 +12,14 @@ import { createLocalAgentSqlite } from '../../testing/local-agent-sqlite';
 import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
 import { LocalAgentRuntime } from './local-agent-runtime';
 import type { NativeAgentEvent } from './native-events';
-import { buildContextHandoff, selectedHandoffItems, handoffReferences } from './native-handoff';
+import {
+  buildContextHandoff,
+  markerOnlyHandoff,
+  reconcileHandoffReceipt,
+  selectedHandoffItems,
+  handoffReferences,
+} from './native-handoff';
+import { allocateNativeContext } from './native-context';
 
 /**
  * In-thread Agent switch (#1325 slice 3), with T3 `provider.switch` as the oracle.
@@ -1179,5 +1186,85 @@ describe('context handoff budget', () => {
       included: 0,
       omitted: long.length,
     });
+  });
+
+  it('summarizes the handoff without any content when the share carries only markers', () => {
+    const long = items.map((item) => ({ ...item, content: 'x'.repeat(5_000) }));
+    const marker = markerOnlyHandoff({ ...base, items: long, maxBytes: 6_000 }, false);
+    expect(marker).toBeDefined();
+    expect(marker!.text).toContain('Selected 0 intact items; omitted 4 items.');
+    expect(marker!.text).toContain('Omitted item IDs');
+    expect(marker!.text).not.toContain('the task statement');
+    expect(marker!.included).toBe(0);
+    expect(marker!.omitted).toBe(long.length);
+    expect(Buffer.byteLength(marker!.text, 'utf8')).toBeLessThanOrEqual(6_000);
+    // Below the marker size nothing is rendered at all.
+    expect(markerOnlyHandoff({ ...base, items: long, maxBytes: 10 }, false)).toBeUndefined();
+  });
+
+  it('charges the shared budget exactly the digest bytes it renders', () => {
+    const long = items.map((item) => ({ ...item, content: 'x'.repeat(5_000) }));
+    let digest: ReturnType<typeof buildContextHandoff> | undefined;
+    let reconciled: ReturnType<typeof reconcileHandoffReceipt> | undefined;
+    const allocation = allocateNativeContext(
+      [
+        { key: 'memoflow_memory_01', kind: 'untrusted', value: 'memory text' },
+        { key: 'memoflow_thread_handoff', kind: 'application', value: ' ' },
+      ],
+      {
+        totalBytes: 6_000,
+        sectionValueKey: 'memoflow_thread_handoff',
+        sectionValue: (_section, remaining) => {
+          const probe = buildContextHandoff({ ...base, items: long, maxBytes: remaining });
+          const built =
+            probe.text.length > 0
+              ? probe
+              : markerOnlyHandoff({ ...base, items: long, maxBytes: remaining }, false);
+          digest = built;
+          return built?.text ?? undefined;
+        },
+        sectionSettled: (_section, _index, actual) => {
+          if (!digest || Buffer.byteLength(digest.text, 'utf8') !== actual.bytes)
+            throw new RangeError('digest bytes differ from the payload');
+          reconciled = reconcileHandoffReceipt(
+            digest,
+            actual.entries.map(([, entry]) => entry.value).join(''),
+            long.length,
+          );
+        },
+      },
+    );
+    const payloadBytes = Object.values(allocation.context).reduce(
+      (sum, entry) => sum + Buffer.byteLength(entry.value, 'utf8'),
+      0,
+    );
+    expect(payloadBytes).toBeLessThanOrEqual(6_000);
+    // The profile only rewrites its own section; the memory section keeps its text.
+    expect(allocation.context.memoflow_memory_01).toEqual({
+      kind: 'untrusted',
+      value: 'memory text',
+    });
+    expect(allocation.sections[0]?.status).toBe('assembled');
+    expect(allocation.sections[1]?.status).toBe('assembled');
+    expect(reconciled).toEqual({
+      selected: long.length,
+      included: digest!.included,
+    });
+    expect(digest!.included).toBeGreaterThanOrEqual(1);
+    expect(digest!.included).toBeLessThan(long.length);
+  });
+
+  it('refuses a receipt that does not match the payload it describes', () => {
+    const built = buildContextHandoff({ ...base, items, maxBytes: 64_000 });
+    expect(reconcileHandoffReceipt(built, built.text, items.length)).toEqual({
+      selected: items.length,
+      included: 4,
+    });
+    expect(() => reconcileHandoffReceipt(built, built.text + 'x', items.length)).toThrow(
+      /assembled payload/,
+    );
+    expect(() => reconcileHandoffReceipt(built, built.text, items.length - 1)).toThrow(
+      /selected items/,
+    );
   });
 });
