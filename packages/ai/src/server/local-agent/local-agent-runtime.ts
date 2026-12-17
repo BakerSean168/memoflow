@@ -2308,6 +2308,12 @@ export class LocalAgentRuntime {
     // Counts of the switch handoff the driver payload actually carried; the
     // completed reply and the retry/deferred receipt persist this same number.
     let assembled: { selected: number; included: number } | undefined;
+    // A planned handoff whose digest fit nothing still owes the conversation a
+    // deferred receipt, so the turn must not leave the receipt pending.
+    let handoffPlanned = false;
+    // The completed reply consumes the grant in its own row update, so the
+    // finally block must not record a second receipt for it.
+    let handoffConsumed = false;
     let staged: Awaited<ReturnType<typeof stageNativeAttachments>> | undefined;
     try {
       const { conversation, connection } = await this.persist(() =>
@@ -2609,7 +2615,8 @@ export class LocalAgentRuntime {
             yield { type: 'cancelled' as const };
             return;
           }
-          if (handoffPlan)
+          if (handoffPlan) {
+            handoffPlanned = true;
             sections.push({
               key: 'memoflow_thread_handoff',
               kind: 'application',
@@ -2617,6 +2624,7 @@ export class LocalAgentRuntime {
               // `sectionValue` replaces it with the digest its share carries.
               value: ' ',
             });
+          }
         }
         // One allocation pass produces the driver payload and, from the same
         // records, both receipts: the session-level handoff projection and the
@@ -2647,7 +2655,9 @@ export class LocalAgentRuntime {
                     built && built.included > 0
                       ? { built, bytes: Buffer.byteLength(built.text, 'utf8') }
                       : undefined;
-                  return handoffDigest?.built.text;
+                  // An empty value declines the section: the allocator omits it
+                  // instead of assembling this placeholder as the payload.
+                  return handoffDigest?.built.text ?? '';
                 },
                 sectionSettled: (_section, _index, actual) => {
                   if (actual.bytes === 0 && actual.keys.length === 0) return;
@@ -2881,6 +2891,7 @@ export class LocalAgentRuntime {
             pendingHandoff && assembled
               ? { grantId: pendingHandoff.grantId, included: assembled.included }
               : undefined;
+          if (assembly) handoffConsumed = true;
           assembled = undefined;
           await this.persist(() =>
             this.options.store.saveMessage(input.identityId, assistant!, true, assembly),
@@ -2973,14 +2984,22 @@ export class LocalAgentRuntime {
       input.signal?.removeEventListener('abort', onAbort);
       run.grant?.revoke();
       // Failed or cancelled assembly remains revocable. Do not retry inference or replay tools.
-      if (pendingHandoff && assembled && !this.stopped && this.options.isActive?.() !== false) {
+      // A planned handoff whose digest fit nothing still settles as deferred so
+      // the receipt never stays pending after the turn it described.
+      if (
+        pendingHandoff &&
+        !handoffConsumed &&
+        (assembled || handoffPlanned) &&
+        !this.stopped &&
+        this.options.isActive?.() !== false
+      ) {
         await this.persist(() =>
           this.options.store.recordHandoff(
             input.identityId,
             input.conversationId,
             pendingHandoff!.grantId,
-            assembled!.included ? 'retry' : 'deferred',
-            assembled!.included,
+            assembled ? (assembled.included ? 'retry' : 'deferred') : 'deferred',
+            assembled?.included ?? 0,
           ),
         ).catch(() => logger.warn('Could not record pending context handoff'));
       }
