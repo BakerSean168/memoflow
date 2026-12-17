@@ -4,7 +4,6 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryService, type MemoryBindingRecord, type MemorySource } from '@memoflow/ai';
 import type { MemoryProviderPort } from '@memoflow/ai/ports';
-import * as durableFile from '../../profile/profile-durable-file';
 import { DesktopMemoryBindingStore } from './memory-binding-store';
 
 const ownerA = { profileId: 'p_aaaaaaaaaaaaaaaaaaaaaaaa', identityId: 'owner-a' };
@@ -79,15 +78,18 @@ describe('DesktopMemoryBindingStore', () => {
   });
 
   it('keeps a published binding when directory sync fails after rename', async () => {
-    const sync = vi
-      .spyOn(durableFile, 'syncProfileDirectory')
-      .mockRejectedValueOnce(new Error('sync failed'));
+    const directory = path.join(root, 'memory', 'bindings');
+    const open = fs.open.bind(fs);
+    const openSpy = vi.spyOn(fs, 'open').mockImplementation(async (target, ...rest) => {
+      if (target === directory) throw new Error('sync failed');
+      return open(target, ...rest);
+    });
     try {
       await store.save(ownerA, [binding], () => undefined);
-      expect(sync).toHaveBeenCalledOnce();
+      expect(openSpy).toHaveBeenCalledWith(directory, 'r');
       expect(await store.load(ownerA)).toEqual([binding]);
     } finally {
-      sync.mockRestore();
+      openSpy.mockRestore();
     }
   });
 

@@ -18,9 +18,8 @@
  * and contribution signature. Selecting a source never grants access or
  * contacts the provider; opening it is denied until the binding is durable.
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { rm } from 'node:fs/promises';
 import {
   type MemoryBindingRecord,
   createMemoryService,
@@ -45,6 +44,7 @@ import {
 import {
   TextMemoryFilePicker,
   createTextMemoryFileProvider,
+  stageTextFile,
   toMemoryFailure,
   type TextMemoryFileDialogs,
   type TextMemoryProvider,
@@ -59,7 +59,6 @@ import type { PluginRegistry } from '../plugins/plugin-registry';
 import { createPluginResourceScope } from '../plugins/plugin-resource-scope';
 import type { PluginRuntimeSupervisor } from '../plugins/plugin-runtime-supervisor';
 import type { PluginToolRegistry } from '../plugins/plugin-tool-registry';
-import { writeProfileDurableFile } from '../profile/profile-durable-file';
 
 export const FILE_MEMORY_SOURCE_ID = 'memoflow.file';
 export const TEXT_MEMORY_SOURCE_ID = 'memoflow.text';
@@ -126,6 +125,8 @@ export async function composeMemory(
   const lifetime = new AbortController();
   let disposed = false;
   let disposePromise: Promise<void> | undefined;
+  // One provider per destination: every Agent that binds the same file shares
+  // its handle and write queue instead of opening a second writer.
   const openProviders = new Map<string, TextMemoryProvider>();
   /**
    * Plugin subscriptions, provider connections and open handles belong to one
@@ -146,7 +147,11 @@ export async function composeMemory(
     const key = JSON.stringify([filename, readOnly, identityKey]);
     let provider = openProviders.get(key);
     if (!provider) {
-      provider = createTextMemoryFileProvider({ path: filename, readOnly, identityKey });
+      provider = createTextMemoryFileProvider({
+        path: filename,
+        readOnly,
+        ...(identityKey === undefined ? {} : { identityKey }),
+      });
       openProviders.set(key, provider);
     }
     return provider;
@@ -163,6 +168,8 @@ export async function composeMemory(
       kind: 'file',
       capabilities: { get: true, remember: true },
     },
+    // Rotated with the destination shape: the reference now pins file identity,
+    // so bindings issued before the change must be authorized again.
     grantKey: stableKey([FILE_MEMORY_SOURCE_ID, 2]),
     generation: lifetime.signal,
     async select(context: MemoryCallContext): Promise<MemoryDestination> {
@@ -173,6 +180,9 @@ export async function composeMemory(
         const target = await picker.resolve(picked.selection.selectionId, {
           signal: context.signal,
         });
+        // The identity key makes the reference specific to the file the user
+        // actually chose: replacing the path later fails as a conflict instead
+        // of inheriting the earlier consent.
         const destinationRef = JSON.stringify({
           path: target.path,
           identityKey: target.identityKey,
@@ -200,7 +210,7 @@ export async function composeMemory(
       }
     },
     open(destinationRef: string): MemoryProviderPort {
-      let target: { path?: unknown; readOnly?: unknown; identityKey?: unknown };
+      let target: { path?: unknown; identityKey?: unknown; readOnly?: unknown };
       try {
         target = JSON.parse(destinationRef) as typeof target;
       } catch {
@@ -234,17 +244,12 @@ export async function composeMemory(
     },
     grantKey: stableKey([TEXT_MEMORY_SOURCE_ID, 1]),
     generation: lifetime.signal,
+    // Staging allocates an id only. The memory service publishes the file
+    // inside the binding commit and discards it when that commit does not
+    // land, so no unbound text is ever left on disk (interface agreed with
+    // M17).
     stageText(text) {
-      const id = randomUUID();
-      const content = text.endsWith('\n') ? text : `${text}\n`;
-      const filename = path.join(textDirectory, `${id}.md`);
-      return {
-        write: () => writeProfileDurableFile(filename, content),
-        discard: () => rm(filename, { force: true }),
-        destinationRef: id,
-        displayName: 'Plain text',
-        access: 'read_write',
-      };
+      return stageTextFile({ directory: textDirectory, text });
     },
     open(destinationRef: string): MemoryProviderPort {
       if (
@@ -254,7 +259,7 @@ export async function composeMemory(
       ) {
         throw new Error('Invalid text memory destination');
       }
-      return fileProvider(path.join(textDirectory, `${destinationRef}.md`));
+      return fileProvider(path.join(textDirectory, `${destinationRef}.md`), false);
     },
   };
 

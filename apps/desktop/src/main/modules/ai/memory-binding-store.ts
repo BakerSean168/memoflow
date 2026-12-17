@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -9,7 +9,9 @@ import {
   type MemoryBindingStore,
   type MemoryOwner,
 } from '@memoflow/ai';
-import { syncProfileDirectory } from '../../profile/profile-durable-file';
+import { publishAtomicFile } from '../../profile/profile-durable-file';
+
+const logger = createLogger('DesktopMemoryBindingStore');
 
 const MemoryOwnerSchema = z.strictObject({
   profileId: z.string().min(1).max(512),
@@ -102,31 +104,19 @@ export class DesktopMemoryBindingStore implements MemoryBindingStore {
     const payload =
       JSON.stringify(StoredBindingsSchema.parse({ version: 1, owner: validOwner, bindings })) +
       '\n';
-    await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
     const filename = this.filePath(validOwner);
-    const temporary = `${filename}.${randomUUID()}.tmp`;
-    let committed = false;
-    try {
-      const handle = await fs.open(temporary, 'wx', 0o600);
-      try {
-        await handle.writeFile(payload, 'utf8');
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      // Commit point: refuse to replace the durable file once authorization changed.
-      check();
-      await fs.rename(temporary, filename);
-      committed = true;
-    } finally {
-      if (!committed) await fs.rm(temporary, { force: true }).catch(() => undefined);
-    }
-    // The rename already published the binding. Reporting failure now would
-    // cause the caller to discard the corresponding text file.
-    try {
-      await syncProfileDirectory(this.directory);
-    } catch {
-      createLogger('DesktopMemoryBindingStore').warn('Could not sync committed binding directory');
-    }
+    // Same atomic publish as Profile state: the authorization check runs at the
+    // commit point, and a directory-sync failure after the rename must not be
+    // reported as a failed save.
+    await publishAtomicFile({
+      filename,
+      data: payload,
+      directoryMode: 0o700,
+      fileMode: 0o600,
+      beforeRename: check,
+      onSyncError: () => {
+        logger.warn('Could not sync the committed binding directory');
+      },
+    });
   }
 }
