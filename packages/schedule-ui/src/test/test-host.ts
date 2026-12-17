@@ -6,6 +6,12 @@ import { installRoutineUiHost } from '@schedule-ui-test-host/di/routine-ui-host'
  * (`packages/app-vue/src/di/schedule-ui-host.ts`). Unit tests reuse the same
  * app-vue implementations through the `@schedule-ui-test-host/*` alias so the
  * package still imports no host internals from production code.
+ *
+ * The production binder supplies `fetchRoutineUpcomingCached` from
+ * `@memoflow/routine-ui`, a sibling tier:ui package the Schedule UI tier rules
+ * forbid importing. The test host doubles that Routine slot locally (same
+ * query key shape and stale-time policy) instead of reaching into the sibling
+ * package source.
  */
 import { defineComponent, h, ref } from 'vue';
 import { bindScheduleUiHost, type ScheduleUiHost } from '../schedule-ui-host';
@@ -31,7 +37,6 @@ import {
   SCHEDULE_CALENDAR_STALE_TIME_MS,
 } from '@schedule-ui-test-host/platform/server-state/query-policy';
 import { ok } from '@memoflow/transport-contracts/result';
-import { fetchRoutineUpcomingCached } from '@memoflow/routine-ui/composables/routineUpcomingCache';
 import { usePanelWidth } from '@schedule-ui-test-host/layouts/shell/usePanelWidth';
 import { usePanelSurfaceStatus } from '@schedule-ui-test-host/layouts/shell/usePanelSurfaceStatus';
 import { useTabObjectTitle } from '@schedule-ui-test-host/layouts/shell/useTabTitle';
@@ -70,6 +75,59 @@ const useTask = () => ({
   fetchTemplates: async () => undefined,
   rescheduleOccurrence: async () => ok(null),
 });
+
+/**
+ * Routine-slot double for the Schedule UI test host.
+ *
+ * Mirrors `@memoflow/routine-ui`'s `fetchRoutineUpcomingCached` query-key
+ * shape (`[...range(identityScope, start, end, limit)]`) and the
+ * queryClient-managed freshness policy. Kept local so `test-host.ts` does not
+ * import a sibling tier:ui package source.
+ */
+const routineUpcomingQueryKeys = {
+  range(identityScope: string, start: number, end: number, limit: number) {
+    return ['server-state', 'routine-upcoming', identityScope, 'range', start, end, limit] as const;
+  },
+};
+const ROUTINE_UPCOMING_STALE_TIME_MS = 30_000;
+
+async function fetchRoutineUpcomingCached({
+  queryClient,
+  identityScope,
+  service,
+  start,
+  end,
+  limit,
+  force,
+}: Parameters<ScheduleUiHost['fetchRoutineUpcomingCached']>[0]) {
+  const effectiveLimit = limit ?? 500;
+  return queryClient.fetchQuery({
+    queryKey: [...routineUpcomingQueryKeys.range(identityScope, start, end, effectiveLimit)],
+    staleTime: force
+      ? 0
+      : (query) => {
+          const occurrences = query.state.data;
+          const now = Date.now();
+          const nextDue = occurrences?.reduce(
+            (nearest, occurrence) =>
+              occurrence.timingStatus === 'scheduled'
+                ? Math.min(nearest, occurrence.occurrenceAt)
+                : nearest,
+            Infinity,
+          );
+          return Math.min(ROUTINE_UPCOMING_STALE_TIME_MS, Math.max(0, (nextDue ?? Infinity) - now));
+        },
+    queryFn: async () => {
+      const result = await service.getUpcomingOccurrences({
+        start,
+        end,
+        limit: effectiveLimit,
+      });
+      if (!result.ok) throw result.error;
+      return result.data.occurrences;
+    },
+  });
+}
 
 export const TaskOccurrenceQuickSurface = defineComponent({
   name: 'TaskOccurrenceQuickSurface',

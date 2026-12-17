@@ -27,7 +27,6 @@
     "@memoflow/http-client": "workspace:*",
     "@memoflow/schedule-client": "workspace:*",
     "@memoflow/schedule-contracts": "workspace:*",
-    "@memoflow/setting-contracts": "workspace:*",
     "@memoflow/task-contracts": "workspace:*",
     "@memoflow/time": "workspace:*",
     "@memoflow/ui-vue-shadcn": "workspace:*",
@@ -49,6 +48,9 @@
     "@vitejs/plugin-vue": "6.0.9",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "vite": "8.3.1",
-    "vite-plugin-dts": "5.1.1"
+    "vite-plugin-dts": "5.1.1",
+    "@memoflow/setting-contracts": "workspace:*",
+    "@memoflow/test-utils": "workspace:*",
+    "@memoflow/task-ui": "workspace:*"
   }
 }

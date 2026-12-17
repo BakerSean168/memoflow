@@ -34,11 +34,7 @@
   "dependencies": {
     "@memoflow/ui-host-contracts": "workspace:*",
     "@lucide/vue": "^1.48.0",
-    "@memoflow/desktop-contracts": "workspace:*",
-    "@memoflow/http-client": "workspace:*",
-    "@memoflow/ipc-client": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",
-    "@memoflow/time": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",
     "@memoflow/ui-vue-shadcn": "workspace:*",
     "@tanstack/vue-query": "5.103.2",
@@ -48,13 +44,13 @@
     "vue-router": "^5.3.1",
     "vue-sonner": "^2.0.8",
     "@memoflow/routine-client": "workspace:*",
-    "@memoflow/routine-contracts": "workspace:*",
-    "@memoflow/setting-contracts": "workspace:*"
+    "@memoflow/routine-contracts": "workspace:*"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "6.0.9",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "vite": "8.3.1",
-    "vite-plugin-dts": "5.1.1"
+    "vite-plugin-dts": "5.1.1",
+    "@memoflow/setting-contracts": "workspace:*"
   }
 }

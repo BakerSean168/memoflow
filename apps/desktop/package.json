@@ -13,7 +13,6 @@
     "@prisma/adapter-pg": "7.10.0",
     "@memoflow/schedule": "workspace:*",
     "event-iterator": "^2.0.0",
-    "@memoflow/repository-ui": "workspace:*",
     "@memoflow/routine-contracts": "workspace:*",
     "pgpass": "1.0.6",
     "comlink": "^4.4.2",
@@ -22,7 +21,6 @@
     "@memoflow/task-contracts": "workspace:*",
     "pg": "8.23.0",
     "@memoflow/routine": "workspace:*",
-    "@memoflow/setting-ui": "workspace:*",
     "@memoflow/task-client": "workspace:*",
     "@memoflow/goal-workspace-contracts": "workspace:*",
     "@memoflow/task-workspace-contracts": "workspace:*",
@@ -55,12 +53,10 @@
     "@memoflow/schedule-contracts": "workspace:*",
     "@memoflow/ui-vue-shadcn": "workspace:*",
     "date-fns": "^4.4.0",
-    "@memoflow/task-ui": "workspace:*",
     "@prisma/client": "7.10.0",
     "argon2": "0.45.1",
     "pg-connection-string": "2.14.0",
     "@memoflow/agent-gateway": "workspace:*",
-    "@memoflow/database": "workspace:*",
     "@powersync/common": "2.3.0",
     "postgres-bytea": "3.0.0",
     "@memoflow/goal-contracts": "workspace:*",
@@ -116,7 +112,8 @@
     "@memoflow/notification-ui": "workspace:*",
     "@memoflow/scheduler": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",
-    "@memoflow/transport-contracts": "workspace:*"
+    "@memoflow/transport-contracts": "workspace:*",
+    "@memoflow/time": "workspace:*"
   },
   "desktopName": "memoflow.desktop",
   "name": "@memoflow/desktop",
@@ -161,7 +158,9 @@
     "vue": "^3.5.43",
     "vue-i18n": "^11.4.12",
     "vue-router": "^5.3.1",
-    "vue-sonner": "^2.0.9"
+    "vue-sonner": "^2.0.9",
+    "@memoflow/test-utils": "workspace:*",
+    "@memoflow/setting-ui": "workspace:*"
   },
   "main": "dist-electron/main.cjs",
   "homepage": "https://github.com/BakerSean168/memoflow"

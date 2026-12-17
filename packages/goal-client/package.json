@@ -23,5 +23,8 @@
     "@memoflow/goal-workspace-contracts": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",
     "@memoflow/desktop-contracts": "workspace:*"
+  },
+  "devDependencies": {
+    "@memoflow/goal": "workspace:*"
   }
 }

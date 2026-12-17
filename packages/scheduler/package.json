@@ -47,6 +47,7 @@
     "@memoflow/test-utils": "workspace:*",
     "@powersync/node": "1.1.0",
     "@types/express": "^5.0.0",
-    "pg-boss": "12.34.0"
+    "pg-boss": "12.34.0",
+    "@memoflow/powersync-schema": "workspace:*"
   }
 }

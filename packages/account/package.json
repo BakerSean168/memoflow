@@ -31,7 +31,6 @@
     "@memoflow/host-runtime": "workspace:*",
     "@memoflow/operations-contracts": "workspace:*",
     "@memoflow/patterns": "workspace:*",
-    "@memoflow/reliable-messaging-contracts": "workspace:*",
     "@memoflow/setting-contracts": "workspace:*",
     "@memoflow/time": "workspace:*",
     "@memoflow/utils": "workspace:*",
@@ -46,6 +45,9 @@
     "@memoflow/notification": "workspace:*",
     "@memoflow/routine": "workspace:*",
     "@memoflow/repository": "workspace:*",
-    "@types/express": "^5.0.0"
+    "@types/express": "^5.0.0",
+    "@memoflow/reliable-messaging-contracts": "workspace:*",
+    "@memoflow/test-utils": "workspace:*",
+    "@memoflow/schedule": "workspace:*"
   }
 }

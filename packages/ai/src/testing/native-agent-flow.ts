@@ -6,10 +6,10 @@ import {
   AgentRegistryCommandSchema,
   AssistantRuntimeClientCommandSchema,
 } from '@memoflow/ai-contracts';
-import { createLocalAgentIpcClient } from '@memoflow/ai-client/local-agent';
-import { createAgentRegistryIpcClient } from '@memoflow/ai-client/agent-instance';
-import { createAssistantRuntimeIpcClient } from '@memoflow/ai-client/runtime-assistant';
-import type { IResultIpcClient } from '@memoflow/ipc-client';
+import { createLocalAgentIpcClient } from '../../../ai-client/src/local-agent';
+import { createAgentRegistryIpcClient } from '../../../ai-client/src/agent-instance';
+import { createAssistantRuntimeIpcClient } from '../../../ai-client/src/runtime-assistant';
+import type { IResultIpcClient } from '../../../ipc-client/src/types';
 import { createLocalAgentSqlite } from './local-agent-sqlite';
 import { AgentInstanceRegistry } from '../server/application/agent-instance/agent-instance.registry';
 import { AgentInstancePowerSyncRepository } from '../server/infrastructure/adapters/powersync/agent-instance.repository';

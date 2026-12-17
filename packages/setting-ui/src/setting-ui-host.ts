@@ -46,6 +46,9 @@ import type {
   ProbeAIProviderReplacementReq,
   TestAIProviderOnboardingModelReq,
   TestAIProviderOnboardingModelRes,
+  MemoryServiceSettingsOperation,
+  MemoryServiceSettingsRequest,
+  MemoryServiceSettingsResult,
 } from '@memoflow/ai-contracts';
 import type {
   DesktopAccessSnapshot,
@@ -354,6 +357,22 @@ export interface SettingShellStore {
   setSettingsNavigationOpen(open: boolean): void;
 }
 
+/**
+ * External MCP memory service settings port (#1673, M19).
+ *
+ * Structural mirror of the AI client seam's `MemoryServiceSettingsClient`, built
+ * from the public `@memoflow/ai-contracts` DTOs. Declared locally so
+ * `setting-ui` keeps zero production dependency on `@memoflow/ai-client`
+ * (#1677 Phase 0 dependency hygiene); the renderer composition root binds the
+ * real implementation.
+ */
+type SettingMemoryServiceSettingsClient = {
+  [K in MemoryServiceSettingsOperation]: (
+    request: MemoryServiceSettingsRequest<K>,
+    signal?: AbortSignal,
+  ) => Promise<MemoryServiceSettingsResult<K>>;
+};
+
 type SettingMemoryPort = {
   [K in 'discover' | 'select' | 'bind' | 'revoke']: (
     request: MemoryRequest<K>,
@@ -361,7 +380,7 @@ type SettingMemoryPort = {
   ) => Promise<MemoryResult<K>>;
 } & {
   /** External MCP memory service settings (#1673, M19). */
-  serviceSettings?: import('@memoflow/ai-client').MemoryServiceSettingsClient;
+  serviceSettings?: SettingMemoryServiceSettingsClient;
 };
 
 /**

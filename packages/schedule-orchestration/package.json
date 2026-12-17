@@ -13,21 +13,21 @@
     }
   },
   "dependencies": {
-    "@memoflow/notification-contracts": "workspace:*",
     "@memoflow/goal": "workspace:*",
-    "@memoflow/goal-contracts": "workspace:*",
-    "@memoflow/reliable-messaging-contracts": "workspace:*",
     "@memoflow/routine": "workspace:*",
     "@memoflow/schedule-contracts": "workspace:*",
     "@memoflow/scheduler": "workspace:*",
     "@memoflow/task": "workspace:*",
     "@memoflow/utils": "workspace:*",
-    "@memoflow/routine-contracts": "workspace:*",
-    "@memoflow/shared-primitives": "workspace:*"
+    "@memoflow/routine-contracts": "workspace:*"
   },
   "devDependencies": {
     "tsup": "^8.3.5",
-    "typescript": "npm:@typescript/typescript6@6.0.2"
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "@memoflow/notification-contracts": "workspace:*",
+    "@memoflow/goal-contracts": "workspace:*",
+    "@memoflow/reliable-messaging-contracts": "workspace:*",
+    "@memoflow/shared-primitives": "workspace:*"
   },
   "files": [
     "dist"

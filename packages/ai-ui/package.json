@@ -29,7 +29,6 @@
     "@lucide/vue": "^1.48.0",
     "@memoflow/goal-client": "workspace:*",
     "@memoflow/goal-contracts": "workspace:*",
-    "@memoflow/http-client": "workspace:*",
     "@memoflow/label-contracts": "workspace:*",
     "@memoflow/task-contracts": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",
@@ -82,6 +81,7 @@
     "vite-plugin-dts": "5.1.1",
     "@memoflow/ai": "workspace:*",
     "@memoflow/task-ui": "workspace:*",
-    "@memoflow/repository-ui": "workspace:*"
+    "@memoflow/repository-ui": "workspace:*",
+    "@memoflow/goal-ui": "workspace:*"
   }
 }

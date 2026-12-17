@@ -4,7 +4,6 @@
     "rootDir": "../..",
     "paths": {
       "@/*": ["../../apps/api/src/*"],
-      "@memoflow/http-client": ["../../packages/http-client/src/index.ts"],
       "@memoflow/utils": ["../../packages/utils/src/index.ts"],
       "@memoflow/utils/*": ["../../packages/utils/src/*/index.ts", "../../packages/utils/src/*.ts"],
       "@memoflow/task": ["../../packages/task/dist/index.d.ts"],
