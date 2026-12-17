@@ -8,6 +8,7 @@ import {
   createUserTextMemoryProvider,
   TEXT_MEMORY_MAX_FILE_BYTES,
   TextMemoryError,
+  stageTextFile,
   TextMemoryFilePicker,
   type TextMemoryFileDialogs,
   type TextMemoryFileHandle,
@@ -253,7 +254,11 @@ describe('text memory file provider', () => {
         const result = await read(provider);
         expect(result).toMatchObject({ status: 'ok', revision: probed.revision });
         if (result.status !== 'ok') throw new Error(result.status);
-        expect(result.items.map((item) => item.text).join('')).toBe(content);
+        expect(result.items.map((item) => item.text)).toEqual([
+          '---\r\ntitle: 记忆\r\n---\r\n',
+          '# 主题\r\n第一段\r\n',
+          '## 子题\r\n第二段',
+        ]);
         expect(result.items[0]).toMatchObject({
           id: 'chunk-0',
           text: '---\r\ntitle: 记忆\r\n---\r\n',
@@ -261,7 +266,7 @@ describe('text memory file provider', () => {
         });
         expect(result.items[1]).toMatchObject({
           id: 'chunk-1',
-          text: '# 主题\r\n第一段\r\n\r\n',
+          text: '# 主题\r\n第一段\r\n',
           truncated: false,
         });
         expect(result.items[2]).toMatchObject({
@@ -284,6 +289,47 @@ describe('text memory file provider', () => {
         expect(one.items).toEqual([{ id: 'chunk-2', text: '## 子题\r\n第二段', truncated: false }]);
         const missing = await read(provider, { itemId: 'missing' });
         expect(missing).toEqual({ status: 'failed' });
+      } finally {
+        await provider.close();
+      }
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps fenced and commented pseudo-headings inside their real section', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-text-mdast-'));
+    try {
+      const filePath = join(root, '结构.md');
+      const content = [
+        '# Top',
+        'intro',
+        '',
+        '````markdown',
+        '```',
+        '# fake',
+        '```',
+        '````',
+        '',
+        '<!--',
+        '# hidden',
+        '-->',
+        '',
+        'Setext',
+        '------',
+        'tail',
+      ].join('\r\n');
+      await fs.writeFile(filePath, content, 'utf8');
+      const provider = createTextMemoryFileProvider({ path: filePath });
+      try {
+        const result = await read(provider);
+        if (result.status !== 'ok') throw new Error(result.status);
+        expect(result.items.map((item) => item.text)).toEqual([
+          '# Top\r\nintro\r\n\r\n````markdown\r\n```\r\n# fake\r\n```\r\n````\r\n\r\n<!--\r\n# hidden\r\n-->\r\n',
+          'Setext\r\n------\r\ntail',
+        ]);
+        expect(result.items.every((item) => !item.text.startsWith('# fake'))).toBe(true);
+        expect(result.items.every((item) => !item.text.startsWith('# hidden'))).toBe(true);
       } finally {
         await provider.close();
       }
@@ -854,6 +900,141 @@ describe('text memory error mapping', () => {
         false,
       );
       expect(failure).toEqual({ status: 'unavailable' });
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('text memory file identity (#1668 M14)', () => {
+  it('refuses to inherit consent when the selected path is replaced', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-text-identity-'));
+    try {
+      const filePath = join(root, 'memory.md');
+      const movedPath = join(root, 'moved.md');
+      await fs.writeFile(filePath, 'authorized content', 'utf8');
+      const picker = new TextMemoryFilePicker({
+        dialogs: pickerDialogs(filePath),
+        createSelectionId: () => VALID_SELECTION_ID,
+      });
+      const picked = await picker.pick();
+      if (picked.status !== 'ok') throw new Error(picked.status);
+      const target = await picker.resolve(VALID_SELECTION_ID);
+      expect(target.identityKey).toMatch(/^[0-9a-f]{64}$/u);
+      // The opaque identity must never be the path and must not leak the name.
+      expect(target.identityKey).not.toContain(root);
+      expect(target.identityKey).not.toContain('memory');
+
+      // Same path, different file, identical bytes: still a different file.
+      await fs.rename(filePath, movedPath);
+      await fs.writeFile(filePath, 'authorized content', 'utf8');
+      await expect(picker.resolve(VALID_SELECTION_ID)).rejects.toMatchObject({
+        code: 'conflict',
+      });
+
+      const provider = createTextMemoryFileProvider({
+        path: filePath,
+        identityKey: target.identityKey,
+      });
+      try {
+        expect(await provider.probe(neverAbort())).toEqual({ status: 'conflict' });
+        expect(await read(provider)).toEqual({ status: 'conflict' });
+        expect(await remember(provider, { text: 'x', expectedRevision: 'file:any' })).toEqual({
+          status: 'conflict',
+        });
+      } finally {
+        await provider.close();
+      }
+      expect(await fs.readFile(filePath, 'utf8')).toBe('authorized content');
+      expect(await fs.readFile(movedPath, 'utf8')).toBe('authorized content');
+      picker.close();
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps an in-place edit usable with a new revision while stale drafts conflict', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-text-inplace-'));
+    try {
+      const filePath = join(root, 'notes.md');
+      await fs.writeFile(filePath, '# Seed\nfirst\n', 'utf8');
+      const picker = new TextMemoryFilePicker({
+        dialogs: pickerDialogs(filePath),
+        createSelectionId: () => VALID_SELECTION_ID,
+      });
+      const picked = await picker.pick();
+      if (picked.status !== 'ok') throw new Error(picked.status);
+      const target = await picker.resolve(VALID_SELECTION_ID);
+      const provider = createTextMemoryFileProvider({
+        path: target.path,
+        identityKey: target.identityKey,
+      });
+      try {
+        const before = await provider.probe(neverAbort());
+        if (before.status !== 'ok') throw new Error(before.status);
+        // In-place edit keeps dev/ino/birthtime: consent still applies.
+        await fs.writeFile(filePath, '# Seed\nfirst\nuser line\n', 'utf8');
+        const after = await provider.probe(neverAbort());
+        expect(after.status).toBe('ok');
+        if (after.status !== 'ok') throw new Error(after.status);
+        expect(after.revision).not.toBe(before.revision);
+        // A draft pinned to the old revision must not append.
+        expect(
+          await remember(provider, { text: 'stale', expectedRevision: before.revision }),
+        ).toEqual({ status: 'conflict' });
+        expect(await fs.readFile(filePath, 'utf8')).toBe('# Seed\nfirst\nuser line\n');
+        expect(
+          await remember(provider, { text: 'fresh', expectedRevision: after.revision }),
+        ).toMatchObject({ status: 'saved' });
+        expect(await fs.readFile(filePath, 'utf8')).toBe('# Seed\nfirst\nuser line\nfresh');
+      } finally {
+        await provider.close();
+      }
+      picker.close();
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('staged plain-text files (#1668 M14)', () => {
+  it('publishes atomically, leaves no temp file and discards an unbound file', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-staged-text-'));
+    try {
+      const directory = join(root, 'memory', 'text');
+      const staged = stageTextFile({ directory, text: 'first line', id: VALID_SELECTION_ID });
+      expect(staged.destinationRef).toBe(VALID_SELECTION_ID);
+      expect(staged.status).toBe('ok');
+      // Staging alone never touches the disk.
+      await expect(fs.readdir(join(root, 'memory'))).rejects.toMatchObject({ code: 'ENOENT' });
+
+      await staged.write();
+      const written = join(directory, `${VALID_SELECTION_ID}.md`);
+      expect(await fs.readFile(written, 'utf8')).toBe('first line\n');
+      expect((await fs.readdir(directory)).filter((file) => file.endsWith('.tmp'))).toEqual([]);
+
+      // Repeated writes keep one published file and stay idempotent.
+      await staged.write();
+      expect(await fs.readdir(directory)).toEqual([`${VALID_SELECTION_ID}.md`]);
+
+      await staged.discard();
+      expect(await fs.readdir(directory)).toEqual([]);
+      // Discard is idempotent and never throws.
+      await staged.discard();
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects invalid staged text without creating a file', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-staged-text-invalid-'));
+    try {
+      const directory = join(root, 'memory', 'text');
+      expect(() => stageTextFile({ directory, text: '   ' })).toThrow(TextMemoryError);
+      expect(() => stageTextFile({ directory, text: '\uD800broken' })).toThrow(TextMemoryError);
+      expect(() => stageTextFile({ directory, text: 'ok', maxBytes: 1 })).toThrow(TextMemoryError);
+      expect(() => stageTextFile({ directory: 'relative', text: 'ok' })).toThrow(TextMemoryError);
+      await expect(fs.readdir(root)).resolves.toEqual([]);
     } finally {
       await fs.rm(root, { recursive: true, force: true });
     }

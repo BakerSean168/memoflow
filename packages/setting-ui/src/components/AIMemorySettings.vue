@@ -43,13 +43,14 @@ const catalog = shallowRef<Extract<MemoryResult<'discover'>, { status: 'ok' }>['
 const bindings = computed(
   () => catalog.value?.bindings.filter((b) => b.agentInstanceId === props.agent?.instanceId) ?? [],
 );
+function supportsWrite(binding: MemoryBindingSummary) {
+  return (
+    binding.state === 'active' &&
+    catalog.value?.sources.some((s) => s.sourceId === binding.sourceId && s.capabilities.remember)
+  );
+}
 const writableBindings = computed(() =>
-  bindings.value.filter(
-    (b) =>
-      b.state === 'active' &&
-      b.access === 'read_write' &&
-      catalog.value?.sources.find((s) => s.sourceId === b.sourceId)?.capabilities.remember,
-  ),
+  bindings.value.filter((b) => b.access === 'read_write' && supportsWrite(b)),
 );
 const defaultTargetId = computed(
   () => writableBindings.value.find((b) => b.defaultWrite)?.bindingId ?? '',
@@ -288,9 +289,15 @@ function submit() {
                     {{ t('aiAssistant.memory.defaultWrite') }}
                   </Badge>
                 </p>
+                <p
+                  v-if="binding.access === 'read' && supportsWrite(binding)"
+                  class="text-xs text-muted-foreground"
+                >
+                  {{ t('aiAssistant.memory.editAccessLocked') }}
+                </p>
               </div>
               <Button
-                v-if="binding.state === 'active'"
+                v-if="writableBindings.includes(binding)"
                 size="sm"
                 variant="outline"
                 :disabled="busy"

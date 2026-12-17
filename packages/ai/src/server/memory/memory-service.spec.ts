@@ -3,11 +3,11 @@ import {
   MEMORY_MAX_TTL_MS,
   type MemoryCapabilities,
   type MemoryFailure,
-  type MemoryProviderItem,
 } from '@memoflow/ai-contracts';
 import type {
   MemoryCallContext,
   MemoryProviderPort,
+  MemoryProviderItem,
   MemoryTurnContext,
 } from '../application/ports/memory.port';
 import {
@@ -38,7 +38,7 @@ function deferred<T = void>() {
 }
 
 function createMemoryStore() {
-  const records = new Map<string, MemoryBindingRecord[]>();
+  const records = new Map<string, readonly MemoryBindingRecord[]>();
   const key = (value: MemoryOwner) => `${value.profileId}\0${value.identityId}`;
   const store: MemoryBindingStore = {
     async load(value) {
@@ -141,6 +141,10 @@ async function setup(
       };
     },
   };
+  // The host may rebuild a source under the same id. The live source is the
+  // only entry point of the catalog, so a rebuild is visible to every check.
+  let activeSource = source;
+  let rebuilds = 0;
   const isCurrent = (ctx: MemoryCallContext, conversationId?: string) =>
     current && conversationId !== 'foreign' && ctx.agentInstanceId !== 'foreign';
   const start = (
@@ -154,7 +158,7 @@ async function setup(
     createMemoryService({
       ...activeOwner,
       store,
-      sources: () => [source],
+      sources: () => [activeSource],
       isCurrent,
       now: () => now,
       timeoutMs: options.timeoutMs ?? 200,
@@ -185,6 +189,10 @@ async function setup(
       }),
     );
     return { agentInstanceId: ctx.agentInstanceId, bindingId, bindingVersion };
+  }
+  /** A pending picker grant of the host, not yet bound. */
+  async function select(ctx: MemoryCallContext = context) {
+    return ok(await service.select(ctx, { agentInstanceId: ctx.agentInstanceId, sourceId }));
   }
   const target = options.bindTarget === false ? undefined : await bind();
   const turn = target ? { ...target, conversationId: context.conversationId } : undefined;
@@ -223,9 +231,30 @@ async function setup(
     previewInput,
     prepareInput,
     bind,
+    select,
     draft,
     ref,
     confirmInput,
+    /** Replace the source under the same id, as a reinstall or remap does. */
+    rebuildSource(next: { grantKey?: string } = {}) {
+      rebuilds += 1;
+      const rebuilt: MemorySource = {
+        descriptor: { ...source.descriptor },
+        generation: new AbortController().signal,
+        grantKey: next.grantKey ?? `installation-${rebuilds + 1}`,
+        open,
+        async select() {
+          return {
+            status: 'ok',
+            destinationRef: bank,
+            displayName: `Notes ${bank}`,
+            access: 'read_write',
+          };
+        },
+      };
+      activeSource = rebuilt;
+      return rebuilt;
+    },
     control(destinationRef = 'bank-a') {
       return controlFor(destinationRef);
     },
@@ -243,6 +272,46 @@ async function setup(
 }
 
 describe('host memory grants', () => {
+  it('does not transfer a selection, grant or draft to a new Agent reusing a slug', async () => {
+    const { service, context, bind, start, confirmInput, control } = await setup({
+      bindTarget: false,
+    });
+    const old = { ...context, agentKey: 'old-connection' };
+    const fresh = { ...context, agentKey: 'new-connection' };
+    const target = await bind(old);
+    const request = { ...target, conversationId: 'chat', text: 'private' };
+    const draft = ok(await service.prepare(old, request));
+    expect((await service.confirm(fresh, confirmInput(draft))).status).toBe('unauthorized');
+    expect(control().remember).not.toHaveBeenCalled();
+    const picked = ok(await service.select(old, { ...agent, sourceId }));
+    expect(
+      (
+        await service.bind(fresh, {
+          ...agent,
+          sourceId,
+          access: 'read',
+          defaultWrite: false,
+          input: { kind: 'selection', selectionId: picked.selectionId },
+        })
+      ).status,
+    ).toBe('unauthorized');
+    const restarted = await start();
+    expect(ok(await restarted.discover(old, agent)).bindings).toHaveLength(1);
+    expect(ok(await restarted.discover(fresh, agent)).bindings).toHaveLength(0);
+    expect((await restarted.prepare(fresh, request)).status).toBe('unauthorized');
+  });
+
+  it('checks the live owner after write probing and before dispatch', async () => {
+    const { service, context, draft, confirmInput, control } = await setup();
+    const prepared = await draft();
+    const result = await service.confirm(
+      { ...context, verifyWriteScope: async () => false },
+      confirmInput(prepared),
+    );
+    expect(result.status).toBe('unauthorized');
+    expect(control().remember).not.toHaveBeenCalled();
+  });
+
   it('rejects foreign owners, agents, conversations, stale versions and extra selectors before a query', async () => {
     const { service, control, previewInput, context } = await setup();
     for (const patch of [
@@ -383,7 +452,6 @@ describe('host memory grants', () => {
 
     const resultA = ok(
       await service.preview(context, {
-        agentInstanceId: context.agentInstanceId,
         conversationId: context.conversationId,
         ...bankA,
         operation: 'search',
@@ -392,7 +460,6 @@ describe('host memory grants', () => {
     );
     const resultB = ok(
       await service.preview(otherAgent, {
-        agentInstanceId: otherAgent.agentInstanceId,
         conversationId: otherAgent.conversationId,
         ...bankB,
         operation: 'search',
@@ -438,7 +505,6 @@ describe('host memory grants', () => {
 
     const readTarget = await readOnly.bind(readOnly.context, { access: 'read' });
     const readDraft = await readOnly.service.prepare(readOnly.context, {
-      agentInstanceId: readOnly.context.agentInstanceId,
       conversationId: readOnly.context.conversationId,
       ...readTarget,
       text: 'blocked',
@@ -680,7 +746,7 @@ describe('host memory grants', () => {
   });
 
   it('resolves and revalidates previews with run pinning and source revision checks', async () => {
-    const { service, context, ref, edit, expire } = await setup();
+    const { service, context, ref, edit } = await setup();
     const memoryRef = await ref();
     const resolved = await service.resolve(context, [memoryRef]);
     expect(resolved).toEqual([
@@ -816,5 +882,106 @@ describe('host memory grants', () => {
     release.resolve();
     await expect(bindPromise).rejects.toThrow('cancelled');
     expect(saved).toEqual([]);
+  });
+
+  it('drops pending selections, previews and drafts when a source with the same id is rebuilt', async () => {
+    const {
+      service,
+      context,
+      previewInput,
+      draft,
+      confirmInput,
+      ref,
+      select,
+      control,
+      rebuildSource,
+    } = await setup();
+    const oldRef = await ref();
+    const pending = await draft();
+    const selection = await select();
+    const rebuilt = rebuildSource();
+    expect(rebuilt.grantKey).not.toBe('installation-1');
+
+    // The rebuilt source carries a new grant, so the old binding no longer matches.
+    expect((await service.preview(context, previewInput!)).status).not.toBe('ok');
+    expect((await service.resolve(context, [oldRef]))[0].status).not.toBe('resolved');
+    expect((await service.confirm(context, confirmInput(pending))).status).not.toBe('saved');
+    expect(
+      (
+        await service.bind(context, {
+          agentInstanceId: context.agentInstanceId,
+          sourceId,
+          access: 'read_write',
+          defaultWrite: true,
+          input: { kind: 'selection', selectionId: selection.selectionId },
+        })
+      ).status,
+    ).not.toBe('ok');
+    expect(control().remember).not.toHaveBeenCalled();
+  });
+
+  it('refuses an expired selection instead of binding the destination', async () => {
+    const { service, context, select, expire, control } = await setup({ bindTarget: false });
+    const selection = await select();
+    expire();
+    expect(
+      (
+        await service.bind(context, {
+          agentInstanceId: context.agentInstanceId,
+          sourceId,
+          access: 'read_write',
+          defaultWrite: true,
+          input: { kind: 'selection', selectionId: selection.selectionId },
+        })
+      ).status,
+    ).toBe('expired');
+    expect(control().remember).not.toHaveBeenCalled();
+  });
+
+  it('invalidates every pending preview when the grant is revoked', async () => {
+    const { service, context, previewInput, target } = await setup();
+    const first = ok(await service.preview(context, previewInput!));
+    const second = ok(await service.preview(context, previewInput!));
+    expect(first.items[0].ref).not.toBe(second.items[0].ref);
+    expect((await service.resolve(context, [first.items[0].ref]))[0].status).toBe('resolved');
+    expect((await service.resolve(context, [second.items[0].ref]))[0].status).toBe('resolved');
+
+    expect(
+      (
+        await service.revoke(context, {
+          agentInstanceId: target!.agentInstanceId,
+          bindingId: target!.bindingId,
+          bindingVersion: target!.bindingVersion,
+        })
+      ).status,
+    ).toBe('ok');
+    expect((await service.resolve(context, [first.items[0].ref]))[0].status).not.toBe('resolved');
+    expect((await service.resolve(context, [second.items[0].ref]))[0].status).not.toBe('resolved');
+  });
+
+  it('commits at most one change to the same grant', async () => {
+    const { service, context, bind, storeState, control } = await setup();
+    const target = await bind(context, { bank: 'bank-a' });
+    const request = {
+      agentInstanceId: context.agentInstanceId,
+      sourceId,
+      access: 'read_write' as const,
+      defaultWrite: true,
+      input: {
+        kind: 'existing' as const,
+        bindingId: target.bindingId,
+        bindingVersion: target.bindingVersion,
+      },
+    };
+    const results = await Promise.all([
+      service.bind(context, request),
+      service.bind(context, request),
+    ]);
+    expect(results.filter((result) => result.status === 'ok')).toHaveLength(1);
+    expect(results.filter((result) => result.status !== 'ok')).toHaveLength(1);
+    const stored = storeState.records.get(storeState.key(owner)) ?? [];
+    expect(stored).toHaveLength(1);
+    expect(stored[0].bindingVersion).toBe(target.bindingVersion + 1);
+    expect(control().remember).not.toHaveBeenCalled();
   });
 });

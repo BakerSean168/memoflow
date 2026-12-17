@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const createMastraStorage = vi.hoisted(() => vi.fn());
+
 vi.mock('@memoflow/ai', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@memoflow/ai')>();
   return {
@@ -9,24 +11,7 @@ vi.mock('@memoflow/ai', async (importOriginal) => {
     }),
     createAIModule: vi.fn(),
     createAIPowerSyncRepositories: vi.fn(),
-    createMastraStorage: vi.fn(() => ({ tag: 'desktop-mastra-storage' })),
-    ConversationShellSource: vi.fn(function ConversationShellSourceMock() {
-      return { tag: 'desktop-conversation-shell-source' };
-    }),
-    KnowledgeCapturePersistenceAdapter: vi.fn(function KnowledgeCapturePersistenceAdapterMock(
-      persistence: unknown,
-    ) {
-      return { tag: 'desktop-knowledge-capture-mutation', persistence };
-    }),
-    MastraModelResolver: vi.fn(function MastraModelResolverMock() {
-      return { tag: 'desktop-mastra-model-resolver' };
-    }),
-    ProviderWebResearchAdapter: vi.fn(function ProviderWebResearchAdapterMock(...args: unknown[]) {
-      return { tag: 'desktop-web-research', args };
-    }),
-    MastraAIRuntime: vi.fn(function MastraAIRuntimeMock(input: unknown) {
-      return { tag: 'desktop-mastra-runtime', input, assertModelSelection: async () => {} };
-    }),
+    createMastraStorage,
   };
 });
 
@@ -76,25 +61,11 @@ vi.mock('../modules/ai/selected-entity-context-read.adapter', () => ({
 
 import {
   AIEvaluationReportFileAdapter,
-  AiGoalSurfaceLeasePowerSyncRepository,
-  AIContextAssembler,
   createAIModule,
   createAIPowerSyncRepositories,
-  createMastraStorage,
-  ConversationShellSource,
-  KnowledgeCapturePersistenceAdapter,
-  MastraAIRuntime,
-  MastraModelResolver,
-  ProviderWebResearchAdapter,
   LocalAgentRuntime,
 } from '@memoflow/ai';
 import { createAIElectronModule } from '@memoflow/ai/electron';
-import { DesktopGoalPlanMutationAdapter } from '../modules/ai/goal-plan-mutation.adapter';
-import { DesktopTaskPlanMutationAdapter } from '../modules/ai/task-plan-mutation.adapter';
-import { DesktopRoutineAICommandAdapter } from '../modules/ai/routine-command.adapter';
-import { DesktopPlannerAIReadAdapter } from '../modules/ai/planner-read.adapter';
-import { DesktopNotificationAIReadAdapter } from '../modules/ai/notification-read.adapter';
-import { DesktopSelectedEntityContextReadAdapter } from '../modules/ai/selected-entity-context-read.adapter';
 import { AIConversation, OpenAICompatibleGateway } from '@memoflow/ai/testing';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -118,10 +89,6 @@ const userTimeContextPort = { tag: 'user-time-context-port' } as never;
 const labelService = { tag: 'label-service' } as never;
 const goalKnowledgeService = { tag: 'goal-knowledge-service' } as never;
 const knowledgeDocumentRefResolver = { tag: 'knowledge-ref-resolver' } as never;
-const mastraStorage = {
-  kind: 'libsql' as const,
-  url: 'file:///profiles/profile-1/storage/mastra.db',
-};
 const repositorySet = {
   conversationRepository: { tag: 'conversation-repository' },
   providerConfigRepository: { tag: 'provider-repository' },
@@ -146,7 +113,7 @@ const dependencies = {
   relationService: { tag: 'relation-service' } as never,
   goalKnowledgeService,
   knowledgeDocumentRefResolver,
-  mastraStorage,
+  knowledgeNoteWrite: { tag: 'knowledge-note-write' } as never,
   localAgent: {
     cwd: '/profiles/profile-1/storage/local-agents',
     isActive: () => true,
@@ -164,7 +131,6 @@ beforeEach(() => {
     assistantConversation: {},
     knowledge: {},
     evaluationOperations: {},
-    mastraRuntime: null,
     workflowRuntime: null,
     start: vi.fn(),
     dispose: vi.fn(),
@@ -184,7 +150,7 @@ describe('Desktop composeAI BYOA-only ownership', () => {
     expect(() => composeAI(dependencies)).not.toThrow();
     const input = vi.mocked(createAIModule).mock.calls[0][0];
     expect(input.localAgentRuntime).toBeInstanceOf(LocalAgentRuntime);
-    expect(input.mastraRuntime).toBeUndefined();
+    expect(input).not.toHaveProperty('mastraRuntime');
   });
   it('composes BYOA repositories without a built-in execution runtime', () => {
     composeAI(dependencies);
@@ -192,7 +158,7 @@ describe('Desktop composeAI BYOA-only ownership', () => {
     expect(createMastraStorage).not.toHaveBeenCalled();
     const input = vi.mocked(createAIModule).mock.calls[0][0];
     expect(input.localAgentRuntime).toBeInstanceOf(LocalAgentRuntime);
-    expect(input.mastraRuntime).toBeUndefined();
+    expect(input).not.toHaveProperty('mastraRuntime');
     expect(input.workflowRuntime).toBeUndefined();
   });
 
@@ -278,7 +244,7 @@ describe('Desktop composeAI BYOA-only ownership', () => {
         resolveMemoryScope?: (
           identityId: string,
           connectionId: string,
-        ) => Promise<{ profileId: string; agentInstanceId: string } | undefined>;
+        ) => Promise<{ profileId: string; agentInstanceId: string; agentKey: string } | undefined>;
       };
     };
     expect(runtime.options.memoryTurn).toBe(memoryService);
@@ -287,10 +253,12 @@ describe('Desktop composeAI BYOA-only ownership', () => {
     await expect(runtime.options.resolveMemoryScope?.('owner', 'conn-2')).resolves.toEqual({
       profileId: 'p_profile',
       agentInstanceId: 'work',
+      agentKey: 'codex:0',
     });
     await expect(runtime.options.resolveMemoryScope?.('owner', 'conn-1')).resolves.toEqual({
       profileId: 'p_profile',
       agentInstanceId: 'other',
+      agentKey: 'conn-1',
     });
     await expect(
       runtime.options.resolveMemoryScope?.('someone-else', 'conn-2'),
@@ -317,10 +285,9 @@ describe('Desktop composeAI BYOA-only ownership', () => {
   it('leaves built-in runtimes absent and binds exactly one module instance to IPC', () => {
     composeAI(dependencies);
 
-    const runtime = undefined;
     const moduleInput = vi.mocked(createAIModule).mock.calls[0][0];
-    expect(moduleInput.mastraRuntime).toBe(runtime);
-    expect(moduleInput.workflowRuntime).toBe(runtime);
+    expect(moduleInput).not.toHaveProperty('mastraRuntime');
+    expect(moduleInput.workflowRuntime).toBeUndefined();
 
     const instance = vi.mocked(createAIModule).mock.results[0].value;
     expect(createAIElectronModule).toHaveBeenCalledTimes(1);

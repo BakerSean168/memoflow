@@ -19,6 +19,7 @@
         "../transport-contracts/dist/*.d.ts"
       ],
       "@memoflow/utils": ["../utils/dist/index.d.ts"],
+      "@memoflow/markdown": ["../markdown/dist/index.d.ts"],
       "@memoflow/utils/*": ["../utils/dist/*/index.d.ts", "../utils/dist/*.d.ts"],
       "@memoflow/ai-contracts": ["../ai-contracts/dist/index.d.ts"],
       "@memoflow/ai-contracts/*": [

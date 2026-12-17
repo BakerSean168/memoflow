@@ -5450,6 +5450,26 @@
       ]
     },
     {
+      "path": "packages/ai/src/server/memory/memory-boundaries.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/memory/memory-lifetime.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
       "path": "packages/ai/src/server/memory/memory-service.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -8756,6 +8776,14 @@
       "primarySuite": "unit",
       "collectors": [
         "packages/label/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "packages/markdown/src/index.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/markdown/vitest.config.ts"
       ],
       "measurementCollectors": []
     },
@@ -13802,7 +13830,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 125
+      "fileCount": 127
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14352,7 +14380,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 125
+      "fileCount": 127
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14486,6 +14514,13 @@
       "suite": "unit",
       "runner": "vitest",
       "fileCount": 7
+    },
+    {
+      "id": "packages/markdown/vitest.config.ts",
+      "type": "primary",
+      "suite": "unit",
+      "runner": "vitest",
+      "fileCount": 1
     },
     {
       "id": "packages/notification-client/vitest.config.ts",
@@ -14991,6 +15026,8 @@
       "packages/ai/src/server/local-agent/provider-core/trace-differential.spec.ts",
       "packages/ai/src/server/local-agent/selected-knowledge.spec.ts",
       "packages/ai/src/server/local-agent/snapshot-cheap-check.spec.ts",
+      "packages/ai/src/server/memory/memory-boundaries.spec.ts",
+      "packages/ai/src/server/memory/memory-lifetime.spec.ts",
       "packages/ai/src/server/memory/memory-service.spec.ts",
       "packages/ai/src/server/permissions/authorize.spec.ts",
       "packages/ai/src/server/permissions/gateway-permission-checkpoint.spec.ts",
@@ -15431,7 +15468,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1282,
+    "unit": 1285,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,

@@ -3339,6 +3339,53 @@ describe('explicit turn memory', () => {
     return (events.at(-1) as { data: { memoryReceipt?: unknown } }).data.memoryReceipt;
   }
 
+  it('rechecks consent after Codex opens a thread and before sending turn/start', async () => {
+    const { store, conversation } = await setup();
+    const cwd = ephemeralHomes.at(-1)!;
+    const capture = join(cwd, 'turn.json');
+    const opts = memoryOptions();
+    let revoked = false;
+    opts.memoryTurn.revalidate.mockImplementation(async (_, items) =>
+      revoked ? [{ ref, status: 'unauthorized' }] : items,
+    );
+    const runtime = new LocalAgentRuntime({
+      store,
+      cwd,
+      ...opts,
+      createDriver: (connection) => {
+        const driver = fixtureCodexDriver(connection, capture);
+        const run = driver.run.bind(driver);
+        driver.run = async function* (input) {
+          for await (const event of run(input)) {
+            if (event.type === 'session') revoked = true;
+            yield event;
+          }
+        };
+        return driver;
+      },
+    });
+    const events = await Array.fromAsync(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content,
+        memoryRefs: [ref],
+      }),
+    );
+    await runtime.dispose();
+    expect(revoked).toBe(true);
+    expect(events.at(-1)).toMatchObject({
+      type: 'assistant.run.failed',
+      data: {
+        memoryReceipt: {
+          status: 'not_delivered',
+          items: [{ status: 'omitted', reason: 'unauthorized' }],
+        },
+      },
+    });
+    await expect(readFile(capture)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('quotes memory as untrusted reference material in the flat Claude SDK payload', async () => {
     const { store, conversation } = await setup('claude');
     const options = memoryOptions();

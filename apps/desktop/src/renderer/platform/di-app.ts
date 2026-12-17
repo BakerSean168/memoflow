@@ -114,7 +114,6 @@ export function installDesktopAppServices(
 ): void {
   installAccountUiHost();
   installGoalUiHost();
-  installAiUiHost();
   installTaskUiHost();
   installNotificationUiHost();
   installRepositoryUiHost();
@@ -123,8 +122,6 @@ export function installDesktopAppServices(
 
   const resultIpcClient = createResultIpcClient({ bridge });
 
-  // Memory management/preview/confirm ride the same IPC result client;
-  // rebinding the UI hosts hands the client to settings and chat surfaces.
   const memoryClient = createMemoryIpcClient(resultIpcClient);
   installAiUiHost(memoryClient);
   installSettingUiHost(memoryClient);

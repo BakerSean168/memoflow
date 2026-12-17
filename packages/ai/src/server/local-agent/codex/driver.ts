@@ -190,6 +190,7 @@ export class CodexDriver {
           }
         },
       });
+      if (input.beforePrompt) await input.beforePrompt();
       const turn = turnSchema.parse(
         await this.client.request('turn/start', {
           threadId: response.thread.id,

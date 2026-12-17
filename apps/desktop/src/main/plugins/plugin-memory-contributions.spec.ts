@@ -3,10 +3,8 @@ import { z } from 'zod';
 import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-contracts';
 import { dataPluginManifest } from '@memoflow/plugin-contracts/fixtures/plugin-packages';
 import { registerContextTools } from './plugin-mcp-aggregation';
-import {
-  createPluginMemoryAuthorizationStore,
-  createPluginMemorySourceManager,
-} from './plugin-memory-contributions';
+import { createPluginMemorySourceManager } from './plugin-memory-contributions';
+import { createPluginMemoryAuthorizationStore } from './plugin-memory-authorization.fixture';
 import { PluginRegistry, type PluginInstallation } from './plugin-registry';
 import { PluginToolRegistry, type PluginTool } from './plugin-tool-registry';
 
@@ -47,7 +45,10 @@ interface Harness {
   setExecute: (capability: string, execute: PluginTool['execute']) => void;
 }
 
-function harness(ids: readonly string[]): Harness {
+function harness(
+  ids: readonly string[],
+  customize?: (manifests: Map<string, PluginManifest>) => void,
+): Harness {
   const registry = new PluginRegistry(memoryDb() as never);
   const tools = new PluginToolRegistry();
   // Same wiring as composePlugins: legacy grants fallback stays in place.
@@ -58,10 +59,13 @@ function harness(ids: readonly string[]): Harness {
   const installations = new Map<string, PluginInstallation>();
   const executions = new Map<string, ReturnType<typeof vi.fn>>();
   const overrides = new Map<string, PluginTool['execute']>();
+  const manifests = new Map(ids.map((id) => [id, manifestFor(id)]));
+  customize?.(manifests);
 
   for (const id of ids) {
-    const manifest = manifestFor(id);
+    const manifest = manifests.get(id) ?? manifestFor(id);
     const installation: PluginInstallation = {
+      installationId: `${id}-install`,
       manifest,
       repository: `https://github.com/${id.replace('.', '/')}`,
       codeDirectory: `/tmp/${id}`,
@@ -190,6 +194,139 @@ describe('plugin memory contribution discovery and authorization', () => {
     await h.manager.dispose();
   });
 
+  it('lists unauthorized binding sources as selectable only and denies actual calls', async () => {
+    const h = harness(['demo.data']);
+    expect(h.manager.sources()).toEqual([]);
+    const bindable = h.manager.bindingSources();
+    expect(bindable.map((source) => source.descriptor.sourceId).sort()).toEqual([
+      'demo.data.memory',
+      'demo.data.notes',
+    ]);
+    const context = {
+      profileId: 'p_aaaaaaaaaaaaaaaaaaaaaaaa',
+      identityId: 'owner-a',
+      agentInstanceId: 'work',
+      signal: signal(),
+    };
+    const memory = bindable.find((source) => source.descriptor.sourceId === 'demo.data.memory')!;
+    // Selection advertises the declaration the user consents to, not a grant.
+    expect(memory.descriptor.capabilities).toEqual({ search: true, get: true, remember: true });
+    await expect(memory.select!(context)).resolves.toEqual({
+      status: 'ok',
+      destinationRef: 'demo.data.memory',
+      displayName: 'Demo memory',
+      access: 'read_write',
+    });
+    const notes = bindable.find((source) => source.descriptor.sourceId === 'demo.data.notes')!;
+    await expect(notes.select!(context)).resolves.toMatchObject({
+      status: 'ok',
+      destinationRef: 'demo.data.notes',
+      access: 'read',
+    });
+
+    const provider = await memory.open('demo.data.memory', signal());
+    await expect(provider.probe(signal())).resolves.toEqual({ status: 'unauthorized' });
+    await expect(
+      provider.search!({ signal: signal(), query: 'hello', limit: 5, maxChars: 100 }),
+    ).resolves.toEqual({ status: 'unauthorized' });
+    await expect(
+      provider.get!({ signal: signal(), itemId: 'item-1', limit: 5, maxChars: 100 }),
+    ).resolves.toEqual({ status: 'unauthorized' });
+    await expect(
+      provider.remember!({
+        signal: signal(),
+        text: 'nope',
+        expectedRevision: 'r1',
+        draftId: 'draft-1',
+      }),
+    ).resolves.toEqual({ status: 'unauthorized' });
+    expect(h.executions.get('plugin.demo.data.memory.search')).not.toHaveBeenCalled();
+    expect(h.executions.get('plugin.demo.data.memory.get')).not.toHaveBeenCalled();
+    expect(h.executions.get('plugin.demo.data.memory.remember')).not.toHaveBeenCalled();
+
+    // sources() keeps its authorized-only semantics after an explicit grant.
+    grantAll(h, 'demo.data', 'read');
+    expect(
+      h.manager
+        .sources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['demo.data.memory', 'demo.data.notes']);
+    expect(
+      h.manager.sources().find((source) => source.descriptor.sourceId === 'demo.data.memory')!
+        .descriptor.capabilities,
+    ).toEqual({ search: true, get: true });
+    expect(
+      h.manager
+        .bindingSources()
+        .find((source) => source.descriptor.sourceId === 'demo.data.memory')!.descriptor
+        .capabilities,
+    ).toEqual({ search: true, get: true, remember: true });
+    await h.manager.dispose();
+  });
+
+  it('excludes overlapping plugin namespaces that declare the same contribution id', async () => {
+    const h = harness(['acme.one', 'acme.one.shared'], (manifests) => {
+      const manifest = structuredClone(manifests.get('acme.one')!);
+      manifest.contributes.memory[0]!.id = 'acme.one.shared.memory';
+      manifests.set('acme.one', PluginManifestSchema.parse(manifest));
+    });
+    grantAll(h, 'acme.one', 'read_write');
+    grantAll(h, 'acme.one.shared', 'read_write');
+
+    expect(
+      h.manager
+        .discover()
+        .map((entry) => entry.contributionId)
+        .sort(),
+    ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
+    expect(
+      h.manager
+        .sources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
+    expect(
+      h.manager
+        .bindingSources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
+    await h.manager.dispose();
+  });
+
+  it('drops malformed declarations and malformed export returns from the usable catalog', async () => {
+    const h = harness(['demo.data', 'acme.notes'], (manifests) => {
+      const malformed = structuredClone(manifests.get('acme.notes')!);
+      malformed.contributes.memory[0]!.displayName = '';
+      manifests.set('acme.notes', malformed as PluginManifest);
+    });
+    grantAll(h, 'demo.data', 'read_write');
+    grantAll(h, 'acme.notes', 'read_write');
+
+    expect(h.manager.discover().map((entry) => entry.contributionId)).not.toContain(
+      'acme.notes.memory',
+    );
+    expect(h.manager.sources().map((source) => source.descriptor.sourceId)).not.toContain(
+      'acme.notes.memory',
+    );
+
+    h.setExecute('plugin.demo.data.memory.search', async () => ({
+      status: 'ok',
+      revision: 'r1',
+      items: [{ id: 'item-1', text: '   ', truncated: false }],
+    }));
+    const source = h.manager
+      .sources()
+      .find((candidate) => candidate.descriptor.sourceId === 'demo.data.memory')!;
+    const provider = await source.open('demo.data.memory', signal());
+    await expect(
+      provider.search!({ signal: signal(), query: 'x', limit: 5, maxChars: 100 }),
+    ).resolves.toEqual({ status: 'failed' });
+    expect(h.executions.get('plugin.demo.data.memory.search')).toHaveBeenCalledTimes(1);
+    await h.manager.dispose();
+  });
+
   it('host adapter searches, reads and remembers only under read_write authorization', async () => {
     const h = harness(['demo.data']);
     grantAll(h, 'demo.data', 'read_write');
@@ -250,6 +387,107 @@ describe('plugin memory contribution discovery and authorization', () => {
     expect(h.manager.sources().map((source) => source.descriptor.sourceId)).not.toContain(
       'demo.data.memory',
     );
+    await h.manager.dispose();
+  });
+
+  it('lists unauthorized binding sources as selectable only and denies actual calls', async () => {
+    const h = harness(['demo.data']);
+    expect(h.manager.sources()).toEqual([]);
+    const bindable = h.manager.bindingSources();
+    expect(bindable.map((source) => source.descriptor.sourceId).sort()).toEqual([
+      'demo.data.memory',
+      'demo.data.notes',
+    ]);
+    const context = {
+      profileId: 'p_aaaaaaaaaaaaaaaaaaaaaaaa',
+      identityId: 'owner-a',
+      agentInstanceId: 'work',
+      signal: signal(),
+    };
+    const memory = bindable.find((source) => source.descriptor.sourceId === 'demo.data.memory')!;
+    // Selection advertises the declaration the user consents to, not a grant.
+    expect(memory.descriptor.capabilities).toEqual({ search: true, get: true, remember: true });
+    await expect(memory.select!(context)).resolves.toEqual({
+      status: 'ok',
+      destinationRef: 'demo.data.memory',
+      displayName: 'Demo memory',
+      access: 'read_write',
+    });
+    const notes = bindable.find((source) => source.descriptor.sourceId === 'demo.data.notes')!;
+    await expect(notes.select!(context)).resolves.toMatchObject({
+      status: 'ok',
+      destinationRef: 'demo.data.notes',
+      access: 'read',
+    });
+
+    const provider = await memory.open('demo.data.memory', signal());
+    await expect(provider.probe(signal())).resolves.toEqual({ status: 'unauthorized' });
+    await expect(
+      provider.search!({ signal: signal(), query: 'hello', limit: 5, maxChars: 100 }),
+    ).resolves.toEqual({ status: 'unauthorized' });
+    await expect(
+      provider.get!({ signal: signal(), itemId: 'item-1', limit: 5, maxChars: 100 }),
+    ).resolves.toEqual({ status: 'unauthorized' });
+    await expect(
+      provider.remember!({
+        signal: signal(),
+        text: 'nope',
+        expectedRevision: 'r1',
+        draftId: 'draft-1',
+      }),
+    ).resolves.toEqual({ status: 'unauthorized' });
+    expect(h.executions.get('plugin.demo.data.memory.search')).not.toHaveBeenCalled();
+    expect(h.executions.get('plugin.demo.data.memory.get')).not.toHaveBeenCalled();
+    expect(h.executions.get('plugin.demo.data.memory.remember')).not.toHaveBeenCalled();
+
+    // sources() keeps its authorized-only semantics after an explicit grant.
+    grantAll(h, 'demo.data', 'read');
+    expect(
+      h.manager
+        .sources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['demo.data.memory', 'demo.data.notes']);
+    expect(
+      h.manager.sources().find((source) => source.descriptor.sourceId === 'demo.data.memory')!
+        .descriptor.capabilities,
+    ).toEqual({ search: true, get: true });
+    expect(
+      h.manager
+        .bindingSources()
+        .find((source) => source.descriptor.sourceId === 'demo.data.memory')!.descriptor
+        .capabilities,
+    ).toEqual({ search: true, get: true, remember: true });
+    await h.manager.dispose();
+  });
+
+  it('excludes overlapping plugin namespaces that declare the same contribution id', async () => {
+    const h = harness(['acme.one', 'acme.one.shared'], (manifests) => {
+      const manifest = structuredClone(manifests.get('acme.one')!);
+      manifest.contributes.memory[0]!.id = 'acme.one.shared.memory';
+      manifests.set('acme.one', PluginManifestSchema.parse(manifest));
+    });
+    grantAll(h, 'acme.one', 'read_write');
+    grantAll(h, 'acme.one.shared', 'read_write');
+
+    expect(
+      h.manager
+        .discover()
+        .map((entry) => entry.contributionId)
+        .sort(),
+    ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
+    expect(
+      h.manager
+        .sources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
+    expect(
+      h.manager
+        .bindingSources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
     await h.manager.dispose();
   });
 
@@ -441,5 +679,54 @@ describe('revocation re-checks at async boundaries', () => {
     controller.abort();
     await expect(pending).resolves.toEqual({ status: 'cancelled' });
     await h.manager.dispose();
+  });
+});
+
+describe('scoped release of the contribution manager', () => {
+  it('releases every subscription exactly once across repeated dispose calls', async () => {
+    const h = harness(['demo.data']);
+    grantAll(h, 'demo.data', 'read_write');
+    expect(h.manager.lifecycleStats()).toMatchObject({ registered: 3, released: 0, active: 3 });
+    await h.manager.dispose();
+    expect(h.manager.lifecycleStats()).toEqual({
+      registered: 3,
+      released: 3,
+      failed: 0,
+      active: 0,
+    });
+    // A second dispose must not run the unsubscribers again: a repeated Profile
+    // teardown cannot double-release a registry or supervisor subscription.
+    await h.manager.dispose();
+    expect(h.manager.lifecycleStats()).toMatchObject({ released: 3, failed: 0 });
+    // Invalidation after release stays a no-op instead of resurrecting sources.
+    h.invalidate('demo.data');
+    expect(h.manager.sources()).toEqual([]);
+  });
+
+  it('keeps releasing the remaining subscriptions when one of them throws', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const supervisorUnsubscribed = vi.fn();
+    const manager = createPluginMemorySourceManager({
+      registry: {
+        installations: registry.installations,
+        subscribeGrants: () => () => {
+          throw new Error('UNSUBSCRIBE_FAILED');
+        },
+      },
+      tools: new PluginToolRegistry(),
+      supervisor: {
+        addInvalidationListener: () => supervisorUnsubscribed,
+      },
+    });
+    // Release reports the failure but still drains the other subscriptions, so
+    // a broken registry seam cannot leak the supervisor listener.
+    await expect(manager.dispose()).resolves.toBeUndefined();
+    expect(manager.lifecycleStats()).toEqual({
+      registered: 2,
+      released: 1,
+      failed: 1,
+      active: 0,
+    });
+    expect(supervisorUnsubscribed).toHaveBeenCalledOnce();
   });
 });

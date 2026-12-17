@@ -15,6 +15,7 @@
       "@memoflow/transport-contracts": ["../transport-contracts/src/index.ts"],
       "@memoflow/transport-contracts/result": ["../transport-contracts/src/result/index.ts"],
       "@memoflow/time": ["../time/src/index.ts"],
+      "@memoflow/markdown": ["../markdown/src/index.ts"],
       "@memoflow/utils": ["../utils/src/index.ts"],
       "@memoflow/utils/result": ["../utils/src/result/index.ts"],
       "@memoflow/ai-contracts/*": ["../ai-contracts/src/*.ts", "../ai-contracts/src/*/index.ts"],

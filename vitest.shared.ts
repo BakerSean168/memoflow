@@ -275,6 +275,7 @@ export function createSharedConfig(options: SharedConfigOptions) {
     'goal',
     'http-client',
     'label',
+    'markdown',
     'notification',
     'patterns',
     'powersync-schema',

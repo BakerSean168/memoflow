@@ -945,6 +945,7 @@ export default {
     authorize: '授权',
     authorizedNamed: '已授权「{name}」。',
     edit: '编辑授权',
+    editAccessLocked: '此授权为只读。如需写入，请重新添加来源并授权。',
     disconnect: '停用并移除',
     disconnectTitle: '停用「{name}」？',
     disconnectBody:
@@ -996,7 +997,6 @@ export default {
     saveAsMemory: '保存为记忆',
     saveTitle: '保存为记忆',
     saveDescription: '确认前可编辑正文并选择目标；编辑或换目标后需要重新准备确认。',
-    noWritable: '这个 Agent 没有可写的记忆来源。请先到设置 → AI → 上下文与记忆中授权一个可写来源。',
     writeTarget: '写入目标',
     prepare: '准备确认',
     reprepare: '重新准备确认',
