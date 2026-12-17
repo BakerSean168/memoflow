@@ -250,8 +250,9 @@ describe('memory service boundaries', () => {
 
     const ambiguous = await fixture.prepare(target, 'ambiguous text');
     fixture.provider.remember.mockResolvedValueOnce({ status: 'unknown' });
-    expect((await fixture.drafts.confirm(fixture.context, fixture.confirmation(ambiguous))).status)
-      .toBe('unknown');
+    expect(
+      (await fixture.drafts.confirm(fixture.context, fixture.confirmation(ambiguous))).status,
+    ).toBe('unknown');
     expect(fixture.provider.remember).toHaveBeenCalledTimes(2);
   });
 
