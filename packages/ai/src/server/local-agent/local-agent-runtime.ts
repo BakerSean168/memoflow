@@ -2630,8 +2630,8 @@ export class LocalAgentRuntime {
                 sectionValue: (_section: NativeContextSection, remaining: number) => {
                   // The digest states its own counts and recovery guidance.
                   // When no item fits, the marker-only digest is what this
-                  // share can carry; a share below that is spent on the
-                  // placeholder and leaves no assembled handoff.
+                  // share can carry; a share below that leaves no assembled
+                  // handoff and the section stays out of the payload.
                   const probe = buildContextHandoff({
                     ...handoffPlan!.base,
                     maxBytes: remaining,
@@ -2643,10 +2643,11 @@ export class LocalAgentRuntime {
                           { ...handoffPlan!.base, maxBytes: remaining },
                           Boolean(handoffPlan!.base.recovery),
                         );
-                  handoffDigest = built
-                    ? { built, bytes: Buffer.byteLength(built.text, 'utf8') }
-                    : undefined;
-                  return built?.text ?? undefined;
+                  handoffDigest =
+                    built && built.included > 0
+                      ? { built, bytes: Buffer.byteLength(built.text, 'utf8') }
+                      : undefined;
+                  return handoffDigest?.built.text;
                 },
                 sectionSettled: (_section, _index, actual) => {
                   if (actual.bytes === 0 && actual.keys.length === 0) return;

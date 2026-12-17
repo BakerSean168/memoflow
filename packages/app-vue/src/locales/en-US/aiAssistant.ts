@@ -1082,13 +1082,6 @@ export default {
     omittedReason: 'Reason: {reason}',
     budget: 'Exceeded this turn’s context budget',
     send_failed: 'Send failed',
-    cancelled: 'Cancelled',
-    unavailable: 'Unavailable',
-    unauthorized: 'Not authorized',
-    expired: 'Expired',
-    conflict: 'Changed',
-    timeout: 'Timed out',
-    failed: 'Lookup failed',
   },
   localVault: {
     selectTitle: 'Select a local Obsidian Vault',

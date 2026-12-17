@@ -1020,13 +1020,6 @@ export default {
     omittedReason: '原因：{reason}',
     budget: '超出本轮上下文预算',
     send_failed: '发送失败',
-    cancelled: '已取消',
-    unavailable: '暂不可用',
-    unauthorized: '未授权',
-    expired: '已过期',
-    conflict: '内容已变更',
-    timeout: '超时',
-    failed: '查询失败',
   },
   localVault: {
     selectTitle: '选择本地 Obsidian Vault',
