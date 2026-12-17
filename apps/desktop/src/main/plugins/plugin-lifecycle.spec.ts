@@ -405,6 +405,139 @@ describe('plugin five-state lifecycle', () => {
     release();
     await pending;
   });
+
+  it('releases exactly one generation per enable across repeated cycles and never doubles on a repeated disable', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const tools = new PluginToolRegistry();
+    const dispose = vi.fn(async () => {});
+    const host = {
+      start: vi.fn(async () => ({ tools: [], dispose })),
+      removeCode: vi.fn(async () => {}),
+      deleteData: vi.fn(async () => {}),
+      setSourceDisabled: vi.fn(async () => {}),
+    };
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      tools,
+      fakeInstaller(() => demoPackage()) as never,
+      host as never,
+    );
+    await supervisor.install('demo/body@1.0.0');
+    for (let cycle = 1; cycle <= 3; cycle++) {
+      await supervisor.enable('demo.body');
+      expect(supervisor.lifecycleCounts('demo.body')).toEqual({
+        started: cycle,
+        released: cycle - 1,
+      });
+      await supervisor.disable('demo.body');
+      expect(host.start).toHaveBeenCalledTimes(cycle);
+      expect(dispose).toHaveBeenCalledTimes(cycle);
+      expect(supervisor.lifecycleCounts('demo.body')).toEqual({
+        started: cycle,
+        released: cycle,
+      });
+    }
+    // A repeated disable of an already-disabled plugin is a state no-op: it
+    // must not release the generation a second time.
+    await supervisor.disable('demo.body');
+    expect(dispose).toHaveBeenCalledTimes(3);
+    expect(tools.list()).toEqual([]);
+    // Uninstall after disable keeps the accounting balanced and drops code.
+    await supervisor.uninstall('demo.body');
+    expect(host.removeCode).toHaveBeenCalledOnce();
+    expect(supervisor.lifecycleCounts('demo.body')).toEqual({ started: 3, released: 3 });
+  });
+
+  it('keeps other plugins running when one runtime handle fails to release', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const tools = new PluginToolRegistry();
+    const healthyDispose = vi.fn(async () => {});
+    const brokenDispose = vi.fn(async () => {
+      throw new Error('HANDLE_RELEASE_FAILED');
+    });
+    const host = {
+      start: vi.fn(async (record: { manifest: { id: string } }) => ({
+        tools: [],
+        dispose: record.manifest.id === 'demo.body' ? brokenDispose : healthyDispose,
+      })),
+      removeCode: vi.fn(async () => {}),
+      deleteData: vi.fn(async () => {}),
+      setSourceDisabled: vi.fn(async () => {}),
+    };
+    const installer = fakeInstaller((source) =>
+      demoPackage({
+        manifest: demoManifestForSource(source),
+        repository: 'https://github.com/' + source,
+      }),
+    );
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      tools,
+      installer as never,
+      host as never,
+    );
+    await supervisor.install('demo/body');
+    await supervisor.install('demo/other');
+    await supervisor.enable('demo.body');
+    await supervisor.enable('demo.other');
+
+    // A release failure is contained: the retired generation still loses its
+    // tools, the record still leaves `enabled`, and the other plugin stays up.
+    await supervisor.disable('demo.body');
+    expect(brokenDispose).toHaveBeenCalledOnce();
+    expect(registry.installations.get('demo.body')).toMatchObject({ state: 'disabled' });
+    expect(healthyDispose).not.toHaveBeenCalled();
+    expect(registry.installations.get('demo.other')).toMatchObject({ state: 'enabled' });
+    expect(tools.list().some((name) => name.includes('demo_body'))).toBe(false);
+
+    // Shutdown is per plugin: the failing one cannot abort the healthy one.
+    await supervisor.destroy();
+    expect(healthyDispose).toHaveBeenCalledOnce();
+    expect(registry.installations.get('demo.other')).toMatchObject({
+      state: 'disabled',
+      desiredEnabled: true,
+    });
+    expect(tools.list()).toEqual([]);
+  });
+
+  it('releases a partially started generation before the rollback record lands', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const tools = new PluginToolRegistry();
+    const startedDispose = vi.fn(async () => {});
+    const host = {
+      start: vi.fn(async () => ({ tools: [], dispose: startedDispose })),
+      removeCode: vi.fn(async () => {}),
+      deleteData: vi.fn(async () => {}),
+      // A host that cannot clear the source-disabled flag fails the enable
+      // after the handle exists: the half-started generation must be released.
+      setSourceDisabled: vi.fn(async () => {
+        throw new Error('SOURCE_FLAG_FAILED');
+      }),
+    };
+    const supervisor = new PluginRuntimeSupervisor(
+      registry,
+      tools,
+      fakeInstaller(() => demoPackage()) as never,
+      host as never,
+    );
+    await supervisor.install('demo/body@1.0.0');
+    await expect(supervisor.enable('demo.body')).rejects.toThrow('SOURCE_FLAG_FAILED');
+    expect(startedDispose).toHaveBeenCalledOnce();
+    expect(tools.list()).toEqual([]);
+    expect(registry.installations.get('demo.body')).toMatchObject({
+      state: 'installed',
+      // The user intent survives a failed start so a restore can retry it.
+      desiredEnabled: true,
+      startFailed: true,
+    });
+    // A released partial generation must not be double-counted as running.
+    expect(supervisor.lifecycleCounts('demo.body')).toEqual({ started: 0, released: 0 });
+
+    host.setSourceDisabled.mockImplementation(async () => {});
+    await supervisor.enable('demo.body');
+    expect(registry.installations.get('demo.body')).toMatchObject({ state: 'enabled' });
+    expect(supervisor.lifecycleCounts('demo.body')).toEqual({ started: 1, released: 0 });
+  });
 });
 
 function fakePorts() {
