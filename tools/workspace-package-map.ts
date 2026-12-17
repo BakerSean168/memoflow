@@ -110,6 +110,7 @@ const WORKSPACE_PACKAGE_DEFINITIONS: readonly WorkspacePackageDefinition[] = [
   { name: 'goal-workspace-contracts', main: 'index.ts', deepImport: '$1' },
   { name: 'host-runtime', main: 'index.ts', deepImport: '$1' },
   { name: 'label-contracts', main: 'index.ts', deepImport: '$1' },
+  { name: 'markdown', main: 'index.ts' },
   { name: 'notification', main: 'index.ts', deepImport: '$1' },
   { name: 'notification-client', main: 'index.ts', bareAliasPattern: true },
   { name: 'notification-contracts', main: 'index.ts', deepImport: '$1' },
