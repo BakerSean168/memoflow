@@ -167,6 +167,7 @@ export class AcpRegistryDriver {
         nativeSessionId: info.sessionId,
         accountFingerprint: fingerprint,
       };
+      if (input.beforePrompt) await input.beforePrompt();
       void runtime
         .prompt(prompt)
         .then((response) => {

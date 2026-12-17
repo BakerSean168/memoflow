@@ -88,6 +88,9 @@ export function createMemoryIpcClient(ipc: IResultIpcClient): MemoryClient {
     const validated = parseMemoryRequest(operation, request);
     if (signal?.aborted) return { status: 'cancelled' } as MemoryResult<K>;
     const requestId = createStreamId();
+    // Once confirm crosses IPC, a lost reply cannot prove that no write happened.
+    const interrupted = (status: MemoryFailure['status']) =>
+      ({ status: operation === 'confirm' ? 'unknown' : status }) as MemoryResult<K>;
     let settled = false;
     let onAbort: (() => void) | undefined;
     let abortPromise: Promise<MemoryResult<K>> | undefined;
@@ -106,7 +109,7 @@ export function createMemoryIpcClient(ipc: IResultIpcClient): MemoryClient {
           if (settled) return;
           settled = true;
           sendAbort();
-          resolve({ status: 'cancelled' } as MemoryResult<K>);
+          resolve(interrupted('cancelled'));
         };
         signal.addEventListener('abort', onAbort, { once: true });
       });
@@ -120,7 +123,7 @@ export function createMemoryIpcClient(ipc: IResultIpcClient): MemoryClient {
           request: validated,
         });
       } catch {
-        return { status: 'failed' } as MemoryResult<K>;
+        return interrupted('failed');
       }
       if (
         !response ||
@@ -141,6 +144,9 @@ export function createMemoryIpcClient(ipc: IResultIpcClient): MemoryClient {
               : 'Invalid memory request',
             'VALIDATION_ERROR',
           );
+        }
+        if (['failed', 'timeout', 'cancelled'].includes(mapped.status)) {
+          return interrupted(mapped.status);
         }
         return mapped as MemoryResult<K>;
       }

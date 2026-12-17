@@ -390,6 +390,107 @@ describe('plugin memory contribution discovery and authorization', () => {
     await h.manager.dispose();
   });
 
+  it('lists unauthorized binding sources as selectable only and denies actual calls', async () => {
+    const h = harness(['demo.data']);
+    expect(h.manager.sources()).toEqual([]);
+    const bindable = h.manager.bindingSources();
+    expect(bindable.map((source) => source.descriptor.sourceId).sort()).toEqual([
+      'demo.data.memory',
+      'demo.data.notes',
+    ]);
+    const context = {
+      profileId: 'p_aaaaaaaaaaaaaaaaaaaaaaaa',
+      identityId: 'owner-a',
+      agentInstanceId: 'work',
+      signal: signal(),
+    };
+    const memory = bindable.find((source) => source.descriptor.sourceId === 'demo.data.memory')!;
+    // Selection advertises the declaration the user consents to, not a grant.
+    expect(memory.descriptor.capabilities).toEqual({ search: true, get: true, remember: true });
+    await expect(memory.select!(context)).resolves.toEqual({
+      status: 'ok',
+      destinationRef: 'demo.data.memory',
+      displayName: 'Demo memory',
+      access: 'read_write',
+    });
+    const notes = bindable.find((source) => source.descriptor.sourceId === 'demo.data.notes')!;
+    await expect(notes.select!(context)).resolves.toMatchObject({
+      status: 'ok',
+      destinationRef: 'demo.data.notes',
+      access: 'read',
+    });
+
+    const provider = await memory.open('demo.data.memory', signal());
+    await expect(provider.probe(signal())).resolves.toEqual({ status: 'unauthorized' });
+    await expect(
+      provider.search!({ signal: signal(), query: 'hello', limit: 5, maxChars: 100 }),
+    ).resolves.toEqual({ status: 'unauthorized' });
+    await expect(
+      provider.get!({ signal: signal(), itemId: 'item-1', limit: 5, maxChars: 100 }),
+    ).resolves.toEqual({ status: 'unauthorized' });
+    await expect(
+      provider.remember!({
+        signal: signal(),
+        text: 'nope',
+        expectedRevision: 'r1',
+        draftId: 'draft-1',
+      }),
+    ).resolves.toEqual({ status: 'unauthorized' });
+    expect(h.executions.get('plugin.demo.data.memory.search')).not.toHaveBeenCalled();
+    expect(h.executions.get('plugin.demo.data.memory.get')).not.toHaveBeenCalled();
+    expect(h.executions.get('plugin.demo.data.memory.remember')).not.toHaveBeenCalled();
+
+    // sources() keeps its authorized-only semantics after an explicit grant.
+    grantAll(h, 'demo.data', 'read');
+    expect(
+      h.manager
+        .sources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['demo.data.memory', 'demo.data.notes']);
+    expect(
+      h.manager.sources().find((source) => source.descriptor.sourceId === 'demo.data.memory')!
+        .descriptor.capabilities,
+    ).toEqual({ search: true, get: true });
+    expect(
+      h.manager
+        .bindingSources()
+        .find((source) => source.descriptor.sourceId === 'demo.data.memory')!.descriptor
+        .capabilities,
+    ).toEqual({ search: true, get: true, remember: true });
+    await h.manager.dispose();
+  });
+
+  it('excludes overlapping plugin namespaces that declare the same contribution id', async () => {
+    const h = harness(['acme.one', 'acme.one.shared'], (manifests) => {
+      const manifest = structuredClone(manifests.get('acme.one')!);
+      manifest.contributes.memory[0]!.id = 'acme.one.shared.memory';
+      manifests.set('acme.one', PluginManifestSchema.parse(manifest));
+    });
+    grantAll(h, 'acme.one', 'read_write');
+    grantAll(h, 'acme.one.shared', 'read_write');
+
+    expect(
+      h.manager
+        .discover()
+        .map((entry) => entry.contributionId)
+        .sort(),
+    ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
+    expect(
+      h.manager
+        .sources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
+    expect(
+      h.manager
+        .bindingSources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
+    await h.manager.dispose();
+  });
+
   it('rejects foreign-export declarations and ambiguous read effects', async () => {
     const h = harness(['demo.data', 'acme.notes']);
     grantAll(h, 'demo.data', 'read_write');

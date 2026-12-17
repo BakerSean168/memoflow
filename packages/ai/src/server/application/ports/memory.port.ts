@@ -13,6 +13,10 @@ export interface MemoryCallContext {
   readonly profileId: string;
   readonly identityId: string;
   readonly agentInstanceId: string;
+  /** Host-only identity of this installation of an Agent. Slugs are reusable. */
+  readonly agentKey?: string;
+  /** Recheck live conversation ownership after an asynchronous write probe. */
+  readonly verifyWriteScope?: () => Promise<boolean>;
   readonly signal: AbortSignal;
 }
 

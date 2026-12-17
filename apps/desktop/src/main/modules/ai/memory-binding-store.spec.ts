@@ -77,6 +77,22 @@ describe('DesktopMemoryBindingStore', () => {
     expect(raw).not.toContain('mem_');
   });
 
+  it('keeps a published binding when directory sync fails after rename', async () => {
+    const directory = path.join(root, 'memory', 'bindings');
+    const open = fs.open.bind(fs);
+    const openSpy = vi.spyOn(fs, 'open').mockImplementation(async (target, ...rest) => {
+      if (target === directory) throw new Error('sync failed');
+      return open(target, ...rest);
+    });
+    try {
+      await store.save(ownerA, [binding], () => undefined);
+      expect(openSpy).toHaveBeenCalledWith(directory, 'r');
+      expect(await store.load(ownerA)).toEqual([binding]);
+    } finally {
+      openSpy.mockRestore();
+    }
+  });
+
   it('checks authorization before replacing an existing durable file', async () => {
     await store.save(ownerA, [binding], () => undefined);
     const next = { ...binding, bindingVersion: 2, destinationRef: 'bank-b' };

@@ -21,8 +21,8 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import {
-  createMemoryService,
   type MemoryBindingRecord,
+  createMemoryService,
   type MemoryCallContext,
   type MemoryDestination,
   type MemoryProviderPort,
@@ -39,13 +39,13 @@ import {
 import {
   MNEMOSYNE_MEMORY_CONTRIBUTION,
   MNEMOSYNE_MEMORY_PACKAGE,
+  externalMemoryDisplayName,
 } from '../modules/ai/mnemosyne-memory';
 import {
   TextMemoryFilePicker,
   createTextMemoryFileProvider,
   stageTextFile,
   toMemoryFailure,
-  type StagedTextFile,
   type TextMemoryFileDialogs,
   type TextMemoryProvider,
 } from '../modules/ai/text-memory-provider';
@@ -83,7 +83,7 @@ export interface ExternalMemoryConfig {
 export interface ComposeMemoryDependencies {
   readonly profileId: string;
   readonly identityId: string;
-  /** Profile storage directory; bindings, grants and text sources live here. */
+  /** Profile storage directory; bindings and text sources live here. */
   readonly storageDir: string;
   readonly dialogs: TextMemoryFileDialogs;
   readonly registry: Pick<PluginRegistry, 'installations' | 'subscribeGrants'>;
@@ -128,7 +128,6 @@ export async function composeMemory(
   // One provider per destination: every Agent that binds the same file shares
   // its handle and write queue instead of opening a second writer.
   const openProviders = new Map<string, TextMemoryProvider>();
-  const externalHandles = new Set<McpMemoryProviderHandle>();
   /**
    * Plugin subscriptions, provider connections and open handles belong to one
    * Profile scope, so teardown releases each exactly once and one failing
@@ -138,9 +137,11 @@ export async function composeMemory(
 
   const picker = new TextMemoryFilePicker({ dialogs: dependencies.dialogs, now });
 
+  // One queue per destination. Probe, preview and confirmation all open the
+  // same destination and should not retain another handle on every request.
   function fileProvider(
     filename: string,
-    readOnly: boolean,
+    readOnly = false,
     identityKey?: string,
   ): TextMemoryProvider {
     const key = JSON.stringify([filename, readOnly, identityKey]);
@@ -192,6 +193,14 @@ export async function composeMemory(
           status: 'ok',
           destinationRef,
           displayName: target.displayName,
+          async validate(signal) {
+            const provider = createTextMemoryFileProvider(target);
+            try {
+              return await provider.probe(signal);
+            } finally {
+              await provider.close();
+            }
+          },
           access: target.readOnly ? 'read' : 'read_write',
         };
       } catch (error) {
@@ -225,9 +234,6 @@ export async function composeMemory(
   // appends and restarts behave exactly like the file source; the binding
   // only carries an opaque id, never the text itself.
   const textDirectory = path.join(storageDir, 'memory', 'text');
-  // Text files written for a bind that has not committed yet. A failed binding
-  // commit discards exactly these, so no unbound text is left on disk.
-  const pendingTextFiles = new Map<string, StagedTextFile>();
   const textSource: MemorySource = {
     descriptor: {
       sourceId: TEXT_MEMORY_SOURCE_ID,
@@ -238,20 +244,12 @@ export async function composeMemory(
     },
     grantKey: stableKey([TEXT_MEMORY_SOURCE_ID, 1]),
     generation: lifetime.signal,
-    // The service commits the binding after this returns, so the file is
-    // written first and then discarded again if that commit does not land.
-    // Staging (create/discard) is host-side file work; commit order stays with
-    // the memory service (interface agreed with M17).
-    async createText(_context: MemoryCallContext, text: string): Promise<MemoryDestination> {
-      const staged = stageTextFile({ directory: textDirectory, text });
-      await staged.write();
-      pendingTextFiles.set(staged.destinationRef, staged);
-      return {
-        status: 'ok',
-        destinationRef: staged.destinationRef,
-        displayName: staged.displayName,
-        access: staged.access,
-      };
+    // Staging allocates an id only. The memory service publishes the file
+    // inside the binding commit and discards it when that commit does not
+    // land, so no unbound text is ever left on disk (interface agreed with
+    // M17).
+    stageText(text) {
+      return stageTextFile({ directory: textDirectory, text });
     },
     open(destinationRef: string): MemoryProviderPort {
       if (
@@ -268,87 +266,76 @@ export async function composeMemory(
   // ── External MCP source (M07), only when host-configured ───────────────
   const external = dependencies.external;
   let externalHandle: McpMemoryProviderHandle | undefined;
-  const externalDestinationRef = external
-    ? stableKey(['external-memory', external.endpoint, external.bank])
-    : undefined;
-  const externalSource: MemorySource | undefined = external
-    ? {
-        descriptor: {
-          sourceId: EXTERNAL_MEMORY_SOURCE_ID,
-          contractVersion: 1,
-          displayName: external.displayName ?? MNEMOSYNE_MEMORY_CONTRIBUTION.displayName,
-          kind: 'external',
-          capabilities: {
-            search: true,
-            ...((external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping).get
-              ? { get: true as const }
-              : {}),
-            ...((external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping).remember
-              ? { remember: true as const }
-              : {}),
-          },
+  function externalSourceFor(config: ExternalMemoryConfig): MemorySource | undefined {
+    const mapping = config.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping;
+    // A get-by-id operation is not an unfiltered preview. The public get
+    // request intentionally carries no provider record id.
+    const previewAll =
+      mapping.get &&
+      !Object.values(mapping.get.args).some(
+        (value) => typeof value === 'string' && value.includes('{itemId}'),
+      );
+    if (!mapping.search && !previewAll) return undefined;
+    const destination = stableKey(['external-memory', config.endpoint, config.bank]);
+    const displayName = externalMemoryDisplayName(config.endpoint, config.displayName);
+    const authorized = () => !disposed && dependencies.isActive();
+    return {
+      descriptor: {
+        sourceId: EXTERNAL_MEMORY_SOURCE_ID,
+        contractVersion: 1,
+        displayName,
+        kind: 'external',
+        capabilities: {
+          ...(mapping.search ? { search: true } : {}),
+          ...(previewAll ? { get: true } : {}),
+          ...(mapping.remember ? { remember: true } : {}),
         },
-        // Remapping endpoint or bank rotates the grant: old bindings stop
-        // matching instead of silently reading a different data space.
-        grantKey: stableKey([EXTERNAL_MEMORY_SOURCE_ID, external.endpoint, external.bank]),
-        generation: lifetime.signal,
-        async select(): Promise<MemoryDestination> {
-          // Selecting never connects; the first authorized preview does.
-          return {
-            status: 'ok',
-            destinationRef: externalDestinationRef!,
-            displayName: external.displayName ?? MNEMOSYNE_MEMORY_CONTRIBUTION.displayName,
-            access: (external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping).remember
-              ? 'read_write'
-              : 'read',
-          };
-        },
-        open(destinationRef: string): MemoryProviderPort {
-          if (destinationRef !== externalDestinationRef) {
-            throw new Error('External memory destination no longer configured');
-          }
-          // One shared handle per destination so the provider revision
-          // advances on confirmed writes and revalidation can see them.
-          externalHandle ??= external.connect
-            ? createMcpMemoryProvider({
-                mapping: external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping,
-                connect: external.connect,
-                bank: external.bank,
-                authorized: () => !disposed && dependencies.isActive(),
-                destinationLabel: external.displayName ?? 'External memory',
-              })
-            : MNEMOSYNE_MEMORY_PACKAGE.createProvider({
-                endpoint: external.endpoint,
-                bank: external.bank,
-                authorized: () => !disposed && dependencies.isActive(),
-                resolveCredential: external.resolveCredential,
-              });
-          externalHandles.add(externalHandle);
-          return externalHandle.provider;
-        },
-      }
-    : undefined;
+      },
+      grantKey: stableKey([EXTERNAL_MEMORY_SOURCE_ID, config.endpoint, config.bank, mapping]),
+      generation: lifetime.signal,
+      async select() {
+        return {
+          status: 'ok',
+          destinationRef: destination,
+          displayName,
+          access: mapping.remember ? 'read_write' : 'read',
+        };
+      },
+      open(destinationRef) {
+        if (destinationRef !== destination) throw new Error('Invalid external memory destination');
+        externalHandle ??= config.connect
+          ? createMcpMemoryProvider({
+              mapping,
+              connect: config.connect,
+              bank: config.bank,
+              authorized,
+              destinationLabel: displayName,
+            })
+          : MNEMOSYNE_MEMORY_PACKAGE.createProvider({
+              endpoint: config.endpoint,
+              mapping,
+              bank: config.bank,
+              authorized,
+              resolveCredential: config.resolveCredential,
+            });
+        return externalHandle.provider;
+      },
+    };
+  }
+  const externalSource = external && externalSourceFor(external);
 
-  // ── Plugin contributions (M04) ──────────────────────────────────────────
-  // Plugin calls always go through their declared host-only exports. The
-  // external MCP service is a separate host source and never impersonates a
-  // matching plugin id.
-  const bindingStore = new DesktopMemoryBindingStore(storageDir);
-  const pluginGrants = new Map<string, PluginMemoryAccess>();
-  function updatePluginGrants(records: readonly MemoryBindingRecord[]) {
-    pluginGrants.clear();
+  // Plugin contributions use their own host-only exports. A configured
+  // transport belongs exclusively to the host, never to a matching plugin id.
+  const store = new DesktopMemoryBindingStore(storageDir);
+  const grants = new Map<string, PluginMemoryAccess>();
+  function updateGrants(records: readonly MemoryBindingRecord[]) {
+    grants.clear();
     for (const record of records) {
-      if (pluginGrants.get(record.grantKey) !== 'read_write') {
-        pluginGrants.set(record.grantKey, record.access);
+      if (grants.get(record.grantKey) !== 'read_write') {
+        grants.set(record.grantKey, record.access);
       }
     }
   }
-  async function discardPendingTextFiles() {
-    const staged = [...pendingTextFiles.values()];
-    pendingTextFiles.clear();
-    await Promise.allSettled(staged.map((file) => file.discard()));
-  }
-
   const pluginManager = createPluginMemorySourceManager({
     registry: dependencies.registry,
     tools: dependencies.tools,
@@ -356,7 +343,7 @@ export async function composeMemory(
       grantFor({ pluginId, contribution, consentKey }) {
         const installationId = dependencies.registry.installations.get(pluginId)?.installationId;
         if (!installationId) return undefined;
-        const access = pluginGrants.get(
+        const access = grants.get(
           pluginMemoryGrantKey(pluginId, contribution.id, consentKey, installationId),
         );
         return access && { access, consentKey };
@@ -386,22 +373,13 @@ export async function composeMemory(
       identityId,
       store: {
         async load(owner) {
-          const records = await bindingStore.load(owner);
-          updatePluginGrants(records);
+          const records = await store.load(owner);
+          updateGrants(records);
           return records;
         },
         async save(owner, records, check) {
-          try {
-            await bindingStore.save(owner, records, check);
-          } catch (error) {
-            // The binding never committed, so the text file written for it is
-            // unbound: remove it instead of leaving orphaned user text behind.
-            await discardPendingTextFiles();
-            throw error;
-          }
-          // Committed bindings own their files from here on.
-          for (const record of records) pendingTextFiles.delete(record.destinationRef);
-          updatePluginGrants(records);
+          await store.save(owner, records, check);
+          updateGrants(records);
         },
       },
       sources,
@@ -451,10 +429,9 @@ export async function composeMemory(
         // never deleted by teardown.
         await pluginScope.release();
         await Promise.allSettled([
-          ...[...externalHandles].map((handle) => handle.dispose()),
+          externalHandle?.dispose(),
           ...[...openProviders.values()].map((provider) => provider.close()),
         ]);
-        externalHandles.clear();
         openProviders.clear();
       })();
       return disposePromise;

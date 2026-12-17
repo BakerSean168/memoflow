@@ -127,7 +127,8 @@ export function createMemoryScope(options: MemoryScopeOptions): MemoryScope {
 
   function binding(context: MemoryCallContext, target: MemoryTarget) {
     const row = snapshot.find(context.agentInstanceId, target.bindingId);
-    if (!row) reject('unauthorized');
+    // Slugs are reusable: a grant belongs to one installation of an Agent.
+    if (!row || row.agentKey !== context.agentKey) reject('unauthorized');
     if (row.bindingVersion !== target.bindingVersion) reject('conflict');
     return row;
   }

@@ -182,6 +182,25 @@ describe('createMemoryIpcClient', () => {
     await expect(disconnected.discover(requests.discover)).resolves.toEqual({ status: 'failed' });
   });
 
+  it('reports unknown when a dispatched confirmation loses its acknowledgement', async () => {
+    const lost = createMemoryIpcClient(
+      createIpc(
+        vi.fn(async () => {
+          throw new Error('lost');
+        }),
+      ),
+    );
+    await expect(lost.confirm(requests.confirm)).resolves.toEqual({ status: 'unknown' });
+    const controller = new AbortController();
+    const pending = createMemoryIpcClient(createIpc(vi.fn(() => new Promise(() => {}))));
+    const confirmation = pending.confirm(requests.confirm, controller.signal);
+    controller.abort();
+    await expect(confirmation).resolves.toEqual({ status: 'unknown' });
+    await expect(pending.confirm(requests.confirm, controller.signal)).resolves.toEqual({
+      status: 'cancelled',
+    });
+  });
+
   it('cancels locally, aborts the host request and ignores late responses', async () => {
     const invoke = vi.fn(
       (channel: string, _payload?: unknown) =>
