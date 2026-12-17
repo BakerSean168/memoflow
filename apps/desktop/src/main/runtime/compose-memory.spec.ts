@@ -13,6 +13,8 @@ import { PluginRegistry, type PluginInstallation } from '../plugins/plugin-regis
 import { PluginToolRegistry, type PluginTool } from '../plugins/plugin-tool-registry';
 import { DesktopMemoryBindingStore } from '../modules/ai/memory-binding-store';
 import type { McpMemoryConnection, McpMemoryMapping } from '../modules/ai/mcp-memory-provider';
+import { createMcpMemoryProvider } from '../modules/ai/mcp-memory-provider';
+import { HINDSIGHT_RECEIPT_ADAPTER } from '../modules/ai/hindsight-memory';
 import {
   composeMemory,
   EXTERNAL_MEMORY_SOURCE_ID,
@@ -122,7 +124,7 @@ function pluginHost(id = 'demo.data', generation = 1, installationId = 'test-ins
 }
 
 /** Isolated fake MCP memory service speaking one declarative mapping. */
-function fakeMcp(mapping: McpMemoryMapping) {
+function fakeMcp(mapping: McpMemoryMapping, options: { readonly receipt?: unknown } = {}) {
   const state = { items: ['external seed'], connects: 0, closes: 0, calls: [] as string[] };
   const toolNames = [mapping.search?.tool, mapping.get?.tool, mapping.remember?.tool].filter(
     (name): name is string => Boolean(name),
@@ -140,6 +142,9 @@ function fakeMcp(mapping: McpMemoryMapping) {
             (value): value is string => typeof value === 'string' && value.length > 20,
           );
           state.items.push(text ?? '');
+          if (options.receipt !== undefined) {
+            return { structuredContent: options.receipt };
+          }
           return { content: [{ type: 'text', text: JSON.stringify({ ok: true }) }] };
         }
         const query = Object.values(args).find(
@@ -2038,6 +2043,99 @@ describe('composeMemory (M11 assembly)', () => {
       });
       if (otherAgent.status !== 'ok') throw new Error('discover failed');
       expect(otherAgent.value.bindings).toEqual([]);
+      await entry.dispose();
+    });
+
+    it('M20 (#1674): drives the second service through the same path when the registry provides the provider', async () => {
+      const idA = '44444444-4444-4444-8444-444444444444';
+      const idB = '55555555-5555-4555-8555-555555555555';
+      // The second service speaks its own vocabulary: different tool names,
+      // different argument names and a different write receipt.
+      const hindsightMapping: McpMemoryMapping = {
+        search: { tool: 'recall', args: { query: '{query}', bank_id: '{bank}' } },
+        remember: {
+          tool: 'sync_retain',
+          args: { content: '{text}', bank_id: '{bank}', context: 'memoflow' },
+        },
+      };
+      const endA = fakeMcp(mainMapping);
+      const endB = fakeMcp(hindsightMapping, {
+        receipt: { status: 'completed', memory_ids: ['memory-1'] },
+      });
+      const entry = await compose({ externalServices: [] });
+
+      await entry.refreshExternalServices([
+        {
+          configId: idA,
+          serviceId: EXTERNAL_MEMORY_SOURCE_ID,
+          sourceId: memoryServiceSourceId(EXTERNAL_MEMORY_SOURCE_ID, idA),
+          revision: 1,
+          endpoint: 'http://127.0.0.1:41/mcp',
+          bank: 'bank-a',
+          displayName: 'Service A',
+          toolMap: mainMapping,
+          connect: endA.connect,
+        },
+        {
+          configId: idB,
+          serviceId: 'external.hindsight',
+          sourceId: memoryServiceSourceId('external.hindsight', idB),
+          revision: 1,
+          endpoint: 'http://127.0.0.1:42/mcp',
+          bank: 'bank-b',
+          displayName: 'Service B',
+          toolMap: hindsightMapping,
+          // The shipped registry hands over the provider; the composition does
+          // not know which service it is.
+          createProvider: (options) =>
+            createMcpMemoryProvider({
+              mapping: options.mapping,
+              bank: options.bank,
+              authorized: options.authorized,
+              receiptAdapter: HINDSIGHT_RECEIPT_ADAPTER,
+              connect: endB.connect,
+            }),
+        },
+      ]);
+
+      const sourceA = memoryServiceSourceId(EXTERNAL_MEMORY_SOURCE_ID, idA);
+      const sourceB = memoryServiceSourceId('external.hindsight', idB);
+      const bindA = await bindSelectedFor(entry, agentInstanceId, sourceA);
+      const bindB = await bindSelectedFor(entry, agentInstanceId, sourceB, 'chat-1', true);
+
+      // Both services are reachable through the same preview path; the second
+      // one uses its own tool names.
+      const previewA = await previewFor(
+        entry,
+        agentInstanceId,
+        await freshBinding(entry, agentInstanceId, bindA.bindingId),
+        'chat-1',
+        'external seed',
+      );
+      expect(previewA.items.map((item) => item.text).join('\n')).toContain('external seed');
+      const previewB = await previewFor(
+        entry,
+        agentInstanceId,
+        await freshBinding(entry, agentInstanceId, bindB.bindingId),
+        'chat-1',
+        'external seed',
+      );
+      expect(previewB.items.map((item) => item.text).join('\n')).toContain('external seed');
+      expect(endB.state.calls).toContain('recall');
+
+      // The confirmed write goes to the destination that holds default write —
+      // the second service — and only there.
+      const before = endA.state.items.length;
+      await confirmWrite(
+        entry,
+        agentInstanceId,
+        await freshBinding(entry, agentInstanceId, bindB.bindingId),
+        'A memory that only the second service stores',
+      );
+      expect(endB.state.calls).toContain('sync_retain');
+      expect(endB.state.items).toContain('A memory that only the second service stores');
+      expect(endA.state.items).toHaveLength(before);
+      expect(endA.state.calls).not.toContain('mnemosyne_remember');
       await entry.dispose();
     });
 

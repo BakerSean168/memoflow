@@ -1,11 +1,5 @@
-import {
-  Client,
-  StreamableHTTPClientTransport,
-} from '@modelcontextprotocol/client';
-import type {
-  McpMemoryConnection,
-  McpMemoryConnectionFactory,
-} from './mcp-memory-provider';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import type { McpMemoryConnection, McpMemoryConnectionFactory } from './mcp-memory-provider';
 
 /**
  * The one controlled MCP connection seam (#1673, M19; #1674, M20).
