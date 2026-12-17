@@ -57,7 +57,7 @@ function manifestFor(id: string): PluginManifest {
 }
 
 /** Stateful plugin memory fixture: remember appends, reads see it back. */
-function pluginHost(id = 'demo.data', generation = 1) {
+function pluginHost(id = 'demo.data', generation = 1, installationId = 'test-installation') {
   const registry = new PluginRegistry(memoryDb() as never);
   const tools = new PluginToolRegistry();
   tools.setExportGrantGate((pluginId, capability) =>
@@ -65,7 +65,7 @@ function pluginHost(id = 'demo.data', generation = 1) {
   );
   const manifest = manifestFor(id);
   const installation: PluginInstallation = {
-    installationId: 'test-installation',
+    installationId,
     manifest,
     repository: `https://github.com/${id.replace('.', '/')}`,
     codeDirectory: `/tmp/${id}`,
@@ -702,13 +702,13 @@ describe('composeMemory (M11 assembly)', () => {
     expect(discovery(entry)?.authorization).toBe('read_write');
 
     // Revoking one read_write Agent leaves the other read_write grant in force.
-    const workBeforeRevoke = await freshBinding(entry, agentInstanceId, workBinding.bindingId);
+    const workFresh = await freshBinding(entry, agentInstanceId, workBinding.bindingId);
     expect(
       (
         await entry.service.revoke(ctxFor(agentInstanceId), {
           agentInstanceId,
-          bindingId: workBeforeRevoke.bindingId,
-          bindingVersion: workBeforeRevoke.bindingVersion,
+          bindingId: workFresh.bindingId,
+          bindingVersion: workFresh.bindingVersion,
         })
       ).status,
     ).toBe('ok');
@@ -717,7 +717,7 @@ describe('composeMemory (M11 assembly)', () => {
       capabilities: { search: true, get: true, remember: true },
     });
 
-    // Downgrading the remaining Agent to read drops the write face.
+    // Downgrading the remaining Agent to read drops the write face everywhere.
     const otherFresh = await freshBinding(entry, otherAgentInstanceId, otherBinding.bindingId);
     const downgraded = await entry.service.bind(ctxFor(otherAgentInstanceId), {
       agentInstanceId: otherAgentInstanceId,
@@ -853,6 +853,37 @@ describe('composeMemory (M11 assembly)', () => {
       status: 'ok',
       value: { bindings: [{ state: 'unauthorized' }] },
     });
+  });
+
+  it('M15: a same-name reinstall cannot reuse the previous binding', async () => {
+    const host = pluginHost('demo.data', 1, 'first-installation');
+    const entry = await compose({ host });
+    const binding = await bindSelectedFor(entry, agentInstanceId, 'demo.data.memory');
+    const target = targetOf(agentInstanceId, binding);
+    expect(
+      (await entry.service.preview(ctx(), { ...target, operation: 'search', query: 'hello' }))
+        .status,
+    ).toBe('ok');
+    await entry.dispose();
+
+    // Uninstall + reinstall under the same plugin id gets a fresh consent lifetime.
+    const reinstalled = pluginHost('demo.data', 1, 'second-installation');
+    const next = await compose({ host: reinstalled });
+    const reinstalledDiscovery = next
+      .discoverPluginSources()
+      .find((source) => source.contributionId === 'demo.data.memory');
+    expect(reinstalledDiscovery?.authorization).toBeUndefined();
+    expect(reinstalledDiscovery?.available).toBe(false);
+    expect(
+      (
+        await next.service.preview(ctx(), {
+          ...target,
+          operation: 'search',
+          query: 'hello',
+        })
+      ).status,
+    ).toBe('unauthorized');
+    expect(reinstalled.state.executions).toBe(0);
   });
 
   it('connects to the external service only after bind and swaps mappings declaratively', async () => {

@@ -209,7 +209,8 @@ export class PluginRegistry {
     );
   }
   async save(installation: PluginInstallation) {
-    // Only loading a persisted row may restore an installation after a restart.
+    // Loading a persisted row restores its identity; a reinstall after remove
+    // receives a fresh one, so old bindings never transfer by name.
     const current = this.installations.get(installation.manifest.id);
     await this.persist({
       ...installation,

@@ -11,9 +11,12 @@
  * There is no second MCP exit and no global singleton: disposing this
  * composition invalidates bindings, handles and callbacks for the Profile.
  *
- * A durable Agent binding is the only record of consent. The host derives
- * plugin permissions from committed bindings for the exact declaration.
- * Selecting a source never grants access or contacts the provider.
+ * Authorization defaults closed. A plugin contribution is listed for
+ * discovery but stays unusable until a user explicitly binds it in settings.
+ * The durable Agent binding is the only consent record: the host derives
+ * plugin permissions from committed bindings plus the installation identity
+ * and contribution signature. Selecting a source never grants access or
+ * contacts the provider; opening it is denied until the binding is durable.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -48,8 +51,8 @@ import {
 } from '../modules/ai/text-memory-provider';
 import {
   createPluginMemorySourceManager,
-  type PluginMemoryAccess,
   pluginMemoryGrantKey,
+  type PluginMemoryAccess,
   type PluginMemorySourceDiscovery,
 } from '../plugins/plugin-memory-contributions';
 import type { PluginRegistry } from '../plugins/plugin-registry';
@@ -328,7 +331,7 @@ export async function composeMemory(
     authorization: {
       grantFor({ pluginId, contribution, consentKey }) {
         const installationId = dependencies.registry.installations.get(pluginId)?.installationId;
-        if (!installationId) return;
+        if (!installationId) return undefined;
         const access = grants.get(
           pluginMemoryGrantKey(pluginId, contribution.id, consentKey, installationId),
         );
@@ -337,9 +340,20 @@ export async function composeMemory(
     },
   });
 
-  const builtins = [fileSource, textSource];
-  if (externalSource) builtins.push(externalSource);
-  const sources = () => [...builtins, ...pluginManager.bindingSources()];
+  const sources = (): readonly MemorySource[] => {
+    const plugins = pluginManager.bindingSources();
+    const pluginIds = new Set(plugins.map((source) => source.descriptor.sourceId));
+    return [
+      fileSource,
+      textSource,
+      // A plugin declaring the same external contribution wins over the
+      // built-in registration; the catalog never carries duplicate ids.
+      ...(externalSource && !pluginIds.has(externalSource.descriptor.sourceId)
+        ? [externalSource]
+        : []),
+      ...plugins,
+    ];
+  };
 
   let inner: MemoryService;
   try {

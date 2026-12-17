@@ -8760,6 +8760,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/markdown/src/index.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/markdown/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/notification-client/src/infrastructure-client/adapters/http/notification-http.adapter.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14488,6 +14496,13 @@
       "fileCount": 7
     },
     {
+      "id": "packages/markdown/vitest.config.ts",
+      "type": "primary",
+      "suite": "unit",
+      "runner": "vitest",
+      "fileCount": 1
+    },
+    {
       "id": "packages/notification-client/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
@@ -15431,7 +15446,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1282,
+    "unit": 1283,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,

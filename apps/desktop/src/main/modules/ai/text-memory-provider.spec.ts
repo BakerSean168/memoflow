@@ -253,7 +253,11 @@ describe('text memory file provider', () => {
         const result = await read(provider);
         expect(result).toMatchObject({ status: 'ok', revision: probed.revision });
         if (result.status !== 'ok') throw new Error(result.status);
-        expect(result.items.map((item) => item.text).join('')).toBe(content);
+        expect(result.items.map((item) => item.text)).toEqual([
+          '---\r\ntitle: 记忆\r\n---\r\n',
+          '# 主题\r\n第一段\r\n',
+          '## 子题\r\n第二段',
+        ]);
         expect(result.items[0]).toMatchObject({
           id: 'chunk-0',
           text: '---\r\ntitle: 记忆\r\n---\r\n',
@@ -261,7 +265,7 @@ describe('text memory file provider', () => {
         });
         expect(result.items[1]).toMatchObject({
           id: 'chunk-1',
-          text: '# 主题\r\n第一段\r\n\r\n',
+          text: '# 主题\r\n第一段\r\n',
           truncated: false,
         });
         expect(result.items[2]).toMatchObject({
@@ -284,6 +288,47 @@ describe('text memory file provider', () => {
         expect(one.items).toEqual([{ id: 'chunk-2', text: '## 子题\r\n第二段', truncated: false }]);
         const missing = await read(provider, { itemId: 'missing' });
         expect(missing).toEqual({ status: 'failed' });
+      } finally {
+        await provider.close();
+      }
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps fenced and commented pseudo-headings inside their real section', async () => {
+    const root = await fs.mkdtemp(join(tmpdir(), 'memoflow-text-mdast-'));
+    try {
+      const filePath = join(root, '结构.md');
+      const content = [
+        '# Top',
+        'intro',
+        '',
+        '````markdown',
+        '```',
+        '# fake',
+        '```',
+        '````',
+        '',
+        '<!--',
+        '# hidden',
+        '-->',
+        '',
+        'Setext',
+        '------',
+        'tail',
+      ].join('\r\n');
+      await fs.writeFile(filePath, content, 'utf8');
+      const provider = createTextMemoryFileProvider({ path: filePath });
+      try {
+        const result = await read(provider);
+        if (result.status !== 'ok') throw new Error(result.status);
+        expect(result.items.map((item) => item.text)).toEqual([
+          '# Top\r\nintro\r\n\r\n````markdown\r\n```\r\n# fake\r\n```\r\n````\r\n\r\n<!--\r\n# hidden\r\n-->\r\n',
+          'Setext\r\n------\r\ntail',
+        ]);
+        expect(result.items.every((item) => !item.text.startsWith('# fake'))).toBe(true);
+        expect(result.items.every((item) => !item.text.startsWith('# hidden'))).toBe(true);
       } finally {
         await provider.close();
       }

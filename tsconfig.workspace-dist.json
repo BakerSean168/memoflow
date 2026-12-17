@@ -66,6 +66,7 @@
       "@memoflow/ai-client": ["./packages/ai-client/dist/index.d.ts"],
       "@memoflow/label-contracts": ["./packages/label-contracts/dist/index.d.ts"],
       "@memoflow/label-contracts/*": ["./packages/label-contracts/dist/*.d.ts"],
+      "@memoflow/markdown": ["./packages/markdown/dist/index.d.ts"],
       "@memoflow/reliable-messaging-contracts": [
         "./packages/reliable-messaging-contracts/dist/index.d.ts"
       ],

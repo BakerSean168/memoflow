@@ -127,6 +127,7 @@ const domainAliasPackages = [
   'repository-ui',
   'operations-contracts',
   'label-contracts',
+  'markdown',
   'relation-contracts',
   'data-portability-contracts',
   'ai-contracts',

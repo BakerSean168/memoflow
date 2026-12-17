@@ -9,6 +9,7 @@ import {
   type MemoryFailure,
   type MemorySelection,
 } from '@memoflow/ai-contracts';
+import { chunkMarkdown as chunkMarkdownSource } from '@memoflow/markdown';
 import type { MemoryProviderItem, MemoryProviderPort } from '@memoflow/ai/ports';
 
 export const TEXT_MEMORY_FILE_EXTENSIONS = ['.txt', '.md'] as const;
@@ -994,44 +995,7 @@ function stripLineEnding(line: string): string {
 }
 
 function chunkMarkdownPreview(content: string): string[] {
-  const lines = splitRawLines(content);
-  if (!lines.length) return [];
-  const chunks: string[] = [];
-  const push = (start: number, end: number) => {
-    const text = lines.slice(start, end).join('');
-    if (text.trim()) chunks.push(text);
-  };
-
-  let bodyStart = 0;
-  if (stripLineEnding(lines[0]) === '---') {
-    for (let index = 1; index < lines.length; index++) {
-      const line = stripLineEnding(lines[index]);
-      if (line === '---' || line === '...') {
-        push(0, index + 1);
-        bodyStart = index + 1;
-        break;
-      }
-    }
-  }
-
-  let start = bodyStart;
-  let fence = '';
-  for (let index = bodyStart; index < lines.length; index++) {
-    const line = stripLineEnding(lines[index]);
-    const marker = line.match(/^\s*(`{3,}|~{3,})/u);
-    if (marker) {
-      if (!fence) fence = marker[1][0];
-      else if (marker[1][0] === fence) fence = '';
-      continue;
-    }
-    if (fence) continue;
-    if (/^(#{1,6})\s+(.+)$/u.test(line)) {
-      push(start, index);
-      start = index;
-    }
-  }
-  push(start, lines.length);
-  return chunks;
+  return chunkMarkdownSource(content, { includeFrontmatter: true }).map((chunk) => chunk.content);
 }
 
 function chunkPlainPreview(content: string): string[] {

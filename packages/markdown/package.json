@@ -1,0 +1,29 @@
+{
+  "name": "@memoflow/markdown",
+  "version": "0.0.1",
+  "private": false,
+  "type": "module",
+  "description": "Source-preserving Markdown parsing and chunking shared by context indexing and memory preview",
+  "files": [
+    "dist"
+  ],
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "mdast-util-from-markdown": "2.0.2",
+    "mdast-util-frontmatter": "2.0.1",
+    "micromark-extension-frontmatter": "2.0.0"
+  },
+  "devDependencies": {
+    "@types/mdast": "4.0.4",
+    "tsup": "^8.3.5",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "vitest": "^4.1.11"
+  }
+}
