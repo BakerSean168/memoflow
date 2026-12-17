@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, shallowRef } from 'vue';
+import { computed, inject, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { BookmarkPlus } from '@lucide/vue';
 import {
@@ -27,65 +27,85 @@ const open = ref(false);
 const text = ref('');
 const targetId = ref('');
 const draft = shallowRef<MemoryWriteDraft>();
-const preparedKey = ref('');
+let pending: AbortController | undefined;
 const busy = ref(false);
 const notice = ref('');
-const savedSource = ref('');
+const finished = ref(false);
 
 const writable = computed(() => memory?.writable.value ?? []);
 const target = computed(() =>
   writable.value.find((binding) => binding.bindingId === targetId.value),
 );
-const currentKey = computed(() => JSON.stringify([text.value, targetId.value]));
-const draftStale = computed(() => !!draft.value && preparedKey.value !== currentKey.value);
+const draftStale = computed(() => {
+  const prepared = draft.value;
+  return (
+    !!prepared &&
+    (prepared.text !== text.value ||
+      prepared.bindingId !== targetId.value ||
+      prepared.bindingVersion !== target.value?.bindingVersion)
+  );
+});
 const overLimit = computed(() => props.content.length > MEMORY_MAX_TEXT_CHARS);
 
 function show() {
   text.value = props.content.slice(0, MEMORY_MAX_TEXT_CHARS);
   targetId.value = memory?.defaultWritable.value?.bindingId ?? '';
   draft.value = undefined;
-  preparedKey.value = '';
   notice.value = '';
-  savedSource.value = '';
+  finished.value = false;
   open.value = true;
 }
 async function prepare() {
-  if (!memory || !target.value || busy.value || !text.value.trim()) return;
+  const binding = target.value;
+  if (!memory || !binding || busy.value || !text.value.trim()) return;
+  const controller = new AbortController();
+  pending = controller;
   busy.value = true;
   notice.value = '';
   try {
-    const result = await memory.prepare({ ...targetOf(target.value), text: text.value });
+    const result = await memory.prepare(
+      { ...targetOf(binding), text: text.value },
+      controller.signal,
+    );
+    if (controller.signal.aborted) {
+      if (result.status === 'ok') void memory.cancel(result.value);
+      return;
+    }
     if (result.status === 'ok') {
       draft.value = result.value;
-      preparedKey.value = currentKey.value;
     } else {
       draft.value = undefined;
       notice.value = t('aiAssistant.memory.prepareFailed', {
-        name: target.value.displayName,
+        name: binding.displayName,
         reason: t(`aiAssistant.memory.${result.status}`),
       });
     }
   } finally {
-    busy.value = false;
+    if (pending === controller) {
+      pending = undefined;
+      busy.value = false;
+    }
   }
 }
 async function confirmSave() {
-  if (!memory || !draft.value || draftStale.value || busy.value || savedSource.value) return;
+  const prepared = draft.value;
+  if (!memory || !prepared || draftStale.value || busy.value || finished.value) return;
   busy.value = true;
   notice.value = '';
   try {
-    const result = await memory.confirm(draft.value);
+    const result = await memory.confirm(prepared);
+    if (draft.value !== prepared) return;
+    // The host consumes the draft once. Ambiguous writes must not offer a retry.
+    draft.value = undefined;
+    finished.value = result.status === 'saved' || result.status === 'unknown';
+    const name = prepared.displayName;
     if (result.status === 'saved') {
-      savedSource.value = result.sourceId;
-      notice.value = t('aiAssistant.memory.savedReceipt', {
-        name: draft.value.displayName,
-        sourceId: result.sourceId,
-      });
+      notice.value = t('aiAssistant.memory.savedReceipt', { name, sourceId: result.sourceId });
     } else if (result.status === 'unknown') {
-      notice.value = t('aiAssistant.memory.saveUnknown', { name: draft.value.displayName });
+      notice.value = t('aiAssistant.memory.saveUnknown', { name });
     } else {
       notice.value = t('aiAssistant.memory.saveFailed', {
-        name: draft.value.displayName,
+        name,
         reason: t(`aiAssistant.memory.${result.status}`),
       });
     }
@@ -93,17 +113,27 @@ async function confirmSave() {
     busy.value = false;
   }
 }
-function close(next: boolean) {
-  if (!next && memory && draft.value && !savedSource.value && !busy.value) {
-    void memory.cancel(draft.value);
-    draft.value = undefined;
-  }
-  open.value = next;
+
+function reset() {
+  pending?.abort();
+  pending = undefined;
+  if (memory && draft.value && !busy.value) void memory.cancel(draft.value);
+  draft.value = undefined;
+  text.value = '';
+  notice.value = '';
+  busy.value = false;
+  open.value = false;
 }
+function close(next: boolean) {
+  if (next) open.value = true;
+  else if (!busy.value || pending) reset();
+}
+if (memory) watch(memory.epoch, reset, { flush: 'sync' });
+onScopeDispose(reset);
 </script>
 
 <template>
-  <template v-if="memory?.agent.value">
+  <template v-if="memory?.agent.value && writable.length">
     <Button
       type="button"
       variant="ghost"
@@ -123,62 +153,58 @@ function close(next: boolean) {
           <DialogDescription>{{ t('aiAssistant.memory.saveDescription') }}</DialogDescription>
         </DialogHeader>
         <div class="space-y-3 text-sm">
-          <p v-if="!writable.length" role="status" class="text-muted-foreground">
-            {{ t('aiAssistant.memory.noWritable') }}
-          </p>
-          <template v-else>
-            <div class="space-y-2">
-              <Label for="memory-save-body">{{ t('aiAssistant.memory.body') }}</Label>
-              <Textarea
-                id="memory-save-body"
-                v-model="text"
-                :rows="6"
-                :maxlength="MEMORY_MAX_TEXT_CHARS"
-              />
-              <p v-if="overLimit" class="text-xs text-muted-foreground">
-                {{ t('aiAssistant.memory.bodyTruncated', { max: MEMORY_MAX_TEXT_CHARS }) }}
-              </p>
-            </div>
-            <fieldset class="space-y-2">
-              <legend class="text-sm font-medium">{{ t('aiAssistant.memory.writeTarget') }}</legend>
-              <RadioGroup v-model="targetId" class="gap-2">
-                <Label
-                  v-for="binding in writable"
-                  :key="binding.bindingId"
-                  class="flex items-center gap-2 font-normal"
-                >
-                  <RadioGroupItem :value="binding.bindingId" />
-                  <span class="min-w-0 flex-1 truncate">{{ binding.displayName }}</span>
-                  <Badge v-if="binding.defaultWrite" variant="secondary">
-                    {{ t('aiAssistant.memory.defaultWrite') }}
-                  </Badge>
-                </Label>
-              </RadioGroup>
-            </fieldset>
-            <div v-if="draft" class="space-y-2 rounded-lg border p-3" data-testid="memory-draft">
-              <p class="font-medium">
-                {{
-                  t('aiAssistant.memory.draftTarget', {
-                    name: draft.displayName,
-                    sourceId: draft.sourceId,
-                  })
-                }}
-              </p>
-              <p class="text-xs text-muted-foreground">
-                {{ t('aiAssistant.memory.draftScope') }}
-              </p>
-              <p class="text-xs text-muted-foreground">
-                {{
-                  t('aiAssistant.memory.draftAgents', {
-                    agents: draft.accessibleAgentInstanceIds.join(', '),
-                  })
-                }}
-              </p>
-              <p v-if="draftStale" role="status" class="text-xs">
-                {{ t('aiAssistant.memory.draftStale') }}
-              </p>
-            </div>
-          </template>
+          <div class="space-y-2">
+            <Label for="memory-save-body">{{ t('aiAssistant.memory.body') }}</Label>
+            <Textarea
+              id="memory-save-body"
+              v-model="text"
+              :disabled="finished || busy"
+              :rows="6"
+              :maxlength="MEMORY_MAX_TEXT_CHARS"
+            />
+            <p v-if="overLimit" class="text-xs text-muted-foreground">
+              {{ t('aiAssistant.memory.bodyTruncated', { max: MEMORY_MAX_TEXT_CHARS }) }}
+            </p>
+          </div>
+          <fieldset class="space-y-2">
+            <legend class="text-sm font-medium">{{ t('aiAssistant.memory.writeTarget') }}</legend>
+            <RadioGroup :disabled="finished || busy" v-model="targetId" class="gap-2">
+              <Label
+                v-for="binding in writable"
+                :key="binding.bindingId"
+                class="flex items-center gap-2 font-normal"
+              >
+                <RadioGroupItem :value="binding.bindingId" />
+                <span class="min-w-0 flex-1 truncate">{{ binding.displayName }}</span>
+                <Badge v-if="binding.defaultWrite" variant="secondary">
+                  {{ t('aiAssistant.memory.defaultWrite') }}
+                </Badge>
+              </Label>
+            </RadioGroup>
+          </fieldset>
+          <div v-if="draft" class="space-y-2 rounded-lg border p-3" data-testid="memory-draft">
+            <p class="font-medium">
+              {{
+                t('aiAssistant.memory.draftTarget', {
+                  name: draft.displayName,
+                  sourceId: draft.sourceId,
+                })
+              }}
+            </p>
+            <p class="text-xs text-muted-foreground">
+              {{ t('aiAssistant.memory.draftScope') }}
+            </p>
+            <p class="text-xs text-muted-foreground">
+              {{
+                t('aiAssistant.memory.draftAgents', {
+                  agents: draft.accessibleAgentInstanceIds.join(', '),
+                })
+              }}
+            </p>
+            <p v-if="draftStale" role="status" class="text-xs">
+              {{ t('aiAssistant.memory.draftStale') }}
+            </p>
+          </div>
           <p v-if="notice" role="status" class="break-words text-xs">{{ notice }}</p>
         </div>
         <DialogFooter class="gap-2">
@@ -186,7 +212,7 @@ function close(next: boolean) {
             {{ t('aiAssistant.memory.cancel') }}
           </Button>
           <Button
-            v-if="writable.length && !savedSource"
+            v-if="!finished"
             variant="outline"
             :disabled="busy || !text.trim() || !target"
             @click="prepare"
@@ -194,7 +220,7 @@ function close(next: boolean) {
             {{ draft ? t('aiAssistant.memory.reprepare') : t('aiAssistant.memory.prepare') }}
           </Button>
           <Button
-            v-if="writable.length && !savedSource"
+            v-if="!finished"
             :disabled="busy || !draft || draftStale"
             data-testid="memory-save-confirm"
             @click="confirmSave"

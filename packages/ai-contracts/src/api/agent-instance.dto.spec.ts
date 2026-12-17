@@ -1,7 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { CreateAgentInstanceSchema, AgentRegistryCommandSchema } from './agent-instance.dto';
+import {
+  CreateAgentInstanceSchema,
+  AgentRegistryCommandSchema,
+  resolveAgentForConnection,
+} from './agent-instance.dto';
 
 describe('Agent registry contracts', () => {
+  it('resolves model bindings and rejects ambiguous enabled owners', () => {
+    const instance = {
+      instanceId: 'work',
+      driver: 'codex' as const,
+      name: 'Work',
+      enabled: true,
+      accentColor: '#6469da',
+      revision: 1,
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    const binding = { instanceId: 'work', connectionId: 'conn', modelId: 'a' };
+    const snapshot = { instances: [instance], bindings: [binding, { ...binding, modelId: 'b' }] };
+    expect(resolveAgentForConnection(snapshot, 'conn')).toBe(instance);
+    const other = { ...instance, instanceId: 'personal', legacyConnectionId: 'conn' };
+    const both = { ...snapshot, instances: [instance, other] };
+    expect(resolveAgentForConnection(both, 'conn')).toBeUndefined();
+    other.enabled = false;
+    expect(resolveAgentForConnection(both, 'conn')).toBe(instance);
+  });
+
   it('rejects the retired Mastra driver', () => {
     expect(
       CreateAgentInstanceSchema.safeParse({

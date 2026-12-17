@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { BookOpen, Search, X } from '@lucide/vue';
 import {
@@ -29,6 +29,18 @@ type Consent = {
 };
 const consent = shallowRef<Consent>();
 const preview = shallowRef<{ binding: MemoryBindingSummary; value: MemoryPreview }>();
+let pending: AbortController | undefined;
+
+// Closing the popover (or unmounting on an Agent/conversation switch) must discard
+// any preview still on screen or in flight, so stale content never reappears.
+function clearPreview() {
+  pending?.abort();
+  pending = undefined;
+  busy.value = false;
+  preview.value = undefined;
+  consent.value = undefined;
+  notice.value = '';
+}
 
 const catalogError = computed(() =>
   memory.catalog.value && memory.catalog.value.status !== 'ok' ? memory.catalog.value.status : '',
@@ -43,6 +55,7 @@ function kindLabel(binding: MemoryBindingSummary) {
   return kind ? t(`aiAssistant.memory.${kind}`) : t('common.unknown');
 }
 function askConsent(binding: MemoryBindingSummary, operation: 'search' | 'get') {
+  if (busy.value) return;
   const query = (queries.value[binding.bindingId] ?? '').trim();
   if (operation === 'search' && !query) return;
   notice.value = '';
@@ -55,27 +68,39 @@ function refuseConsent() {
   notice.value = t('aiAssistant.memory.consentRefused');
 }
 async function confirmConsent() {
-  const pending = consent.value;
-  if (!pending || busy.value) return;
+  const pendingConsent = consent.value;
+  if (!pendingConsent || busy.value) return;
+  const controller = new AbortController();
+  pending = controller;
   busy.value = true;
   notice.value = '';
   try {
     const result = await memory.preview(
-      pending.operation === 'search'
-        ? { ...targetOf(pending.binding), operation: 'search', query: pending.query }
-        : { ...targetOf(pending.binding), operation: 'get' },
+      pendingConsent.operation === 'search'
+        ? {
+            ...targetOf(pendingConsent.binding),
+            operation: 'search',
+            query: pendingConsent.query,
+          }
+        : { ...targetOf(pendingConsent.binding), operation: 'get' },
+      controller.signal,
     );
+    // A late result after the popover closed or a switch is not applied.
+    if (controller.signal.aborted) return;
     consent.value = undefined;
     if (result.status === 'ok') {
-      preview.value = { binding: pending.binding, value: result.value };
+      preview.value = { binding: pendingConsent.binding, value: result.value };
     } else {
       notice.value = t('aiAssistant.memory.previewFailed', {
-        name: pending.binding.displayName,
+        name: pendingConsent.binding.displayName,
         reason: t(`aiAssistant.memory.${result.status}`),
       });
     }
   } finally {
-    busy.value = false;
+    if (pending === controller) {
+      pending = undefined;
+      busy.value = false;
+    }
   }
 }
 function toggleItem(item: MemoryPreview['items'][number]) {
@@ -92,6 +117,14 @@ function toggleItem(item: MemoryPreview['items'][number]) {
         ? t('aiAssistant.memory.previewExpired', { name: preview.value.binding.displayName })
         : '';
 }
+watch(
+  open,
+  (isOpen) => {
+    if (!isOpen) clearPreview();
+  },
+  { flush: 'sync' },
+);
+onScopeDispose(clearPreview);
 </script>
 
 <template>
@@ -242,7 +275,7 @@ function toggleItem(item: MemoryPreview['items'][number]) {
                 variant="ghost"
                 class="px-2"
                 :aria-label="t('aiAssistant.memory.closePreview')"
-                @click="preview = undefined"
+                @click="clearPreview"
               >
                 <X class="size-4" aria-hidden="true" />
               </Button>

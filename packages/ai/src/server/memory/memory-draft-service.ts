@@ -130,6 +130,9 @@ export function createMemoryDraftService(options: MemoryDraftServiceOptions): Me
       const { binding, conversationId, revision, value } = draft;
       const access = scope.access(context, binding, conversationId, 'remember', draft);
       const { provider } = await access.probe();
+      // Recheck that the live owner still owns the conversation after the async probe.
+      if (context.verifyWriteScope && !(await access.call(context.verifyWriteScope)))
+        reject('unauthorized');
       access.check();
       // Nothing after dispatch may imply rollback when the adapter loses the outcome.
       try {

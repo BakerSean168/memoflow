@@ -2,6 +2,8 @@ import { ipcMain } from 'electron';
 import { AIChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
 import {
   AgentConversationSelectionSchema,
+  agentMemoryKey,
+  resolveAgentForConnection,
   MemoryRequestSchemas,
   MemoryResultSchemas,
   type MemoryOperation,
@@ -141,18 +143,21 @@ async function verifyScope(
   instance: AITransportModuleInstance,
   identityId: string,
   request: MemoryRequest<MemoryOperation>,
-): Promise<ScopeFailure | null> {
+): Promise<ScopeFailure | { agentKey: string }> {
   const registry = instance.agentRegistry;
   if (!registry) return UNAVAILABLE;
-  let instances;
+  let snapshot;
   try {
-    instances = (await registry.list(identityId)).instances;
+    snapshot = await registry.list(identityId);
   } catch {
     return UNAVAILABLE;
   }
-  const agent = instances.find((candidate) => candidate.instanceId === request.agentInstanceId);
+  const agent = snapshot.instances.find(
+    (candidate) => candidate.instanceId === request.agentInstanceId,
+  );
   if (!agent || !agent.enabled) return FORBIDDEN;
-  if (!('conversationId' in request)) return null;
+  const scope = { agentKey: agentMemoryKey(agent) };
+  if (!('conversationId' in request)) return scope;
 
   const runtime = instance.localAgentRuntime;
   if (!runtime) return UNAVAILABLE;
@@ -162,7 +167,11 @@ async function verifyScope(
   } catch {
     return UNAVAILABLE;
   }
-  if (!conversations.some((conversation) => conversation.id === request.conversationId))
+  const conversation = conversations.find((item) => item.id === request.conversationId);
+  if (
+    !conversation ||
+    resolveAgentForConnection(snapshot, conversation.connectionId)?.instanceId !== agent.instanceId
+  )
     return FORBIDDEN;
   let selection;
   try {
@@ -173,10 +182,10 @@ async function verifyScope(
   } catch {
     return UNAVAILABLE;
   }
-  if (selection === null) return null;
+  if (selection === null) return scope;
   const parsedSelection = AgentConversationSelectionSchema.safeParse(selection);
   if (!parsedSelection.success) return UNAVAILABLE;
-  return parsedSelection.data.agentInstanceId === request.agentInstanceId ? null : FORBIDDEN;
+  return parsedSelection.data.agentInstanceId === request.agentInstanceId ? scope : FORBIDDEN;
 }
 
 /**
@@ -233,19 +242,25 @@ export function registerMemoryHandlers(
       sender?.once?.('destroyed', onDestroyed);
 
       try {
-        const scopeFailure = await verifyScope(
-          instance,
-          requestContext.identityId,
-          parsedRequest.data,
-        );
+        const scope = await verifyScope(instance, requestContext.identityId, parsedRequest.data);
         if (abortController.signal.aborted) {
           return ok({ status: 'cancelled' } as MemoryResult<MemoryOperation>);
         }
         if (memoryState.disposed) return fail(UNAVAILABLE);
-        if (scopeFailure) return fail(scopeFailure);
+        if ('code' in scope) return fail(scope);
         if (resolveProfileId(memory) !== profileId) return fail(UNAVAILABLE);
 
+        const changedScope = async (): Promise<ScopeFailure | null> => {
+          const latest = await verifyScope(instance, requestContext.identityId, parsedRequest.data);
+          if (resolveProfileId(memory) !== profileId) return UNAVAILABLE;
+          if ('code' in latest) return latest;
+          return latest.agentKey === scope.agentKey ? null : FORBIDDEN;
+        };
         const context: MemoryCallContext = {
+          agentKey: scope.agentKey,
+          ...(operation === 'confirm'
+            ? { verifyWriteScope: async () => !(await changedScope()) }
+            : {}),
           profileId,
           identityId: requestContext.identityId,
           agentInstanceId: parsedRequest.data.agentInstanceId,
@@ -262,6 +277,19 @@ export function registerMemoryHandlers(
         }
 
         const result = parseOperationResult(operation, rawResult);
+        // Re-check ownership after asynchronous reads and draft preparation.
+        // A completed write still needs its acknowledgement even after a switch.
+        if (
+          result?.status === 'ok' &&
+          !abortController.signal.aborted &&
+          (operation === 'preview' ||
+            operation === 'prepare' ||
+            operation === 'select' ||
+            operation === 'discover')
+        ) {
+          const failure = await changedScope();
+          if (failure && !abortController.signal.aborted) return fail(failure);
+        }
         const profileChanged = resolveProfileId(memory) !== profileId;
         if (abortController.signal.aborted || profileChanged) {
           const status =

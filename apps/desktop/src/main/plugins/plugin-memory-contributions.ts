@@ -1,9 +1,9 @@
-import type { MemoryCallContext, MemoryProviderPort } from '@memoflow/ai';
 import type {
   MemoryCapabilities,
   MemoryFailure,
   MemorySourceDescriptor,
 } from '@memoflow/ai-contracts';
+import type { MemoryCallContext, MemoryProviderPort } from '@memoflow/ai';
 import { createPluginMemoryLifecycle } from './plugin-memory-lifecycle';
 import type { PluginRuntimeSupervisor } from './plugin-runtime-supervisor';
 import type { PluginRegistry } from './plugin-registry';

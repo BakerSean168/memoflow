@@ -108,6 +108,7 @@ export class PiDriver {
         yield { type: 'cancelled' };
         return;
       }
+      if (input.beforePrompt) await input.beforePrompt();
       const contextText = formatNativeAdditionalContext(input.additionalContext);
       const response = z.object({ disposition: z.string().optional() }).parse(
         await this.rpc.request('prompt', {

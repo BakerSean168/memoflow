@@ -480,6 +480,7 @@ export class AcpDriver {
         return;
       }
       yield { type: 'session', nativeSessionId: sessionId, accountFingerprint: fingerprint };
+      if (input.beforePrompt) await input.beforePrompt();
       const contextText = formatNativeAdditionalContext(input.additionalContext);
       const transport = this.transport!;
       void transport

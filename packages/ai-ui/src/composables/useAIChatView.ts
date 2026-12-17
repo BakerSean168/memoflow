@@ -1,3 +1,4 @@
+import { resolveAgentForConnection } from '@memoflow/ai-contracts';
 import { aiUiHost } from '../ai-ui-host';
 import { ChatMemoryKey, useChatMemory } from './useChatMemory';
 import { computed, provide, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -482,7 +483,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
         knowledgeCaptureWorkflow.knowledgeCaptureRun.value,
       ].some((run) => run && !['completed', 'failed', 'cancelled'].includes(run.status)),
   );
-  const memoryAgentInstance = () => {
+  const memoryAgentInstance = computed(() => {
     const choice = chatSession.runtimeChoice.value;
     if (
       toolMode.value !== 'chat' ||
@@ -490,10 +491,11 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       choice.runtimeKind !== 'local_agent'
     )
       return undefined;
-    return catalog.snapshot.value?.instances.find(
-      (instance) => instance.enabled && instance.legacyConnectionId === choice.connectionId,
-    );
-  };
+    const snapshot = catalog.snapshot.value;
+    return snapshot && choice.connectionId
+      ? resolveAgentForConnection(snapshot, choice.connectionId)
+      : undefined;
+  });
   if (aiUiHost.memoryClient) {
     provide(
       ChatMemoryKey,
@@ -510,8 +512,8 @@ export function useAIChatView(options: UseAIChatViewOptions) {
             getDefaultConversationName('chat'),
             signal,
           ),
-        agent: () => memoryAgentInstance()?.instanceId,
-        agentName: () => memoryAgentInstance()?.name,
+        agent: () => memoryAgentInstance.value?.instanceId,
+        agentName: () => memoryAgentInstance.value?.name,
       }),
     );
   }

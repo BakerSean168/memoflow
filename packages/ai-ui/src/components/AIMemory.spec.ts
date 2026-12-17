@@ -91,7 +91,10 @@ const draft = {
 function fakeMemory() {
   const selection = useMemorySelection();
   const preview = vi.fn(async () => ({ status: 'ok' as const, value: previewValue }));
-  const prepare = vi.fn(async () => ({ status: 'ok' as const, value: draft }));
+  const prepare = vi.fn(async ({ text }: { text: string }) => ({
+    status: 'ok' as const,
+    value: { ...draft, text },
+  }));
   const confirm = vi.fn(async () => ({
     status: 'saved' as const,
     sourceId: 'svc.memory',
@@ -136,15 +139,28 @@ function buttonByText(wrapper: ReturnType<typeof mount>, text: string) {
   if (!button) throw new Error(`button not found: ${text}; saw: ${wrapper.text()}`);
   return button;
 }
+function deferred<T>() {
+  let resolve: (value: T) => void = () => undefined;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
+}
+
+async function openPicker(memory: ChatMemoryContext) {
+  const wrapper = mount(AIMemoryPicker, {
+    props: { memory },
+    global: { plugins: [i18n()] },
+  });
+  wrapper.getComponent({ name: 'Popover' }).vm.$emit('update:open', true);
+  await wrapper.get('input').setValue('发布流程');
+  return wrapper;
+}
 
 describe('AIMemoryPicker consent and preview', () => {
   it('refusing consent issues no query, confirming previews and toggles items', async () => {
     const { memory, preview, selection } = fakeMemory();
-    const wrapper = mount(AIMemoryPicker, {
-      props: { memory },
-      global: { plugins: [i18n()] },
-    });
-    await wrapper.find('input').setValue('发布流程');
+    const wrapper = await openPicker(memory);
     await buttonByText(wrapper, '查询').trigger('click');
     expect(wrapper.find('[data-testid="memory-consent"]').exists()).toBe(true);
     expect(wrapper.text()).toContain('发布流程');
@@ -163,6 +179,44 @@ describe('AIMemoryPicker consent and preview', () => {
     expect(selection.items.value).toHaveLength(1);
     await buttonByText(wrapper, '发布前先跑定向测试').trigger('click');
     expect(selection.items.value).toHaveLength(0);
+  });
+
+  it('closing the popover drops the preview so it does not reappear', async () => {
+    const { memory } = fakeMemory();
+    const wrapper = await openPicker(memory);
+    await buttonByText(wrapper, '查询').trigger('click');
+    await buttonByText(wrapper, '确认发送并预览').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="memory-preview"]').exists()).toBe(true);
+
+    const popover = wrapper.findComponent({ name: 'Popover' });
+    popover.vm.$emit('update:open', false);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="memory-preview"]').exists()).toBe(false);
+
+    popover.vm.$emit('update:open', true);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="memory-preview"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('发布前先跑定向测试');
+  });
+
+  it('does not apply a preview that resolves after the popover closed', async () => {
+    const { memory, preview } = fakeMemory();
+    const pendingPreview = deferred<{ status: 'ok'; value: typeof previewValue }>();
+    preview.mockReturnValueOnce(pendingPreview.promise);
+    const wrapper = await openPicker(memory);
+    await buttonByText(wrapper, '查询').trigger('click');
+    await buttonByText(wrapper, '确认发送并预览').trigger('click');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="memory-preview"]').exists()).toBe(false);
+
+    wrapper.findComponent({ name: 'Popover' }).vm.$emit('update:open', false);
+    await flushPromises();
+
+    pendingPreview.resolve({ status: 'ok', value: previewValue });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="memory-preview"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain('发布前先跑定向测试');
   });
 });
 
@@ -192,6 +246,38 @@ describe('AIMemorySave confirmation', () => {
     expect(wrapper.text()).toContain('已保存到「团队记忆」（svc.memory）');
   });
 
+  it('does not allow another confirmation when the write result is unknown', async () => {
+    const { memory } = fakeMemory();
+    memory.confirm = vi.fn(async () => ({ status: 'unknown' as const }));
+    const wrapper = mount(AIMemorySave, {
+      props: { content: '记住这件事' },
+      global: { plugins: [i18n()], provide: { [ChatMemoryKey as symbol]: memory } },
+    });
+    await wrapper.get('[data-testid="memory-save-trigger"]').trigger('click');
+    await buttonByText(wrapper, '准备确认').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="memory-save-confirm"]').trigger('click');
+    await flushPromises();
+    expect(memory.confirm).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-testid="memory-save-confirm"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('团队记忆');
+  });
+
+  it('invalidates a pending draft when the conversation changes', async () => {
+    const { memory, cancel } = fakeMemory();
+    const wrapper = mount(AIMemorySave, {
+      props: { content: '记住这件事' },
+      global: { plugins: [i18n()], provide: { [ChatMemoryKey as symbol]: memory } },
+    });
+    await wrapper.get('[data-testid="memory-save-trigger"]').trigger('click');
+    await buttonByText(wrapper, '准备确认').trigger('click');
+    await flushPromises();
+    memory.epoch.value++;
+    await flushPromises();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-testid="memory-draft"]').exists()).toBe(false);
+  });
+
   it('cancelling a prepared draft writes nothing', async () => {
     const { memory, confirm, cancel } = fakeMemory();
     const wrapper = mount(AIMemorySave, {
@@ -205,6 +291,27 @@ describe('AIMemorySave confirmation', () => {
     await flushPromises();
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('drops a prepared draft that resolves after an Agent switch', async () => {
+    const { memory, prepare, cancel } = fakeMemory();
+    const pendingPrepare = deferred<{ status: 'ok'; value: typeof draft }>();
+    prepare.mockReturnValueOnce(pendingPrepare.promise);
+    const wrapper = mount(AIMemorySave, {
+      props: { content: '记住这件事' },
+      global: { plugins: [i18n()], provide: { [ChatMemoryKey as symbol]: memory } },
+    });
+    await wrapper.find('[data-testid="memory-save-trigger"]').trigger('click');
+    await buttonByText(wrapper, '准备确认').trigger('click');
+    await flushPromises();
+
+    memory.epoch.value++;
+    await flushPromises();
+
+    pendingPrepare.resolve({ status: 'ok', value: { ...draft, text: '记住这件事' } });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="memory-draft"]').exists()).toBe(false);
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 });
 

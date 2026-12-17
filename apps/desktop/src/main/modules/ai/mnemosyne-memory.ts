@@ -56,6 +56,30 @@ export const MNEMOSYNE_TOOL_MAPPING: McpMemoryMapping = {
   },
 };
 
+const MAX_DISPLAY_NAME = 120;
+
+/** Only the origin belongs in consent UI. Preserve the domain suffix and port. */
+export function externalMemoryDisplayName(endpoint: string, configuredName?: string): string {
+  const name = configuredName?.trim();
+  if (name) {
+    const bounded = name
+      .slice(0, MAX_DISPLAY_NAME)
+      .replace(/[\uD800-\uDBFF]$/, '')
+      .trimEnd();
+    if (bounded) return bounded;
+  }
+  const service = MNEMOSYNE_MEMORY_CONTRIBUTION.displayName;
+  try {
+    const url = new URL(endpoint);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return service;
+    const prefix = `${service} at ${url.protocol}//`;
+    const available = MAX_DISPLAY_NAME - prefix.length;
+    return prefix + (url.host.length > available ? '…' + url.host.slice(1 - available) : url.host);
+  } catch {
+    return service;
+  }
+}
+
 export interface MnemosyneMemoryOptions {
   /** User-authorized MCP endpoint. Credentials must not be embedded in the URL. */
   readonly endpoint: string;
@@ -69,6 +93,7 @@ export interface MnemosyneMemoryOptions {
    */
   readonly resolveCredential?: () => Promise<string | undefined>;
   readonly timeoutMs?: number;
+  readonly mapping?: McpMemoryMapping;
 }
 
 function validatedEndpoint(raw: string): URL {
@@ -84,6 +109,7 @@ function validatedEndpoint(raw: string): URL {
 }
 
 async function connectMnemosyne(
+  signal: AbortSignal,
   endpoint: URL,
   resolveCredential: MnemosyneMemoryOptions['resolveCredential'],
 ): Promise<McpMemoryConnection> {
@@ -95,7 +121,12 @@ async function connectMnemosyne(
       : {}),
   });
   const client = new Client({ name: 'memoflow-memory', version: '1.0.0' });
-  await client.connect(transport);
+  try {
+    await client.connect(transport, { signal });
+  } catch (error) {
+    await client.close().catch(() => undefined);
+    throw error;
+  }
   return {
     async listTools(signal) {
       const { tools } = await client.listTools(undefined, { signal });
@@ -120,14 +151,14 @@ export function createMnemosyneMemoryProvider(
 ): McpMemoryProviderHandle {
   const endpoint = validatedEndpoint(options.endpoint);
   return createMcpMemoryProvider({
-    mapping: MNEMOSYNE_TOOL_MAPPING,
+    mapping: options.mapping ?? MNEMOSYNE_TOOL_MAPPING,
     bank: options.bank,
     authorized: options.authorized,
     timeoutMs: options.timeoutMs,
     // Origin only: enough for the user to see where a query goes, with no
-    // path, query string or credential material.
-    destinationLabel: `Mnemosyne at ${endpoint.origin}`,
-    connect: () => connectMnemosyne(endpoint, options.resolveCredential),
+    // path, query string, bank or credential material.
+    destinationLabel: externalMemoryDisplayName(endpoint.href),
+    connect: (signal) => connectMnemosyne(signal, endpoint, options.resolveCredential),
   });
 }
 

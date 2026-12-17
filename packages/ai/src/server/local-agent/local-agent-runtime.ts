@@ -289,7 +289,7 @@ export interface LocalAgentRuntimeOptions {
   resolveMemoryScope?: (
     identityId: string,
     connectionId: string,
-  ) => Promise<Pick<MemoryTurnContext, 'profileId' | 'agentInstanceId'> | undefined>;
+  ) => Promise<Pick<MemoryTurnContext, 'profileId' | 'agentInstanceId' | 'agentKey'> | undefined>;
   createDriver?: (connection: LocalAgentConnection, cwd: string) => Driver;
   /**
    * Resolve a host-vault credential handle for a user-added ACP Agent.
@@ -2133,6 +2133,7 @@ export class LocalAgentRuntime {
     const context: MemoryTurnContext = {
       profileId: scope.profileId,
       agentInstanceId: scope.agentInstanceId,
+      agentKey: scope.agentKey,
       identityId,
       conversationId,
       runId,
@@ -2153,12 +2154,15 @@ export class LocalAgentRuntime {
           current.id !== connection.id ||
           current.revision !== connection.revision ||
           latest?.profileId !== context.profileId ||
-          latest.agentInstanceId !== context.agentInstanceId
+          latest.agentInstanceId !== context.agentInstanceId ||
+          latest.agentKey !== context.agentKey
         )
           throw new MemorySelectionError(omittedMemory(refs, 'conflict'));
         this.assertActive();
         signal.throwIfAborted();
         checkedPreviews(refs, await memoryTurn.revalidate(context, items), previews);
+        this.assertActive();
+        signal.throwIfAborted();
       },
     };
   }
@@ -2636,6 +2640,7 @@ export class LocalAgentRuntime {
           ...(input.modelOptions ? { modelOptions: input.modelOptions } : {}),
           content: nativeAttachmentPrompt(input.content, attachments ?? []),
           ...(Object.keys(additionalContext).length ? { additionalContext } : {}),
+          ...(memory ? { beforePrompt: memory.revalidate } : {}),
           attachments,
           mcp: run.grant,
           signal: run.abort.signal,

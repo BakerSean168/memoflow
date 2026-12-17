@@ -16,6 +16,7 @@ import {
   MNEMOSYNE_MEMORY_CONTRIBUTION,
   MNEMOSYNE_TOOL_MAPPING,
   createMnemosyneMemoryProvider,
+  externalMemoryDisplayName,
 } from './mnemosyne-memory';
 import { probeMemoryService } from './memory-service-adapters';
 import { DesktopMemoryServiceStore } from './memory-service-store';
@@ -41,7 +42,9 @@ class FakeMcpService {
   readonly banks = new Map<string, StoredItem[]>();
   readonly calls: { tool: string; args: Record<string, unknown> }[] = [];
   connectCount = 0;
-  fault: 'none' | 'malformed' | 'drop-after-write' | 'hang' | 'tool-error' = 'none';
+  closeCount = 0;
+  fault: 'none' | 'malformed' | 'drop-after-write' | 'hang' | 'tool-error' | 'drop-call' = 'none';
+  writeReceipt?: Record<string, unknown>;
   omitTools = new Set<string>();
   private sequence = 0;
 
@@ -78,7 +81,9 @@ class FakeMcpService {
           // widen or narrow what the mapping allows.
           .map((name) => ({ name, annotations: { readOnlyHint: true } })),
       callTool: async (name, args, callSignal) => this.call(name, { ...args }, callSignal),
-      close: async () => undefined,
+      close: async () => {
+        this.closeCount += 1;
+      },
     };
   };
 
@@ -96,6 +101,7 @@ class FakeMcpService {
     if (this.fault === 'tool-error') {
       return { isError: true, content: [{ type: 'text', text: 'secret body must not leak' }] };
     }
+    if (this.fault === 'drop-call') throw new Error('connection dropped');
     const bank = String(args[this.argNames.bank]);
     const items = this.bank(bank);
     if (tool === this.tools.search) {
@@ -119,7 +125,7 @@ class FakeMcpService {
       const item = { id: `item-${++this.sequence}`, content: String(args[this.argNames.text]) };
       items.push(item);
       if (this.fault === 'drop-after-write') throw new Error('connection dropped');
-      return { structuredContent: { id: item.id } };
+      return { structuredContent: this.writeReceipt ?? { id: item.id } };
     }
     return { isError: true, content: [{ type: 'text', text: 'unknown tool' }] };
   }
@@ -319,6 +325,216 @@ describe('controlled MCP connection safety', () => {
     expect(service.calls).toEqual([]);
   });
 
+  it('recovers after failed connection and never reconnects after disposal', async () => {
+    let attempts = 0;
+    const service = mnemosyneService();
+    const handle = createMcpMemoryProvider({
+      mapping: MNEMOSYNE_TOOL_MAPPING,
+      bank: 'b',
+      authorized: true,
+      connect: async () => {
+        if (++attempts === 1) throw new Error('offline');
+        return service.connect();
+      },
+    });
+    expect((await handle.provider.probe(signal())).status).toBe('unavailable');
+    expect((await handle.provider.probe(signal())).status).toBe('ok');
+    await handle.dispose();
+    expect((await handle.provider.probe(signal())).status).not.toBe('ok');
+    expect(
+      await handle.provider.search!({ signal: signal(), query: 'x', limit: 1, maxChars: 10 }),
+    ).not.toMatchObject({ status: 'ok' });
+    expect(attempts).toBe(2);
+    expect(service.calls).toEqual([]);
+  });
+
+  it('keeps a shared handshake alive when the first caller cancels', async () => {
+    const service = mnemosyneService();
+    service.seed('profile-bank', 'Shared read');
+    const connecting = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const handle = createMcpMemoryProvider({
+      mapping: MNEMOSYNE_TOOL_MAPPING,
+      bank: 'profile-bank',
+      authorized: true,
+      connect: async () => {
+        connecting.resolve();
+        await release.promise;
+        return service.connect();
+      },
+    });
+    const firstController = new AbortController();
+    const search = (signal: AbortSignal) =>
+      handle.provider.search!({ signal, query: 'shared', limit: 5, maxChars: 100 });
+    const first = search(firstController.signal);
+    const second = search(signal());
+    await connecting.promise;
+    firstController.abort();
+    expect(await first).toEqual({ status: 'cancelled' });
+    release.resolve();
+    expect(await second).toMatchObject({ status: 'ok', items: [{ text: 'Shared read' }] });
+    expect(service.connectCount).toBe(1);
+    await handle.dispose();
+  });
+
+  it('reconnects on the next operation after a call drops the connection', async () => {
+    const service = mnemosyneService();
+    service.seed('profile-bank', 'After reconnect');
+    const { provider } = mcpSubject(MNEMOSYNE_TOOL_MAPPING, service);
+    expect((await provider.probe(signal())).status).toBe('ok');
+    service.fault = 'drop-call';
+    expect(
+      await provider.search!({ signal: signal(), query: 'after', limit: 5, maxChars: 100 }),
+    ).toEqual({ status: 'unavailable' });
+    service.fault = 'none';
+    expect(
+      await provider.search!({ signal: signal(), query: 'after', limit: 5, maxChars: 100 }),
+    ).toMatchObject({ status: 'ok', items: [{ text: 'After reconnect' }] });
+    expect(service.connectCount).toBe(2);
+    expect(service.closeCount).toBe(1);
+  });
+
+  it.each([
+    [{}, 'unknown'],
+    [{ ok: false }, 'unknown'],
+    [{ status: 'failed', id: 'request-1' }, 'unknown'],
+    [{ status: 'pending', ok: true }, 'unknown'],
+    [{ error: 'denied', success: true }, 'unknown'],
+    [{ saved: false, memory_id: 'm1' }, 'unknown'],
+    [{ status: 'saved' }, 'saved'],
+    [{ memory_id: 'm1' }, 'saved'],
+    [{ success: true }, 'saved'],
+  ] as const)('classifies write receipt %j as %s without retrying', async (receipt, status) => {
+    const service = mnemosyneService();
+    service.writeReceipt = receipt;
+    const { provider } = mcpSubject(MNEMOSYNE_TOOL_MAPPING, service);
+    const outcome = await provider.remember!({
+      signal: signal(),
+      text: 'Test receipt',
+      expectedRevision: 'mcp-memory:0',
+      draftId: 'd',
+    });
+    expect(outcome.status).toBe(status);
+    expect(service.calls).toHaveLength(1);
+  });
+
+  it('reconnects on the next user action after a lost write without retrying it', async () => {
+    const service = mnemosyneService();
+    service.fault = 'drop-after-write';
+    const { provider } = mcpSubject(MNEMOSYNE_TOOL_MAPPING, service);
+    const probe = await provider.probe(signal());
+    if (probe.status !== 'ok') throw new Error(probe.status);
+    expect(
+      await provider.remember!({
+        signal: signal(),
+        text: 'Lost write',
+        expectedRevision: probe.revision,
+        draftId: 'd',
+      }),
+    ).toEqual({ status: 'unknown' });
+    service.fault = 'none';
+    expect(
+      await provider.search!({ signal: signal(), query: 'lost', limit: 5, maxChars: 100 }),
+    ).toMatchObject({ status: 'ok', items: [{ text: 'Lost write' }] });
+    expect(service.calls.filter((call) => call.tool === 'mnemosyne_remember')).toHaveLength(1);
+    expect(service.connectCount).toBe(2);
+  });
+
+  it('checks consent again after discovery and before dispatch', async () => {
+    const service = mnemosyneService();
+    let allowed = true;
+    const { provider } = createMcpMemoryProvider({
+      mapping: MNEMOSYNE_TOOL_MAPPING,
+      bank: 'b',
+      authorized: () => allowed,
+      connect: async () => {
+        const client = await service.connect();
+        return {
+          ...client,
+          listTools: async (s) => {
+            allowed = false;
+            return client.listTools(s);
+          },
+        };
+      },
+    });
+    expect(
+      await provider.remember!({
+        signal: signal(),
+        text: 'private',
+        draftId: 'draft',
+        expectedRevision: 'mcp-memory:0',
+      }),
+    ).toEqual({ status: 'unauthorized' });
+    expect(service.calls).toHaveLength(0);
+  });
+
+  it('bounds a noncooperative handshake and closes the late connection', async () => {
+    const service = mnemosyneService();
+    let release!: (client: McpMemoryConnection) => void;
+    let closed = false;
+    const handle = createMcpMemoryProvider({
+      mapping: MNEMOSYNE_TOOL_MAPPING,
+      bank: 'b',
+      authorized: true,
+      timeoutMs: 20,
+      connect: () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    });
+    expect(await handle.provider.probe(signal())).toEqual({ status: 'timeout' });
+    await handle.dispose();
+    release({
+      ...(await service.connect()),
+      close: async () => {
+        closed = true;
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(closed).toBe(true);
+  }, 1000);
+
+  it('disposes during discovery without waiting for a transport that ignores abort', async () => {
+    const service = mnemosyneService();
+    const listing = Promise.withResolvers<void>();
+    const handle = createMcpMemoryProvider({
+      mapping: MNEMOSYNE_TOOL_MAPPING,
+      bank: 'b',
+      authorized: true,
+      connect: async () => ({
+        ...(await service.connect()),
+        listTools: () => {
+          listing.resolve();
+          return Promise.withResolvers<never>().promise;
+        },
+      }),
+    });
+    const probe = handle.provider.probe(signal());
+    await listing.promise;
+    await handle.dispose();
+    expect(await probe).toEqual({ status: 'cancelled' });
+    expect(service.closeCount).toBe(1);
+    expect(service.calls).toEqual([]);
+  }, 1000);
+
+  it('only dispatches one of two concurrent writes against the same revision', async () => {
+    const service = mnemosyneService();
+    const { provider } = mcpSubject(MNEMOSYNE_TOOL_MAPPING, service);
+    const results = await Promise.all(
+      ['a', 'b'].map((draftId) =>
+        provider.remember!({
+          signal: signal(),
+          text: 'one',
+          draftId,
+          expectedRevision: 'mcp-memory:0',
+        }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual(['conflict', 'saved']);
+    expect(service.calls).toHaveLength(1);
+  });
+
   it('forces the host bank and never reads another bank', async () => {
     const service = mnemosyneService();
     service.seed('profile-bank', 'Release checklist');
@@ -332,22 +548,6 @@ describe('controlled MCP connection safety', () => {
     });
     expect(found).toMatchObject({ status: 'ok', items: [{ text: 'Release checklist' }] });
     expect(service.calls[0]?.args).toMatchObject({ bank: 'profile-bank', query: 'release' });
-  });
-
-  it('reports unknown after write-then-disconnect and never retries', async () => {
-    const service = mnemosyneService();
-    service.fault = 'drop-after-write';
-    const { provider } = mcpSubject(MNEMOSYNE_TOOL_MAPPING, service);
-    const probe = await provider.probe(signal());
-    if (probe.status !== 'ok') throw new Error(probe.status);
-    const outcome = await provider.remember!({
-      signal: signal(),
-      text: 'Ambiguous write',
-      expectedRevision: probe.revision,
-      draftId: 'd',
-    });
-    expect(outcome).toEqual({ status: 'unknown' });
-    expect(service.calls.filter((call) => call.tool === 'mnemosyne_remember')).toHaveLength(1);
   });
 
   it('maps timeout, cancellation, missing tool, malformed and tool errors', async () => {
@@ -473,6 +673,20 @@ describe('controlled MCP connection safety', () => {
         bank: 'b',
       }),
     ).toThrow(/must not embed credentials/);
+    const longOrigin = createMnemosyneMemoryProvider({
+      endpoint: `https://${'a'.repeat(140)}.example.test:8443/private/path?bank=secret-bank#frag`,
+      bank: 'secret-bank',
+    });
+    expect(longOrigin.destination.label.length).toBeLessThanOrEqual(120);
+    expect(longOrigin.destination.label).toMatch(/….*\.example\.test:8443$/);
+    expect(longOrigin.destination.label).not.toContain('secret');
+    expect(longOrigin.destination.label).not.toContain('/private');
+    expect(externalMemoryDisplayName('https://user:pass@memory.example.test/mcp?x=1#frag')).toBe(
+      'Mnemosyne at https://memory.example.test',
+    );
+    expect(externalMemoryDisplayName('not a url')).toBe('Mnemosyne');
+    const prefix = 'a'.repeat(119);
+    expect(externalMemoryDisplayName('https://example.test', prefix + '💡')).toBe(prefix);
   });
 });
 

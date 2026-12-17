@@ -19,12 +19,14 @@ import {
   type MemoryDestination,
   type MemoryOwner,
   type MemorySource,
+  type StagedText,
 } from './memory-bindings';
 import { checkResult, checkTime, lifetime, protect, reject, Temporary } from './memory-lifetime';
 import type { MemoryScope } from './memory-scope';
 
 /** A host-issued picker grant, pinned to the Agent and source that asked for it. */
 interface Selection extends MemorySelection {
+  agentKey?: string;
   agentInstanceId: string;
   sourceId: string;
   generation: AbortSignal;
@@ -91,6 +93,7 @@ export function createMemoryBindingService(
     next: Binding[],
     binding: Binding,
     source?: MemorySource,
+    staged?: StagedText,
   ) {
     if (saving) reject('conflict');
     const affected = new Set([context.agentInstanceId]);
@@ -107,8 +110,20 @@ export function createMemoryBindingService(
     };
     check();
     for (const agent of affected) scope.suspend(agent);
+    // Staged text creates the file inside the commit, never before; a failed
+    // commit discards it so a refused binding leaves nothing behind.
+    async function commit() {
+      try {
+        if (staged) await staged.write();
+        check();
+        await store.save(owner, next, check);
+      } catch (error) {
+        await staged?.discard();
+        throw error;
+      }
+    }
     try {
-      saving = store.save(owner, next, check);
+      saving = commit();
       await saving;
       snapshot.replace(next);
     } finally {
@@ -126,17 +141,20 @@ export function createMemoryBindingService(
         status: 'ok',
         value: {
           sources: [...sources.values()].map((source) => source.descriptor),
-          bindings: snapshot.forAgent(agentInstanceId).map((binding) => {
-            const source = sources.get(binding.sourceId);
-            return bindingSummary(
-              binding,
-              !source
-                ? 'unavailable'
-                : source.grantKey === binding.grantKey
-                  ? 'active'
-                  : 'unauthorized',
-            );
-          }),
+          bindings: snapshot
+            .forAgent(agentInstanceId)
+            .filter((binding) => binding.agentKey === context.agentKey)
+            .map((binding) => {
+              const source = sources.get(binding.sourceId);
+              return bindingSummary(
+                binding,
+                !source
+                  ? 'unavailable'
+                  : source.grantKey === binding.grantKey
+                    ? 'active'
+                    : 'unauthorized',
+              );
+            }),
         },
       });
     });
@@ -160,7 +178,14 @@ export function createMemoryBindingService(
       });
       selections.put(
         value.selectionId,
-        { ...value, sourceId, agentInstanceId, generation, destination },
+        {
+          ...value,
+          sourceId,
+          agentInstanceId,
+          agentKey: context.agentKey,
+          generation,
+          destination,
+        },
         operation.valid,
       );
       return { status: 'ok' as const, value };
@@ -173,26 +198,32 @@ export function createMemoryBindingService(
         MemoryRequestSchemas.bind.parse(request);
       scope.authorize(context, agentInstanceId);
       const operation = scope.begin(context, sourceId);
-      const { source, generation, signal } = operation;
+      const { source, generation } = operation;
       if (access === 'read_write' && !source.descriptor.capabilities.remember)
         reject('unavailable');
+      let staged: StagedText | undefined;
       let destination: Pick<Binding, 'displayName' | 'destinationRef' | 'access'>;
       if (input.kind === 'selection') {
         const selected = selections.get(input.selectionId);
         if (
           selected.agentInstanceId !== agentInstanceId ||
+          selected.agentKey !== context.agentKey ||
           selected.sourceId !== sourceId ||
           selected.generation !== generation
         )
           reject('unauthorized');
         checkTime(selected, scope.now());
         selections.delete(input.selectionId);
+        const { validate } = selected.destination;
+        if (validate) {
+          checkResult(await operation.call(() => validate(operation.signal)));
+          checkTime(selected, scope.now());
+        }
         destination = selected.destination;
       } else if (input.kind === 'text') {
-        if (source.descriptor.kind !== 'text' || !source.createText) reject('unavailable');
-        destination = checkResult(
-          await operation.call(() => source.createText!({ ...context, signal }, input.text)),
-        );
+        if (source.descriptor.kind !== 'text' || !source.stageText) reject('unavailable');
+        staged = source.stageText(input.text);
+        destination = staged;
       } else {
         const existing = scope.binding(context, input);
         if (existing.sourceId !== sourceId || existing.grantKey !== source.grantKey)
@@ -201,6 +232,7 @@ export function createMemoryBindingService(
       }
       if (access === 'read_write' && destination.access !== 'read_write') reject('unauthorized');
       const row = BindingRecordSchema.parse({
+        agentKey: context.agentKey,
         agentInstanceId,
         sourceId,
         access,
@@ -211,15 +243,23 @@ export function createMemoryBindingService(
         bindingId: randomUUID(),
         bindingVersion: 1,
       });
-      const existing = snapshot
-        .forAgent(agentInstanceId)
-        .find((candidate) => sameDestination(candidate, row));
+      // Retire grants for previous instances only when a new binding commits.
+      const retained = snapshot
+        .all()
+        .filter(
+          (candidate) =>
+            candidate.agentInstanceId !== agentInstanceId ||
+            candidate.agentKey === context.agentKey,
+        );
+      const existing = retained.find(
+        (candidate) =>
+          candidate.agentInstanceId === agentInstanceId && sameDestination(candidate, row),
+      );
       if (existing) {
         row.bindingId = existing.bindingId;
         row.bindingVersion = existing.bindingVersion + 1;
       }
-      const next = snapshot
-        .all()
+      const next = retained
         .filter((candidate) => candidate !== existing)
         .map((candidate) =>
           defaultWrite && candidate.agentInstanceId === agentInstanceId && candidate.defaultWrite
@@ -230,7 +270,7 @@ export function createMemoryBindingService(
       if (next.filter((candidate) => candidate.agentInstanceId === agentInstanceId).length > 100)
         reject('conflict');
       operation.check();
-      await publish(context, next, row, source);
+      await publish(context, next, row, source, staged);
       return { status: 'ok' as const, value: bindingSummary(row, 'active') };
     });
   }
