@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import {
-  MNEMOSYNE_SERVICE_DESCRIPTION,
+  MEMORY_SERVICE_DESCRIPTIONS,
   MemoryServiceBankSchema,
   MemoryServiceConfigSchema,
   MemoryServiceDescriptionSchema,
@@ -110,7 +110,7 @@ export class DesktopMemoryServiceStore {
     }
     this.directory = path.join(storageDir, 'memory', 'services');
     this.now = options.now ?? Date.now;
-    this.shipped = options.descriptions ?? [MNEMOSYNE_SERVICE_DESCRIPTION];
+    this.shipped = options.descriptions ?? MEMORY_SERVICE_DESCRIPTIONS;
   }
 
   private filePath(owner: MemoryServiceOwner): string {

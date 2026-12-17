@@ -40,8 +40,8 @@ import {
 import {
   MNEMOSYNE_MEMORY_CONTRIBUTION,
   MNEMOSYNE_MEMORY_PACKAGE,
-  externalMemoryDisplayName,
 } from '../modules/ai/mnemosyne-memory';
+import { externalMemoryDisplayName } from '../modules/ai/external-memory-destination';
 import {
   TextMemoryFilePicker,
   createTextMemoryFileProvider,
@@ -100,7 +100,28 @@ export interface ExternalMemorySourceConfig extends ExternalMemoryConfig {
   readonly sourceId?: string;
   readonly revision: number;
   readonly toolMap?: McpMemoryMapping;
+  /**
+   * Display name of the service template this destination belongs to. Used
+   * only to label the destination when the user gave it no name of its own.
+   */
+  readonly serviceName?: string;
+  /**
+   * Provider factory of the service template. The host resolves it from the
+   * shipped service registry, so the composition never asks which service it
+   * is: the registry entry carries the mapping and the connection.
+   */
+  readonly createProvider?: MemoryServiceProviderFactory;
 }
+
+/** Build the provider for one configured external destination. */
+export type MemoryServiceProviderFactory = (options: {
+  readonly endpoint: string;
+  readonly bank: string;
+  readonly mapping: McpMemoryMapping;
+  readonly authorized: () => boolean;
+  readonly resolveCredential?: () => Promise<string | undefined>;
+  readonly timeoutMs?: number;
+}) => McpMemoryProviderHandle;
 
 export interface ComposeMemoryDependencies {
   readonly profileId: string;
@@ -352,7 +373,11 @@ export async function composeMemory(
     mapping: McpMemoryMapping,
     configId?: string,
   ): ExternalRuntime {
-    const displayName = externalMemoryDisplayName(config.endpoint, config.displayName);
+    const displayName = externalMemoryDisplayName(
+      config.endpoint,
+      config.displayName,
+      config.serviceName,
+    );
     const destinationRef = stableKey(['external-memory', config.endpoint, config.bank]);
     const previewAll = mappingPreviewAll(mapping);
     const readable = Boolean(mapping.search) || previewAll;
@@ -419,21 +444,32 @@ export async function composeMemory(
         // on confirmed writes and revalidation can see them.
         let handle = externalHandlesByRuntimeKey.get(runtimeKey);
         if (!handle) {
+          const authorized = () => !disposed && dependencies.isActive();
           handle = runtime.config.connect
             ? createMcpMemoryProvider({
                 mapping: runtime.mapping,
                 connect: runtime.config.connect,
                 bank: runtime.config.bank,
-                authorized: () => !disposed && dependencies.isActive(),
+                authorized,
                 destinationLabel: runtime.descriptor.displayName,
               })
-            : MNEMOSYNE_MEMORY_PACKAGE.createProvider({
-                endpoint: runtime.config.endpoint,
-                bank: runtime.config.bank,
-                mapping: runtime.mapping,
-                authorized: () => !disposed && dependencies.isActive(),
-                resolveCredential: runtime.config.resolveCredential,
-              });
+            : runtime.config.createProvider
+              ? runtime.config.createProvider({
+                  endpoint: runtime.config.endpoint,
+                  bank: runtime.config.bank,
+                  mapping: runtime.mapping,
+                  authorized,
+                  resolveCredential: runtime.config.resolveCredential,
+                })
+              : // Legacy host-environment service (M11): it is a Mnemosyne
+                // deployment by definition, so it keeps the Mnemosyne package.
+                MNEMOSYNE_MEMORY_PACKAGE.createProvider({
+                  endpoint: runtime.config.endpoint,
+                  bank: runtime.config.bank,
+                  mapping: runtime.mapping,
+                  authorized,
+                  resolveCredential: runtime.config.resolveCredential,
+                });
           externalHandlesByRuntimeKey.set(runtimeKey, handle);
           externalHandles.add(handle);
           generationSignalHandles.set(runtime.generation, handle);
@@ -463,7 +499,12 @@ export async function composeMemory(
   if (legacyExternal && !legacySuperseded) {
     const runtime = buildExternalRuntime(
       EXTERNAL_MEMORY_SOURCE_ID,
-      legacyExternal,
+      {
+        ...legacyExternal,
+        // The legacy host-environment service is a Mnemosyne deployment by
+        // definition; it keeps naming itself in the consent label.
+        serviceName: MNEMOSYNE_MEMORY_CONTRIBUTION.displayName,
+      },
       legacyExternal.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping,
       LEGACY_EXTERNAL_KEY,
     );
@@ -502,7 +543,7 @@ export async function composeMemory(
         (incoming.sourceId ?? incoming.serviceId) === runtime.sourceId &&
         JSON.stringify(incoming.toolMap ?? incoming.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping) ===
           JSON.stringify(runtime.mapping) &&
-        externalMemoryDisplayName(incoming.endpoint, incoming.displayName) ===
+        externalMemoryDisplayName(incoming.endpoint, incoming.displayName, incoming.serviceName) ===
           runtime.descriptor.displayName;
       if (unchanged) continue;
       runtime.generation.abort();

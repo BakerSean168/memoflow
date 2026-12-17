@@ -123,6 +123,60 @@ export const MNEMOSYNE_SERVICE_DESCRIPTION: MemoryServiceDescription = {
   },
 };
 
+/**
+ * Second real external service: Hindsight (#1674, M20).
+ *
+ * Hindsight (github.com/vectorize-io/hindsight, MIT) is an independent memory
+ * server — not a Mnemosyne rename: it stores extracted facts, entities and
+ * observations in a Postgres/pgvector store and exposes an MCP endpoint over
+ * Streamable HTTP. Its `bank` is the isolation unit, so the host-bound
+ * `{bank}` maps onto the tool's `bank_id` argument: the server's multi-bank
+ * MCP mode (the default on the `/mcp` root endpoint) publishes `bank_id` as
+ * an ordinary string parameter, so no host-side special case is needed.
+ *
+ * Tool contract, read from the upstream server source (Apache/MIT, version
+ * pinned by the host's fixture):
+ * - `recall(query, …, bank_id)` — semantic recall; the response carries a
+ *   `results` array whose entries hold `id` and `text`.
+ * - `sync_retain(content, context, …, bank_id)` — synchronous write; the
+ *   receipt is `{status: "completed", message, memory_ids: [...]}`.
+ *
+ * `retain` (the asynchronous variant) is deliberately not mapped: it only
+ * acknowledges with `status: "accepted"`, which cannot confirm persistence.
+ */
+export const HINDSIGHT_SERVICE_DESCRIPTION: MemoryServiceDescription = {
+  serviceId: 'external.hindsight',
+  contractVersion: 1,
+  displayName: 'Hindsight',
+  description: 'External Hindsight memory service (bank-scoped) connected over controlled MCP.',
+  kind: 'external',
+  transport: 'streamable-http',
+  auth: { kind: 'bearer', optional: true },
+  toolMap: {
+    search: {
+      tool: 'recall',
+      args: { query: '{query}', bank_id: '{bank}' },
+    },
+    remember: {
+      tool: 'sync_retain',
+      args: { content: '{text}', bank_id: '{bank}', context: 'memoflow' },
+    },
+  },
+};
+
+/**
+ * Host-shipped service templates (#1673, M19; #1674, M20).
+ *
+ * The Settings surface renders whatever this list holds and the host resolves
+ * each configured service through the same registry, so a new service is a
+ * new description — never a branch on a service id in the UI, the settings
+ * service, the scheduler or an Agent driver.
+ */
+export const MEMORY_SERVICE_DESCRIPTIONS: readonly MemoryServiceDescription[] = [
+  MNEMOSYNE_SERVICE_DESCRIPTION,
+  HINDSIGHT_SERVICE_DESCRIPTION,
+];
+
 // ── Credential reference ───────────────────────────────────────────────────
 
 /** Opaque host-minted credential handle. A locator, never a credential value. */
