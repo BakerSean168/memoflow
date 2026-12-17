@@ -36,6 +36,7 @@ import {
 import {
   MNEMOSYNE_MEMORY_CONTRIBUTION,
   MNEMOSYNE_MEMORY_PACKAGE,
+  externalMemoryDisplayName,
 } from '../modules/ai/mnemosyne-memory';
 import {
   TextMemoryFilePicker,
@@ -241,7 +242,7 @@ export async function composeMemory(
       );
     if (!mapping.search && !previewAll) return undefined;
     const destination = stableKey(['external-memory', config.endpoint, config.bank]);
-    const displayName = config.displayName ?? MNEMOSYNE_MEMORY_CONTRIBUTION.displayName;
+    const displayName = externalMemoryDisplayName(config.endpoint, config.displayName);
     const authorized = () => !disposed && dependencies.isActive();
     return {
       descriptor: {

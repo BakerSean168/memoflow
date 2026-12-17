@@ -774,6 +774,7 @@ describe('composeMemory (M11 assembly)', () => {
       sourceId: EXTERNAL_MEMORY_SOURCE_ID,
     });
     if (selected.status !== 'ok') throw new Error('external select failed');
+    expect(selected.value.displayName).toBe('Mnemosyne at http://127.0.0.1:9');
     expect(
       discovered.value.sources.find((s) => s.sourceId === EXTERNAL_MEMORY_SOURCE_ID)?.capabilities,
     ).toEqual({ search: true, remember: true });
@@ -841,6 +842,7 @@ describe('composeMemory (M11 assembly)', () => {
       sourceId: EXTERNAL_MEMORY_SOURCE_ID,
     });
     if (swapSelected.status !== 'ok') throw new Error('swap select failed');
+    expect(swapSelected.value.displayName).toBe('Other notes');
     const swapBound = await swapped.service.bind(ctx(), {
       agentInstanceId,
       sourceId: EXTERNAL_MEMORY_SOURCE_ID,

@@ -56,6 +56,30 @@ export const MNEMOSYNE_TOOL_MAPPING: McpMemoryMapping = {
   },
 };
 
+const MAX_DISPLAY_NAME = 120;
+
+/** Only the origin belongs in consent UI. Preserve the domain suffix and port. */
+export function externalMemoryDisplayName(endpoint: string, configuredName?: string): string {
+  const name = configuredName?.trim();
+  if (name) {
+    const bounded = name
+      .slice(0, MAX_DISPLAY_NAME)
+      .replace(/[\uD800-\uDBFF]$/, '')
+      .trimEnd();
+    if (bounded) return bounded;
+  }
+  const service = MNEMOSYNE_MEMORY_CONTRIBUTION.displayName;
+  try {
+    const url = new URL(endpoint);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return service;
+    const prefix = `${service} at ${url.protocol}//`;
+    const available = MAX_DISPLAY_NAME - prefix.length;
+    return prefix + (url.host.length > available ? '…' + url.host.slice(1 - available) : url.host);
+  } catch {
+    return service;
+  }
+}
+
 export interface MnemosyneMemoryOptions {
   /** User-authorized MCP endpoint. Credentials must not be embedded in the URL. */
   readonly endpoint: string;
@@ -132,8 +156,8 @@ export function createMnemosyneMemoryProvider(
     authorized: options.authorized,
     timeoutMs: options.timeoutMs,
     // Origin only: enough for the user to see where a query goes, with no
-    // path, query string or credential material.
-    destinationLabel: `Mnemosyne at ${endpoint.origin}`,
+    // path, query string, bank or credential material.
+    destinationLabel: externalMemoryDisplayName(endpoint.href),
     connect: (signal) => connectMnemosyne(signal, endpoint, options.resolveCredential),
   });
 }

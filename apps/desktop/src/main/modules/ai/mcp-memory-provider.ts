@@ -194,13 +194,13 @@ function itemText(record: Record<string, unknown>): string | undefined {
   return undefined;
 }
 
-function itemId(record: Record<string, unknown>, index: number): string {
+function itemId(record: Record<string, unknown>): string | undefined {
   for (const key of ['id', 'memory_id', 'key']) {
     const value = record[key];
-    if (typeof value === 'string' && value) return value;
-    if (typeof value === 'number') return String(value);
+    if (typeof value === 'string' && value.trim()) return value;
+    if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   }
-  return `item-${index + 1}`;
+  return undefined;
 }
 
 /** Normalize common result shapes; anything unrecognized is a failure, not a guess. */
@@ -235,13 +235,41 @@ function parseItems(
     if (text === undefined) return undefined;
     const truncated = text.length > budget;
     items.push({
-      id: itemId(record, index),
+      id: itemId(record) ?? `item-${index + 1}`,
       text: truncated ? text.slice(0, budget) : text,
       truncated,
     });
     budget -= Math.min(text.length, budget);
   }
   return items;
+}
+
+/**
+ * Verify a write receipt confirms persistence. An empty, malformed or negative
+ * acknowledgement leaves the outcome unknown rather than claiming saved.
+ */
+function writeConfirmed(result: McpMemoryCallResult, maxResultChars: number): boolean {
+  const payload = payloadOf(result, maxResultChars);
+  if (!isRecord(payload) || payload.error) return false;
+  // A failed or queued request can also carry an id or a transport-level ok flag.
+  if (
+    payload.status !== undefined &&
+    payload.status !== 'saved' &&
+    payload.status !== 'ok' &&
+    payload.status !== 'success'
+  )
+    return false;
+  const flags = [payload.ok, payload.saved, payload.success];
+  if (flags.some((flag) => flag !== undefined && flag !== true)) return false;
+  return flags.includes(true) || payload.status === 'saved' || itemId(payload) !== undefined;
+}
+
+async function closeClient(client: McpMemoryConnection): Promise<void> {
+  try {
+    await client.close();
+  } catch {
+    // A dropped transport may already be closed.
+  }
 }
 
 interface Session {
@@ -272,10 +300,17 @@ export function createMcpMemoryProvider(
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxResultChars = options.maxResultChars ?? DEFAULT_MAX_RESULT_CHARS;
   const lifetime = new AbortController();
-  let session: Promise<Session> | undefined;
+  let session: Session | undefined;
+  let connecting: Promise<Session> | undefined;
   let generation = 0;
   let writing = false;
   const revision = () => `mcp-memory:${generation}`;
+
+  function invalidate(active: Session): void {
+    if (active !== session) return;
+    session = undefined;
+    void closeClient(active.client);
+  }
 
   async function isAuthorized(): Promise<boolean> {
     const gate = options.authorized ?? false;
@@ -292,34 +327,41 @@ export function createMcpMemoryProvider(
     return { status: 'unavailable' };
   }
 
-  async function open(signal: AbortSignal): Promise<Session> {
-    const client = await options.connect(signal);
+  // Only the provider lifetime and handshake deadline own the connection.
+  // Individual callers may stop waiting without cancelling another caller's read.
+  async function open(): Promise<Session> {
+    const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(timeoutMs)]);
+    const connection = options.connect(signal);
+    let client: McpMemoryConnection | undefined;
     try {
+      client = await waitFor(signal, connection);
       signal.throwIfAborted();
       const listed = await waitFor(signal, client.listTools(signal));
-      return { client, tools: new Set(listed.map((tool) => tool.name)) };
+      signal.throwIfAborted();
+      session = { client, tools: new Set(listed.map((tool) => tool.name)) };
+      return session;
     } catch (error) {
-      void client.close().catch(() => undefined);
+      // A non-cooperative transport may finish connecting after cancellation.
+      if (client) void closeClient(client);
+      else void connection.then(closeClient, () => undefined);
       throw error;
     }
   }
 
-  // Cache only a usable connection. A late handshake must close its own
-  // transport and may never replace a newer session.
   async function acquire(signal: AbortSignal) {
     signal.throwIfAborted();
     if (!(await waitFor(signal, isAuthorized()))) return;
     signal.throwIfAborted();
-    if (!session) {
-      const opening = waitFor(signal, open(signal));
-      session = opening;
-      void opening.catch(() => {
-        if (session === opening) session = undefined;
+    let active = session;
+    if (!active) {
+      connecting ??= open().finally(() => {
+        connecting = undefined;
       });
+      active = await waitFor(signal, connecting);
     }
-    const active = await waitFor(signal, session);
     if (!(await waitFor(signal, isAuthorized()))) return;
     signal.throwIfAborted();
+    if (active !== session) throw new Error('Memory connection closed');
     return active;
   }
 
@@ -353,10 +395,11 @@ export function createMcpMemoryProvider(
       limit,
       bank: options.bank,
     });
+    let active: Session | undefined;
     let result: McpMemoryCallResult;
     const before = revision();
     try {
-      const active = await acquire(signal);
+      active = await acquire(signal);
       if (!active) return { status: 'unauthorized' } as const;
       if (!active.tools.has(entry.tool)) return { status: 'unavailable' } as const;
       signal.throwIfAborted();
@@ -364,7 +407,11 @@ export function createMcpMemoryProvider(
       if (!(await waitFor(signal, isAuthorized()))) return { status: 'unauthorized' } as const;
       if (writing || before !== revision()) return { status: 'conflict' } as const;
     } catch (error) {
-      return failureFor(error, input.signal);
+      const failure = failureFor(error, input.signal);
+      if (active && (failure.status === 'timeout' || failure.status === 'unavailable')) {
+        invalidate(active);
+      }
+      return failure;
     }
     if (result.isError) return { status: 'failed' } as const;
     const items = parseItems(
@@ -407,12 +454,13 @@ export function createMcpMemoryProvider(
     const entry = options.mapping.remember;
     if (!entry) return { status: 'unavailable' } as const;
     const signal = deadline(input.signal);
-    let active: Session | undefined;
+    let active: Session;
     try {
-      active = await acquire(signal);
-      if (!active) return { status: 'unauthorized' } as const;
-      if (!active.tools.has(entry.tool)) return { status: 'unavailable' } as const;
+      const opened = await acquire(signal);
+      if (!opened) return { status: 'unauthorized' } as const;
+      if (!opened.tools.has(entry.tool)) return { status: 'unavailable' } as const;
       signal.throwIfAborted();
+      active = opened;
     } catch (error) {
       return failureFor(error, input.signal);
     }
@@ -425,8 +473,13 @@ export function createMcpMemoryProvider(
     try {
       const result = await waitFor(signal, active.client.callTool(entry.tool, args, signal));
       if (result.isError) return { status: 'failed' } as const;
+      if (!writeConfirmed(result, maxResultChars)) return { status: 'unknown' } as const;
       return { status: 'saved', revision: revision() } as const;
-    } catch {
+    } catch (error) {
+      const failure = failureFor(error, input.signal);
+      if (failure.status === 'timeout' || failure.status === 'unavailable') {
+        invalidate(active);
+      }
       return { status: 'unknown' } as const;
     } finally {
       writing = false;
@@ -443,7 +496,7 @@ export function createMcpMemoryProvider(
       lifetime.abort();
       const active = session;
       session = undefined;
-      if (active) await active.then(({ client }) => client.close()).catch(() => undefined);
+      if (active) await closeClient(active.client);
     },
   };
 }
