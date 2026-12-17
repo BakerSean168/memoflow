@@ -133,6 +133,7 @@ function createFakeInstance() {
       instances: [
         {
           instanceId: 'work',
+          legacyConnectionId: 'work-uuid',
           driver: 'codex',
           name: 'Work',
           accentColor: '#6469da',
@@ -151,7 +152,7 @@ function createFakeInstance() {
     ),
   };
   const localAgentRuntime = {
-    listConversations: vi.fn(async () => [{ id: 'conversation' }]),
+    listConversations: vi.fn(async () => [{ id: 'conversation', connectionId: 'work-uuid' }]),
     dispatchMessage: vi.fn(async function* () {
       yield {
         eventId: 'run-1:2',
@@ -394,6 +395,8 @@ describe('AI Electron memory IPC handlers', () => {
         profileId: 'profile-a',
         identityId: 'identity-1',
         agentInstanceId: 'work',
+        agentKey: 'work-uuid',
+        ...(operation === 'confirm' ? { verifyWriteScope: expect.any(Function) } : {}),
         signal: expect.any(AbortSignal),
       });
       expect(service[operation].mock.calls[0]![1]).toEqual(
@@ -497,6 +500,7 @@ describe('AI Electron memory IPC handlers', () => {
           name: 'Work',
           accentColor: '#6469da',
           enabled: false,
+          legacyConnectionId: 'work-uuid',
           revision: 0,
           createdAt: 0,
           updatedAt: 0,
@@ -766,6 +770,17 @@ describe('AI Electron memory IPC handlers', () => {
       status: 'unavailable',
     });
     await withoutProfile.destroy?.();
+  });
+
+  it('requires a unique native owner even without a conversation selection', async () => {
+    fake.agentRegistry.execute.mockResolvedValue(null);
+    fake.localAgentRuntime.listConversations.mockResolvedValueOnce([
+      { id: 'conversation', connectionId: 'other-uuid' },
+    ]);
+    const client = createEnvelopeClient(createClient(sender));
+    expect(await client.preview(requests.preview)).toEqual({ status: 'unauthorized' });
+    expect(service.preview).not.toHaveBeenCalled();
+    expect(await client.preview(requests.preview)).toEqual(results.preview);
   });
 
   it('withholds a preview if the conversation changes Agent while reading', async () => {

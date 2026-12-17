@@ -15,7 +15,7 @@
  * ai-service runtime config are removed.
  */
 
-import { resolveAgentForConnection } from '@memoflow/ai-contracts';
+import { agentMemoryKey, resolveAgentForConnection } from '@memoflow/ai-contracts';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -139,7 +139,11 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
         const snapshot = await agentRegistry.list(identityId);
         const owner = resolveAgentForConnection(snapshot, connectionId);
         if (!owner || !dependencies.localAgent.isActive()) return undefined;
-        return { profileId: memory.profileId, agentInstanceId: owner.instanceId };
+        return {
+          profileId: memory.profileId,
+          agentInstanceId: owner.instanceId,
+          agentKey: agentMemoryKey(owner),
+        };
       }
     : undefined;
   const localMcpClients = new LocalMcpClientRepository(dependencies.db);

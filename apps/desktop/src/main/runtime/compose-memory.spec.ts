@@ -9,6 +9,7 @@ import { PluginManifestSchema, type PluginManifest } from '@memoflow/plugin-cont
 import { dataPluginManifest } from '@memoflow/plugin-contracts/fixtures/plugin-packages';
 import { PluginRegistry, type PluginInstallation } from '../plugins/plugin-registry';
 import { PluginToolRegistry, type PluginTool } from '../plugins/plugin-tool-registry';
+import { DesktopMemoryBindingStore } from '../modules/ai/memory-binding-store';
 import type { McpMemoryConnection, McpMemoryMapping } from '../modules/ai/mcp-memory-provider';
 import {
   composeMemory,
@@ -64,6 +65,7 @@ function pluginHost(id = 'demo.data', generation = 1) {
   );
   const manifest = manifestFor(id);
   const installation: PluginInstallation = {
+    installationId: 'test-installation',
     manifest,
     repository: `https://github.com/${id.replace('.', '/')}`,
     codeDirectory: `/tmp/${id}`,
@@ -221,6 +223,116 @@ describe('composeMemory (M11 assembly)', () => {
     if (bound.status !== 'ok') throw new Error(`bind failed: ${bound.status}`);
     return bound.value;
   }
+
+  it('rejects a replacement file between selection and binding', async () => {
+    const filename = path.join(root, 'project.md');
+    await fs.writeFile(filename, 'original');
+    const { service } = await compose({ dialogFile: filename });
+    const target = { agentInstanceId, sourceId: FILE_MEMORY_SOURCE_ID };
+    const pick = await service.select(ctx(), target);
+    if (pick.status !== 'ok') throw new Error(pick.status);
+    await fs.rename(filename, filename + '.old');
+    await fs.writeFile(filename, 'replacement');
+    const result = await service.bind(ctx(), {
+      ...target,
+      access: 'read_write',
+      defaultWrite: true,
+      input: { kind: 'selection', selectionId: pick.value.selectionId },
+    });
+    expect(result.status).toBe('conflict');
+    expect(await service.discover(ctx(), { agentInstanceId })).toMatchObject({
+      value: { bindings: [] },
+    });
+  });
+
+  it('allows in-place edits but rejects file replacement after restart', async () => {
+    const filename = path.join(root, 'project.md');
+    await fs.writeFile(filename, 'original');
+    const entry = await compose({ dialogFile: filename });
+    const { bindingId, bindingVersion } = await bindFile(entry);
+    const target = { agentInstanceId, conversationId: 'chat-1', bindingId, bindingVersion };
+    await fs.appendFile(filename, ' edited');
+    expect(await entry.service.preview(ctx(), { ...target, operation: 'get' })).toMatchObject({
+      status: 'ok',
+      value: { items: [{ text: 'original edited' }] },
+    });
+    await entry.dispose();
+    await fs.rename(filename, filename + '.old');
+    await fs.writeFile(filename, 'replacement');
+    const { service } = await compose();
+    expect(await service.preview(ctx(), { ...target, operation: 'get' })).toEqual({
+      status: 'conflict',
+    });
+    expect(await service.prepare(ctx(), { ...target, text: 'new' })).toEqual({
+      status: 'conflict',
+    });
+    expect(await fs.readFile(filename, 'utf8')).toBe('replacement');
+  });
+
+  it('does not transfer a plugin binding across uninstall and reinstall', async () => {
+    const host = pluginHost();
+    const entry = await compose({ host });
+    const target = { agentInstanceId, sourceId: 'demo.data.memory' };
+    const picked = await entry.service.select(ctx(), target);
+    if (picked.status !== 'ok') throw new Error(picked.status);
+    const grant = await entry.service.bind(ctx(), {
+      ...target,
+      access: 'read_write',
+      defaultWrite: true,
+      input: { kind: 'selection', selectionId: picked.value.selectionId },
+    });
+    if (grant.status !== 'ok') throw new Error(grant.status);
+    host.tools.unregister('demo.data');
+    await host.registry.remove('demo.data');
+    expect(entry.discoverPluginSources()).toHaveLength(0);
+    await entry.dispose();
+    const fresh = pluginHost('demo.data', 2);
+    fresh.installation.installationId = 'second-installation';
+    const next = await compose({ host: fresh });
+    const result = await next.service.preview(ctx(), {
+      agentInstanceId,
+      conversationId: 'chat-1',
+      bindingId: grant.value.bindingId,
+      bindingVersion: grant.value.bindingVersion,
+      operation: 'search',
+      query: 'hello',
+    });
+    expect(result.status).toBe('unauthorized');
+    expect(fresh.state.executions).toBe(0);
+  });
+
+  it('only creates text files for committed bindings', async () => {
+    const { service } = await compose();
+    const bind = (text: string) =>
+      service.bind(ctx(), {
+        agentInstanceId,
+        sourceId: TEXT_MEMORY_SOURCE_ID,
+        access: 'read',
+        defaultWrite: false,
+        input: { kind: 'text', text },
+      });
+    const results = await Promise.all([bind('one'), bind('two')]);
+    expect(results.filter((result) => result.status === 'ok')).toHaveLength(1);
+    const directory = path.join(storageDir, 'memory', 'text');
+    const files = await fs.readdir(directory);
+    expect(files).toHaveLength(1);
+    const rename = vi.spyOn(fs, 'rename').mockRejectedValueOnce(new Error('rename failed'));
+    try {
+      expect((await bind('unpublished')).status).toBe('failed');
+      expect(await fs.readdir(directory)).toEqual(files);
+    } finally {
+      rename.mockRestore();
+    }
+    const save = vi
+      .spyOn(DesktopMemoryBindingStore.prototype, 'save')
+      .mockRejectedValueOnce(new Error('disk full'));
+    try {
+      expect((await bind('uncommitted')).status).toBe('failed');
+      expect(await fs.readdir(directory)).toEqual(files);
+    } finally {
+      save.mockRestore();
+    }
+  });
 
   it('runs a real Markdown file through bind, preview, confirm, read-back and BYOA receipt', async () => {
     const notesFile = path.join(root, 'memory.md');

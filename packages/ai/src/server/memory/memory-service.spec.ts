@@ -3,11 +3,11 @@ import {
   MEMORY_MAX_TTL_MS,
   type MemoryCapabilities,
   type MemoryFailure,
-  type MemoryProviderItem,
 } from '@memoflow/ai-contracts';
 import type {
   MemoryCallContext,
   MemoryProviderPort,
+  MemoryProviderItem,
   MemoryTurnContext,
 } from '../application/ports/memory.port';
 import {
@@ -38,7 +38,7 @@ function deferred<T = void>() {
 }
 
 function createMemoryStore() {
-  const records = new Map<string, MemoryBindingRecord[]>();
+  const records = new Map<string, readonly MemoryBindingRecord[]>();
   const key = (value: MemoryOwner) => `${value.profileId}\0${value.identityId}`;
   const store: MemoryBindingStore = {
     async load(value) {
@@ -243,6 +243,46 @@ async function setup(
 }
 
 describe('host memory grants', () => {
+  it('does not transfer a selection, grant or draft to a new Agent reusing a slug', async () => {
+    const { service, context, bind, start, confirmInput, control } = await setup({
+      bindTarget: false,
+    });
+    const old = { ...context, agentKey: 'old-connection' };
+    const fresh = { ...context, agentKey: 'new-connection' };
+    const target = await bind(old);
+    const request = { ...target, conversationId: 'chat', text: 'private' };
+    const draft = ok(await service.prepare(old, request));
+    expect((await service.confirm(fresh, confirmInput(draft))).status).toBe('unauthorized');
+    expect(control().remember).not.toHaveBeenCalled();
+    const picked = ok(await service.select(old, { ...agent, sourceId }));
+    expect(
+      (
+        await service.bind(fresh, {
+          ...agent,
+          sourceId,
+          access: 'read',
+          defaultWrite: false,
+          input: { kind: 'selection', selectionId: picked.selectionId },
+        })
+      ).status,
+    ).toBe('unauthorized');
+    const restarted = await start();
+    expect(ok(await restarted.discover(old, agent)).bindings).toHaveLength(1);
+    expect(ok(await restarted.discover(fresh, agent)).bindings).toHaveLength(0);
+    expect((await restarted.prepare(fresh, request)).status).toBe('unauthorized');
+  });
+
+  it('checks the live owner after write probing and before dispatch', async () => {
+    const { service, context, draft, confirmInput, control } = await setup();
+    const prepared = await draft();
+    const result = await service.confirm(
+      { ...context, verifyWriteScope: async () => false },
+      confirmInput(prepared),
+    );
+    expect(result.status).toBe('unauthorized');
+    expect(control().remember).not.toHaveBeenCalled();
+  });
+
   it('rejects foreign owners, agents, conversations, stale versions and extra selectors before a query', async () => {
     const { service, control, previewInput, context } = await setup();
     for (const patch of [
@@ -383,7 +423,6 @@ describe('host memory grants', () => {
 
     const resultA = ok(
       await service.preview(context, {
-        agentInstanceId: context.agentInstanceId,
         conversationId: context.conversationId,
         ...bankA,
         operation: 'search',
@@ -392,7 +431,6 @@ describe('host memory grants', () => {
     );
     const resultB = ok(
       await service.preview(otherAgent, {
-        agentInstanceId: otherAgent.agentInstanceId,
         conversationId: otherAgent.conversationId,
         ...bankB,
         operation: 'search',
@@ -438,7 +476,6 @@ describe('host memory grants', () => {
 
     const readTarget = await readOnly.bind(readOnly.context, { access: 'read' });
     const readDraft = await readOnly.service.prepare(readOnly.context, {
-      agentInstanceId: readOnly.context.agentInstanceId,
       conversationId: readOnly.context.conversationId,
       ...readTarget,
       text: 'blocked',
@@ -680,7 +717,7 @@ describe('host memory grants', () => {
   });
 
   it('resolves and revalidates previews with run pinning and source revision checks', async () => {
-    const { service, context, ref, edit, expire } = await setup();
+    const { service, context, ref, edit } = await setup();
     const memoryRef = await ref();
     const resolved = await service.resolve(context, [memoryRef]);
     expect(resolved).toEqual([

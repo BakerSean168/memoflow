@@ -83,6 +83,12 @@ export const AgentRegistrySnapshotSchema = z
   })
   .strict();
 export type AgentRegistrySnapshot = z.infer<typeof AgentRegistrySnapshotSchema>;
+
+/** The user-facing instance id can be reused after deletion. */
+export function agentMemoryKey(agent: AgentInstance): string {
+  return agent.legacyConnectionId ?? agent.driver + ':' + agent.createdAt;
+}
+
 // The picker and the delivery boundary must agree on a single enabled owner.
 export function resolveAgentForConnection(
   snapshot: AgentRegistrySnapshot,

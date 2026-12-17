@@ -328,6 +328,7 @@ export class ClaudeDriver {
         yield { type: 'cancelled' };
         return;
       }
+      if (input.beforePrompt) await input.beforePrompt();
       this.releasePrompt?.();
       void this.adapter.consume(this.query!, input, init.fingerprint).catch((error) => {
         if (error instanceof z.ZodError)

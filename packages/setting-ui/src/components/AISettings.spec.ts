@@ -40,7 +40,6 @@ vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => ({
 }));
 
 import { installSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
-import { createMemoryUnavailableClient } from '@memoflow/ai-client';
 import AIMemorySettings from './AIMemorySettings.vue';
 import AISettings from './AISettings.vue';
 import { parseAgentImport } from './import-agent-instance';
@@ -415,7 +414,8 @@ describe('memory grants', () => {
     };
     const bind = vi.fn(async () => ({ status: 'ok' as const, value: binding }));
     installSettingUiHost({
-      ...createMemoryUnavailableClient(),
+      select: vi.fn(),
+      revoke: vi.fn(),
       bind,
       discover: async () => ({
         status: 'ok',

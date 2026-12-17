@@ -17,6 +17,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { rm } from 'node:fs/promises';
 import {
   type MemoryBindingRecord,
   createMemoryService,
@@ -128,11 +129,15 @@ export async function composeMemory(
 
   // One queue per destination. Probe, preview and confirmation all open the
   // same destination and should not retain another handle on every request.
-  function fileProvider(filename: string, readOnly = false): TextMemoryProvider {
-    const key = JSON.stringify([filename, readOnly]);
+  function fileProvider(
+    filename: string,
+    readOnly = false,
+    identityKey?: string,
+  ): TextMemoryProvider {
+    const key = JSON.stringify([filename, readOnly, identityKey]);
     let provider = openProviders.get(key);
     if (!provider) {
-      provider = createTextMemoryFileProvider({ path: filename, readOnly });
+      provider = createTextMemoryFileProvider({ path: filename, readOnly, identityKey });
       openProviders.set(key, provider);
     }
     return provider;
@@ -149,7 +154,7 @@ export async function composeMemory(
       kind: 'file',
       capabilities: { get: true, remember: true },
     },
-    grantKey: stableKey([FILE_MEMORY_SOURCE_ID, 1]),
+    grantKey: stableKey([FILE_MEMORY_SOURCE_ID, 2]),
     generation: lifetime.signal,
     async select(context: MemoryCallContext): Promise<MemoryDestination> {
       const picked = await picker.pick({ signal: context.signal });
@@ -161,6 +166,7 @@ export async function composeMemory(
         });
         const destinationRef = JSON.stringify({
           path: target.path,
+          identityKey: target.identityKey,
           readOnly: target.readOnly,
         });
         if (destinationRef.length > 4096) return { status: 'failed' };
@@ -168,6 +174,14 @@ export async function composeMemory(
           status: 'ok',
           destinationRef,
           displayName: target.displayName,
+          async validate(signal) {
+            const provider = createTextMemoryFileProvider(target);
+            try {
+              return await provider.probe(signal);
+            } finally {
+              await provider.close();
+            }
+          },
           access: target.readOnly ? 'read' : 'read_write',
         };
       } catch (error) {
@@ -177,16 +191,22 @@ export async function composeMemory(
       }
     },
     open(destinationRef: string): MemoryProviderPort {
-      let target: { path?: unknown; readOnly?: unknown };
+      let target: { path?: unknown; readOnly?: unknown; identityKey?: unknown };
       try {
         target = JSON.parse(destinationRef) as typeof target;
       } catch {
         throw new Error('Invalid file memory destination');
       }
-      if (typeof target.path !== 'string' || !path.isAbsolute(target.path)) {
+      if (
+        typeof target.path !== 'string' ||
+        !path.isAbsolute(target.path) ||
+        typeof target.identityKey !== 'string' ||
+        !target.identityKey ||
+        typeof target.readOnly !== 'boolean'
+      ) {
         throw new Error('Invalid file memory destination');
       }
-      return fileProvider(target.path, target.readOnly === true);
+      return fileProvider(target.path, target.readOnly, target.identityKey);
     },
   };
 
@@ -205,12 +225,13 @@ export async function composeMemory(
     },
     grantKey: stableKey([TEXT_MEMORY_SOURCE_ID, 1]),
     generation: lifetime.signal,
-    async createText(_context: MemoryCallContext, text: string): Promise<MemoryDestination> {
+    stageText(text) {
       const id = randomUUID();
       const content = text.endsWith('\n') ? text : `${text}\n`;
-      await writeProfileDurableFile(path.join(textDirectory, `${id}.md`), content);
+      const filename = path.join(textDirectory, `${id}.md`);
       return {
-        status: 'ok',
+        write: () => writeProfileDurableFile(filename, content),
+        discard: () => rm(filename, { force: true }),
         destinationRef: id,
         displayName: 'Plain text',
         access: 'read_write',
@@ -306,7 +327,11 @@ export async function composeMemory(
     tools: dependencies.tools,
     authorization: {
       grantFor({ pluginId, contribution, consentKey }) {
-        const access = grants.get(pluginMemoryGrantKey(pluginId, contribution.id, consentKey));
+        const installationId = dependencies.registry.installations.get(pluginId)?.installationId;
+        if (!installationId) return;
+        const access = grants.get(
+          pluginMemoryGrantKey(pluginId, contribution.id, consentKey, installationId),
+        );
         return access && { access, consentKey };
       },
     },

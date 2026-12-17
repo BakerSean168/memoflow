@@ -246,9 +246,14 @@ interface ActiveSource {
 const failure = (status: MemoryFailure['status']): MemoryFailure => ({ status });
 // Stable across process restarts, but rotated by any consent surface change.
 // Runtime generation is enforced independently via the source AbortSignal.
-export function pluginMemoryGrantKey(pluginId: string, contributionId: string, consentKey: string) {
+export function pluginMemoryGrantKey(
+  pluginId: string,
+  contributionId: string,
+  consentKey: string,
+  installationId: string | undefined,
+) {
   return createHash('sha256')
-    .update(JSON.stringify(['plugin-memory', pluginId, contributionId, consentKey]))
+    .update(JSON.stringify(['plugin-memory', pluginId, contributionId, consentKey, installationId]))
     .digest('hex');
 }
 
@@ -421,6 +426,7 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
             .update(
               JSON.stringify([
                 pluginId,
+                installation.installationId,
                 installation.generation,
                 kind,
                 contribution.id,
@@ -830,7 +836,12 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
     };
     return {
       descriptor,
-      grantKey: pluginMemoryGrantKey(entry.pluginId, entry.contributionId, entry.consentKey),
+      grantKey: pluginMemoryGrantKey(
+        entry.pluginId,
+        entry.contributionId,
+        entry.consentKey,
+        entry.installation.installationId,
+      ),
       generation: controller.signal,
       async select(context: MemoryCallContext): Promise<PluginMemoryDestination> {
         // Selection exposes only the declared destination. Opening it still

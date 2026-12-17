@@ -12,6 +12,7 @@ export type MemoryOwner = Pick<MemoryCallContext, 'profileId' | 'identityId'>;
 export const MemoryBindingRecordSchema = z
   .strictObject({
     ...MemoryBindingSummarySchema.shape,
+    agentKey: z.string().min(1).max(512).optional(),
     destinationRef: z.string().trim().min(1).max(4096),
     grantKey: z.string().trim().min(1).max(512),
   })
@@ -38,7 +39,14 @@ export type MemoryDestination =
       destinationRef: string;
       displayName: string;
       access: MemoryBindingSummary['access'];
+      /** Recheck a local choice before publishing it. Never persisted. */
+      validate?(signal: AbortSignal): Promise<MemoryFailure | { status: 'ok' }>;
     };
+
+export type StagedText = Pick<MemoryBindingRecord, 'destinationRef' | 'displayName' | 'access'> & {
+  write(): Promise<void>;
+  discard(): Promise<void>;
+};
 
 /** Trusted host adapters, scoped to the active Profile. Only the returned provider
  * receives reads/writes. Keep the descriptor and generation stable until invalidated. */
@@ -49,7 +57,8 @@ export interface MemorySource {
   /** Abort before disable, replacement or change to the effective authorization. */
   readonly generation: AbortSignal;
   select?(context: MemoryCallContext): Promise<MemoryDestination>;
-  createText?(context: MemoryCallContext, text: string): Promise<MemoryDestination>;
+  /** Staging allocates an id only. Create the file inside the binding commit. */
+  stageText?(text: string): StagedText;
   open(
     destinationRef: string,
     signal: AbortSignal,

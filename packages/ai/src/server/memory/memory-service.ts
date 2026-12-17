@@ -33,6 +33,7 @@ import {
   type MemoryDestination,
   type MemoryServiceOptions,
   type MemorySource,
+  type StagedText,
 } from './memory-bindings';
 import {
   checkResult,
@@ -56,6 +57,7 @@ export type {
 } from './memory-bindings';
 
 type Selection = MemorySelection & {
+  agentKey?: string;
   agentInstanceId: string;
   sourceId: string;
   generation: AbortSignal;
@@ -149,7 +151,10 @@ export async function createMemoryService(options: MemoryServiceOptions): Promis
 
   function find(ctx: MemoryCallContext, target: Target) {
     const row = bindings.find(
-      (b) => b.agentInstanceId === ctx.agentInstanceId && b.bindingId === target.bindingId,
+      (b) =>
+        b.agentInstanceId === ctx.agentInstanceId &&
+        b.agentKey === ctx.agentKey &&
+        b.bindingId === target.bindingId,
     );
     if (!row) reject('unauthorized');
     if (row.bindingVersion !== target.bindingVersion) reject('conflict');
@@ -256,6 +261,7 @@ export async function createMemoryService(options: MemoryServiceOptions): Promis
     next: Binding[],
     binding: Binding,
     source?: MemorySource,
+    staged?: StagedText,
   ) {
     if (saving) reject('conflict');
     const affected = new Set([ctx.agentInstanceId]);
@@ -276,8 +282,18 @@ export async function createMemoryService(options: MemoryServiceOptions): Promis
       agents.get(agent)?.abort();
       agents.delete(agent);
     }
+    async function commit() {
+      try {
+        if (staged) await staged.write();
+        check();
+        await store.save(owner, next, check);
+      } catch (error) {
+        await staged?.discard();
+        throw error;
+      }
+    }
     try {
-      saving = store.save(owner, next, check);
+      saving = commit();
       await saving;
       // The store checked authorization at its atomic commit point. A later
       // cancellation must not turn that durable success into a reported failure.
@@ -299,7 +315,7 @@ export async function createMemoryService(options: MemoryServiceOptions): Promis
           value: {
             sources: [...sources.values()].map((s) => s.descriptor),
             bindings: bindings
-              .filter((b) => b.agentInstanceId === agentInstanceId)
+              .filter((b) => b.agentInstanceId === agentInstanceId && b.agentKey === ctx.agentKey)
               .map((b) => {
                 const source = sources.get(b.sourceId);
                 return summary(
@@ -331,7 +347,7 @@ export async function createMemoryService(options: MemoryServiceOptions): Promis
         });
         selections.put(
           value.selectionId,
-          { ...value, sourceId, agentInstanceId, generation, destination },
+          { ...value, sourceId, agentInstanceId, agentKey: ctx.agentKey, generation, destination },
           scope.valid,
         );
         return { status: 'ok' as const, value };
@@ -343,26 +359,32 @@ export async function createMemoryService(options: MemoryServiceOptions): Promis
           MemoryRequestSchemas.bind.parse(request);
         authorize(ctx, agentInstanceId);
         const scope = begin(ctx, sourceId);
-        const { source, generation, signal } = scope;
+        const { source, generation } = scope;
         if (access === 'read_write' && !source.descriptor.capabilities.remember)
           reject('unavailable');
+        let staged: StagedText | undefined;
         let destination: Pick<Binding, 'displayName' | 'destinationRef' | 'access'>;
         if (input.kind === 'selection') {
           const selected = selections.get(input.selectionId);
           if (
             selected.agentInstanceId !== agentInstanceId ||
+            selected.agentKey !== ctx.agentKey ||
             selected.sourceId !== sourceId ||
             selected.generation !== generation
           )
             reject('unauthorized');
           checkTime(selected, now());
           selections.delete(input.selectionId);
+          const { validate } = selected.destination;
+          if (validate) {
+            checkResult(await scope.call(() => validate(scope.signal)));
+            checkTime(selected, now());
+          }
           destination = selected.destination;
         } else if (input.kind === 'text') {
-          if (source.descriptor.kind !== 'text' || !source.createText) reject('unavailable');
-          destination = checkResult(
-            await scope.call(() => source.createText!({ ...ctx, signal }, input.text)),
-          );
+          if (source.descriptor.kind !== 'text' || !source.stageText) reject('unavailable');
+          staged = source.stageText(input.text);
+          destination = staged;
         } else {
           const existing = find(ctx, input);
           if (existing.sourceId !== sourceId || existing.grantKey !== source.grantKey)
@@ -371,6 +393,7 @@ export async function createMemoryService(options: MemoryServiceOptions): Promis
         }
         if (access === 'read_write' && destination.access !== 'read_write') reject('unauthorized');
         const row = BindingRecordSchema.parse({
+          agentKey: ctx.agentKey,
           agentInstanceId,
           sourceId,
           access,
@@ -381,14 +404,18 @@ export async function createMemoryService(options: MemoryServiceOptions): Promis
           bindingId: randomUUID(),
           bindingVersion: 1,
         });
-        const existing = bindings.find(
+        // Retire grants for previous instances only when a new binding commits.
+        const retained = bindings.filter(
+          (b) => b.agentInstanceId !== agentInstanceId || b.agentKey === ctx.agentKey,
+        );
+        const existing = retained.find(
           (b) => b.agentInstanceId === agentInstanceId && sameDestination(b, row),
         );
         if (existing) {
           row.bindingId = existing.bindingId;
           row.bindingVersion = existing.bindingVersion + 1;
         }
-        const next = bindings
+        const next = retained
           .filter((b) => b !== existing)
           .map((b) =>
             defaultWrite && b.agentInstanceId === agentInstanceId && b.defaultWrite
@@ -399,7 +426,7 @@ export async function createMemoryService(options: MemoryServiceOptions): Promis
         if (next.filter((b) => b.agentInstanceId === agentInstanceId).length > 100)
           reject('conflict');
         scope.check();
-        await publish(ctx, next, row, source);
+        await publish(ctx, next, row, source, staged);
         return { status: 'ok' as const, value: summary(row, 'active') };
       }),
 
@@ -543,6 +570,8 @@ export async function createMemoryService(options: MemoryServiceOptions): Promis
         const { binding, conversationId, revision, value } = draft;
         const scope = access(ctx, binding, conversationId, 'remember', draft);
         const { provider } = await scope.probe();
+        if (ctx.verifyWriteScope && !(await scope.call(ctx.verifyWriteScope)))
+          reject('unauthorized');
         scope.check();
         // Nothing after dispatch may imply rollback when the adapter loses the outcome.
         try {

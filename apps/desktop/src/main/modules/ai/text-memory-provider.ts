@@ -144,6 +144,7 @@ export type TextMemoryPickResult =
  * receipts or logs; persist it only through the protected host binding store.
  */
 export interface TextMemoryFileTarget {
+  readonly identityKey: string;
   readonly path: string;
   readonly displayName: string;
   readonly readOnly: boolean;
@@ -270,11 +271,17 @@ export class TextMemoryFilePicker {
       this.selections.delete(selectionId);
       throw new TextMemoryError('selection_expired');
     }
-    const snapshot = await inspectFile(this.fs, record.path, record.maxBytes, options.signal);
+    const snapshot = await inspectFile(
+      this.fs,
+      record.path,
+      record.maxBytes,
+      options.signal,
+      record.identityKey,
+    );
     if (options.signal?.aborted) throw new TextMemoryError('cancelled');
-    if (snapshot.identityKey !== record.identityKey) throw new TextMemoryError('conflict');
     return {
       path: record.path,
+      identityKey: record.identityKey,
       displayName: record.displayName,
       readOnly: record.readOnly || !modeIsWritable(snapshot.mode),
       maxBytes: record.maxBytes,
@@ -288,6 +295,7 @@ export class TextMemoryFilePicker {
     const target = await this.resolve(selectionId, options);
     return createTextMemoryFileProvider({
       path: target.path,
+      identityKey: target.identityKey,
       readOnly: target.readOnly,
       maxBytes: target.maxBytes,
       fileSystem: this.fs,
@@ -305,6 +313,7 @@ export class TextMemoryFilePicker {
 }
 
 export interface TextMemoryFileProviderOptions {
+  readonly identityKey?: string;
   /** Must be an absolute host-resolved path from the picker or protected host binding store. */
   readonly path: string;
   readonly readOnly?: boolean;
@@ -329,6 +338,7 @@ export function createTextMemoryFileProvider(
     options.readOnly === true,
     maxBytes,
     options.fileSystem ?? defaultFileSystem,
+    options.identityKey,
   );
   return exposeProvider(core, options.readOnly === true);
 }
@@ -419,13 +429,23 @@ class TextMemoryFileProviderCore implements MemoryProviderCore {
   private closing?: Promise<void>;
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(path: string, readOnly: boolean, maxBytes: number, fs: TextMemoryFileSystem) {
+  constructor(
+    path: string,
+    readOnly: boolean,
+    maxBytes: number,
+    fs: TextMemoryFileSystem,
+    private readonly expectedIdentity?: string,
+  ) {
     this.path = path;
     this.readOnly = readOnly;
     this.maxBytes = maxBytes;
     this.fs = fs;
     const resolved = resolve(path);
     this.lockKey = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  }
+
+  private inspect(signal: AbortSignal) {
+    return inspectFile(this.fs, this.path, this.maxBytes, signal, this.expectedIdentity);
   }
 
   private run<T>(operation: () => Promise<T>, unavailable: () => T): Promise<T> {
@@ -444,7 +464,7 @@ class TextMemoryFileProviderCore implements MemoryProviderCore {
         withPathLock(this.lockKey, async () => {
           if (signal.aborted) return { status: 'cancelled' as const };
           try {
-            const snapshot = await inspectFile(this.fs, this.path, this.maxBytes, signal);
+            const snapshot = await this.inspect(signal);
             if (signal.aborted) return { status: 'cancelled' as const };
             const writable = !this.readOnly && modeIsWritable(snapshot.mode);
             const capabilities: MemoryCapabilities = writable
@@ -469,7 +489,7 @@ class TextMemoryFileProviderCore implements MemoryProviderCore {
         withPathLock(this.lockKey, async () => {
           if (input.signal.aborted) return { status: 'cancelled' as const };
           try {
-            const snapshot = await inspectFile(this.fs, this.path, this.maxBytes, input.signal);
+            const snapshot = await this.inspect(input.signal);
             if (input.signal.aborted) return { status: 'cancelled' as const };
             const chunks = previewChunks(snapshot.content, filePreviewKind(this.path));
             if (input.itemId !== undefined) {
@@ -510,7 +530,7 @@ class TextMemoryFileProviderCore implements MemoryProviderCore {
           }
           let snapshot: FileSnapshot;
           try {
-            snapshot = await inspectFile(this.fs, this.path, this.maxBytes, input.signal);
+            snapshot = await this.inspect(input.signal);
           } catch (error) {
             return toMemoryFailure(error);
           }
@@ -583,12 +603,18 @@ class TextMemoryFileProviderCore implements MemoryProviderCore {
             }
             let verified: FileSnapshot;
             try {
-              verified = await inspectFile(this.fs, this.path, this.maxBytes);
+              verified = await inspectFile(
+                this.fs,
+                this.path,
+                this.maxBytes,
+                undefined,
+                snapshot.identityKey,
+              );
             } catch {
               return { status: 'unknown' as const };
             }
             const expected = Buffer.concat([snapshot.bytes, appendBuffer]);
-            if (!verified.bytes.equals(expected) || verified.identityKey !== snapshot.identityKey) {
+            if (!verified.bytes.equals(expected)) {
               return { status: 'unknown' as const };
             }
             return { status: 'saved' as const, revision: verified.revision };
@@ -804,6 +830,7 @@ async function inspectFile(
   path: string,
   maxBytes: number,
   signal?: AbortSignal,
+  expectedIdentity?: string,
 ): Promise<FileSnapshot> {
   if (signal?.aborted) throw new TextMemoryError('cancelled');
   let lstat: Stats;
@@ -860,6 +887,11 @@ async function inspectFile(
     ) {
       throw new TextMemoryError('conflict');
     }
+    const identityKey = createHash('sha256')
+      .update(`${canonicalPath}\0${stats.dev}\0${stats.ino}\0${stats.birthtimeMs}`)
+      .digest('hex');
+    if (expectedIdentity !== undefined && identityKey !== expectedIdentity)
+      throw new TextMemoryError('conflict');
     let bytes: Buffer;
     try {
       bytes = await handle.readFile();
@@ -868,7 +900,6 @@ async function inspectFile(
     }
     if (bytes.length > maxBytes) throw new TextMemoryError('too_large', maxBytes);
     const content = decodeSnapshotBytes(bytes);
-    const identityKey = `${canonicalPath}\0${stats.dev}\0${stats.ino}\0${stats.birthtimeMs}`;
     return {
       canonicalPath,
       bytes,

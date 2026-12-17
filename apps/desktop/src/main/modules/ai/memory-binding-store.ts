@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { createLogger } from '@memoflow/utils/logger';
 import {
   MemoryBindingRecordSchema,
   type MemoryBindingRecord,
@@ -120,6 +121,12 @@ export class DesktopMemoryBindingStore implements MemoryBindingStore {
     } finally {
       if (!committed) await fs.rm(temporary, { force: true }).catch(() => undefined);
     }
-    await syncProfileDirectory(this.directory);
+    // The rename already published the binding. Reporting failure now would
+    // cause the caller to discard the corresponding text file.
+    try {
+      await syncProfileDirectory(this.directory);
+    } catch {
+      createLogger('DesktopMemoryBindingStore').warn('Could not sync committed binding directory');
+    }
   }
 }

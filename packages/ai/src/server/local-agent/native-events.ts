@@ -89,6 +89,8 @@ export interface NativeAgentRunInput {
   content: string;
   /** Keyed provider context; Codex keeps it out of the user message and history. */
   additionalContext?: NativeAgentAdditionalContext;
+  /** Host-only guard after native session setup, immediately before submitting a prompt. */
+  beforePrompt?: () => Promise<void>;
   attachments?: readonly NativeAgentAttachment[];
   mcp?: { url: string; token: string; toolNames?: readonly string[] };
   signal?: AbortSignal;

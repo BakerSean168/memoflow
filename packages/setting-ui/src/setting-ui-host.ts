@@ -13,6 +13,8 @@
  */
 import { defineAsyncComponent, type Component, type InjectionKey, type Ref } from 'vue';
 import type {
+  MemoryRequest,
+  MemoryResult,
   PermissionCommand,
   PermissionSnapshot,
   AgentConversationSelection,
@@ -352,12 +354,19 @@ export interface SettingShellStore {
   setSettingsNavigationOpen(open: boolean): void;
 }
 
+type SettingMemoryPort = {
+  [K in 'discover' | 'select' | 'bind' | 'revoke']: (
+    request: MemoryRequest<K>,
+    signal?: AbortSignal,
+  ) => Promise<MemoryResult<K>>;
+};
+
 /**
  * Renderer composition dependencies. Platform capabilities come from
  * {@link PlatformRendererHost}; this port only declares the Settings slots.
  */
 export interface SettingUiHost extends PlatformRendererHost {
-  memoryClient?: import('@memoflow/ai-client').MemoryClient;
+  memoryClient?: SettingMemoryPort;
   SETTING_SERVICE_KEY: InjectionKey<SettingClientPort>;
   DATA_PORTABILITY_SERVICE_KEY: InjectionKey<SettingDataPortabilityPort>;
   DESKTOP_AUTH_API_KEY: InjectionKey<SettingDesktopAuthApi>;

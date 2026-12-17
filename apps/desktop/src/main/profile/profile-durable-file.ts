@@ -11,12 +11,17 @@ export async function writeProfileDurableFile(
   const temporary = `${filename}.${randomUUID()}.tmp`;
   const handle = await fs.open(temporary, 'wx', 0o600);
   try {
-    await handle.writeFile(data);
-    await handle.sync();
-  } finally {
-    await handle.close();
+    try {
+      await handle.writeFile(data);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await fs.rename(temporary, filename);
+  } catch (error) {
+    await fs.rm(temporary, { force: true });
+    throw error;
   }
-  await fs.rename(temporary, filename);
   await syncProfileDirectory(directory);
 }
 
