@@ -12,34 +12,22 @@
  * composition invalidates bindings, handles and callbacks for the Profile.
  *
  * Authorization defaults closed. A plugin contribution is listed for
- * discovery but stays unusable until the user explicitly binds it in
- * settings; that bind is the consent gesture that records a host grant for
- * the exact contribution signature. The grant alone gives no Agent access —
- * the per-Agent binding created by the same gesture is what the service
- * checks on every read/write. Grants persist in the Profile storage so a
- * restart keeps the authorized scope, while a plugin update that expands
- * its declaration changes the consent signature and the old grant (and any
- * binding made under it) stops matching.
+ * discovery but stays unusable until a user explicitly binds it in settings.
+ * The durable Agent binding is the only consent record: the host derives
+ * plugin permissions from committed bindings plus the installation identity
+ * and contribution signature. Selecting a source never grants access or
+ * contacts the provider; opening it is denied until the binding is durable.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { z } from 'zod';
-import {
-  MEMORY_MAX_TTL_MS,
-  type MemoryRequest,
-  type MemoryResult,
-  type MemorySourceDescriptor,
-} from '@memoflow/ai-contracts';
 import {
   createMemoryService,
+  type MemoryBindingRecord,
   type MemoryCallContext,
   type MemoryDestination,
   type MemoryProviderPort,
   type MemoryService,
   type MemorySource,
-  type MemoryTurnContext,
-  type MemoryTurnItem,
 } from '@memoflow/ai';
 import { DesktopMemoryBindingStore } from '../modules/ai/memory-binding-store';
 import {
@@ -61,11 +49,9 @@ import {
 } from '../modules/ai/text-memory-provider';
 import {
   createPluginMemorySourceManager,
+  pluginMemoryGrantKey,
   type PluginMemoryAccess,
-  type PluginMemoryAuthorizationPort,
-  type PluginMemoryProviderFactory,
   type PluginMemorySourceDiscovery,
-  type PluginMemorySourceManager,
 } from '../plugins/plugin-memory-contributions';
 import type { PluginRegistry } from '../plugins/plugin-registry';
 import type { PluginRuntimeSupervisor } from '../plugins/plugin-runtime-supervisor';
@@ -126,148 +112,6 @@ function stableKey(parts: readonly unknown[]): string {
   return createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
 
-const GrantRecordSchema = z.strictObject({
-  pluginId: z.string().min(1).max(256),
-  contributionId: z.string().min(1).max(256),
-  contributionKind: z.enum(['contextSource', 'memory']),
-  consentKey: z.string().min(1).max(512),
-  access: z.enum(['read', 'read_write']),
-});
-type GrantRecord = z.infer<typeof GrantRecordSchema>;
-
-const GrantFileSchema = z.strictObject({
-  version: z.literal(1),
-  owner: z.strictObject({
-    profileId: z.string().min(1).max(512),
-    identityId: z.string().min(1).max(512),
-  }),
-  grants: z.array(GrantRecordSchema).max(200),
-});
-
-/**
- * Persisted explicit host grants for plugin memory contributions. A grant
- * records consent for one exact declaration signature; it is created only
- * by the bind gesture in the facade below and survives restarts. Corrupt or
- * foreign-owner files fail closed at composition time.
- */
-class PluginMemoryGrantStore implements PluginMemoryAuthorizationPort {
-  private readonly grants = new Map<string, GrantRecord>();
-  private readonly listeners = new Set<() => void>();
-  private saving: Promise<void> = Promise.resolve();
-
-  private constructor(
-    private readonly filename: string,
-    private readonly owner: { profileId: string; identityId: string },
-  ) {}
-
-  static async load(
-    storageDir: string,
-    owner: { profileId: string; identityId: string },
-  ): Promise<PluginMemoryGrantStore> {
-    const store = new PluginMemoryGrantStore(
-      path.join(storageDir, 'memory', 'plugin-authorizations.json'),
-      owner,
-    );
-    let raw: string;
-    try {
-      raw = await fs.readFile(store.filename, 'utf8');
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return store;
-      throw error;
-    }
-    const parsed = GrantFileSchema.parse(JSON.parse(raw));
-    if (
-      parsed.owner.profileId !== owner.profileId ||
-      parsed.owner.identityId !== owner.identityId
-    ) {
-      throw new Error('Plugin memory authorization store owner mismatch');
-    }
-    for (const grant of parsed.grants) {
-      store.grants.set(PluginMemoryGrantStore.key(grant.pluginId, grant.contributionId), grant);
-    }
-    return store;
-  }
-
-  private static key(pluginId: string, contributionId: string): string {
-    return `${pluginId}\0${contributionId}`;
-  }
-
-  grantFor(source: {
-    pluginId: string;
-    contribution: { id: string };
-    consentKey: string;
-  }): { access: PluginMemoryAccess; consentKey: string } | undefined {
-    const grant = this.grants.get(
-      PluginMemoryGrantStore.key(source.pluginId, source.contribution.id),
-    );
-    return grant && grant.consentKey === source.consentKey
-      ? { access: grant.access, consentKey: grant.consentKey }
-      : undefined;
-  }
-
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
-  get(pluginId: string, contributionId: string): GrantRecord | undefined {
-    return this.grants.get(PluginMemoryGrantStore.key(pluginId, contributionId));
-  }
-
-  /** Apply and durably persist a grant change; rolls back on write failure. */
-  async apply(
-    next: GrantRecord | undefined,
-    pluginId: string,
-    contributionId: string,
-  ): Promise<void> {
-    const key = PluginMemoryGrantStore.key(pluginId, contributionId);
-    const prior = this.grants.get(key);
-    if (next) this.grants.set(key, next);
-    else this.grants.delete(key);
-    this.notify();
-    const write = this.saving.then(() =>
-      writeProfileDurableFile(
-        this.filename,
-        JSON.stringify({
-          version: 1,
-          owner: this.owner,
-          grants: [...this.grants.values()],
-        }) + '\n',
-      ),
-    );
-    this.saving = write.catch(() => undefined);
-    try {
-      await write;
-    } catch (error) {
-      if (prior) this.grants.set(key, prior);
-      else this.grants.delete(key);
-      this.notify();
-      throw error;
-    }
-  }
-
-  private notify(): void {
-    for (const listener of [...this.listeners]) {
-      try {
-        listener();
-      } catch {
-        // Observers cannot veto a committed host authorization change.
-      }
-    }
-  }
-}
-
-interface PendingConsent {
-  readonly agentInstanceId: string;
-  readonly sourceId: string;
-  readonly pluginId: string;
-  readonly contributionId: string;
-  readonly contributionKind: 'contextSource' | 'memory';
-  readonly consentKey: string;
-  readonly grantAccess: PluginMemoryAccess;
-  readonly expiresAt: number;
-}
-
 export async function composeMemory(
   dependencies: ComposeMemoryDependencies,
 ): Promise<ComposedMemory> {
@@ -281,10 +125,8 @@ export async function composeMemory(
   let disposePromise: Promise<void> | undefined;
   const openProviders = new Set<{ close(): Promise<void> }>();
   const externalHandles = new Set<McpMemoryProviderHandle>();
-  const pendingConsents = new Map<string, PendingConsent>();
   const supervisorUnsubscribers: Array<() => void> = [];
 
-  const grants = await PluginMemoryGrantStore.load(storageDir, { profileId, identityId });
   const picker = new TextMemoryFilePicker({ dialogs: dependencies.dialogs, now });
 
   const trackProvider = (provider: TextMemoryProvider): MemoryProviderPort => {
@@ -454,84 +296,36 @@ export async function composeMemory(
     : undefined;
 
   // ── Plugin contributions (M04) ──────────────────────────────────────────
-  // A contribution that declares the Mnemosyne mapping shape is served by
-  // the controlled MCP provider when the host configured that service;
-  // every other contribution uses its host-only declared exports. The
-  // factory returns undefined to fall back, so no plugin id is special
-  // beyond the one declarative package M07 ships.
-  const pluginExternalHandles = new Map<string, McpMemoryProviderHandle>();
-  const providerFactory: PluginMemoryProviderFactory = (context) => {
-    if (!external || context.contributionId !== MNEMOSYNE_MEMORY_CONTRIBUTION.id) {
-      return undefined;
+  // Plugin calls always go through their declared host-only exports. The
+  // external MCP service is a separate host source and never impersonates a
+  // matching plugin id.
+  const bindingStore = new DesktopMemoryBindingStore(storageDir);
+  const pluginGrants = new Map<string, PluginMemoryAccess>();
+  function updatePluginGrants(records: readonly MemoryBindingRecord[]) {
+    pluginGrants.clear();
+    for (const record of records) {
+      if (pluginGrants.get(record.grantKey) !== 'read_write') {
+        pluginGrants.set(record.grantKey, record.access);
+      }
     }
-    const cacheKey = `${context.contributionId}\0${context.consentKey}`;
-    let handle = pluginExternalHandles.get(cacheKey);
-    if (!handle) {
-      handle = external.connect
-        ? createMcpMemoryProvider({
-            mapping: external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping,
-            connect: external.connect,
-            bank: external.bank,
-            authorized: () =>
-              !disposed &&
-              dependencies.isActive() &&
-              grants.get(context.pluginId, context.contributionId)?.consentKey ===
-                context.consentKey,
-            destinationLabel: external.displayName ?? 'External memory',
-          })
-        : MNEMOSYNE_MEMORY_PACKAGE.createProvider({
-            endpoint: external.endpoint,
-            bank: external.bank,
-            authorized: () =>
-              !disposed &&
-              dependencies.isActive() &&
-              grants.get(context.pluginId, context.contributionId)?.consentKey ===
-                context.consentKey,
-            resolveCredential: external.resolveCredential,
-          });
-      pluginExternalHandles.set(cacheKey, handle);
-      externalHandles.add(handle);
-    }
-    return handle.provider;
-  };
-
-  const pluginManager: PluginMemorySourceManager = createPluginMemorySourceManager({
+  }
+  const pluginManager = createPluginMemorySourceManager({
     registry: dependencies.registry,
     tools: dependencies.tools,
-    authorization: grants,
-    providerFactory,
+    authorization: {
+      grantFor({ pluginId, contribution, consentKey }) {
+        const installationId = dependencies.registry.installations.get(pluginId)?.installationId;
+        if (!installationId) return undefined;
+        const access = pluginGrants.get(
+          pluginMemoryGrantKey(pluginId, contribution.id, consentKey, installationId),
+        );
+        return access && { access, consentKey };
+      },
+    },
   });
 
-  // The manager's grant key embeds the runtime generation, which rotates on
-  // every Profile load; bindings must survive restarts under the same
-  // consent, so the composed source pins identity to plugin + contribution
-  // + consent signature. Generation invalidation still applies through the
-  // manager's own generation signal and per-call currency checks.
-  const wrappedPluginSources = new WeakMap<object, MemorySource>();
-  const pluginSources = (): readonly MemorySource[] => {
-    const discoveries = new Map(
-      pluginManager.discover().map((entry) => [entry.contributionId, entry]),
-    );
-    return pluginManager.sources().map((source) => {
-      const cached = wrappedPluginSources.get(source);
-      if (cached) return cached;
-      const entry = discoveries.get(source.descriptor.sourceId);
-      const wrapped: MemorySource = {
-        ...source,
-        grantKey: stableKey([
-          'plugin-memory',
-          entry?.pluginId ?? source.descriptor.sourceId,
-          source.descriptor.sourceId,
-          entry?.consentKey ?? source.grantKey,
-        ]),
-      };
-      wrappedPluginSources.set(source, wrapped);
-      return wrapped;
-    });
-  };
-
   const sources = (): readonly MemorySource[] => {
-    const plugins = pluginSources();
+    const plugins = pluginManager.bindingSources();
     const pluginIds = new Set(plugins.map((source) => source.descriptor.sourceId));
     return [
       fileSource,
@@ -550,7 +344,17 @@ export async function composeMemory(
     inner = await createMemoryService({
       profileId,
       identityId,
-      store: new DesktopMemoryBindingStore(storageDir),
+      store: {
+        async load(owner) {
+          const records = await bindingStore.load(owner);
+          updatePluginGrants(records);
+          return records;
+        },
+        async save(owner, records, check) {
+          await bindingStore.save(owner, records, check);
+          updatePluginGrants(records);
+        },
+      },
       sources,
       isCurrent: (context) =>
         !disposed &&
@@ -569,177 +373,10 @@ export async function composeMemory(
     throw error;
   }
 
-  const contextCurrent = (context: MemoryCallContext, agentInstanceId: string): boolean =>
-    !disposed &&
-    dependencies.isActive() &&
-    context.profileId === profileId &&
-    context.identityId === identityId &&
-    context.agentInstanceId === agentInstanceId &&
-    !context.signal.aborted;
-
-  // ── Facade: consent-on-bind for plugin contributions ────────────────────
-  const service: MemoryService = {
-    async discover(context, request) {
-      const result = await inner.discover(context, request);
-      if (result.status !== 'ok') return result;
-      const discoveries = pluginManager.discover();
-      const known = new Set(result.value.sources.map((source) => source.sourceId));
-      const extra: MemorySourceDescriptor[] = [];
-      for (const entry of discoveries) {
-        if (result.value.sources.length + extra.length >= 100) break;
-        if (entry.available || known.has(entry.contributionId)) continue;
-        if (!entry.declaredCapabilities.search && !entry.declaredCapabilities.get) continue;
-        extra.push({
-          sourceId: entry.contributionId,
-          contractVersion: 1,
-          displayName: entry.displayName,
-          kind: 'external',
-          capabilities: entry.declaredCapabilities,
-        });
-      }
-      const unauthorizedIds = new Set(
-        discoveries.filter((entry) => !entry.available).map((entry) => entry.contributionId),
-      );
-      return {
-        status: 'ok',
-        value: {
-          sources: [...result.value.sources, ...extra],
-          bindings: result.value.bindings.map((binding) =>
-            binding.state === 'unavailable' && unauthorizedIds.has(binding.sourceId)
-              ? { ...binding, state: 'unauthorized' as const }
-              : binding,
-          ),
-        },
-      };
-    },
-
-    async select(context, request: MemoryRequest<'select'>): Promise<MemoryResult<'select'>> {
-      const entry = pluginManager
-        .discover()
-        .find((candidate) => candidate.contributionId === request.sourceId);
-      if (!entry || entry.available) return inner.select(context, request);
-      // Not-yet-authorized plugin contribution: selecting records intent
-      // only. No grant is created and no provider is called until bind.
-      if (!contextCurrent(context, request.agentInstanceId)) return { status: 'unauthorized' };
-      if (!entry.declaredCapabilities.search && !entry.declaredCapabilities.get) {
-        return { status: 'unavailable' };
-      }
-      const issuedAt = Math.floor(now());
-      for (const [id, pending] of pendingConsents) {
-        if (issuedAt >= pending.expiresAt) pendingConsents.delete(id);
-      }
-      const selectionId = randomUUID();
-      pendingConsents.set(selectionId, {
-        agentInstanceId: request.agentInstanceId,
-        sourceId: request.sourceId,
-        pluginId: entry.pluginId,
-        contributionId: entry.contributionId,
-        contributionKind: entry.contributionKind,
-        consentKey: entry.consentKey,
-        grantAccess:
-          entry.contributionKind === 'memory' && entry.declaredCapabilities.remember
-            ? 'read_write'
-            : 'read',
-        expiresAt: issuedAt + MEMORY_MAX_TTL_MS,
-      });
-      return {
-        status: 'ok',
-        value: {
-          selectionId,
-          displayName: entry.displayName,
-          issuedAt,
-          expiresAt: issuedAt + MEMORY_MAX_TTL_MS,
-        },
-      };
-    },
-
-    async bind(context, request: MemoryRequest<'bind'>): Promise<MemoryResult<'bind'>> {
-      if (request.input.kind !== 'selection') return inner.bind(context, request);
-      const pending = pendingConsents.get(request.input.selectionId);
-      if (!pending) return inner.bind(context, request);
-      pendingConsents.delete(request.input.selectionId);
-      if (
-        !contextCurrent(context, request.agentInstanceId) ||
-        pending.agentInstanceId !== request.agentInstanceId ||
-        pending.sourceId !== request.sourceId
-      ) {
-        return { status: 'unauthorized' };
-      }
-      if (now() >= pending.expiresAt) return { status: 'expired' };
-      const entry = pluginManager
-        .discover()
-        .find((candidate) => candidate.contributionId === pending.contributionId);
-      if (
-        !entry ||
-        entry.pluginId !== pending.pluginId ||
-        entry.consentKey !== pending.consentKey
-      ) {
-        return { status: 'unauthorized' };
-      }
-      // The explicit bind is the consent gesture. The host grant covers the
-      // declared operations; the per-Agent binding access chosen in the
-      // same gesture is what the service enforces for that Agent.
-      const prior = grants.get(pending.pluginId, pending.contributionId);
-      const changed =
-        !prior || prior.consentKey !== pending.consentKey || prior.access !== pending.grantAccess;
-      if (changed) {
-        try {
-          await grants.apply(
-            {
-              pluginId: pending.pluginId,
-              contributionId: pending.contributionId,
-              contributionKind: pending.contributionKind,
-              consentKey: pending.consentKey,
-              access: pending.grantAccess,
-            },
-            pending.pluginId,
-            pending.contributionId,
-          );
-        } catch {
-          return { status: 'failed' };
-        }
-      }
-      const rollback = async () => {
-        if (!changed) return;
-        // A prior grant may still back other Agents' bindings; only a
-        // brand-new grant is safe to withdraw after a failed bind.
-        if (!prior) {
-          await grants
-            .apply(undefined, pending.pluginId, pending.contributionId)
-            .catch(() => undefined);
-        }
-      };
-      const selected = await inner.select(context, {
-        agentInstanceId: request.agentInstanceId,
-        sourceId: request.sourceId,
-      });
-      if (selected.status !== 'ok') {
-        await rollback();
-        return selected;
-      }
-      const bound = await inner.bind(context, {
-        ...request,
-        input: { kind: 'selection', selectionId: selected.value.selectionId },
-      });
-      if (bound.status !== 'ok') await rollback();
-      return bound;
-    },
-
-    revoke: (context, request) => inner.revoke(context, request),
-    preview: (context, request) => inner.preview(context, request),
-    prepare: (context, request) => inner.prepare(context, request),
-    confirm: (context, request) => inner.confirm(context, request),
-    cancel: (context, request) => inner.cancel(context, request),
-    resolve: (context: MemoryTurnContext, refs) => inner.resolve(context, refs),
-    revalidate: (context: MemoryTurnContext, items: readonly MemoryTurnItem[]) =>
-      inner.revalidate(context, items),
-    dispose: () => composed.dispose(),
-  };
-
   const composed: ComposedMemory = {
     profileId,
     identityId,
-    service,
+    service: { ...inner, dispose: () => composed.dispose() },
     attachSupervisor(supervisor) {
       if (disposed) return;
       supervisorUnsubscribers.push(
@@ -752,7 +389,6 @@ export async function composeMemory(
         // 1. Invalidate bindings, handles and callbacks first.
         disposed = true;
         lifetime.abort();
-        pendingConsents.clear();
         picker.close();
         for (const unsubscribe of supervisorUnsubscribers.splice(0)) {
           try {
@@ -771,7 +407,6 @@ export async function composeMemory(
           ...[...openProviders].map((provider) => provider.close()),
         ]);
         externalHandles.clear();
-        pluginExternalHandles.clear();
         openProviders.clear();
       })();
       return disposePromise;

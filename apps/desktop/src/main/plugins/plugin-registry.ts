@@ -18,6 +18,8 @@ export const PLUGIN_LIFECYCLE_STATES = ['installed', 'disabled', 'enabling', 'en
 export type PluginLifecycleState = (typeof PLUGIN_LIFECYCLE_STATES)[number];
 
 export interface PluginInstallation {
+  /** Local consent lifetime, independent of process generation and package updates. */
+  installationId?: string;
   manifest: PluginManifest;
   repository: string;
   codeDirectory: string;
@@ -88,8 +90,9 @@ export class PluginRegistry {
       const manifest = PluginManifestSchema.parse(stored.manifest);
       if (manifest.id !== row.id || !isLifecycleState(stored.state))
         throw new Error('INVALID_INSTALLATION');
-      await this.save({
+      await this.persist({
         ...stored,
+        installationId: stored.installationId ?? globalThis.crypto.randomUUID(),
         manifest,
         // A previous process/nonce is never reused. Preserve intent, and let
         // the supervisor establish a fresh handle from the verified install.
@@ -206,6 +209,16 @@ export class PluginRegistry {
     );
   }
   async save(installation: PluginInstallation) {
+    // Loading a persisted row restores its identity; a reinstall after remove
+    // receives a fresh one, so old bindings never transfer by name.
+    const current = this.installations.get(installation.manifest.id);
+    await this.persist({
+      ...installation,
+      installationId: current?.installationId ?? globalThis.crypto.randomUUID(),
+    });
+  }
+
+  private async persist(installation: PluginInstallation) {
     await this.db.writeTransaction(async (tx) => {
       await tx.execute('INSERT OR REPLACE INTO plugin_installations (id, metadata) VALUES (?, ?)', [
         installation.manifest.id,

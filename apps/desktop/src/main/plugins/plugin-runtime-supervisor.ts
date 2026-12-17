@@ -123,7 +123,7 @@ export class PluginRuntimeSupervisor {
             await this.host.removeCode(record).catch(() => {});
             throw error;
           }
-          return record;
+          return this.requireInstallation(record.manifest.id);
         });
       } finally {
         await this.installer.discard(staged).catch(() => {});

@@ -461,6 +461,29 @@ type ManagementListBody = {
 };
 
 describe('plugin grants persistence', () => {
+  it('retains installation identity through updates and restarts but rotates it on reinstall', async () => {
+    const db = memoryDb();
+    const registry = new PluginRegistry(db as never);
+    await registry.save({
+      manifest: demoManifest(),
+      repository: 'https://github.com/demo/body',
+      codeDirectory: '/code/demo.body/1.0.0',
+      state: 'installed',
+      generation: 1,
+    });
+    const original = registry.installations.get('demo.body')!;
+    expect(original.installationId).toBeTruthy();
+    await registry.save({ ...original, generation: 2 });
+    const reopened = new PluginRegistry(db as never);
+    await reopened.load();
+    expect(reopened.installations.get('demo.body')?.installationId).toBe(original.installationId);
+    await reopened.remove('demo.body');
+    await reopened.save(original);
+    const fresh = reopened.installations.get('demo.body')!;
+    expect(fresh.installationId).toBeTruthy();
+    expect(fresh.installationId).not.toBe(original.installationId);
+  });
+
   it('defaults to the declared set, stores an explicit subset and deletes it on uninstall', async () => {
     const db = memoryDb();
     const registry = new PluginRegistry(db as never);
