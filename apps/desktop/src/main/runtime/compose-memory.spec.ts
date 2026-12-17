@@ -569,6 +569,41 @@ describe('composeMemory (M11 assembly)', () => {
     expect(await fs.readdir(textDirectory)).toEqual(files);
   });
 
+  it('releases its supervisor subscription exactly once across repeated Profile teardown', async () => {
+    const host = pluginHost('demo.data', 1);
+    const entry = await compose({ host });
+    const listeners = new Set<(pluginId: string) => void>();
+    const unsubscribed = vi.fn((listener: (pluginId: string) => void) => {
+      listeners.delete(listener);
+    });
+    entry.attachSupervisor({
+      addInvalidationListener: (listener) => {
+        listeners.add(listener);
+        return () => unsubscribed(listener);
+      },
+    });
+    expect(listeners.size).toBe(1);
+
+    // Invalidation from the supervisor still reaches the composed manager.
+    for (const listener of listeners) listener('demo.data');
+    await entry.dispose();
+    expect(listeners.size).toBe(0);
+    expect(unsubscribed).toHaveBeenCalledOnce();
+
+    // A second dispose (Profile switch racing window close) must not release
+    // the subscription again, and a late attach stays a no-op.
+    await entry.dispose();
+    expect(unsubscribed).toHaveBeenCalledOnce();
+    entry.attachSupervisor({
+      addInvalidationListener: (listener) => {
+        listeners.add(listener);
+        return () => unsubscribed(listener);
+      },
+    });
+    expect(listeners.size).toBe(0);
+    expect(unsubscribed).toHaveBeenCalledOnce();
+  });
+
   it('keeps plugin memory closed until explicit bind, then survives restart generation rotation', async () => {
     const host = pluginHost('demo.data', 1);
     const entry = await compose({ host });
