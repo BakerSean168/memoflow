@@ -147,14 +147,20 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+async function openPicker(memory: ChatMemoryContext) {
+  const wrapper = mount(AIMemoryPicker, {
+    props: { memory },
+    global: { plugins: [i18n()] },
+  });
+  wrapper.getComponent({ name: 'Popover' }).vm.$emit('update:open', true);
+  await wrapper.get('input').setValue('发布流程');
+  return wrapper;
+}
+
 describe('AIMemoryPicker consent and preview', () => {
   it('refusing consent issues no query, confirming previews and toggles items', async () => {
     const { memory, preview, selection } = fakeMemory();
-    const wrapper = mount(AIMemoryPicker, {
-      props: { memory },
-      global: { plugins: [i18n()] },
-    });
-    await wrapper.find('input').setValue('发布流程');
+    const wrapper = await openPicker(memory);
     await buttonByText(wrapper, '查询').trigger('click');
     expect(wrapper.find('[data-testid="memory-consent"]').exists()).toBe(true);
     expect(wrapper.text()).toContain('发布流程');
@@ -177,11 +183,7 @@ describe('AIMemoryPicker consent and preview', () => {
 
   it('closing the popover drops the preview so it does not reappear', async () => {
     const { memory } = fakeMemory();
-    const wrapper = mount(AIMemoryPicker, {
-      props: { memory },
-      global: { plugins: [i18n()] },
-    });
-    await wrapper.find('input').setValue('发布流程');
+    const wrapper = await openPicker(memory);
     await buttonByText(wrapper, '查询').trigger('click');
     await buttonByText(wrapper, '确认发送并预览').trigger('click');
     await flushPromises();
@@ -201,12 +203,8 @@ describe('AIMemoryPicker consent and preview', () => {
   it('does not apply a preview that resolves after the popover closed', async () => {
     const { memory, preview } = fakeMemory();
     const pendingPreview = deferred<{ status: 'ok'; value: typeof previewValue }>();
-    preview.mockReturnValueOnce(pendingPreview.promise as never);
-    const wrapper = mount(AIMemoryPicker, {
-      props: { memory },
-      global: { plugins: [i18n()] },
-    });
-    await wrapper.find('input').setValue('发布流程');
+    preview.mockReturnValueOnce(pendingPreview.promise);
+    const wrapper = await openPicker(memory);
     await buttonByText(wrapper, '查询').trigger('click');
     await buttonByText(wrapper, '确认发送并预览').trigger('click');
     await flushPromises();
@@ -298,7 +296,7 @@ describe('AIMemorySave confirmation', () => {
   it('drops a prepared draft that resolves after an Agent switch', async () => {
     const { memory, prepare, cancel } = fakeMemory();
     const pendingPrepare = deferred<{ status: 'ok'; value: typeof draft }>();
-    prepare.mockReturnValueOnce(pendingPrepare.promise as never);
+    prepare.mockReturnValueOnce(pendingPrepare.promise);
     const wrapper = mount(AIMemorySave, {
       props: { content: '记住这件事' },
       global: { plugins: [i18n()], provide: { [ChatMemoryKey as symbol]: memory } },

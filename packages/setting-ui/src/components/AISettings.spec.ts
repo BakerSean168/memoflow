@@ -39,6 +39,9 @@ vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => ({
   useConfirm: confirmMock,
 }));
 
+import { installSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
+import { createMemoryUnavailableClient } from '@memoflow/ai-client';
+import AIMemorySettings from './AIMemorySettings.vue';
 import AISettings from './AISettings.vue';
 import { parseAgentImport } from './import-agent-instance';
 import { SERVER_STATE_IDENTITY_SCOPE_KEY } from '@setting-ui-test-host/platform/server-state';
@@ -395,6 +398,92 @@ async function openIdentity(wrapper: VueWrapper, driver = 'codex') {
   await wrapper.get('[data-testid="ai-instance-continue"]').trigger('click');
   await flushPromises();
 }
+describe('memory grants', () => {
+  afterEach(() => installSettingUiHost());
+
+  async function openGrants(access: 'read' | 'read_write') {
+    const agent = instance('work');
+    const binding = {
+      bindingId: '11111111-1111-4111-8111-111111111111',
+      bindingVersion: 3,
+      sourceId: 'svc.memory',
+      displayName: 'Team notes',
+      agentInstanceId: agent.instanceId,
+      state: 'active' as const,
+      access,
+      defaultWrite: access === 'read_write',
+    };
+    const bind = vi.fn(async () => ({ status: 'ok' as const, value: binding }));
+    installSettingUiHost({
+      ...createMemoryUnavailableClient(),
+      bind,
+      discover: async () => ({
+        status: 'ok',
+        value: {
+          bindings: [binding],
+          sources: [
+            {
+              sourceId: binding.sourceId,
+              displayName: 'Notes',
+              kind: 'external',
+              contractVersion: 1,
+              capabilities: { search: true, remember: true },
+            },
+          ],
+        },
+      }),
+    });
+    const wrapper = mount(AIMemorySettings, {
+      props: { agent },
+      global: {
+        plugins: [
+          createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }),
+        ],
+      },
+    });
+    wrappers.push(wrapper);
+    await wrapper.get('button[aria-expanded]').trigger('click');
+    await flushPromises();
+    return { wrapper, bind, binding };
+  }
+
+  it('requires a fresh selection to upgrade a read-only grant', async () => {
+    const { wrapper, bind } = await openGrants('read');
+    expect(wrapper.get('li').text()).toContain('Team notes');
+    expect(wrapper.text()).not.toContain('Edit grant');
+    expect(wrapper.find('[role="checkbox"]').exists()).toBe(false);
+    expect(bind).not.toHaveBeenCalled();
+  });
+
+  it('lets the user drop write access and clear the default target together', async () => {
+    const { wrapper, bind, binding } = await openGrants('read_write');
+    const button = (text: string) => {
+      const match = wrapper.findAll('button').find((entry) => entry.text() === text);
+      if (!match) throw new Error(`Missing button: ${text}`);
+      return match;
+    };
+    await button('Edit grant').trigger('click');
+    expect(wrapper.findAll('[role="checkbox"]')).toHaveLength(2);
+    await wrapper.get('[role="checkbox"]').trigger('click');
+    expect(wrapper.findAll('[role="checkbox"]')).toHaveLength(1);
+    await button('Authorize').trigger('click');
+    expect(bind).toHaveBeenCalledWith(
+      {
+        agentInstanceId: binding.agentInstanceId,
+        sourceId: binding.sourceId,
+        input: {
+          kind: 'existing',
+          bindingId: binding.bindingId,
+          bindingVersion: binding.bindingVersion,
+        },
+        access: 'read',
+        defaultWrite: false,
+      },
+      expect.any(AbortSignal),
+    );
+  });
+});
+
 describe('T3-style Agent settings and native instance configuration', () => {
   it('shows a real default Agent with a single list enable switch and no vendor catalogue', async () => {
     const { wrapper, client, localClient } = await setup();

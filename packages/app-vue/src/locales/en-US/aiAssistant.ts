@@ -1002,7 +1002,7 @@ export default {
     authorizedNamed: '“{name}” is authorized.',
     edit: 'Edit grant',
     editAccessLocked:
-      'Editing an existing grant does not change its read/write access. To change permissions, cancel editing, reselect the source, and authorize again.',
+      'This grant is read-only. To allow writes, add the source again and authorize it.',
     disconnect: 'Disable and remove',
     disconnectTitle: 'Disable “{name}”?',
     disconnectBody:
@@ -1058,8 +1058,6 @@ export default {
     saveTitle: 'Save as memory',
     saveDescription:
       'Edit the text and choose a target before confirming. Editing or changing the target requires preparing again.',
-    noWritable:
-      'This Agent has no writable memory source. Authorize one in Settings → AI → Context & memory first.',
     writeTarget: 'Write target',
     prepare: 'Prepare confirmation',
     reprepare: 'Prepare again',

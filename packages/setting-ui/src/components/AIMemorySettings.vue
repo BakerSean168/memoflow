@@ -43,13 +43,14 @@ const catalog = shallowRef<Extract<MemoryResult<'discover'>, { status: 'ok' }>['
 const bindings = computed(
   () => catalog.value?.bindings.filter((b) => b.agentInstanceId === props.agent?.instanceId) ?? [],
 );
+function supportsWrite(binding: MemoryBindingSummary) {
+  return (
+    binding.state === 'active' &&
+    catalog.value?.sources.some((s) => s.sourceId === binding.sourceId && s.capabilities.remember)
+  );
+}
 const writableBindings = computed(() =>
-  bindings.value.filter(
-    (b) =>
-      b.state === 'active' &&
-      b.access === 'read_write' &&
-      catalog.value?.sources.find((s) => s.sourceId === b.sourceId)?.capabilities.remember,
-  ),
+  bindings.value.filter((b) => b.access === 'read_write' && supportsWrite(b)),
 );
 const defaultTargetId = computed(
   () => writableBindings.value.find((b) => b.defaultWrite)?.bindingId ?? '',
@@ -207,12 +208,7 @@ function submit() {
       }
       input = { kind: 'selection', selectionId: selection.value.selectionId };
     }
-    // Editing an existing grant keeps its stored access. The server refuses to
-    // elevate a read-only binding through `existing`, so the UI must not offer it;
-    // changing access means re-selecting the source and authorizing again.
-    const writable = editing.value
-      ? editing.value.access === 'read_write'
-      : write.value && !!source.value.capabilities.remember;
+    const writable = write.value && !!source.value.capabilities.remember;
     const result = await client!.bind(
       {
         agentInstanceId,
@@ -293,9 +289,15 @@ function submit() {
                     {{ t('aiAssistant.memory.defaultWrite') }}
                   </Badge>
                 </p>
+                <p
+                  v-if="binding.access === 'read' && supportsWrite(binding)"
+                  class="text-xs text-muted-foreground"
+                >
+                  {{ t('aiAssistant.memory.editAccessLocked') }}
+                </p>
               </div>
               <Button
-                v-if="binding.state === 'active'"
+                v-if="writableBindings.includes(binding)"
                 size="sm"
                 variant="outline"
                 :disabled="busy"
@@ -387,15 +389,8 @@ function submit() {
                   <span role="status" class="text-xs">{{ selection?.displayName }}</span>
                 </div>
               </template>
-              <p
-                v-if="editing"
-                class="text-xs text-muted-foreground"
-                data-testid="memory-edit-access-hint"
-              >
-                {{ t('aiAssistant.memory.editAccessLocked') }}
-              </p>
               <Label
-                v-if="source.capabilities.remember && !editing"
+                v-if="source.capabilities.remember"
                 class="flex items-center gap-2 font-normal"
               >
                 <Checkbox
