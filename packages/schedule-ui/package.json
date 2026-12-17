@@ -50,7 +50,6 @@
     "vite": "8.3.1",
     "vite-plugin-dts": "5.1.1",
     "@memoflow/setting-contracts": "workspace:*",
-    "@memoflow/test-utils": "workspace:*",
-    "@memoflow/task-ui": "workspace:*"
+    "@memoflow/test-utils": "workspace:*"
   }
 }

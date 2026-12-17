@@ -66,12 +66,26 @@ const ALLOWED_PRODUCTION_DEPENDENCIES = new Map([
 ]);
 
 /**
- * Test/story imports allowed without a matching declaration. Empty by design:
- * Phase 0 declared every test-only cross-package import in `devDependencies`
- * (and fixed the two cross-layer test fixtures). Add an entry only with a
- * concrete reason and prefer fixing the manifest instead.
+ * Test/story imports allowed without a matching declaration. Each entry needs a
+ * concrete reason; prefer fixing the manifest instead.
+ *
+ * These two are pre-existing (origin/main) test/story imports resolved by the
+ * workspace-wide vitest `resolve.alias` table in `vitest.shared.ts`. Declaring
+ * them in `devDependencies` would put `devDependencies` edges into the Nx
+ * project graph and create build cycles (`ai-ui -> task-ui -> app-vue -> ai-ui`,
+ * `schedule-ui -> task-ui -> app-vue -> schedule-ui`), so Phase 0 keeps them
+ * undeclared and gates the rest.
  */
-const ALLOWED_TEST_DEPENDENCIES = new Map();
+const ALLOWED_TEST_DEPENDENCIES = new Map([
+  [
+    'packages/ai-ui:@memoflow/goal-ui',
+    'Test-only vi.mock of goal-ui in useAIChatView.lifecycle.spec / useAIGoalWorkflow.spec; resolved via vitest.shared.ts alias. Declaring it would create a devDependency build cycle through app-vue.',
+  ],
+  [
+    'packages/schedule-ui:@memoflow/task-ui',
+    'Story-only import of taskUiHost in ScheduleCalendarView.stories.ts; resolved via vitest.shared.ts alias. Declaring it would create a devDependency build cycle through app-vue.',
+  ],
+]);
 
 /** Host-export build entries: `./host` is emitted from `<pkg>-host.ts` in `src/`. */
 const HOST_ENTRY_FILES = new Map([
@@ -229,7 +243,9 @@ function collectWorkspaceImports(workspaces) {
 
 function declaredWorkspacePackageNames(workspaces) {
   return new Set(
-    workspaces.filter((workspace) => !workspace.ignored).map((workspace) => workspace.manifest.name),
+    workspaces
+      .filter((workspace) => !workspace.ignored)
+      .map((workspace) => workspace.manifest.name),
   );
 }
 
@@ -302,7 +318,9 @@ function auditUndeclaredImports(workspace, importsByWorkspace, packageNames) {
 }
 
 function resolveExportCandidates(workspace, entry) {
-  const normalized = toPosix(entry).replace(/^\.\//, '').replace(/^dist\//, '');
+  const normalized = toPosix(entry)
+    .replace(/^\.\//, '')
+    .replace(/^dist\//, '');
   const base = normalized.replace(/\.d\.ts$/, '').replace(/\.js$/, '');
   const srcDir = path.join(workspace.dir, 'src');
   const candidates = [
@@ -334,7 +352,8 @@ function auditExportMap(workspace) {
       typeof target === 'string' ? target : (target?.import ?? target?.default ?? target?.types);
     if (typeof entry !== 'string') continue;
     if (!toPosix(entry).startsWith('./dist/')) continue;
-    if (resolveExportCandidates(workspace, entry).some((candidate) => existsSync(candidate))) continue;
+    if (resolveExportCandidates(workspace, entry).some((candidate) => existsSync(candidate)))
+      continue;
     const key = `${workspace.relDir}:${subpath}`;
     if (ALLOWED_DECLARED_ABSENT_EXPORTS.has(key)) continue;
     violations.push({
@@ -377,7 +396,8 @@ export function runWorkspaceDependencyHygieneAudit(root = ROOT) {
   };
 }
 
-const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
+const isCli =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename);
 if (isCli) {
   const report = runWorkspaceDependencyHygieneAudit(ROOT);
   if (!report.passed) {

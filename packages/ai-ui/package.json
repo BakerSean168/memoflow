@@ -81,7 +81,6 @@
     "vite-plugin-dts": "5.1.1",
     "@memoflow/ai": "workspace:*",
     "@memoflow/task-ui": "workspace:*",
-    "@memoflow/repository-ui": "workspace:*",
-    "@memoflow/goal-ui": "workspace:*"
+    "@memoflow/repository-ui": "workspace:*"
   }
 }

@@ -1804,9 +1804,6 @@ importers:
       '@memoflow/ai':
         specifier: workspace:*
         version: link:../ai
-      '@memoflow/goal-ui':
-        specifier: workspace:*
-        version: link:../goal-ui
       '@memoflow/repository-ui':
         specifier: workspace:*
         version: link:../repository-ui
@@ -2453,10 +2450,6 @@ importers:
         specifier: workspace:*
         version: link:../transport-contracts
 
-    devDependencies:
-      '@memoflow/goal':
-        specifier: workspace:*
-        version: link:../goal
   packages/goal-contracts:
     dependencies:
       '@memoflow/data-portability-contracts':
@@ -2566,9 +2559,6 @@ importers:
         specifier: ^2.0.8
         version: 2.0.9
     devDependencies:
-      '@memoflow/app-vue':
-        specifier: workspace:*
-        version: link:../app-vue
       '@vitejs/plugin-vue':
         specifier: 6.0.9
         version: 6.0.9(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.105.0)(sass@1.105.0)(stylus@0.57.0(supports-color@10.2.2))(terser@5.46.1)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.43(@typescript/typescript6@6.0.2))
@@ -3562,9 +3552,6 @@ importers:
       '@memoflow/setting-contracts':
         specifier: workspace:*
         version: link:../setting-contracts
-      '@memoflow/task-ui':
-        specifier: workspace:*
-        version: link:../task-ui
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils
@@ -4000,9 +3987,6 @@ importers:
         specifier: ^2.0.8
         version: 2.0.9
     devDependencies:
-      '@memoflow/app-vue':
-        specifier: workspace:*
-        version: link:../app-vue
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils
