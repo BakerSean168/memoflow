@@ -1,5 +1,5 @@
 import type { ScheduleClientPort } from '@memoflow/schedule-client';
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 import type { Result } from '@memoflow/transport-contracts/result';
 import type { CalendarEventProjection, PlannerEventRange } from '@memoflow/schedule-contracts';
 import type { RescheduleTaskInput } from '@memoflow/task-contracts';

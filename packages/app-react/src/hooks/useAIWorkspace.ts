@@ -8,7 +8,7 @@ import {
   type AssistantRuntimeMessageView,
 } from '@memoflow/ai-contracts';
 import { unwrap } from '@memoflow/transport-contracts/result';
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 
 import { useAppSession } from './useAppSession';
 import { useAppClientRegistry } from '../providers/app-client-registry-provider';

@@ -5,8 +5,8 @@ import {
   createPublicFailure,
   defineFailureRegistry,
   toLegacyResultError,
-} from '@memoflow/transport-contracts/result';
-import { presentErrorMessage } from '../result-error';
+} from './index';
+import { presentErrorMessage } from './error-presentation';
 
 const TestFailureRegistry = defineFailureRegistry({
   NOT_FOUND: {

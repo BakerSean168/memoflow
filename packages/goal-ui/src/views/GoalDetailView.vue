@@ -969,7 +969,7 @@ import {
 } from '@memoflow/goal-contracts';
 import type { GoalWorkspaceTaskPage } from '@memoflow/goal-workspace-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 import { addYmdDays } from '@memoflow/time';
 
 import GoalKeyResultInspectDialog from '../components/dialogs/GoalKeyResultInspectDialog.vue';

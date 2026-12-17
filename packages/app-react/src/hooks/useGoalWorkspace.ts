@@ -7,7 +7,7 @@ import type {
   GoalWorkspaceTaskPageRequest,
 } from '@memoflow/goal-workspace-contracts';
 import type { TaskGoalContextPage } from '@memoflow/task-contracts';
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 import { useAppSession } from './useAppSession';
 import { useGoalService } from './useGoalService';
 

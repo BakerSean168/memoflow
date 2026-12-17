@@ -3,7 +3,7 @@ import { RefreshControl, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { GoalStatus, goalTimeframeLabel, isPastGoalTarget } from '@memoflow/goal-contracts';
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 
 import { useGoalService } from '../hooks/useGoalService';
 import { useGoalWorkspace } from '../hooks/useGoalWorkspace';

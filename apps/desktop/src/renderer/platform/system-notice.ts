@@ -13,7 +13,7 @@ import {
   type SystemNoticeId,
 } from '@memoflow/desktop-contracts';
 import { toast } from 'vue-sonner';
-import type { ElectronBridge } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 
 const SYSTEM_NOTICE_MESSAGE_KEYS: Record<SystemNoticeId, string> = {
   'tray-unavailable': 'shell.systemNotice.trayUnavailable',

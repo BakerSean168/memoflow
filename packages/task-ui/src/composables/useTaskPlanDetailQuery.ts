@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import { unwrap } from '@memoflow/transport-contracts/result';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
-import { translateResultErrorMessage as translateResultError } from '@memoflow/http-client';
+import { translateResultErrorMessage as translateResultError } from '@memoflow/transport-contracts/result';
 import { taskUiHost } from '../task-ui-host';
 
 /**

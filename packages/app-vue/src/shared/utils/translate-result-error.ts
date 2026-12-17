@@ -1,6 +1,6 @@
 import { getI18nGlobal } from '../../plugins/i18n';
 
-export { translateResultErrorMessage as translateResultError } from '@memoflow/http-client';
+export { translateResultErrorMessage as translateResultError } from '@memoflow/transport-contracts/result';
 
 /**
  * Safe vue-i18n `t` resolver for non-component translation helpers. Returns an

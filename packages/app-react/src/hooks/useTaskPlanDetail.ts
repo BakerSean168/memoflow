@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 
 import { useAppSession } from './useAppSession';
 import { mapTaskPlanDetail, type TaskPlanDetail } from './useTaskPlans';

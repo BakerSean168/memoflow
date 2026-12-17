@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 import { ResultErrorException } from '@memoflow/transport-contracts/result';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';

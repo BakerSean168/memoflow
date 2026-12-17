@@ -18,9 +18,9 @@
     "vue": "^3.5.39"
   },
   "dependencies": {
-    "@memoflow/http-client": "workspace:*",
     "@memoflow/label-contracts": "workspace:*",
     "@memoflow/time": "workspace:*",
+    "@memoflow/transport-contracts": "workspace:*",
     "@tanstack/vue-query": "5.103.2"
   },
   "devDependencies": {

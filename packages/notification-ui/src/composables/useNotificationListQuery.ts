@@ -12,7 +12,7 @@ import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
-import { translateResultErrorMessage } from '@memoflow/http-client';
+import { translateResultErrorMessage } from '@memoflow/transport-contracts/result';
 import { notificationUiHost } from '../notification-ui-host';
 import { nextAttentionRefresh } from './notificationAttentionRefresh';
 import { useNotificationStore, type NotificationFilter } from '../stores/notification-store';

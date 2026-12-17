@@ -5,7 +5,8 @@ import {
 } from '@memoflow/desktop-contracts';
 import { fail, ok, ResultCode, type Result } from '@memoflow/transport-contracts/result';
 import type { DesktopSyncStatusService } from '@memoflow/app-vue/di';
-import type { ElectronBridge, IResultIpcClient } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
+import type { IResultIpcClient } from '@memoflow/ipc-client';
 
 const INVALID_SNAPSHOT_MESSAGE = 'Sync status returned an invalid snapshot.';
 

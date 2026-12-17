@@ -6,7 +6,7 @@ import type {
   DesktopCloudConnectionAttempt,
 } from '@memoflow/cloud-auth-contracts';
 import { ok, type Result } from '@memoflow/transport-contracts/result';
-import type { ElectronBridge } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 import { DESKTOP_BRIDGE_KEY, DESKTOP_CLOUD_AUTH_SERVICE_KEY } from '../../di/keys';
 import CloudConnectionDialog from './CloudConnectionDialog.vue';
 

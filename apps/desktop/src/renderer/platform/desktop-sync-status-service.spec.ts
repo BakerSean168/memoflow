@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SyncStatusChannels, type DesktopSyncSnapshotDTO } from '@memoflow/desktop-contracts';
 import { ok, ResultCode } from '@memoflow/transport-contracts/result';
-import type { ElectronBridge, IResultIpcClient } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
+import type { IResultIpcClient } from '@memoflow/ipc-client';
 import { createDesktopSyncStatusService } from './desktop-sync-status-service';
 
 function snapshot(): DesktopSyncSnapshotDTO {

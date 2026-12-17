@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { RefreshControl, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 import { mapGoalReview, type GoalReviewSummary } from '../hooks/useGoalReviews';
 import { useGoalService } from '../hooks/useGoalService';
 import { formatProductDate, emptyKind } from '../utils/product-time';

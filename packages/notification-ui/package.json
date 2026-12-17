@@ -20,8 +20,6 @@
     "@memoflow/ui-host-contracts": "workspace:*",
     "@lucide/vue": "^1.48.0",
     "@memoflow/desktop-contracts": "workspace:*",
-    "@memoflow/http-client": "workspace:*",
-    "@memoflow/ipc-client": "workspace:*",
     "@memoflow/notification-client": "workspace:*",
     "@memoflow/notification-contracts": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",

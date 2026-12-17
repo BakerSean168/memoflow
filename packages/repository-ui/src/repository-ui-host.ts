@@ -2,7 +2,7 @@ import type { Component, InjectionKey } from 'vue';
 import type { QueryKey } from '@tanstack/vue-query';
 import type { KnowledgeDocumentRef } from '@memoflow/repository-contracts';
 import type { RepositoryClientPort } from '@memoflow/repository-client';
-import type { ElectronBridge } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 import type { PlatformRendererHost, PlatformServerStateRuntime } from '@memoflow/ui-host-contracts';
 
 /** Panel transition status; single declaration lives in the platform contract. */

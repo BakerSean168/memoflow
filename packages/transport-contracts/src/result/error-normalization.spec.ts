@@ -6,9 +6,9 @@ import {
   defineFailureRegistry,
   strictFailureDetails,
   toLegacyResultError,
-} from '@memoflow/transport-contracts/result';
+} from './index';
 import { z } from 'zod';
-import { normalizeResultError, translateResultErrorMessage } from '../result-error';
+import { normalizeResultError, translateResultErrorMessage } from './error-presentation';
 
 const AuthFailureRegistry = defineFailureRegistry({
   AUTH_INVALID_CREDENTIALS: {

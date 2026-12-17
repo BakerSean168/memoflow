@@ -46,10 +46,10 @@ import { classifyNetworkError, statusToResultError } from './result-error';
 import {
   buildEmailVerificationBlockedError,
   canAttemptEmailVerificationSensitiveRequest,
-  isEmailVerificationRequiredError,
   recordEmailVerificationRequired,
   resourceKeyFromUrl,
 } from './email-verification-circuit';
+import { isEmailVerificationRequiredError } from '@memoflow/transport-contracts/result';
 
 // ============================================================================
 // ResultHttpClient

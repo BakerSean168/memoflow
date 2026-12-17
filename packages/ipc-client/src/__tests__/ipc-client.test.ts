@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ResultIpcClient } from '../result-ipc-client';
-import type { ElectronBridge } from '../types';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 
 function createMockBridge(): ElectronBridge {
   return {

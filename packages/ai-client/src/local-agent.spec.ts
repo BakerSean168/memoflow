@@ -1,7 +1,8 @@
 import { ok } from '@memoflow/transport-contracts/result';
 import { describe, expect, it, vi } from 'vitest';
 import { AIStreamChannels } from '@memoflow/desktop-contracts';
-import type { ElectronBridge, IResultIpcClient } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
+import type { IResultIpcClient } from '@memoflow/ipc-client';
 import { createLocalAgentIpcClient } from './local-agent';
 
 function bridgeHarness() {

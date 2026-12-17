@@ -100,7 +100,6 @@
     "@memoflow/account-ui": "workspace:*",
     "@memoflow/repository-ui": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",
-    "@memoflow/http-client": "workspace:*",
     "@memoflow/task-contracts": "workspace:*",
     "vue": "^3.5.43",
     "@memoflow/ai-ui": "workspace:*",

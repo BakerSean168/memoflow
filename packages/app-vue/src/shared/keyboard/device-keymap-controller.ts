@@ -1,4 +1,4 @@
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 import type { DeviceKeymap } from '@memoflow/desktop-contracts';
 export interface KeymapStorage {
   read(): Promise<unknown>;

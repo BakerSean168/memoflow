@@ -38,7 +38,8 @@ import {
   type IpcResult,
   isIpcResultEnvelope,
 } from '@memoflow/transport-contracts/result';
-import type { ElectronBridge, IpcClientConfig, IResultIpcClient } from './types';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
+import type { IpcClientConfig, IResultIpcClient } from './types';
 import { DEFAULT_IPC_CLIENT_CONFIG } from './types';
 
 // ============================================================================

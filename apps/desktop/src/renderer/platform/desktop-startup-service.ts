@@ -4,7 +4,8 @@ import {
   DesktopStartupUpdateSchema,
 } from '@memoflow/desktop-contracts';
 import type { DesktopStartupService } from '@memoflow/app-vue/di';
-import type { ElectronBridge, IResultIpcClient } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
+import type { IResultIpcClient } from '@memoflow/ipc-client';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 
 export function createDesktopStartupService(

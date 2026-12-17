@@ -31,7 +31,6 @@
       ],
       "@memoflow/ui-vue-shadcn/composables/*": ["../ui-vue-shadcn/dist/composables/*.d.ts"],
       "@memoflow/ui-vue-shadcn/*": ["../ui-vue-shadcn/dist/*"],
-      "@memoflow/http-client": ["../http-client/dist/index.d.ts"],
       "@memoflow/ai-contracts": ["../ai-contracts/dist/index.d.ts"],
       "@memoflow/ai-contracts/*": ["../ai-contracts/dist/*.d.ts"],
       "@memoflow/ai-client/*": ["../ai-client/dist/*.d.ts"],

@@ -1,5 +1,5 @@
 import { RendererEventChannels } from '@memoflow/desktop-contracts';
-import type { ElectronBridge } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 import type { Router } from 'vue-router';
 
 /** Main sends only an action, never an arbitrary renderer route. Preload strips the IPC event. */

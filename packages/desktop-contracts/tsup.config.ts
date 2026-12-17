@@ -18,6 +18,7 @@ export default createTsupConfig({
     'src/auth-context.ts',
     'src/database.ts',
     'src/desktop-update.ts',
+    'src/electron-bridge.ts',
     'src/focus-window.ts',
     'src/intervention-window.ts',
     'src/ipc-channels.ts',

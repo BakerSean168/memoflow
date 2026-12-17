@@ -884,6 +884,52 @@
     },
     {
       "files": [
+        "packages/account-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}",
+        "packages/ai-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}",
+        "packages/goal-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}",
+        "packages/notification-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}",
+        "packages/repository-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}",
+        "packages/routine-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}",
+        "packages/schedule-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}",
+        "packages/setting-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}",
+        "packages/task-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}",
+        "packages/ui-host-contracts/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "date-fns",
+                "message": "ADR-037/TIME-1206: import time from @memoflow/time. Production date-fns is confined to packages/time/src/engine/**; legacy exemptions are retired."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@memoflow/test-utils", "@memoflow/test-utils/*"],
+                "message": "Production code must not import test-only utilities."
+              },
+              {
+                "group": ["date-fns/*", "date-fns/fp", "date-fns/locale", "date-fns/locale/*"],
+                "message": "ADR-037: date-fns subpaths are engine-only. Use @memoflow/time."
+              },
+              {
+                "group": [
+                  "@memoflow/http-client",
+                  "@memoflow/http-client/*",
+                  "@memoflow/ipc-client",
+                  "@memoflow/ipc-client/*"
+                ],
+                "message": "Issue #1677 Phase 1: tier:ui packages must not import the transport implementation packages. Use @memoflow/transport-contracts/result for error presentation and @memoflow/desktop-contracts for the Preload bridge contract."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
         "packages/repository/src/application-server/__tests__/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}",
         "packages/repository/src/application-server/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"
       ],

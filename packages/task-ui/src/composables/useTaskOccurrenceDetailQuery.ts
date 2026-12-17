@@ -2,7 +2,7 @@ import { computed, type MaybeRefOrGetter, toValue } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import { unwrap } from '@memoflow/transport-contracts/result';
-import { translateResultErrorMessage as translateResultError } from '@memoflow/http-client';
+import { translateResultErrorMessage as translateResultError } from '@memoflow/transport-contracts/result';
 import { taskUiHost } from '../task-ui-host';
 
 /** Task owns the occurrence read; mutations patch this same identity-scoped cache. */

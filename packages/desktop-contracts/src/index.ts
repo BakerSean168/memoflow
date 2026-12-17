@@ -15,6 +15,7 @@
  */
 
 export type { IElectronAuthContext, ElectronAuthResolutionCode } from './auth-context';
+export type { ElectronBridge } from './electron-bridge';
 export {
   InterventionWindowCommandSchema,
   type InterventionWindowCommand,

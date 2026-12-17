@@ -8,7 +8,7 @@ import type {
   GoalTimeframe,
   KeyResultClientDTO,
 } from '@memoflow/goal-contracts';
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 
 import { useAppSession } from './useAppSession';
 import { useGoalService } from './useGoalService';

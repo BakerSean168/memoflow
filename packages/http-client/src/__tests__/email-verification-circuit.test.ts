@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  EMAIL_VERIFICATION_DOMAIN_CODE,
+  EMAIL_VERIFICATION_MESSAGE_KEY,
+  isEmailVerificationRequiredError,
+} from '@memoflow/transport-contracts/result';
+import {
   buildEmailVerificationBlockedError,
   canAttemptEmailVerificationSensitiveRequest,
   getEmailVerificationHitCount,
   isEmailVerificationCircuitTripped,
-  isEmailVerificationRequiredError,
   recordEmailVerificationRequired,
   resetEmailVerificationCircuit,
   resourceKeyFromUrl,
-  EMAIL_VERIFICATION_DOMAIN_CODE,
-  EMAIL_VERIFICATION_MESSAGE_KEY,
 } from '../email-verification-circuit';
 import { ResultHttpClient } from '../result-http-client';
 

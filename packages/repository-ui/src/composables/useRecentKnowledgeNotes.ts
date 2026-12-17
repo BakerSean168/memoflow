@@ -9,7 +9,7 @@ import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import {
   EMAIL_VERIFICATION_MESSAGE_KEY,
   isEmailVerificationRequiredError,
-} from '@memoflow/http-client';
+} from '@memoflow/transport-contracts/result';
 import { useI18n } from 'vue-i18n';
 import { onKnowledgeCollectionRefresh } from './useKnowledgeNoteCollection';
 import { repositoryUiHost } from '../repository-ui-host';
