@@ -467,6 +467,108 @@ describe('composeMemory (M11 assembly)', () => {
     expect(await fs.readFile(notesFile, 'utf8')).toBe('durable seed\n');
   });
 
+  it('M14: a replaced file path cannot inherit consent across a restart', async () => {
+    const notesFile = path.join(root, 'identity.md');
+    const movedFile = path.join(root, 'identity-moved.md');
+    const original = '# Identity\nsame bytes\n';
+    await fs.writeFile(notesFile, original, 'utf8');
+    const first = await compose({ dialogFile: notesFile });
+    const binding = await bindFile(first);
+    await first.dispose();
+
+    // Replace the path with a different file that has identical bytes.
+    await fs.rename(notesFile, movedFile);
+    await fs.writeFile(notesFile, original, 'utf8');
+
+    const restarted = await compose({ dialogFile: notesFile });
+    const discovered = await restarted.service.discover(ctx(), { agentInstanceId });
+    if (discovered.status !== 'ok') throw new Error('discover failed');
+    const restored = discovered.value.bindings.find((row) => row.bindingId === binding.bindingId);
+    // The durable binding still exists but its destination is a different file.
+    expect(restored).toBeDefined();
+    const preview = await restarted.service.preview(ctx(), {
+      agentInstanceId,
+      conversationId: 'chat-1',
+      bindingId: binding.bindingId,
+      bindingVersion: binding.bindingVersion,
+      operation: 'get',
+    });
+    expect(preview.status).toBe('conflict');
+    const draft = await restarted.service.prepare(ctx(), {
+      agentInstanceId,
+      conversationId: 'chat-1',
+      bindingId: binding.bindingId,
+      bindingVersion: binding.bindingVersion,
+      text: 'must not land',
+    });
+    expect(draft.status).toBe('conflict');
+    expect(await fs.readFile(notesFile, 'utf8')).toBe(original);
+    expect(await fs.readFile(movedFile, 'utf8')).toBe(original);
+
+    // Selecting the same path again is a fresh consent for the new file.
+    const rebound = await bindFile(restarted);
+    expect(rebound.bindingId).not.toBe(binding.bindingId);
+    const afterRebind = await restarted.service.preview(ctx(), {
+      agentInstanceId,
+      conversationId: 'chat-1',
+      bindingId: rebound.bindingId,
+      bindingVersion: rebound.bindingVersion,
+      operation: 'get',
+    });
+    expect(afterRebind.status).toBe('ok');
+  });
+
+  it('M14: a text binding whose commit fails leaves no unbound text file', async () => {
+    const textDirectory = path.join(storageDir, 'memory', 'text');
+    const entry = await compose();
+    const bound = await bindTextFor(entry, agentInstanceId, 'kept text');
+    const files = await fs.readdir(textDirectory);
+    expect(files).toEqual([expect.stringMatching(/^[0-9a-f-]{36}\.md$/u)]);
+    expect(await fs.readFile(path.join(textDirectory, files[0]!), 'utf8')).toBe('kept text\n');
+    const preview = await previewFor(
+      entry,
+      agentInstanceId,
+      await freshBinding(entry, agentInstanceId, bound.bindingId),
+    );
+    expect(preview.items[0]!.text).toContain('kept text');
+    await entry.dispose();
+
+    // Make the binding store unwritable so the binding commit cannot land: the
+    // text file written for it must be discarded instead of left unbound.
+    const bindingsPath = path.join(storageDir, 'memory', 'bindings');
+    await fs.chmod(bindingsPath, 0o500);
+    const blocked = await compose();
+    let failed: { status: string };
+    try {
+      failed = await blocked.service.bind(ctx(), {
+        agentInstanceId,
+        sourceId: TEXT_MEMORY_SOURCE_ID,
+        access: 'read_write',
+        defaultWrite: false,
+        input: { kind: 'text', text: 'must not survive' },
+      });
+    } finally {
+      await fs.chmod(bindingsPath, 0o700);
+    }
+    expect(failed.status).not.toBe('ok');
+    expect(await fs.readdir(textDirectory)).toEqual(files);
+    expect(await fs.readFile(path.join(textDirectory, files[0]!), 'utf8')).toBe('kept text\n');
+
+    // An unauthorized bind attempt never reaches the file source at all.
+    const denied = await blocked.service.bind(
+      ctxFor(agentInstanceId, 'chat-1', 'p_bbbbbbbbbbbbbbbbbbbbbbbb', identityId),
+      {
+        agentInstanceId,
+        sourceId: TEXT_MEMORY_SOURCE_ID,
+        access: 'read_write',
+        defaultWrite: false,
+        input: { kind: 'text', text: 'must not be written' },
+      },
+    );
+    expect(denied.status).toBe('unauthorized');
+    expect(await fs.readdir(textDirectory)).toEqual(files);
+  });
+
   it('keeps plugin memory closed until explicit bind, then survives restart generation rotation', async () => {
     const host = pluginHost('demo.data', 1);
     const entry = await compose({ host });
