@@ -897,8 +897,12 @@ async function registerBusinessModules(
           endpoint: config.endpoint,
           bank: config.bank,
           displayName: config.displayName,
+          serviceName: adapter.description.displayName,
           toolMap: config.toolMap as ExternalMemorySourceConfig['toolMap'],
           resolveCredential: () => memoryCredentialStore.resolve(memoryOwner, config.configId),
+          // The shipped registry owns the service: the composition asks it
+          // for a provider instead of knowing which service it is.
+          createProvider: adapter.createProvider,
         } satisfies ExternalMemorySourceConfig,
       ];
     });
@@ -938,8 +942,10 @@ async function registerBusinessModules(
             endpoint: config.endpoint,
             bank: config.bank,
             displayName: config.displayName,
+            serviceName: adapter.description.displayName,
             toolMap: config.toolMap as ExternalMemorySourceConfig['toolMap'],
             resolveCredential: () => memoryCredentialStore.resolve(memoryOwner, config.configId),
+            createProvider: adapter.createProvider,
           } satisfies ExternalMemorySourceConfig,
         ];
       });

@@ -5,7 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MemoryProviderPort } from '@memoflow/ai';
-import { MNEMOSYNE_SERVICE_DESCRIPTION } from '@memoflow/ai-contracts';
+import {
+  HINDSIGHT_SERVICE_DESCRIPTION,
+  MEMORY_SERVICE_DESCRIPTIONS,
+  MNEMOSYNE_SERVICE_DESCRIPTION,
+} from '@memoflow/ai-contracts';
 import {
   createMcpMemoryProvider,
   type McpMemoryCallResult,
@@ -16,9 +20,14 @@ import {
   MNEMOSYNE_MEMORY_CONTRIBUTION,
   MNEMOSYNE_TOOL_MAPPING,
   createMnemosyneMemoryProvider,
-  externalMemoryDisplayName,
 } from './mnemosyne-memory';
-import { probeMemoryService } from './memory-service-adapters';
+import {
+  HINDSIGHT_RECEIPT_ADAPTER,
+  HINDSIGHT_TOOL_MAPPING,
+  createHindsightMemoryProvider,
+} from './hindsight-memory';
+import { externalMemoryDisplayName } from './external-memory-destination';
+import { MEMORY_SERVICE_ADAPTERS, probeMemoryService } from './memory-service-adapters';
 import { DesktopMemoryServiceStore } from './memory-service-store';
 import { DesktopMemoryCredentialStore } from './memory-credential-store';
 import { createMemoryServiceSettingsService } from './memory-service-settings';
@@ -682,9 +691,13 @@ describe('controlled MCP connection safety', () => {
     expect(longOrigin.destination.label).not.toContain('secret');
     expect(longOrigin.destination.label).not.toContain('/private');
     expect(externalMemoryDisplayName('https://user:pass@memory.example.test/mcp?x=1#frag')).toBe(
-      'Mnemosyne at https://memory.example.test',
+      'External memory service at https://memory.example.test',
     );
-    expect(externalMemoryDisplayName('not a url')).toBe('Mnemosyne');
+    expect(externalMemoryDisplayName('not a url')).toBe('External memory service');
+    // A named service labels its own origin; the host never guesses from the id.
+    expect(externalMemoryDisplayName('https://memory.example.test', undefined, 'Hindsight')).toBe(
+      'Hindsight at https://memory.example.test',
+    );
     const prefix = 'a'.repeat(119);
     expect(externalMemoryDisplayName('https://example.test', prefix + '💡')).toBe(prefix);
   });
@@ -1084,5 +1097,309 @@ describe('M19 external memory service settings (#1673)', () => {
     expect(removed.status).toBe('ok');
     expect(await credentials.resolve(owner, saved.value.configId)).toBeUndefined();
     void calls;
+  });
+});
+
+/**
+ * Second real external provider: Hindsight (#1674, M20).
+ *
+ * The samples below are the redacted shapes the upstream server
+ * (github.com/vectorize-io/hindsight, MIT) publishes: tool names, argument
+ * names and receipt fields are verbatim, while host names, credentials and
+ * bank names are placeholders. CI runs against these offline fixtures; a real
+ * isolated server is exercised explicitly, never by default.
+ */
+const HINDSIGHT_TOOLS_LIST_SAMPLE = {
+  tools: [
+    {
+      name: 'recall',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string' },
+          bank_id: { type: 'string' },
+        },
+        required: ['query'],
+      },
+    },
+    {
+      name: 'sync_retain',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          content: { type: 'string' },
+          context: { type: 'string' },
+          bank_id: { type: 'string' },
+        },
+        required: ['content'],
+      },
+    },
+  ],
+} as const;
+
+/** Hindsight receipts: confirmed, merely accepted, or explicitly rejected. */
+type HindsightReceipt =
+  | { status: 'completed'; memory_ids: string[] }
+  | { status: 'accepted'; operation_id: string }
+  | { status: 'error'; message: string };
+
+/** In-process fake of the Hindsight MCP surface, with per-bank stores. */
+class FakeHindsightService {
+  readonly banks = new Map<string, { id: string; text: string }[]>();
+  readonly calls: { tool: string; args: Record<string, unknown> }[] = [];
+  connectCount = 0;
+  receipt: HindsightReceipt = { status: 'completed', memory_ids: ['memory-1'] };
+  omitTools = new Set<string>();
+  private sequence = 0;
+
+  seed(bank: string, text: string): string {
+    const id = `memory-${++this.sequence}`;
+    const items = this.banks.get(bank) ?? [];
+    items.push({ id, text });
+    this.banks.set(bank, items);
+    return id;
+  }
+
+  connect = async (): Promise<McpMemoryConnection> => ({
+    listTools: async () =>
+      HINDSIGHT_TOOLS_LIST_SAMPLE.tools
+        .filter((tool) => !this.omitTools.has(tool.name))
+        .map((tool) => ({ name: tool.name })),
+    callTool: async (name, args) => {
+      this.calls.push({ tool: name, args: { ...args } });
+      const bank = String(args.bank_id);
+      const items = this.banks.get(bank) ?? [];
+      if (name === 'recall') {
+        const query = String(args.query).toLowerCase();
+        const results = items
+          .filter((item) => item.text.toLowerCase().includes(query))
+          .map((item) => ({ id: item.id, text: item.text }));
+        // Hindsight answers with a JSON document as text, not as structured
+        // content; the engine has to read it the same way.
+        return { content: [{ type: 'text', text: JSON.stringify({ results, contexts: {} }) }] };
+      }
+      if (name === 'sync_retain') {
+        const id = `memory-${++this.sequence}`;
+        items.push({ id, text: String(args.content) });
+        this.banks.set(bank, items);
+        return { structuredContent: this.receipt };
+      }
+      return { isError: true, content: [{ type: 'text', text: 'unknown tool' }] };
+    },
+    close: async () => undefined,
+  });
+}
+
+describe('second external provider: Hindsight (#1674, M20)', () => {
+  it('probes the service through the shared host contract', async () => {
+    const service = new FakeHindsightService();
+    const handle = createHindsightMemoryProvider({
+      endpoint: 'https://hindsight.example.test/mcp',
+      bank: 'profile-bank',
+      authorized: true,
+      mapping: HINDSIGHT_TOOL_MAPPING,
+    });
+    // The destination the user confirms names the service, never the bank or
+    // the path.
+    expect(handle.destination.label).toBe('Hindsight at https://hindsight.example.test');
+    // The provider talks to the injected fixture, not to a network endpoint.
+    const subject = createMcpMemoryProvider({
+      mapping: HINDSIGHT_TOOL_MAPPING,
+      bank: 'profile-bank',
+      authorized: true,
+      receiptAdapter: HINDSIGHT_RECEIPT_ADAPTER,
+      connect: service.connect,
+    });
+    const probe = await subject.provider.probe(signal());
+    expect(probe).toMatchObject({
+      status: 'ok',
+      // The mapping has no `get`: the service offers no read-by-id tool, and
+      // the host advertises exactly what the mapping can do.
+      capabilities: { search: true, remember: true },
+    });
+  });
+
+  it('reads bank-scoped results and confirms a completed write', async () => {
+    const service = new FakeHindsightService();
+    service.seed('profile-bank', 'Release checklist');
+    const subject = createMcpMemoryProvider({
+      mapping: HINDSIGHT_TOOL_MAPPING,
+      bank: 'profile-bank',
+      authorized: true,
+      receiptAdapter: HINDSIGHT_RECEIPT_ADAPTER,
+      connect: service.connect,
+    });
+    const probe = await subject.provider.probe(signal());
+    if (probe.status !== 'ok') throw new Error(probe.status);
+
+    const found = await subject.provider.search!({
+      signal: signal(),
+      query: 'release',
+      limit: 5,
+      maxChars: 500,
+    });
+    expect(found).toMatchObject({ status: 'ok', items: [{ text: 'Release checklist' }] });
+
+    const saved = await subject.provider.remember!({
+      signal: signal(),
+      text: 'Release retro notes',
+      expectedRevision: probe.revision,
+      draftId: 'draft-1',
+    });
+    expect(saved.status).toBe('saved');
+    // The host-bound bank travels as the service's own scope argument.
+    expect(service.calls).toContainEqual({
+      tool: 'recall',
+      args: { query: 'release', bank_id: 'profile-bank' },
+    });
+    expect(service.calls).toContainEqual({
+      tool: 'sync_retain',
+      args: {
+        content: 'Release retro notes',
+        bank_id: 'profile-bank',
+        context: 'memoflow',
+      },
+    });
+  });
+
+  it('keeps an unconfirmed receipt unknown and never retries the write', async () => {
+    const service = new FakeHindsightService();
+    service.receipt = { status: 'accepted', operation_id: 'op-1' };
+    const subject = createMcpMemoryProvider({
+      mapping: HINDSIGHT_TOOL_MAPPING,
+      bank: 'profile-bank',
+      authorized: true,
+      receiptAdapter: HINDSIGHT_RECEIPT_ADAPTER,
+      connect: service.connect,
+    });
+    const probe = await subject.provider.probe(signal());
+    if (probe.status !== 'ok') throw new Error(probe.status);
+    const outcome = await subject.provider.remember!({
+      signal: signal(),
+      text: 'Maybe stored',
+      expectedRevision: probe.revision,
+      draftId: 'draft-2',
+    });
+    expect(outcome).toEqual({ status: 'unknown' });
+    // One attempt only: an unknown outcome is never retried automatically.
+    expect(service.calls.filter((call) => call.tool === 'sync_retain')).toHaveLength(1);
+  });
+
+  it('reports an explicit rejection as a failure', async () => {
+    const service = new FakeHindsightService();
+    service.receipt = { status: 'error', message: 'bank is paused' };
+    const subject = createMcpMemoryProvider({
+      mapping: HINDSIGHT_TOOL_MAPPING,
+      bank: 'profile-bank',
+      authorized: true,
+      receiptAdapter: HINDSIGHT_RECEIPT_ADAPTER,
+      connect: service.connect,
+    });
+    const probe = await subject.provider.probe(signal());
+    if (probe.status !== 'ok') throw new Error(probe.status);
+    const outcome = await subject.provider.remember!({
+      signal: signal(),
+      text: 'Rejected',
+      expectedRevision: probe.revision,
+      draftId: 'draft-3',
+    });
+    expect(outcome).toEqual({ status: 'failed' });
+  });
+
+  it('keeps two banks of the same service apart', async () => {
+    const service = new FakeHindsightService();
+    service.seed('bank-a', 'Only in bank A');
+    const bankA = createMcpMemoryProvider({
+      mapping: HINDSIGHT_TOOL_MAPPING,
+      bank: 'bank-a',
+      authorized: true,
+      receiptAdapter: HINDSIGHT_RECEIPT_ADAPTER,
+      connect: service.connect,
+    });
+    const bankB = createMcpMemoryProvider({
+      mapping: HINDSIGHT_TOOL_MAPPING,
+      bank: 'bank-b',
+      authorized: true,
+      receiptAdapter: HINDSIGHT_RECEIPT_ADAPTER,
+      connect: service.connect,
+    });
+    const inA = await bankA.provider.search!({
+      signal: signal(),
+      query: 'only',
+      limit: 5,
+      maxChars: 500,
+    });
+    expect(inA).toMatchObject({ status: 'ok', items: [{ text: 'Only in bank A' }] });
+    const inB = await bankB.provider.search!({
+      signal: signal(),
+      query: 'only',
+      limit: 5,
+      maxChars: 500,
+    });
+    expect(inB).toMatchObject({ status: 'ok', items: [] });
+  });
+
+  it('stays closed and connects zero times until the host authorizes it', async () => {
+    const service = new FakeHindsightService();
+    const subject = createMcpMemoryProvider({
+      mapping: HINDSIGHT_TOOL_MAPPING,
+      bank: 'profile-bank',
+      authorized: false,
+      receiptAdapter: HINDSIGHT_RECEIPT_ADAPTER,
+      connect: service.connect,
+    });
+    expect(await subject.provider.probe(signal())).toEqual({ status: 'unauthorized' });
+    expect(service.connectCount).toBe(0);
+  });
+
+  it('probes the second service through the settings verification path', async () => {
+    const service = new FakeHindsightService();
+    const probe = await probeMemoryService({
+      endpoint: 'https://hindsight.example.test/mcp',
+      description: HINDSIGHT_SERVICE_DESCRIPTION,
+      signal: signal(),
+      connect: service.connect,
+    });
+    expect(probe).toMatchObject({
+      status: 'ok',
+      capabilities: { search: true, remember: true },
+    });
+
+    const incomplete = new FakeHindsightService();
+    incomplete.omitTools.add('recall');
+    const failed = await probeMemoryService({
+      endpoint: 'https://hindsight.example.test/mcp',
+      description: HINDSIGHT_SERVICE_DESCRIPTION,
+      signal: signal(),
+      connect: incomplete.connect,
+    });
+    // The failure names the operation that is missing, not a generic error.
+    expect(failed).toMatchObject({
+      status: 'failed',
+      missingCapabilities: ['search'],
+    });
+
+    const withoutWrite = new FakeHindsightService();
+    withoutWrite.omitTools.add('sync_retain');
+    const partial = await probeMemoryService({
+      endpoint: 'https://hindsight.example.test/mcp',
+      description: HINDSIGHT_SERVICE_DESCRIPTION,
+      signal: signal(),
+      connect: withoutWrite.connect,
+    });
+    expect(partial).toMatchObject({
+      status: 'failed',
+      reason: 'tool_missing',
+      missingCapabilities: ['remember'],
+    });
+  });
+
+  it('exposes the second service in the shipped template registry', () => {
+    expect(MEMORY_SERVICE_DESCRIPTIONS.map((entry) => entry.serviceId)).toEqual([
+      'external.mnemosyne',
+      'external.hindsight',
+    ]);
+    const adapters = MEMORY_SERVICE_ADAPTERS.map((adapter) => adapter.description.serviceId);
+    expect(adapters).toEqual(['external.mnemosyne', 'external.hindsight']);
   });
 });

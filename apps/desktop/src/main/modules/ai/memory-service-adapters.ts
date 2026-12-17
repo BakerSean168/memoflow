@@ -1,16 +1,14 @@
+import { SdkHttpError, UnauthorizedError } from '@modelcontextprotocol/client';
 import {
-  Client,
-  SdkHttpError,
-  StreamableHTTPClientTransport,
-  UnauthorizedError,
-} from '@modelcontextprotocol/client';
-import {
+  HINDSIGHT_SERVICE_DESCRIPTION,
   MNEMOSYNE_SERVICE_DESCRIPTION,
   type MemoryServiceCapabilities,
   type MemoryServiceDescription,
   type MemoryServiceProbe,
   type MemoryServiceProbeGap,
 } from '@memoflow/ai-contracts';
+import { createHindsightMemoryProvider } from './hindsight-memory';
+import { connectStreamableHttp } from './mcp-memory-connection';
 import { createMnemosyneMemoryProvider } from './mnemosyne-memory';
 import type {
   McpMemoryConnection,
@@ -20,12 +18,13 @@ import type {
 } from './mcp-memory-provider';
 
 /**
- * Supported external MCP memory service adapters (#1673, M19).
+ * Supported external MCP memory service adapters (#1673, M19; #1674, M20).
  *
  * The host ships a small declarative registry of descriptions. Mnemosyne is
- * the first entry; M20 registers a second one through the same shape. Nothing
- * in settings, IPC or assembly branches on a provider id — the UI renders
- * whatever descriptions the host lists and the engine consumes the mapping.
+ * the first entry and Hindsight the second; both were added through the same
+ * shape. Nothing in settings, IPC or assembly branches on a provider id — the
+ * UI renders whatever descriptions the host lists and the engine consumes the
+ * mapping.
  *
  * A description is data only: no script, no command, no executable path. The
  * transport is always Streamable HTTP to one user-authorized endpoint.
@@ -52,6 +51,8 @@ export interface MemoryServiceAdapter {
     readonly authorized: () => boolean;
     readonly resolveCredential?: () => Promise<string | undefined>;
     readonly timeoutMs?: number;
+    /** Stored mapping of the configured destination; falls back to the default. */
+    readonly mapping?: McpMemoryMapping;
   }) => McpMemoryProviderHandle;
 }
 
@@ -65,11 +66,33 @@ const MNEMOSYNE_ADAPTER: MemoryServiceAdapter = {
       authorized: options.authorized,
       resolveCredential: options.resolveCredential,
       timeoutMs: options.timeoutMs,
+      mapping: options.mapping ?? toMcpMapping(MNEMOSYNE_SERVICE_DESCRIPTION),
     }),
 };
 
-/** Host-shipped registry. A second service is appended here by M20. */
-export const MEMORY_SERVICE_ADAPTERS: readonly MemoryServiceAdapter[] = [MNEMOSYNE_ADAPTER];
+/**
+ * Hindsight adapter (#1674, M20): the second real external service. It
+ * differs from the first only in its mapping and in how its write receipt is
+ * read; the engine, the transport and the host flow are the shared ones.
+ */
+const HINDSIGHT_ADAPTER: MemoryServiceAdapter = {
+  description: HINDSIGHT_SERVICE_DESCRIPTION,
+  createProvider: (options) =>
+    createHindsightMemoryProvider({
+      endpoint: options.endpoint,
+      bank: options.bank,
+      authorized: options.authorized,
+      resolveCredential: options.resolveCredential,
+      timeoutMs: options.timeoutMs,
+      mapping: options.mapping ?? toMcpMapping(HINDSIGHT_SERVICE_DESCRIPTION),
+    }),
+};
+
+/** Host-shipped registry. A new service is appended here, never branched on. */
+export const MEMORY_SERVICE_ADAPTERS: readonly MemoryServiceAdapter[] = [
+  MNEMOSYNE_ADAPTER,
+  HINDSIGHT_ADAPTER,
+];
 
 export function findMemoryServiceAdapter(serviceId: string): MemoryServiceAdapter | undefined {
   return MEMORY_SERVICE_ADAPTERS.find((adapter) => adapter.description.serviceId === serviceId);
@@ -96,42 +119,6 @@ export function memoryServiceEndpointLabel(endpoint: string): string {
   } catch {
     return '';
   }
-}
-
-/** Default Streamable HTTP transport; mirrors `connectMnemosyne` without provider state. */
-export async function connectStreamableHttp(
-  endpoint: URL,
-  resolveCredential: (() => Promise<string | undefined>) | undefined,
-  signal: AbortSignal,
-): Promise<McpMemoryConnection> {
-  const transport = new StreamableHTTPClientTransport(endpoint, {
-    requestInit: { redirect: 'error', signal },
-    ...(resolveCredential
-      ? { authProvider: { token: async () => (await resolveCredential()) ?? undefined } }
-      : {}),
-  });
-  const client = new Client({ name: 'memoflow-memory-verify', version: '1.0.0' });
-  await client.connect(transport);
-  return {
-    async listTools(listSignal) {
-      const { tools } = await client.listTools(undefined, { signal: listSignal });
-      return tools.map((tool) => ({ name: tool.name, annotations: tool.annotations }));
-    },
-    async callTool(name, args, callSignal) {
-      const result = await client.callTool(
-        { name, arguments: { ...args } },
-        { signal: callSignal },
-      );
-      return {
-        isError: result.isError,
-        structuredContent: result.structuredContent,
-        content: (result.content ?? []).flatMap((part) =>
-          part.type === 'text' ? [{ type: 'text', text: part.text }] : [],
-        ),
-      };
-    },
-    close: () => client.close(),
-  };
 }
 
 /** Which mapped capabilities are missing from the advertised tool list. */

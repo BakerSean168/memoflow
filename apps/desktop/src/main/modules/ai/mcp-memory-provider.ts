@@ -94,7 +94,43 @@ export interface McpMemoryProviderOptions {
   readonly maxResultChars?: number;
   /** Human-readable destination shown before a query leaves the host. */
   readonly destinationLabel?: string;
+  /**
+   * Optional response-shape adapter for a service whose receipts differ from
+   * the common envelope. It is supplied by the service adapter, never chosen
+   * by service id inside the engine: the engine only knows how to ask.
+   */
+  readonly receiptAdapter?: McpMemoryReceiptAdapter;
 }
+
+/**
+ * Decides how one service's payloads are read. The default envelope is
+ * handled by the engine; a service whose write receipt or result shape
+ * differs supplies its own reader instead of forking the engine.
+ */
+export interface McpMemoryReceiptAdapter {
+  /**
+   * Extract the memory items from a decoded tool payload. Returning
+   * `undefined` means "this payload is not a result I understand" — the call
+   * then fails instead of guessing.
+   */
+  readonly parseItems?: (
+    payload: unknown,
+    limit: number,
+    maxChars: number,
+  ) => readonly MemoryProviderItem[] | undefined;
+  /**
+   * Verdict on a decoded write receipt:
+   * - `saved` — the receipt confirms the memory was stored;
+   * - `failed` — the service explicitly rejected the write;
+   * - `unknown` — the outcome cannot be proven (an asynchronous receipt, a
+   *   malformed payload, a dropped response). The host never retries such a
+   *   write on its own.
+   */
+  readonly confirmWrite?: (payload: unknown) => McpMemoryWriteVerdict;
+}
+
+/** Outcome of one write attempt, as the port reports it. */
+export type McpMemoryWriteVerdict = 'saved' | 'failed' | 'unknown';
 
 export interface McpMemoryProviderHandle {
   readonly provider: MemoryProviderPort;
@@ -414,7 +450,7 @@ export function createMcpMemoryProvider(
       return failure;
     }
     if (result.isError) return { status: 'failed' } as const;
-    const items = parseItems(
+    const items = (options.receiptAdapter?.parseItems ?? parseItems)(
       payloadOf(result, maxResultChars),
       limit,
       Math.min(input.maxChars, maxResultChars),
@@ -473,7 +509,14 @@ export function createMcpMemoryProvider(
     try {
       const result = await waitFor(signal, active.client.callTool(entry.tool, args, signal));
       if (result.isError) return { status: 'failed' } as const;
-      if (!writeConfirmed(result, maxResultChars)) return { status: 'unknown' } as const;
+      const payload = payloadOf(result, maxResultChars);
+      const verdict = options.receiptAdapter?.confirmWrite
+        ? options.receiptAdapter.confirmWrite(payload)
+        : writeConfirmed(result, maxResultChars)
+          ? 'saved'
+          : 'unknown';
+      if (verdict === 'failed') return { status: 'failed' } as const;
+      if (verdict !== 'saved') return { status: 'unknown' } as const;
       return { status: 'saved', revision: revision() } as const;
     } catch (error) {
       const failure = failureFor(error, input.signal);
