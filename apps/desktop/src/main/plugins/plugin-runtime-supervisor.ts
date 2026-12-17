@@ -3,6 +3,7 @@ import { PluginRegistry, pluginDesiredEnabled } from './plugin-registry';
 import { PluginToolRegistry, type PluginTool } from './plugin-tool-registry';
 import { gt } from 'semver';
 import { PluginInstaller, parsePluginSource } from './plugin-installer';
+import { createPluginResourceScope, type PluginResourceScope } from './plugin-resource-scope';
 
 /** Thin host port for local providers, iframe disposal and event subscription cleanup. */
 export interface PluginRuntimeHandle {
@@ -21,9 +22,22 @@ export interface PluginRuntimeHost {
  * not_installed -> installed -> enabling -> enabled -> disabled -> (uninstall),
  * with `disabled -> enabling` as the only re-entry edge. Stop invalidates
  * handles before awaiting resource teardown, so late calls fail on generation.
+ *
+ * Each running generation owns one resource scope: its handle, the tools
+ * registered for that generation and any listener the host attached. Teardown
+ * invalidates the generation first, then releases the scope, so the retired
+ * generation can never observe or deliver a late result (Cordis effect order).
  */
 export class PluginRuntimeSupervisor {
   private readonly handles = new Map<string, PluginRuntimeHandle>();
+  /** One scope per enabled generation; released exactly once on stop/update. */
+  private readonly generations = new Map<string, PluginResourceScope>();
+  /**
+   * Cumulative per-plugin generation accounting. It is host diagnostics, not
+   * plugin data: repeated enable/disable, update, uninstall and shutdown must
+   * register and release the same number of generations.
+   */
+  private readonly generationCounts = new Map<string, { started: number; released: number }>();
   private readonly inFlight = new Map<string, Promise<unknown>>();
   private closing = false;
   private shutdown: Promise<void> | null = null;
@@ -66,6 +80,20 @@ export class PluginRuntimeSupervisor {
     const record = this.registry.installations.get(id);
     if (!record) throw new Error('NOT_INSTALLED');
     return record;
+  }
+
+  private countGeneration(id: string, field: 'started' | 'released') {
+    const counts = this.generationCounts.get(id) ?? { started: 0, released: 0 };
+    this.generationCounts.set(id, { ...counts, [field]: counts[field] + 1 });
+  }
+
+  /**
+   * Host diagnostics for lifecycle accounting: how many runtime generations a
+   * plugin started and how many were released. A balanced pair proves repeated
+   * enable/disable, update and shutdown never leaked a registration.
+   */
+  lifecycleCounts(id: string): { readonly started: number; readonly released: number } {
+    return this.generationCounts.get(id) ?? { started: 0, released: 0 };
   }
 
   private async exclusive<T>(id: string, action: () => Promise<T>) {
@@ -203,9 +231,22 @@ export class PluginRuntimeSupervisor {
       startFailed: false,
     };
     await this.registry.save(enabling);
+    // This generation owns everything it starts: its tool registrations and
+    // its runtime handle. One ordered disposer releases the tools first, so a
+    // caller can never reach a handle that is already being torn down, and the
+    // handle is still released when tool removal throws.
+    const generation = createPluginResourceScope(`plugin:${id}:${enabling.generation}`);
     let handle: PluginRuntimeHandle | undefined;
     try {
       handle = await this.host.start(enabling);
+      const started = handle;
+      generation.track(async () => {
+        try {
+          this.tools.unregister(id);
+        } finally {
+          await started.dispose();
+        }
+      }, 'runtime');
       this.tools.register(
         enabling.manifest,
         enabling.generation,
@@ -215,10 +256,14 @@ export class PluginRuntimeSupervisor {
       await this.host.setSourceDisabled(id, false);
       await this.registry.save({ ...enabling, state: 'enabled' });
       this.handles.set(id, handle);
+      this.generations.set(id, generation);
+      this.countGeneration(id, 'started');
     } catch (error) {
-      this.tools.unregister(id);
+      // A partial start must not keep a live generation: retire it first, then
+      // release whatever was already acquired. Release never rejects, so the
+      // rollback record below is always written.
       this.notifyInvalidated(id);
-      await handle?.dispose();
+      await generation.release();
       await this.registry.save({
         ...enabling,
         generation: enabling.generation + 1,
@@ -243,20 +288,27 @@ export class PluginRuntimeSupervisor {
       desiredEnabled: preserveIntent ? pluginDesiredEnabled(current) : false,
       startFailed: preserveIntent ? current.startFailed : false,
     };
-    // Tear down the runtime and retire the live generation before persisting.
-    // The handle is released unconditionally, so a failed `disabled` write must
-    // leave a recoverable `disabled` record whose advanced generation can never
-    // match the retired tools — never the stale `enabled` snapshot.
-    const handle = this.handles.get(id);
+    // Retire the live generation before releasing anything: memory sources,
+    // tool callers and UI frames observe the advanced generation immediately,
+    // so a call that is still in flight can never deliver into the next
+    // instance. The scope then releases tools and the handle exactly once,
+    // even when persistence below fails.
+    const generation = this.generations.get(id);
+    this.generations.delete(id);
     this.handles.delete(id);
-    this.tools.unregister(id);
     this.notifyInvalidated(id);
     this.registry.installations.set(id, stopping);
+    // A stale `enabled` record can outlive its scope; its tool registrations
+    // must still disappear so no old capability survives the retired generation.
+    if (!generation) this.tools.unregister(id);
     try {
       await this.registry.save(stopping);
       await this.host.setSourceDisabled(id, true);
     } finally {
-      await handle?.dispose();
+      if (generation) {
+        await generation.release();
+        this.countGeneration(id, 'released');
+      }
     }
   }
   async disable(id: string) {

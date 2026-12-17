@@ -14,6 +14,15 @@ export function failure(error: unknown): MemoryFailure {
   return { status: error instanceof Rejected ? error.status : 'failed' };
 }
 
+/** One call boundary for every operation: any refusal becomes a public failure. */
+export async function protect<T>(run: () => Promise<T>): Promise<T | MemoryFailure> {
+  try {
+    return await run();
+  } catch (error) {
+    return failure(error);
+  }
+}
+
 export function checkResult<T extends { status: string }>(result: T): Exclude<T, MemoryFailure> {
   const parsed = MemoryFailureSchema.safeParse(result);
   if (parsed.success) reject(parsed.data.status);
@@ -55,13 +64,35 @@ export function checkTime(value: Lifetime, now: number) {
   if (now < value.issuedAt || now >= value.expiresAt) reject('expired');
 }
 
-/** Timers also clear sensitive values when there are no subsequent calls. */
+/** Pending values of one store. A Profile never holds more than this many
+ * pending selections, previews or drafts at the same time. */
+export const MEMORY_TEMPORARY_CAPACITY = 256;
+
+/**
+ * Pending values with an explicit lifetime, released on expiry, on request
+ * cancellation and when their owning scope is invalidated.
+ *
+ * Evaluated against `@isaacs/ttlcache` for #1671. The library offers `maxSize`
+ * and lazy expiry, but neither of the two properties this store actually needs:
+ * an `AbortSignal` per entry for immediate revocation, and expiry driven by the
+ * injected authorization clock. Bridging both would re-create the same
+ * per-entry listener and timer bookkeeping, so the library would add a runtime
+ * dependency and a lockfile change without removing code. The explicit
+ * `checkTime()` grant checks stay authoritative; this store only carries values
+ * until they expire. The capacity limit below replaces the library's `maxSize`.
+ */
 export class Temporary<T extends Lifetime> {
   private readonly entries = new Map<string, { value: T; remove: () => void }>();
+
+  constructor(private readonly capacity: number = MEMORY_TEMPORARY_CAPACITY) {}
 
   put(key: string, value: T, signal: AbortSignal) {
     this.delete(key);
     if (signal.aborted) return;
+    if (this.entries.size >= this.capacity) {
+      const oldest = this.entries.keys().next();
+      if (!oldest.done) this.delete(oldest.value);
+    }
     const remove = () => {
       clearTimeout(timer);
       signal.removeEventListener('abort', remove);
@@ -79,5 +110,15 @@ export class Temporary<T extends Lifetime> {
 
   delete(key: string) {
     this.entries.get(key)?.remove();
+  }
+
+  /** Pending values still held by this store. */
+  get size(): number {
+    return this.entries.size;
+  }
+
+  /** Release every pending value with its listener and timer. */
+  release() {
+    for (const entry of [...this.entries.values()]) entry.remove();
   }
 }
