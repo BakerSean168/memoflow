@@ -114,7 +114,8 @@
     "@memoflow/shared-primitives": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",
     "@memoflow/time": "workspace:*",
-    "@memoflow/task-ui": "workspace:*"
+    "@memoflow/task-ui": "workspace:*",
+    "@memoflow/repository-ui": "workspace:*"
   },
   "desktopName": "memoflow.desktop",
   "name": "@memoflow/desktop",

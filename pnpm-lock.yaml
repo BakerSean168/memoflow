@@ -690,6 +690,9 @@ importers:
       '@memoflow/repository-contracts':
         specifier: workspace:*
         version: link:../../packages/repository-contracts
+      '@memoflow/repository-ui':
+        specifier: workspace:*
+        version: link:../../packages/repository-ui
       '@memoflow/routine':
         specifier: workspace:*
         version: link:../../packages/routine
