@@ -406,6 +406,32 @@ describe('plugin sidecar adapter', () => {
     }
   });
 
+  it('closes a connection that is still handshaking when the plugin is stopped', async () => {
+    const { root, codeDirectory } = await prepare(SILENT);
+    const record = makeRecord(codeDirectory, true, 10_000);
+    const provider = createSidecarToolProvider({
+      currentGeneration: () => record.generation,
+      platform: 'linux',
+      pluginDataRoot: join(root, 'data'),
+    });
+    try {
+      // The start is still waiting on the handshake when the disable lands.
+      const starting = provider.toolsFor(record);
+      const pid = await readPid(codeDirectory);
+      await provider.dispose?.();
+      // The late connection is closed instead of being published as a session,
+      // and the waiting start fails rather than resolving with its tools.
+      await waitDead(pid);
+      await expect(starting).rejects.toThrow('SIDECAR_UNAVAILABLE');
+      // A repeated release stays a no-op instead of throwing or reviving it.
+      await expect(provider.dispose?.()).resolves.toBeUndefined();
+      expect(await readPid(codeDirectory)).toBe(pid);
+    } finally {
+      await provider.dispose?.();
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  }, 20_000);
+
   it('fails calls with a closed code after the sidecar crashes instead of replaying output', async () => {
     const { root, codeDirectory } = await prepare(FIXTURE);
     const { tools, composed } = composedFor(root, makeRecord(codeDirectory, true));

@@ -495,6 +495,15 @@ export interface SidecarToolProviderOptions {
  */
 class SidecarToolProvider implements PluginLocalToolProvider {
   private session?: SidecarSession;
+  /** The process still completing its handshake; owned so dispose can reap it. */
+  private starting?: SidecarProcess;
+  /**
+   * Bumped by every `dispose()`. A start that was already awaiting the
+   * handshake compares its epoch before publishing, so a disable/uninstall
+   * during startup kills that connection instead of resurrecting a session the
+   * owner already retired (a late connection must never outlive its generation).
+   */
+  private startEpoch = 0;
   private readonly platform: NodeJS.Platform;
 
   constructor(private readonly options: SidecarToolProviderOptions) {
@@ -513,6 +522,7 @@ class SidecarToolProvider implements PluginLocalToolProvider {
       return current.tools;
 
     await this.dispose();
+    const epoch = this.startEpoch;
 
     const binary = resolveBinary(installation, declaration, this.platform);
     const stat = await fs.stat(binary).catch(() => undefined);
@@ -540,12 +550,20 @@ class SidecarToolProvider implements PluginLocalToolProvider {
       (intentional) => this.onTerminated(session, sidecar, intentional),
       restrictedEnv,
     );
+    // A stop that lands mid-handshake retires this epoch; the connection is
+    // killed rather than published, so the next enable starts from scratch.
+    const retired = () =>
+      epoch !== this.startEpoch ||
+      session.disposed ||
+      this.options.currentGeneration(pluginId) !== generation;
+    this.starting = sidecar;
     // Until the session is published below, an early exit is an enable failure
     // and the catch block reaps it rather than scheduling a restart.
     try {
       await sidecar.handshake(declaration.handshakeTimeoutMs);
       const descriptors = await sidecar.listTools(declaration.handshakeTimeoutMs);
       if (sidecar.exited) throw new Error(SIDECAR_ERRORS.startFailed);
+      if (retired()) throw new Error(SIDECAR_ERRORS.unavailable);
       const tools = descriptors.map((descriptor) => this.buildTool(session, descriptor, toolNames));
       session.process = sidecar;
       session.tools = tools;
@@ -555,20 +573,31 @@ class SidecarToolProvider implements PluginLocalToolProvider {
       // Handshake/health failures must not leave an orphan behind.
       await sidecar.kill();
       throw error;
+    } finally {
+      // Only clear the field this start owns; a later enable may have replaced it.
+      if (this.starting === sidecar) this.starting = undefined;
     }
   }
 
   async dispose(): Promise<void> {
+    // Retire every start that is still waiting on its handshake: the epoch
+    // check above and the tracked `starting` process both observe this.
+    this.startEpoch += 1;
+    const starting = this.starting;
+    this.starting = undefined;
     const session = this.session;
     this.session = undefined;
-    if (!session) return;
+    if (!session) {
+      await starting?.kill();
+      return;
+    }
     session.disposed = true;
     session.restarting = false;
     if (session.restartTimer) {
       clearTimeout(session.restartTimer);
       session.restartTimer = undefined;
     }
-    const processes = [session.process, session.restartProcess].filter(
+    const processes = [session.process, session.restartProcess, starting].filter(
       (process): process is SidecarProcess => process !== undefined,
     );
     await Promise.all(processes.map((process) => process.kill()));

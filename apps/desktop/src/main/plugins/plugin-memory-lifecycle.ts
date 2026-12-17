@@ -23,6 +23,7 @@ import {
   type PluginMemoryAuthorizationPort,
 } from './plugin-memory-authorization';
 import { contributionConsentKey } from './plugin-contributions';
+import { createPluginResourceScope } from './plugin-resource-scope';
 import {
   createExportProvider,
   createUnavailableProvider,
@@ -82,7 +83,13 @@ function signatureFor(entry: Omit<CollectedEntry, 'signature'>): string {
  */
 export function createPluginMemoryLifecycle(deps: PluginMemoryLifecycleDeps) {
   const active = new Map<string, ActiveSource>();
-  const unsubscribers: Array<() => void> = [];
+  /**
+   * Every subscription and live contribution generation belongs to this scope,
+   * so Profile teardown releases them in one pass and a repeated dispose is a
+   * no-op instead of a second release (Cordis `ctx.effect` / VS Code
+   * `context.subscriptions`).
+   */
+  const scope = createPluginResourceScope('plugin-memory');
   let disposed = false;
 
   function authorizationFor(
@@ -305,25 +312,35 @@ export function createPluginMemoryLifecycle(deps: PluginMemoryLifecycleDeps) {
     }
   }
 
+  /**
+   * One release unwinds every subscription and live generation. Invalidation
+   * happens first so an in-flight export observes an aborted generation before
+   * the connections it belongs to disappear; a subscriber that throws cannot
+   * keep the remaining ones registered.
+   */
   async function dispose(): Promise<void> {
+    if (disposed) return;
     disposed = true;
     for (const current of active.values()) current.controller.abort();
     active.clear();
-    for (const unsubscribe of unsubscribers.splice(0)) {
-      try {
-        unsubscribe();
-      } catch {
-        // Already released.
-      }
-    }
+    await scope.release();
   }
 
   if (deps.supervisor) {
-    unsubscribers.push(deps.supervisor.addInvalidationListener((pluginId) => invalidate(pluginId)));
+    scope.track(
+      deps.supervisor.addInvalidationListener((pluginId) => invalidate(pluginId)),
+      'supervisor-invalidation',
+    );
   }
-  unsubscribers.push(deps.registry.subscribeGrants((pluginId) => invalidate(pluginId)));
+  scope.track(
+    deps.registry.subscribeGrants((pluginId) => invalidate(pluginId)),
+    'grant-invalidation',
+  );
   if (deps.authorization?.subscribe) {
-    unsubscribers.push(deps.authorization.subscribe(() => refresh()));
+    scope.track(
+      deps.authorization.subscribe(() => refresh()),
+      'authorization-refresh',
+    );
   }
 
   return {
@@ -333,6 +350,8 @@ export function createPluginMemoryLifecycle(deps: PluginMemoryLifecycleDeps) {
     refresh,
     invalidate,
     dispose,
+    /** Registered/released counts, so lifecycle tests can verify no leak. */
+    lifecycleStats: () => scope.stats(),
   };
 }
 
