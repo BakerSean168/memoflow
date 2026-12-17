@@ -543,6 +543,75 @@ describe('composeMemory (M11 assembly)', () => {
     expect(blocked.status).not.toBe('ok');
   });
 
+  it('derives plugin permissions from durable bindings and drops the last grant on revoke', async () => {
+    const entry = await compose({ host: pluginHost() });
+    const sourceId = 'demo.data.memory';
+    const authorization = () =>
+      entry.discoverPluginSources().find((s) => s.contributionId === sourceId)?.authorization;
+    const selected = await entry.service.select(ctx(), { agentInstanceId, sourceId });
+    if (selected.status !== 'ok') throw new Error(selected.status);
+    expect(authorization()).toBeUndefined();
+    const bound = await entry.service.bind(ctx(), {
+      agentInstanceId,
+      sourceId,
+      access: 'read',
+      defaultWrite: false,
+      input: { kind: 'selection', selectionId: selected.value.selectionId },
+    });
+    if (bound.status !== 'ok') throw new Error(bound.status);
+    expect(authorization()).toBe('read');
+    const { bindingId, bindingVersion } = bound.value;
+    expect(
+      (await entry.service.revoke(ctx(), { agentInstanceId, bindingId, bindingVersion })).status,
+    ).toBe('ok');
+    expect(authorization()).toBeUndefined();
+    await entry.dispose();
+    const reopened = await compose({ host: pluginHost() });
+    expect(
+      reopened.discoverPluginSources().find((s) => s.contributionId === sourceId)?.authorization,
+    ).toBeUndefined();
+  });
+
+  it('only advertises mapped preview operations and invalidates consent after remapping', async () => {
+    const mapping = { get: { tool: 'read_notes', args: { bank: '{bank}' } } };
+    const external = {
+      endpoint: 'https://test.invalid/mcp',
+      bank: 'b',
+      mapping,
+      connect: fakeMcp(mapping).connect,
+    };
+    const entry = await compose({ external });
+    const sourceId = EXTERNAL_MEMORY_SOURCE_ID;
+    const catalog = await entry.service.discover(ctx(), { agentInstanceId });
+    if (catalog.status !== 'ok') throw new Error(catalog.status);
+    expect(catalog.value.sources.find((s) => s.sourceId === sourceId)?.capabilities).toEqual({
+      get: true,
+    });
+    const selected = await entry.service.select(ctx(), { agentInstanceId, sourceId });
+    if (selected.status !== 'ok') throw new Error(selected.status);
+    const bound = await entry.service.bind(ctx(), {
+      agentInstanceId,
+      sourceId,
+      access: 'read',
+      defaultWrite: false,
+      input: { kind: 'selection', selectionId: selected.value.selectionId },
+    });
+    expect(bound.status).toBe('ok');
+    await entry.dispose();
+    const next = await compose({
+      external: {
+        ...external,
+        mapping: {
+          get: { tool: 'read_other_notes', args: { bank: '{bank}' } },
+        },
+      },
+    });
+    expect(await next.service.discover(ctx(), { agentInstanceId })).toMatchObject({
+      status: 'ok',
+      value: { bindings: [{ state: 'unauthorized' }] },
+    });
+  });
+
   it('connects to the external service only after bind and swaps mappings declaratively', async () => {
     const mapping: McpMemoryMapping = {
       search: {
@@ -574,6 +643,9 @@ describe('composeMemory (M11 assembly)', () => {
       sourceId: EXTERNAL_MEMORY_SOURCE_ID,
     });
     if (selected.status !== 'ok') throw new Error('external select failed');
+    expect(
+      discovered.value.sources.find((s) => s.sourceId === EXTERNAL_MEMORY_SOURCE_ID)?.capabilities,
+    ).toEqual({ search: true, remember: true });
     // Cold start / unbound: zero connections before an authorized preview.
     expect(fake.state.connects).toBe(0);
     const bound = await entry.service.bind(ctx(), {

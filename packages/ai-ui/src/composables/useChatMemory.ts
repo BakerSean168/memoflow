@@ -311,7 +311,7 @@ export function useChatMemory(input: {
         signal,
       );
     } catch {
-      return signal?.aborted ? { status: 'cancelled' } : { status: 'unavailable' };
+      return { status: 'unknown' };
     }
   }
 

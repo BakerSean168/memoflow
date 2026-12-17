@@ -83,6 +83,25 @@ export const AgentRegistrySnapshotSchema = z
   })
   .strict();
 export type AgentRegistrySnapshot = z.infer<typeof AgentRegistrySnapshotSchema>;
+// The picker and the delivery boundary must agree on a single enabled owner.
+export function resolveAgentForConnection(
+  snapshot: AgentRegistrySnapshot,
+  connectionId: string,
+): AgentInstance | undefined {
+  if (!connectionId) return;
+  const bound = new Set(
+    snapshot.bindings
+      .filter((binding) => binding.connectionId === connectionId)
+      .map((binding) => binding.instanceId),
+  );
+  const matches = snapshot.instances.filter(
+    (instance) =>
+      instance.enabled &&
+      (instance.legacyConnectionId === connectionId || bound.has(instance.instanceId)),
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 export const AgentConversationSelectionSchema = z
   .object({
     agentInstanceId: AgentInstanceSlugSchema,

@@ -255,6 +255,16 @@ export function registerMemoryHandlers(
         }
 
         const result = parseOperationResult(operation, rawResult);
+        // Re-check ownership after asynchronous reads and draft preparation.
+        // A completed write still needs its acknowledgement even after a switch.
+        if (
+          result?.status === 'ok' &&
+          !abortController.signal.aborted &&
+          (operation === 'preview' || operation === 'prepare' || operation === 'select')
+        ) {
+          const denied = await verifyScope(instance, requestContext.identityId, parsedRequest.data);
+          if (denied) return fail(denied);
+        }
         const profileChanged = resolveProfileId(memory) !== profileId;
         if (abortController.signal.aborted || profileChanged) {
           const status =

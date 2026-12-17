@@ -69,6 +69,7 @@ export interface MnemosyneMemoryOptions {
    */
   readonly resolveCredential?: () => Promise<string | undefined>;
   readonly timeoutMs?: number;
+  readonly mapping?: McpMemoryMapping;
 }
 
 function validatedEndpoint(raw: string): URL {
@@ -84,6 +85,7 @@ function validatedEndpoint(raw: string): URL {
 }
 
 async function connectMnemosyne(
+  signal: AbortSignal,
   endpoint: URL,
   resolveCredential: MnemosyneMemoryOptions['resolveCredential'],
 ): Promise<McpMemoryConnection> {
@@ -95,7 +97,12 @@ async function connectMnemosyne(
       : {}),
   });
   const client = new Client({ name: 'memoflow-memory', version: '1.0.0' });
-  await client.connect(transport);
+  try {
+    await client.connect(transport, { signal });
+  } catch (error) {
+    await client.close().catch(() => undefined);
+    throw error;
+  }
   return {
     async listTools(signal) {
       const { tools } = await client.listTools(undefined, { signal });
@@ -120,14 +127,14 @@ export function createMnemosyneMemoryProvider(
 ): McpMemoryProviderHandle {
   const endpoint = validatedEndpoint(options.endpoint);
   return createMcpMemoryProvider({
-    mapping: MNEMOSYNE_TOOL_MAPPING,
+    mapping: options.mapping ?? MNEMOSYNE_TOOL_MAPPING,
     bank: options.bank,
     authorized: options.authorized,
     timeoutMs: options.timeoutMs,
     // Origin only: enough for the user to see where a query goes, with no
     // path, query string or credential material.
     destinationLabel: `Mnemosyne at ${endpoint.origin}`,
-    connect: () => connectMnemosyne(endpoint, options.resolveCredential),
+    connect: (signal) => connectMnemosyne(signal, endpoint, options.resolveCredential),
   });
 }
 

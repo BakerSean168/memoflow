@@ -91,7 +91,10 @@ const draft = {
 function fakeMemory() {
   const selection = useMemorySelection();
   const preview = vi.fn(async () => ({ status: 'ok' as const, value: previewValue }));
-  const prepare = vi.fn(async () => ({ status: 'ok' as const, value: draft }));
+  const prepare = vi.fn(async ({ text }: { text: string }) => ({
+    status: 'ok' as const,
+    value: { ...draft, text },
+  }));
   const confirm = vi.fn(async () => ({
     status: 'saved' as const,
     sourceId: 'svc.memory',
@@ -190,6 +193,38 @@ describe('AIMemorySave confirmation', () => {
     await flushPromises();
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(wrapper.text()).toContain('已保存到「团队记忆」（svc.memory）');
+  });
+
+  it('does not allow another confirmation when the write result is unknown', async () => {
+    const { memory } = fakeMemory();
+    memory.confirm = vi.fn(async () => ({ status: 'unknown' as const }));
+    const wrapper = mount(AIMemorySave, {
+      props: { content: '记住这件事' },
+      global: { plugins: [i18n()], provide: { [ChatMemoryKey as symbol]: memory } },
+    });
+    await wrapper.get('[data-testid="memory-save-trigger"]').trigger('click');
+    await buttonByText(wrapper, '准备确认').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="memory-save-confirm"]').trigger('click');
+    await flushPromises();
+    expect(memory.confirm).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-testid="memory-save-confirm"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('团队记忆');
+  });
+
+  it('invalidates a pending draft when the conversation changes', async () => {
+    const { memory, cancel } = fakeMemory();
+    const wrapper = mount(AIMemorySave, {
+      props: { content: '记住这件事' },
+      global: { plugins: [i18n()], provide: { [ChatMemoryKey as symbol]: memory } },
+    });
+    await wrapper.get('[data-testid="memory-save-trigger"]').trigger('click');
+    await buttonByText(wrapper, '准备确认').trigger('click');
+    await flushPromises();
+    memory.epoch.value++;
+    await flushPromises();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[data-testid="memory-draft"]').exists()).toBe(false);
   });
 
   it('cancelling a prepared draft writes nothing', async () => {

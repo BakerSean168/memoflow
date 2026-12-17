@@ -311,6 +311,97 @@ describe('controlled MCP connection safety', () => {
     expect(service.calls).toEqual([]);
   });
 
+  it('recovers after failed connection and never reconnects after disposal', async () => {
+    const service = mnemosyneService();
+    let attempts = 0;
+    const handle = createMcpMemoryProvider({
+      mapping: MNEMOSYNE_TOOL_MAPPING,
+      bank: 'b',
+      authorized: true,
+      connect: async () => {
+        if (++attempts === 1) throw new Error('offline');
+        return service.connect();
+      },
+    });
+    expect((await handle.provider.probe(signal())).status).toBe('unavailable');
+    expect((await handle.provider.probe(signal())).status).toBe('ok');
+    await handle.dispose();
+    expect((await handle.provider.probe(signal())).status).not.toBe('ok');
+    expect(attempts).toBe(2);
+  });
+
+  it('checks consent again after discovery and before dispatch', async () => {
+    const service = mnemosyneService();
+    let allowed = true;
+    const { provider } = createMcpMemoryProvider({
+      mapping: MNEMOSYNE_TOOL_MAPPING,
+      bank: 'b',
+      authorized: () => allowed,
+      connect: async () => {
+        const client = await service.connect();
+        return {
+          ...client,
+          listTools: async (s) => {
+            allowed = false;
+            return client.listTools(s);
+          },
+        };
+      },
+    });
+    expect(
+      await provider.remember!({
+        signal: signal(),
+        text: 'private',
+        draftId: 'draft',
+        expectedRevision: 'mcp-memory:0',
+      }),
+    ).toEqual({ status: 'unauthorized' });
+    expect(service.calls).toHaveLength(0);
+  });
+
+  it('bounds a noncooperative handshake and closes the late connection', async () => {
+    const service = mnemosyneService();
+    let release!: (client: McpMemoryConnection) => void;
+    let closed = false;
+    const handle = createMcpMemoryProvider({
+      mapping: MNEMOSYNE_TOOL_MAPPING,
+      bank: 'b',
+      authorized: true,
+      timeoutMs: 20,
+      connect: () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    });
+    expect(await handle.provider.probe(signal())).toEqual({ status: 'timeout' });
+    await handle.dispose();
+    release({
+      ...(await service.connect()),
+      close: async () => {
+        closed = true;
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(closed).toBe(true);
+  }, 1000);
+
+  it('only dispatches one of two concurrent writes against the same revision', async () => {
+    const service = mnemosyneService();
+    const { provider } = mcpSubject(MNEMOSYNE_TOOL_MAPPING, service);
+    const results = await Promise.all(
+      ['a', 'b'].map((draftId) =>
+        provider.remember!({
+          signal: signal(),
+          text: 'one',
+          draftId,
+          expectedRevision: 'mcp-memory:0',
+        }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual(['conflict', 'saved']);
+    expect(service.calls).toHaveLength(1);
+  });
+
   it('forces the host bank and never reads another bank', async () => {
     const service = mnemosyneService();
     service.seed('profile-bank', 'Release checklist');

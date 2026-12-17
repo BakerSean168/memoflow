@@ -763,6 +763,19 @@ describe('AI Electron memory IPC handlers', () => {
     await withoutProfile.destroy?.();
   });
 
+  it('withholds a preview if the conversation changes Agent while reading', async () => {
+    service.preview.mockImplementationOnce(async () => {
+      fake.agentRegistry.execute.mockResolvedValueOnce({
+        agentInstanceId: 'personal',
+        providerId: null,
+        modelId: null,
+      });
+      return results.preview;
+    });
+    const client = createEnvelopeClient(createClient(sender));
+    await expect(client.preview(requests.preview)).resolves.toEqual({ status: 'unauthorized' });
+  });
+
   it('withholds results when the Profile changes mid-flight but keeps a saved write outcome', async () => {
     await moduleDef.destroy?.();
     let currentProfile = 'profile-a';

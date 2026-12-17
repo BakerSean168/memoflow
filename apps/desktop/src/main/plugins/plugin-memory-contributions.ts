@@ -26,7 +26,7 @@ import {
 /**
  * M04 host-only resolution for M03 `contributes.contextSources` / `contributes.memory`.
  *
- * A contribution becomes a selectable source only when its plugin is enabled,
+ * A contribution becomes callable only when its plugin is enabled,
  * its generation is current, its declaration maps declared exports of the same
  * plugin with the right read/write effects, and the host has an explicit grant
  * for the exact permission signature the user consented to. The legacy
@@ -229,6 +229,7 @@ interface CollectedEntry {
   readonly access?: PluginMemoryAccess;
   readonly declaredCapabilities: MemoryCapabilities;
   readonly capabilities: MemoryCapabilities;
+  readonly ready: boolean;
   readonly available: boolean;
   readonly signature: string;
 }
@@ -242,8 +243,13 @@ interface ActiveSource {
 }
 
 const failure = (status: MemoryFailure['status']): MemoryFailure => ({ status });
-const contributionIdKey = (pluginId: string, contributionId: string) =>
-  `${pluginId}\0${contributionId}`;
+// Stable across process restarts, but rotated by any consent surface change.
+// Runtime generation is enforced independently via the source AbortSignal.
+export function pluginMemoryGrantKey(pluginId: string, contributionId: string, consentKey: string) {
+  return createHash('sha256')
+    .update(JSON.stringify(['plugin-memory', pluginId, contributionId, consentKey]))
+    .digest('hex');
+}
 
 function errorFailure(error: unknown, callerSignal: AbortSignal, sourceAborted: boolean) {
   if (sourceAborted) return failure('unauthorized');
@@ -355,6 +361,7 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
     const entries: CollectedEntry[] = [];
     if (disposed) return entries;
     const seen = new Set<string>();
+    const ambiguous = new Set<string>();
     for (const installation of deps.registry.installations.values()) {
       if (installation.state !== 'enabled') continue;
       const pluginId = installation.manifest.id;
@@ -368,9 +375,11 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
           const contribution = parseContribution(kind, raw);
           if (!contribution) continue;
           if (!contribution.id.startsWith(pluginId + '.')) continue;
-          const globalKey = contributionIdKey(pluginId, contribution.id);
-          if (seen.has(globalKey)) continue;
-          seen.add(globalKey);
+          if (seen.has(contribution.id)) {
+            ambiguous.add(contribution.id);
+            continue;
+          }
+          seen.add(contribution.id);
           let declarationValid = true;
           for (const [operation, mapped] of Object.entries(contribution.operations)) {
             if (!mapped) continue;
@@ -430,13 +439,14 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
             access,
             declaredCapabilities: declared,
             capabilities: effective,
+            ready,
             available,
             signature,
           });
         }
       }
     }
-    return entries;
+    return entries.filter((entry) => !ambiguous.has(entry.contributionId));
   }
 
   function sourceStillCurrent(entry: CollectedEntry, controller: AbortController): boolean {
@@ -814,37 +824,33 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
     return provider as MemoryProviderPort;
   }
 
-  function createSource(entry: CollectedEntry, controller: AbortController): PluginMemorySource {
+  function createSource(
+    entry: CollectedEntry,
+    controller: AbortController,
+    forBinding = false,
+  ): PluginMemorySource {
     const descriptor: MemorySourceDescriptor = {
       sourceId: entry.contributionId,
       contractVersion: 1,
       displayName: entry.contribution.displayName,
       kind: 'external',
-      capabilities: entry.capabilities,
+      capabilities: forBinding ? entry.declaredCapabilities : entry.capabilities,
     };
-    const grantKey = createHash('sha256')
-      .update(
-        JSON.stringify([
-          entry.pluginId,
-          entry.contributionId,
-          entry.generation,
-          entry.consentKey,
-          entry.access ?? null,
-        ]),
-      )
-      .digest('hex');
     return {
       descriptor,
-      grantKey,
+      grantKey: pluginMemoryGrantKey(entry.pluginId, entry.contributionId, entry.consentKey),
       generation: controller.signal,
       async select(context: MemoryCallContext): Promise<PluginMemoryDestination> {
-        if (!sourceStillCurrent(entry, controller)) return failure('unauthorized');
+        // Selection exposes only the declared destination. Opening it still
+        // requires a committed binding with a matching consent signature.
+        if (controller.signal.aborted || (!forBinding && !sourceStillCurrent(entry, controller)))
+          return failure('unauthorized');
         if (context.signal.aborted) return failure('cancelled');
         return {
           status: 'ok',
           destinationRef: entry.contributionId,
           displayName: entry.contribution.displayName,
-          access: entry.access ?? 'read',
+          access: descriptor.capabilities.remember ? 'read_write' : 'read',
         };
       },
       open(destinationRef: string, signal: AbortSignal): MemoryProviderPort {
@@ -881,13 +887,13 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
     const byId = new Map(entries.map((entry) => [entry.contributionId, entry]));
     for (const [id, current] of [...active]) {
       const desired = byId.get(id);
-      if (!desired || !desired.available || desired.signature !== current.signature) {
+      if (!desired || !desired.ready || desired.signature !== current.signature) {
         current.controller.abort();
         active.delete(id);
       }
     }
     for (const entry of entries) {
-      if (!entry.available) continue;
+      if (!entry.ready) continue;
       const existing = active.get(entry.contributionId);
       if (existing && existing.signature === entry.signature) continue;
       if (existing) {
@@ -923,13 +929,15 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
     }));
   }
 
-  function sources(): readonly PluginMemorySource[] {
+  function listSources(forBinding: boolean): readonly PluginMemorySource[] {
     const entries = reconcile();
     const ordered: PluginMemorySource[] = [];
     for (const entry of entries) {
-      if (!entry.available) continue;
+      if (!entry.ready || (!forBinding && !entry.available)) continue;
       const current = active.get(entry.contributionId);
-      if (current && current.signature === entry.signature) ordered.push(current.source);
+      if (current && current.signature === entry.signature) {
+        ordered.push(forBinding ? createSource(entry, current.controller, true) : current.source);
+      }
     }
     return ordered;
   }
@@ -967,7 +975,14 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
     unsubscribers.push(deps.authorization.subscribe(() => refresh()));
   }
 
-  return { discover, sources, refresh, invalidate, dispose };
+  return {
+    discover,
+    sources: () => listSources(false),
+    bindingSources: () => listSources(true),
+    refresh,
+    invalidate,
+    dispose,
+  };
 }
 
 export type PluginMemorySourceManager = ReturnType<typeof createPluginMemorySourceManager>;
