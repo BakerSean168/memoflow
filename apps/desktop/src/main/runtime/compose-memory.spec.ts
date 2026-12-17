@@ -56,7 +56,7 @@ function manifestFor(id: string): PluginManifest {
 }
 
 /** Stateful plugin memory fixture: remember appends, reads see it back. */
-function pluginHost(id = 'demo.data', generation = 1) {
+function pluginHost(id = 'demo.data', generation = 1, installationId = 'test-installation') {
   const registry = new PluginRegistry(memoryDb() as never);
   const tools = new PluginToolRegistry();
   tools.setExportGrantGate((pluginId, capability) =>
@@ -64,6 +64,7 @@ function pluginHost(id = 'demo.data', generation = 1) {
   );
   const manifest = manifestFor(id);
   const installation: PluginInstallation = {
+    installationId,
     manifest,
     repository: `https://github.com/${id.replace('.', '/')}`,
     codeDirectory: `/tmp/${id}`,
@@ -541,6 +542,133 @@ describe('composeMemory (M11 assembly)', () => {
       query: 'hello',
     });
     expect(blocked.status).not.toBe('ok');
+  });
+
+  it('M15: two Agents derive plugin authorization across downgrade, last revoke and restart', async () => {
+    const host = pluginHost('demo.data', 1);
+    const entry = await compose({ host });
+    const sourceId = 'demo.data.memory';
+    const discovery = (target: ComposedMemory) =>
+      target.discoverPluginSources().find((source) => source.contributionId === sourceId);
+    const workBinding = await bindSelectedFor(entry, agentInstanceId, sourceId);
+    expect(discovery(entry)).toMatchObject({
+      authorization: 'read_write',
+      available: true,
+      capabilities: { search: true, get: true, remember: true },
+    });
+    const otherBinding = await bindSelectedFor(entry, otherAgentInstanceId, sourceId);
+    expect(discovery(entry)?.authorization).toBe('read_write');
+
+    // Revoking one read_write Agent leaves the other read_write grant in force.
+    const workFresh = await freshBinding(entry, agentInstanceId, workBinding.bindingId);
+    expect(
+      (
+        await entry.service.revoke(ctxFor(agentInstanceId), {
+          agentInstanceId,
+          bindingId: workFresh.bindingId,
+          bindingVersion: workFresh.bindingVersion,
+        })
+      ).status,
+    ).toBe('ok');
+    expect(discovery(entry)).toMatchObject({
+      authorization: 'read_write',
+      capabilities: { search: true, get: true, remember: true },
+    });
+
+    // Downgrading the remaining Agent to read drops the write face everywhere.
+    const otherFresh = await freshBinding(entry, otherAgentInstanceId, otherBinding.bindingId);
+    const downgraded = await entry.service.bind(ctxFor(otherAgentInstanceId), {
+      agentInstanceId: otherAgentInstanceId,
+      sourceId,
+      access: 'read',
+      defaultWrite: false,
+      input: {
+        kind: 'existing',
+        bindingId: otherFresh.bindingId,
+        bindingVersion: otherFresh.bindingVersion,
+      },
+    });
+    expect(downgraded.status).toBe('ok');
+    expect(discovery(entry)).toMatchObject({
+      authorization: 'read',
+      available: true,
+      capabilities: { search: true, get: true },
+    });
+    expect(discovery(entry)?.capabilities.remember).toBeUndefined();
+
+    // The surviving read grant persists across restart with a rotated generation.
+    await entry.dispose();
+    const restartedHost = pluginHost('demo.data', 2);
+    restartedHost.state.items = host.state.items;
+    const restarted = await compose({ host: restartedHost });
+    expect(discovery(restarted)).toMatchObject({
+      authorization: 'read',
+      capabilities: { search: true, get: true },
+    });
+    const readAfterRestart = await freshBinding(
+      restarted,
+      otherAgentInstanceId,
+      otherBinding.bindingId,
+    );
+    expect(
+      (
+        await restarted.service.preview(ctxFor(otherAgentInstanceId), {
+          ...targetOf(otherAgentInstanceId, readAfterRestart),
+          operation: 'get',
+        })
+      ).status,
+    ).toBe('ok');
+
+    // Revoking the last binding clears authorization and stays clear on restart.
+    expect(
+      (
+        await restarted.service.revoke(ctxFor(otherAgentInstanceId), {
+          agentInstanceId: otherAgentInstanceId,
+          bindingId: readAfterRestart.bindingId,
+          bindingVersion: readAfterRestart.bindingVersion,
+        })
+      ).status,
+    ).toBe('ok');
+    expect(discovery(restarted)?.authorization).toBeUndefined();
+    expect(discovery(restarted)?.available).toBe(false);
+    await restarted.dispose();
+    const reopened = await compose({ host: pluginHost('demo.data', 3) });
+    expect(discovery(reopened)?.authorization).toBeUndefined();
+    expect(discovery(reopened)?.available).toBe(false);
+    expect(
+      reopened.discoverPluginSources().find((source) => source.contributionId === sourceId),
+    ).toBeDefined();
+  });
+
+  it('M15: a same-name reinstall cannot reuse the previous binding', async () => {
+    const host = pluginHost('demo.data', 1, 'first-installation');
+    const entry = await compose({ host });
+    const binding = await bindSelectedFor(entry, agentInstanceId, 'demo.data.memory');
+    const target = targetOf(agentInstanceId, binding);
+    expect(
+      (await entry.service.preview(ctx(), { ...target, operation: 'search', query: 'hello' }))
+        .status,
+    ).toBe('ok');
+    await entry.dispose();
+
+    // Uninstall + reinstall under the same plugin id gets a fresh consent lifetime.
+    const reinstalled = pluginHost('demo.data', 1, 'second-installation');
+    const next = await compose({ host: reinstalled });
+    const reinstalledDiscovery = next
+      .discoverPluginSources()
+      .find((source) => source.contributionId === 'demo.data.memory');
+    expect(reinstalledDiscovery?.authorization).toBeUndefined();
+    expect(reinstalledDiscovery?.available).toBe(false);
+    expect(
+      (
+        await next.service.preview(ctx(), {
+          ...target,
+          operation: 'search',
+          query: 'hello',
+        })
+      ).status,
+    ).toBe('unauthorized');
+    expect(reinstalled.state.executions).toBe(0);
   });
 
   it('connects to the external service only after bind and swaps mappings declaratively', async () => {
