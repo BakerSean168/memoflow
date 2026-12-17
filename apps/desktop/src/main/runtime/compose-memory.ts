@@ -18,7 +18,7 @@
  * and contribution signature. Selecting a source never grants access or
  * contacts the provider; opening it is denied until the binding is durable.
  */
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import {
   createMemoryService,
@@ -43,7 +43,9 @@ import {
 import {
   TextMemoryFilePicker,
   createTextMemoryFileProvider,
+  stageTextFile,
   toMemoryFailure,
+  type StagedTextFile,
   type TextMemoryFileDialogs,
   type TextMemoryProvider,
 } from '../modules/ai/text-memory-provider';
@@ -56,7 +58,6 @@ import {
 import type { PluginRegistry } from '../plugins/plugin-registry';
 import type { PluginRuntimeSupervisor } from '../plugins/plugin-runtime-supervisor';
 import type { PluginToolRegistry } from '../plugins/plugin-tool-registry';
-import { writeProfileDurableFile } from '../profile/profile-durable-file';
 
 export const FILE_MEMORY_SOURCE_ID = 'memoflow.file';
 export const TEXT_MEMORY_SOURCE_ID = 'memoflow.text';
@@ -123,16 +124,31 @@ export async function composeMemory(
   const lifetime = new AbortController();
   let disposed = false;
   let disposePromise: Promise<void> | undefined;
-  const openProviders = new Set<{ close(): Promise<void> }>();
+  // One provider per destination: every Agent that binds the same file shares
+  // its handle and write queue instead of opening a second writer.
+  const openProviders = new Map<string, TextMemoryProvider>();
   const externalHandles = new Set<McpMemoryProviderHandle>();
   const supervisorUnsubscribers: Array<() => void> = [];
 
   const picker = new TextMemoryFilePicker({ dialogs: dependencies.dialogs, now });
 
-  const trackProvider = (provider: TextMemoryProvider): MemoryProviderPort => {
-    openProviders.add(provider);
+  function fileProvider(
+    filename: string,
+    readOnly: boolean,
+    identityKey?: string,
+  ): TextMemoryProvider {
+    const key = JSON.stringify([filename, readOnly, identityKey]);
+    let provider = openProviders.get(key);
+    if (!provider) {
+      provider = createTextMemoryFileProvider({
+        path: filename,
+        readOnly,
+        ...(identityKey === undefined ? {} : { identityKey }),
+      });
+      openProviders.set(key, provider);
+    }
     return provider;
-  };
+  }
 
   // ── Built-in file source (M06) ──────────────────────────────────────────
   // The destination reference is the host-only picker target, persisted only
@@ -145,7 +161,9 @@ export async function composeMemory(
       kind: 'file',
       capabilities: { get: true, remember: true },
     },
-    grantKey: stableKey([FILE_MEMORY_SOURCE_ID, 1]),
+    // Rotated with the destination shape: the reference now pins file identity,
+    // so bindings issued before the change must be authorized again.
+    grantKey: stableKey([FILE_MEMORY_SOURCE_ID, 2]),
     generation: lifetime.signal,
     async select(context: MemoryCallContext): Promise<MemoryDestination> {
       const picked = await picker.pick({ signal: context.signal });
@@ -155,8 +173,12 @@ export async function composeMemory(
         const target = await picker.resolve(picked.selection.selectionId, {
           signal: context.signal,
         });
+        // The identity key makes the reference specific to the file the user
+        // actually chose: replacing the path later fails as a conflict instead
+        // of inheriting the earlier consent.
         const destinationRef = JSON.stringify({
           path: target.path,
+          identityKey: target.identityKey,
           readOnly: target.readOnly,
         });
         if (destinationRef.length > 4096) return { status: 'failed' };
@@ -173,21 +195,22 @@ export async function composeMemory(
       }
     },
     open(destinationRef: string): MemoryProviderPort {
-      let target: { path?: unknown; readOnly?: unknown };
+      let target: { path?: unknown; identityKey?: unknown; readOnly?: unknown };
       try {
         target = JSON.parse(destinationRef) as typeof target;
       } catch {
         throw new Error('Invalid file memory destination');
       }
-      if (typeof target.path !== 'string' || !path.isAbsolute(target.path)) {
+      if (
+        typeof target.path !== 'string' ||
+        !path.isAbsolute(target.path) ||
+        typeof target.identityKey !== 'string' ||
+        !target.identityKey ||
+        typeof target.readOnly !== 'boolean'
+      ) {
         throw new Error('Invalid file memory destination');
       }
-      return trackProvider(
-        createTextMemoryFileProvider({
-          path: target.path,
-          readOnly: target.readOnly === true,
-        }),
-      );
+      return fileProvider(target.path, target.readOnly, target.identityKey);
     },
   };
 
@@ -196,6 +219,9 @@ export async function composeMemory(
   // appends and restarts behave exactly like the file source; the binding
   // only carries an opaque id, never the text itself.
   const textDirectory = path.join(storageDir, 'memory', 'text');
+  // Text files written for a bind that has not committed yet. A failed binding
+  // commit discards exactly these, so no unbound text is left on disk.
+  const pendingTextFiles = new Map<string, StagedTextFile>();
   const textSource: MemorySource = {
     descriptor: {
       sourceId: TEXT_MEMORY_SOURCE_ID,
@@ -206,15 +232,19 @@ export async function composeMemory(
     },
     grantKey: stableKey([TEXT_MEMORY_SOURCE_ID, 1]),
     generation: lifetime.signal,
+    // The service commits the binding after this returns, so the file is
+    // written first and then discarded again if that commit does not land.
+    // Staging (create/discard) is host-side file work; commit order stays with
+    // the memory service (interface agreed with M17).
     async createText(_context: MemoryCallContext, text: string): Promise<MemoryDestination> {
-      const id = randomUUID();
-      const content = text.endsWith('\n') ? text : `${text}\n`;
-      await writeProfileDurableFile(path.join(textDirectory, `${id}.md`), content);
+      const staged = stageTextFile({ directory: textDirectory, text });
+      await staged.write();
+      pendingTextFiles.set(staged.destinationRef, staged);
       return {
         status: 'ok',
-        destinationRef: id,
-        displayName: 'Plain text',
-        access: 'read_write',
+        destinationRef: staged.destinationRef,
+        displayName: staged.displayName,
+        access: staged.access,
       };
     },
     open(destinationRef: string): MemoryProviderPort {
@@ -225,9 +255,7 @@ export async function composeMemory(
       ) {
         throw new Error('Invalid text memory destination');
       }
-      return trackProvider(
-        createTextMemoryFileProvider({ path: path.join(textDirectory, `${destinationRef}.md`) }),
-      );
+      return fileProvider(path.join(textDirectory, `${destinationRef}.md`), false);
     },
   };
 
@@ -309,6 +337,12 @@ export async function composeMemory(
       }
     }
   }
+  async function discardPendingTextFiles() {
+    const staged = [...pendingTextFiles.values()];
+    pendingTextFiles.clear();
+    await Promise.allSettled(staged.map((file) => file.discard()));
+  }
+
   const pluginManager = createPluginMemorySourceManager({
     registry: dependencies.registry,
     tools: dependencies.tools,
@@ -351,7 +385,16 @@ export async function composeMemory(
           return records;
         },
         async save(owner, records, check) {
-          await bindingStore.save(owner, records, check);
+          try {
+            await bindingStore.save(owner, records, check);
+          } catch (error) {
+            // The binding never committed, so the text file written for it is
+            // unbound: remove it instead of leaving orphaned user text behind.
+            await discardPendingTextFiles();
+            throw error;
+          }
+          // Committed bindings own their files from here on.
+          for (const record of records) pendingTextFiles.delete(record.destinationRef);
           updatePluginGrants(records);
         },
       },
@@ -404,7 +447,7 @@ export async function composeMemory(
         // remote data are never deleted by teardown.
         await Promise.allSettled([
           ...[...externalHandles].map((handle) => handle.dispose()),
-          ...[...openProviders].map((provider) => provider.close()),
+          ...[...openProviders.values()].map((provider) => provider.close()),
         ]);
         externalHandles.clear();
         openProviders.clear();
