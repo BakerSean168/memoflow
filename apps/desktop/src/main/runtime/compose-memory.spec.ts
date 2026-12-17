@@ -171,6 +171,7 @@ describe('composeMemory (M11 assembly)', () => {
       profile?: string;
       identity?: string;
       active?: () => boolean;
+      now?: () => number;
     } = {},
   ): Promise<ComposedMemory> {
     const host = options.host ?? emptyPluginHost();
@@ -188,6 +189,7 @@ describe('composeMemory (M11 assembly)', () => {
       tools: host.tools,
       isActive: options.active ?? (() => true),
       external: options.external,
+      now: options.now,
     });
     composed.push(entry);
     return entry;
@@ -572,6 +574,175 @@ describe('composeMemory (M11 assembly)', () => {
     ).toBeUndefined();
   });
 
+  it('derives multi-Agent plugin authorization across downgrade, last revoke and restart', async () => {
+    const host = pluginHost('demo.data', 1);
+    const entry = await compose({ host });
+    const sourceId = 'demo.data.memory';
+    const discovery = (target: ComposedMemory) =>
+      target.discoverPluginSources().find((source) => source.contributionId === sourceId);
+    const selectFor = async (agent: string) => {
+      const selected = await entry.service.select(ctxFor(agent), {
+        agentInstanceId: agent,
+        sourceId,
+      });
+      if (selected.status !== 'ok') throw new Error(`select ${agent}: ${selected.status}`);
+      return selected.value.selectionId;
+    };
+    const bindSelection = async (
+      agent: string,
+      selectionId: string,
+      access: 'read' | 'read_write',
+    ) => {
+      const bound = await entry.service.bind(ctxFor(agent), {
+        agentInstanceId: agent,
+        sourceId,
+        access,
+        defaultWrite: false,
+        input: { kind: 'selection', selectionId },
+      });
+      if (bound.status !== 'ok') throw new Error(`bind ${agent}: ${bound.status}`);
+      return bound.value;
+    };
+    const latestBinding = async (target: ComposedMemory, agent: string, bindingId: string) => {
+      const catalog = await target.service.discover(ctxFor(agent), { agentInstanceId: agent });
+      if (catalog.status !== 'ok') throw new Error(`discover ${agent}: ${catalog.status}`);
+      const binding = catalog.value.bindings.find((row) => row.bindingId === bindingId);
+      if (!binding) throw new Error(`missing binding ${bindingId}`);
+      return binding;
+    };
+
+    const workBinding = await bindSelection(
+      agentInstanceId,
+      await selectFor(agentInstanceId),
+      'read_write',
+    );
+    expect(discovery(entry)).toMatchObject({
+      authorization: 'read_write',
+      available: true,
+      capabilities: { search: true, get: true, remember: true },
+    });
+    const otherBinding = await bindSelection(
+      otherAgentInstanceId,
+      await selectFor(otherAgentInstanceId),
+      'read_write',
+    );
+    expect(discovery(entry)?.authorization).toBe('read_write');
+
+    // Revoking one read_write Agent leaves the other read_write grant in force.
+    const workBeforeRevoke = await latestBinding(entry, agentInstanceId, workBinding.bindingId);
+    expect(
+      (
+        await entry.service.revoke(ctxFor(agentInstanceId), {
+          agentInstanceId,
+          bindingId: workBeforeRevoke.bindingId,
+          bindingVersion: workBeforeRevoke.bindingVersion,
+        })
+      ).status,
+    ).toBe('ok');
+    expect(discovery(entry)).toMatchObject({
+      authorization: 'read_write',
+      capabilities: { search: true, get: true, remember: true },
+    });
+
+    // Downgrading the remaining Agent to read drops the write face.
+    const otherFresh = await latestBinding(entry, otherAgentInstanceId, otherBinding.bindingId);
+    const downgraded = await entry.service.bind(ctxFor(otherAgentInstanceId), {
+      agentInstanceId: otherAgentInstanceId,
+      sourceId,
+      access: 'read',
+      defaultWrite: false,
+      input: {
+        kind: 'existing',
+        bindingId: otherFresh.bindingId,
+        bindingVersion: otherFresh.bindingVersion,
+      },
+    });
+    expect(downgraded.status).toBe('ok');
+    expect(discovery(entry)).toMatchObject({
+      authorization: 'read',
+      available: true,
+      capabilities: { search: true, get: true },
+    });
+    expect(discovery(entry)?.capabilities.remember).toBeUndefined();
+    const readTarget = await latestBinding(entry, otherAgentInstanceId, otherBinding.bindingId);
+    const preview = await entry.service.preview(ctxFor(otherAgentInstanceId), {
+      ...targetOf(otherAgentInstanceId, readTarget),
+      operation: 'get',
+    });
+    expect(preview.status).toBe('ok');
+
+    // The surviving read grant persists across restart with a rotated generation.
+    await entry.dispose();
+    const restartedHost = pluginHost('demo.data', 2);
+    restartedHost.state.items = host.state.items;
+    const restarted = await compose({ host: restartedHost });
+    expect(discovery(restarted)).toMatchObject({
+      authorization: 'read',
+      capabilities: { search: true, get: true },
+    });
+    const readAfterRestart = await latestBinding(
+      restarted,
+      otherAgentInstanceId,
+      otherBinding.bindingId,
+    );
+    expect(
+      (
+        await restarted.service.preview(ctxFor(otherAgentInstanceId), {
+          ...targetOf(otherAgentInstanceId, readAfterRestart),
+          operation: 'get',
+        })
+      ).status,
+    ).toBe('ok');
+
+    // Revoking the last binding clears authorization and stays clear on restart.
+    expect(
+      (
+        await restarted.service.revoke(ctxFor(otherAgentInstanceId), {
+          agentInstanceId: otherAgentInstanceId,
+          bindingId: readAfterRestart.bindingId,
+          bindingVersion: readAfterRestart.bindingVersion,
+        })
+      ).status,
+    ).toBe('ok');
+    expect(discovery(restarted)?.authorization).toBeUndefined();
+    expect(discovery(restarted)?.available).toBe(false);
+    await restarted.dispose();
+    const reopened = await compose({ host: pluginHost('demo.data', 3) });
+    expect(discovery(reopened)?.authorization).toBeUndefined();
+    expect(discovery(reopened)?.available).toBe(false);
+    expect(
+      reopened.discoverPluginSources().find((s) => s.contributionId === sourceId),
+    ).toBeDefined();
+  });
+
+  it('rejects an expired selection without granting plugin authorization', async () => {
+    let now = 1_000_000;
+    const host = pluginHost();
+    const entry = await compose({ host, now: () => now });
+    const sourceId = 'demo.data.memory';
+    const selected = await entry.service.select(ctx(), { agentInstanceId, sourceId });
+    if (selected.status !== 'ok') throw new Error(`select failed: ${selected.status}`);
+    expect(selected.value.expiresAt).toBe(now + 5 * 60_000);
+    now += 5 * 60_000;
+
+    const bound = await entry.service.bind(ctx(), {
+      agentInstanceId,
+      sourceId,
+      access: 'read_write',
+      defaultWrite: false,
+      input: { kind: 'selection', selectionId: selected.value.selectionId },
+    });
+    expect(bound).toEqual({ status: 'expired' });
+    expect(host.state.executions).toBe(0);
+    expect(
+      entry.discoverPluginSources().find((source) => source.contributionId === sourceId),
+    ).toMatchObject({ available: false });
+    expect(
+      entry.discoverPluginSources().find((source) => source.contributionId === sourceId)
+        ?.authorization,
+    ).toBeUndefined();
+  });
+
   it('only advertises mapped preview operations and invalidates consent after remapping', async () => {
     const mapping = { get: { tool: 'read_notes', args: { bank: '{bank}' } } };
     const external = {
@@ -854,11 +1025,17 @@ describe('composeMemory (M11 assembly)', () => {
     operation: 'get' | 'search' = 'get',
     query?: string,
   ) {
-    const preview = await entry.service.preview(ctxFor(agent, conversationId), {
-      ...targetOf(agent, binding, conversationId),
-      operation,
-      ...(query === undefined ? {} : { query }),
-    });
+    const target = targetOf(agent, binding, conversationId);
+    const preview = await entry.service.preview(
+      ctxFor(agent, conversationId),
+      operation === 'search'
+        ? {
+            ...target,
+            operation: 'search' as const,
+            query: query ?? '',
+          }
+        : { ...target, operation: 'get' as const },
+    );
     if (preview.status !== 'ok') throw new Error(`preview failed: ${preview.status}`);
     return preview.value;
   }
@@ -1088,10 +1265,8 @@ describe('composeMemory (M11 assembly)', () => {
       agentInstanceId,
       otherAgentInstanceId,
     ]);
-    const [workChat, otherChat] = conversations as [
-      { conversationId: string },
-      { conversationId: string },
-    ];
+    const [workChat, otherChat] = conversations;
+    if (!workChat || !otherChat) throw new Error('expected two Agent conversations');
 
     const fileBinding = await bindSelectedFor(
       entry,

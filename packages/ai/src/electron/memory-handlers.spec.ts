@@ -235,7 +235,12 @@ function createContext(identityId = 'identity-1'): IElectronModuleContext {
   } as unknown as IElectronModuleContext;
 }
 
-function createClient(sender: Sender, override?: Partial<IResultIpcClient>): IResultIpcClient {
+function createClient(
+  sender: Sender,
+  override?: Partial<Omit<IResultIpcClient, 'invoke'>> & {
+    invoke?: (channel: string, ...args: unknown[]) => Promise<unknown>;
+  },
+): IResultIpcClient {
   return {
     invoke: vi.fn(async (channel: string, ...args: unknown[]) => {
       const handler = mocks.handlers.get(channel);

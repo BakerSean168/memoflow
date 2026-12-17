@@ -32,7 +32,8 @@ import {
  * for the exact permission signature the user consented to. The legacy
  * `plugin_grants` full-declaration fallback never counts as memory consent.
  * Binding and read/read_write access remain M05's responsibility; this module
- * exposes discovery metadata plus the M01 `MemoryProviderPort` adapter.
+ * exposes discovery metadata, binding-only selection for declared destinations,
+ * plus the M01 `MemoryProviderPort` adapter.
  */
 
 export type PluginMemoryAccess = 'read' | 'read_write';
@@ -331,8 +332,10 @@ function rememberOperation(contribution: PluginContribution) {
 /**
  * Builds a per-profile source manager. M11 should pass it the same registry,
  * tool registry and supervisor used by `composePlugins`, then wire M05 with
- * `sources: () => manager.sources()`, discovery UI with `manager.discover()`,
- * and call `dispose()` during profile teardown.
+ * `sources: () => manager.bindingSources()` for declared destinations that can
+ * be selected before consent, use `manager.sources()` only for authorized
+ * callers, expose discovery UI with `manager.discover()`, and call `dispose()`
+ * during profile teardown.
  */
 export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerDeps) {
   const active = new Map<string, ActiveSource>();
