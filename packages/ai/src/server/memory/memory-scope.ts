@@ -1,11 +1,5 @@
-import {
-  MemoryCapabilitiesSchema,
-  MemorySourceDescriptorSchema,
-} from '@memoflow/ai-contracts';
-import type {
-  MemoryCallContext,
-  MemoryProviderPort,
-} from '../application/ports/memory.port';
+import { MemoryCapabilitiesSchema, MemorySourceDescriptorSchema } from '@memoflow/ai-contracts';
+import type { MemoryCallContext, MemoryProviderPort } from '../application/ports/memory.port';
 import type {
   MemoryBindingRecord,
   MemoryBindingSnapshot,

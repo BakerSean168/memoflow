@@ -36,15 +36,18 @@ export interface MemoryDraftServiceOptions {
  * retried or redirected to another target.
  */
 export interface MemoryDraftService {
-  prepare(context: MemoryCallContext, input: MemoryRequest<'prepare'>): Promise<
-    MemoryResult<'prepare'>
-  >;
-  confirm(context: MemoryCallContext, input: MemoryRequest<'confirm'>): Promise<
-    MemoryResult<'confirm'>
-  >;
-  cancel(context: MemoryCallContext, input: MemoryRequest<'cancel'>): Promise<
-    MemoryResult<'cancel'>
-  >;
+  prepare(
+    context: MemoryCallContext,
+    input: MemoryRequest<'prepare'>,
+  ): Promise<MemoryResult<'prepare'>>;
+  confirm(
+    context: MemoryCallContext,
+    input: MemoryRequest<'confirm'>,
+  ): Promise<MemoryResult<'confirm'>>;
+  cancel(
+    context: MemoryCallContext,
+    input: MemoryRequest<'cancel'>,
+  ): Promise<MemoryResult<'cancel'>>;
   /** Release the pending drafts of this Profile. */
   release(): void;
 }

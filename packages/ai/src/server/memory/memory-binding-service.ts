@@ -49,18 +49,19 @@ export interface MemoryBindingServiceOptions extends MemoryOwner {
 export interface MemoryBindingService {
   /** Load the durable bindings of this Profile into the snapshot. */
   load(): Promise<void>;
-  discover(context: MemoryCallContext, input: MemoryRequest<'discover'>): Promise<
-    MemoryResult<'discover'>
-  >;
-  select(context: MemoryCallContext, input: MemoryRequest<'select'>): Promise<
-    MemoryResult<'select'>
-  >;
-  bind(context: MemoryCallContext, request: MemoryRequest<'bind'>): Promise<
-    MemoryResult<'bind'>
-  >;
-  revoke(context: MemoryCallContext, input: MemoryRequest<'revoke'>): Promise<
-    MemoryResult<'revoke'>
-  >;
+  discover(
+    context: MemoryCallContext,
+    input: MemoryRequest<'discover'>,
+  ): Promise<MemoryResult<'discover'>>;
+  select(
+    context: MemoryCallContext,
+    input: MemoryRequest<'select'>,
+  ): Promise<MemoryResult<'select'>>;
+  bind(context: MemoryCallContext, request: MemoryRequest<'bind'>): Promise<MemoryResult<'bind'>>;
+  revoke(
+    context: MemoryCallContext,
+    input: MemoryRequest<'revoke'>,
+  ): Promise<MemoryResult<'revoke'>>;
   /** Release the pending selections of this Profile. */
   release(): void;
   /** Await the durable commit currently in flight. */
@@ -148,7 +149,9 @@ export function createMemoryBindingService(
       const operation = scope.begin(context, sourceId, undefined, true);
       const { source, generation, signal } = operation;
       if (source.descriptor.kind === 'text' || !source.select) reject('unavailable');
-      const selected = checkResult(await operation.call(() => source.select!({ ...context, signal })));
+      const selected = checkResult(
+        await operation.call(() => source.select!({ ...context, signal })),
+      );
       const destination = { ...selected };
       const value = MemorySelectionSchema.parse({
         selectionId: randomUUID(),
@@ -219,9 +222,7 @@ export function createMemoryBindingService(
         .all()
         .filter((candidate) => candidate !== existing)
         .map((candidate) =>
-          defaultWrite &&
-          candidate.agentInstanceId === agentInstanceId &&
-          candidate.defaultWrite
+          defaultWrite && candidate.agentInstanceId === agentInstanceId && candidate.defaultWrite
             ? { ...candidate, defaultWrite: false, bindingVersion: candidate.bindingVersion + 1 }
             : candidate,
         );

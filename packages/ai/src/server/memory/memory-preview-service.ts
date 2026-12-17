@@ -40,9 +40,10 @@ export interface MemoryPreviewServiceOptions {
  * Profile dispose drops the preview before it can be delivered.
  */
 export interface MemoryPreviewService extends MemoryPreviewStore {
-  preview(context: MemoryCallContext, input: MemoryRequest<'preview'>): Promise<
-    MemoryResult<'preview'>
-  >;
+  preview(
+    context: MemoryCallContext,
+    input: MemoryRequest<'preview'>,
+  ): Promise<MemoryResult<'preview'>>;
   /** Release the pending previews of this Profile. */
   release(): void;
 }
