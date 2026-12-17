@@ -738,6 +738,9 @@ importers:
       '@memoflow/task-contracts':
         specifier: workspace:*
         version: link:../../packages/task-contracts
+      '@memoflow/task-ui':
+        specifier: workspace:*
+        version: link:../../packages/task-ui
       '@memoflow/task-workspace-contracts':
         specifier: workspace:*
         version: link:../../packages/task-workspace-contracts

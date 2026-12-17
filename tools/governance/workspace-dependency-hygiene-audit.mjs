@@ -60,6 +60,10 @@ const ALLOWED_PRODUCTION_DEPENDENCIES = new Map([
     'The renderer imports `@memoflow/schedule-ui/style.css` only (CSS side-effect, not a JS import). Kept until the schedule UI host split lands in a later phase.',
   ],
   [
+    'apps/desktop:@memoflow/task-ui',
+    'The renderer imports `@memoflow/task-ui/style.css` only (CSS side-effect via components.css, not a JS import). Kept until the task UI host split lands in a later phase.',
+  ],
+  [
     'apps/migrator:@memoflow/database',
     'Migration runner workspace whose Prisma CLI entrypoints resolve `@memoflow/database` at runtime (not through static source imports).',
   ],
