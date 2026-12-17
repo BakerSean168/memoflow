@@ -1083,6 +1083,97 @@ export default {
     budget: 'Exceeded this turn’s context budget',
     send_failed: 'Send failed',
   },
+  memoryService: {
+    title: 'External memory services',
+    description:
+      'Add a supported MCP memory service (such as Mnemosyne), confirm the destination, verify the connection, then explicitly authorize it for the current Agent. Verification only performs a handshake and tool discovery and never sends a query or memory body; nothing here migrates or deletes remote content, and no configuration is shared across Agents.',
+    unsupported:
+      'Configuring external memory services is not supported in this environment. Use the desktop app.',
+    unavailable: 'External memory service settings are unavailable. Try again later.',
+    empty:
+      'No external memory service is configured yet. Add one, verify the connection, then authorize it for an Agent.',
+    add: 'Add memory service',
+    addTitle: 'Add memory service',
+    editTitle: 'Edit memory service',
+    edit: 'Edit',
+    remove: 'Remove',
+    removeTitle: 'Remove “{name}”?',
+    removeBody:
+      'Removing drops the connection settings and credential for “{name}” on this device; authorized Agents can no longer reach it. Remote memory content is not deleted or migrated.',
+    removed: 'The configuration for “{name}” was removed.',
+    removeFailed: 'Removing the configuration failed. Try again later.',
+    save: 'Save',
+    saved: 'Saved.',
+    saveFailed: 'Save failed: check the address and bank format.',
+    saveUnsaved: 'Unsaved changes',
+    unsaved: 'Unsaved',
+    cancel: 'Cancel',
+    service: 'Service type',
+    serviceHint:
+      'Supported services shipped by the host; the form is generated from descriptions and capabilities, not vendor branches.',
+    displayName: 'Display name',
+    displayNameHint: 'Shown locally only, e.g. Mnemosyne personal library.',
+    endpoint: 'Service address',
+    endpointHint: 'Streamable HTTP MCP endpoint; must be http(s) and must not embed a credential.',
+    bank: 'Memory bank',
+    bankHint: 'Host-bound isolated namespace. Agents and models cannot read another bank.',
+    credential: 'Access credential',
+    credentialHint:
+      'Optional. Stored only in the local secure store and never shown again after saving; leave blank to keep the saved value.',
+    credentialSavedHint:
+      'A credential is saved and is not shown. Leave blank to keep the saved value.',
+    credentialSaved: 'Saved',
+    credentialPlaceholder: 'Enter access token (optional)',
+    verify: 'Verify connection',
+    verifyConfirmTitle: 'Confirm the verification destination',
+    verifyConfirmBody:
+      'MemoFlow will send an MCP handshake and tools/list request to “{endpoint}” (bank: {bank}). No query, chat message or memory body is sent.',
+    verifying: 'Verifying connection…',
+    verifyFailed: 'Verification failed: check the service address and network, then retry.',
+    verified: 'Connection verified.',
+    verifiedHint: 'Verified “{endpoint}”; not yet authorized for any Agent.',
+    verifiedUnbound:
+      'Verified, not yet authorized. Authorizing lets the current Agent read or write this service.',
+    probe: {
+      reason: {
+        unreachable: 'Cannot reach the service address',
+        unauthorized: 'The service rejected the credential (unauthorized)',
+        timeout: 'The service did not respond in time',
+        cancelled: 'Verification cancelled',
+        tool_missing: 'The service lacks a tool required by the mapping',
+        invalid_mapping: 'The tool mapping is unusable: the service exposes no readable entry',
+        failed: 'The service returned an unrecognized response',
+      },
+    },
+    capability: {
+      search: 'Search',
+      get: 'Get',
+      remember: 'Write',
+      reach: 'readable entry',
+    },
+    state: {
+      bound: 'Bound',
+      verified: 'Verified',
+      unverified: 'Unverified',
+    },
+    access: {
+      read: 'Read-only',
+      read_write: 'Read & write',
+    },
+    bind: 'Authorize for current Agent',
+    bindFailed: 'Authorization failed: verify the connection again and retry.',
+    bound: 'Authorized for {agent}.',
+    bindNeedVerify: 'Verify the connection before authorizing it for an Agent.',
+    unbind: 'Revoke authorization',
+    unbindTitle: 'Revoke authorization for “{name}”?',
+    unbindBody:
+      'After revoking, {agent} can no longer read or write “{name}”; remote memory is not deleted or migrated.',
+    unbindFailed: 'Revoking authorization failed. Try again later.',
+    unbound: 'Authorization for “{name}” was revoked.',
+    defaultWrite: 'Default write',
+    defaultWriteSet: '“{name}” is now the default write target.',
+    switchTarget: 'Switch target',
+  },
   localVault: {
     selectTitle: 'Select a local Obsidian Vault',
     selectDescription:

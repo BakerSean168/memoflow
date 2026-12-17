@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { AIChannels } from '@memoflow/desktop-contracts';
 import {
   MemoryRequestSchemas,
+  MemoryServiceSettingsRequestSchemas,
   type MemoryOperation,
   type MemoryRequest,
   type MemoryResult,
+  type MemoryServiceSettingsOperation,
+  type MemoryServiceSettingsRequest,
 } from '@memoflow/ai-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import type { IResultIpcClient } from '@memoflow/ipc-client';
@@ -227,6 +230,146 @@ describe('createMemoryIpcClient', () => {
     const operationEnvelope = invoke.mock.calls[0]![1] as { requestId: string };
     const abortEnvelope = invoke.mock.calls[1]![1] as { requestId: string };
     expect(abortEnvelope.requestId).toBe(operationEnvelope.requestId);
+  });
+});
+
+describe('memory service settings client', () => {
+  const configId = 'b4a89270-ff8e-449f-9f77-b5b5b90cdab4';
+  const settingsValue = {
+    descriptions: [],
+    services: [],
+  };
+  const requests = {
+    list: {},
+    save: {
+      draft: {
+        serviceId: 'external.mnemosyne',
+        displayName: 'Mnemosyne',
+        endpoint: 'https://m.example.test:8443/mcp',
+        bank: 'personal',
+      },
+    },
+    remove: { configId },
+    probe: {
+      serviceId: 'external.mnemosyne',
+      endpoint: 'https://m.example.test:8443/mcp',
+      bank: 'personal',
+    },
+    bind: {
+      agentInstanceId: 'work',
+      configId,
+      access: 'read',
+      defaultWrite: false,
+    },
+    unbind: { agentInstanceId: 'work', configId },
+  } satisfies { [K in MemoryServiceSettingsOperation]: MemoryServiceSettingsRequest<K> };
+  const results = {
+    list: { status: 'ok', value: settingsValue },
+    save: {
+      status: 'ok',
+      value: {
+        configId,
+        serviceId: 'external.mnemosyne',
+        sourceId: 'external.mnemosyne.b4a89270',
+        displayName: 'Mnemosyne',
+        endpoint: 'https://m.example.test:8443/mcp',
+        endpointLabel: 'https://m.example.test:8443',
+        bank: 'personal',
+        toolMap: { search: { tool: 'mnemosyne_recall', args: { query: '{query}' } } },
+        credentialConfigured: false,
+        revision: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        verifiedAt: null,
+        verification: 'unverified',
+      },
+    },
+    remove: { status: 'ok', value: null },
+    probe: {
+      status: 'ok',
+      value: {
+        status: 'ok',
+        capabilities: { search: true },
+        tools: ['mnemosyne_recall'],
+        destinationLabel: 'https://m.example.test:8443',
+        verifiedAt: 1,
+      },
+    },
+    bind: { status: 'unavailable' },
+    unbind: { status: 'ok', value: null },
+  };
+
+  it('round-trips every settings operation on the one narrow channel', async () => {
+    const invoke = vi.fn(async (channel: string, payload: { operation?: string }) => {
+      expect(channel).toBe(AIChannels.MEMORY_SERVICE_SETTINGS);
+      return ok(results[payload.operation as MemoryServiceSettingsOperation]);
+    });
+    const client = createMemoryIpcClient(createIpc(invoke)).serviceSettings;
+    for (const operation of Object.keys(requests) as MemoryServiceSettingsOperation[]) {
+      const result = await (client[operation] as (request: unknown) => Promise<unknown>)(
+        requests[operation],
+      );
+      expect(result).toEqual(results[operation]);
+    }
+    expect(invoke).toHaveBeenCalledTimes(6);
+    for (const [index, operation] of (
+      Object.keys(requests) as MemoryServiceSettingsOperation[]
+    ).entries()) {
+      expect(invoke.mock.calls[index]![1]).toEqual({
+        operation,
+        request: MemoryServiceSettingsRequestSchemas[operation].parse(requests[operation]),
+      });
+      expect(JSON.stringify(invoke.mock.calls[index])).not.toContain('identityId');
+    }
+  });
+
+  it('rejects forged settings requests and validates replies with the public DTO', async () => {
+    const invoke = vi.fn();
+    const client = createMemoryIpcClient(createIpc(invoke)).serviceSettings;
+    await expect(
+      client.save({ draft: { ...requests.save.draft, endpoint: 'ftp://bad' } } as never),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(client.list({ identityId: 'attacker' } as never)).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+    });
+    expect(invoke).not.toHaveBeenCalled();
+
+    const malformed = createMemoryIpcClient(
+      createIpc(vi.fn(async () => ok({ status: 'ok', value: { leaked: 'secret' } }))),
+    ).serviceSettings;
+    await expect(malformed.list({})).rejects.toMatchObject({ code: 'AI_MEMORY_PROTOCOL_ERROR' });
+    const disconnected = createMemoryIpcClient(
+      createIpc(
+        vi.fn(async () => {
+          throw new Error('bridge lost');
+        }),
+      ),
+    ).serviceSettings;
+    await expect(disconnected.list({})).resolves.toEqual({ status: 'unavailable' });
+    const forbidden = createMemoryIpcClient(
+      createIpc(vi.fn(async () => fail({ code: 'FORBIDDEN', message: 'no' }))),
+    ).serviceSettings;
+    await expect(forbidden.bind(requests.bind)).resolves.toEqual({ status: 'unauthorized' });
+  });
+
+  it('reports unavailable on Web without issuing any HTTP request', async () => {
+    const http: IResultHttpClient = {
+      get: vi.fn(),
+      post: vi.fn(),
+      put: vi.fn(),
+      patch: vi.fn(),
+      delete: vi.fn(),
+      stream: vi.fn(),
+    };
+    const client = createMemoryHttpClient(http).serviceSettings;
+    for (const operation of Object.keys(requests) as MemoryServiceSettingsOperation[]) {
+      await expect(
+        (client[operation] as (request: unknown) => Promise<unknown>)(requests[operation]),
+      ).resolves.toEqual({ status: 'unavailable' });
+    }
+    for (const method of ['get', 'post', 'put', 'patch', 'delete', 'stream'] as const) {
+      expect(http[method]).not.toHaveBeenCalled();
+    }
   });
 });
 

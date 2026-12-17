@@ -8,9 +8,13 @@ import {
 import {
   MemoryRequestSchemas,
   MemoryResultSchemas,
+  MemoryServiceSettingsRequestSchemas,
+  MemoryServiceSettingsResultSchemas,
   type MemoryOperation,
   type MemoryRequest,
   type MemoryResult,
+  type MemoryServiceSettingsRequest,
+  type MemoryServiceSettingsResult,
 } from '@memoflow/ai-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import type { IResultIpcClient } from '@memoflow/ipc-client';
@@ -770,6 +774,134 @@ describe('AI Electron memory IPC handlers', () => {
       status: 'unavailable',
     });
     await withoutProfile.destroy?.();
+  });
+
+  it('handles the external memory service settings channel with host-derived scope', async () => {
+    await moduleDef.destroy?.();
+    let currentProfile = 'profile-a';
+    const port = {
+      list: vi.fn(
+        async (
+          context: {
+            profileId: string;
+            identityId: string;
+            signal: AbortSignal;
+            requestKey: string;
+          },
+          request: MemoryServiceSettingsRequest<'list'>,
+        ): Promise<MemoryServiceSettingsResult<'list'>> => {
+          MemoryServiceSettingsRequestSchemas.list.parse(request);
+          void context;
+          return {
+            status: 'ok',
+            value: {
+              descriptions: [],
+              services: [],
+            },
+          };
+        },
+      ),
+      save: vi.fn(async () => ({ status: 'conflict' as const })),
+      remove: vi.fn(async () => ({ status: 'ok', value: null })),
+      probe: vi.fn(async () => ({
+        status: 'ok' as const,
+        value: {
+          status: 'ok' as const,
+          capabilities: { search: true as const },
+          tools: [],
+          destinationLabel: 'https://m.example.test',
+          verifiedAt: 1,
+        },
+      })),
+      bind: vi.fn(async () => ({ status: 'unavailable' as const })),
+      unbind: vi.fn(async () => ({ status: 'ok' as const, value: null })),
+    };
+    const withSettings = createAIElectronModule({
+      instance: fake.instance,
+      memory: {
+        service: service as unknown as MemoryServicePort,
+        profileId: () => currentProfile,
+        services: { port: port as never, profileId: () => currentProfile },
+      },
+    });
+    await withSettings.register(createContext());
+    const invoke = createClient(createSender());
+    const call = async <K extends keyof typeof MemoryServiceSettingsRequestSchemas>(
+      operation: K,
+      request: unknown,
+    ) => {
+      const response = (await invoke.invoke(AIChannels.MEMORY_SERVICE_SETTINGS, {
+        operation,
+        request,
+      })) as { ok: boolean; data?: unknown; error?: { code?: string } };
+      expect(response.ok).toBe(true);
+      const parsed = MemoryServiceSettingsResultSchemas[operation].safeParse(response.data);
+      expect(parsed.success).toBe(true);
+      return parsed.data;
+    };
+
+    await expect(call('list', {})).resolves.toEqual({
+      status: 'ok',
+      value: { descriptions: [], services: [] },
+    });
+    expect(port.list).toHaveBeenCalledWith(
+      expect.objectContaining({ profileId: 'profile-a', identityId: 'identity-1' }),
+      {},
+    );
+    const probe = await call('probe', {
+      serviceId: 'external.mnemosyne',
+      endpoint: 'https://m.example.test/mcp',
+      bank: 'b1',
+    });
+    expect(probe).toMatchObject({ status: 'ok', value: { status: 'ok' } });
+    expect(JSON.stringify(probe)).not.toContain('identityId');
+    // A forged operation name or request shape fails validation before the port.
+    const forged = (await invoke.invoke(AIChannels.MEMORY_SERVICE_SETTINGS, {
+      operation: 'nope',
+      request: {},
+    })) as { ok: boolean; error?: { code?: string } };
+    expect(forged).toEqual(expect.objectContaining({ ok: false }));
+    expect(forged.error?.code).toBe('VALIDATION_ERROR');
+    const forgedProbe = (await invoke.invoke(AIChannels.MEMORY_SERVICE_SETTINGS, {
+      operation: 'probe',
+      request: { serviceId: 'x', endpoint: 'ftp://bad', bank: 'b1' },
+    })) as { ok: boolean; error?: { code?: string } };
+    expect(forgedProbe.error?.code).toBe('VALIDATION_ERROR');
+    expect(port.probe).toHaveBeenCalledTimes(1);
+
+    // A Profile switch mid-flight withholds the old result.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    port.list.mockImplementationOnce(async () => {
+      await gate;
+      return { status: 'ok', value: { descriptions: [], services: [] } };
+    });
+    const pending = invoke.invoke(AIChannels.MEMORY_SERVICE_SETTINGS, {
+      operation: 'list',
+      request: {},
+    }) as Promise<{ ok: boolean; error?: { code?: string } }>;
+    await vi.waitFor(() => expect(port.list).toHaveBeenCalledTimes(2));
+    currentProfile = 'profile-b';
+    release();
+    await expect(pending).resolves.toEqual(
+      expect.objectContaining({
+        ok: false,
+        error: expect.objectContaining({ code: 'SERVICE_UNAVAILABLE' }),
+      }),
+    );
+    await withSettings.destroy?.();
+  });
+
+  it('fails closed on the settings channel when no settings port is wired', async () => {
+    const invoke = createClient(createSender());
+    const response = (await invoke.invoke(AIChannels.MEMORY_SERVICE_SETTINGS, {
+      operation: 'list',
+      request: {},
+    })) as { ok: boolean; error?: { code?: string } };
+    expect(response.ok).toBe(false);
+    expect(response.error?.code).toBe('SERVICE_UNAVAILABLE');
   });
 
   it('requires a unique native owner even without a conversation selection', async () => {

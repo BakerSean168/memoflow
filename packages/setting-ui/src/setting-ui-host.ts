@@ -359,6 +359,9 @@ type SettingMemoryPort = {
     request: MemoryRequest<K>,
     signal?: AbortSignal,
   ) => Promise<MemoryResult<K>>;
+} & {
+  /** External MCP memory service settings (#1673, M19). */
+  serviceSettings?: import('@memoflow/ai-client').MemoryServiceSettingsClient;
 };
 
 /**

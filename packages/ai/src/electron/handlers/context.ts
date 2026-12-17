@@ -18,6 +18,8 @@ export interface AIElectronHandlerDeps {
   readonly workspaceAcks: Map<string, { cursor: string; resolve: () => void }>;
   readonly memory?: AIElectronMemoryOptions;
   readonly memoryState: MemoryHandlerState;
+  /** Disposed with the module so in-flight settings calls never land late. */
+  readonly memoryServiceState: { disposed: boolean };
   readonly installed: string[];
 }
 

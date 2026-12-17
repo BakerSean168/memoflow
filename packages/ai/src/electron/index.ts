@@ -91,6 +91,7 @@ import {
   registerMemoryHandlers,
   type AIElectronMemoryOptions,
 } from './handlers/memory';
+import { registerMemoryServiceHandlers } from './handlers/memory-service';
 
 const logger = createLogger('AIElectron');
 
@@ -147,6 +148,11 @@ export interface AIElectronModuleOptions {
 }
 
 export type { AIElectronMemoryOptions, AIElectronMemoryProfileId } from './handlers/memory';
+export type {
+  AIElectronMemoryServiceSettingsOptions,
+  MemoryServiceSettingsCallContext,
+  MemoryServiceSettingsPort,
+} from './handlers/memory-service';
 
 /**
  * Creates the AI Electron transport module handle.
@@ -175,6 +181,7 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
   const workspaceOwners = new Map<string, { identityId: string; webContentsId: number }>();
   const workspaceAcks = new Map<string, { cursor: string; resolve: () => void }>();
   const memoryState = createMemoryHandlerState();
+  const memoryServiceState = { disposed: false };
   const ownedChannels: string[] = [];
 
   return {
@@ -198,6 +205,7 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
           workspaceAcks,
           ...(options.memory ? { memory: options.memory } : {}),
           memoryState,
+          memoryServiceState,
           installed,
         };
 
@@ -210,6 +218,7 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
         registerWorkflowHandlers(ctx, deps);
         registerKnowledgeAnalyticsHandlers(ctx, deps);
         registerMemoryHandlers(ctx, deps);
+        registerMemoryServiceHandlers(ctx, deps);
 
         await aiModule.start();
         ownedChannels.push(...installed);
@@ -227,6 +236,7 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
         }
         activeStreamSessions.clear();
         disposeMemoryHandlerState(memoryState);
+        memoryServiceState.disposed = true;
         try {
           await options.instance.dispose();
         } catch (disposeError) {
@@ -254,6 +264,7 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
       }
       activeStreamSessions.clear();
       disposeMemoryHandlerState(memoryState);
+      memoryServiceState.disposed = true;
       state = 'disposed';
 
       await options.instance.dispose();

@@ -100,7 +100,19 @@ import { composeSetting } from './runtime/compose-setting';
 import { composeDataPortability } from './runtime/compose-data-portability';
 import { composeAI } from './runtime/compose-ai';
 import { composePlugins } from './runtime/compose-plugins';
-import { composeMemory, type ExternalMemoryConfig } from './runtime/compose-memory';
+import {
+  composeMemory,
+  type ExternalMemoryConfig,
+  type ExternalMemorySourceConfig,
+} from './runtime/compose-memory';
+import {
+  DesktopMemoryServiceStore,
+  memoryServiceSourceId,
+} from './modules/ai/memory-service-store';
+import { DesktopMemoryCredentialStore } from './modules/ai/memory-credential-store';
+import { createMemoryServiceSettingsService } from './modules/ai/memory-service-settings';
+import { createMemoryServiceBindingPort } from './modules/ai/memory-service-binding';
+import { findMemoryServiceAdapter } from './modules/ai/memory-service-adapters';
 import { getProfilePartition } from './profile/profile-partition';
 import {
   createElectronPluginUiHost,
@@ -864,6 +876,35 @@ async function registerBusinessModules(
         : {}),
     };
   })();
+  // Settings-driven external memory services (M19, #1673). Stored per
+  // Profile + identity; the legacy MEMOFLOW_MEMORY_MCP_* env config above is
+  // still honored, with the precedence/dedup rule applied inside composeMemory.
+  const memoryServiceStore = new DesktopMemoryServiceStore(profilePaths.storageDir);
+  const memoryCredentialStore = new DesktopMemoryCredentialStore(profilePaths.storageDir);
+  const memoryOwner = { profileId: profilePaths.profileId, identityId: profileIdentityId };
+  let lastExternalServices: ExternalMemorySourceConfig[] = [];
+  try {
+    const configs = await memoryServiceStore.list(memoryOwner);
+    lastExternalServices = configs.flatMap((config) => {
+      const adapter = findMemoryServiceAdapter(config.serviceId);
+      if (!adapter) return [];
+      return [
+        {
+          configId: config.configId,
+          serviceId: config.serviceId,
+          sourceId: memoryServiceSourceId(config.serviceId, config.configId),
+          revision: config.revision,
+          endpoint: config.endpoint,
+          bank: config.bank,
+          displayName: config.displayName,
+          toolMap: config.toolMap as ExternalMemorySourceConfig['toolMap'],
+          resolveCredential: () => memoryCredentialStore.resolve(memoryOwner, config.configId),
+        } satisfies ExternalMemorySourceConfig,
+      ];
+    });
+  } catch (error) {
+    logger.warn('[memory] Ignoring unreadable external memory service settings', { error });
+  }
   const memoryComposed = await composeMemory({
     profileId: profilePaths.profileId,
     identityId: profileIdentityId,
@@ -876,10 +917,69 @@ async function registerBusinessModules(
     isActive: () =>
       mainRuntime?.profileRuntimeManager.getActiveProfileId() === profilePaths.profileId,
     external: externalMemory,
+    externalServices: lastExternalServices,
   }).catch((error: unknown) => {
     logger.warn('[memory] Memory composition unavailable for this Profile', { error });
     return undefined;
   });
+  const refreshExternalMemoryServices = async (): Promise<void> => {
+    if (!memoryComposed) return;
+    try {
+      const configs = await memoryServiceStore.list(memoryOwner);
+      lastExternalServices = configs.flatMap((config) => {
+        const adapter = findMemoryServiceAdapter(config.serviceId);
+        if (!adapter) return [];
+        return [
+          {
+            configId: config.configId,
+            serviceId: config.serviceId,
+            sourceId: memoryServiceSourceId(config.serviceId, config.configId),
+            revision: config.revision,
+            endpoint: config.endpoint,
+            bank: config.bank,
+            displayName: config.displayName,
+            toolMap: config.toolMap as ExternalMemorySourceConfig['toolMap'],
+            resolveCredential: () => memoryCredentialStore.resolve(memoryOwner, config.configId),
+          } satisfies ExternalMemorySourceConfig,
+        ];
+      });
+      await memoryComposed.refreshExternalServices(lastExternalServices);
+    } catch (error) {
+      logger.warn('[memory] Failed to refresh external memory services', { error });
+    }
+  };
+  const memoryServiceSettingsBase = memoryComposed
+    ? createMemoryServiceSettingsService({
+        store: memoryServiceStore,
+        credentials: memoryCredentialStore,
+        memory: createMemoryServiceBindingPort({
+          memory: memoryComposed.service,
+          listConfigs: () => memoryServiceStore.list(memoryOwner),
+          profileId: profilePaths.profileId,
+          identityId: profileIdentityId,
+          isActive: () =>
+            mainRuntime?.profileRuntimeManager.getActiveProfileId() === profilePaths.profileId,
+        }),
+      })
+    : undefined;
+  // Every settings mutation re-evaluates the external sources so a changed,
+  // disabled or removed destination invalidates its old selection, draft and
+  // connection immediately (M19 invalidation rules).
+  const memoryServiceSettings = memoryServiceSettingsBase
+    ? {
+        ...memoryServiceSettingsBase,
+        save: async (...args: Parameters<typeof memoryServiceSettingsBase.save>) => {
+          const result = await memoryServiceSettingsBase.save(...args);
+          if (result.status === 'ok') await refreshExternalMemoryServices();
+          return result;
+        },
+        remove: async (...args: Parameters<typeof memoryServiceSettingsBase.remove>) => {
+          const result = await memoryServiceSettingsBase.remove(...args);
+          if (result.status === 'ok') await refreshExternalMemoryServices();
+          return result;
+        },
+      }
+    : undefined;
   const aiComposed = composeAI({
     db,
     pluginTools,
@@ -920,6 +1020,17 @@ async function registerBusinessModules(
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     labelService,
     memory: memoryComposed,
+    ...(memoryServiceSettings
+      ? {
+          memoryServices: {
+            port: memoryServiceSettings,
+            profileId: () =>
+              mainRuntime?.profileRuntimeManager.getActiveProfileId() === profilePaths.profileId
+                ? profilePaths.profileId
+                : null,
+          },
+        }
+      : {}),
   });
   maintenanceChecks.set(db, aiComposed.idleForMaintenance);
 

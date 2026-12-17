@@ -1,7 +1,11 @@
+import { promises as fs } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MemoryProviderPort } from '@memoflow/ai';
+import { MNEMOSYNE_SERVICE_DESCRIPTION } from '@memoflow/ai-contracts';
 import {
   createMcpMemoryProvider,
   type McpMemoryCallResult,
@@ -14,6 +18,10 @@ import {
   createMnemosyneMemoryProvider,
   externalMemoryDisplayName,
 } from './mnemosyne-memory';
+import { probeMemoryService } from './memory-service-adapters';
+import { DesktopMemoryServiceStore } from './memory-service-store';
+import { DesktopMemoryCredentialStore } from './memory-credential-store';
+import { createMemoryServiceSettingsService } from './memory-service-settings';
 
 /**
  * Contract tests for declarative memory replacement (#1644): the same host
@@ -838,5 +846,243 @@ describe.skipIf(!isolatedUrl)('real isolated Mnemosyne service', () => {
     } finally {
       await handle.dispose();
     }
+  });
+});
+
+describe('M19 external memory service settings (#1673)', () => {
+  let server: Server | undefined;
+  const roots: string[] = [];
+  afterEach(async () => {
+    if (server?.listening) await new Promise<void>((resolve) => server!.close(() => resolve()));
+    server = undefined;
+    await Promise.all(roots.splice(0).map((root) => fs.rm(root, { recursive: true, force: true })));
+  });
+
+  async function startMcpServer(
+    options: { tools?: string[]; authorize?: (header: string | undefined) => boolean } = {},
+  ) {
+    const calls: string[] = [];
+    const requestedTools: string[] = [];
+    const instance = createServer((request, response) => {
+      let body = '';
+      request.on('data', (chunk) => (body += chunk));
+      request.on('end', () => {
+        if (options.authorize && !options.authorize(request.headers.authorization)) {
+          response.writeHead(401, { 'content-type': 'application/json' }).end('{}');
+          return;
+        }
+        const message = JSON.parse(body || '{}') as {
+          id?: number;
+          method?: string;
+          params?: { name?: string; protocolVersion?: string };
+        };
+        const reply = (result: unknown) => {
+          response.writeHead(200, { 'content-type': 'application/json' });
+          response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+        };
+        if (message.method === 'initialize') {
+          reply({
+            protocolVersion: message.params?.protocolVersion ?? '2025-03-26',
+            capabilities: { tools: {} },
+            serverInfo: { name: 'fake-mnemosyne', version: '0.0.1' },
+          });
+        } else if (message.method === 'notifications/initialized') {
+          response.writeHead(202).end();
+        } else if (message.method === 'tools/list') {
+          reply({
+            tools: (
+              options.tools ?? ['mnemosyne_recall', 'mnemosyne_get', 'mnemosyne_remember']
+            ).map((name) => ({ name, inputSchema: { type: 'object', properties: {} } })),
+          });
+        } else if (message.method === 'tools/call') {
+          requestedTools.push(String(message.params?.name));
+          calls.push(String(message.params?.name));
+          reply({ content: [{ type: 'text', text: JSON.stringify({ results: [] }) }] });
+        } else {
+          response.writeHead(400, { 'content-type': 'application/json' });
+          response.end(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: message.id ?? null,
+              error: { code: -32601, message: 'method not found' },
+            }),
+          );
+        }
+      });
+    });
+    await new Promise<void>((resolve) => instance.listen(0, '127.0.0.1', resolve));
+    const endpoint = `http://127.0.0.1:${(instance.address() as AddressInfo).port}/mcp`;
+    const started = {
+      endpoint,
+      requestedTools,
+      calls,
+      close: () => new Promise<void>((resolve) => instance.close(() => resolve())),
+    };
+    return started;
+  }
+
+  it('verifies with handshake + tools/list only and never sends a memory call', async () => {
+    const probeServer = await startMcpServer();
+    const result = await probeMemoryService({
+      endpoint: probeServer.endpoint,
+      description: MNEMOSYNE_SERVICE_DESCRIPTION,
+      resolveCredential: async () => 'secret-token',
+      signal: new AbortController().signal,
+    });
+    expect(result).toMatchObject({
+      status: 'ok',
+      capabilities: { search: true, get: true, remember: true },
+    });
+    expect(probeServer.calls).toEqual([]);
+    expect(probeServer.requestedTools).toEqual([]);
+    await probeServer.close();
+  });
+
+  it('names the concrete capability gap or scope failure when verification fails', async () => {
+    const gapServer = await startMcpServer({ tools: ['mnemosyne_recall', 'mnemosyne_get'] });
+    const gap = await probeMemoryService({
+      endpoint: gapServer.endpoint,
+      description: MNEMOSYNE_SERVICE_DESCRIPTION,
+      signal: new AbortController().signal,
+    });
+    expect(gap).toEqual({
+      status: 'failed',
+      reason: 'tool_missing',
+      missingCapabilities: ['remember'],
+    });
+    await gapServer.close();
+    const invalidServer = await startMcpServer({ tools: [] });
+    const invalid = await probeMemoryService({
+      endpoint: invalidServer.endpoint,
+      description: MNEMOSYNE_SERVICE_DESCRIPTION,
+      signal: new AbortController().signal,
+    });
+    expect(invalid.status).toBe('failed');
+    if (invalid.status === 'failed') expect(invalid.reason).toBe('invalid_mapping');
+    await invalidServer.close();
+    const deniedServer = await startMcpServer({ authorize: () => false });
+    const denied = await probeMemoryService({
+      endpoint: deniedServer.endpoint,
+      description: MNEMOSYNE_SERVICE_DESCRIPTION,
+      resolveCredential: async () => 'wrong-token',
+      signal: new AbortController().signal,
+    });
+    expect(denied).toEqual({ status: 'failed', reason: 'unauthorized' });
+    await deniedServer.close();
+  });
+
+  it('stores services per owner without credentials and isolates owners', async () => {
+    roots.push(await fs.mkdtemp(path.join(os.tmpdir(), 'memory-service-store-')));
+    const storageDir = roots[0]!;
+    const store = new DesktopMemoryServiceStore(storageDir, { now: () => 1000 });
+    const owner = { profileId: 'profile-a', identityId: 'identity-a' };
+    const saved = await store.save(
+      owner,
+      {
+        serviceId: 'external.mnemosyne',
+        displayName: 'Home',
+        endpoint: 'https://memory.example.test:8443/mcp',
+        bank: 'personal',
+      },
+      { credentialConfigured: true },
+    );
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) throw new Error('save failed');
+    expect(saved.value.endpointLabel).toBe('https://memory.example.test:8443');
+    const raw = await fs.readFile(
+      path.join(
+        storageDir,
+        'memory',
+        'services',
+        `${(await import('node:crypto'))
+          .createHash('sha256')
+          .update(JSON.stringify([owner.profileId, owner.identityId]))
+          .digest('hex')}.json`,
+      ),
+      'utf8',
+    );
+    expect(raw).not.toContain('secret');
+    expect(raw).not.toContain('credentialValue');
+    // Another owner sees nothing of this Profile.
+    expect(await store.list({ profileId: 'profile-b', identityId: 'identity-a' })).toEqual([]);
+    // Editing a target invalidates verification and bumps the revision.
+    await store.markVerified(owner, saved.value.configId, saved.value.revision);
+    const edited = await store.save(
+      owner,
+      {
+        serviceId: 'external.mnemosyne',
+        displayName: 'Home',
+        endpoint: 'https://memory.example.test:9443/mcp',
+        bank: 'personal',
+      },
+      { configId: saved.value.configId, credentialConfigured: true },
+    );
+    expect(edited.ok && edited.value.revision).toBe(2);
+    expect(edited.ok && edited.value.verification).toBe('unverified');
+    expect(edited.ok && edited.value.verifiedAt).toBe(null);
+  });
+
+  it('encrypts credentials in the host store and never returns them from list/save', async () => {
+    roots.push(await fs.mkdtemp(path.join(os.tmpdir(), 'memory-credential-store-')));
+    const storageDir = roots[0]!;
+    const store = new DesktopMemoryServiceStore(storageDir, { now: () => 1000 });
+    const credentials = new DesktopMemoryCredentialStore(storageDir);
+    const owner = { profileId: 'profile-a', identityId: 'identity-a' };
+    const calls: string[] = [];
+    const service = createMemoryServiceSettingsService({
+      store,
+      credentials,
+      memory: {
+        bind: async () => ({ status: 'unavailable' }),
+        unbind: async () => ({ status: 'unavailable' }),
+      },
+    });
+    const context = {
+      profileId: owner.profileId,
+      identityId: owner.identityId,
+      signal: new AbortController().signal,
+      requestKey: 'k1',
+    };
+    const saved = await service.save(context, {
+      draft: {
+        serviceId: 'external.mnemosyne',
+        displayName: 'Home',
+        endpoint: 'https://memory.example.test/mcp',
+        bank: 'personal',
+        credential: 'super-secret-token',
+      },
+    });
+    if (saved.status !== 'ok') throw new Error('save failed');
+    expect(saved.value.credentialConfigured).toBe(true);
+    const listed = await service.list(context);
+    expect(JSON.stringify(listed)).not.toContain('super-secret-token');
+    const resolved = await credentials.resolve(owner, saved.value.configId);
+    expect(resolved).toBe('super-secret-token');
+    // The service config store never contains the credential value.
+    const configFiles = await fs.readdir(path.join(storageDir, 'memory', 'services'));
+    for (const file of configFiles) {
+      expect(
+        await fs.readFile(path.join(storageDir, 'memory', 'services', file), 'utf8'),
+      ).not.toContain('super-secret-token');
+    }
+    // A blank credential keeps the saved one when the service is edited.
+    const edited = await service.save(context, {
+      configId: saved.value.configId,
+      draft: {
+        serviceId: 'external.mnemosyne',
+        displayName: 'Home 2',
+        endpoint: 'https://memory.example.test/mcp',
+        bank: 'personal',
+        credential: '',
+      },
+    });
+    if (edited.status !== 'ok') throw new Error('edit failed');
+    expect(edited.value.credentialConfigured).toBe(true);
+    expect(await credentials.resolve(owner, saved.value.configId)).toBe('super-secret-token');
+    // Removing the config removes its credential slot.
+    const removed = await service.remove(context, { configId: saved.value.configId });
+    expect(removed.status).toBe('ok');
+    expect(await credentials.resolve(owner, saved.value.configId)).toBeUndefined();
+    void calls;
   });
 });

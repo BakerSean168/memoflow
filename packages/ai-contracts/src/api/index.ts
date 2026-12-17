@@ -4,6 +4,7 @@
 
 export * from './ai-runtime.dto';
 export * from './memory.dto';
+export * from './memory-service.dto';
 export * from './custom-models';
 export * from './assistant-attention.dto';
 export * from './workspace-event.dto';

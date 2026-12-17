@@ -1,4 +1,6 @@
 import { promises as fs } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,7 +20,17 @@ import {
   TEXT_MEMORY_SOURCE_ID,
   type ComposedMemory,
   type ExternalMemoryConfig,
+  type ExternalMemorySourceConfig,
 } from './compose-memory';
+import { memoryServiceSourceId } from '../modules/ai/memory-service-store';
+import { DesktopMemoryServiceStore } from '../modules/ai/memory-service-store';
+import { DesktopMemoryCredentialStore } from '../modules/ai/memory-credential-store';
+import { createMemoryServiceSettingsService } from '../modules/ai/memory-service-settings';
+import { createMemoryServiceBindingPort } from '../modules/ai/memory-service-binding';
+import { createMemoryIpcClient } from '@memoflow/ai-client';
+import { createAIElectronModule } from '@memoflow/ai/electron';
+import type { IElectronModuleContext } from '@memoflow/desktop-contracts';
+import type { IResultIpcClient } from '@memoflow/ipc-client';
 
 /**
  * M11 assembly integration: real temporary Markdown files, a real plugin
@@ -169,6 +181,7 @@ describe('composeMemory (M11 assembly)', () => {
       dialogFile?: string;
       host?: ReturnType<typeof emptyPluginHost> | ReturnType<typeof pluginHost>;
       external?: ExternalMemoryConfig;
+      externalServices?: readonly ExternalMemorySourceConfig[];
       storage?: string;
       profile?: string;
       identity?: string;
@@ -191,6 +204,7 @@ describe('composeMemory (M11 assembly)', () => {
       tools: host.tools,
       isActive: options.active ?? (() => true),
       external: options.external,
+      ...(options.externalServices ? { externalServices: options.externalServices } : {}),
       now: options.now,
     });
     composed.push(entry);
@@ -1838,5 +1852,533 @@ describe('composeMemory (M11 assembly)', () => {
       await freshBinding(entry, agentInstanceId, binding.bindingId),
     );
     expect(ownPreview.items[0]!.text).toContain('Profile 甲的标记');
+  });
+
+  describe('M19 (#1673) settings-driven external services', () => {
+    const secondServiceId = 'external.other';
+    const mainMapping: McpMemoryMapping = {
+      search: {
+        tool: 'mnemosyne_recall',
+        args: { query: '{query}', limit: '{limit}', bank: '{bank}' },
+      },
+      get: { tool: 'mnemosyne_get', args: { memory_id: '{itemId}', bank: '{bank}' } },
+      remember: {
+        tool: 'mnemosyne_remember',
+        args: { content: '{text}', bank: '{bank}', source: 'memoflow', scope: 'global' },
+      },
+    };
+    const secondMapping: McpMemoryMapping = {
+      search: { tool: 'notes_find', args: { q: '{query}', ns: '{bank}' } },
+      get: { tool: 'notes_get', args: { id: '{itemId}', ns: '{bank}' } },
+      remember: { tool: 'notes_add', args: { body: '{text}', ns: '{bank}' } },
+    };
+    function service(
+      configId: string,
+      end: ReturnType<typeof fakeMcp>,
+      mapping: McpMemoryMapping,
+      options: {
+        serviceId?: string;
+        endpoint?: string;
+        bank?: string;
+        displayName?: string;
+      } = {},
+    ): ExternalMemorySourceConfig {
+      const serviceId = options.serviceId ?? EXTERNAL_MEMORY_SOURCE_ID;
+      return {
+        configId,
+        serviceId,
+        sourceId: memoryServiceSourceId(serviceId, configId),
+        revision: 1,
+        endpoint: options.endpoint ?? 'http://127.0.0.1:9/mcp',
+        bank: options.bank ?? 'isolated-bank',
+        displayName: options.displayName ?? 'Isolated service',
+        toolMap: mapping,
+        connect: end.connect,
+      };
+    }
+
+    it('adds, rebinds, edits, switches default write, unbinds and removes two isolated destinations', async () => {
+      const idA = '11111111-1111-4111-8111-111111111111';
+      const idB = '22222222-2222-4222-8222-222222222222';
+      const endA = fakeMcp(mainMapping);
+      const endB = fakeMcp(secondMapping);
+      endA.state.items = ['alpha memory seed'];
+      endB.state.items = ['beta memory seed'];
+      const entry = await compose({ externalServices: [] });
+
+      // Before any service is configured there is no external source at all.
+      const before = await entry.service.discover(ctx(), { agentInstanceId });
+      if (before.status !== 'ok') throw new Error('discover failed');
+      expect(before.value.sources.some((s) => s.kind === 'external')).toBe(false);
+      expect(endA.state.connects).toBe(0);
+      expect(endB.state.connects).toBe(0);
+
+      // Add both services through the composition reconfigure seam.
+      await entry.refreshExternalServices([
+        service(idA, endA, mainMapping, {
+          endpoint: 'http://127.0.0.1:11/mcp',
+          bank: 'bank-a',
+          displayName: 'Service A',
+        }),
+        service(idB, endB, secondMapping, {
+          serviceId: secondServiceId,
+          endpoint: 'http://127.0.0.1:12/mcp',
+          bank: 'bank-b',
+          displayName: 'Service B',
+        }),
+      ]);
+      const added = await entry.service.discover(ctx(), { agentInstanceId });
+      if (added.status !== 'ok') throw new Error('discover failed');
+      const sourceA = memoryServiceSourceId(EXTERNAL_MEMORY_SOURCE_ID, idA);
+      const sourceB = memoryServiceSourceId(secondServiceId, idB);
+      expect(
+        added.value.sources
+          .filter((s) => s.kind === 'external')
+          .map((s) => s.sourceId)
+          .sort(),
+      ).toEqual([sourceA, sourceB].sort());
+      // Adding a service still connects to nothing until an authorized read.
+      expect(endA.state.connects).toBe(0);
+      expect(endB.state.connects).toBe(0);
+
+      // Bind the first destination, then a second destination as default write:
+      // the first loses default-write status instead of silently duplicating it.
+      const bindA = await bindSelectedFor(entry, agentInstanceId, sourceA);
+      const bindB = await bindSelectedFor(entry, agentInstanceId, sourceB, 'chat-1', true);
+      let catalog = await entry.service.discover(ctx(), { agentInstanceId });
+      if (catalog.status !== 'ok') throw new Error('discover failed');
+      const externalBindings = catalog.value.bindings.filter((b) =>
+        b.sourceId.startsWith('external.'),
+      );
+      expect(externalBindings.filter((b) => b.defaultWrite)).toHaveLength(1);
+      expect(externalBindings.find((b) => b.sourceId === sourceB)?.defaultWrite).toBe(true);
+      expect(externalBindings.find((b) => b.sourceId === sourceA)?.defaultWrite).toBe(false);
+      // A read on one destination never contacts nor reads the other.
+      const previewA = await previewFor(
+        entry,
+        agentInstanceId,
+        await freshBinding(entry, agentInstanceId, bindA.bindingId),
+        'chat-1',
+        'alpha',
+      );
+      expect(previewA.items.map((i) => i.text).join('\n')).toContain('alpha memory seed');
+      expect(previewA.items.map((i) => i.text).join('\n')).not.toContain('beta memory seed');
+      expect(endB.state.connects).toBe(0);
+      const previewB = await previewFor(
+        entry,
+        agentInstanceId,
+        await freshBinding(entry, agentInstanceId, bindB.bindingId),
+        'chat-1',
+        'beta',
+      );
+      expect(previewB.items.map((i) => i.text).join('\n')).toContain('beta memory seed');
+      expect(endB.state.connects).toBe(1);
+
+      // Edit destination A's endpoint/bank: its grant rotates, so the old binding
+      // becomes unauthorized and the old connection is invalidated; B is untouched.
+      await entry.refreshExternalServices([
+        service(idA, endA, mainMapping, {
+          endpoint: 'http://127.0.0.1:21/mcp',
+          bank: 'bank-a2',
+          displayName: 'Service A',
+        }),
+        service(idB, endB, secondMapping, {
+          serviceId: secondServiceId,
+          endpoint: 'http://127.0.0.1:12/mcp',
+          bank: 'bank-b',
+          displayName: 'Service B',
+        }),
+      ]);
+      catalog = await entry.service.discover(ctx(), { agentInstanceId });
+      if (catalog.status !== 'ok') throw new Error('discover failed');
+      const afterEdit = catalog.value.bindings.find((b) => b.sourceId === sourceA);
+      expect(afterEdit?.state).toBe('unauthorized');
+      const stalePreview = await entry.service.preview(ctx(), {
+        ...targetOf(agentInstanceId, await freshBinding(entry, agentInstanceId, bindA.bindingId)),
+        operation: 'search',
+        query: 'alpha',
+      });
+      expect(stalePreview.status).toBe('unauthorized');
+      // B keeps working across A's change.
+      const previewBAfterEdit = await previewFor(
+        entry,
+        agentInstanceId,
+        await freshBinding(entry, agentInstanceId, bindB.bindingId),
+        'chat-1',
+        'beta',
+      );
+      expect(previewBAfterEdit.items.map((i) => i.text).join('\n')).toContain('beta memory seed');
+
+      // Removing A drops the source; its old binding reports unavailable and no
+      // remote content is deleted or migrated.
+      await entry.refreshExternalServices([
+        service(idB, endB, secondMapping, {
+          serviceId: secondServiceId,
+          endpoint: 'http://127.0.0.1:12/mcp',
+          bank: 'bank-b',
+          displayName: 'Service B',
+        }),
+      ]);
+      catalog = await entry.service.discover(ctx(), { agentInstanceId });
+      if (catalog.status !== 'ok') throw new Error('discover failed');
+      expect(catalog.value.sources.some((s) => s.sourceId === sourceA)).toBe(false);
+      expect(catalog.value.bindings.find((b) => b.sourceId === sourceA)?.state).toBe('unavailable');
+
+      // Unbinding B via revoke leaves remote content intact and stops cross-agent sharing.
+      const revoked = await entry.service.revoke(ctx(), {
+        agentInstanceId,
+        bindingId: bindB.bindingId,
+        bindingVersion: (await freshBinding(entry, agentInstanceId, bindB.bindingId))
+          .bindingVersion,
+      });
+      expect(revoked.status).toBe('ok');
+      expect(endB.state.items).toContain('beta memory seed');
+      const otherAgent = await entry.service.discover(ctxFor(otherAgentInstanceId), {
+        agentInstanceId: otherAgentInstanceId,
+      });
+      if (otherAgent.status !== 'ok') throw new Error('discover failed');
+      expect(otherAgent.value.bindings).toEqual([]);
+      await entry.dispose();
+    });
+
+    it('deduplicates a legacy env service against a settings service with the same destination', async () => {
+      const mapping = mainMapping;
+      const legacy = fakeMcp(mapping);
+      const settingsEnd = fakeMcp(mapping);
+      const entry = await compose({
+        external: {
+          endpoint: 'http://127.0.0.1:31/mcp',
+          bank: 'shared-bank',
+          connect: legacy.connect,
+          mapping,
+        },
+        externalServices: [
+          {
+            configId: '33333333-3333-4333-8333-333333333333',
+            serviceId: EXTERNAL_MEMORY_SOURCE_ID,
+            revision: 1,
+            endpoint: 'http://127.0.0.1:31/mcp',
+            bank: 'shared-bank',
+            displayName: 'Settings service',
+            toolMap: mapping,
+            connect: settingsEnd.connect,
+          },
+        ],
+      });
+      const catalog = await entry.service.discover(ctx(), { agentInstanceId });
+      if (catalog.status !== 'ok') throw new Error('discover failed');
+      // One external source for the same destination: the settings entry wins.
+      const external = catalog.value.sources.filter((s) => s.kind === 'external');
+      expect(external).toHaveLength(1);
+      expect(external[0]!.displayName).toBe('Settings service');
+      await entry.dispose();
+    });
+  });
+
+  describe('M19 (#1673) settings page → IPC → composition → MCP probe', () => {
+    const mcpServers: Array<{ close(): Promise<void> }> = [];
+    afterEach(async () => {
+      for (const instance of mcpServers.splice(0)) {
+        await instance.close();
+      }
+    });
+
+    async function startFakeMnemosyne(tools: string[], items: string[]) {
+      const calls: string[] = [];
+      const instance = createServer((request, response) => {
+        let body = '';
+        request.on('data', (chunk) => (body += chunk));
+        request.on('end', () => {
+          const message = JSON.parse(body || '{}') as {
+            id?: number;
+            method?: string;
+            params?: {
+              name?: string;
+              arguments?: Record<string, unknown>;
+              protocolVersion?: string;
+            };
+          };
+          const reply = (result: unknown) => {
+            response.writeHead(200, { 'content-type': 'application/json' });
+            response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result }));
+          };
+          if (message.method === 'initialize') {
+            reply({
+              protocolVersion: message.params?.protocolVersion ?? '2025-03-26',
+              capabilities: { tools: {} },
+              serverInfo: { name: 'fake-mnemosyne', version: '0.0.1' },
+            });
+          } else if (message.method === 'notifications/initialized') {
+            response.writeHead(202).end();
+          } else if (message.method === 'tools/list') {
+            reply({
+              tools: tools.map((name) => ({
+                name,
+                inputSchema: { type: 'object', properties: {} },
+              })),
+            });
+          } else if (message.method === 'tools/call') {
+            calls.push(String(message.params?.name));
+            const args = message.params?.arguments ?? {};
+            if (message.params?.name === 'mnemosyne_recall') {
+              const query = String(args.query ?? '').toLowerCase();
+              reply({
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      results: items
+                        .filter((text) => text.toLowerCase().includes(query))
+                        .map((content, index) => ({ id: `m-${index + 1}`, content })),
+                    }),
+                  },
+                ],
+              });
+            } else if (message.params?.name === 'mnemosyne_get') {
+              reply({
+                content: [
+                  {
+                    type: 'text',
+                    text: JSON.stringify({
+                      found: true,
+                      memory: { id: 'm-1', content: items[0] ?? '' },
+                    }),
+                  },
+                ],
+              });
+            } else {
+              reply({ content: [{ type: 'text', text: JSON.stringify({ id: 'm-new' }) }] });
+            }
+          } else {
+            response.writeHead(400, { 'content-type': 'application/json' });
+            response.end(
+              JSON.stringify({
+                jsonrpc: '2.0',
+                id: message.id ?? null,
+                error: { code: -32601, message: 'method not found' },
+              }),
+            );
+          }
+        });
+      });
+      mcpServers.push({
+        close: () => new Promise<void>((resolve) => instance.close(() => resolve())),
+      });
+      await new Promise<void>((resolve) => instance.listen(0, '127.0.0.1', resolve));
+      const endpoint = `http://127.0.0.1:${(instance.address() as AddressInfo).port}/mcp`;
+      return { endpoint, calls };
+    }
+
+    it('verifies two isolated destinations, binds, switches default write, unbinds and removes through the real IPC chain', async () => {
+      const serviceA = await startFakeMnemosyne(
+        ['mnemosyne_recall', 'mnemosyne_get', 'mnemosyne_remember'],
+        ['alpha memory seed'],
+      );
+      const serviceB = await startFakeMnemosyne(
+        ['mnemosyne_recall', 'mnemosyne_get', 'mnemosyne_remember'],
+        ['beta memory seed'],
+      );
+      const entry = await compose({ externalServices: [] });
+      const store = new DesktopMemoryServiceStore(storageDir);
+      const credentials = new DesktopMemoryCredentialStore(storageDir);
+      const owner = { profileId, identityId };
+      const settingsService = createMemoryServiceSettingsService({
+        store,
+        credentials,
+        memory: createMemoryServiceBindingPort({
+          memory: entry.service,
+          listConfigs: () => store.list(owner),
+          profileId,
+          identityId,
+          isActive: () => true,
+        }),
+      });
+      const refresh = async () => {
+        const configs = await store.list(owner);
+        await entry.refreshExternalServices(
+          configs.map((config) => ({
+            configId: config.configId,
+            serviceId: config.serviceId,
+            sourceId: memoryServiceSourceId(config.serviceId, config.configId),
+            revision: config.revision,
+            endpoint: config.endpoint,
+            bank: config.bank,
+            displayName: config.displayName,
+            toolMap: config.toolMap as ExternalMemorySourceConfig['toolMap'],
+            resolveCredential: () => credentials.resolve(owner, config.configId),
+          })),
+        );
+      };
+
+      // Capture the real electron handlers installed by the AI module.
+      const handlers = new Map<string, (...args: unknown[]) => unknown>();
+      const { ipcMain } = await import('electron');
+      const ipcMainMutable = ipcMain as unknown as {
+        handle: (channel: string, handler: (...args: unknown[]) => unknown) => void;
+        removeHandler: (channel: string) => void;
+      };
+      const originalHandle = ipcMainMutable.handle;
+      const originalRemove = ipcMainMutable.removeHandler;
+      ipcMainMutable.handle = (channel, handler) => handlers.set(channel, handler);
+      ipcMainMutable.removeHandler = (channel) => handlers.delete(channel);
+      const fakeInstance = { start: vi.fn(async () => {}), dispose: vi.fn(async () => {}) };
+      const moduleDef = createAIElectronModule({
+        instance: fakeInstance as never,
+        memory: {
+          service: entry.service,
+          profileId: () => profileId,
+          services: { port: settingsService, profileId: () => profileId },
+        },
+      });
+      const context = {
+        auth: { requireRequestContext: vi.fn(async () => ({ identityId })) },
+      } as unknown as IElectronModuleContext;
+      await moduleDef.register(context);
+      const sender = {
+        id: 7,
+        isDestroyed: () => false,
+        send: vi.fn(),
+        once: vi.fn(),
+        removeListener: vi.fn(),
+      };
+      const ipc = {
+        invoke: vi.fn(async (channel: string, ...args: unknown[]) => {
+          const handler = handlers.get(channel);
+          if (!handler) throw new Error(`no handler: ${channel}`);
+          return await handler({ sender }, ...args);
+        }),
+      } as unknown as IResultIpcClient;
+      const client = createMemoryIpcClient(ipc);
+      try {
+        // 1. Fresh Profile: no service configured and no network request on open.
+        const listed = await client.serviceSettings.list({});
+        expect(listed).toMatchObject({ status: 'ok', value: { services: [] } });
+        if (listed.status !== 'ok') throw new Error('list failed');
+        expect(listed.value.descriptions.map((d) => d.serviceId)).toContain(
+          EXTERNAL_MEMORY_SOURCE_ID,
+        );
+        expect(serviceA.calls).toEqual([]);
+        expect(serviceB.calls).toEqual([]);
+
+        // 2. Save two isolated destinations (same template, different banks).
+        const savedA = await client.serviceSettings.save({
+          draft: {
+            serviceId: EXTERNAL_MEMORY_SOURCE_ID,
+            displayName: 'Alpha',
+            endpoint: serviceA.endpoint,
+            bank: 'bank-a',
+            credential: 'alpha-token',
+          },
+        });
+        const savedB = await client.serviceSettings.save({
+          draft: {
+            serviceId: EXTERNAL_MEMORY_SOURCE_ID,
+            displayName: 'Beta',
+            endpoint: serviceB.endpoint,
+            bank: 'bank-b',
+            credential: 'beta-token',
+          },
+        });
+        if (savedA.status !== 'ok' || savedB.status !== 'ok') throw new Error('save failed');
+        expect(savedA.value.configId).not.toBe(savedB.value.configId);
+        expect(savedA.value.credentialConfigured).toBe(true);
+        expect(JSON.stringify([savedA, savedB])).not.toContain('alpha-token');
+        await refresh();
+
+        // 3. Verify both: handshake + tools/list only, never a memory call.
+        for (const [saved, bank] of [
+          [savedA, 'bank-a'],
+          [savedB, 'bank-b'],
+        ] as const) {
+          const probe = await client.serviceSettings.probe({
+            serviceId: EXTERNAL_MEMORY_SOURCE_ID,
+            endpoint: saved.value.endpoint,
+            bank,
+            configId: saved.value.configId,
+          });
+          expect(probe).toMatchObject({
+            status: 'ok',
+            value: { status: 'ok', capabilities: { search: true, get: true, remember: true } },
+          });
+        }
+        expect(serviceA.calls).toEqual([]);
+        expect(serviceB.calls).toEqual([]);
+
+        // 4. Bind A, then B as default write: exactly one default write.
+        const boundA = await client.serviceSettings.bind({
+          agentInstanceId,
+          configId: savedA.value.configId,
+          access: 'read_write',
+          defaultWrite: false,
+        });
+        const boundB = await client.serviceSettings.bind({
+          agentInstanceId,
+          configId: savedB.value.configId,
+          access: 'read_write',
+          defaultWrite: true,
+        });
+        expect(boundA).toMatchObject({ status: 'ok', value: { state: 'active' } });
+        expect(boundB).toMatchObject({
+          status: 'ok',
+          value: { state: 'active', defaultWrite: true },
+        });
+        const discovered = await entry.service.discover(ctx(), { agentInstanceId });
+        if (discovered.status !== 'ok') throw new Error('discover failed');
+        const sourceA = memoryServiceSourceId(EXTERNAL_MEMORY_SOURCE_ID, savedA.value.configId);
+        const sourceB = memoryServiceSourceId(EXTERNAL_MEMORY_SOURCE_ID, savedB.value.configId);
+        const bindingA = discovered.value.bindings.find((b) => b.sourceId === sourceA);
+        const bindingB = discovered.value.bindings.find((b) => b.sourceId === sourceB);
+        expect(bindingA?.state).toBe('active');
+        expect(bindingB?.defaultWrite).toBe(true);
+        expect(bindingA?.defaultWrite).toBe(false);
+        const previewA = await previewFor(
+          entry,
+          agentInstanceId,
+          await freshBinding(entry, agentInstanceId, bindingA!.bindingId),
+          'chat-1',
+          'alpha',
+        );
+        expect(previewA.items.map((i) => i.text).join('\n')).toContain('alpha memory seed');
+        expect(previewA.items.map((i) => i.text).join('\n')).not.toContain('beta memory seed');
+
+        // 5. Unbind A: Agent can no longer read it, remote data stays put.
+        const unbound = await client.serviceSettings.unbind({
+          agentInstanceId,
+          configId: savedA.value.configId,
+        });
+        expect(unbound).toEqual({ status: 'ok', value: null });
+        const afterUnbind = await entry.service.preview(ctx(), {
+          ...targetOf(agentInstanceId, bindingA!),
+          operation: 'search',
+          query: 'alpha',
+        });
+        expect(afterUnbind.status).toBe('unauthorized');
+
+        // 6. Remove B's config: its source disappears; its binding reports unavailable.
+        const removed = await client.serviceSettings.remove({ configId: savedB.value.configId });
+        expect(removed).toEqual({ status: 'ok', value: null });
+        await refresh();
+        const finalCatalog = await entry.service.discover(ctx(), { agentInstanceId });
+        if (finalCatalog.status !== 'ok') throw new Error('discover failed');
+        expect(
+          finalCatalog.value.sources.filter((s) => s.kind === 'external').map((s) => s.sourceId),
+        ).toEqual([sourceA]);
+        expect(finalCatalog.value.bindings.find((b) => b.sourceId === sourceB)?.state).toBe(
+          'unavailable',
+        );
+        expect(serviceB.calls).toEqual([]);
+        // 7. Remove A's config too: no external source remains.
+        const removedA = await client.serviceSettings.remove({ configId: savedA.value.configId });
+        expect(removedA).toEqual({ status: 'ok', value: null });
+        await refresh();
+        const emptyCatalog = await entry.service.discover(ctx(), { agentInstanceId });
+        if (emptyCatalog.status !== 'ok') throw new Error('discover failed');
+        expect(emptyCatalog.value.sources.some((s) => s.kind === 'external')).toBe(false);
+      } finally {
+        await moduleDef.destroy?.();
+        ipcMainMutable.handle = originalHandle;
+        ipcMainMutable.removeHandler = originalRemove;
+      }
+    });
   });
 });

@@ -225,6 +225,13 @@ export const AIChannels = {
   MEMORY_OPERATION: 'ai:memory:operation',
   /** Abort one in-flight memory operation owned by the same authenticated window. */
   MEMORY_ABORT: 'ai:memory:abort',
+  /**
+   * External MCP memory service settings (#1673, M19): list descriptions and
+   * configured services, save/remove a service, verify connection (handshake +
+   * tools/list only) and bind/unbind one Agent. The credential is write-only
+   * over this channel and is never echoed back.
+   */
+  MEMORY_SERVICE_SETTINGS: 'ai:memory:service:settings',
 } as const;
 
 export const AIStreamChannels = {
