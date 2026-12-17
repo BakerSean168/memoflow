@@ -47,7 +47,7 @@ async function createFixture() {
       stored.set(key(value), structuredClone(bindings));
     },
   };
-  let revision = 'revision-1';
+  const revision = 'revision-1';
   const provider: MemoryProviderPort = {
     probe: vi.fn(async () => ({ status: 'ok' as const, revision, capabilities })),
     search: vi.fn(async ({ query }: { query: string }) => ({
