@@ -79,6 +79,17 @@ export interface ExternalMemoryConfig {
   readonly resolveCredential?: () => Promise<string | undefined>;
   readonly connect?: McpMemoryConnectionFactory;
   readonly mapping?: McpMemoryMapping;
+  /**
+   * Display name of the service template this destination belongs to. Used
+   * only to label the destination when the user gave it no name of its own.
+   */
+  readonly serviceName?: string;
+  /**
+   * Provider factory of the service template. The host resolves it from the
+   * shipped service registry, so the composition never asks which service it
+   * is: the registry entry carries the mapping and the connection.
+   */
+  readonly createProvider?: MemoryServiceProviderFactory;
 }
 
 /**
@@ -100,17 +111,6 @@ export interface ExternalMemorySourceConfig extends ExternalMemoryConfig {
   readonly sourceId?: string;
   readonly revision: number;
   readonly toolMap?: McpMemoryMapping;
-  /**
-   * Display name of the service template this destination belongs to. Used
-   * only to label the destination when the user gave it no name of its own.
-   */
-  readonly serviceName?: string;
-  /**
-   * Provider factory of the service template. The host resolves it from the
-   * shipped service registry, so the composition never asks which service it
-   * is: the registry entry carries the mapping and the connection.
-   */
-  readonly createProvider?: MemoryServiceProviderFactory;
 }
 
 /** Build the provider for one configured external destination. */
@@ -445,7 +445,7 @@ export async function composeMemory(
         let handle = externalHandlesByRuntimeKey.get(runtimeKey);
         if (!handle) {
           const authorized = () => !disposed && dependencies.isActive();
-          handle = runtime.config.connect
+          const created = runtime.config.connect
             ? createMcpMemoryProvider({
                 mapping: runtime.mapping,
                 connect: runtime.config.connect,
@@ -470,9 +470,10 @@ export async function composeMemory(
                   authorized,
                   resolveCredential: runtime.config.resolveCredential,
                 });
-          externalHandlesByRuntimeKey.set(runtimeKey, handle);
-          externalHandles.add(handle);
-          generationSignalHandles.set(runtime.generation, handle);
+          handle = created;
+          externalHandlesByRuntimeKey.set(runtimeKey, created);
+          externalHandles.add(created);
+          generationSignalHandles.set(runtime.generation, created);
         }
         return handle.provider;
       },
