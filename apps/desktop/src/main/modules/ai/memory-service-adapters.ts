@@ -1,4 +1,9 @@
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import {
+  Client,
+  SdkHttpError,
+  StreamableHTTPClientTransport,
+  UnauthorizedError,
+} from '@modelcontextprotocol/client';
 import {
   MNEMOSYNE_SERVICE_DESCRIPTION,
   type MemoryServiceCapabilities,
@@ -6,12 +11,13 @@ import {
   type MemoryServiceProbe,
   type MemoryServiceProbeGap,
 } from '@memoflow/ai-contracts';
-import {
-  createMnemosyneMemoryProvider,
-  type McpMemoryConnectionFactory,
-  type McpMemoryProviderHandle,
-} from './mnemosyne-memory';
-import type { McpMemoryConnection, McpMemoryMapping } from './mcp-memory-provider';
+import { createMnemosyneMemoryProvider } from './mnemosyne-memory';
+import type {
+  McpMemoryConnection,
+  McpMemoryConnectionFactory,
+  McpMemoryMapping,
+  McpMemoryProviderHandle,
+} from './mcp-memory-provider';
 
 /**
  * Supported external MCP memory service adapters (#1673, M19).
@@ -157,8 +163,16 @@ export function advertisedMemoryCapabilities(
 }
 
 function isUnauthorizedError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /\b(401|403)\b/u.test(message) || /unauthori[sz]ed|forbidden/iu.test(message);
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current instanceof Error; depth += 1) {
+    if (current instanceof UnauthorizedError) return true;
+    if (current instanceof SdkHttpError) {
+      const status = current.status;
+      if (status === 401 || status === 403) return true;
+    }
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
 }
 
 /**

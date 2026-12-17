@@ -2076,7 +2076,7 @@ describe('composeMemory (M11 assembly)', () => {
   });
 
   describe('M19 (#1673) settings page → IPC → composition → MCP probe', () => {
-    let mcpServers: Array<{ close(): Promise<void> }> = [];
+    const mcpServers: Array<{ close(): Promise<void> }> = [];
     afterEach(async () => {
       for (const instance of mcpServers.splice(0)) {
         await instance.close();
