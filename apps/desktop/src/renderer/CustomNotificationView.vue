@@ -12,7 +12,7 @@ import type {
 } from '@memoflow/notification-contracts';
 import { NotificationChannels, RendererEventChannels } from '@memoflow/desktop-contracts';
 import { NOTIFICATION_ATTENTION_TABLES } from './platform/notification-attention-tables';
-// Residual 911: local ElectronBridge dual retired — sole body from @memoflow/desktop-contracts.
+// Residual 911: local ElectronBridge dual retired — sole body from @memoflow/ipc-client.
 // Residual 941: local getElectronBridge dual retired — sole host helper in platform/electron-bridge.
 import { getElectronBridge } from './platform/electron-bridge';
 

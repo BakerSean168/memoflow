@@ -5,6 +5,8 @@ import type { ElectronBridge } from '@memoflow/desktop-contracts';
  * Local getElectronBridge dual in CustomNotificationView retired; platform DI/bootstrap
  * use these instead of scattered window.electronAPI reads.
  * Keep-boundary: host ElectronBridge (invoke+on+off) ≠ app-vue DesktopAuthApi (invoke-only).
+ * The canonical ElectronBridge body lives in `@memoflow/desktop-contracts`
+ * (#1677 Phase 1); the renderer and the ipc-client both consume that contract.
  * Does not flip §13.2 checkboxes.
  */
 export function getElectronBridge(): ElectronBridge | undefined {
