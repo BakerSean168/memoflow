@@ -41,6 +41,7 @@
     "@memoflow/database": "workspace:*",
     "@memoflow/http-client": "workspace:*",
     "@memoflow/goal-contracts": "workspace:*",
+    "@memoflow/markdown": "workspace:*",
     "undici": "^8.11.2",
     "@memoflow/task-contracts": "workspace:*",
     "pg": "8.23.0",

@@ -62,6 +62,7 @@
       "@memoflow/ai-client": ["./packages/ai-client/src/index.ts"],
       "@memoflow/label-contracts": ["./packages/label-contracts/src/index.ts"],
       "@memoflow/label-contracts/*": ["./packages/label-contracts/src/*.ts"],
+      "@memoflow/markdown": ["./packages/markdown/src/index.ts"],
       "@memoflow/reliable-messaging-contracts": [
         "./packages/reliable-messaging-contracts/src/index.ts"
       ],

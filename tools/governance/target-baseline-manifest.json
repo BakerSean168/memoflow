@@ -68,6 +68,7 @@
     "quality": "tooling-lib",
     "governance-tools": "tooling-lib",
     "time": "runtime-lib",
+    "markdown": "runtime-lib",
     "agent-gateway": "runtime-lib",
     "ui-storybook": "app",
     "goal-core": "runtime-lib",

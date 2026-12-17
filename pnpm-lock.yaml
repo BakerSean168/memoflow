@@ -651,6 +651,9 @@ importers:
       '@memoflow/label-contracts':
         specifier: workspace:*
         version: link:../../packages/label-contracts
+      '@memoflow/markdown':
+        specifier: workspace:*
+        version: link:../../packages/markdown
       '@memoflow/notification':
         specifier: workspace:*
         version: link:../../packages/notification
@@ -1567,6 +1570,9 @@ importers:
       '@memoflow/ipc-client':
         specifier: workspace:*
         version: link:../ipc-client
+      '@memoflow/markdown':
+        specifier: workspace:*
+        version: link:../markdown
       '@memoflow/notification-contracts':
         specifier: workspace:*
         version: link:../notification-contracts
@@ -2734,6 +2740,31 @@ importers:
       zod:
         specifier: ^4.6.5
         version: 4.6.5
+
+  packages/markdown:
+    dependencies:
+      mdast-util-from-markdown:
+        specifier: 2.0.2
+        version: 2.0.2(supports-color@10.2.2)
+      mdast-util-frontmatter:
+        specifier: 2.0.1
+        version: 2.0.1(supports-color@10.2.2)
+      micromark-extension-frontmatter:
+        specifier: 2.0.0
+        version: 2.0.0
+    devDependencies:
+      '@types/mdast':
+        specifier: 4.0.4
+        version: 4.0.4
+      tsup:
+        specifier: ^8.3.5
+        version: 8.5.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@typescript/typescript6@6.0.2)(jiti@2.7.0)(postcss@8.5.33)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.0)
+      typescript:
+        specifier: npm:@typescript/typescript6@6.0.2
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: ^4.1.11
+        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@24.13.3)(@vitest/browser-playwright@4.1.11)(@vitest/coverage-v8@4.1.11)(@vitest/ui@4.1.11)(happy-dom@20.14.5)(jsdom@30.1.1(@noble/hashes@2.2.0))(msw@2.15.0(@types/node@24.13.3)(@typescript/typescript6@6.0.2))(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.105.0)(sass@1.105.0)(stylus@0.57.0(supports-color@10.2.2))(terser@5.46.1)(tsx@4.23.15)(yaml@2.9.0))
 
   packages/notification:
     dependencies:

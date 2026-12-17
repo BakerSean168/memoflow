@@ -218,6 +218,51 @@ it('keeps chunk line ranges aligned with the source and survives a full rebuild'
   }
 });
 
+it('ignores fenced and commented pseudo-headings in a real Markdown body', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'context-mdast-'));
+  const service = new MarkdownContextService(join(root, 'files'), `file:${join(root, 'index.db')}`);
+  try {
+    const content = [
+      '# 项目',
+      'intro 关键词',
+      '',
+      '````markdown',
+      '```',
+      '# 伪标题',
+      '```',
+      '````',
+      '',
+      '<!--',
+      '# 注释伪标题',
+      '-->',
+      '',
+      '## 真实',
+      'tail',
+    ].join('\n');
+    await service.write({
+      document: {
+        datasetId: 'mdast',
+        objectType: 'note',
+        objectId: 'one',
+        layer: 'daily',
+        status: 'confirmed',
+        sourceRef: 'note:one',
+        observedAt: '2026-12-03',
+        content,
+      },
+      expectedRevision: null,
+    });
+    expect(await service.stat({ datasetId: 'mdast' })).toEqual({ documents: 1, chunks: 2 });
+    const [fake] = await service.search('伪标题', { datasetId: 'mdast' });
+    expect(fake.headingPath).toEqual(['项目']);
+    const [real] = await service.search('tail', { datasetId: 'mdast' });
+    expect(real.headingPath).toEqual(['项目', '真实']);
+  } finally {
+    await service.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it('reconciles a stale index with Markdown on restart after an interrupted delete', async () => {
   const root = await mkdtemp(join(tmpdir(), 'context-reconcile-'));
   const files = join(root, 'files');

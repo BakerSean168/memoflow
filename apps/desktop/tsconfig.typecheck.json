@@ -46,6 +46,7 @@
       "@memoflow/ai/electron": ["../../packages/ai/dist/electron/index.d.ts"],
       "@memoflow/ai/ports": ["../../packages/ai/dist/ports/index.d.ts"],
       "@memoflow/ai/adapters": ["../../packages/ai/dist/adapters/index.d.ts"],
+      "@memoflow/markdown": ["../../packages/markdown/dist/index.d.ts"],
       "@memoflow/goal-client": ["../../packages/goal-client/dist/index.d.ts"],
       "@memoflow/goal/electron": ["../../packages/goal/dist/electron/index.d.ts"],
       "@memoflow/task-client": ["../../packages/task-client/dist/index.d.ts"],
