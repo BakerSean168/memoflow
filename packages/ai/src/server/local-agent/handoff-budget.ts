@@ -1,6 +1,6 @@
 // T3 Code e783df705 packages/provider-core/src/server/handoffBudget.ts, MIT.
 // Local history has no foreign provider run IDs. ES2020 lacks findLastIndex/toSorted.
-interface OrchestrationV2HistoricalMessage {
+export interface OrchestrationV2HistoricalMessage {
   threadId: string;
   itemId: string;
   runId: string | null;
@@ -74,8 +74,20 @@ export function historyCost(
   );
 }
 
-const MAX_LISTED_OMITTED_ITEMS = 20;
+export const MAX_LISTED_OMITTED_ITEMS = 20;
 const CONVERSATION_KINDS = new Set(['user_message', 'assistant_message', 'proposed_plan', 'error']);
+
+/**
+ * Local extension of T3 `selectHistory`: the all-omitted outcome (when no
+ * message fits the budget) is reported as well so a caller can project a
+ * receipt without re-deriving the list.
+ */
+export interface HistorySelection {
+  readonly messages: ReadonlyArray<OrchestrationV2HistoricalMessage>;
+  readonly omittedItemIds: ReadonlyArray<string>;
+  readonly context: string;
+  readonly omittedItems: number;
+}
 
 export function selectHistory(input: {
   readonly messages: ReadonlyArray<OrchestrationV2HistoricalMessage>;
@@ -83,7 +95,13 @@ export function selectHistory(input: {
   readonly omittedItems?: number;
   readonly omittedItemIds?: ReadonlyArray<string>;
   readonly budget: number;
-}) {
+  /**
+   * Deliberately omit every message: the digest that remains still states the
+   * markers of what surrounds it (counts, coverage, recovery guidance), so its
+   * exact UTF-8 size is known before any content is rendered.
+   */
+  readonly includeNone?: boolean;
+}): HistorySelection {
   const messages = input.messages;
   const selected = new Set<number>();
   const priorOmittedIds = input.omittedItemIds ?? [];
@@ -115,6 +133,9 @@ export function selectHistory(input: {
     input.budget -
     // Reserve both counters and the ID list at maximum width so the final context cannot exceed the budget.
     historyCost([], contextFor(messages.length, maxOmitted, widestIds, true));
+  // A caller that measures the markers with none of the content included
+  // (to size them against a shared budget) skips content selection entirely.
+  if (input.includeNone) remaining = Number.NEGATIVE_INFINITY;
   const tryAdd = (index: number) => {
     const message = messages[index];
     if (message === undefined || selected.has(index) || message.text.length > remaining) return;

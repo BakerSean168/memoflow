@@ -67,13 +67,13 @@ import {
 } from '@memoflow/ai-contracts';
 import type { NativeAgentEvent, NativeAgentItem } from './native-events';
 import {
-  assembledMemoryReceipt,
+  allocateNativeContext,
+  memoryReceiptFromAllocation,
   nativeMemorySections,
+  omittedMemoryReceipt,
   settleMemoryReceipt,
-  buildNativeAdditionalContext,
-  nativeContextSectionsBytes,
-  NATIVE_CONTEXT_TOTAL_MAX_BYTES,
   type NativeContextSection,
+  type NativeMemoryPlanNode,
 } from './native-context';
 import type { LocalAgentDriverRuntime } from './agent-driver-catalog';
 import {
@@ -83,8 +83,10 @@ import {
 import type { AgentProviderRegistry } from './provider-core/provider-registry';
 import {
   buildContextHandoff,
+  markerOnlyHandoff,
   type HandoffItem,
   handoffAppliesTo,
+  reconcileHandoffReceipt,
   selectedHandoffItems,
   handoffReferences,
 } from './native-handoff';
@@ -322,9 +324,9 @@ type MessageInput = {
 };
 function omittedMemory(
   refs: readonly MemoryRef[],
-  reason: MemoryFailure['status'] | 'send_failed',
+  reason: MemoryFailure['status'] | 'send_failed' | 'budget',
 ): MemoryDeliveryReceipt {
-  return { status: 'not_delivered', items: refs.map(() => ({ status: 'omitted', reason })) };
+  return omittedMemoryReceipt(refs.length, reason);
 }
 
 class MemorySelectionError extends LocalAgentError {
@@ -508,6 +510,19 @@ class AdmissionQueue {
     for (const wake of this.waiters.splice(0)) wake();
   }
 }
+
+/** Plan for one switch handoff digest, sized against the shared context budget. */
+type HandoffPlan = {
+  readonly selected: number;
+  readonly base: Omit<Parameters<typeof buildContextHandoff>[0], 'maxBytes'>;
+};
+
+/** The digest the shared allocator finally gave room to. */
+type HandoffDigest = {
+  readonly built: ReturnType<typeof buildContextHandoff>;
+  /** UTF-8 bytes the digest occupies in the payload. */
+  readonly bytes: number;
+};
 
 /** One Desktop Profile's native resources; no inference, retry or checkpoint authority. */
 export class LocalAgentRuntime {
@@ -1798,11 +1813,12 @@ export class LocalAgentRuntime {
     },
   ): Promise<
     | {
-        grantId: string | undefined;
-        build: (
-          maxBytes: number,
-          recovery?: Map<string, HandoffItem>,
-        ) => Promise<ReturnType<typeof buildContextHandoff> | undefined>;
+        readonly grantId: string | undefined;
+        /**
+         * Recheck the grant after knowledge hydration. `undefined` means the
+         * grant no longer applies; its receipt was recorded invalid.
+         */
+        plan: (recovery?: Map<string, HandoffItem>) => Promise<HandoffPlan | undefined>;
       }
     | undefined
   > {
@@ -1823,11 +1839,9 @@ export class LocalAgentRuntime {
       );
       return undefined;
     }
-    // The digest is rendered at context assembly time, sized to whatever of
-    // the one shared budget remains after policy and explicit selections.
     return {
       grantId: conversation.handoffReceipt?.grantId,
-      build: async (maxBytes, recovery) => {
+      plan: async (recovery) => {
         // Check again after knowledge hydration, immediately before driver.run.
         const source = handoff.sourceBinding;
         const latest = await this.persist(() =>
@@ -1852,17 +1866,20 @@ export class LocalAgentRuntime {
           );
           return undefined;
         }
-        return buildContextHandoff({
+        // The digest is sized to the share of the one shared budget the
+        // allocator leaves after higher-priority policy and selections, so a
+        // large digest can never crowd out what the user just selected.
+        const base = {
           conversationId: conversation.id,
           fromDriver: handoff.fromDriver,
           fromModelId: handoff.fromModelId,
           toDriver: conversation.driver,
           toModelId: conversation.modelId,
           items,
-          recovery,
-          delta: handoff.delta,
-          maxBytes,
-        });
+          ...(recovery ? { recovery } : {}),
+          ...(handoff.delta ? { delta: handoff.delta } : {}),
+        };
+        return { selected: items.length, base };
       },
     };
   }
@@ -2284,14 +2301,13 @@ export class LocalAgentRuntime {
     let executionPending = false;
     let pendingHandoff:
       | {
-          grantId: string | undefined;
-          build: (
-            maxBytes: number,
-            recovery?: Map<string, HandoffItem>,
-          ) => Promise<ReturnType<typeof buildContextHandoff> | undefined>;
+          readonly grantId: string | undefined;
+          plan: (recovery?: Map<string, HandoffItem>) => Promise<HandoffPlan | undefined>;
         }
       | undefined;
-    let assembledCount: number | undefined;
+    // Counts of the switch handoff the driver payload actually carried; the
+    // completed reply and the retry/deferred receipt persist this same number.
+    let assembled: { selected: number; included: number } | undefined;
     let staged: Awaited<ReturnType<typeof stageNativeAttachments>> | undefined;
     try {
       const { conversation, connection } = await this.persist(() =>
@@ -2504,7 +2520,9 @@ export class LocalAgentRuntime {
       const active = () =>
         !this.stopped && this.options.isActive?.() !== false && !run.abort.signal.aborted;
       // Start hydration inside the event iterator so permission prompts remain live.
-      const nativeEvents = (async function* () {
+      const nativeEvents = (async function* (): AsyncGenerator<
+        NativeAgentEvent | { type: 'cancelled' }
+      > {
         if (!active()) {
           yield { type: 'cancelled' as const };
           return;
@@ -2570,34 +2588,83 @@ export class LocalAgentRuntime {
           });
         }
         if (memory) sections.push(...nativeMemorySections(memory.previews));
+        const memoryNodes: NativeMemoryPlanNode[] = memory
+          ? memory.previews.map((preview, index) => ({
+              preview,
+              ref: input.memoryRefs![index]!,
+              sectionIndex: sections.length - memory.previews.length + index,
+            }))
+          : [];
         // A pending Agent switch hands this new session what ran before the switch
         // (T3 provider-switch handoff). It is host-authored history, not user input,
         // so it stays application-scoped and never alters the user's turn text.
-        // The digest is sized to the budget the sections above leave behind; if
-        // nothing fits it stays pending instead of crowding out the selections.
+        // It is the lowest-priority section: the shared allocator sizes it to the
+        // budget left after policy and this turn's selections.
+        let handoffPlan: HandoffPlan | undefined;
         if (pendingHandoff) {
-          const remaining =
-            NATIVE_CONTEXT_TOTAL_MAX_BYTES -
-            Math.min(NATIVE_CONTEXT_TOTAL_MAX_BYTES, nativeContextSectionsBytes(sections));
-          const digest = await pendingHandoff.build(
-            remaining,
+          handoffPlan = await pendingHandoff.plan(
             run.grant?.toolNames?.includes('memoflow_handoff_read') ? recovery : undefined,
           );
           if (run.abort.signal.aborted) {
             yield { type: 'cancelled' as const };
             return;
           }
-          if (digest) {
-            assembledCount = digest.included;
-            if (digest.text)
-              sections.push({
-                key: 'memoflow_thread_handoff',
-                kind: 'application',
-                value: digest.text,
-              });
-          }
+          if (handoffPlan)
+            sections.push({
+              key: 'memoflow_thread_handoff',
+              kind: 'application',
+              // Non-empty placeholder so the allocator profiles this section;
+              // `sectionValue` replaces it with the digest its share carries.
+              value: ' ',
+            });
         }
-        const additionalContext = buildNativeAdditionalContext(sections);
+        // One allocation pass produces the driver payload and, from the same
+        // records, both receipts: the session-level handoff projection and the
+        // per-item memory projection. Neither is reverse-engineered from keys.
+        let handoffDigest: HandoffDigest | undefined;
+        let assembledHandoff: { selected: number; included: number } | undefined;
+        const allocation = allocateNativeContext(sections, {
+          ...(handoffPlan
+            ? {
+                sectionValueKey: 'memoflow_thread_handoff',
+                sectionValue: (_section: NativeContextSection, remaining: number) => {
+                  // The digest states its own counts and recovery guidance.
+                  // When no item fits, the marker-only digest is what this
+                  // share can carry; a share below that is spent on the
+                  // placeholder and leaves no assembled handoff.
+                  const probe = buildContextHandoff({
+                    ...handoffPlan!.base,
+                    maxBytes: remaining,
+                  });
+                  const built =
+                    probe.text.length > 0
+                      ? probe
+                      : markerOnlyHandoff(
+                          { ...handoffPlan!.base, maxBytes: remaining },
+                          Boolean(handoffPlan!.base.recovery),
+                        );
+                  handoffDigest = built
+                    ? { built, bytes: Buffer.byteLength(built.text, 'utf8') }
+                    : undefined;
+                  return built?.text ?? undefined;
+                },
+                sectionSettled: (_section, _index, actual) => {
+                  if (actual.bytes === 0 && actual.keys.length === 0) return;
+                  // Reconcile the rendered digest with the payload the allocator
+                  // kept; a mismatch refuses the run instead of reporting a lie.
+                  if (!handoffDigest || handoffDigest.bytes !== actual.bytes)
+                    throw new RangeError('handoff payload bytes do not match its plan');
+                  assembledHandoff = reconcileHandoffReceipt(
+                    handoffDigest.built,
+                    actual.entries.map(([, entry]) => entry.value).join(''),
+                    handoffPlan!.selected,
+                  );
+                },
+              }
+            : {}),
+        });
+        const additionalContext = allocation.context;
+        assembled = assembledHandoff;
         const distribution = connection.wslDistribution;
         const attachments =
           distribution && staged?.attachments.length
@@ -2618,7 +2685,7 @@ export class LocalAgentRuntime {
             yield { type: 'cancelled' as const };
             return;
           }
-          assistant!.memoryReceipt = assembledMemoryReceipt(memory.previews, additionalContext);
+          assistant!.memoryReceipt = memoryReceiptFromAllocation(memoryNodes, allocation);
         }
         yield* driver.run({
           runtimeMode,
@@ -2810,10 +2877,10 @@ export class LocalAgentRuntime {
           const receipt = receiptData('delivered');
           // A completed execution is never a pending retry, even on a local persistence failure.
           const assembly =
-            pendingHandoff && assembledCount !== undefined
-              ? { grantId: pendingHandoff.grantId, included: assembledCount }
+            pendingHandoff && assembled
+              ? { grantId: pendingHandoff.grantId, included: assembled.included }
               : undefined;
-          assembledCount = undefined;
+          assembled = undefined;
           await this.persist(() =>
             this.options.store.saveMessage(input.identityId, assistant!, true, assembly),
           );
@@ -2905,19 +2972,14 @@ export class LocalAgentRuntime {
       input.signal?.removeEventListener('abort', onAbort);
       run.grant?.revoke();
       // Failed or cancelled assembly remains revocable. Do not retry inference or replay tools.
-      if (
-        pendingHandoff &&
-        assembledCount !== undefined &&
-        !this.stopped &&
-        this.options.isActive?.() !== false
-      ) {
+      if (pendingHandoff && assembled && !this.stopped && this.options.isActive?.() !== false) {
         await this.persist(() =>
           this.options.store.recordHandoff(
             input.identityId,
             input.conversationId,
             pendingHandoff!.grantId,
-            assembledCount ? 'retry' : 'deferred',
-            assembledCount,
+            assembled!.included ? 'retry' : 'deferred',
+            assembled!.included,
           ),
         ).catch(() => logger.warn('Could not record pending context handoff'));
       }

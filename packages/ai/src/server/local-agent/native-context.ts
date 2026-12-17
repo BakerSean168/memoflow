@@ -1,4 +1,8 @@
-import type { MemoryContextSection, MemoryDeliveryReceipt } from '@memoflow/ai-contracts';
+import type {
+  MemoryContextSection,
+  MemoryDeliveryReceipt,
+  MemoryFailure,
+} from '@memoflow/ai-contracts';
 
 /**
  * Native provider context layering, aligned with T3 Code's Codex `additionalContext`
@@ -33,16 +37,31 @@ export interface NativeContextSection {
   readonly value: string;
 }
 
-/** UTF-8 bytes a set of sections would draw from the shared budget. */
-export function nativeContextSectionsBytes(sections: readonly NativeContextSection[]): number {
-  return sections.reduce((sum, section) => sum + utf8Bytes(section.value), 0);
+/** What the shared budget kept for one requested section, recorded during allocation. */
+export interface NativeContextSectionAllocation {
+  readonly status: 'assembled' | 'omitted';
+  /** Exact payload entry keys owned by this section, in payload order. */
+  readonly keys: readonly string[];
+  /** UTF-8 bytes of the payload entries owned by this section, marker inclusive. */
+  readonly bytes: number;
+  /** A tail of the requested section was cut (by its profile or the shared budget). */
+  readonly truncated: boolean;
+  readonly reason?: 'budget' | 'empty';
 }
 
-function utf8Bytes(value: string): number {
+export interface NativeContextAllocation {
+  readonly context: NativeAgentAdditionalContext;
+  /** One allocation per requested section, in request order. */
+  readonly sections: readonly NativeContextSectionAllocation[];
+  /** Total UTF-8 bytes of every payload value; never exceeds `totalBytes`. */
+  readonly bytes: number;
+}
+
+export function utf8Bytes(value: string): number {
   return Buffer.byteLength(value, 'utf8');
 }
 
-/** Largest prefix that fits `max` bytes without splitting a surrogate pair. */
+/** Largest prefix that fits `max` bytes without splitting a code point. */
 function bytePrefixLength(value: string, max: number): number {
   if (utf8Bytes(value) <= max) return value.length;
   let low = 0;
@@ -75,61 +94,161 @@ function orderedKey(key: string, index: number, total: number): string {
   return `${key}_${String(index + 1).padStart(2, '0')}`;
 }
 
+export interface NativeContextLimits {
+  /** Byte cap of a single payload value (Codex chunks above it). */
+  readonly entryBytes?: number;
+  /** The shared budget all sections draw from. */
+  readonly totalBytes?: number;
+  /**
+   * Section profile that sizes its own payload (a switch handoff digest
+   * carries its own counts and recovery list). Return the value to place for
+   * a section, or `undefined` to keep `section.value` unchanged.
+   * `sectionValueKey` restricts the profile to one section key, so a profile
+   * can never rewrite another section's content.
+   */
+  readonly sectionValueKey?: string;
+  readonly sectionValue?: (
+    section: NativeContextSection,
+    remainingBytes: number,
+  ) => string | undefined;
+  /**
+   * Inspect the payload actually allocated for a profiled section (its entry
+   * keys and byte count) so the profile can reconcile its own report against
+   * the real payload; may throw to refuse an inconsistent assembly.
+   */
+  readonly sectionSettled?: (
+    section: NativeContextSection,
+    index: number,
+    actual: {
+      readonly keys: readonly string[];
+      /** UTF-8 bytes of the payload entries, marker inclusive. */
+      readonly bytes: number;
+      readonly truncated: boolean;
+      /** The payload entries this section owns, keyed and verbatim. */
+      readonly entries: ReadonlyArray<readonly [string, NativeAgentAdditionalContextEntry]>;
+    },
+  ) => void;
+}
+
 /**
- * Compose provider context entries from sections in priority order.
+ * Allocate the shared provider context budget once, in priority order.
  *
- * Every section draws from the one shared budget: earlier sections are kept
- * whole, the section that exhausts the budget loses its tail (marked), and
- * lower-priority sections after it are dropped. Callers therefore order host
- * policy and this turn's explicit selections before a switch handoff digest.
+ * Every section is charged the UTF-8 bytes its entries occupy; the profile is
+ * offered exactly the bytes that remain, so a bounded profile (the switch
+ * handoff digest) and the payload can never disagree. Earlier sections are
+ * kept whole, the section that exhausts the budget loses its tail (marked),
+ * and lower-priority sections after it are dropped. The returned payload and
+ * the per-section allocations come from the same pass, so a receipt or any
+ * other projection never reverse-engineers the payload by key prefix.
  * User text is never part of this structure, so trimming cannot remove it.
  */
-export function buildNativeAdditionalContext(
+export function allocateNativeContext(
   sections: readonly NativeContextSection[],
-  limits: { entryBytes?: number; totalBytes?: number } = {},
-): NativeAgentAdditionalContext {
+  limits: NativeContextLimits = {},
+): NativeContextAllocation {
   const entryBytes = limits.entryBytes ?? NATIVE_CONTEXT_ENTRY_MAX_BYTES;
   const totalBytes = limits.totalBytes ?? NATIVE_CONTEXT_TOTAL_MAX_BYTES;
+  const markerBytes = utf8Bytes(TRUNCATION_MARKER);
   const context: NativeAgentAdditionalContext = {};
+  const allocations: NativeContextSectionAllocation[] = [];
   let used = 0;
+  let exhausted = false;
 
   for (const section of sections) {
-    if (section.value.length === 0) continue;
+    if (section.value.length === 0) {
+      allocations.push({
+        status: 'omitted',
+        keys: [],
+        bytes: 0,
+        truncated: false,
+        reason: 'empty',
+      });
+      continue;
+    }
     const remaining = totalBytes - used;
-    if (remaining <= utf8Bytes(TRUNCATION_MARKER)) break;
+    // A section cannot be represented by less than the marker: budget spent.
+    if (exhausted || remaining <= markerBytes) {
+      exhausted = true;
+      allocations.push({
+        status: 'omitted',
+        keys: [],
+        bytes: 0,
+        truncated: false,
+        reason: 'budget',
+      });
+      continue;
+    }
+    const profiled =
+      limits.sectionValue &&
+      (limits.sectionValueKey === undefined || limits.sectionValueKey === section.key)
+        ? limits.sectionValue(section, remaining)
+        : undefined;
+    const source = profiled ?? section.value;
+    // A profile may itself decline the section (a digest that fits nothing).
+    if (source.length === 0) {
+      allocations.push({
+        status: 'omitted',
+        keys: [],
+        bytes: 0,
+        truncated: false,
+        reason: 'budget',
+      });
+      continue;
+    }
     // A section that cannot fit whole loses its tail to the marker, so the
     // provider is told material was omitted instead of silently cut.
-    const value =
-      utf8Bytes(section.value) > remaining
-        ? `${section.value.slice(
-            0,
-            bytePrefixLength(section.value, remaining - utf8Bytes(TRUNCATION_MARKER)),
-          )}${TRUNCATION_MARKER}`
-        : section.value;
+    const cutByBudget = utf8Bytes(source) > remaining;
+    const value = cutByBudget
+      ? `${source.slice(0, bytePrefixLength(source, remaining - markerBytes))}${TRUNCATION_MARKER}`
+      : source;
+    const keys: string[] = [];
+    let bytes = 0;
     const chunks = splitByBytes(value, entryBytes);
-    let truncated = value !== section.value;
     for (const [index, chunk] of chunks.entries()) {
       const available = totalBytes - used;
-      if (available <= 0) {
-        truncated = true;
-        break;
+      if (available <= 0) break;
+      let kept = chunk;
+      if (utf8Bytes(kept) > available) {
+        const body = bytePrefixLength(kept, available - markerBytes);
+        kept = body > 0 ? `${kept.slice(0, body)}${TRUNCATION_MARKER}` : '';
       }
-      let value = chunk;
-      if (utf8Bytes(value) > available) {
-        const markerBytes = utf8Bytes(TRUNCATION_MARKER);
-        const body = bytePrefixLength(value, Math.max(0, available - markerBytes));
-        value = body > 0 ? `${value.slice(0, body)}${TRUNCATION_MARKER}` : '';
-        truncated = true;
-      }
-      if (value.length === 0) break;
-      const key = orderedKey(section.key, index, chunks.length);
-      context[key] = { kind: section.kind, value };
-      used += utf8Bytes(value);
+      if (kept.length === 0) break;
+      const allocKey = orderedKey(section.key, index, chunks.length);
+      context[allocKey] = { kind: section.kind, value: kept };
+      keys.push(allocKey);
+      used += utf8Bytes(kept);
+      bytes += utf8Bytes(kept);
     }
-    if (truncated) break;
+    // A tail cut anywhere in this section means lower-priority sections cannot fit.
+    const truncated = cutByBudget || bytes !== utf8Bytes(value) || value !== section.value;
+    allocations.push({
+      status: keys.length ? 'assembled' : 'omitted',
+      keys,
+      bytes,
+      truncated,
+      ...(keys.length ? {} : { reason: 'budget' as const }),
+    });
+    if (
+      limits.sectionSettled &&
+      (limits.sectionValueKey === undefined || limits.sectionValueKey === section.key)
+    )
+      limits.sectionSettled(section, allocations.length - 1, {
+        keys,
+        bytes,
+        truncated,
+        entries: keys.map((key) => [key, context[key]!] as const),
+      });
+    if (truncated) exhausted = true;
   }
+  return { context, sections: allocations, bytes: used };
+}
 
-  return context;
+/** Payload only, for callers that drive a provider without receipts. */
+export function buildNativeAdditionalContext(
+  sections: readonly NativeContextSection[],
+  limits: NativeContextLimits = {},
+): NativeAgentAdditionalContext {
+  return allocateNativeContext(sections, limits).context;
 }
 
 const MEMORY_KEY = 'memoflow_memory_';
@@ -169,23 +288,25 @@ export function nativeMemorySections(
   }));
 }
 
-/** Count the actual chunks retained by the shared allocator, including its UTF-8 cut. */
-export function assembledMemoryReceipt(
-  previews: readonly MemoryContextSection[],
-  context: NativeAgentAdditionalContext,
+/** One memory node of an assembly plan; `sectionIndex` is its allocation position. */
+export interface NativeMemoryPlanNode {
+  readonly preview: MemoryContextSection;
+  readonly ref: string;
+  readonly sectionIndex: number;
+}
+
+/** Project the allocator's per-section result into the per-item memory receipt. */
+export function memoryReceiptFromAllocation(
+  nodes: readonly NativeMemoryPlanNode[],
+  allocation: NativeContextAllocation,
 ): MemoryDeliveryReceipt {
-  const items = nativeMemorySections(previews).map<MemoryDeliveryReceipt['items'][number]>(
-    ({ key, value }, index) => {
-      const kept = Object.entries(context)
-        .filter(([id]) => id === key || id.startsWith(key + '_'))
-        .map(([, entry]) => entry.value)
-        .join('');
-      const { source: sourceId, truncated } = previews[index]!;
-      if (!kept || (kept === TRUNCATION_MARKER && kept !== value))
-        return { status: 'omitted', sourceId, reason: 'budget' };
-      return { status: 'assembled', sourceId, truncated: truncated || kept !== value };
-    },
-  );
+  const items = nodes.map<MemoryDeliveryReceipt['items'][number]>((node) => {
+    const allocated = allocation.sections[node.sectionIndex];
+    const { source, truncated } = node.preview;
+    if (!allocated || allocated.status !== 'assembled')
+      return { status: 'omitted', sourceId: source, reason: 'budget' };
+    return { status: 'assembled', sourceId: source, truncated: truncated || allocated.truncated };
+  });
   return {
     status: items.some((item) => item.status === 'assembled') ? 'assembled' : 'not_delivered',
     items,
@@ -212,5 +333,16 @@ export function settleMemoryReceipt(
           ? 'partial'
           : 'delivered',
     items,
+  };
+}
+
+/** Every selected memory item was omitted before assembly (validation, cancel, failure). */
+export function omittedMemoryReceipt(
+  count: number,
+  reason: MemoryFailure['status'] | 'send_failed' | 'budget',
+): MemoryDeliveryReceipt {
+  return {
+    status: 'not_delivered',
+    items: Array.from({ length: count }, () => ({ status: 'omitted', reason })),
   };
 }

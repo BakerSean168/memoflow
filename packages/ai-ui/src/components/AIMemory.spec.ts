@@ -7,6 +7,7 @@ import { createI18n } from 'vue-i18n';
 import { describe, expect, it, vi } from 'vitest';
 import { productionLocaleMessages } from '@ai-ui-test-host/locales/production-messages';
 import AIMemoryPicker from './AIMemoryPicker.vue';
+import AIMemoryReceipt from './AIMemoryReceipt.vue';
 import AIMemorySave from './AIMemorySave.vue';
 import {
   ChatMemoryKey,
@@ -205,6 +206,51 @@ describe('AIMemorySave confirmation', () => {
     await flushPromises();
     expect(cancel).toHaveBeenCalledTimes(1);
     expect(confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('AIMemoryReceipt counts', () => {
+  it('counts assembled items apart from sent ones instead of calling them sent', () => {
+    const wrapper = mount(AIMemoryReceipt, {
+      props: {
+        receipt: {
+          status: 'assembled',
+          items: [
+            { status: 'assembled', sourceId: 'svc.memory', truncated: false },
+            { status: 'assembled', sourceId: 'svc.memory', truncated: true },
+            { status: 'omitted', sourceId: 'svc.memory', reason: 'budget' },
+          ],
+        },
+      },
+      global: { plugins: [i18n()] },
+    });
+    const text = wrapper.text();
+    expect(text).toContain('记忆回执');
+    expect(text).toContain('已组装 2 项，已发送 0 项，未纳入 1 项');
+    expect(text).toContain('已组装');
+    expect(text).toContain('未纳入');
+    expect(text).toContain('超出本轮上下文预算');
+    expect(text).not.toContain('已发送 2 项');
+  });
+
+  it('never promises that cancelled or failed items were withdrawn', () => {
+    const wrapper = mount(AIMemoryReceipt, {
+      props: {
+        receipt: {
+          status: 'not_delivered',
+          items: [
+            { status: 'omitted', sourceId: 'svc.memory', reason: 'cancelled' },
+            { status: 'omitted', sourceId: 'svc.memory', reason: 'send_failed' },
+          ],
+        },
+      },
+      global: { plugins: [i18n()] },
+    });
+    const text = wrapper.text();
+    expect(text).toContain('未发送');
+    expect(text).toContain('已取消');
+    expect(text).toContain('发送失败');
+    expect(text).not.toMatch(/撤回|撤销/);
   });
 });
 
