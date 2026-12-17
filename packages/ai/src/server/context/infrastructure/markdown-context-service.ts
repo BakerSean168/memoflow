@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, promises as fs } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { chunkMarkdown } from '@memoflow/markdown';
 import { z } from 'zod';
 import { ContextSqlite } from './context-sqlite';
-import { chunkMarkdown } from '../application/chunker';
 import { ContextServiceError } from '../application/platform-context-service';
 import type {
   ContextChunk,
@@ -28,6 +28,16 @@ const metadataSchema = z
   })
   .strict();
 const valid = (s: string) => /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(s) && s !== '..';
+function chunksForDocument(path: string, source: string, revision: string): ContextChunk[] {
+  return chunkMarkdown(source).map((chunk) => ({
+    path,
+    headingPath: [...chunk.headingPath],
+    lineStart: chunk.startLine,
+    lineEnd: chunk.endLine,
+    content: chunk.content,
+    revision,
+  }));
+}
 export class MarkdownContextService implements PlatformContextService {
   private db!: ContextSqlite;
   private lockDb!: ContextSqlite;
@@ -172,7 +182,7 @@ export class MarkdownContextService implements PlatformContextService {
         args: [path, d.datasetId, d.objectType, d.layer, d.revision],
       },
     ];
-    chunkMarkdown(path, source, d.revision).forEach((c, i) =>
+    chunksForDocument(path, source, d.revision).forEach((c, i) =>
       statements.push({
         sql: 'INSERT INTO ai_context_chunks VALUES (?,?,?,?)',
         args: [path, i, c.content, JSON.stringify(c)],
@@ -249,7 +259,7 @@ export class MarkdownContextService implements PlatformContextService {
       const item = await this.read(path);
       if (!item || chunk.path !== path || item.d.revision !== chunk.revision)
         throw new ContextServiceError('CONFLICT');
-      const actual = chunkMarkdown(path, item.source, item.d.revision).find(
+      const actual = chunksForDocument(path, item.source, item.d.revision).find(
         (c) =>
           c.lineStart === chunk.lineStart &&
           c.lineEnd === chunk.lineEnd &&
@@ -362,7 +372,8 @@ export class MarkdownContextService implements PlatformContextService {
       let chunks = 0;
       for (const document of docs) {
         const item = await this.read(this.path(document));
-        if (item) chunks += chunkMarkdown(this.path(document), item.source, item.d.revision).length;
+        if (item)
+          chunks += chunksForDocument(this.path(document), item.source, item.d.revision).length;
       }
       return { documents: docs.length, chunks };
     });
