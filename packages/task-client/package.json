@@ -15,13 +15,9 @@
     }
   },
   "dependencies": {
-    "@memoflow/goal-contracts": "workspace:*",
     "@memoflow/http-client": "workspace:*",
     "@memoflow/ipc-client": "workspace:*",
-    "@memoflow/label-contracts": "workspace:*",
-    "@memoflow/shared-primitives": "workspace:*",
     "@memoflow/task-contracts": "workspace:*",
-    "@memoflow/utils": "workspace:*",
     "@memoflow/task-workspace-contracts": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",
     "@memoflow/desktop-contracts": "workspace:*"

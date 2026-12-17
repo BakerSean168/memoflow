@@ -2,7 +2,7 @@
   "types": "./dist/index.d.ts",
   "version": "0.0.1",
   "type": "module",
-  "description": "AI \u6a21\u5757 - \u5bf9\u8bdd\u7ba1\u7406\u3001\u5185\u5bb9\u751f\u6210\u3001\u914d\u989d\u7ba1\u7406\u3001\u63d0\u4f9b\u5546\u914d\u7f6e",
+  "description": "AI 模块 - 对话管理、内容生成、配额管理、提供商配置",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -39,7 +39,6 @@
     "@libsql/client": "0.18.0",
     "@memoflow/agent-gateway": "workspace:*",
     "@memoflow/database": "workspace:*",
-    "@memoflow/http-client": "workspace:*",
     "@memoflow/goal-contracts": "workspace:*",
     "@memoflow/markdown": "workspace:*",
     "undici": "^8.11.2",
@@ -50,7 +49,6 @@
     "@memoflow/ai-contracts": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",
     "@memoflow/host-runtime": "workspace:*",
-    "@memoflow/ipc-client": "workspace:*",
     "@memoflow/data-portability-contracts": "workspace:*",
     "express": "^5.2.1",
     "@memoflow/notification-contracts": "workspace:*",
@@ -71,7 +69,9 @@
   "main": "./dist/index.js",
   "devDependencies": {
     "@types/express": "^5.0.0",
-    "@memoflow/ai-client": "workspace:*"
+    "@memoflow/test-utils": "workspace:*",
+    "@memoflow/powersync-schema": "workspace:*",
+    "@memoflow/ipc-client": "workspace:*"
   },
   "files": [
     "dist"

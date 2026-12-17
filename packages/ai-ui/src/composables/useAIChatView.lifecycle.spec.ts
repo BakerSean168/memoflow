@@ -5,6 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ok } from '@memoflow/transport-contracts/result';
 import { createNativeAgentFlowFixture } from '@memoflow/ai/testing';
+import {
+  createAgentRegistryIpcClient,
+  createAssistantRuntimeIpcClient,
+  createLocalAgentIpcClient,
+} from '@memoflow/ai-client';
 import { flushPromises, shallowMount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
@@ -1186,7 +1191,14 @@ describe('AI conversation restoration and business navigation', () => {
 async function nativeFlow() {
   const directory = await mkdtemp(join(tmpdir(), 'memoflow-native-flow-'));
   vi.stubEnv('CODEX_HOME', directory);
-  const flow = createNativeAgentFlowFixture(directory);
+  const rawFlow = createNativeAgentFlowFixture(directory);
+  const ipc = rawFlow.ipc as unknown as Parameters<typeof createLocalAgentIpcClient>[0];
+  const flow = {
+    ...rawFlow,
+    local: createLocalAgentIpcClient(ipc),
+    registryClient: createAgentRegistryIpcClient(ipc),
+    assistant: createAssistantRuntimeIpcClient(ipc),
+  };
   fixture.goal.goalWorkflowRun.value = null;
   fixture.task.taskWorkflowRun.value = null;
   fixture.knowledge.knowledgeCaptureRun.value = null;

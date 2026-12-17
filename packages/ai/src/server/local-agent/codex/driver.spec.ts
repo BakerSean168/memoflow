@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LocalAgentStatusSchema } from '@memoflow/ai-contracts';
+import { AIChannels, AIStreamChannels } from '@memoflow/desktop-contracts';
 import {
   createNativeAgentFlowFixture,
   type NativeProbeFailure,
@@ -12,6 +13,36 @@ import {
 import type { LocalAgentConnection } from '@memoflow/ai-contracts';
 import { NativeRpcTransport } from '../native-rpc-transport';
 import { CodexDriver } from './driver';
+
+type NativeFlowFixture = ReturnType<typeof createNativeAgentFlowFixture>;
+
+async function probeDefaultDriver(flow: NativeFlowFixture) {
+  const result = await flow.ipc.invoke(AIChannels.LOCAL_AGENT, {
+    action: 'probe_default',
+    driver: 'codex',
+  });
+  if (!result.ok) throw result.error;
+  return LocalAgentStatusSchema.parse(result.data);
+}
+
+function subscribeCatalog(
+  flow: NativeFlowFixture,
+  listener: (change: { key: string; status: unknown }) => void,
+): () => void {
+  const bridge = flow.ipc.getBridge?.() as
+    | {
+        on(channel: string, cb: (...args: unknown[]) => void): void;
+        off(channel: string, cb: (...args: unknown[]) => void): void;
+      }
+    | undefined;
+  if (!bridge) return () => undefined;
+  const handler = (payload: unknown) => {
+    const change = payload as { key: string; status: unknown };
+    if (change && typeof change.key === 'string') listener(change);
+  };
+  bridge.on(AIStreamChannels.LOCAL_AGENT_CATALOG, handler);
+  return () => bridge.off(AIStreamChannels.LOCAL_AGENT_CATALOG, handler);
+}
 
 const connection: LocalAgentConnection = {
   id: 'connection',
@@ -220,7 +251,7 @@ describe('Codex native driver', () => {
           message:
             'Native startup or RPC failed PRIVATE_STDERR_FIXTURE C:\\\\Users\\\\PRIVATE_HOME_FIXTURE user@PRIVATE_ACCOUNT_FIXTURE.test api_key=PRIVATE_KEY_FIXTURE',
         } as NativeProbeFailure);
-        const result = await flow.local.probeDefaultDriver('codex');
+        const result = await probeDefaultDriver(flow);
         expect(LocalAgentStatusSchema.parse(result)).toEqual({ status, message });
         expect(JSON.stringify(result)).not.toContain('PRIVATE_');
         expect(JSON.stringify(logs.flatMap((log) => log.mock.calls))).not.toContain('PRIVATE_');
@@ -239,9 +270,9 @@ describe('Codex native driver', () => {
     vi.stubEnv('CODEX_HOME', directory);
     const flow = createNativeAgentFlowFixture(directory);
     const changes: Array<{ key: string; status: unknown }> = [];
-    const unsubscribe = flow.local.subscribeCatalog((change) => changes.push(change));
+    const unsubscribe = subscribeCatalog(flow, (change) => changes.push(change));
     try {
-      const result = await flow.local.probeDefaultDriver('codex');
+      const result = await probeDefaultDriver(flow);
       expect(result.status).toBe('ready');
       expect(changes).toHaveLength(1);
       expect(changes[0]).toMatchObject({
@@ -251,7 +282,7 @@ describe('Codex native driver', () => {
       expect(changes[0].status).not.toHaveProperty('account');
       expect(changes[0].status).not.toHaveProperty('lastExecutionFailure');
       unsubscribe();
-      await flow.local.probeDefaultDriver('codex');
+      await probeDefaultDriver(flow);
       expect(changes).toHaveLength(1);
     } finally {
       await flow.close();

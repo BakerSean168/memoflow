@@ -5,6 +5,10 @@ import { join } from 'node:path';
 // transport. Production sources in this package never import the AI scope.
 // eslint-disable-next-line @nx/enforce-module-boundaries
 import { createNativeAgentFlowFixture, type NativeProbeFailure } from '@memoflow/ai/testing';
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import { createLocalAgentIpcClient } from '@memoflow/ai-client';
+// eslint-disable-next-line @nx/enforce-module-boundaries
+import { createAgentRegistryIpcClient } from '@memoflow/ai-client/agent-instance';
 import { ref } from 'vue';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
@@ -33,6 +37,14 @@ import {
 } from '@setting-ui-test-host/di/keys';
 import { installSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
 import { productionLocaleMessages } from '@setting-ui-test-host/locales/production-messages';
+
+function nativeAgentClients(flow: ReturnType<typeof createNativeAgentFlowFixture>) {
+  const ipc = flow.ipc as unknown as Parameters<typeof createLocalAgentIpcClient>[0];
+  return {
+    local: createLocalAgentIpcClient(ipc),
+    registryClient: createAgentRegistryIpcClient(ipc),
+  };
+}
 
 const confirmMock = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => ({
@@ -1940,6 +1952,7 @@ it.each([
     const directory = await mkdtemp(join(tmpdir(), 'memoflow-probe-privacy-'));
     vi.stubEnv('CODEX_HOME', directory);
     const flow = createNativeAgentFlowFixture(directory);
+    const { local, registryClient } = nativeAgentClients(flow);
     const diagnostics =
       'PRIVATE_STDERR_FIXTURE C:\\Users\\PRIVATE_HOME_FIXTURE user@PRIVATE_ACCOUNT_FIXTURE.test api_key=PRIVATE_KEY_FIXTURE';
     const prefix = code === 401 ? '401 Unauthorized ' : 'Native startup or RPC failed ';
@@ -1955,12 +1968,12 @@ it.each([
       const { wrapper, localClient } = await setup({ native: true, dom: true });
       localClient.probeDefaultDriver.mockImplementation(async (driver) =>
         driver === 'codex'
-          ? flow.local.probeDefaultDriver(driver)
+          ? local.probeDefaultDriver(driver)
           : { status: 'not_installed', message: 'Other fixture Agent not installed' },
       );
       await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
       await vi.waitFor(() => expect(localClient.probeDefaultDriver).toHaveBeenCalledWith('codex'));
-      const result = await flow.local.probeDefaultDriver('codex');
+      const result = await local.probeDefaultDriver('codex');
       expect(LocalAgentStatusSchema.parse(result)).toEqual({ status, message });
       await vi.waitFor(() =>
         expect(wrapper.get('[data-testid="ai-provider-select-agent:codex"]').text()).toContain(
@@ -2718,11 +2731,12 @@ it('saves the selected managed executable and asks that same Codex for its model
   const directory = await mkdtemp(join(tmpdir(), 'memoflow-managed-flow-'));
   vi.stubEnv('CODEX_HOME', directory);
   const flow = createNativeAgentFlowFixture(directory);
+  const { local, registryClient } = nativeAgentClients(flow);
   const executable = join(directory, 'managed-codex', '0.177.4', 'codex');
   try {
     const { wrapper, registry, localClient, bridge } = await setup({ native: true });
     const original = (await registry.list()).instances.find((item) => item.instanceId === 'codex')!;
-    await flow.registryClient.execute({
+    await registryClient.execute({
       action: 'create',
       instance: {
         instanceId: original.instanceId,
@@ -2733,19 +2747,19 @@ it('saves the selected managed executable and asks that same Codex for its model
         nativeConfig: original.nativeConfig,
       },
     });
-    registry.list.mockImplementation(() => flow.registryClient.list());
+    registry.list.mockImplementation(() => registryClient.list());
     registry.execute.mockImplementation(
       (raw) =>
-        flow.registryClient.execute(AgentRegistryCommandSchema.parse(raw)) as ReturnType<
+        registryClient.execute(AgentRegistryCommandSchema.parse(raw)) as ReturnType<
           typeof registry.execute
         >,
     );
-    localClient.listConnections.mockImplementation(() => flow.local.listConnections());
+    localClient.listConnections.mockImplementation(() => local.listConnections());
     localClient.probeConnection.mockImplementation((...args: unknown[]) =>
-      flow.local.probeConnection(String(args[0])),
+      local.probeConnection(String(args[0])),
     );
     localClient.cachedCatalogConnection.mockImplementation((id) =>
-      flow.local.cachedCatalogConnection(id),
+      local.cachedCatalogConnection(id),
     );
     await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
     await flushPromises();
@@ -2782,7 +2796,7 @@ it('saves the selected managed executable and asks that same Codex for its model
     );
     await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
     await flushPromises();
-    const saved = (await flow.registryClient.list()).instances.find(
+    const saved = (await registryClient.list()).instances.find(
       (item) => item.instanceId === 'codex',
     );
     expect(saved?.nativeConfig?.executablePath).toBe(executable);

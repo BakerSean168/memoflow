@@ -39,15 +39,12 @@
   "dependencies": {
     "@memoflow/data-portability-contracts": "workspace:*",
     "@memoflow/database": "workspace:*",
-    "@memoflow/goal-contracts": "workspace:*",
     "@memoflow/host-runtime": "workspace:*",
     "@memoflow/notification-contracts": "workspace:*",
     "@memoflow/operations-contracts": "workspace:*",
     "@memoflow/patterns": "workspace:*",
     "@memoflow/reliable-messaging-contracts": "workspace:*",
-    "@memoflow/schedule-contracts": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",
-    "@memoflow/task-contracts": "workspace:*",
     "@memoflow/time": "workspace:*",
     "@memoflow/utils": "workspace:*",
     "express": "^5.2.1",
@@ -59,6 +56,14 @@
     "@memoflow/powersync-schema": "workspace:*",
     "@memoflow/scheduler": "workspace:*",
     "@types/express": "^5.0.0",
-    "@powersync/node": "1.1.0"
+    "@powersync/node": "1.1.0",
+    "@memoflow/goal-contracts": "workspace:*",
+    "@memoflow/schedule-contracts": "workspace:*",
+    "@memoflow/task-contracts": "workspace:*",
+    "@memoflow/test-utils": "workspace:*",
+    "@memoflow/routine": "workspace:*",
+    "@memoflow/task": "workspace:*",
+    "@memoflow/goal": "workspace:*",
+    "@memoflow/schedule-orchestration": "workspace:*"
   }
 }

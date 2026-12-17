@@ -44,6 +44,7 @@
     "@memoflow/shared-primitives": "workspace:*"
   },
   "devDependencies": {
-    "@types/express": "^5.0.0"
+    "@types/express": "^5.0.0",
+    "@memoflow/test-utils": "workspace:*"
   }
 }

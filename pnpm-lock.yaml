@@ -362,9 +362,6 @@ importers:
       '@memoflow/host-runtime':
         specifier: workspace:*
         version: link:../../packages/host-runtime
-      '@memoflow/http-client':
-        specifier: workspace:*
-        version: link:../../packages/http-client
       '@memoflow/label':
         specifier: workspace:*
         version: link:../../packages/label
@@ -519,6 +516,12 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@memoflow/cloud-auth-contracts':
+        specifier: workspace:*
+        version: link:../../packages/cloud-auth-contracts
+      '@memoflow/test-utils':
+        specifier: workspace:*
+        version: link:../../packages/test-utils
       '@modelcontextprotocol/client':
         specifier: 2.3.1
         version: 2.3.1
@@ -618,9 +621,6 @@ importers:
       '@memoflow/data-portability-contracts':
         specifier: workspace:*
         version: link:../../packages/data-portability-contracts
-      '@memoflow/database':
-        specifier: workspace:*
-        version: link:../../packages/database
       '@memoflow/desktop-contracts':
         specifier: workspace:*
         version: link:../../packages/desktop-contracts
@@ -729,9 +729,6 @@ importers:
       '@memoflow/setting-contracts':
         specifier: workspace:*
         version: link:../../packages/setting-contracts
-      '@memoflow/setting-ui':
-        specifier: workspace:*
-        version: link:../../packages/setting-ui
       '@memoflow/shared-primitives':
         specifier: workspace:*
         version: link:../../packages/shared-primitives
@@ -750,6 +747,9 @@ importers:
       '@memoflow/task-workspace-contracts':
         specifier: workspace:*
         version: link:../../packages/task-workspace-contracts
+      '@memoflow/time':
+        specifier: workspace:*
+        version: link:../../packages/time
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../../packages/transport-contracts
@@ -910,6 +910,12 @@ importers:
       '@lucide/vue':
         specifier: ^1.48.0
         version: 1.48.0(vue@3.5.43(@typescript/typescript6@6.0.2))
+      '@memoflow/setting-ui':
+        specifier: workspace:*
+        version: link:../../packages/setting-ui
+      '@memoflow/test-utils':
+        specifier: workspace:*
+        version: link:../../packages/test-utils
       '@types/better-sqlite3':
         specifier: ^9.6.0
         version: 9.6.0
@@ -1146,9 +1152,6 @@ importers:
       '@lucide/vue':
         specifier: ^1.48.0
         version: 1.48.0(vue@3.5.43(@typescript/typescript6@6.0.2))
-      '@memoflow/account':
-        specifier: workspace:*
-        version: link:../../packages/account
       '@memoflow/account-client':
         specifier: workspace:*
         version: link:../../packages/account-client
@@ -1161,9 +1164,6 @@ importers:
       '@memoflow/agent-gateway':
         specifier: workspace:*
         version: link:../../packages/agent-gateway
-      '@memoflow/ai':
-        specifier: workspace:*
-        version: link:../../packages/ai
       '@memoflow/ai-client':
         specifier: workspace:*
         version: link:../../packages/ai-client
@@ -1182,9 +1182,6 @@ importers:
       '@memoflow/data-portability':
         specifier: workspace:*
         version: link:../../packages/data-portability
-      '@memoflow/database':
-        specifier: workspace:*
-        version: link:../../packages/database
       '@memoflow/goal-client':
         specifier: workspace:*
         version: link:../../packages/goal-client
@@ -1197,78 +1194,39 @@ importers:
       '@memoflow/label':
         specifier: workspace:*
         version: link:../../packages/label
-      '@memoflow/label-contracts':
-        specifier: workspace:*
-        version: link:../../packages/label-contracts
-      '@memoflow/notification':
-        specifier: workspace:*
-        version: link:../../packages/notification
       '@memoflow/notification-client':
         specifier: workspace:*
         version: link:../../packages/notification-client
       '@memoflow/notification-contracts':
         specifier: workspace:*
         version: link:../../packages/notification-contracts
-      '@memoflow/notification-ui':
-        specifier: workspace:*
-        version: link:../../packages/notification-ui
       '@memoflow/relation':
         specifier: workspace:*
         version: link:../../packages/relation
-      '@memoflow/relation-contracts':
-        specifier: workspace:*
-        version: link:../../packages/relation-contracts
-      '@memoflow/repository':
-        specifier: workspace:*
-        version: link:../../packages/repository
       '@memoflow/repository-client':
         specifier: workspace:*
         version: link:../../packages/repository-client
-      '@memoflow/repository-contracts':
-        specifier: workspace:*
-        version: link:../../packages/repository-contracts
-      '@memoflow/repository-ui':
-        specifier: workspace:*
-        version: link:../../packages/repository-ui
-      '@memoflow/routine':
-        specifier: workspace:*
-        version: link:../../packages/routine
       '@memoflow/routine-client':
         specifier: workspace:*
         version: link:../../packages/routine-client
       '@memoflow/schedule-client':
         specifier: workspace:*
         version: link:../../packages/schedule-client
-      '@memoflow/schedule-contracts':
-        specifier: workspace:*
-        version: link:../../packages/schedule-contracts
-      '@memoflow/setting':
-        specifier: workspace:*
-        version: link:../../packages/setting
       '@memoflow/setting-client':
         specifier: workspace:*
         version: link:../../packages/setting-client
       '@memoflow/setting-contracts':
         specifier: workspace:*
         version: link:../../packages/setting-contracts
-      '@memoflow/setting-ui':
-        specifier: workspace:*
-        version: link:../../packages/setting-ui
       '@memoflow/task-client':
         specifier: workspace:*
         version: link:../../packages/task-client
       '@memoflow/task-contracts':
         specifier: workspace:*
         version: link:../../packages/task-contracts
-      '@memoflow/task-ui':
-        specifier: workspace:*
-        version: link:../../packages/task-ui
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../../packages/transport-contracts
-      '@memoflow/ui-core':
-        specifier: workspace:*
-        version: link:../../packages/ui-core
       '@memoflow/ui-vue-shadcn':
         specifier: workspace:*
         version: link:../../packages/ui-vue-shadcn
@@ -1303,9 +1261,30 @@ importers:
       '@faker-js/faker':
         specifier: 10.6.0
         version: 10.6.0
+      '@memoflow/ai-ui':
+        specifier: workspace:*
+        version: link:../../packages/ai-ui
+      '@memoflow/goal-ui':
+        specifier: workspace:*
+        version: link:../../packages/goal-ui
+      '@memoflow/notification-ui':
+        specifier: workspace:*
+        version: link:../../packages/notification-ui
+      '@memoflow/repository-ui':
+        specifier: workspace:*
+        version: link:../../packages/repository-ui
+      '@memoflow/setting-ui':
+        specifier: workspace:*
+        version: link:../../packages/setting-ui
+      '@memoflow/task-ui':
+        specifier: workspace:*
+        version: link:../../packages/task-ui
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../../packages/test-utils
+      '@memoflow/time':
+        specifier: workspace:*
+        version: link:../../packages/time
       msw:
         specifier: 2.15.0
         version: 2.15.0(@types/node@24.13.3)(@typescript/typescript6@6.0.2)
@@ -1345,9 +1324,6 @@ importers:
       '@memoflow/patterns':
         specifier: workspace:*
         version: link:../patterns
-      '@memoflow/reliable-messaging-contracts':
-        specifier: workspace:*
-        version: link:../reliable-messaging-contracts
       '@memoflow/setting-contracts':
         specifier: workspace:*
         version: link:../setting-contracts
@@ -1376,12 +1352,21 @@ importers:
       '@memoflow/notification':
         specifier: workspace:*
         version: link:../notification
+      '@memoflow/reliable-messaging-contracts':
+        specifier: workspace:*
+        version: link:../reliable-messaging-contracts
       '@memoflow/repository':
         specifier: workspace:*
         version: link:../repository
       '@memoflow/routine':
         specifier: workspace:*
         version: link:../routine
+      '@memoflow/schedule':
+        specifier: workspace:*
+        version: link:../schedule
+      '@memoflow/test-utils':
+        specifier: workspace:*
+        version: link:../test-utils
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
@@ -1437,9 +1422,6 @@ importers:
       '@memoflow/desktop-contracts':
         specifier: workspace:*
         version: link:../desktop-contracts
-      '@memoflow/http-client':
-        specifier: workspace:*
-        version: link:../http-client
       '@memoflow/ipc-client':
         specifier: workspace:*
         version: link:../ipc-client
@@ -1468,6 +1450,9 @@ importers:
         specifier: ^2.0.8
         version: 2.0.9
     devDependencies:
+      '@memoflow/test-utils':
+        specifier: workspace:*
+        version: link:../test-utils
       '@vitejs/plugin-vue':
         specifier: 6.0.9
         version: 6.0.9(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.105.0)(sass@1.105.0)(stylus@0.57.0(supports-color@10.2.2))(terser@5.46.1)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.43(@typescript/typescript6@6.0.2))
@@ -1564,12 +1549,6 @@ importers:
       '@memoflow/host-runtime':
         specifier: workspace:*
         version: link:../host-runtime
-      '@memoflow/http-client':
-        specifier: workspace:*
-        version: link:../http-client
-      '@memoflow/ipc-client':
-        specifier: workspace:*
-        version: link:../ipc-client
       '@memoflow/markdown':
         specifier: workspace:*
         version: link:../markdown
@@ -1619,9 +1598,15 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
-      '@memoflow/ai-client':
+      '@memoflow/ipc-client':
         specifier: workspace:*
-        version: link:../ai-client
+        version: link:../ipc-client
+      '@memoflow/powersync-schema':
+        specifier: workspace:*
+        version: link:../powersync-schema
+      '@memoflow/test-utils':
+        specifier: workspace:*
+        version: link:../test-utils
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
@@ -1689,9 +1674,6 @@ importers:
       '@memoflow/goal-contracts':
         specifier: workspace:*
         version: link:../goal-contracts
-      '@memoflow/http-client':
-        specifier: workspace:*
-        version: link:../http-client
       '@memoflow/label-contracts':
         specifier: workspace:*
         version: link:../label-contracts
@@ -1976,18 +1958,12 @@ importers:
       '@memoflow/account-client':
         specifier: workspace:*
         version: link:../account-client
-      '@memoflow/account-contracts':
-        specifier: workspace:*
-        version: link:../account-contracts
       '@memoflow/account-ui':
         specifier: workspace:*
         version: link:../account-ui
       '@memoflow/agent-gateway':
         specifier: workspace:*
         version: link:../agent-gateway
-      '@memoflow/ai':
-        specifier: workspace:*
-        version: link:../ai
       '@memoflow/ai-client':
         specifier: workspace:*
         version: link:../ai-client
@@ -1997,9 +1973,6 @@ importers:
       '@memoflow/ai-ui':
         specifier: workspace:*
         version: link:../ai-ui
-      '@memoflow/assets':
-        specifier: workspace:*
-        version: link:../assets
       '@memoflow/cloud-auth-contracts':
         specifier: workspace:*
         version: link:../cloud-auth-contracts
@@ -2033,9 +2006,6 @@ importers:
       '@memoflow/notification-client':
         specifier: workspace:*
         version: link:../notification-client
-      '@memoflow/notification-contracts':
-        specifier: workspace:*
-        version: link:../notification-contracts
       '@memoflow/notification-ui':
         specifier: workspace:*
         version: link:../notification-ui
@@ -2060,9 +2030,6 @@ importers:
       '@memoflow/schedule-client':
         specifier: workspace:*
         version: link:../schedule-client
-      '@memoflow/schedule-contracts':
-        specifier: workspace:*
-        version: link:../schedule-contracts
       '@memoflow/schedule-ui':
         specifier: workspace:*
         version: link:../schedule-ui
@@ -2151,6 +2118,24 @@ importers:
         specifier: ^2.0.8
         version: 2.0.9
     devDependencies:
+      '@memoflow/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@memoflow/goal':
+        specifier: workspace:*
+        version: link:../goal
+      '@memoflow/notification-contracts':
+        specifier: workspace:*
+        version: link:../notification-contracts
+      '@memoflow/routine-contracts':
+        specifier: workspace:*
+        version: link:../routine-contracts
+      '@memoflow/schedule-contracts':
+        specifier: workspace:*
+        version: link:../schedule-contracts
+      '@memoflow/test-utils':
+        specifier: workspace:*
+        version: link:../test-utils
       '@vitejs/plugin-vue':
         specifier: 6.0.9
         version: 6.0.9(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.105.0)(sass@1.105.0)(stylus@0.57.0(supports-color@10.2.2))(terser@5.46.1)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.43(@typescript/typescript6@6.0.2))
@@ -2205,9 +2190,6 @@ importers:
       '@memoflow/desktop-contracts':
         specifier: workspace:*
         version: link:../desktop-contracts
-      '@memoflow/http-client':
-        specifier: workspace:*
-        version: link:../http-client
       '@memoflow/ipc-client':
         specifier: workspace:*
         version: link:../ipc-client
@@ -2318,9 +2300,6 @@ importers:
 
   packages/database:
     dependencies:
-      '@memoflow/utils':
-        specifier: workspace:*
-        version: link:../utils
       '@prisma/adapter-pg':
         specifier: 7.10.0
         version: 7.10.0
@@ -2431,6 +2410,12 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@memoflow/powersync-schema':
+        specifier: workspace:*
+        version: link:../powersync-schema
+      '@memoflow/scheduler':
+        specifier: workspace:*
+        version: link:../scheduler
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils
@@ -2713,6 +2698,9 @@ importers:
         specifier: workspace:*
         version: link:../utils
     devDependencies:
+      '@memoflow/powersync-schema':
+        specifier: workspace:*
+        version: link:../powersync-schema
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils
@@ -2777,9 +2765,6 @@ importers:
       '@memoflow/desktop-contracts':
         specifier: workspace:*
         version: link:../desktop-contracts
-      '@memoflow/goal-contracts':
-        specifier: workspace:*
-        version: link:../goal-contracts
       '@memoflow/host-runtime':
         specifier: workspace:*
         version: link:../host-runtime
@@ -2795,15 +2780,9 @@ importers:
       '@memoflow/reliable-messaging-contracts':
         specifier: workspace:*
         version: link:../reliable-messaging-contracts
-      '@memoflow/schedule-contracts':
-        specifier: workspace:*
-        version: link:../schedule-contracts
       '@memoflow/shared-primitives':
         specifier: workspace:*
         version: link:../shared-primitives
-      '@memoflow/task-contracts':
-        specifier: workspace:*
-        version: link:../task-contracts
       '@memoflow/time':
         specifier: workspace:*
         version: link:../time
@@ -2820,12 +2799,36 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@memoflow/goal':
+        specifier: workspace:*
+        version: link:../goal
+      '@memoflow/goal-contracts':
+        specifier: workspace:*
+        version: link:../goal-contracts
       '@memoflow/powersync-schema':
         specifier: workspace:*
         version: link:../powersync-schema
+      '@memoflow/routine':
+        specifier: workspace:*
+        version: link:../routine
+      '@memoflow/schedule-contracts':
+        specifier: workspace:*
+        version: link:../schedule-contracts
+      '@memoflow/schedule-orchestration':
+        specifier: workspace:*
+        version: link:../schedule-orchestration
       '@memoflow/scheduler':
         specifier: workspace:*
         version: link:../scheduler
+      '@memoflow/task':
+        specifier: workspace:*
+        version: link:../task
+      '@memoflow/task-contracts':
+        specifier: workspace:*
+        version: link:../task-contracts
+      '@memoflow/test-utils':
+        specifier: workspace:*
+        version: link:../test-utils
       '@powersync/node':
         specifier: 1.1.0
         version: 1.1.0(better-sqlite3@13.0.3)
@@ -2896,9 +2899,6 @@ importers:
       '@memoflow/shared-primitives':
         specifier: workspace:*
         version: link:../shared-primitives
-      '@memoflow/time':
-        specifier: workspace:*
-        version: link:../time
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../transport-contracts
@@ -3029,6 +3029,9 @@ importers:
         specifier: workspace:*
         version: link:../transport-contracts
     devDependencies:
+      '@memoflow/powersync-schema':
+        specifier: workspace:*
+        version: link:../powersync-schema
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils
@@ -3117,6 +3120,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@memoflow/test-utils':
+        specifier: workspace:*
+        version: link:../test-utils
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
@@ -3156,9 +3162,6 @@ importers:
       '@memoflow/ai-contracts':
         specifier: workspace:*
         version: link:../ai-contracts
-      '@memoflow/desktop-contracts':
-        specifier: workspace:*
-        version: link:../desktop-contracts
       '@memoflow/http-client':
         specifier: workspace:*
         version: link:../http-client
@@ -3171,9 +3174,6 @@ importers:
       '@memoflow/repository-contracts':
         specifier: workspace:*
         version: link:../repository-contracts
-      '@memoflow/time':
-        specifier: workspace:*
-        version: link:../time
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../transport-contracts
@@ -3183,9 +3183,6 @@ importers:
       '@memoflow/ui-vue-shadcn':
         specifier: workspace:*
         version: link:../ui-vue-shadcn
-      '@memoflow/utils':
-        specifier: workspace:*
-        version: link:../utils
       '@tanstack/vue-query':
         specifier: 5.103.2
         version: 5.103.2(vue@3.5.43(@typescript/typescript6@6.0.2))
@@ -3257,6 +3254,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@memoflow/powersync-schema':
+        specifier: workspace:*
+        version: link:../powersync-schema
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils
@@ -3290,9 +3290,6 @@ importers:
       '@memoflow/shared-primitives':
         specifier: workspace:*
         version: link:../shared-primitives
-      '@memoflow/transport-contracts':
-        specifier: workspace:*
-        version: link:../transport-contracts
       zod:
         specifier: ^4.6.5
         version: 4.6.5
@@ -3302,30 +3299,15 @@ importers:
       '@lucide/vue':
         specifier: ^1.48.0
         version: 1.48.0(vue@3.5.43(@typescript/typescript6@6.0.2))
-      '@memoflow/desktop-contracts':
-        specifier: workspace:*
-        version: link:../desktop-contracts
-      '@memoflow/http-client':
-        specifier: workspace:*
-        version: link:../http-client
-      '@memoflow/ipc-client':
-        specifier: workspace:*
-        version: link:../ipc-client
       '@memoflow/routine-client':
         specifier: workspace:*
         version: link:../routine-client
       '@memoflow/routine-contracts':
         specifier: workspace:*
         version: link:../routine-contracts
-      '@memoflow/setting-contracts':
-        specifier: workspace:*
-        version: link:../setting-contracts
       '@memoflow/shared-primitives':
         specifier: workspace:*
         version: link:../shared-primitives
-      '@memoflow/time':
-        specifier: workspace:*
-        version: link:../time
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../transport-contracts
@@ -3354,6 +3336,9 @@ importers:
         specifier: ^2.0.8
         version: 2.0.9
     devDependencies:
+      '@memoflow/setting-contracts':
+        specifier: workspace:*
+        version: link:../setting-contracts
       '@vitejs/plugin-vue':
         specifier: 6.0.9
         version: 6.0.9(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.105.0)(sass@1.105.0)(stylus@0.57.0(supports-color@10.2.2))(terser@5.46.1)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.43(@typescript/typescript6@6.0.2))
@@ -3412,6 +3397,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@memoflow/powersync-schema':
+        specifier: workspace:*
+        version: link:../powersync-schema
       '@memoflow/scheduler':
         specifier: workspace:*
         version: link:../scheduler
@@ -3463,15 +3451,6 @@ importers:
       '@memoflow/goal':
         specifier: workspace:*
         version: link:../goal
-      '@memoflow/goal-contracts':
-        specifier: workspace:*
-        version: link:../goal-contracts
-      '@memoflow/notification-contracts':
-        specifier: workspace:*
-        version: link:../notification-contracts
-      '@memoflow/reliable-messaging-contracts':
-        specifier: workspace:*
-        version: link:../reliable-messaging-contracts
       '@memoflow/routine':
         specifier: workspace:*
         version: link:../routine
@@ -3484,9 +3463,6 @@ importers:
       '@memoflow/scheduler':
         specifier: workspace:*
         version: link:../scheduler
-      '@memoflow/shared-primitives':
-        specifier: workspace:*
-        version: link:../shared-primitives
       '@memoflow/task':
         specifier: workspace:*
         version: link:../task
@@ -3494,6 +3470,18 @@ importers:
         specifier: workspace:*
         version: link:../utils
     devDependencies:
+      '@memoflow/goal-contracts':
+        specifier: workspace:*
+        version: link:../goal-contracts
+      '@memoflow/notification-contracts':
+        specifier: workspace:*
+        version: link:../notification-contracts
+      '@memoflow/reliable-messaging-contracts':
+        specifier: workspace:*
+        version: link:../reliable-messaging-contracts
+      '@memoflow/shared-primitives':
+        specifier: workspace:*
+        version: link:../shared-primitives
       tsup:
         specifier: ^8.3.5
         version: 8.5.1(@swc/core@1.16.2(@swc/helpers@0.5.23))(@typescript/typescript6@6.0.2)(jiti@2.7.0)(postcss@8.5.28)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.0)
@@ -3524,9 +3512,6 @@ importers:
       '@memoflow/schedule-contracts':
         specifier: workspace:*
         version: link:../schedule-contracts
-      '@memoflow/setting-contracts':
-        specifier: workspace:*
-        version: link:../setting-contracts
       '@memoflow/shared-primitives':
         specifier: workspace:*
         version: link:../shared-primitives
@@ -3567,6 +3552,12 @@ importers:
         specifier: ^2.0.8
         version: 2.0.9
     devDependencies:
+      '@memoflow/setting-contracts':
+        specifier: workspace:*
+        version: link:../setting-contracts
+      '@memoflow/test-utils':
+        specifier: workspace:*
+        version: link:../test-utils
       '@vitejs/plugin-vue':
         specifier: 6.0.9
         version: 6.0.9(vite@8.3.8(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.105.0)(sass@1.105.0)(stylus@0.57.0(supports-color@10.2.2))(terser@5.46.1)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.43(@typescript/typescript6@6.0.2))
@@ -3622,6 +3613,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@memoflow/powersync-schema':
+        specifier: workspace:*
+        version: link:../powersync-schema
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils
@@ -3671,6 +3665,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@memoflow/powersync-schema':
+        specifier: workspace:*
+        version: link:../powersync-schema
       '@powersync/node':
         specifier: 1.1.0
         version: 1.1.0(better-sqlite3@13.0.3)
@@ -3765,6 +3762,12 @@ importers:
         specifier: ^2.0.8
         version: 2.0.9
     devDependencies:
+      '@memoflow/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@memoflow/ai-client':
+        specifier: workspace:*
+        version: link:../ai-client
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils
@@ -3856,6 +3859,12 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@memoflow/powersync-schema':
+        specifier: workspace:*
+        version: link:../powersync-schema
+      '@memoflow/scheduler':
+        specifier: workspace:*
+        version: link:../scheduler
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils
@@ -3877,21 +3886,12 @@ importers:
       '@memoflow/desktop-contracts':
         specifier: workspace:*
         version: link:../desktop-contracts
-      '@memoflow/goal-contracts':
-        specifier: workspace:*
-        version: link:../goal-contracts
       '@memoflow/http-client':
         specifier: workspace:*
         version: link:../http-client
       '@memoflow/ipc-client':
         specifier: workspace:*
         version: link:../ipc-client
-      '@memoflow/label-contracts':
-        specifier: workspace:*
-        version: link:../label-contracts
-      '@memoflow/shared-primitives':
-        specifier: workspace:*
-        version: link:../shared-primitives
       '@memoflow/task-contracts':
         specifier: workspace:*
         version: link:../task-contracts
@@ -3901,9 +3901,6 @@ importers:
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../transport-contracts
-      '@memoflow/utils':
-        specifier: workspace:*
-        version: link:../utils
 
   packages/task-contracts:
     dependencies:
