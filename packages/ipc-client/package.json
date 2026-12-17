@@ -14,6 +14,7 @@
     }
   },
   "dependencies": {
+    "@memoflow/desktop-contracts": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*"
   },
   "devDependencies": {

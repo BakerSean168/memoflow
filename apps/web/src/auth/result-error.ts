@@ -3,7 +3,7 @@ import {
   translateResultErrorMessage,
   type ResultErrorTranslateFn,
   type TranslateResultErrorOptions,
-} from '@memoflow/http-client';
+} from '@memoflow/transport-contracts/result';
 
 /**
  * Prefer domainCode (e.g. EMAIL_VERIFICATION_REQUIRED, INVALID_OR_EXPIRED_CODE)

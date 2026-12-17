@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 /**
  * Residual 911: CustomNotificationView local ElectronBridge dual retired.
  * Residual 941: local getElectronBridge dual retired — sole host helper in platform/electron-bridge.
- * Uses @memoflow/ipc-client ElectronBridge sole body (same as residual 270 window typing).
+ * Uses @memoflow/desktop-contracts ElectronBridge sole body (same as residual 270 window typing).
  * Residual 270 (soft): window.electronAPI typed as ElectronBridge
  *   (desktop-electron-bridge-window.surface.spec.ts).
  * Residual 909 (soft): app-vue Window uses DesktopAuthApi invoke-only keep-boundary
@@ -15,8 +15,8 @@ import { describe, expect, it } from 'vitest';
 describe('custom notification ElectronBridge dual retired (residual 911/941)', () => {
   const rendererDir = __dirname;
   const view = readFileSync(resolve(rendererDir, 'CustomNotificationView.vue'), 'utf8');
-  const ipcTypes = readFileSync(
-    resolve(rendererDir, '../../../../packages/ipc-client/src/types.ts'),
+  const desktopContracts = readFileSync(
+    resolve(rendererDir, '../../../../packages/desktop-contracts/src/electron-bridge.ts'),
     'utf8',
   );
   const env = readFileSync(resolve(rendererDir, 'env.d.ts'), 'utf8');
@@ -32,11 +32,15 @@ describe('custom notification ElectronBridge dual retired (residual 911/941)', (
     expect(view).not.toContain('window.electronAPI');
   });
 
-  it('keeps sole ElectronBridge object body in ipc-client types', () => {
-    expect(ipcTypes).toMatch(/export interface ElectronBridge\s*\{/);
-    expect(ipcTypes).toContain('invoke(channel: string, ...args: unknown[]): Promise<unknown>');
-    expect(ipcTypes).toContain('on(channel: string, callback: (...args: unknown[]) => void): void');
-    expect(ipcTypes).toContain(
+  it('keeps sole ElectronBridge object body in desktop-contracts', () => {
+    expect(desktopContracts).toMatch(/export interface ElectronBridge\s*\{/);
+    expect(desktopContracts).toContain(
+      'invoke(channel: string, ...args: unknown[]): Promise<unknown>',
+    );
+    expect(desktopContracts).toContain(
+      'on(channel: string, callback: (...args: unknown[]) => void): void',
+    );
+    expect(desktopContracts).toContain(
       'off(channel: string, callback: (...args: unknown[]) => void): void',
     );
   });

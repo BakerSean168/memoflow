@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { contextBridge, ipcRenderer } from 'electron';
 import { GoalWorkspaceChannels } from '@memoflow/desktop-contracts';
-import { createResultIpcClient, type ElectronBridge } from '@memoflow/ipc-client';
+import { createResultIpcClient } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { GoalIpcAdapter } from '@memoflow/goal-client';
 import {

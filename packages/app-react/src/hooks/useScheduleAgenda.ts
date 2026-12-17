@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { CalendarEntryClientDTO } from '@memoflow/schedule-contracts';
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 
 import { useAppSession } from './useAppSession';
 import { useAppPreferences } from '../providers/app-preference-provider';

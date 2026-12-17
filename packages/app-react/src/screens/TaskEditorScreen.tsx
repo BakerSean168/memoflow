@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 
 import { ImportanceLevel } from '@memoflow/shared-primitives';
 import type { LabelClientDTO } from '@memoflow/label-contracts';

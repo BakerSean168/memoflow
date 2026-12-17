@@ -8660,22 +8660,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/http-client/src/__tests__/present-error-message.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/http-client/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/http-client/src/__tests__/result-error.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/http-client/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/http-client/src/__tests__/result-http-envelope.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -12842,6 +12826,22 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/transport-contracts/src/result/error-normalization.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/transport-contracts/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "packages/transport-contracts/src/result/error-presentation.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/transport-contracts/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/transport-contracts/src/result/failure-policy.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14492,7 +14492,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 6
+      "fileCount": 4
     },
     {
       "id": "packages/ipc-client/vitest.config.ts",
@@ -14779,7 +14779,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 6
+      "fileCount": 8
     },
     {
       "id": "packages/ui-core/vitest.config.ts",

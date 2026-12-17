@@ -89,7 +89,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button, Dialog, Label, Textarea } from '@memoflow/ui-vue-shadcn';
 import type { GoalReviewClientDTO, GoalReviewSystemContext } from '@memoflow/goal-contracts';
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 
 import GoalReviewSnapshot from '../GoalReviewSnapshot.vue';
 

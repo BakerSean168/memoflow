@@ -19,8 +19,7 @@
   "dependencies": {
     "@memoflow/ui-host-contracts": "workspace:*",
     "@lucide/vue": "^1.48.0",
-    "@memoflow/http-client": "workspace:*",
-    "@memoflow/ipc-client": "workspace:*",
+    "@memoflow/desktop-contracts": "workspace:*",
     "@memoflow/repository-client": "workspace:*",
     "@memoflow/repository-contracts": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",

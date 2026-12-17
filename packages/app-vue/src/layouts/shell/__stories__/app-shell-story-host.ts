@@ -42,7 +42,7 @@ import {
   AIChannels,
   type DesktopAccessSnapshot,
 } from '@memoflow/desktop-contracts';
-import type { ElectronBridge } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 import { ok } from '@memoflow/transport-contracts/result';
 import { useAccountStore } from '@memoflow/account-ui';
 import { createGoalDraftCheckpointStore } from '@memoflow/goal-ui';

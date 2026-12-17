@@ -6,29 +6,7 @@
  * @module @memoflow/ipc-client
  */
 
-// ============================================================================
-// Electron Bridge (Preload 暴露的接口)
-// ============================================================================
-
-/**
- * Electron API — exposed by preload via contextBridge.
- */
-export interface ElectronBridge {
-  /**
-   * Invoke a main-process handler and wait for the response.
-   */
-  invoke(channel: string, ...args: unknown[]): Promise<unknown>;
-
-  /**
-   * Listen for main-process push messages.
-   */
-  on(channel: string, callback: (...args: unknown[]) => void): void;
-
-  /**
-   * Remove a push-message listener.
-   */
-  off(channel: string, callback: (...args: unknown[]) => void): void;
-}
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 
 // ============================================================================
 // IPC Client Config

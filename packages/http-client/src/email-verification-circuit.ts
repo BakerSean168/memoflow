@@ -11,11 +11,16 @@
  *
  * Budget default is 2 hits per resource (first real probe + one retry),
  * matching the PM-journey acceptance criterion.
+ *
+ * Issue #1677 Phase 1: the domain code, message key and detector are transport
+ * contract values and now live in `@memoflow/transport-contracts/result`; this
+ * module owns only the session-scoped fuse state.
  */
 
-export const EMAIL_VERIFICATION_DOMAIN_CODE = 'EMAIL_VERIFICATION_REQUIRED';
-
-export const EMAIL_VERIFICATION_MESSAGE_KEY = 'errors.EMAIL_VERIFICATION_REQUIRED';
+import {
+  EMAIL_VERIFICATION_DOMAIN_CODE,
+  EMAIL_VERIFICATION_MESSAGE_KEY,
+} from '@memoflow/transport-contracts/result';
 
 /** Default max transport hits per resource per session before short-circuit. */
 export const DEFAULT_EMAIL_VERIFICATION_HIT_BUDGET = 2;
@@ -52,35 +57,6 @@ export function resourceKeyFromUrl(url: string | undefined | null): string {
     const bare = url.split('?')[0]?.split('#')[0];
     return bare && bare.length > 0 ? bare : '*';
   }
-}
-
-export function isEmailVerificationRequiredError(
-  error:
-    | {
-        code?: string;
-        domainCode?: string;
-        message?: string;
-        messageKey?: string;
-        context?: { domainCode?: string; messageKey?: string; [key: string]: unknown };
-      }
-    | null
-    | undefined,
-): boolean {
-  if (!error) return false;
-  const code =
-    error.domainCode ??
-    error.context?.domainCode ??
-    (typeof error.code === 'string' && error.code === EMAIL_VERIFICATION_DOMAIN_CODE
-      ? error.code
-      : undefined);
-  if (code === EMAIL_VERIFICATION_DOMAIN_CODE) return true;
-  if (
-    error.messageKey === EMAIL_VERIFICATION_MESSAGE_KEY ||
-    error.context?.messageKey === EMAIL_VERIFICATION_MESSAGE_KEY
-  ) {
-    return true;
-  }
-  return false;
 }
 
 /**

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DesktopStartupChannels } from '@memoflow/desktop-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
-import type { ElectronBridge, IResultIpcClient } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
+import type { IResultIpcClient } from '@memoflow/ipc-client';
 import { createDesktopStartupService } from './desktop-startup-service';
 
 const snapshot = {

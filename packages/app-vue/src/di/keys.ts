@@ -11,7 +11,7 @@ import type { InjectionKey, Ref } from 'vue';
 import type { CloudAuthDesktopClientPort } from '@memoflow/cloud-auth-contracts';
 import type { ExternalAgentClientPort } from '@memoflow/agent-gateway';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
-import type { ElectronBridge } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 import type { LocalAgentClient, AgentRegistryClient } from '@memoflow/ai-client';
 import type { AIRuntimeSurface } from '@memoflow/ai-contracts';
 import type {
@@ -108,7 +108,7 @@ export const DESKTOP_ACCESS_SNAPSHOT_KEY: InjectionKey<Ref<DesktopAccessSnapshot
 // (no ElectronBridge Pick dual of the sole invoke-api body).
 export const DESKTOP_AUTH_API_KEY: InjectionKey<DesktopAuthApi> = Symbol('DesktopAuthApi');
 
-/** Desktop preload bridge — canonical type from @memoflow/ipc-client. */
+/** Desktop preload bridge — canonical type from @memoflow/desktop-contracts. */
 // Residual 929: ElectronBridge keep-boundary for window controls (invoke+on+off).
 export type { ElectronBridge };
 

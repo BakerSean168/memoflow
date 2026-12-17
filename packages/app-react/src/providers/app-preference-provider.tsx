@@ -15,7 +15,7 @@ import type {
   RegionalPreferences,
   UserPreferenceProfile,
 } from '@memoflow/setting-contracts';
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 
 import { useAppSession } from './app-session-provider';
 import { useAppClientRegistry } from './app-client-registry-provider';

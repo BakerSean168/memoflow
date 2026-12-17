@@ -1,4 +1,4 @@
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 import { computed, ref } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import { _getCommandPaletteState, toggleCommandPalette } from '@memoflow/ui-vue-shadcn';

@@ -25,7 +25,9 @@
  */
 
 // ── Types ──
-export type { ElectronBridge, IpcClientConfig, IResultIpcClient } from './types';
+// `ElectronBridge` is a desktop platform contract and lives in
+// `@memoflow/desktop-contracts` (#1677 Phase 1).
+export type { IpcClientConfig, IResultIpcClient } from './types';
 export { DEFAULT_IPC_CLIENT_CONFIG } from './types';
 
 // ── Result IPC Client ──

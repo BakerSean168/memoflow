@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import type { AccountClientDTO, CloudIdentitySummary } from '@memoflow/account-contracts';
-import { presentErrorMessage } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 
 import { useAppSession } from './useAppSession';
 import { useAccountService } from './useAccountService';

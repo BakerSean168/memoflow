@@ -4,7 +4,8 @@ import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { KeyboardChannels } from '@memoflow/desktop-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
-import { createResultIpcClient, type ElectronBridge } from '@memoflow/ipc-client';
+import { createResultIpcClient } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 import { registerKeyboardHandlers } from '../main/ipc/keyboard-handlers';
 
 // Only Electron's process transport is replaced; preload policy, Result client,

@@ -13,11 +13,8 @@ import type {
   CloudSignInRequest,
   CloudSignUpRequest,
 } from '@memoflow/cloud-auth-contracts';
-import {
-  createResultHttpClient,
-  presentErrorMessage,
-  type IResultHttpClient,
-} from '@memoflow/http-client';
+import { createResultHttpClient, type IResultHttpClient } from '@memoflow/http-client';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 import { MOBILE_API_BASE_URL } from '../constants/auth';
 
 export type AppSessionKind = 'signed-out' | 'authenticating' | 'authenticated' | 'guest' | 'demo';

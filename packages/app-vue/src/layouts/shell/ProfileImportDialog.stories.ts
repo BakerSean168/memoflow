@@ -6,7 +6,7 @@ import {
   type DesktopProfileImportView,
   type ProfileSummary,
 } from '@memoflow/desktop-contracts';
-import type { ElectronBridge } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 import { DESKTOP_BRIDGE_KEY } from '../../di/keys';
 import ProfileImportDialog from './ProfileImportDialog.vue';
 

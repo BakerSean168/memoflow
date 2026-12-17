@@ -8,7 +8,7 @@ import type {
   GoalWorkspaceTaskPage,
   GoalWorkspaceTaskPageRequest,
 } from '@memoflow/goal-workspace-contracts';
-import { normalizeResultError, presentErrorMessage } from '@memoflow/http-client';
+import { normalizeResultError, presentErrorMessage } from '@memoflow/transport-contracts/result';
 
 /**
  * Read-only Goal Workspace adapter for Vue surfaces.

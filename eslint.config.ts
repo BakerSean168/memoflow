@@ -95,6 +95,40 @@ const featureScopeConstraints = [
   },
 ] as const;
 
+/**
+ * Transport implementation packages that the tier:ui package family must not
+ * import (Issue #1677 Phase 1).
+ *
+ * The pure error-presentation surface lives in `@memoflow/transport-contracts/result`
+ * and the Preload bridge contract in `@memoflow/desktop-contracts`; depending on
+ * the transport implementations from UI packages was a pseudo-coupling.
+ */
+const transportImplementationImportGroups = [
+  '@memoflow/http-client',
+  '@memoflow/http-client/*',
+  '@memoflow/ipc-client',
+  '@memoflow/ipc-client/*',
+] as const;
+
+/**
+ * The tier:ui package family. The list mirrors the `tier:ui` Nx project tag
+ * (account-ui, ai-ui, goal-ui, notification-ui, repository-ui, routine-ui,
+ * schedule-ui, setting-ui, task-ui) plus `ui-host-contracts`, the shared UI host
+ * port package that carries the same transport-free contract role.
+ */
+const tierUiPackageSourceGlobs = [
+  'packages/account-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+  'packages/ai-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+  'packages/goal-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+  'packages/notification-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+  'packages/repository-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+  'packages/routine-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+  'packages/schedule-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+  'packages/setting-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+  'packages/task-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+  'packages/ui-host-contracts/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+] as const;
+
 const moduleBoundaryDepConstraints = [
   {
     // Workspace compositions may consume domain leaves, never each other or implementations.
@@ -464,6 +498,49 @@ export default tseslint.config(
               {
                 group: ['date-fns/*', 'date-fns/fp', 'date-fns/locale', 'date-fns/locale/*'],
                 message: 'ADR-037: date-fns subpaths are engine-only. Use @memoflow/time.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // Issue #1677 Phase 1: the tier:ui package family must not depend on the
+      // transport implementation packages. The pure error-presentation surface
+      // lives in `@memoflow/transport-contracts/result` and the Preload bridge
+      // contract in `@memoflow/desktop-contracts`.
+      files: [...tierUiPackageSourceGlobs],
+      ignores: [
+        '**/__tests__/**',
+        '**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}',
+        '**/e2e/**',
+        '**/src/test/**',
+        '**/src/testing/**',
+      ],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: [
+              {
+                name: 'date-fns',
+                message:
+                  'ADR-037/TIME-1206: import time from @memoflow/time. Production date-fns is confined to packages/time/src/engine/**; legacy exemptions are retired.',
+              },
+            ],
+            patterns: [
+              {
+                group: ['@memoflow/test-utils', '@memoflow/test-utils/*'],
+                message: 'Production code must not import test-only utilities.',
+              },
+              {
+                group: ['date-fns/*', 'date-fns/fp', 'date-fns/locale', 'date-fns/locale/*'],
+                message: 'ADR-037: date-fns subpaths are engine-only. Use @memoflow/time.',
+              },
+              {
+                group: [...transportImplementationImportGroups],
+                message:
+                  'Issue #1677 Phase 1: tier:ui packages must not import the transport implementation packages. Use @memoflow/transport-contracts/result for error presentation and @memoflow/desktop-contracts for the Preload bridge contract.',
               },
             ],
           },

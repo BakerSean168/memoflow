@@ -23,7 +23,6 @@
     "@memoflow/agent-gateway": "workspace:*",
     "@memoflow/cloud-auth-contracts": "workspace:*",
     "@memoflow/desktop-contracts": "workspace:*",
-    "@memoflow/ipc-client": "workspace:*",
     "@memoflow/ui-vue-shadcn": "workspace:*",
     "pinia": "^4.0.3",
     "vue": "^3.5.43",

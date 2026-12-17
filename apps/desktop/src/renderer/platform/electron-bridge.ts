@@ -1,4 +1,4 @@
-import type { ElectronBridge } from '@memoflow/ipc-client';
+import type { ElectronBridge } from '@memoflow/desktop-contracts';
 
 /**
  * Residual 941: sole host ElectronBridge access helpers for desktop renderer.

@@ -12,7 +12,7 @@ import { unwrap } from '@memoflow/transport-contracts/result';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import { taskUiHost } from '../task-ui-host';
 import type { TaskPlanListQueryInput } from '../task-ui-host';
-import { translateResultErrorMessage as translateResultError } from '@memoflow/http-client';
+import { translateResultErrorMessage as translateResultError } from '@memoflow/transport-contracts/result';
 
 /** Options for the Task template list query. 任务模板列表查询选项。 */
 export type UseTaskPlanListQueryOptions = TaskPlanListQueryInput;

@@ -39,14 +39,12 @@ export { DEFAULT_HTTP_CLIENT_CONFIG } from './types';
 export { ResultHttpClient } from './result-http-client';
 
 // ── Email verification session fuse ──
+// The domain code / message key / detector live in @memoflow/transport-contracts/result.
 export {
-  EMAIL_VERIFICATION_DOMAIN_CODE,
-  EMAIL_VERIFICATION_MESSAGE_KEY,
   DEFAULT_EMAIL_VERIFICATION_HIT_BUDGET,
   canAttemptEmailVerificationSensitiveRequest,
   recordEmailVerificationRequired,
   buildEmailVerificationBlockedError,
-  isEmailVerificationRequiredError,
   isEmailVerificationCircuitTripped,
   getEmailVerificationHitCount,
   resetEmailVerificationCircuit,
@@ -55,19 +53,8 @@ export {
 } from './email-verification-circuit';
 
 // ── Result error helpers ──
-export {
-  classifyNetworkError,
-  normalizeResultError,
-  presentErrorMessage,
-  statusToResultCode,
-  statusToResultError,
-  translateResultErrorMessage,
-} from './result-error';
-export type {
-  ResultErrorTranslateFn,
-  TranslateResultErrorOptions,
-  ResultErrorMessageKey,
-} from './result-error';
+// Pure error presentation helpers live in @memoflow/transport-contracts/result.
+export { classifyNetworkError, statusToResultCode, statusToResultError } from './result-error';
 
 // ── Factories ──
 import type { HttpClientConfig } from './types';
