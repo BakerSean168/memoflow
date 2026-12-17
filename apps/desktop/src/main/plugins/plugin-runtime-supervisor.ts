@@ -305,8 +305,10 @@ export class PluginRuntimeSupervisor {
       await this.registry.save(stopping);
       await this.host.setSourceDisabled(id, true);
     } finally {
-      await generation?.release();
-      this.countGeneration(id, 'released');
+      if (generation) {
+        await generation.release();
+        this.countGeneration(id, 'released');
+      }
     }
   }
   async disable(id: string) {
