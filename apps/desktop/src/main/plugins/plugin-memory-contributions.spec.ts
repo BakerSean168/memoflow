@@ -681,3 +681,52 @@ describe('revocation re-checks at async boundaries', () => {
     await h.manager.dispose();
   });
 });
+
+describe('scoped release of the contribution manager', () => {
+  it('releases every subscription exactly once across repeated dispose calls', async () => {
+    const h = harness(['demo.data']);
+    grantAll(h, 'demo.data', 'read_write');
+    expect(h.manager.lifecycleStats()).toMatchObject({ registered: 3, released: 0, active: 3 });
+    await h.manager.dispose();
+    expect(h.manager.lifecycleStats()).toEqual({
+      registered: 3,
+      released: 3,
+      failed: 0,
+      active: 0,
+    });
+    // A second dispose must not run the unsubscribers again: a repeated Profile
+    // teardown cannot double-release a registry or supervisor subscription.
+    await h.manager.dispose();
+    expect(h.manager.lifecycleStats()).toMatchObject({ released: 3, failed: 0 });
+    // Invalidation after release stays a no-op instead of resurrecting sources.
+    h.invalidate('demo.data');
+    expect(h.manager.sources()).toEqual([]);
+  });
+
+  it('keeps releasing the remaining subscriptions when one of them throws', async () => {
+    const registry = new PluginRegistry(memoryDb() as never);
+    const supervisorUnsubscribed = vi.fn();
+    const manager = createPluginMemorySourceManager({
+      registry: {
+        installations: registry.installations,
+        subscribeGrants: () => () => {
+          throw new Error('UNSUBSCRIBE_FAILED');
+        },
+      },
+      tools: new PluginToolRegistry(),
+      supervisor: {
+        addInvalidationListener: () => supervisorUnsubscribed,
+      },
+    });
+    // Release reports the failure but still drains the other subscriptions, so
+    // a broken registry seam cannot leak the supervisor listener.
+    await expect(manager.dispose()).resolves.toBeUndefined();
+    expect(manager.lifecycleStats()).toEqual({
+      registered: 2,
+      released: 1,
+      failed: 1,
+      active: 0,
+    });
+    expect(supervisorUnsubscribed).toHaveBeenCalledOnce();
+  });
+});

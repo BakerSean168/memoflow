@@ -68,6 +68,10 @@ export interface PluginMemorySourceManagerDeps {
  * `sources()` exposes only callable, authorized contributions.
  * `bindingSources()` exposes declared destinations so an explicit bind is the
  * consent gesture; opening one is still denied until the grant is committed.
+ *
+ * Every subscription and live contribution generation is owned by one resource
+ * scope, so a repeated `dispose()` never releases a subscription twice and a
+ * throwing subscriber cannot leave the others registered.
  */
 export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerDeps) {
   return createPluginMemoryLifecycle(deps);
