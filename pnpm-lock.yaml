@@ -1592,9 +1592,6 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
-      '@memoflow/ai-client':
-        specifier: workspace:*
-        version: link:../ai-client
       '@memoflow/ipc-client':
         specifier: workspace:*
         version: link:../ipc-client
@@ -3762,6 +3759,9 @@ importers:
       '@memoflow/ai':
         specifier: workspace:*
         version: link:../ai
+      '@memoflow/ai-client':
+        specifier: workspace:*
+        version: link:../ai-client
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils

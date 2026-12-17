@@ -6,10 +6,7 @@ import {
   AgentRegistryCommandSchema,
   AssistantRuntimeClientCommandSchema,
 } from '@memoflow/ai-contracts';
-import { createLocalAgentIpcClient } from '../../../ai-client/src/local-agent';
-import { createAgentRegistryIpcClient } from '../../../ai-client/src/agent-instance';
-import { createAssistantRuntimeIpcClient } from '../../../ai-client/src/runtime-assistant';
-import type { IResultIpcClient } from '../../../ipc-client/src/types';
+import type { Result } from '@memoflow/transport-contracts/result';
 import { createLocalAgentSqlite } from './local-agent-sqlite';
 import { AgentInstanceRegistry } from '../server/application/agent-instance/agent-instance.registry';
 import { AgentInstancePowerSyncRepository } from '../server/infrastructure/adapters/powersync/agent-instance.repository';
@@ -17,6 +14,17 @@ import { LocalAgentRepository } from '../server/infrastructure/adapters/powersyn
 import { LocalAgentRuntime } from '../server/local-agent/local-agent-runtime';
 import { CodexDriver } from '../server/local-agent/codex/driver';
 import { NativeRpcTransport } from '../server/local-agent/native-rpc-transport';
+
+/**
+ * Minimal result-mode IPC port shape the synthetic host implements. Mirrors
+ * `@memoflow/ipc-client`'s `IResultIpcClient` structurally so callers can pass
+ * `fixture.ipc` straight to `@memoflow/ai-client` factories without this
+ * server-side fixture importing the client tier.
+ */
+export interface NativeAgentIpcPort {
+  invoke<T = unknown>(channel: string, ...args: unknown[]): Promise<Result<T>>;
+  getBridge?: () => unknown;
+}
 
 export type NativeProbeFailure =
   | { kind: 'spawn' | 'stderr'; message: string }
@@ -180,15 +188,15 @@ export function createNativeAgentFlowFixture(directory: string) {
       throw new Error(`Unexpected IPC channel ${channel}`);
     },
   };
-  const port = ipc as unknown as IResultIpcClient;
   return {
     store,
     registry,
     requests,
     modelListExecutables,
-    local: createLocalAgentIpcClient(port),
-    registryClient: createAgentRegistryIpcClient(port),
-    assistant: createAssistantRuntimeIpcClient(port),
+    // Raw result-mode IPC surface. Consumers compose the `@memoflow/ai-client`
+    // factories over it; this server package no longer imports tier:client code
+    // (#1677 Phase 0 cross-layer test import removal).
+    ipc: ipc as unknown as NativeAgentIpcPort,
     identity: () => profile,
     setProbeFailure: (value: NativeProbeFailure) => {
       probeFailure = value;
