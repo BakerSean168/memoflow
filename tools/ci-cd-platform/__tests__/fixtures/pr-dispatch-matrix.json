@@ -553,7 +553,6 @@
             "patterns",
             "relation",
             "repository",
-            "repository-ui",
             "routine",
             "schedule",
             "schedule-orchestration",
@@ -562,7 +561,6 @@
             "setting",
             "setting-ui",
             "task",
-            "task-client",
             "task-ui",
             "ui-storybook",
             "utils",
@@ -594,7 +592,6 @@
             "patterns",
             "relation",
             "repository",
-            "repository-ui",
             "routine",
             "schedule",
             "schedule-orchestration",
@@ -603,7 +600,6 @@
             "setting",
             "setting-ui",
             "task",
-            "task-client",
             "task-ui",
             "ui-storybook",
             "utils",
@@ -633,7 +629,6 @@
             "patterns",
             "relation",
             "repository",
-            "repository-ui",
             "routine",
             "schedule",
             "schedule-orchestration",
@@ -642,7 +637,6 @@
             "setting",
             "setting-ui",
             "task",
-            "task-client",
             "task-ui",
             "utils",
             "web"
@@ -653,10 +647,8 @@
             "goal-ui",
             "host-runtime",
             "notification-ui",
-            "repository-ui",
             "schedule-ui",
             "setting-ui",
-            "task-client",
             "task-ui"
           ],
           "test:smoke": ["api"],
@@ -754,7 +746,6 @@
             "patterns:build",
             "relation:build",
             "repository:build",
-            "repository-ui:build",
             "routine:build",
             "schedule:build",
             "schedule-orchestration:build",
@@ -763,7 +754,6 @@
             "setting:build",
             "setting-ui:build",
             "task:build",
-            "task-client:build",
             "task-ui:build",
             "ui-storybook:build",
             "utils:build",
@@ -793,7 +783,6 @@
             "patterns:typecheck",
             "relation:typecheck",
             "repository:typecheck",
-            "repository-ui:typecheck",
             "routine:typecheck",
             "schedule:typecheck",
             "schedule-orchestration:typecheck",
@@ -802,7 +791,6 @@
             "setting:typecheck",
             "setting-ui:typecheck",
             "task:typecheck",
-            "task-client:typecheck",
             "task-ui:typecheck",
             "ui-storybook:typecheck",
             "utils:typecheck",
@@ -837,10 +825,8 @@
             "goal-ui:test:contract",
             "host-runtime:test:contract",
             "notification-ui:test:contract",
-            "repository-ui:test:contract",
             "schedule-ui:test:contract",
             "setting-ui:test:contract",
-            "task-client:test:contract",
             "task-ui:test:contract"
           ]
         },
@@ -2380,7 +2366,6 @@
             "patterns",
             "relation",
             "repository",
-            "repository-ui",
             "routine",
             "routine-client",
             "routine-contracts",
@@ -2392,7 +2377,6 @@
             "setting",
             "setting-ui",
             "task",
-            "task-client",
             "task-ui",
             "ui-storybook",
             "utils",
@@ -2425,7 +2409,6 @@
             "patterns",
             "relation",
             "repository",
-            "repository-ui",
             "routine",
             "routine-client",
             "routine-contracts",
@@ -2437,7 +2420,6 @@
             "setting",
             "setting-ui",
             "task",
-            "task-client",
             "task-ui",
             "ui-storybook",
             "utils",
@@ -2468,7 +2450,6 @@
             "patterns",
             "relation",
             "repository",
-            "repository-ui",
             "routine",
             "routine-client",
             "routine-contracts",
@@ -2480,7 +2461,6 @@
             "setting",
             "setting-ui",
             "task",
-            "task-client",
             "task-ui",
             "utils",
             "web"
@@ -2491,13 +2471,11 @@
             "goal-ui",
             "host-runtime",
             "notification-ui",
-            "repository-ui",
             "routine-client",
             "routine-contracts",
             "routine-ui",
             "schedule-ui",
             "setting-ui",
-            "task-client",
             "task-ui"
           ],
           "test:smoke": ["api"],
@@ -2597,7 +2575,6 @@
             "patterns:build",
             "relation:build",
             "repository:build",
-            "repository-ui:build",
             "routine:build",
             "routine-client:build",
             "routine-contracts:build",
@@ -2609,7 +2586,6 @@
             "setting:build",
             "setting-ui:build",
             "task:build",
-            "task-client:build",
             "task-ui:build",
             "ui-storybook:build",
             "utils:build",
@@ -2640,7 +2616,6 @@
             "patterns:typecheck",
             "relation:typecheck",
             "repository:typecheck",
-            "repository-ui:typecheck",
             "routine:typecheck",
             "routine-client:typecheck",
             "routine-contracts:typecheck",
@@ -2652,7 +2627,6 @@
             "setting:typecheck",
             "setting-ui:typecheck",
             "task:typecheck",
-            "task-client:typecheck",
             "task-ui:typecheck",
             "ui-storybook:typecheck",
             "utils:typecheck",
@@ -2687,13 +2661,11 @@
             "goal-ui:test:contract",
             "host-runtime:test:contract",
             "notification-ui:test:contract",
-            "repository-ui:test:contract",
             "routine-client:test:contract",
             "routine-contracts:test:contract",
             "routine-ui:test:contract",
             "schedule-ui:test:contract",
             "setting-ui:test:contract",
-            "task-client:test:contract",
             "task-ui:test:contract"
           ]
         },
@@ -2747,7 +2719,6 @@
             "governance-tools",
             "routine-client",
             "routine-ui",
-            "schedule-ui",
             "ui-storybook",
             "web"
           ],
@@ -2756,20 +2727,11 @@
             "desktop",
             "routine-client",
             "routine-ui",
-            "schedule-ui",
             "ui-storybook",
             "web"
           ],
-          "test": [
-            "app-vue",
-            "desktop",
-            "governance-tools",
-            "routine-client",
-            "routine-ui",
-            "schedule-ui",
-            "web"
-          ],
-          "test:contract": ["routine-client", "routine-ui", "schedule-ui"],
+          "test": ["app-vue", "desktop", "governance-tools", "routine-client", "routine-ui", "web"],
+          "test:contract": ["routine-client", "routine-ui"],
           "test:smoke": [],
           "test:integration": [],
           "test:boundary": ["desktop"],
@@ -2797,14 +2759,12 @@
             "desktop:build",
             "routine-client:build",
             "routine-ui:build",
-            "schedule-ui:build",
             "ui-storybook:build",
             "web:build",
             "app-vue:typecheck",
             "desktop:typecheck",
             "routine-client:typecheck",
             "routine-ui:typecheck",
-            "schedule-ui:typecheck",
             "ui-storybook:typecheck",
             "web:typecheck"
           ],
@@ -2814,11 +2774,7 @@
           "verification-children": ["desktop:test:ipc", "desktop:test:main"],
           "web-visual": ["web:e2e:visual-regression"],
           "component-browser": ["ui-storybook:test:interaction"],
-          "contract": [
-            "routine-client:test:contract",
-            "routine-ui:test:contract",
-            "schedule-ui:test:contract"
-          ]
+          "contract": ["routine-client:test:contract", "routine-ui:test:contract"]
         },
         "serverShards": [
           {
@@ -2835,18 +2791,10 @@
       "expected": {
         "full": false,
         "targets": {
-          "build": [
-            "app-vue",
-            "desktop",
-            "governance-tools",
-            "routine-ui",
-            "schedule-ui",
-            "ui-storybook",
-            "web"
-          ],
-          "typecheck": ["app-vue", "desktop", "routine-ui", "schedule-ui", "ui-storybook", "web"],
-          "test": ["app-vue", "desktop", "governance-tools", "routine-ui", "schedule-ui", "web"],
-          "test:contract": ["routine-ui", "schedule-ui"],
+          "build": ["app-vue", "desktop", "governance-tools", "routine-ui", "ui-storybook", "web"],
+          "typecheck": ["app-vue", "desktop", "routine-ui", "ui-storybook", "web"],
+          "test": ["app-vue", "desktop", "governance-tools", "routine-ui", "web"],
+          "test:contract": ["routine-ui"],
           "test:smoke": [],
           "test:integration": [],
           "test:boundary": ["desktop"],
@@ -2873,13 +2821,11 @@
             "app-vue:build",
             "desktop:build",
             "routine-ui:build",
-            "schedule-ui:build",
             "ui-storybook:build",
             "web:build",
             "app-vue:typecheck",
             "desktop:typecheck",
             "routine-ui:typecheck",
-            "schedule-ui:typecheck",
             "ui-storybook:typecheck",
             "web:typecheck"
           ],
@@ -2889,7 +2835,7 @@
           "verification-children": ["desktop:test:ipc", "desktop:test:main"],
           "web-visual": ["web:e2e:visual-regression"],
           "component-browser": ["ui-storybook:test:interaction"],
-          "contract": ["routine-ui:test:contract", "schedule-ui:test:contract"]
+          "contract": ["routine-ui:test:contract"]
         },
         "serverShards": [
           {
@@ -2943,7 +2889,6 @@
             "setting",
             "setting-ui",
             "task",
-            "task-client",
             "task-ui",
             "ui-storybook",
             "utils",
@@ -2987,7 +2932,6 @@
             "setting",
             "setting-ui",
             "task",
-            "task-client",
             "task-ui",
             "ui-storybook",
             "utils",
@@ -3029,7 +2973,6 @@
             "setting",
             "setting-ui",
             "task",
-            "task-client",
             "task-ui",
             "utils",
             "web"
@@ -3045,7 +2988,6 @@
             "repository-ui",
             "schedule-ui",
             "setting-ui",
-            "task-client",
             "task-ui"
           ],
           "test:smoke": ["api"],
@@ -3156,7 +3098,6 @@
             "setting:build",
             "setting-ui:build",
             "task:build",
-            "task-client:build",
             "task-ui:build",
             "ui-storybook:build",
             "utils:build",
@@ -3198,7 +3139,6 @@
             "setting:typecheck",
             "setting-ui:typecheck",
             "task:typecheck",
-            "task-client:typecheck",
             "task-ui:typecheck",
             "ui-storybook:typecheck",
             "utils:typecheck",
@@ -3238,7 +3178,6 @@
             "repository-ui:test:contract",
             "schedule-ui:test:contract",
             "setting-ui:test:contract",
-            "task-client:test:contract",
             "task-ui:test:contract"
           ]
         },
@@ -3287,12 +3226,9 @@
         "full": false,
         "targets": {
           "build": [
-            "ai",
             "ai-client",
             "ai-ui",
-            "api",
             "app-vue",
-            "data-portability",
             "desktop",
             "governance-tools",
             "setting-ui",
@@ -3300,13 +3236,10 @@
             "web"
           ],
           "typecheck": [
-            "ai",
             "ai-client",
             "ai-ui",
-            "api",
             "app-react",
             "app-vue",
-            "data-portability",
             "desktop",
             "mobile",
             "setting-ui",
@@ -3314,20 +3247,17 @@
             "web"
           ],
           "test": [
-            "ai",
             "ai-client",
             "ai-ui",
-            "api",
             "app-vue",
-            "data-portability",
             "desktop",
             "governance-tools",
             "setting-ui",
             "web"
           ],
           "test:contract": ["ai-client", "ai-ui", "setting-ui"],
-          "test:smoke": ["api"],
-          "test:integration": ["ai", "api"],
+          "test:smoke": [],
+          "test:integration": [],
           "test:boundary": ["desktop"],
           "test:ipc": ["desktop"],
           "test:main": ["desktop"],
@@ -3335,7 +3265,7 @@
           "test:interaction": ["ui-storybook"],
           "e2e:ai-provider": ["web"],
           "e2e:visual-regression": ["web"],
-          "test:coverage": ["ai", "api", "app-vue", "data-portability"]
+          "test:coverage": ["app-vue"]
         },
         "jobs": {
           "lint": [
@@ -3346,26 +3276,20 @@
             "memoflow:governance-test"
           ],
           "unit-1": [],
-          "unit-2": ["data-portability:test"],
-          "unit-3": ["desktop:test", "ai:test"],
+          "unit-2": [],
+          "unit-3": ["desktop:test"],
           "build": [
-            "ai:build",
             "ai-client:build",
             "ai-ui:build",
-            "api:build",
             "app-vue:build",
-            "data-portability:build",
             "desktop:build",
             "setting-ui:build",
             "ui-storybook:build",
             "web:build",
-            "ai:typecheck",
             "ai-client:typecheck",
             "ai-ui:typecheck",
-            "api:typecheck",
             "app-react:typecheck",
             "app-vue:typecheck",
-            "data-portability:typecheck",
             "desktop:typecheck",
             "mobile:typecheck",
             "setting-ui:typecheck",
@@ -3374,14 +3298,8 @@
           ],
           "web-unit-1": ["app-vue:test#1/2", "web:test"],
           "web-unit-2": ["app-vue:test#2/2"],
-          "server-unit": ["api:test"],
-          "verification-children": [
-            "desktop:test:ipc",
-            "desktop:test:main",
-            "api:test:smoke",
-            "ai:test:integration",
-            "api:test:integration"
-          ],
+          "server-unit": [],
+          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
           "web-visual": ["web:e2e:visual-regression"],
           "component-browser": ["ui-storybook:test:interaction"],
           "contract": ["ai-client:test:contract", "ai-ui:test:contract", "setting-ui:test:contract"]
@@ -3389,14 +3307,8 @@
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "api:test:integration",
-              "desktop:test:main",
-              "api:test:smoke",
-              "ai:test:integration",
-              "desktop:test:ipc"
-            ],
-            "estimatedMs": 42239
+            "keys": ["desktop:test:main", "desktop:test:ipc"],
+            "estimatedMs": 7849
           }
         ]
       }
