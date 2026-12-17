@@ -69,7 +69,7 @@ import type { SettingUiHost } from '@memoflow/setting-ui/host';
 
 /** Bind the renderer capabilities the Settings surfaces rely on before mounting them. */
 export function installSettingUiHost(
-  memoryClient?: import('@memoflow/ai-client').MemoryClient,
+  memoryClient?: import('@memoflow/ai-client').MemorySettingsSurfaceClient,
 ): void {
   bindSettingUiHost({
     ...installPlatformRendererHost(),

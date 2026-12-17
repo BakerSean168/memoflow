@@ -29,6 +29,7 @@ import {
   type MemoryService,
   type MemorySource,
 } from '@memoflow/ai';
+import type { MemorySourceDescriptor } from '@memoflow/ai-contracts';
 import { DesktopMemoryBindingStore } from '../modules/ai/memory-binding-store';
 import {
   createMcpMemoryProvider,
@@ -78,6 +79,27 @@ export interface ExternalMemoryConfig {
   readonly mapping?: McpMemoryMapping;
 }
 
+/**
+ * Settings-driven external memory services (#1673, M19). The host reads the
+ * Profile's configured services from the durable store before composing and
+ * re-reads after every settings mutation; each configured service becomes one
+ * external source. A source that disappears, rotates its grant or is disabled
+ * invalidates bindings, selections and connections for its old destination.
+ */
+export interface ExternalMemorySourceConfig extends ExternalMemoryConfig {
+  readonly configId: string;
+  readonly serviceId: string;
+  /**
+   * Catalog source id for this destination. Multiple destinations of one
+   * service template need distinct ids; callers derive it with
+   * `memoryServiceSourceId(serviceId, configId)`. Falls back to `serviceId`
+   * when omitted.
+   */
+  readonly sourceId?: string;
+  readonly revision: number;
+  readonly toolMap?: McpMemoryMapping;
+}
+
 export interface ComposeMemoryDependencies {
   readonly profileId: string;
   readonly identityId: string;
@@ -88,7 +110,15 @@ export interface ComposeMemoryDependencies {
   readonly tools: Pick<PluginToolRegistry, 'checkCapability' | 'invokeHostOnly'>;
   /** Synchronous host truth: this Profile is still the active one. */
   readonly isActive: () => boolean;
+  /**
+   * Legacy host-environment external service (M11). Kept for operators who
+   * still configure MEMOFLOW_MEMORY_MCP_*; see `main.ts` for the precedence
+   * and dedup rule against settings-driven services.
+   */
   readonly external?: ExternalMemoryConfig;
+  /** Settings-driven external services (M19); may be empty. */
+  readonly externalServices?: readonly ExternalMemorySourceConfig[];
+  /** Re-evaluate external sources after a settings change. */
   readonly now?: () => number;
 }
 
@@ -104,6 +134,12 @@ export interface ComposedMemory {
   attachSupervisor(supervisor: Pick<PluginRuntimeSupervisor, 'addInvalidationListener'>): void;
   /** Discovery metadata including not-yet-authorized plugin contributions. */
   discoverPluginSources(): readonly PluginMemorySourceDiscovery[];
+  /**
+   * Reconfigure settings-driven external services (#1673, M19). Changed,
+   * disabled or removed destinations abort their old generation (selections,
+   * drafts and connections); untouched services keep their connection.
+   */
+  refreshExternalServices(services: readonly ExternalMemorySourceConfig[]): Promise<void>;
   /** Invalidate first, then cancel in-flight work and release connections. */
   dispose(): Promise<void>;
 }
@@ -231,69 +267,196 @@ export async function composeMemory(
     },
   };
 
-  // ── External MCP source (M07), only when host-configured ───────────────
-  const external = dependencies.external;
-  let externalHandle: McpMemoryProviderHandle | undefined;
-  const externalDestinationRef = external
-    ? stableKey(['external-memory', external.endpoint, external.bank])
-    : undefined;
-  const externalSource: MemorySource | undefined = external
-    ? {
-        descriptor: {
-          sourceId: EXTERNAL_MEMORY_SOURCE_ID,
-          contractVersion: 1,
-          displayName: external.displayName ?? MNEMOSYNE_MEMORY_CONTRIBUTION.displayName,
-          kind: 'external',
-          capabilities: {
-            search: true,
-            ...((external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping).get
-              ? { get: true as const }
-              : {}),
-            ...((external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping).remember
-              ? { remember: true as const }
-              : {}),
-          },
-        },
-        // Remapping endpoint or bank rotates the grant: old bindings stop
-        // matching instead of silently reading a different data space.
-        grantKey: stableKey([EXTERNAL_MEMORY_SOURCE_ID, external.endpoint, external.bank]),
-        generation: lifetime.signal,
-        async select(): Promise<MemoryDestination> {
-          // Selecting never connects; the first authorized preview does.
-          return {
-            status: 'ok',
-            destinationRef: externalDestinationRef!,
-            displayName: external.displayName ?? MNEMOSYNE_MEMORY_CONTRIBUTION.displayName,
-            access: (external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping).remember
-              ? 'read_write'
-              : 'read',
-          };
-        },
-        open(destinationRef: string): MemoryProviderPort {
-          if (destinationRef !== externalDestinationRef) {
-            throw new Error('External memory destination no longer configured');
-          }
-          // One shared handle per destination so the provider revision
-          // advances on confirmed writes and revalidation can see them.
-          externalHandle ??= external.connect
+  // ── External MCP sources: legacy env config (M11) + settings-driven (M19) ─
+  // A settings-driven service takes precedence over a legacy env service with
+  // the same (endpoint, bank): the catalog never carries two sources for the
+  // same destination, and the settings entry — with its mapped operations and
+  // credential reference — wins. See `main.ts` for the exact dedup rule.
+  const legacyExternal = dependencies.external;
+  interface ExternalRuntime {
+    readonly sourceId: string;
+    readonly config: ExternalMemoryConfig;
+    readonly configId?: string;
+    readonly mapping: McpMemoryMapping;
+    readonly destinationRef: string;
+    readonly descriptor: MemorySourceDescriptor;
+    readonly grantKey: string;
+    /** Aborted when this destination is disabled, changed or removed. */
+    readonly generation: AbortController;
+  }
+  const settingsServices = [...(dependencies.externalServices ?? [])];
+  const legacySuperseded = legacyExternal
+    ? settingsServices.some(
+        (service) =>
+          service.endpoint === legacyExternal.endpoint && service.bank === legacyExternal.bank,
+      )
+    : false;
+  const externalRuntimes: ExternalRuntime[] = [];
+  const externalSourceByConfigId = new Map<string, MemorySource>();
+  const externalHandlesByConfigId = new Map<string, McpMemoryProviderHandle>();
+  const generationSignalHandles = new Map<AbortController, McpMemoryProviderHandle>();
+
+  function buildExternalRuntime(
+    sourceId: string,
+    config: ExternalMemoryConfig,
+    mapping: McpMemoryMapping,
+    configId?: string,
+  ): ExternalRuntime {
+    const label = config.displayName ?? MNEMOSYNE_MEMORY_CONTRIBUTION.displayName;
+    const destinationRef = stableKey(['external-memory', config.endpoint, config.bank]);
+    const capabilities = {
+      search: true,
+      ...(mapping.get ? { get: true as const } : {}),
+      ...(mapping.remember ? { remember: true as const } : {}),
+    };
+    const generation = new AbortController();
+    generation.signal.addEventListener('abort', () => {
+      // Any change/disable aborts in-flight reads and drafts for the old
+      // destination; the connection handle is released by its own dispose.
+      const held = generationSignalHandles.get(generation);
+      if (held) {
+        externalHandles.delete(held);
+        externalHandlesByConfigId.delete(sourceId);
+        void held.dispose().catch(() => undefined);
+      }
+    });
+    return {
+      sourceId,
+      ...(configId ? { configId } : {}),
+      config,
+      mapping,
+      destinationRef,
+      descriptor: {
+        sourceId,
+        contractVersion: 1,
+        displayName: label,
+        kind: 'external',
+        capabilities,
+      },
+      // Remapping endpoint or bank rotates the grant: old bindings stop
+      // matching instead of silently reading a different data space.
+      grantKey: stableKey([sourceId, config.endpoint, config.bank]),
+      generation,
+    };
+  }
+
+  function externalSourceFor(runtime: ExternalRuntime): MemorySource {
+    const source: MemorySource = {
+      descriptor: runtime.descriptor,
+      grantKey: runtime.grantKey,
+      generation: AbortSignal.any([lifetime.signal, runtime.generation.signal]),
+      async select(): Promise<MemoryDestination> {
+        // Selecting never connects; the first authorized preview does.
+        return {
+          status: 'ok',
+          destinationRef: runtime.destinationRef,
+          displayName: runtime.descriptor.displayName,
+          access: runtime.mapping.remember ? 'read_write' : 'read',
+        };
+      },
+      open(destinationRef: string): MemoryProviderPort {
+        if (destinationRef !== runtime.destinationRef) {
+          throw new Error('External memory destination no longer configured');
+        }
+        // One shared handle per destination so the provider revision advances
+        // on confirmed writes and revalidation can see them.
+        let handle = externalHandlesByConfigId.get(runtime.sourceId);
+        if (!handle) {
+          handle = runtime.config.connect
             ? createMcpMemoryProvider({
-                mapping: external.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping,
-                connect: external.connect,
-                bank: external.bank,
+                mapping: runtime.mapping,
+                connect: runtime.config.connect,
+                bank: runtime.config.bank,
                 authorized: () => !disposed && dependencies.isActive(),
-                destinationLabel: external.displayName ?? 'External memory',
+                destinationLabel: runtime.config.displayName ?? 'External memory',
               })
             : MNEMOSYNE_MEMORY_PACKAGE.createProvider({
-                endpoint: external.endpoint,
-                bank: external.bank,
+                endpoint: runtime.config.endpoint,
+                bank: runtime.config.bank,
                 authorized: () => !disposed && dependencies.isActive(),
-                resolveCredential: external.resolveCredential,
+                resolveCredential: runtime.config.resolveCredential,
               });
-          externalHandles.add(externalHandle);
-          return externalHandle.provider;
-        },
+          externalHandlesByConfigId.set(runtime.sourceId, handle);
+          externalHandles.add(handle);
+          generationSignalHandles.set(runtime.generation, handle);
+        }
+        return handle.provider;
+      },
+    };
+    return source;
+  }
+
+  // One runtime per settings-driven service; the sourceId is the service id,
+  // which is unique per service template (one configured entry per template).
+  const LEGACY_EXTERNAL_KEY = 'legacy-env';
+  const addExternalRuntime = (service: ExternalMemorySourceConfig): void => {
+    const runtime = buildExternalRuntime(
+      service.sourceId ?? service.serviceId,
+      service,
+      service.toolMap ?? service.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping,
+      service.configId,
+    );
+    externalRuntimes.push(runtime);
+    externalSourceByConfigId.set(service.configId, externalSourceFor(runtime));
+  };
+  for (const service of settingsServices) addExternalRuntime(service);
+  // Legacy env service keeps its own key; it is invalidated with the
+  // composition, never by a settings change.
+  if (legacyExternal && !legacySuperseded) {
+    const runtime = buildExternalRuntime(
+      EXTERNAL_MEMORY_SOURCE_ID,
+      legacyExternal,
+      legacyExternal.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping,
+      LEGACY_EXTERNAL_KEY,
+    );
+    externalRuntimes.push(runtime);
+    externalSourceByConfigId.set(LEGACY_EXTERNAL_KEY, externalSourceFor(runtime));
+  }
+
+  /**
+   * Re-read the settings-driven external services after a settings mutation.
+   *
+   * Rules (M19):
+   * - A service whose config id still exists keeps its runtime when its
+   *   effective target (endpoint, bank, mapping, revision) is unchanged.
+   * - A service whose target changed is replaced: the old generation is
+   *   aborted (invalidating selections, drafts and the shared handle) and its
+   *   grantKey rotation already makes old bindings stop matching.
+   * - A removed service loses its source entirely; its old bindings report
+   *   `unavailable` without touching remote data.
+   * - A newly added service becomes a new source (unverified until the user
+   *   probes it and binds it).
+   * No remote data is migrated or deleted by any of this.
+   */
+  async function refreshExternalServices(
+    next: readonly ExternalMemorySourceConfig[],
+  ): Promise<void> {
+    const nextById = new Map(next.map((service) => [service.configId, service]));
+    // 1. Abort runtimes that were removed or changed (the legacy env service
+    // is never touched by a settings change).
+    for (const runtime of [...externalRuntimes]) {
+      if (runtime.configId === LEGACY_EXTERNAL_KEY) continue;
+      const incoming = runtime.configId ? nextById.get(runtime.configId) : undefined;
+      const unchanged =
+        incoming !== undefined &&
+        incoming.endpoint === runtime.config.endpoint &&
+        incoming.bank === runtime.config.bank &&
+        JSON.stringify(incoming.toolMap ?? incoming.mapping ?? MNEMOSYNE_MEMORY_PACKAGE.mapping) ===
+          JSON.stringify(runtime.mapping) &&
+        incoming.displayName === runtime.descriptor.displayName;
+      if (unchanged) continue;
+      runtime.generation.abort();
+      if (runtime.configId) {
+        externalSourceByConfigId.delete(runtime.configId);
+        externalRuntimes.splice(externalRuntimes.indexOf(runtime), 1);
       }
-    : undefined;
+    }
+    // 2. Add runtimes for new/changed services.
+    for (const service of next) {
+      if (externalSourceByConfigId.has(service.configId)) continue;
+      addExternalRuntime(service);
+    }
+  }
 
   // ── Plugin contributions (M04) ──────────────────────────────────────────
   // Plugin calls always go through their declared host-only exports. The
@@ -327,16 +490,10 @@ export async function composeMemory(
   const sources = (): readonly MemorySource[] => {
     const plugins = pluginManager.bindingSources();
     const pluginIds = new Set(plugins.map((source) => source.descriptor.sourceId));
-    return [
-      fileSource,
-      textSource,
-      // A plugin declaring the same external contribution wins over the
-      // built-in registration; the catalog never carries duplicate ids.
-      ...(externalSource && !pluginIds.has(externalSource.descriptor.sourceId)
-        ? [externalSource]
-        : []),
-      ...plugins,
-    ];
+    const external = [...externalSourceByConfigId.values()].filter(
+      (source) => !pluginIds.has(source.descriptor.sourceId),
+    );
+    return [fileSource, textSource, ...external, ...plugins];
   };
 
   let inner: MemoryService;
@@ -384,6 +541,10 @@ export async function composeMemory(
       );
     },
     discoverPluginSources: () => pluginManager.discover(),
+    refreshExternalServices: (services) => {
+      if (disposed) return Promise.resolve();
+      return refreshExternalServices(services);
+    },
     dispose() {
       disposePromise ??= (async () => {
         // 1. Invalidate bindings, handles and callbacks first.

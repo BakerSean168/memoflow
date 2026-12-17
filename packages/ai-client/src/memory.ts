@@ -1,10 +1,15 @@
 import {
   MemoryRequestSchemas,
   MemoryResultSchemas,
+  MemoryServiceSettingsRequestSchemas,
+  MemoryServiceSettingsResultSchemas,
   type MemoryFailure,
   type MemoryOperation,
   type MemoryRequest,
   type MemoryResult,
+  type MemoryServiceSettingsOperation,
+  type MemoryServiceSettingsRequest,
+  type MemoryServiceSettingsResult,
 } from '@memoflow/ai-contracts';
 import { AIChannels } from '@memoflow/desktop-contracts';
 import type { IResultHttpClient } from '@memoflow/http-client';
@@ -20,6 +25,23 @@ export type MemoryClient = {
     request: MemoryRequest<K>,
     signal?: AbortSignal,
   ) => Promise<MemoryResult<K>>;
+};
+
+/**
+ * External MCP memory service settings port (#1673, M19). One narrow channel
+ * carries every settings operation; the request is validated before IPC and
+ * the response is validated against the strict public DTO.
+ */
+export type MemoryServiceSettingsClient = {
+  [K in MemoryServiceSettingsOperation]: (
+    request: MemoryServiceSettingsRequest<K>,
+    signal?: AbortSignal,
+  ) => Promise<MemoryServiceSettingsResult<K>>;
+};
+
+/** Combined memory port consumed by Settings → AI → Memory. */
+export type MemorySettingsSurfaceClient = MemoryClient & {
+  readonly serviceSettings: MemoryServiceSettingsClient;
 };
 
 type MemoryResultError = {
@@ -79,7 +101,7 @@ function parseMemoryResult<K extends MemoryOperation>(
   return parsed.data;
 }
 
-export function createMemoryIpcClient(ipc: IResultIpcClient): MemoryClient {
+export function createMemoryIpcClient(ipc: IResultIpcClient): MemorySettingsSurfaceClient {
   const invoke = async <K extends MemoryOperation>(
     operation: K,
     request: MemoryRequest<K>,
@@ -164,6 +186,7 @@ export function createMemoryIpcClient(ipc: IResultIpcClient): MemoryClient {
     prepare: (request, signal) => invoke('prepare', request, signal),
     confirm: (request, signal) => invoke('confirm', request, signal),
     cancel: (request, signal) => invoke('cancel', request, signal),
+    serviceSettings: createMemoryIpcServiceSettingsClient(ipc),
   };
 }
 
@@ -189,15 +212,161 @@ function createUnavailableMemoryClient(): MemoryClient {
   };
 }
 
+function parseMemoryServiceRequest<K extends MemoryServiceSettingsOperation>(
+  operation: K,
+  request: MemoryServiceSettingsRequest<K>,
+): MemoryServiceSettingsRequest<K> {
+  const schema = MemoryServiceSettingsRequestSchemas[operation] as unknown as z.ZodType<
+    MemoryServiceSettingsRequest<K>
+  >;
+  const parsed = schema.safeParse(request);
+  if (!parsed.success) {
+    throw createResultClientError('Invalid memory service request', 'VALIDATION_ERROR');
+  }
+  return parsed.data;
+}
+
+function parseMemoryServiceResult<K extends MemoryServiceSettingsOperation>(
+  operation: K,
+  result: unknown,
+): MemoryServiceSettingsResult<K> {
+  const schema = MemoryServiceSettingsResultSchemas[operation] as unknown as z.ZodType<
+    MemoryServiceSettingsResult<K>
+  >;
+  const parsed = schema.safeParse(result);
+  if (!parsed.success) {
+    throw createResultClientError(
+      'Memory service response failed protocol validation',
+      'AI_MEMORY_PROTOCOL_ERROR',
+    );
+  }
+  return parsed.data;
+}
+
+function mapMemoryServiceIpcError(
+  error: MemoryResultError | undefined,
+): MemoryServiceSettingsResult<MemoryServiceSettingsOperation> | null {
+  const code = typeof error?.code === 'string' ? error.code : '';
+  switch (code) {
+    case 'SERVICE_UNAVAILABLE':
+    case 'NOT_SUPPORTED':
+      return { status: 'unavailable' };
+    case 'FORBIDDEN':
+    case 'UNAUTHORIZED':
+    case 'AUTH_REQUIRED':
+    case 'AUTH_RESTORING':
+      return { status: 'unauthorized' };
+    case 'CONFLICT':
+      return { status: 'conflict' };
+    case 'VALIDATION_ERROR':
+      return null;
+    default:
+      return { status: 'unavailable' };
+  }
+}
+
+function createUnavailableMemoryServiceClient(): MemoryServiceSettingsClient {
+  const unavailable = async <K extends MemoryServiceSettingsOperation>(
+    operation: K,
+    request: MemoryServiceSettingsRequest<K>,
+    signal?: AbortSignal,
+  ): Promise<MemoryServiceSettingsResult<K>> => {
+    parseMemoryServiceRequest(operation, request);
+    if (signal?.aborted) {
+      return (
+        operation === 'probe'
+          ? { status: 'ok', value: { status: 'failed', reason: 'cancelled' } }
+          : { status: 'unavailable' }
+      ) as MemoryServiceSettingsResult<K>;
+    }
+    return { status: 'unavailable' } as MemoryServiceSettingsResult<K>;
+  };
+  return {
+    list: (request, signal) => unavailable('list', request, signal),
+    save: (request, signal) => unavailable('save', request, signal),
+    remove: (request, signal) => unavailable('remove', request, signal),
+    probe: (request, signal) => unavailable('probe', request, signal),
+    bind: (request, signal) => unavailable('bind', request, signal),
+    unbind: (request, signal) => unavailable('unbind', request, signal),
+  };
+}
+
+export function createMemoryIpcServiceSettingsClient(
+  ipc: IResultIpcClient,
+): MemoryServiceSettingsClient {
+  const invoke = async <K extends MemoryServiceSettingsOperation>(
+    operation: K,
+    request: MemoryServiceSettingsRequest<K>,
+    signal?: AbortSignal,
+  ): Promise<MemoryServiceSettingsResult<K>> => {
+    const validated = parseMemoryServiceRequest(operation, request);
+    if (signal?.aborted) {
+      return (
+        operation === 'probe'
+          ? { status: 'ok', value: { status: 'failed', reason: 'cancelled' } }
+          : { status: 'unavailable' }
+      ) as MemoryServiceSettingsResult<K>;
+    }
+    let response: Result<unknown>;
+    try {
+      response = await ipc.invoke<unknown>(AIChannels.MEMORY_SERVICE_SETTINGS, {
+        operation,
+        request: validated,
+      });
+    } catch {
+      return { status: 'unavailable' } as MemoryServiceSettingsResult<K>;
+    }
+    if (
+      !response ||
+      typeof response !== 'object' ||
+      typeof (response as { ok?: unknown }).ok !== 'boolean'
+    ) {
+      throw createResultClientError(
+        'Memory service response failed protocol validation',
+        'AI_MEMORY_PROTOCOL_ERROR',
+      );
+    }
+    if (!response.ok) {
+      const mapped = mapMemoryServiceIpcError(response.error);
+      if (!mapped) {
+        throw createResultClientError(
+          typeof response.error?.message === 'string'
+            ? response.error.message
+            : 'Invalid memory service request',
+          'VALIDATION_ERROR',
+        );
+      }
+      return mapped as MemoryServiceSettingsResult<K>;
+    }
+    return parseMemoryServiceResult(operation, response.data);
+  };
+  return {
+    list: (request, signal) => invoke('list', request, signal),
+    save: (request, signal) => invoke('save', request, signal),
+    remove: (request, signal) => invoke('remove', request, signal),
+    probe: (request, signal) => invoke('probe', request, signal),
+    bind: (request, signal) => invoke('bind', request, signal),
+    unbind: (request, signal) => invoke('unbind', request, signal),
+  };
+}
+
 /**
  * Web/HTTP parity: the first version has no HTTP memory management surface.
  * Every operation reports unavailable explicitly and never sends refs or paths.
  */
-export function createMemoryHttpClient(_httpClient?: IResultHttpClient): MemoryClient {
-  return createUnavailableMemoryClient();
+export function createMemoryHttpClient(
+  _httpClient?: IResultHttpClient,
+): MemorySettingsSurfaceClient {
+  return {
+    ...createUnavailableMemoryClient(),
+    serviceSettings: createUnavailableMemoryServiceClient(),
+  };
 }
 
 /** Explicit unavailable client for hosts without Desktop memory capability. */
-export function createMemoryUnavailableClient(): MemoryClient {
-  return createUnavailableMemoryClient();
+export function createMemoryUnavailableClient(): MemorySettingsSurfaceClient {
+  return {
+    ...createUnavailableMemoryClient(),
+    serviceSettings: createUnavailableMemoryServiceClient(),
+  };
 }

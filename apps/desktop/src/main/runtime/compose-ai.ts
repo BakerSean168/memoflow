@@ -89,6 +89,15 @@ export interface ComposeAIElectronDependencies {
   readonly panelBridge?: IDesktopNativePanelBridge;
   /** Profile-scoped memory composition (M11); absent keeps legacy chat only. */
   readonly memory?: ComposedMemory;
+  /**
+   * External memory service settings port (#1673, M19). Absent keeps the
+   * settings channel registered but failing closed as unavailable, so the
+   * existing memory surface keeps working.
+   */
+  readonly memoryServices?: {
+    readonly port: import('@memoflow/ai/electron').MemoryServiceSettingsPort;
+    readonly profileId: () => string | null;
+  };
 }
 
 /**
@@ -227,6 +236,7 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
           memory: {
             service: memory.service,
             profileId: () => (dependencies.localAgent.isActive() ? memory.profileId : null),
+            ...(dependencies.memoryServices ? { services: dependencies.memoryServices } : {}),
           },
         }
       : {}),

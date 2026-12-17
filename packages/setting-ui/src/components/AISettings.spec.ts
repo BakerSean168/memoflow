@@ -31,6 +31,7 @@ import {
   AI_CONFIGURATION_REVISION_KEY,
   DESKTOP_BRIDGE_KEY,
 } from '@setting-ui-test-host/di/keys';
+import { installSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
 import { productionLocaleMessages } from '@setting-ui-test-host/locales/production-messages';
 
 const confirmMock = vi.hoisted(() => vi.fn(async () => true));
@@ -2711,4 +2712,286 @@ it('saves the selected managed executable and asks that same Codex for its model
     vi.unstubAllEnvs();
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+describe('AI settings external memory services (M19, #1673)', () => {
+  const configId = 'b4a89270-ff8e-449f-9f77-b5b5b90cdab4';
+  const description = {
+    serviceId: 'external.mnemosyne',
+    contractVersion: 1 as const,
+    displayName: 'Mnemosyne',
+    description: 'External Mnemosyne memory service',
+    kind: 'external' as const,
+    transport: 'streamable-http' as const,
+    auth: { kind: 'bearer' as const, optional: true },
+    toolMap: {
+      search: {
+        tool: 'mnemosyne_recall',
+        args: { query: '{query}', limit: '{limit}', bank: '{bank}' },
+      },
+      get: { tool: 'mnemosyne_get', args: { memory_id: '{itemId}', bank: '{bank}' } },
+      remember: { tool: 'mnemosyne_remember', args: { content: '{text}', bank: '{bank}' } },
+    },
+  };
+  const baseConfig = {
+    configId,
+    serviceId: 'external.mnemosyne',
+    sourceId: 'external.mnemosyne.b1d1b39f',
+    displayName: 'Mnemosyne home',
+    endpoint: 'https://memory.example.test:8443/mcp',
+    endpointLabel: 'https://memory.example.test:8443',
+    bank: 'personal',
+    toolMap: description.toolMap,
+    credentialConfigured: true,
+    revision: 1,
+    createdAt: 1,
+    updatedAt: 1,
+    verifiedAt: null,
+    verification: 'unverified' as const,
+  };
+  const verifiedConfig = {
+    ...baseConfig,
+    verification: 'verified' as const,
+    verifiedAt: 1000,
+  };
+  const readOnlyDescription = {
+    ...description,
+    serviceId: 'external.notes',
+    displayName: 'Notes',
+    toolMap: {
+      search: { tool: 'notes_find', args: { q: '{query}', ns: '{bank}' } },
+    },
+  };
+
+  function mountWith(services: unknown[], descriptions = [description]) {
+    const memory = {
+      discover: vi.fn(async () => ({ status: 'ok', value: { sources: [], bindings: [] } })),
+      list: vi.fn(async () => ({ status: 'ok', value: { descriptions, services } })),
+      save: vi.fn(async () => ({ status: 'ok', value: baseConfig })),
+      remove: vi.fn(async () => ({ status: 'ok', value: null })),
+      probe: vi.fn(async () => ({
+        status: 'ok',
+        value: {
+          status: 'ok',
+          capabilities: { search: true, get: true, remember: true },
+          tools: ['mnemosyne_recall', 'mnemosyne_get', 'mnemosyne_remember'],
+          destinationLabel: 'https://memory.example.test:8443',
+          verifiedAt: 1000,
+        },
+      })),
+      bind: vi.fn(async () => ({
+        status: 'ok',
+        value: {
+          agentInstanceId: 'codex',
+          bindingId: 'b1',
+          bindingVersion: 1,
+          access: 'read_write',
+          defaultWrite: false,
+          sourceId: 'external.mnemosyne',
+          displayName: 'Mnemosyne home',
+          state: 'active',
+        },
+      })),
+      unbind: vi.fn(async () => ({ status: 'ok', value: null })),
+    };
+    installSettingUiHost({ ...memory, serviceSettings: memory } as never);
+    const wrapper = mount(AISettings, {
+      global: {
+        stubs: { teleport: true, DialogContent: { template: '<div><slot /></div>' } },
+        plugins: [
+          createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }),
+        ],
+        provide: {
+          [AI_CLIENT_KEY as symbol]: {
+            listProviders: vi.fn(async () => ok([])),
+            getProviderCatalog: vi.fn(async () => ok([])),
+          },
+          [AI_CONFIGURATION_REVISION_KEY as symbol]: ref(0),
+          [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => 'desktop-profile-a',
+          [AI_AGENT_REGISTRY_KEY as symbol]: {
+            list: vi.fn(async () => ({ instances: [instance('codex')], bindings: [] })),
+            execute: vi.fn(),
+          },
+          [DESKTOP_BRIDGE_KEY as symbol]: { invoke: vi.fn(async () => ok({})) },
+        },
+      },
+    });
+    wrappers.push(wrapper);
+    return { wrapper, memory };
+  }
+
+  async function openMemory(wrapper: VueWrapper) {
+    await flushPromises();
+    // Expand the "Manage … memory sources" toggle if present.
+    const manage = wrapper.find('[data-testid="ai-memory-settings"] button[aria-expanded]');
+    if (manage.exists()) {
+      await manage.trigger('click');
+      await flushPromises();
+    }
+    await flushPromises();
+  }
+
+  it('shows an empty state and an add entry when no service is configured', async () => {
+    const { wrapper, memory } = mountWith([]);
+    await openMemory(wrapper);
+    expect(wrapper.find('[data-testid="ai-memory-services-empty"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="ai-memory-service-add"]').exists()).toBe(true);
+    expect(memory.list).toHaveBeenCalled();
+    // Opening settings never probes or binds.
+    expect(memory.probe).not.toHaveBeenCalled();
+    expect(memory.bind).not.toHaveBeenCalled();
+  });
+
+  it('shows the password placeholder instead of echoing a saved credential', async () => {
+    const { wrapper } = mountWith([baseConfig]);
+    await openMemory(wrapper);
+    await wrapper.get(`[data-testid="ai-memory-service-edit-${configId}"]`).trigger('click');
+    await flushPromises();
+    const input = wrapper.get('[data-testid="ai-memory-service-credential"]');
+    expect(input.attributes('type')).toBe('password');
+    expect(input.attributes('placeholder')).toBe('Saved');
+    expect((input.element as HTMLInputElement).value).toBe('');
+    expect(wrapper.html()).not.toContain('super-secret-token');
+  });
+
+  it('requires confirming the destination before verifying and binds only after verification', async () => {
+    const { wrapper, memory } = mountWith([baseConfig]);
+    await openMemory(wrapper);
+    await wrapper.get(`[data-testid="ai-memory-service-edit-${configId}"]`).trigger('click');
+    await flushPromises();
+    confirmMock.mockResolvedValueOnce(false);
+    await wrapper.get('[data-testid="ai-memory-service-verify"]').trigger('click');
+    await flushPromises();
+    expect(memory.probe).not.toHaveBeenCalled();
+    confirmMock.mockResolvedValueOnce(true);
+    await wrapper.get('[data-testid="ai-memory-service-verify"]').trigger('click');
+    await flushPromises();
+    expect(memory.probe).toHaveBeenCalledTimes(1);
+    expect(memory.bind).not.toHaveBeenCalled();
+    expect(wrapper.find('[data-testid="ai-memory-service-bind-verified"]').exists()).toBe(true);
+  });
+
+  it('surfaces the concrete missing capability when verification fails', async () => {
+    const { wrapper, memory } = mountWith([baseConfig]);
+    memory.probe.mockResolvedValueOnce({
+      status: 'ok',
+      value: { status: 'failed', reason: 'tool_missing', missingCapabilities: ['remember'] },
+    } as never);
+    await openMemory(wrapper);
+    await wrapper.get(`[data-testid="ai-memory-service-edit-${configId}"]`).trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="ai-memory-service-verify"]').trigger('click');
+    await flushPromises();
+    const error = wrapper.get('[data-testid="ai-memory-service-probe-error"]');
+    expect(error.text()).toContain('Write');
+  });
+
+  it('does not offer a write entry for a read-only service', async () => {
+    const readOnly = {
+      ...verifiedConfig,
+      serviceId: 'external.notes',
+      sourceId: 'external.notes.ro1d0nly',
+      toolMap: readOnlyDescription.toolMap,
+    };
+    const { wrapper } = mountWith([readOnly], [readOnlyDescription]);
+    await openMemory(wrapper);
+    expect(wrapper.find('[data-testid="ai-memory-service-bind-verified"]').exists()).toBe(false);
+    // Bound read-only state also has no default-write badge.
+    const bound = mountWith([readOnly], [readOnlyDescription]);
+    bound.memory.discover.mockResolvedValueOnce({
+      status: 'ok',
+      value: {
+        sources: [],
+        bindings: [
+          {
+            agentInstanceId: 'codex',
+            bindingId: 'b1',
+            bindingVersion: 1,
+            access: 'read',
+            defaultWrite: false,
+            sourceId: 'external.notes.ro1d0nly',
+            displayName: 'Notes',
+            state: 'active',
+          },
+        ],
+      },
+    } as never);
+    await openMemory(bound.wrapper);
+    expect(bound.wrapper.text()).not.toContain('Default write');
+  });
+
+  it('drops a stale verification reply after the Profile changes', async () => {
+    const owner = ref('desktop-profile-a');
+    const memory = {
+      discover: vi.fn(async () => ({ status: 'ok', value: { sources: [], bindings: [] } })),
+      list: vi.fn(async () => ({
+        status: 'ok',
+        value: { descriptions: [description], services: [baseConfig] },
+      })),
+      probe: vi.fn(async () => ({
+        status: 'ok',
+        value: {
+          status: 'ok',
+          capabilities: { search: true },
+          tools: ['mnemosyne_recall'],
+          destinationLabel: 'https://memory.example.test:8443',
+          verifiedAt: 1,
+        },
+      })),
+      save: vi.fn(),
+      remove: vi.fn(),
+      bind: vi.fn(),
+      unbind: vi.fn(),
+    };
+    installSettingUiHost({ ...memory, serviceSettings: memory } as never);
+    const wrapper = mount(AISettings, {
+      global: {
+        stubs: { teleport: true, DialogContent: { template: '<div><slot /></div>' } },
+        plugins: [
+          createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }),
+        ],
+        provide: {
+          [AI_CLIENT_KEY as symbol]: {
+            listProviders: vi.fn(async () => ok([])),
+            getProviderCatalog: vi.fn(async () => ok([])),
+          },
+          [AI_CONFIGURATION_REVISION_KEY as symbol]: ref(0),
+          [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => owner.value,
+          [AI_AGENT_REGISTRY_KEY as symbol]: {
+            list: vi.fn(async () => ({ instances: [instance('codex')], bindings: [] })),
+            execute: vi.fn(),
+          },
+          [DESKTOP_BRIDGE_KEY as symbol]: { invoke: vi.fn(async () => ok({})) },
+        },
+      },
+    });
+    wrappers.push(wrapper);
+    await openMemory(wrapper);
+    await wrapper.get(`[data-testid="ai-memory-service-edit-${configId}"]`).trigger('click');
+    await flushPromises();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    memory.probe.mockImplementationOnce(async () => {
+      await gate;
+      return {
+        status: 'ok',
+        value: {
+          status: 'ok',
+          capabilities: { search: true },
+          tools: ['mnemosyne_recall'],
+          destinationLabel: 'https://memory.example.test:8443',
+          verifiedAt: 1,
+        },
+      };
+    });
+    await wrapper.get('[data-testid="ai-memory-service-verify"]').trigger('click');
+    await flushPromises();
+    owner.value = 'desktop-profile-b';
+    await flushPromises();
+    release();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="ai-memory-service-verified"]').exists()).toBe(false);
+  });
 });

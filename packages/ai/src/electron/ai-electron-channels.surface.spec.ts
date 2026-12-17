@@ -74,6 +74,7 @@ const AI_ELECTRON_CHANNELS = [
   'ai:evaluations:overview:get',
   'ai:memory:operation',
   'ai:memory:abort',
+  'ai:memory:service:settings',
 ] as const;
 
 function createFakeInstance() {
@@ -95,9 +96,9 @@ describe('AI Electron channel surface', () => {
     vi.clearAllMocks();
   });
 
-  it('publishes the exact 47-channel inventory owned by the AI transport module', () => {
-    expect(AI_ELECTRON_CHANNELS).toHaveLength(47);
-    expect(new Set(AI_ELECTRON_CHANNELS).size).toBe(47);
+  it('publishes the exact 48-channel inventory owned by the AI transport module', () => {
+    expect(AI_ELECTRON_CHANNELS).toHaveLength(48);
+    expect(new Set(AI_ELECTRON_CHANNELS).size).toBe(48);
     for (const channel of AI_ELECTRON_CHANNELS) {
       expect(Object.values(AIChannels)).toContain(channel);
     }

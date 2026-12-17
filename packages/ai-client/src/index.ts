@@ -198,6 +198,9 @@ export {
 export {
   createMemoryHttpClient,
   createMemoryIpcClient,
+  createMemoryIpcServiceSettingsClient,
   createMemoryUnavailableClient,
   type MemoryClient,
+  type MemoryServiceSettingsClient,
+  type MemorySettingsSurfaceClient,
 } from './memory';

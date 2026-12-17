@@ -27,6 +27,7 @@ import {
   type MemorySelection,
 } from '@memoflow/ai-contracts';
 import { settingUiHost } from '../setting-ui-host';
+import AIMemoryServices from './AIMemoryServices.vue';
 
 const props = defineProps<{ agent: AgentInstance | null }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -419,5 +420,14 @@ function submit() {
         </template>
       </div>
     </template>
+
+    <!-- External MCP memory services (M19, #1673): settings, verification and
+         switching are generated from host descriptions and capabilities. -->
+    <div class="flex flex-col gap-2 border-t pt-3">
+      <p class="text-xs font-medium text-foreground">
+        {{ t('aiAssistant.memoryService.title') }}
+      </p>
+      <AIMemoryServices :agent="agent" @changed="emit('changed')" />
+    </div>
   </div>
 </template>

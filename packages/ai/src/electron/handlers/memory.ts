@@ -17,6 +17,7 @@ import type {
 } from '../../server/application/ports/memory.port';
 import type { AITransportModuleInstance } from '../../server/infrastructure';
 import { withAuthenticatedValue, type AIElectronHandlerDeps } from './context';
+import type { AIElectronMemoryServiceSettingsOptions } from './memory-service';
 
 export type AIElectronMemoryProfileId = string | (() => string | null | undefined);
 
@@ -30,6 +31,12 @@ export type AIElectronMemoryProfileId = string | (() => string | null | undefine
 export interface AIElectronMemoryOptions {
   readonly service?: MemoryServicePort | null;
   readonly profileId: AIElectronMemoryProfileId;
+  /**
+   * External MCP memory service settings port (#1673, M19). Absent keeps the
+   * settings channel registered but failing closed as unavailable, so the
+   * existing memory surface keeps working.
+   */
+  readonly services?: AIElectronMemoryServiceSettingsOptions | null;
 }
 
 export interface MemoryRequestSession {
