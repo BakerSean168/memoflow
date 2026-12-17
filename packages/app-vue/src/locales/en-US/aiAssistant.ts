@@ -1001,6 +1001,8 @@ export default {
     authorize: 'Authorize',
     authorizedNamed: '“{name}” is authorized.',
     edit: 'Edit grant',
+    editAccessLocked:
+      'Editing an existing grant does not change its read/write access. To change permissions, cancel editing, reselect the source, and authorize again.',
     disconnect: 'Disable and remove',
     disconnectTitle: 'Disable “{name}”?',
     disconnectBody:

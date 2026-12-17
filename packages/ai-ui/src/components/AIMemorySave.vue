@@ -153,63 +153,58 @@ onScopeDispose(reset);
           <DialogDescription>{{ t('aiAssistant.memory.saveDescription') }}</DialogDescription>
         </DialogHeader>
         <div class="space-y-3 text-sm">
-          <p v-if="!writable.length" role="status" class="text-muted-foreground">
-            {{ t('aiAssistant.memory.noWritable') }}
-          </p>
-          <template v-else>
-            <div class="space-y-2">
-              <Label for="memory-save-body">{{ t('aiAssistant.memory.body') }}</Label>
-              <Textarea
-                id="memory-save-body"
-                v-model="text"
-                :disabled="finished || busy"
-                :rows="6"
-                :maxlength="MEMORY_MAX_TEXT_CHARS"
-              />
-              <p v-if="overLimit" class="text-xs text-muted-foreground">
-                {{ t('aiAssistant.memory.bodyTruncated', { max: MEMORY_MAX_TEXT_CHARS }) }}
-              </p>
-            </div>
-            <fieldset class="space-y-2">
-              <legend class="text-sm font-medium">{{ t('aiAssistant.memory.writeTarget') }}</legend>
-              <RadioGroup :disabled="finished || busy" v-model="targetId" class="gap-2">
-                <Label
-                  v-for="binding in writable"
-                  :key="binding.bindingId"
-                  class="flex items-center gap-2 font-normal"
-                >
-                  <RadioGroupItem :value="binding.bindingId" />
-                  <span class="min-w-0 flex-1 truncate">{{ binding.displayName }}</span>
-                  <Badge v-if="binding.defaultWrite" variant="secondary">
-                    {{ t('aiAssistant.memory.defaultWrite') }}
-                  </Badge>
-                </Label>
-              </RadioGroup>
-            </fieldset>
-            <div v-if="draft" class="space-y-2 rounded-lg border p-3" data-testid="memory-draft">
-              <p class="font-medium">
-                {{
-                  t('aiAssistant.memory.draftTarget', {
-                    name: draft.displayName,
-                    sourceId: draft.sourceId,
-                  })
-                }}
-              </p>
-              <p class="text-xs text-muted-foreground">
-                {{ t('aiAssistant.memory.draftScope') }}
-              </p>
-              <p class="text-xs text-muted-foreground">
-                {{
-                  t('aiAssistant.memory.draftAgents', {
-                    agents: draft.accessibleAgentInstanceIds.join(', '),
-                  })
-                }}
-              </p>
-              <p v-if="draftStale" role="status" class="text-xs">
-                {{ t('aiAssistant.memory.draftStale') }}
-              </p>
-            </div>
-          </template>
+          <div class="space-y-2">
+            <Label for="memory-save-body">{{ t('aiAssistant.memory.body') }}</Label>
+            <Textarea
+              id="memory-save-body"
+              v-model="text"
+              :disabled="finished || busy"
+              :rows="6"
+              :maxlength="MEMORY_MAX_TEXT_CHARS"
+            />
+            <p v-if="overLimit" class="text-xs text-muted-foreground">
+              {{ t('aiAssistant.memory.bodyTruncated', { max: MEMORY_MAX_TEXT_CHARS }) }}
+            </p>
+          </div>
+          <fieldset class="space-y-2">
+            <legend class="text-sm font-medium">{{ t('aiAssistant.memory.writeTarget') }}</legend>
+            <RadioGroup :disabled="finished || busy" v-model="targetId" class="gap-2">
+              <Label
+                v-for="binding in writable"
+                :key="binding.bindingId"
+                class="flex items-center gap-2 font-normal"
+              >
+                <RadioGroupItem :value="binding.bindingId" />
+                <span class="min-w-0 flex-1 truncate">{{ binding.displayName }}</span>
+                <Badge v-if="binding.defaultWrite" variant="secondary">
+                  {{ t('aiAssistant.memory.defaultWrite') }}
+                </Badge>
+              </Label>
+            </RadioGroup>
+          </fieldset>
+          <div v-if="draft" class="space-y-2 rounded-lg border p-3" data-testid="memory-draft">
+            <p class="font-medium">
+              {{
+                t('aiAssistant.memory.draftTarget', {
+                  name: draft.displayName,
+                  sourceId: draft.sourceId,
+                })
+              }}
+            </p>
+            <p class="text-xs text-muted-foreground">
+              {{ t('aiAssistant.memory.draftScope') }}
+            </p>
+            <p class="text-xs text-muted-foreground">
+              {{
+                t('aiAssistant.memory.draftAgents', {
+                  agents: draft.accessibleAgentInstanceIds.join(', '),
+                })
+              }}
+            </p>
+            <p v-if="draftStale" role="status" class="text-xs">
+              {{ t('aiAssistant.memory.draftStale') }}
+            </p>
+          </div>
           <p v-if="notice" role="status" class="break-words text-xs">{{ notice }}</p>
         </div>
         <DialogFooter class="gap-2">
@@ -217,7 +212,7 @@ onScopeDispose(reset);
             {{ t('aiAssistant.memory.cancel') }}
           </Button>
           <Button
-            v-if="writable.length && !finished"
+            v-if="!finished"
             variant="outline"
             :disabled="busy || !text.trim() || !target"
             @click="prepare"
@@ -225,7 +220,7 @@ onScopeDispose(reset);
             {{ draft ? t('aiAssistant.memory.reprepare') : t('aiAssistant.memory.prepare') }}
           </Button>
           <Button
-            v-if="writable.length && !finished"
+            v-if="!finished"
             :disabled="busy || !draft || draftStale"
             data-testid="memory-save-confirm"
             @click="confirmSave"

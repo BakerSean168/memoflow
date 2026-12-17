@@ -207,7 +207,12 @@ function submit() {
       }
       input = { kind: 'selection', selectionId: selection.value.selectionId };
     }
-    const writable = write.value && !!source.value.capabilities.remember;
+    // Editing an existing grant keeps its stored access. The server refuses to
+    // elevate a read-only binding through `existing`, so the UI must not offer it;
+    // changing access means re-selecting the source and authorizing again.
+    const writable = editing.value
+      ? editing.value.access === 'read_write'
+      : write.value && !!source.value.capabilities.remember;
     const result = await client!.bind(
       {
         agentInstanceId,
@@ -382,8 +387,15 @@ function submit() {
                   <span role="status" class="text-xs">{{ selection?.displayName }}</span>
                 </div>
               </template>
+              <p
+                v-if="editing"
+                class="text-xs text-muted-foreground"
+                data-testid="memory-edit-access-hint"
+              >
+                {{ t('aiAssistant.memory.editAccessLocked') }}
+              </p>
               <Label
-                v-if="source.capabilities.remember"
+                v-if="source.capabilities.remember && !editing"
                 class="flex items-center gap-2 font-normal"
               >
                 <Checkbox

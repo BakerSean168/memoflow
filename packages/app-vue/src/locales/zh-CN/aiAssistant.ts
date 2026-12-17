@@ -945,6 +945,7 @@ export default {
     authorize: '授权',
     authorizedNamed: '已授权「{name}」。',
     edit: '编辑授权',
+    editAccessLocked: '编辑现有授权不会改变读写权限；如需变更权限，请取消编辑、重新选择该来源并重新授权。',
     disconnect: '停用并移除',
     disconnectTitle: '停用「{name}」？',
     disconnectBody:
