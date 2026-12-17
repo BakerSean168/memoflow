@@ -54,6 +54,7 @@ import {
   type PluginMemorySourceDiscovery,
 } from '../plugins/plugin-memory-contributions';
 import type { PluginRegistry } from '../plugins/plugin-registry';
+import { createPluginResourceScope } from '../plugins/plugin-resource-scope';
 import type { PluginRuntimeSupervisor } from '../plugins/plugin-runtime-supervisor';
 import type { PluginToolRegistry } from '../plugins/plugin-tool-registry';
 import { writeProfileDurableFile } from '../profile/profile-durable-file';
@@ -125,7 +126,12 @@ export async function composeMemory(
   let disposePromise: Promise<void> | undefined;
   const openProviders = new Set<{ close(): Promise<void> }>();
   const externalHandles = new Set<McpMemoryProviderHandle>();
-  const supervisorUnsubscribers: Array<() => void> = [];
+  /**
+   * Plugin subscriptions, provider connections and open handles belong to one
+   * Profile scope, so teardown releases each exactly once and one failing
+   * release cannot skip the rest (M18; see `plugin-resource-scope`).
+   */
+  const pluginScope = createPluginResourceScope('memory-plugins');
 
   const picker = new TextMemoryFilePicker({ dialogs: dependencies.dialogs, now });
 
@@ -379,29 +385,28 @@ export async function composeMemory(
     service: { ...inner, dispose: () => composed.dispose() },
     attachSupervisor(supervisor) {
       if (disposed) return;
-      supervisorUnsubscribers.push(
+      pluginScope.track(
         supervisor.addInvalidationListener((pluginId) => pluginManager.invalidate(pluginId)),
+        'supervisor-invalidation',
       );
     },
     discoverPluginSources: () => pluginManager.discover(),
     dispose() {
       disposePromise ??= (async () => {
-        // 1. Invalidate bindings, handles and callbacks first.
+        // 1. Invalidate bindings, handles and callbacks first. The lifetime
+        // aborts before any await, so a late provider result cannot be
+        // delivered while connections below are still closing.
         disposed = true;
         lifetime.abort();
         picker.close();
-        for (const unsubscribe of supervisorUnsubscribers.splice(0)) {
-          try {
-            unsubscribe();
-          } catch {
-            // Already released.
-          }
-        }
         // 2. Cancel in-flight operations and drain durable commits.
         await pluginManager.dispose();
         await inner.dispose();
-        // 3. Release connections and provider handles. User files and
-        // remote data are never deleted by teardown.
+        // 3. Release plugin subscriptions, connections and provider handles.
+        // One failing release is reported but never skips the others, and the
+        // same dispose is never run twice. User files and remote data are
+        // never deleted by teardown.
+        await pluginScope.release();
         await Promise.allSettled([
           ...[...externalHandles].map((handle) => handle.dispose()),
           ...[...openProviders].map((provider) => provider.close()),
