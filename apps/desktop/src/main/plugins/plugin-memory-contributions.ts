@@ -384,7 +384,7 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
           }
           seen.add(contribution.id);
           let declarationValid = true;
-          for (const [operation, mapped] of Object.entries(contribution.operations)) {
+          for (const mapped of Object.values(contribution.operations)) {
             if (!mapped) continue;
             if (
               !mapped.export.startsWith(`plugin.${pluginId}.`) ||
@@ -517,23 +517,12 @@ export function createPluginMemorySourceManager(deps: PluginMemorySourceManagerD
       if (pre) return pre;
       try {
         const raw = await provider.probe(scope(signal));
-        const parsed = z
-          .union([
-            MemoryFailureSchema,
-            z
-              .object({
-                status: z.literal('ok'),
-                capabilities: MemoryCapabilitiesSchema,
-                revision: z.string().min(1),
-              })
-              .strict(),
-          ])
-          .safeParse(raw);
+        const parsed = z.union([MemoryFailureSchema, ProbeOkSchema]).safeParse(raw);
         if (!parsed.success) return failure('failed');
         const post = check(signal);
         if (post) return post;
-        if ('status' in parsed.data && parsed.data.status !== 'ok') return parsed.data;
-        const result = parsed.data as z.infer<typeof ProbeOkSchema>;
+        const result = parsed.data;
+        if (result.status !== 'ok') return result;
         const capabilities: MemoryCapabilities = {
           ...(entry.capabilities.search && result.capabilities.search
             ? { search: true as const }

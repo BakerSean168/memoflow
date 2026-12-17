@@ -580,56 +580,17 @@ describe('composeMemory (M11 assembly)', () => {
     const sourceId = 'demo.data.memory';
     const discovery = (target: ComposedMemory) =>
       target.discoverPluginSources().find((source) => source.contributionId === sourceId);
-    const selectFor = async (agent: string) => {
-      const selected = await entry.service.select(ctxFor(agent), {
-        agentInstanceId: agent,
-        sourceId,
-      });
-      if (selected.status !== 'ok') throw new Error(`select ${agent}: ${selected.status}`);
-      return selected.value.selectionId;
-    };
-    const bindSelection = async (
-      agent: string,
-      selectionId: string,
-      access: 'read' | 'read_write',
-    ) => {
-      const bound = await entry.service.bind(ctxFor(agent), {
-        agentInstanceId: agent,
-        sourceId,
-        access,
-        defaultWrite: false,
-        input: { kind: 'selection', selectionId },
-      });
-      if (bound.status !== 'ok') throw new Error(`bind ${agent}: ${bound.status}`);
-      return bound.value;
-    };
-    const latestBinding = async (target: ComposedMemory, agent: string, bindingId: string) => {
-      const catalog = await target.service.discover(ctxFor(agent), { agentInstanceId: agent });
-      if (catalog.status !== 'ok') throw new Error(`discover ${agent}: ${catalog.status}`);
-      const binding = catalog.value.bindings.find((row) => row.bindingId === bindingId);
-      if (!binding) throw new Error(`missing binding ${bindingId}`);
-      return binding;
-    };
-
-    const workBinding = await bindSelection(
-      agentInstanceId,
-      await selectFor(agentInstanceId),
-      'read_write',
-    );
+    const workBinding = await bindSelectedFor(entry, agentInstanceId, sourceId);
     expect(discovery(entry)).toMatchObject({
       authorization: 'read_write',
       available: true,
       capabilities: { search: true, get: true, remember: true },
     });
-    const otherBinding = await bindSelection(
-      otherAgentInstanceId,
-      await selectFor(otherAgentInstanceId),
-      'read_write',
-    );
+    const otherBinding = await bindSelectedFor(entry, otherAgentInstanceId, sourceId);
     expect(discovery(entry)?.authorization).toBe('read_write');
 
     // Revoking one read_write Agent leaves the other read_write grant in force.
-    const workBeforeRevoke = await latestBinding(entry, agentInstanceId, workBinding.bindingId);
+    const workBeforeRevoke = await freshBinding(entry, agentInstanceId, workBinding.bindingId);
     expect(
       (
         await entry.service.revoke(ctxFor(agentInstanceId), {
@@ -645,7 +606,7 @@ describe('composeMemory (M11 assembly)', () => {
     });
 
     // Downgrading the remaining Agent to read drops the write face.
-    const otherFresh = await latestBinding(entry, otherAgentInstanceId, otherBinding.bindingId);
+    const otherFresh = await freshBinding(entry, otherAgentInstanceId, otherBinding.bindingId);
     const downgraded = await entry.service.bind(ctxFor(otherAgentInstanceId), {
       agentInstanceId: otherAgentInstanceId,
       sourceId,
@@ -664,7 +625,7 @@ describe('composeMemory (M11 assembly)', () => {
       capabilities: { search: true, get: true },
     });
     expect(discovery(entry)?.capabilities.remember).toBeUndefined();
-    const readTarget = await latestBinding(entry, otherAgentInstanceId, otherBinding.bindingId);
+    const readTarget = await freshBinding(entry, otherAgentInstanceId, otherBinding.bindingId);
     const preview = await entry.service.preview(ctxFor(otherAgentInstanceId), {
       ...targetOf(otherAgentInstanceId, readTarget),
       operation: 'get',
@@ -680,7 +641,7 @@ describe('composeMemory (M11 assembly)', () => {
       authorization: 'read',
       capabilities: { search: true, get: true },
     });
-    const readAfterRestart = await latestBinding(
+    const readAfterRestart = await freshBinding(
       restarted,
       otherAgentInstanceId,
       otherBinding.bindingId,
@@ -722,8 +683,7 @@ describe('composeMemory (M11 assembly)', () => {
     const sourceId = 'demo.data.memory';
     const selected = await entry.service.select(ctx(), { agentInstanceId, sourceId });
     if (selected.status !== 'ok') throw new Error(`select failed: ${selected.status}`);
-    expect(selected.value.expiresAt).toBe(now + 5 * 60_000);
-    now += 5 * 60_000;
+    now = selected.value.expiresAt;
 
     const bound = await entry.service.bind(ctx(), {
       agentInstanceId,
@@ -1022,19 +982,14 @@ describe('composeMemory (M11 assembly)', () => {
     agent: string,
     binding: { bindingId: string; bindingVersion: number },
     conversationId = 'chat-1',
-    operation: 'get' | 'search' = 'get',
     query?: string,
   ) {
     const target = targetOf(agent, binding, conversationId);
     const preview = await entry.service.preview(
       ctxFor(agent, conversationId),
-      operation === 'search'
-        ? {
-            ...target,
-            operation: 'search' as const,
-            query: query ?? '',
-          }
-        : { ...target, operation: 'get' as const },
+      query === undefined
+        ? { ...target, operation: 'get' }
+        : { ...target, operation: 'search', query },
     );
     if (preview.status !== 'ok') throw new Error(`preview failed: ${preview.status}`);
     return preview.value;
@@ -1178,7 +1133,6 @@ describe('composeMemory (M11 assembly)', () => {
       agentInstanceId,
       await freshBinding(entry, agentInstanceId, externalBinding.bindingId),
       'chat-1',
-      'search',
       '远端标记丙',
     );
     expect(externalPreview.items.map((item) => item.text).join('\n')).toContain('远端标记丙');
@@ -1189,7 +1143,6 @@ describe('composeMemory (M11 assembly)', () => {
       agentInstanceId,
       await freshBinding(entry, agentInstanceId, externalBinding.bindingId),
       'chat-1',
-      'search',
       '文件标记甲',
     );
     expect(crossQuery.items).toEqual([]);

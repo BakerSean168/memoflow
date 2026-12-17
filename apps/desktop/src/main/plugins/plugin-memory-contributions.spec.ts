@@ -310,10 +310,12 @@ describe('plugin memory contribution discovery and authorization', () => {
 
     // sources() keeps its authorized-only semantics after an explicit grant.
     grantAll(h, 'demo.data', 'read');
-    expect(h.manager.sources().map((source) => source.descriptor.sourceId).sort()).toEqual([
-      'demo.data.memory',
-      'demo.data.notes',
-    ]);
+    expect(
+      h.manager
+        .sources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['demo.data.memory', 'demo.data.notes']);
     expect(
       h.manager.sources().find((source) => source.descriptor.sourceId === 'demo.data.memory')!
         .descriptor.capabilities,
@@ -321,8 +323,8 @@ describe('plugin memory contribution discovery and authorization', () => {
     expect(
       h.manager
         .bindingSources()
-        .find((source) => source.descriptor.sourceId === 'demo.data.memory')!
-        .descriptor.capabilities,
+        .find((source) => source.descriptor.sourceId === 'demo.data.memory')!.descriptor
+        .capabilities,
     ).toEqual({ search: true, get: true, remember: true });
     await h.manager.dispose();
   });
@@ -336,16 +338,23 @@ describe('plugin memory contribution discovery and authorization', () => {
     grantAll(h, 'acme.one', 'read_write');
     grantAll(h, 'acme.one.shared', 'read_write');
 
-    expect(h.manager.discover().map((entry) => entry.contributionId).sort()).toEqual([
-      'acme.one.notes',
-      'acme.one.shared.notes',
-    ]);
-    expect(h.manager.sources().map((source) => source.descriptor.sourceId).sort()).toEqual([
-      'acme.one.notes',
-      'acme.one.shared.notes',
-    ]);
     expect(
-      h.manager.bindingSources().map((source) => source.descriptor.sourceId).sort(),
+      h.manager
+        .discover()
+        .map((entry) => entry.contributionId)
+        .sort(),
+    ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
+    expect(
+      h.manager
+        .sources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
+    ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
+    expect(
+      h.manager
+        .bindingSources()
+        .map((source) => source.descriptor.sourceId)
+        .sort(),
     ).toEqual(['acme.one.notes', 'acme.one.shared.notes']);
     await h.manager.dispose();
   });
