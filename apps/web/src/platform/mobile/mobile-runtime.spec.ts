@@ -212,8 +212,8 @@ describe('authorized event source', () => {
     const received: Array<{ data: string; lastEventId: string | null }> = [];
     source.addEventListener('notification', (event) => received.push(event));
 
-    // Give the pump a tick to read the closed stream.
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    // Wait for the pump to drain the already-closed stream.
+    await vi.waitFor(() => expect(received).toHaveLength(1));
 
     expect(fetchMock).toHaveBeenCalledWith(
       'https://self.example.com/api/v1/notifications/sse',
