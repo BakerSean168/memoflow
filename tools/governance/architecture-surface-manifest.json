@@ -114,7 +114,7 @@
   "aiRuntimeAuthority": {
     "ruleId": "AI_BYOA_RUNTIME_AUTHORITY",
     "runtime": {
-      "file": "packages/ai/src/server/local-agent/local-agent-runtime.ts",
+      "file": "packages/ai/src/server/t3-engine/runtime.ts",
       "class": "LocalAgentRuntime",
       "requiredMethods": [
         "dispatchMessage",

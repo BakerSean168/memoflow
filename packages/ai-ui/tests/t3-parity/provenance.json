@@ -28,19 +28,19 @@
   ],
   "assets": [
     {
-      "path": "packages/ai/src/server/local-agent/__fixtures__/reasoning-completed.json",
+      "path": "packages/ai/src/server/t3-engine/__fixtures__/reasoning-completed.json",
       "sha256": "ec47056f87d974b95499125572e013f369db1b0129c29d196f75c1c5c5b04dea"
     },
     {
-      "path": "packages/ai/src/server/local-agent/__fixtures__/reasoning-interrupted.json",
+      "path": "packages/ai/src/server/t3-engine/__fixtures__/reasoning-interrupted.json",
       "sha256": "7bc4509b0cc39965cdc65f0edd67e972b5d5ed613fc41ad5962e44d2296287a0"
     },
     {
-      "path": "packages/ai/src/server/local-agent/__fixtures__/t3-reasoning-completed.ndjson",
+      "path": "packages/ai/src/server/t3-engine/__fixtures__/t3-reasoning-completed.ndjson",
       "sha256": "155b5fbc7f388c0bf4c98e02e19a3d8a43592df9709f5004fbd35f6f9bc71bf2"
     },
     {
-      "path": "packages/ai/src/server/local-agent/__fixtures__/t3-reasoning-interrupted.ndjson",
+      "path": "packages/ai/src/server/t3-engine/__fixtures__/t3-reasoning-interrupted.ndjson",
       "sha256": "e9279f70dee01ff24bbeab143b5d115a15ccd4aca342edf29eea589b8b20f155"
     },
     {
@@ -60,7 +60,7 @@
       "sha256": "8e6c96ada6abed94398a599716a6747a98220e1f46be82ff164603298f4ec9ca"
     },
     {
-      "path": "packages/ai/src/server/local-agent/__fixtures__/t3-original-web-search.ndjson",
+      "path": "packages/ai/src/server/t3-engine/__fixtures__/t3-original-web-search.ndjson",
       "sha256": "7f16f8dc922c703fa19d9bf310927ea3c3df372b924c2f234fe4ed2c5214dc87",
       "source": "apps/server/src/orchestration-v2/testkit/fixtures/web_search/codex_transcript.ndjson",
       "adaptations": "none; byte-identical pinned git blob; public web search, no reasoning content stream"

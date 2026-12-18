@@ -15,7 +15,7 @@
       "symbol": "deliverContextHandoffs",
       "blob": "c52b0864471bd4119334bf9b83bad9ba3143688a",
       "local": "packages/ai/src/server/infrastructure/adapters/powersync/local-agent.repository.ts",
-      "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
+      "test": "packages/ai/src/server/t3-engine/conversation-switch.spec.ts"
     },
     {
       "group": "chat",
@@ -30,8 +30,8 @@
       "path": "apps/server/src/orchestration-v2/ProviderSessionTransitionPolicy.ts",
       "symbol": "decideProviderSessionTransition",
       "blob": "c0a1e4657a726a2b23156059c81c6e3173597d70",
-      "local": "packages/ai/src/server/local-agent/native-session-transition.ts",
-      "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
+      "local": "packages/ai/src/server/t3-engine/native-session-transition.ts",
+      "test": "packages/ai/src/server/t3-engine/conversation-switch.spec.ts"
     },
     {
       "group": "chat",
@@ -39,15 +39,15 @@
       "symbol": "ProviderSwitchServiceV2",
       "blob": "69c3f351602b56c7ee06fe7ae4680f5640cb5e9e",
       "local": "packages/ai/src/server/infrastructure/adapters/powersync/local-agent.repository.ts",
-      "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
+      "test": "packages/ai/src/server/t3-engine/conversation-switch.spec.ts"
     },
     {
       "group": "chat",
       "path": "apps/server/src/orchestration-v2/ProviderTurnStartService.ts",
       "symbol": "ProviderTurnStartServiceV2",
       "blob": "640400264e530a863b2635d9f39128e596acd2e8",
-      "local": "packages/ai/src/server/local-agent/local-agent-runtime.ts",
-      "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
+      "local": "packages/ai/src/server/t3-engine/runtime.ts",
+      "test": "packages/ai/src/server/t3-engine/conversation-switch.spec.ts"
     },
     {
       "group": "chat",
@@ -62,16 +62,16 @@
       "path": "apps/server/src/provider/builtInDrivers.ts",
       "symbol": "BUILT_IN_DRIVERS",
       "blob": "448c563bb7a7ed3718d2c86aacc6f56adfea8c57",
-      "local": "packages/ai/src/server/local-agent/agent-provider-registry.ts",
-      "test": "packages/ai/src/server/local-agent/provider-core/provider-registry.spec.ts"
+      "local": "packages/ai/src/server/t3-engine/drivers/agent-provider-registry.ts",
+      "test": "packages/ai/src/server/t3-engine/provider-core/provider-registry.spec.ts"
     },
     {
       "group": "instance",
       "path": "apps/server/src/provider/localBinaryProbe.ts",
       "symbol": "localBinaryFingerprint",
       "blob": "3fbfce38a50889abdb16e187e9444b805f727a3d",
-      "local": "packages/ai/src/server/local-agent/local-agent-runtime.ts",
-      "test": "packages/ai/src/server/local-agent/native-model-catalog.spec.ts"
+      "local": "packages/ai/src/server/t3-engine/runtime.ts",
+      "test": "packages/ai/src/server/t3-engine/native-model-catalog.spec.ts"
     },
     {
       "group": "maintenance",
@@ -167,7 +167,7 @@
       "symbol": "provider.switch",
       "blob": "d29d7b17ebc27455bd92be29e24688b18ecf04de",
       "local": "packages/ai-contracts/src/api/local-agent.dto.ts",
-      "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
+      "test": "packages/ai/src/server/t3-engine/conversation-switch.spec.ts"
     },
     {
       "group": "maintenance",
@@ -198,16 +198,16 @@
       "path": "packages/provider-acp-registry/src/server/AcpRegistrySupport.ts",
       "symbol": "makeAcpRegistryCatalog",
       "blob": "2614e956b60f7918a7b1750909976acde8f0da2c",
-      "local": "packages/ai/src/server/local-agent/acp-registry/registry-catalog.ts",
-      "test": "packages/ai/src/server/local-agent/acp-registry/provider-differential.spec.ts"
+      "local": "packages/ai/src/server/t3-engine/provider-acp-registry/registry-catalog.ts",
+      "test": "packages/ai/src/server/t3-engine/provider-acp-registry/provider-differential.spec.ts"
     },
     {
       "group": "chat",
       "path": "packages/provider-core/src/server/handoffBudget.ts",
       "symbol": "handoffBudget",
       "blob": "1d443cf08609618bc3ad562c7b07a825621e9db6",
-      "local": "packages/ai/src/server/local-agent/native-handoff.ts",
-      "test": "packages/ai/src/server/local-agent/conversation-switch.spec.ts"
+      "local": "packages/ai/src/server/t3-engine/native-handoff.ts",
+      "test": "packages/ai/src/server/t3-engine/conversation-switch.spec.ts"
     }
   ]
 }

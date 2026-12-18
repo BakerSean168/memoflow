@@ -2,7 +2,7 @@
  * Cross-boundary check for the ported projection (#1165 P3 slice A).
  *
  * Feed the ledger's baseline research trace shape
- * (`packages/ai/src/server/local-agent/__fixtures__/codex-native-research-run.ndjson`:
+ * (`packages/ai/src/server/t3-engine/__fixtures__/codex-native-research-run.ndjson`:
  * commentary → reasoning → 3 webSearch → partial answer → final answer) into the
  * T3-parity projection and record the row/group result.
  */

@@ -29,14 +29,14 @@ updated: 2026-11-24T00:00:00Z
 
 ## 2. 共享契约与入口
 
-| 层                  | 位置                                                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| 共享读描述符        | `packages/agent-gateway/src/read-tool-descriptors.ts`                                                              |
-| 共享写描述符        | `packages/agent-gateway/src/write-tool-descriptors.ts`                                                             |
-| Local 工具装配      | `apps/desktop/src/main/modules/ai/local-agent-tools.ts`、`packages/ai/src/server/local-agent/local-tool-bridge.ts` |
-| Hosted 工具装配     | `apps/api/src/modules/agent-gateway/`、`apps/api/src/server.ts`                                                    |
-| 本地 owner 写实现   | `packages/{goal,task,routine}/.../powersync/*-agent-mutations.ts`                                                  |
-| Hosted owner 写实现 | `packages/{goal,task,routine}/.../prisma/*-agent-mutations.ts`                                                     |
+| 层                  | 位置                                                                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 共享读描述符        | `packages/agent-gateway/src/read-tool-descriptors.ts`                                                            |
+| 共享写描述符        | `packages/agent-gateway/src/write-tool-descriptors.ts`                                                           |
+| Local 工具装配      | `apps/desktop/src/main/modules/ai/local-agent-tools.ts`、`packages/ai/src/server/t3-engine/local-tool-bridge.ts` |
+| Hosted 工具装配     | `apps/api/src/modules/agent-gateway/`、`apps/api/src/server.ts`                                                  |
+| 本地 owner 写实现   | `packages/{goal,task,routine}/.../powersync/*-agent-mutations.ts`                                                |
+| Hosted owner 写实现 | `packages/{goal,task,routine}/.../prisma/*-agent-mutations.ts`                                                   |
 
 ## 3. 能力矩阵
 

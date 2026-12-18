@@ -2,7 +2,7 @@ import { writeFileSync, unlinkSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 const upstream = resolve(process.argv[2] ?? '/home/baker/projects/t3code');
-const output = resolve(process.argv[3] ?? 'packages/ai/src/server/local-agent/__fixtures__');
+const output = resolve(process.argv[3] ?? 'packages/ai/src/server/t3-engine/__fixtures__');
 const sha = '59c38681cac474c9e627559c501ee8d7d59e6ed5';
 if (execFileSync('git', ['rev-parse', 'HEAD'], { cwd: upstream, encoding: 'utf8' }).trim() !== sha)
   throw Error('Wrong upstream SHA');

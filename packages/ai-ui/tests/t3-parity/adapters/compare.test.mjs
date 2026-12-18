@@ -13,7 +13,7 @@ const reasoning = JSON.parse(
   readFileSync(
     resolve(
       import.meta.dirname,
-      '../../../../ai/src/server/local-agent/__fixtures__/reasoning-completed.json',
+      '../../../../ai/src/server/t3-engine/__fixtures__/reasoning-completed.json',
     ),
     'utf8',
   ),
