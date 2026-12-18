@@ -1,8 +1,6 @@
-import type {
-  KeyResultCalculationMethod,
-  KeyResultMeasurement,
-  GoalRecordAggregationSnapshot,
-} from '@memoflow/goal-contracts';
+import type { GoalRecordAggregationSnapshot } from './api/response-schemas';
+import type { KeyResultMeasurement } from './value-objects/key-result-progress';
+import type { KeyResultCalculationMethod } from './value-objects/key-result-calculation-method';
 
 export type KeyResultProgressDirection = 'increasing' | 'decreasing';
 

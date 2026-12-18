@@ -89,16 +89,6 @@ const WORKSPACE_PACKAGE_DEFINITIONS: readonly WorkspacePackageDefinition[] = [
   { name: 'goal', main: 'index.ts', deepImport: '$1/index.ts' },
   { name: 'goal-contracts', main: 'index.ts', deepImport: '$1' },
   {
-    name: 'goal-core',
-    main: 'index.ts',
-    subpaths: [
-      { subpath: 'ids', target: 'ids.ts' },
-      { subpath: 'key-result-progress-calculator', target: 'key-result-progress-calculator.ts' },
-      { subpath: 'goal-record-preview', target: 'goal-record-preview.ts' },
-    ],
-    deepImport: '$1',
-  },
-  {
     name: 'goal-ui',
     main: 'index.ts',
     subpaths: [

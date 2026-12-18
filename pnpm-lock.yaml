@@ -2346,9 +2346,6 @@ importers:
       '@memoflow/goal-contracts':
         specifier: workspace:*
         version: link:../goal-contracts
-      '@memoflow/goal-core':
-        specifier: workspace:*
-        version: link:../goal-core
       '@memoflow/goal-workspace-contracts':
         specifier: workspace:*
         version: link:../goal-workspace-contracts
@@ -2422,9 +2419,6 @@ importers:
       '@memoflow/goal-contracts':
         specifier: workspace:*
         version: link:../goal-contracts
-      '@memoflow/goal-core':
-        specifier: workspace:*
-        version: link:../goal-core
       '@memoflow/goal-workspace-contracts':
         specifier: workspace:*
         version: link:../goal-workspace-contracts
@@ -2462,15 +2456,6 @@ importers:
       '@faker-js/faker':
         specifier: 10.6.0
         version: 10.6.0
-
-  packages/goal-core:
-    dependencies:
-      '@memoflow/goal-contracts':
-        specifier: workspace:*
-        version: link:../goal-contracts
-      '@memoflow/utils':
-        specifier: workspace:*
-        version: link:../utils
 
   packages/goal-ui:
     dependencies:

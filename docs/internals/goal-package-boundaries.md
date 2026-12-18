@@ -1,15 +1,15 @@
 # Goal 业务包运行时边界（Issue #630）
 
-> Goal 的契约、核心规则、客户端、服务端与 Vue UI 各自独立；宿主负责装配。
+> Goal 的契约、客户端、服务端与 Vue UI 各自独立；宿主负责装配。
 
 ## 决策
 
 Goal 的传输 Schema 继续由 `@memoflow/goal-contracts` 权威维护。以运行时依赖方向划分：
 
-- `@memoflow/goal-core`：没有 HTTP / IPC / Prisma / Electron / Vue 依赖的标识符工厂与进度算法。服务端和客户端共同使用相同的进度计算。
+- `@memoflow/goal-contracts`：Goal 的传输契约、DTO / Schema、值对象、领域事件与协议，同时承载不依赖运行时环境的共享算法（KR 进度计算与记录预览）。服务端和客户端共同使用同一份进度计算。
 - `@memoflow/goal-client`：直接返回 DTO 的客户端访问接口，HTTP 和 IPC 都在这个包实现，不允许从 `@memoflow/goal`（服务端领域实现）导入。
 - `@memoflow/goal-ui`：Goal 的 Vue 组件、路由、Composable、Store 与草稿检查点。宿主通过公共入口消费，经 `host` 入口绑定现有平台能力；UI 不导入 app-vue 或其他业务 UI 实现。
-- `@memoflow/goal`：保留服务端领域逻辑、API / Electron 宿主服务、持久化适配器、调度事件投影等。旧客户端子入口 `@memoflow/goal/client` 迁移为 `@memoflow/goal-client`。
+- `@memoflow/goal`：保留服务端领域逻辑、API / Electron 宿主服务、持久化适配器、调度事件投影等。旧客户端子入口 `@memoflow/goal/client` 迁移为 `@memoflow/goal-client`。仅服务端使用的强类型 ID 工厂（`GoalId` / `KeyResultId` / `GoalRecordId` / `GoalReviewId`）与其他业务域一致，位于 `packages/goal/src/server/domain/value-objects/`。
 
 ```mermaid
 flowchart TD
@@ -18,13 +18,19 @@ flowchart TD
   UI --> GoalUI["goal-ui"]
   GoalUI --> Client["goal-client"]
   GoalUI --> Contracts["goal-contracts"]
-  Client --> Core["goal-core"]
   Client --> Contracts
-  Server["Goal server（Cloud + Electron Main）"] --> Core
-  Server --> Contracts
+  Server["Goal server（Cloud + Electron Main）"] --> Contracts
   DesktopMain["Desktop Main"] --> Server
   API["apps/api"] --> Server
 ```
+
+## 标准 4 包制（全仓统一范式）
+
+`goal-core` 作为 `tier:core` 的单域试点已退役（Issue #1677，决策 1）。全仓业务域统一采用标准 4 包制：`<x>` / `<x>-client` / `<x>-contracts` / `<x>-ui`。
+
+- 共享的零依赖纯计算与标识符**类型**属于 `<x>-contracts`（标 `layer:shared` + `tier:core`）；需要运行时工厂的强类型 ID 属于 `<x>` 的服务端领域值对象，与该域其他 ID 完全对齐。
+- 不再为单一业务域引入 `*-core` 包；`tier:core` 标签仅用于 contracts 层，不再是某个域的专属目录。
+- `goal-client` 与 `packages/goal/src/shared` 保留转发导出以平滑过渡，转发目标指向新真身（`goal-contracts` 或 goal 服务端值对象），不得回指已删除的包。
 
 ## 前端数据建模约定
 

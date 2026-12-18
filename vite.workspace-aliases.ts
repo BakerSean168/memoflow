@@ -55,10 +55,6 @@ export function createContractsAliasEntries(workspaceRoot: string): Alias[] {
   ];
 }
 
-export function createGoalCoreAliasEntries(workspaceRoot: string): Alias[] {
-  return createPackageAliasEntries(workspaceRoot, ['goal-core'], { includeDeepImport: false });
-}
-
 export function createSharedPrimitivesAliasEntries(workspaceRoot: string): Alias[] {
   return createPackageAliasEntries(workspaceRoot, ['shared-primitives']);
 }

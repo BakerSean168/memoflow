@@ -25,3 +25,7 @@ export * from './api';
 export * from './dtos';
 
 export * from './portable-v3';
+
+// ============ Shared arithmetic (runtime-neutral) ============
+export * from './key-result-progress-calculator';
+export * from './goal-record-preview';

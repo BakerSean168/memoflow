@@ -44,7 +44,6 @@
     "@memoflow/data-portability-contracts": "workspace:*",
     "@memoflow/database": "workspace:*",
     "@memoflow/goal-contracts": "workspace:*",
-    "@memoflow/goal-core": "workspace:*",
     "@memoflow/host-runtime": "workspace:*",
     "@memoflow/label-contracts": "workspace:*",
     "@memoflow/notification-contracts": "workspace:*",

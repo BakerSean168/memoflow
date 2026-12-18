@@ -7264,6 +7264,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/goal-contracts/src/progress.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/goal-contracts/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/goal-contracts/src/protocol/goal-rpc-map.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -7284,14 +7292,6 @@
       "primarySuite": "unit",
       "collectors": [
         "packages/goal-contracts/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/goal-core/src/progress.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/goal-core/vitest.config.ts"
       ],
       "measurementCollectors": []
     },
@@ -14450,14 +14450,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 13
-    },
-    {
-      "id": "packages/goal-core/vitest.config.ts",
-      "type": "primary",
-      "suite": "unit",
-      "runner": "vitest",
-      "fileCount": 1
+      "fileCount": 14
     },
     {
       "id": "packages/goal-ui/vitest.config.ts",
