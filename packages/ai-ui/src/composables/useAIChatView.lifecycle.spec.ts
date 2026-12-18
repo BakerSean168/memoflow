@@ -1274,20 +1274,28 @@ it('refreshes the picker after adding a disabled provider without switching or s
     controls.vm.$emit('addProvider');
     await nextTick();
     await vi.dynamicImportSettled();
-    const wizard = wrapper.getComponent({ name: 'AgentInstanceWizard' });
-    expect(wizard.props('existingSlugs')).toContain('codex');
-    wizard.vm.$emit('save-local', {
-      instanceSlug: 'extra-codex',
-      driver: 'codex',
-      name: 'Extra',
-      accentColor: '#6469da',
-      enabled: false,
-      executablePath: process.execPath,
-      writeScopes: [],
+    const dialog = wrapper.getComponent({ name: 'AddProviderInstanceDialog' });
+    expect(dialog.props('existingSlugs')).toContain('codex');
+    await flow.registryClient.execute({
+      action: 'create',
+      instance: {
+        instanceId: 'extra-codex',
+        driver: 'codex',
+        name: 'Extra',
+        accentColor: '#6469da',
+        enabled: false,
+        nativeConfig: {
+          executablePath: process.execPath,
+          writeScopes: [],
+        },
+      },
     });
+    fixture.invalidateConfiguration();
     await waitFor(() => expect(wrapper!.vm.existingProviderSlugs).toContain('extra-codex'));
     expect(revision.value).toBe(1);
-    expect(wrapper.findComponent({ name: 'AgentInstanceWizard' }).exists()).toBe(false);
+    dialog.vm.$emit('close');
+    await nextTick();
+    expect(wrapper.findComponent({ name: 'AddProviderInstanceDialog' }).exists()).toBe(false);
     expect(wrapper.vm.runtimeChoice).toEqual(previousChoice);
     expect(wrapper.vm.chatConversationId).toBe(chat.id);
     expect(wrapper.vm.chatMessage).toBe('Keep the draft while adding a provider');

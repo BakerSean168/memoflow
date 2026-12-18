@@ -30,7 +30,7 @@ export type AISettingsPage = 'overview' | 'mcp-clients' | 'permissions' | 'activ
 export type AIActivityTab = 'mcp' | 'permissions';
 
 const { SettingsSection, SettingsStatusBlock, ProviderInstanceIcon } = settingUiHost.components;
-import LocalAgentSettings from './LocalAgentSettings.vue';
+import ProviderSettingsPanel from './ProviderSettingsPanel.vue';
 import AIActivitySettings from './AIActivitySettings.vue';
 import AIPermissionSettings from './AIPermissionSettings.vue';
 import ExternalMcpClients from './ExternalMcpClients.vue';
@@ -597,7 +597,7 @@ onBeforeUnmount(() => {
             </div>
           </TooltipProvider>
           <div class="min-w-0 px-4 py-4 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:px-6">
-            <LocalAgentSettings
+            <ProviderSettingsPanel
               v-if="selected"
               :key="selected.instanceId"
               :connection="selectedNative"

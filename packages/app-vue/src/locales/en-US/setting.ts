@@ -358,6 +358,27 @@ export default {
       'Only this configuration is removed. The CLI, account directory and chats are kept. Instances referenced by chats can be disabled but not deleted.',
     deleteProviderConfirmDescription:
       'This Provider has {count} model binding(s). Deleting it cannot be undone.',
+    adding: 'Adding...',
+    configureManually: 'Configure manually',
+    continueToSignIn: 'Continue to sign-in',
+    localAcpHint: 'Run an installed ACP executable on this device.',
+    manualAcpHint: 'Enter an official registry ID and any local executable or auth override.',
+    moreProviders: 'More providers',
+    providerWizardAuthHint:
+      'The provider instance was added. Finish any provider-specific sign-in from its settings.',
+    providerWizardNoSignIn:
+      "No in-app sign-in advertised. Follow the provider's docs to finish setup.",
+    searchRegistry: 'Search registry',
+    signInToCodex: 'Sign in to Codex',
+    skipForNow: 'Skip for now',
+    source: 'Source',
+    wizardDescription: 'Add an account or configure a provider on this device.',
+    wizardSteps: {
+      Provider: 'Provider',
+      Identity: 'Identity',
+      Config: 'Config',
+      'Sign in': 'Sign in',
+    },
     instanceSaveError: 'Unable to save Agent instance',
     connectionReady: 'Model service configured',
     createService: 'Add model service',
@@ -831,6 +852,7 @@ export default {
     weekSaturday: 'Saturday',
   },
   ai: {
+    account: 'Account',
     localMcp: {
       title: 'External MCP clients',
       description:

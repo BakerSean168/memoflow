@@ -2430,8 +2430,6 @@ it('loads the live ACP registry only after the wizard opens and reviews a regist
   expect(wrapper.find('[data-testid="acp-registry-item-goose"]').exists()).toBe(false);
   await field('acp-registry-add-gemini').trigger('click');
   expect(field('ai-instance-name').element).toHaveProperty('value', 'Gemini CLI');
-  await field('ai-instance-continue').trigger('click');
-  await flushPromises();
   expect(registry.execute).not.toHaveBeenCalled();
   await field('ai-agent-instance-save').trigger('click');
   await flushPromises();
@@ -2542,4 +2540,123 @@ it('saves the selected managed executable and asks that same Codex for its model
     vi.unstubAllEnvs();
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+it('configures a manual local ACP command with arguments and a vaulted key', async () => {
+  const { wrapper, registry } = await setup({ native: true });
+  await wrapper.get('[data-testid="ai-provider-add"]').trigger('click');
+  await vi.dynamicImportSettled();
+  await flushPromises();
+  await wrapper.get('[data-testid="ai-provider-show-more"]').trigger('click');
+  await flushPromises();
+  await wrapper.get('[data-testid="acp-local-command"]').trigger('click');
+  await wrapper.get('[data-testid="ai-instance-executable"]').setValue('/opt/acp');
+  await wrapper.get('[data-testid="ai-instance-acp-add-arg"]').trigger('click');
+  await wrapper.get('[data-testid="ai-instance-acp-arg-0"]').setValue('--stdio');
+  await wrapper.get('[data-testid="ai-instance-acp-credential-env"]').setValue('DEV_KEY');
+  await wrapper.get('[data-testid="ai-instance-acp-credential"]').setValue('secret-value');
+  await wrapper.get('[data-testid="ai-instance-continue"]').trigger('click');
+  await flushPromises();
+  await wrapper.get('[data-testid="ai-instance-name"]').setValue('Local Dev');
+  await wrapper.get('[data-testid="ai-instance-slug"]').setValue('local-dev');
+  await wrapper.get('[data-testid="ai-agent-instance-save"]').trigger('click');
+  await flushPromises();
+  expect(registry.execute).toHaveBeenCalledWith({
+    action: 'create',
+    instance: expect.objectContaining({
+      driver: 'custom-acp',
+      instanceId: 'local-dev',
+      nativeConfig: expect.objectContaining({
+        executablePath: '/opt/acp',
+        acpLaunch: expect.objectContaining({
+          source: 'local',
+          args: ['--stdio'],
+          credentialEnvName: 'DEV_KEY',
+        }),
+      }),
+    }),
+    credentialValue: 'secret-value',
+  });
+});
+
+it('fills WSL defaults from host discovery when a Windows instance switches to WSL', async () => {
+  const ua = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Windows NT');
+  try {
+    const { wrapper, localClient, registry } = await setup({ native: true });
+    localClient.discoverWsl = vi.fn(async () => ({
+      distributions: ['Ubuntu-24.04'],
+      distribution: 'Ubuntu-24.04',
+      executablePath: '/usr/bin/dsh',
+      homePath: '/home/user/.dsh',
+    }));
+    await openIdentity(wrapper, 'dsh');
+    const wizard = wrapper.get('[data-testid="ai-agent-wizard"]');
+    await wizard.get('[data-testid="ai-instance-continue"]').trigger('click');
+    await flushPromises();
+    const launch = wizard.get('[data-testid="ai-agent-launch-environment"]');
+    (launch.element as HTMLSelectElement).value = 'wsl';
+    await launch.trigger('change');
+    await flushPromises();
+    await flushPromises();
+    expect(wizard.get('[data-testid="ai-agent-wsl-distribution"]').element).toHaveProperty(
+      'value',
+      'Ubuntu-24.04',
+    );
+    expect(wizard.get('[data-testid="ai-instance-executable"]').element).toHaveProperty(
+      'value',
+      '/usr/bin/dsh',
+    );
+    expect(wizard.get('[data-testid="ai-instance-home"]').element).toHaveProperty(
+      'value',
+      '/home/user/.dsh',
+    );
+    await wizard.get('[data-testid="ai-agent-instance-save"]').trigger('click');
+    await flushPromises();
+    expect(registry.execute).toHaveBeenCalledWith({
+      action: 'create',
+      instance: expect.objectContaining({
+        driver: 'dsh',
+        nativeConfig: expect.objectContaining({
+          wslDistribution: 'Ubuntu-24.04',
+          executablePath: '/usr/bin/dsh',
+          homePath: '/home/user/.dsh',
+        }),
+      }),
+    });
+  } finally {
+    ua.mockRestore();
+  }
+});
+
+it('adds and saves a custom model from the single-line model list', async () => {
+  const { wrapper, registry, localClient } = await setup({ native: true });
+  localClient.probeDefaultDriver.mockResolvedValue({
+    status: 'ready',
+    modelVisibilityContext: 'mvc1:' + 'c'.repeat(64),
+    models: [{ id: 'built-in', name: 'Built In' }],
+  });
+  await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
+  await flushPromises();
+  await wrapper.get('[data-testid="ai-provider-select-agent:codex"]').trigger('click');
+  await flushPromises();
+  await wrapper.get('[data-testid="ai-custom-model-add"]').trigger('click');
+  const input = wrapper.get('[data-testid="ai-custom-model-input"]');
+  await input.setValue('custom-model');
+  await input.trigger('keydown', { key: 'Enter' });
+  await flushPromises();
+  expect(wrapper.findAll('[data-testid="ai-native-model-id"]').map((row) => row.text())).toContain(
+    'custom-model',
+  );
+  await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
+  await flushPromises();
+  expect(registry.execute).toHaveBeenCalledWith({
+    action: 'update',
+    instanceId: 'codex',
+    expectedRevision: 0,
+    patch: expect.objectContaining({
+      nativeConfig: expect.objectContaining({
+        customModels: [{ slug: 'custom-model' }],
+      }),
+    }),
+  });
 });

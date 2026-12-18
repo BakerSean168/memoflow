@@ -468,12 +468,12 @@
       "reason": "内容/浮层容器最大宽度，几何约束"
     },
     {
-      "file": "packages/setting-ui/src/components/AgentInstanceWizard.vue",
+      "file": "packages/setting-ui/src/components/AddProviderInstanceDialog.vue",
       "token": "max-h-[min(90dvh,46rem)]",
       "reason": "视口高度约束，随窗口变化，无刻度等价值"
     },
     {
-      "file": "packages/setting-ui/src/components/AgentInstanceWizard.vue",
+      "file": "packages/setting-ui/src/components/AddProviderInstanceDialog.vue",
       "token": "w-[calc(100%-2rem)]",
       "reason": "相对容器比例尺寸，无刻度等价值"
     },
