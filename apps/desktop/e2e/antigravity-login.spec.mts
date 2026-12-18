@@ -22,7 +22,7 @@ type BridgeWindow = {
 /** Mirrors the official server: a loopback listener owns the code exchange and
  * writes the native token itself. MemoFlow only opens/copies the URL. */
 const fixture = path.resolve(
-  '../../packages/ai/src/server/local-agent/__fixtures__/agy-acp-server.cjs',
+  '../../packages/ai/src/server/t3-engine/__fixtures__/agy-acp-server.cjs',
 );
 
 function get(url: string): Promise<number> {

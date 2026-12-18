@@ -2319,7 +2319,7 @@
       "callee": "it.effect.each([\"completed\", \"interrupted\"] as const)",
       "sourceSha256": "224da405ffc20704f8e292d3a95a4e0101db68d52323f3c428b9ebe76dbff313",
       "classification": "adapted",
-      "targetTest": "packages/ai/src/server/local-agent/codex-driver.spec.ts: retains Codex reasoning parts",
+      "targetTest": "packages/ai/src/server/t3-engine/codex-driver.spec.ts: retains Codex reasoning parts",
       "result": "2 failed (completed/interrupted), previous baseline",
       "reason": "Public summaries only; private content excluded; part identity assertion remains incomplete"
     },

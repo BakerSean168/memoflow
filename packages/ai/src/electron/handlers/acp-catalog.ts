@@ -4,7 +4,7 @@ import {
   LiveAcpRegistrySearchResultSchema,
   type LiveAcpRegistryAgent,
 } from '@memoflow/ai-contracts';
-import { loadAcpRegistryCatalog } from '../../server/local-agent/acp-registry/registry-catalog';
+import { loadAcpRegistryCatalog } from '../../server/t3-engine/provider-acp-registry/registry-catalog';
 
 const OFFICIAL_ACP_REGISTRY_URL =
   'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json';

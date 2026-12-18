@@ -4,7 +4,7 @@ import type { BusinessApprovalDecision, LocalAgentRequest } from '@memoflow/ai-c
 import { createLocalAgentSqlite } from './local-agent-sqlite';
 import { LocalAgentRepository } from '../server/infrastructure/adapters/powersync/local-agent.repository';
 import { PermissionLocalRepository } from '../server/permissions/permission-powersync.repository';
-import { LocalAgentToolBridge } from '../server/local-agent/local-tool-bridge';
+import { LocalAgentToolBridge } from '../server/t3-engine/local-tool-bridge';
 
 /** Isolated component journey: real MCP checkpoint/storage; no Provider or user profile. */
 export async function createPermissionFlowFixture(onRequest: (request: LocalAgentRequest) => void) {

@@ -403,7 +403,7 @@ test('T2 sampled review corrects false structural and contract classification wi
   assert.equal(repositoryArchitecture.summary.review.warnings, 0);
   const byPath = (path) => repositoryArchitecture.entries.find((entry) => entry.path === path);
   for (const [path, correctedType] of [
-    ['packages/ai/src/server/local-agent/local-agent-runtime.spec.ts', 'integration'],
+    ['packages/ai/src/server/t3-engine/runtime.spec.ts', 'integration'],
     ['apps/desktop/src/main/profile/ProfileSnapshotService.spec.ts', 'unit'],
   ]) {
     const entry = byPath(path);

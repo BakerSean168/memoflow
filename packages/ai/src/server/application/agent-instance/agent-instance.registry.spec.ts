@@ -1,15 +1,15 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CodexDriver } from '../../local-agent/codex/driver';
-import { NativeRpcTransport } from '../../local-agent/native-rpc-transport';
+import { CodexDriver } from '../../t3-engine/drivers/codex/driver';
+import { NativeRpcTransport } from '../../t3-engine/native-rpc-transport';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createLocalAgentSqlite } from '../../../testing/local-agent-sqlite';
 import { AgentInstanceRegistry } from './agent-instance.registry';
 import { AgentInstancePowerSyncRepository } from '../../infrastructure/adapters/powersync/agent-instance.repository';
 import { LocalAgentRepository } from '../../infrastructure/adapters/powersync/local-agent.repository';
-import { LocalAgentRuntime } from '../../local-agent/local-agent-runtime';
-import type { NativeAgentEvent } from '../../local-agent/native-events';
+import { LocalAgentRuntime } from '../../t3-engine/runtime';
+import type { NativeAgentEvent } from '../../t3-engine/native-events';
 const databases: ReturnType<typeof createLocalAgentSqlite>[] = [];
 afterEach(() => databases.splice(0).forEach((db) => db.close()));
 function setup(host: 'desktop' | 'web' = 'desktop') {

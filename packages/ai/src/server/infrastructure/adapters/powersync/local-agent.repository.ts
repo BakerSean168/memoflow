@@ -20,7 +20,7 @@ import {
   type LocalAgentConversationCreate,
 } from '@memoflow/ai-contracts';
 import { nextHistoryTimestamp } from '../../../../shared/history-order';
-import { nativeSessionTransition } from '../../../local-agent/native-session-transition';
+import { nativeSessionTransition } from '../../../t3-engine/native-session-transition';
 import { LocalAgentError } from '../../../../shared/local-agent-error';
 
 const StoredConversationSchema = LocalAgentConversationSchema.extend({

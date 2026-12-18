@@ -5,7 +5,7 @@
   "description": "Conservative audited evidence. No retirement approved. Primary execution ownership unchanged.",
   "reviews": [
     {
-      "path": "packages/ai/src/server/local-agent/local-agent-runtime.spec.ts",
+      "path": "packages/ai/src/server/t3-engine/runtime.spec.ts",
       "reviewScope": "representative-assertions",
       "classification": {
         "testType": "integration",
@@ -27,7 +27,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "339a56d5e1d5fdd0ba78a2f4fa42c8364f118a07facf21737f543e469317a5b5"
+      "sourceSha256": "6277b62d4ab475f9e8546370b1dc7f75af8561a6c4cb8232062fc230e435eadf"
     },
     {
       "path": "apps/desktop/src/main/profile/ProfileSnapshotService.spec.ts",

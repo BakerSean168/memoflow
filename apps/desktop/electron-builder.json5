@@ -54,7 +54,7 @@
   ],
   "extraResources": [
     {
-      "from": "../../packages/ai/src/server/local-agent/THIRD_PARTY_NOTICES.md",
+      "from": "../../packages/ai/src/server/t3-engine/THIRD_PARTY_NOTICES.md",
       "to": "licenses/local-agent-adapters.md"
     },
     {
