@@ -51,6 +51,33 @@ export interface ProviderSettingsFormSchemaAnnotation {
 const settingsFormSchemaAnnotations = new WeakMap<object, ProviderSettingsFormSchemaAnnotation>();
 const secretSettings = new WeakSet<object>();
 
+export interface ProviderSettingFieldAnnotations {
+  readonly title?: string | undefined;
+  readonly description?: string | undefined;
+  readonly providerSettingsForm?: ProviderSettingsFormAnnotation | undefined;
+  readonly settingsSecret?: boolean | undefined;
+  readonly settingsSecretReference?: boolean | undefined;
+}
+
+const fieldMetadata = new WeakMap<object, ProviderSettingFieldAnnotations>();
+
+/** Attach upstream-compatible form metadata to a field schema without changing its codec. */
+export function annotateProviderSettingField<S>(
+  schema: S,
+  annotations: ProviderSettingFieldAnnotations,
+): S {
+  if (schema !== null && typeof schema === 'object') {
+    fieldMetadata.set(schema, { ...(fieldMetadata.get(schema) ?? {}), ...annotations });
+  }
+  return schema;
+}
+
+export function providerSettingFieldAnnotations(
+  schema: unknown,
+): ProviderSettingFieldAnnotations | undefined {
+  return schema !== null && typeof schema === 'object' ? fieldMetadata.get(schema) : undefined;
+}
+
 export function makeProviderSettingsSchema<Fields extends Record<string, z.ZodTypeAny>>(
   fields: Fields,
   options?: { readonly order?: readonly (keyof Fields & string)[] | undefined },
@@ -70,12 +97,20 @@ export function providerSettingsFormSchema(
 
 export function secretSetting<S extends z.ZodType>(schema: S): S {
   secretSettings.add(schema);
-  return schema;
+  return annotateProviderSettingField(schema, { settingsSecret: true });
+}
+
+export function acceptsSecretReference(schema: unknown): boolean {
+  return providerSettingFieldAnnotations(schema)?.settingsSecretReference === true;
 }
 
 /** A masked form field is a credential too, so none is saved or sent to clients as plain text. */
 export function isSecretSetting(schema: z.ZodType): boolean {
-  return secretSettings.has(schema);
+  return (
+    secretSettings.has(schema) ||
+    fieldMetadata.get(schema)?.settingsSecret === true ||
+    fieldMetadata.get(schema)?.providerSettingsForm?.control === 'password'
+  );
 }
 
 export function secretSettingsFields(schema: {
@@ -135,15 +170,39 @@ export type ModelPreferences = {
   readonly providerModelPreferences: ProviderModelPreferences;
 };
 
+const hiddenSetting = { providerSettingsForm: { hidden: true } } as const;
+
 export const CodexSettingsSchema = makeProviderSettingsSchema(
   {
-    setupMode: z.enum(['managed', 'existing']).optional(),
-    enabled: z.boolean().default(true),
-    binaryPath: makeBinaryPathSetting('codex'),
-    homePath: TrimmedStringSchema.default(''),
-    shadowHomePath: TrimmedStringSchema.default(''),
-    launchArgs: CliArgsStringSchema.default(''),
-    customModels: z.array(CustomModelSettingSchema).default([]),
+    setupMode: annotateProviderSettingField(
+      z.enum(['managed', 'existing']).optional(),
+      hiddenSetting,
+    ),
+    enabled: annotateProviderSettingField(z.boolean().default(true), hiddenSetting),
+    binaryPath: annotateProviderSettingField(makeBinaryPathSetting('codex'), {
+      title: 'Binary path',
+      description: 'Path to the Codex binary used by this instance.',
+      providerSettingsForm: { placeholder: 'codex', clearWhenEmpty: 'omit' },
+    }),
+    homePath: annotateProviderSettingField(TrimmedStringSchema.default(''), {
+      title: 'CODEX_HOME path',
+      description: 'Custom Codex home and config directory.',
+      providerSettingsForm: { placeholder: '~/.codex', clearWhenEmpty: 'omit' },
+    }),
+    shadowHomePath: annotateProviderSettingField(TrimmedStringSchema.default(''), {
+      title: 'Shadow home path',
+      description:
+        'Account-specific Codex home. Keeps auth.json separate while sharing state from CODEX_HOME.',
+      providerSettingsForm: { placeholder: '~/.codex-t3/personal', clearWhenEmpty: 'omit' },
+    }),
+    launchArgs: annotateProviderSettingField(CliArgsStringSchema.default(''), {
+      title: 'Launch arguments',
+      description: 'Additional CLI arguments passed to codex app-server on session start.',
+    }),
+    customModels: annotateProviderSettingField(
+      z.array(CustomModelSettingSchema).default([]),
+      hiddenSetting,
+    ),
   },
   { order: ['binaryPath', 'homePath', 'shadowHomePath', 'launchArgs'] },
 );
@@ -176,13 +235,46 @@ const InstanceIdleCompactionSchema = z.enum(
 
 export const ClaudeSettingsSchema = makeProviderSettingsSchema(
   {
-    enabled: z.boolean().default(true),
-    binaryPath: makeBinaryPathSetting('claude'),
-    homePath: TrimmedStringSchema.default(''),
-    customModels: z.array(CustomModelSettingSchema).default([]),
-    launchArgs: z.string().default(''),
-    autoCompactWindow: TrimmedStringSchema.regex(CLAUDE_AUTO_COMPACT_WINDOW_PATTERN).default(''),
-    idleCompaction: InstanceIdleCompactionSchema.default('default'),
+    enabled: annotateProviderSettingField(z.boolean().default(true), hiddenSetting),
+    binaryPath: annotateProviderSettingField(makeBinaryPathSetting('claude'), {
+      title: 'Binary path',
+      description: 'Path to the Claude binary used by this instance.',
+      providerSettingsForm: { placeholder: 'claude', clearWhenEmpty: 'omit' },
+    }),
+    homePath: annotateProviderSettingField(TrimmedStringSchema.default(''), {
+      title: 'CLAUDE_CONFIG_DIR path',
+      description:
+        'Custom Claude home and config directory. Keeps .claude.json and .claude separate.',
+      providerSettingsForm: { placeholder: '~/.claude', clearWhenEmpty: 'omit' },
+    }),
+    customModels: annotateProviderSettingField(
+      z.array(CustomModelSettingSchema).default([]),
+      hiddenSetting,
+    ),
+    launchArgs: annotateProviderSettingField(z.string().default(''), {
+      title: 'Launch arguments',
+      description: 'Additional CLI arguments passed on session start.',
+      providerSettingsForm: { placeholder: 'e.g. --chrome', clearWhenEmpty: 'omit' },
+    }),
+    autoCompactWindow: annotateProviderSettingField(
+      TrimmedStringSchema.regex(CLAUDE_AUTO_COMPACT_WINDOW_PATTERN).default(''),
+      {
+        title: 'Auto-compact after',
+        description:
+          "Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default.",
+        providerSettingsForm: { placeholder: 'e.g. 300000', clearWhenEmpty: 'omit' },
+      },
+    ),
+    idleCompaction: annotateProviderSettingField(InstanceIdleCompactionSchema.default('default'), {
+      title: 'Compact idle threads',
+      description:
+        'When to compact an idle thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Overrides the default in Providers > Advanced.',
+      providerSettingsForm: {
+        control: 'select',
+        options: INSTANCE_IDLE_COMPACTION_MODES,
+        clearWhenEmpty: 'omit',
+      },
+    }),
   },
   {
     order: ['binaryPath', 'homePath', 'autoCompactWindow', 'idleCompaction', 'launchArgs'],
@@ -213,13 +305,58 @@ const antigravityGcpFieldVisibility = {
 
 export const AntigravitySettingsSchema = makeProviderSettingsSchema(
   {
-    enabled: z.boolean().default(false),
-    authMethod: AntigravityAuthMethodSchema.default('oauth-personal'),
-    apiKey: secretSetting(SettingsSecretValueSchema.default('')),
-    gcpProject: TrimmedStringSchema.default(''),
-    gcpLocation: TrimmedStringSchema.default(''),
-    binaryPath: TrimmedStringSchema.default(''),
-    customModels: z.array(CustomModelSettingSchema).default([]),
+    enabled: annotateProviderSettingField(z.boolean().default(false), hiddenSetting),
+    authMethod: annotateProviderSettingField(
+      AntigravityAuthMethodSchema.default('oauth-personal'),
+      {
+        title: 'Sign-in method',
+        description:
+          'Google account and Gemini Enterprise use your existing plan. Gemini API key and Agent Platform charge per use to your key or Google Cloud project.',
+        providerSettingsForm: {
+          control: 'select',
+          options: ANTIGRAVITY_AUTH_METHODS,
+          clearWhenEmpty: 'omit',
+        },
+      },
+    ),
+    apiKey: annotateProviderSettingField(secretSetting(SettingsSecretValueSchema.default('')), {
+      title: 'API key',
+      description: 'Gemini or Vertex AI express key. Stored separately on the host.',
+      settingsSecretReference: true,
+      providerSettingsForm: {
+        control: 'password',
+        placeholder: 'Optional',
+        clearWhenEmpty: 'omit',
+        visibleWhen: { field: 'authMethod', values: ['gemini-api-key', 'agent-platform'] },
+      },
+    }),
+    gcpProject: annotateProviderSettingField(TrimmedStringSchema.default(''), {
+      title: 'GCP project',
+      description: 'Required for Gemini Enterprise. Agent Platform uses it when no API key is set.',
+      providerSettingsForm: {
+        placeholder: 'my-project-id',
+        clearWhenEmpty: 'omit',
+        visibleWhen: antigravityGcpFieldVisibility,
+      },
+    }),
+    gcpLocation: annotateProviderSettingField(TrimmedStringSchema.default(''), {
+      title: 'GCP location',
+      description: 'Region for Gemini Enterprise or Agent Platform.',
+      providerSettingsForm: {
+        placeholder: 'us-central1',
+        clearWhenEmpty: 'omit',
+        visibleWhen: antigravityGcpFieldVisibility,
+      },
+    }),
+    binaryPath: annotateProviderSettingField(TrimmedStringSchema.default(''), {
+      title: 'Binary path',
+      description: 'Custom ACP executable. Leave empty to select automatically.',
+      providerSettingsForm: { placeholder: 'Automatic', clearWhenEmpty: 'persist' },
+    }),
+    customModels: annotateProviderSettingField(
+      z.array(CustomModelSettingSchema).default([]),
+      hiddenSetting,
+    ),
   },
   { order: ['authMethod', 'apiKey', 'gcpProject', 'gcpLocation', 'binaryPath'] },
 );
@@ -293,10 +430,21 @@ export type TextGeneratorError = z.infer<typeof TextGeneratorErrorSchema>;
 
 export const PiSettingsSchema = makeProviderSettingsSchema(
   {
-    enabled: z.boolean().default(false),
-    binaryPath: makeBinaryPathSetting('pi'),
-    launchArgs: z.string().default(''),
-    customModels: z.array(CustomModelSettingSchema).default([]),
+    enabled: annotateProviderSettingField(z.boolean().default(false), hiddenSetting),
+    binaryPath: annotateProviderSettingField(makeBinaryPathSetting('pi'), {
+      title: 'Binary path',
+      description: 'Path to the Pi coding agent binary.',
+      providerSettingsForm: { placeholder: 'pi', clearWhenEmpty: 'omit' },
+    }),
+    launchArgs: annotateProviderSettingField(z.string().default(''), {
+      title: 'Launch arguments',
+      description: 'Additional CLI arguments passed to pi --mode rpc on session start.',
+      providerSettingsForm: { clearWhenEmpty: 'omit' },
+    }),
+    customModels: annotateProviderSettingField(
+      z.array(CustomModelSettingSchema).default([]),
+      hiddenSetting,
+    ),
   },
   { order: ['binaryPath', 'launchArgs'] },
 );
@@ -304,11 +452,34 @@ export type PiSettings = z.infer<typeof PiSettingsSchema>;
 
 export const OpenCodeSettingsSchema = makeProviderSettingsSchema(
   {
-    enabled: z.boolean().default(false),
-    binaryPath: makeBinaryPathSetting('opencode'),
-    serverUrl: TrimmedStringSchema.default(''),
-    serverPassword: secretSetting(SettingsSecretValueSchema.default('')),
-    customModels: z.array(CustomModelSettingSchema).default([]),
+    enabled: annotateProviderSettingField(z.boolean().default(false), hiddenSetting),
+    binaryPath: annotateProviderSettingField(makeBinaryPathSetting('opencode'), {
+      title: 'Binary path',
+      description: 'Path to the OpenCode binary.',
+      providerSettingsForm: { placeholder: 'opencode', clearWhenEmpty: 'omit' },
+    }),
+    serverUrl: annotateProviderSettingField(TrimmedStringSchema.default(''), {
+      title: 'Server URL',
+      description: 'Leave blank to let T3 Code spawn the server when needed.',
+      providerSettingsForm: { placeholder: 'http://127.0.0.1:4096', clearWhenEmpty: 'omit' },
+    }),
+    serverPassword: annotateProviderSettingField(
+      secretSetting(SettingsSecretValueSchema.default('')),
+      {
+        title: 'Server password',
+        description: 'Stored separately on the host.',
+        settingsSecretReference: true,
+        providerSettingsForm: {
+          control: 'password',
+          placeholder: 'Optional',
+          clearWhenEmpty: 'omit',
+        },
+      },
+    ),
+    customModels: annotateProviderSettingField(
+      z.array(CustomModelSettingSchema).default([]),
+      hiddenSetting,
+    ),
   },
   { order: ['binaryPath', 'serverUrl', 'serverPassword'] },
 );
@@ -316,10 +487,13 @@ export type OpenCodeSettings = z.infer<typeof OpenCodeSettingsSchema>;
 
 export const CursorSettingsSchema = makeProviderSettingsSchema(
   {
-    enabled: z.boolean().default(false),
-    binaryPath: TrimmedStringSchema.optional(),
-    apiEndpoint: TrimmedStringSchema.optional(),
-    customModels: z.array(CustomModelSettingSchema).default([]),
+    enabled: annotateProviderSettingField(z.boolean().default(false), hiddenSetting),
+    binaryPath: annotateProviderSettingField(TrimmedStringSchema.optional(), hiddenSetting),
+    apiEndpoint: annotateProviderSettingField(TrimmedStringSchema.optional(), hiddenSetting),
+    customModels: annotateProviderSettingField(
+      z.array(CustomModelSettingSchema).default([]),
+      hiddenSetting,
+    ),
   },
   { order: [] },
 );
@@ -327,9 +501,16 @@ export type CursorSettings = z.infer<typeof CursorSettingsSchema>;
 
 export const FxSettingsSchema = makeProviderSettingsSchema(
   {
-    enabled: z.boolean().default(false),
-    binaryPath: makeBinaryPathSetting('fx'),
-    customModels: z.array(CustomModelSettingSchema).default([]),
+    enabled: annotateProviderSettingField(z.boolean().default(false), hiddenSetting),
+    binaryPath: annotateProviderSettingField(makeBinaryPathSetting('fx'), {
+      title: 'Binary path',
+      description: 'Path to the fx binary. All fx instances on this machine share its fx login.',
+      providerSettingsForm: { placeholder: 'fx', clearWhenEmpty: 'omit' },
+    }),
+    customModels: annotateProviderSettingField(
+      z.array(CustomModelSettingSchema).default([]),
+      hiddenSetting,
+    ),
   },
   { order: ['binaryPath'] },
 );
@@ -337,9 +518,16 @@ export type FxSettings = z.infer<typeof FxSettingsSchema>;
 
 export const KiroSettingsSchema = makeProviderSettingsSchema(
   {
-    enabled: z.boolean().default(false),
-    binaryPath: makeBinaryPathSetting('kiro-cli'),
-    customModels: z.array(CustomModelSettingSchema).default([]),
+    enabled: annotateProviderSettingField(z.boolean().default(false), hiddenSetting),
+    binaryPath: annotateProviderSettingField(makeBinaryPathSetting('kiro-cli'), {
+      title: 'Binary path',
+      description: 'Path to the Kiro CLI binary.',
+      providerSettingsForm: { placeholder: 'kiro-cli', clearWhenEmpty: 'omit' },
+    }),
+    customModels: annotateProviderSettingField(
+      z.array(CustomModelSettingSchema).default([]),
+      hiddenSetting,
+    ),
   },
   { order: ['binaryPath'] },
 );
@@ -347,9 +535,17 @@ export type KiroSettings = z.infer<typeof KiroSettingsSchema>;
 
 export const MuseSettingsSchema = makeProviderSettingsSchema(
   {
-    enabled: z.boolean().default(false),
-    binaryPath: makeBinaryPathSetting('muse'),
-    customModels: z.array(CustomModelSettingSchema).default([]),
+    enabled: annotateProviderSettingField(z.boolean().default(false), hiddenSetting),
+    binaryPath: annotateProviderSettingField(makeBinaryPathSetting('muse'), {
+      title: 'Binary path',
+      description:
+        'Path to the Muse Code binary on this environment. Sign in with muse login on that host.',
+      providerSettingsForm: { placeholder: 'muse', clearWhenEmpty: 'omit' },
+    }),
+    customModels: annotateProviderSettingField(
+      z.array(CustomModelSettingSchema).default([]),
+      hiddenSetting,
+    ),
   },
   { order: ['binaryPath'] },
 );
@@ -362,14 +558,43 @@ export type AcpRegistryDistributionPreference = z.infer<
 
 export const AcpRegistrySettingsSchema = makeProviderSettingsSchema(
   {
-    source: z.enum(['registry', 'local']).default('registry'),
-    enabled: z.boolean().default(true),
-    agentId: TrimmedStringSchema.default(''),
-    commandPath: TrimmedStringSchema.default(''),
-    commandArgs: z.array(z.string()).default([]),
-    authMethodId: TrimmedStringSchema.default(''),
-    distribution: AcpRegistryDistributionPreferenceSchema.default('auto'),
-    customModels: z.array(CustomModelSettingSchema).default([]),
+    source: annotateProviderSettingField(z.enum(['registry', 'local']).default('registry'), {
+      title: 'ACP source',
+      providerSettingsForm: {
+        control: 'select',
+        options: [
+          { value: 'registry', label: 'ACP Registry' },
+          { value: 'local', label: 'Local command' },
+        ],
+      },
+    }),
+    enabled: annotateProviderSettingField(z.boolean().default(true), hiddenSetting),
+    agentId: annotateProviderSettingField(TrimmedStringSchema.default(''), {
+      title: 'Registry agent ID',
+      description: "Agent identifier from the official ACP Registry, for example 'devin'.",
+      providerSettingsForm: { placeholder: 'devin', clearWhenEmpty: 'persist' },
+    }),
+    commandPath: annotateProviderSettingField(TrimmedStringSchema.default(''), {
+      title: 'Executable override',
+      description:
+        'Executable on this environment. For registry agents, this overrides the distribution executable while keeping its arguments and environment.',
+      providerSettingsForm: { placeholder: 'Registry default', clearWhenEmpty: 'omit' },
+    }),
+    commandArgs: annotateProviderSettingField(z.array(z.string()).default([]), hiddenSetting),
+    authMethodId: annotateProviderSettingField(TrimmedStringSchema.default(''), {
+      title: 'Authentication method',
+      description:
+        'Optional ACP authentication method ID. By default, the first agent-managed method is selected.',
+      providerSettingsForm: { placeholder: 'auto', clearWhenEmpty: 'omit' },
+    }),
+    distribution: annotateProviderSettingField(
+      AcpRegistryDistributionPreferenceSchema.default('auto'),
+      hiddenSetting,
+    ),
+    customModels: annotateProviderSettingField(
+      z.array(CustomModelSettingSchema).default([]),
+      hiddenSetting,
+    ),
   },
   { order: ['source', 'agentId', 'commandPath', 'authMethodId'] },
 );

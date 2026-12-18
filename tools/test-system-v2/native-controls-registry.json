@@ -93,7 +93,7 @@
       "path": "packages/app-vue/src/layouts/shell/MobileShell.vue",
       "native": ["button"],
       "category": "custom-control",
-      "reason": "The bottom three-entry navigation cells (我 / AI 对话 / 业务) are the shell chrome interaction surface implemented by this component."
+      "reason": "The bottom three-entry navigation cells (\u6211 / AI \u5bf9\u8bdd / \u4e1a\u52a1) are the shell chrome interaction surface implemented by this component."
     },
     {
       "path": "packages/app-vue/src/layouts/shell/SyncStatusIndicator.vue",
@@ -222,7 +222,7 @@
       "reason": "Agent instance rows are the selection control for the active instance."
     },
     {
-      "path": "packages/setting-ui/src/components/AgentInstanceWizard.vue",
+      "path": "packages/setting-ui/src/components/AddProviderInstanceDialog.vue",
       "native": ["button", "input"],
       "category": "custom-control",
       "reason": "Step rows, agent cards, colour swatches and the native colour input are the wizard controls."
@@ -274,6 +274,12 @@
       "native": ["button"],
       "category": "custom-control",
       "reason": "The task plan row is the navigation control."
+    },
+    {
+      "path": "packages/setting-ui/src/components/AddProviderInstanceWizardSteps.vue",
+      "native": ["button"],
+      "category": "custom-control",
+      "reason": "Wizard step rows are the step navigation control."
     }
   ],
   "converted": [
@@ -356,10 +362,6 @@
     {
       "path": "packages/notification-ui/src/components/NotificationQuickActions.vue",
       "native": ["input"]
-    },
-    {
-      "path": "packages/setting-ui/src/components/LocalAgentSettings.vue",
-      "native": ["button", "input"]
     },
     {
       "path": "packages/setting-ui/src/components/SettingsNavigation.vue",

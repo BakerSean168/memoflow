@@ -126,7 +126,7 @@
       "path": "apps/web/src/components/settings/AddProviderInstanceDialog.tsx",
       "symbol": "AddProviderInstanceDialog",
       "blob": "db710ad09dce354043abcc12e569bb316b93e3a2",
-      "local": "packages/setting-ui/src/components/AgentInstanceWizard.vue",
+      "local": "packages/setting-ui/src/components/AddProviderInstanceDialog.vue",
       "test": "packages/setting-ui/src/components/AISettings.spec.ts"
     },
     {
@@ -134,7 +134,7 @@
       "path": "apps/web/src/components/settings/ProviderInstanceCard.tsx",
       "symbol": "ProviderInstanceCard",
       "blob": "56c48fd2d959525f4d72ab09555386d7093f4945",
-      "local": "packages/setting-ui/src/components/LocalAgentSettings.vue",
+      "local": "packages/setting-ui/src/components/ProviderSettingsPanel.vue",
       "test": "packages/setting-ui/src/components/AISettings.spec.ts"
     },
     {

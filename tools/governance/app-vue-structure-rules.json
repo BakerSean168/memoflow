@@ -487,7 +487,7 @@
           "pattern": "instance\\.instanceId !== 'mastra'"
         }
       ],
-      "requireElements": ["LocalAgentSettings"],
+      "requireElements": ["ProviderSettingsPanel"],
       "requireObjectProperties": [
         {
           "name": "action",
@@ -501,7 +501,7 @@
       "id": "rule-aisettings-provider-onboarding-v2-166",
       "contract": "AISettings.provider-onboarding-v2",
       "reason": "AISettings.provider-onboarding-v2: AST/type structural rules replacing source-text locks (#502).",
-      "file": "packages/setting-ui/src/components/AgentInstanceWizard.vue",
+      "file": "packages/setting-ui/src/components/AddProviderInstanceDialog.vue",
       "forbidElements": ["AI_PROVIDER_TEMPLATES", "OnboardingStep"],
       "forbidIdentifiers": [
         "submitQuickProvider",

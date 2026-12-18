@@ -325,6 +325,25 @@ export default {
     deleteLocalInstanceDescription:
       '仅删除此实例配置，不会卸载 CLI、删除账户目录或聊天。仍被会话引用的实例无法删除，可先禁用。',
     deleteProviderConfirmDescription: '该 Provider 关联了 {count} 个模型绑定，删除后不可恢复。',
+    adding: '添加中…',
+    configureManually: '手动配置',
+    continueToSignIn: '继续登录',
+    localAcpHint: '在本机运行已安装的 ACP 可执行文件。',
+    manualAcpHint: '填写官方 Registry ID，以及可选的本机可执行文件或认证覆盖。',
+    moreProviders: '更多 Provider',
+    providerWizardAuthHint: 'Provider 实例已添加，可在其设置中继续完成专属登录。',
+    providerWizardNoSignIn: '该 Provider 未提供应用内登录，请按其文档完成配置。',
+    searchRegistry: '搜索 Registry',
+    signInToCodex: '登录 Codex',
+    skipForNow: '暂不登录',
+    source: '源码',
+    wizardDescription: '在此设备上添加账号或配置 Provider。',
+    wizardSteps: {
+      Provider: 'Provider',
+      Identity: '身份',
+      Config: '配置',
+      'Sign in': '登录',
+    },
     instanceSaveError: '保存 Agent 实例失败',
     connectionReady: '已配置模型服务',
     createService: '添加模型服务',
@@ -762,6 +781,7 @@ export default {
     weekSaturday: '周六',
   },
   ai: {
+    account: '账户',
     localMcp: {
       title: '外部 MCP 客户端',
       description:

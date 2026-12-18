@@ -98,3 +98,39 @@ export const UserInputAttachmentAnswerPayloadSchema = z.object({
 export type UserInputAttachmentAnswerPayload = z.infer<
   typeof UserInputAttachmentAnswerPayloadSchema
 >;
+
+/** Minimal T3 auth scope projection needed by provider settings logic (no auth runtime). */
+export const AuthOrchestrationReadScope = 'orchestration:read' as const;
+export const AuthOrchestrationOperateScope = 'orchestration:operate' as const;
+export const AuthSettingsWriteScope = 'settings:write' as const;
+export const AuthProvidersManageScope = 'providers:manage' as const;
+
+export type AuthEnvironmentScope =
+  | typeof AuthOrchestrationReadScope
+  | typeof AuthOrchestrationOperateScope
+  | typeof AuthSettingsWriteScope
+  | typeof AuthProvidersManageScope;
+
+export interface SessionGrantInput {
+  readonly authenticated: boolean;
+  readonly scopes?: ReadonlyArray<AuthEnvironmentScope | string> | undefined;
+  readonly permissions?: ReadonlyArray<AuthEnvironmentScope | string> | undefined;
+  readonly auth?: { readonly serverUpdateScope?: string | undefined } | undefined;
+}
+
+const LEGACY_SCOPE_PARENTS: Partial<Record<string, string>> = {
+  [AuthSettingsWriteScope]: AuthOrchestrationOperateScope,
+  [AuthProvidersManageScope]: AuthOrchestrationOperateScope,
+};
+
+export function sessionGrantsScope(
+  session: SessionGrantInput,
+  scope: AuthEnvironmentScope,
+): boolean {
+  if (!session.authenticated) return false;
+  if (session.permissions !== undefined) return session.permissions.includes(scope);
+  if (session.scopes?.includes(scope)) return true;
+  if (session.auth?.serverUpdateScope !== undefined) return false;
+  const parent = LEGACY_SCOPE_PARENTS[scope];
+  return parent !== undefined && session.scopes?.includes(parent) === true;
+}

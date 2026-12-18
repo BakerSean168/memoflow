@@ -13,7 +13,7 @@ const props = defineProps<{
   disabled: boolean;
   driver: 'opencode' | 'codex';
 }>();
-const emit = defineEmits<{ choose: [path: string] }>();
+const emit = defineEmits<{ choose: [path: string]; supported: [value: boolean] }>();
 const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY, undefined);
 type Release = {
   version: string;
@@ -82,7 +82,10 @@ onBeforeUnmount(() => {
 onMounted(async () => {
   try {
     const result = await request('status');
-    if (!disposed) supported.value = result.supported === true;
+    if (!disposed) {
+      supported.value = result.supported === true;
+      emit('supported', supported.value);
+    }
   } catch {
     // Missing or inconclusive host status does not advertise maintenance.
   }
