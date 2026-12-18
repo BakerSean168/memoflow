@@ -10,10 +10,7 @@ import { Readable, Writable } from 'node:stream';
 import { ndJsonStream, type Stream } from '@agentclientprotocol/sdk';
 
 /** Frame a JSONL byte stream pair as an ACP SDK stream. */
-export function acpStdioStream(
-  input: Readable,
-  output: Writable,
-): Stream {
+export function acpStdioStream(input: Readable, output: Writable): Stream {
   return ndJsonStream(
     Writable.toWeb(output) as WritableStream<Uint8Array>,
     Readable.toWeb(input) as ReadableStream<Uint8Array>,

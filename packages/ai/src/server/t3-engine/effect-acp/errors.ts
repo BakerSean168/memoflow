@@ -21,7 +21,10 @@ export interface AcpProtocolError {
 
 export class AcpTransportError extends Error {
   readonly _tag = 'AcpTransportError';
-  constructor(readonly operation: string, readonly cause?: unknown) {
+  constructor(
+    readonly operation: string,
+    readonly cause?: unknown,
+  ) {
     super(`ACP transport failed during ${operation}`);
     this.name = 'AcpTransportError';
   }
@@ -29,7 +32,10 @@ export class AcpTransportError extends Error {
 
 export class AcpProcessExitedError extends Error {
   readonly _tag = 'AcpProcessExitedError';
-  constructor(readonly code?: number, readonly signal?: string) {
+  constructor(
+    readonly code?: number,
+    readonly signal?: string,
+  ) {
     super(
       code !== undefined
         ? `ACP process exited with code ${code}`
