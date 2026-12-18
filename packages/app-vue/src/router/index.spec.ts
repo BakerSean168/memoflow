@@ -44,6 +44,27 @@ describe('createAppRouter', () => {
     expect(router.currentRoute.value.query.section).toBe('ai');
   });
 
+  it('keeps the AI intent at the 767px narrow edge and drops it from 768px upward', async () => {
+    // 窄屏判定与壳一致：<768 CSS px 才把 AI 意图带进 `/?section=ai`。
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 767 });
+    const narrow = createAppRouter({
+      history: createMemoryHistory(),
+      canAccessApp: () => true,
+    });
+    await narrow.push('/ai/chat');
+    expect(narrow.currentRoute.value.path).toBe('/');
+    expect(narrow.currentRoute.value.query.section).toBe('ai');
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 768 });
+    const wide = createAppRouter({
+      history: createMemoryHistory(),
+      canAccessApp: () => true,
+    });
+    await wide.push('/ai/chat');
+    expect(wide.currentRoute.value.path).toBe('/');
+    expect(wide.currentRoute.value.query.section).toBeUndefined();
+  });
+
   it('defaults the /auth route to the platform AuthApp entry (not in-shell guest AuthView)', async () => {
     const router = createAppRouter({
       history: createMemoryHistory(),
