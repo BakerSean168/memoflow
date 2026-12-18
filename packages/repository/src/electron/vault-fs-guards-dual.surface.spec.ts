@@ -17,6 +17,10 @@ describe('vault FS guards dual retired (residual 957)', () => {
   const dir = __dirname;
   const sole = readFileSync(resolve(dir, 'vault-fs-guards.ts'), 'utf8');
   const localVault = readFileSync(resolve(dir, 'local-vault-runtime.ts'), 'utf8');
+  const storage = readFileSync(resolve(dir, 'local-vault-runtime-storage.ts'), 'utf8');
+  const health = readFileSync(resolve(dir, 'local-vault-runtime-health.ts'), 'utf8');
+  const noteReader = readFileSync(resolve(dir, 'local-vault-runtime-note-reader.ts'), 'utf8');
+  const policy = readFileSync(resolve(dir, 'local-vault-runtime-policy.ts'), 'utf8');
   const index = readFileSync(resolve(dir, 'index.ts'), 'utf8');
 
   it('owns sole isMissing / isTemporaryFile helper bodies and electron barrel export', () => {
@@ -29,13 +33,14 @@ describe('vault FS guards dual retired (residual 957)', () => {
   });
 
   it('local-vault + desktop auto-sync/git import sole without local dual bodies', () => {
-    expect(localVault).toContain('Residual 957');
-    expect(localVault).toContain("import { isMissing, isTemporaryFile } from './vault-fs-guards'");
-    expect(localVault).not.toMatch(/function isMissing\b/);
-    expect(localVault).not.toMatch(/function isTemporaryFile\b/);
-    expect(localVault).not.toMatch(/function isTemporarySyncFile\b/);
-    expect(localVault).toContain('isTemporaryFile(entry.name)');
-    expect(localVault).toContain('isMissing(error)');
+    const vaultRuntimeModules = [localVault, storage, health, noteReader, policy].join('\n');
+    expect(storage).toContain("import { isMissing, isTemporaryFile } from './vault-fs-guards'");
+    expect(localVault).toContain("from './local-vault-runtime-note-writer'");
+    expect(vaultRuntimeModules).not.toMatch(/function isMissing\b/);
+    expect(vaultRuntimeModules).not.toMatch(/function isTemporaryFile\b/);
+    expect(vaultRuntimeModules).not.toMatch(/function isTemporarySyncFile\b/);
+    expect(storage).toContain('isTemporaryFile(entry.name)');
+    expect(health).toContain('isMissing(error)');
   });
 
   it('type-guards ENOENT errors and temporary basenames', () => {
