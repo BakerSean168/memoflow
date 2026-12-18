@@ -328,4 +328,12 @@ export default {
       failed: '连接失败',
     },
   },
+  mobile: {
+    nav: {
+      label: '主导航',
+      me: '我',
+      ai: 'AI 对话',
+      business: '业务',
+    },
+  },
 } as const;
