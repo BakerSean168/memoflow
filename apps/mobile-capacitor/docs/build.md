@@ -67,7 +67,9 @@ builds the web bundle for you before Android.
   (`CAPACITOR_SERVER_URL` overrides). The APK stays small and same-origin cookies, SSE and
   EventSource work against production.
 - `bundled`: WebView loads the local `apps/web/dist` copy packaged into the APK
-  (`https://localhost`, `androidScheme: https`).
+  (`https://localhost`, `androidScheme: https`). It authenticates with a Bearer session
+  token from native secure storage and resolves the API via `GET /api/v1/server-info`;
+  `capacitor-secure-storage-plugin` must be bundled for device builds.
 
 Sync explicitly with one of the two modes:
 
