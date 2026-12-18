@@ -556,6 +556,26 @@
           "value": "exportServerHeldDataDisclosure"
         }
       ]
+    },
+    {
+      "id": "rule-ai-ui-narrow-ports-174",
+      "contract": "ai-ui-narrow-ports",
+      "reason": "ai-ui-narrow-ports: #1677 Phase 3 最小档，ai-ui 宿主服务键只允许经 Pick 子集收窄的 Ai*ServicePort，不得保留 InjectionKey<全量 ClientPort>.",
+      "file": "packages/ai-ui/src/ai-ui-host.ts",
+      "requireTypeAliases": ["AiGoalServicePort", "AiTaskServicePort", "AiRepositoryServicePort"],
+      "requireTypeNodes": [
+        "Pick<GoalClientPort, 'getGoalAggregateView'>",
+        "Pick<TaskClientPort, 'getPlan'>",
+        "Pick<RepositoryClientPort,'getLocalVaultBinding'|'writeLocalVaultNote'>",
+        "InjectionKey<AiGoalServicePort>",
+        "InjectionKey<AiTaskServicePort>",
+        "InjectionKey<AiRepositoryServicePort>"
+      ],
+      "forbidTypeNodes": [
+        "InjectionKey<GoalClientPort>",
+        "InjectionKey<TaskClientPort>",
+        "InjectionKey<RepositoryClientPort>"
+      ]
     }
   ]
 }
