@@ -13,11 +13,7 @@ import {
   memoryStreamPair,
   type AcpTransportLike,
 } from './__testing__/acp-replay';
-import {
-  LocalAgentError,
-  LOCAL_AGENT_FAILURES,
-  type LocalAgentFailureCode,
-} from '../../shared/local-agent-error';
+import { LOCAL_AGENT_FAILURES, type LocalAgentFailureCode } from '../../shared/local-agent-error';
 import { type NativeProcessOptions, NativeRpcTransport } from './native-rpc-transport';
 
 const route = JSON.stringify(['ollama', 'gpt-oss:20b']);

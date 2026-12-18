@@ -8,7 +8,7 @@ import { formatNativeAdditionalContext } from '../native-context';
 import { nativeVersion, resolveNativeExecutable } from '../native-executable';
 import { nativeFailure } from '../native-failure';
 import { acpStdioStream } from '../effect-acp/stdio';
-import { acpFailureDetail, toAcpLocalAgentError } from '../effect-acp/errors';
+import { acpFailureDetail } from '../effect-acp/errors';
 import { resolveWslTarget, wslLaunch } from '../native-wsl';
 import { acpClientCapabilities, unsupportedClientRequest } from './client-policy';
 import { AcpTurnAdapter } from './adapter';

@@ -1,12 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import {
-  agent,
-  ndJsonStream,
-  RequestError,
-  type AgentConnection,
-  type Stream,
-} from '@agentclientprotocol/sdk';
+import { agent, RequestError, type AgentConnection, type Stream } from '@agentclientprotocol/sdk';
 import type * as schema from '@agentclientprotocol/sdk';
 import type {
   LocalAgentConnection,
