@@ -40,7 +40,7 @@ export async function bootstrapMainApp() {
   // points at its discovered server with a Bearer token, a browser tab keeps
   // the same-origin cookie lane.
   await initWebRuntime();
-  const runtime = getWebRuntime();
+  const webRuntime = getWebRuntime();
 
   const app = createApp(App);
 
@@ -51,10 +51,10 @@ export async function bootstrapMainApp() {
   const authStore = useAuthenticationStore();
   authStore.setIsInitializing(true);
   const cloudSession = await createCloudAuthHttpClient({
-    baseUrl: runtime.authBaseUrl,
+    baseUrl: webRuntime.authBaseUrl,
     baseUrlProvider: () => getWebRuntime().authBaseUrl,
     tokenProvider: getWebRuntime().tokenProvider,
-    credentials: runtime.withCredentials ? 'include' : 'omit',
+    credentials: webRuntime.withCredentials ? 'include' : 'omit',
   }).getSession();
   if (cloudSession.ok) {
     authStore.hydrateCloudSession(cloudSession.data);
@@ -113,12 +113,15 @@ export async function bootstrapMainApp() {
     // Bundled shells reach a different origin than the WebView, so the SSE URL
     // is absolute and the stream carries the Bearer token via fetch (never a URL
     // token); browser tabs keep the same-origin EventSource.
-    const sseOrigin = runtime.mode === 'bundled' ? runtime.authBaseUrl : window.location.origin;
+    const sseOrigin =
+      webRuntime.mode === 'bundled' ? webRuntime.authBaseUrl : window.location.origin;
     const sseSource = createNotificationSseInvalidationSource({
       dispatcher: runtime.dispatcher,
       identityScope,
       url: `${sseOrigin}/api/v1/notifications/sse`,
-      ...(runtime.mode === 'bundled' ? { eventSource: createAuthorizedEventSource(runtime) } : {}),
+      ...(webRuntime.mode === 'bundled'
+        ? { eventSource: createAuthorizedEventSource(webRuntime) }
+        : {}),
       presentInAppDispatch: (event) => {
         presentWebLiveNotification(event, {
           executeAction: executeWebNotificationAction,
