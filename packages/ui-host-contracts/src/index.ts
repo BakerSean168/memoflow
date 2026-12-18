@@ -21,3 +21,10 @@ export {
   type PlatformServerStateInvalidationIntent,
   type PlatformServerStateRuntime,
 } from './platform-renderer-host';
+export {
+  createSettingsSectionRegistry,
+  type SettingsSectionAvailability,
+  type SettingsSectionDescriptor,
+  type SettingsSectionId,
+  type SettingsSectionRegistry,
+} from './settings-section-registry';

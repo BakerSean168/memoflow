@@ -59,28 +59,9 @@ import type {
   DesktopUpdateSnapshotDTO,
 } from '@memoflow/desktop-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
-import type {
-  CompleteKnowledgeRepositoryInstallationReq,
-  CompleteKnowledgeRepositoryInstallationRes,
-  CreateKnowledgeRepositoryConnectionReq,
-  DisconnectKnowledgeRepositoryConnectionRes,
-  ExecuteKnowledgeRepositoryReconciliationReq,
-  ExecuteKnowledgeRepositoryReconciliationRes,
-  KnowledgeRemoteBindingClientDTO,
-  KnowledgeRepositoryInstallationIntentStatusResponse,
-  KnowledgeRepositoryReconciliationPreview,
-  ListKnowledgeRepositoryConnectionsRes,
-  LocalVaultBindingSnapshotDTO,
-  OpenLocalVaultInObsidianReq,
-  SelectLocalVaultReq,
-  StartKnowledgeRepositoryInstallationReq,
-  StartKnowledgeRepositoryInstallationRes,
-  SyncKnowledgeRepositoryReq,
-  SyncKnowledgeRepositoryRes,
-} from '@memoflow/repository-contracts';
 import type { DeviceKeymap, KeyboardCommandId } from '@memoflow/desktop-contracts';
 import type { SettingClientPort } from '@memoflow/setting-client';
-import type { PlatformRendererHost } from '@memoflow/ui-host-contracts';
+import type { PlatformRendererHost, SettingsSectionRegistry } from '@memoflow/ui-host-contracts';
 
 /** Renderer locales owned by the host i18n platform. */
 export type SettingLocale = 'zh-CN' | 'en-US';
@@ -282,48 +263,6 @@ export interface SettingDataPortabilityPort {
   >;
 }
 
-/** Knowledge repository / Local Vault surface owned by the repository scope. */
-export interface SettingRepositoryServicePort {
-  startKnowledgeRepositoryInstallation(
-    request?: StartKnowledgeRepositoryInstallationReq,
-  ): Promise<Result<StartKnowledgeRepositoryInstallationRes>>;
-  completeKnowledgeRepositoryInstallation(
-    request: CompleteKnowledgeRepositoryInstallationReq,
-  ): Promise<Result<CompleteKnowledgeRepositoryInstallationRes>>;
-  getKnowledgeRepositoryInstallationIntentStatus(
-    intentId: string,
-  ): Promise<Result<KnowledgeRepositoryInstallationIntentStatusResponse>>;
-  finalizeKnowledgeRepositoryInstallationIntent(
-    intentId: string,
-  ): Promise<Result<CompleteKnowledgeRepositoryInstallationRes>>;
-  listKnowledgeRepositoryConnections(): Promise<Result<ListKnowledgeRepositoryConnectionsRes>>;
-  refreshKnowledgeRepositoryObservation(
-    connectionId: string,
-  ): Promise<Result<KnowledgeRemoteBindingClientDTO>>;
-  connectKnowledgeRepository(
-    request: CreateKnowledgeRepositoryConnectionReq,
-  ): Promise<Result<KnowledgeRemoteBindingClientDTO>>;
-  disconnectKnowledgeRepository(
-    connectionId: string,
-    purgeCloudData?: boolean,
-  ): Promise<Result<DisconnectKnowledgeRepositoryConnectionRes>>;
-  previewKnowledgeRepositoryReconciliation(
-    connectionId: string,
-  ): Promise<Result<KnowledgeRepositoryReconciliationPreview>>;
-  executeKnowledgeRepositoryReconciliation(
-    request: ExecuteKnowledgeRepositoryReconciliationReq,
-  ): Promise<Result<ExecuteKnowledgeRepositoryReconciliationRes>>;
-  syncKnowledgeRepository(
-    request: SyncKnowledgeRepositoryReq,
-  ): Promise<Result<SyncKnowledgeRepositoryRes>>;
-  getLocalVaultBinding(): Promise<Result<LocalVaultBindingSnapshotDTO | null>>;
-  selectLocalVault(
-    request?: SelectLocalVaultReq,
-  ): Promise<Result<LocalVaultBindingSnapshotDTO | null>>;
-  detachLocalVault(): Promise<Result<void>>;
-  openLocalVaultInObsidian(request: OpenLocalVaultInObsidianReq): Promise<Result<void>>;
-}
-
 /** Notification preference surface owned by `@memoflow/notification-ui`. */
 export interface SettingNotificationPreferenceFacade {
   modules: readonly SettingNotificationPreferenceModule[];
@@ -401,7 +340,11 @@ export interface SettingUiHost extends PlatformRendererHost {
   AUTH_SERVICE_KEY: InjectionKey<SettingCloudAuthService>;
   EXTERNAL_AGENT_SERVICE_KEY: InjectionKey<SettingExternalAgentService>;
 
-  REPOSITORY_SERVICE_KEY: InjectionKey<SettingRepositoryServicePort>;
+  /**
+   * Settings Section registry assembled by the renderer composition root (#1677).
+   * The hub renders whatever it lists, so new sections never add a host member.
+   */
+  settingsSections: SettingsSectionRegistry;
 
   getGlobalResultErrorT(): (key: string, params?: Record<string, unknown>) => string;
   normalizeSelectString(value: unknown): string | null;
@@ -441,7 +384,6 @@ export interface SettingUiHost extends PlatformRendererHost {
   ): Promise<unknown>;
 
   components: Record<
-    | 'KnowledgeSettingsSection'
     | 'SettingsPropertyRow'
     | 'SettingsSection'
     | 'SettingsStatusBlock'

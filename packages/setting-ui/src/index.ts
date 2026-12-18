@@ -27,4 +27,8 @@ export { default as UserSettingsView } from './views/UserSettingsView.vue';
 
 // Components
 export * from './components';
+// The Settings Section catalog is also published on its own `./sections`
+// subpath so the renderer composition root can bind the registry without
+// loading the barrel above (and with it `UserSettingsView`).
+export { createSettingHubSections } from './sections';
 export { useUserPreferences } from './composables/useUserPreferences';
