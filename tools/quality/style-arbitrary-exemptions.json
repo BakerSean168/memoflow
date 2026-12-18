@@ -103,6 +103,16 @@
       "reason": "视口高度约束，随窗口变化，无刻度等价值"
     },
     {
+      "file": "packages/app-vue/src/layouts/shell/MobileShell.vue",
+      "token": "h-[22px]",
+      "reason": "底部导航图标尺寸，规格 #1685 §2 明确 22px，无刻度等价值"
+    },
+    {
+      "file": "packages/app-vue/src/layouts/shell/MobileShell.vue",
+      "token": "w-[22px]",
+      "reason": "底部导航图标尺寸，规格 #1685 §2 明确 22px，无刻度等价值"
+    },
+    {
       "file": "packages/app-vue/src/layouts/shell/BusinessPanel.vue",
       "token": "max-w-[12rem]",
       "reason": "内容/浮层容器最大宽度，几何约束"
