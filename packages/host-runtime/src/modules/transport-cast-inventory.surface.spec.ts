@@ -57,10 +57,6 @@ const AUDITED_PATHS = [
  * 宽泛 Record。原因内联，使审计自文档化。
  */
 const ALLOWLIST: Record<string, string> = {
-  // Goal: domain aggregate writes a branded-id snapshot (domain-client
-  // branded-id boundary; cannot express from contract types).
-  'packages/goal/src/server/domain/aggregates/goal.ts':
-    'domain-client branded-id snapshot boundary (allowlist)',
   // Task: outbox event versioned cast (reliable-messaging version boundary).
   'packages/task/src/server/application/outbox/task-goal-outbox-dispatcher.ts':
     'outbox event version boundary (allowlist)',
