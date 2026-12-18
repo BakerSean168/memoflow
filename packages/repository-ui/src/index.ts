@@ -20,8 +20,6 @@ export { default as KnowledgeSourceConnections } from './components/KnowledgeSou
 
 // Host
 export {
-  repositoryUiHost,
-  bindRepositoryUiHost,
   type RepositoryUiHost,
   type PanelSurfaceStatus,
   type PanelWidthTier,

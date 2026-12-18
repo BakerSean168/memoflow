@@ -12,7 +12,7 @@ import {
 } from '@memoflow/transport-contracts/result';
 import { useI18n } from 'vue-i18n';
 import { onKnowledgeCollectionRefresh } from './useKnowledgeNoteCollection';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 
 function safeT(): (key: string, params?: Record<string, unknown>) => string {
   try {
@@ -40,17 +40,17 @@ type RecentKnowledgeSnapshot = {
 };
 
 export function useRecentKnowledgeNotes() {
-  const service = repositoryUiHost.useStrictInject(
-    repositoryUiHost.REPOSITORY_SERVICE_KEY,
+  const repositoryHost = useRepositoryUiHost();
+  const service = repositoryHost.useStrictInject(
+    repositoryHost.REPOSITORY_SERVICE_KEY,
     'RepositoryService',
   );
-  const desktopBridge = inject(repositoryUiHost.DESKTOP_BRIDGE_KEY, undefined);
+  const desktopBridge = inject(repositoryHost.DESKTOP_BRIDGE_KEY, undefined);
   const runtime =
-    inject(repositoryUiHost.SERVER_STATE_RUNTIME_KEY, null) ??
-    repositoryUiHost.useServerStateRuntime();
+    inject(repositoryHost.SERVER_STATE_RUNTIME_KEY, null) ?? repositoryHost.useServerStateRuntime();
   const resolveIdentityScope =
-    inject(repositoryUiHost.SERVER_STATE_IDENTITY_SCOPE_KEY, null) ??
-    repositoryUiHost.useServerStateIdentityScope();
+    inject(repositoryHost.SERVER_STATE_IDENTITY_SCOPE_KEY, null) ??
+    repositoryHost.useServerStateIdentityScope();
   const t = safeT();
 
   const notes = ref<RecentKnowledgeNote[]>([]);
@@ -78,7 +78,7 @@ export function useRecentKnowledgeNotes() {
     activeLimit = limit;
     const current = ++readGeneration;
     const source = desktopBridge ? 'local-vault' : 'projection';
-    const queryKey = repositoryUiHost.recentKnowledgeQueryKeys.recent(
+    const queryKey = repositoryHost.recentKnowledgeQueryKeys.recent(
       resolveIdentityScope(),
       source,
       limit,
@@ -108,7 +108,7 @@ export function useRecentKnowledgeNotes() {
       }
       const snapshot = await (runtime.queryClient as any).fetchQuery({
         queryKey,
-        staleTime: force ? 0 : repositoryUiHost.RECENT_KNOWLEDGE_STALE_TIME_MS,
+        staleTime: force ? 0 : repositoryHost.RECENT_KNOWLEDGE_STALE_TIME_MS,
         queryFn: async () => {
           error.value = null;
           errorMessageKey.value = null;
@@ -127,7 +127,7 @@ export function useRecentKnowledgeNotes() {
       if (current !== readGeneration) return;
       applySnapshot({
         notes: [],
-        error: repositoryUiHost.translateResultError(loadError, t, {
+        error: repositoryHost.translateResultError(loadError, t, {
           fallbackKey: 'common.operationFailed',
         }),
         errorMessageKey: null,
@@ -163,7 +163,7 @@ export function useRecentKnowledgeNotes() {
         emailVerificationRequired.value = true;
         const ctx = result.error.context as { messageKey?: string } | undefined;
         errorMessageKey.value = ctx?.messageKey ?? EMAIL_VERIFICATION_MESSAGE_KEY;
-        error.value = repositoryUiHost.translateResultError(result.error, t, {
+        error.value = repositoryHost.translateResultError(result.error, t, {
           fallbackKey: 'common.operationFailed',
         });
         return [];

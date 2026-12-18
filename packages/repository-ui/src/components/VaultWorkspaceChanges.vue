@@ -10,21 +10,22 @@ import {
   type LocalVaultGitChanges,
 } from '@memoflow/repository-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 import {
   peekKnowledgeGitChanges,
   readKnowledgeGitChanges,
 } from '../composables/knowledgeGitChangesCache';
 import { noteFileName } from '../utils/local-vault-workspace';
 const { t } = useI18n();
-const { CapsulePreviewHeader, CapsulePreviewState } = repositoryUiHost.components;
-const desktop = inject(repositoryUiHost.DESKTOP_BRIDGE_KEY, undefined);
-const service = repositoryUiHost.useStrictInject(
-  repositoryUiHost.REPOSITORY_SERVICE_KEY,
+const repositoryHost = useRepositoryUiHost();
+const { CapsulePreviewHeader, CapsulePreviewState } = repositoryHost.components;
+const desktop = inject(repositoryHost.DESKTOP_BRIDGE_KEY, undefined);
+const service = repositoryHost.useStrictInject(
+  repositoryHost.REPOSITORY_SERVICE_KEY,
   'RepositoryService',
 );
-const identity = inject(repositoryUiHost.SERVER_STATE_IDENTITY_SCOPE_KEY, () => '');
-const runtime = inject(repositoryUiHost.SERVER_STATE_RUNTIME_KEY, undefined);
+const identity = inject(repositoryHost.SERVER_STATE_IDENTITY_SCOPE_KEY, () => '');
+const runtime = inject(repositoryHost.SERVER_STATE_RUNTIME_KEY, undefined);
 const snapshot = ref<LocalVaultBindingSnapshotDTO | null>(null);
 const git = ref<LocalVaultGitChanges | null>(null);
 const busy = ref(false);
@@ -91,6 +92,7 @@ async function load(force = true) {
         identityScope: scope,
         resolveIdentityScope: identity,
         bindingId: next.binding.id,
+        recentKnowledgeQueryKeys: repositoryHost.recentKnowledgeQueryKeys,
         force,
       };
       const cached = peekKnowledgeGitChanges(input);

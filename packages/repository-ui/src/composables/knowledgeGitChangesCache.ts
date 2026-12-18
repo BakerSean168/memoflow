@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/vue-query';
 import type { LocalVaultGitChanges } from '@memoflow/repository-contracts';
 import type { RepositoryClientPort } from '@memoflow/repository-client';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
-import { repositoryUiHost } from '../repository-ui-host';
+import type { RepositoryUiHost } from '../repository-ui-host';
 
 const CACHE_TTL_MS = 5_000;
 
@@ -12,6 +12,7 @@ type ReadInput = {
   identityScope: string;
   resolveIdentityScope: () => string;
   bindingId: string;
+  recentKnowledgeQueryKeys: RepositoryUiHost['recentKnowledgeQueryKeys'];
   force?: boolean;
 };
 
@@ -19,7 +20,7 @@ type ReadInput = {
 // Profile teardown and invalidation remove these observations as well.
 function queryKey(input: ReadInput) {
   return [
-    ...repositoryUiHost.recentKnowledgeQueryKeys.all,
+    ...input.recentKnowledgeQueryKeys.all,
     input.identityScope,
     'vault-git-changes',
     input.bindingId,

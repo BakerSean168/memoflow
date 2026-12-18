@@ -8,7 +8,7 @@
 import { inject, ref } from 'vue';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import { onKnowledgeCollectionRefresh } from './useKnowledgeNoteCollection';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 
 export type ReferenceableKnowledgeNote = {
   documentId: string;
@@ -24,11 +24,12 @@ export interface ReferenceableKnowledgeNoteQuery {
 }
 
 export function useReferenceableKnowledgeNotes() {
-  const service = repositoryUiHost.useStrictInject(
-    repositoryUiHost.REPOSITORY_SERVICE_KEY,
+  const repositoryHost = useRepositoryUiHost();
+  const service = repositoryHost.useStrictInject(
+    repositoryHost.REPOSITORY_SERVICE_KEY,
     'RepositoryService',
   );
-  const desktopBridge = inject(repositoryUiHost.DESKTOP_BRIDGE_KEY, undefined);
+  const desktopBridge = inject(repositoryHost.DESKTOP_BRIDGE_KEY, undefined);
 
   const notes = ref<ReferenceableKnowledgeNote[]>([]);
   const isLoading = ref(false);
@@ -61,7 +62,7 @@ export function useReferenceableKnowledgeNotes() {
     } catch (loadError) {
       if (generation !== loadGeneration || isAbortError(loadError)) return;
       notes.value = [];
-      error.value = repositoryUiHost.translateResultError(loadError, (k) => k, {
+      error.value = repositoryHost.translateResultError(loadError, (k) => k, {
         fallbackKey: 'common.operationFailed',
       });
     } finally {

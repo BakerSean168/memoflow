@@ -18,8 +18,9 @@ import {
   SERVER_STATE_RUNTIME_KEY,
 } from '@repository-ui-test-host/platform/server-state';
 import { RECENT_KNOWLEDGE_STALE_TIME_MS } from '@repository-ui-test-host/platform/server-state/query-policy';
-import { bindRepositoryUiHost, repositoryUiHost } from '../repository-ui-host';
+import { REPOSITORY_UI_HOST_KEY } from '../repository-ui-host';
 import type { RepositoryUiHost } from '../repository-ui-host';
+import { createRepositoryUiHost } from '@repository-ui-test-host/di/repository-ui-host';
 import { useRecentKnowledgeNotes } from './useRecentKnowledgeNotes';
 
 let runtime: ReturnType<typeof createTestServerStateRuntime>;
@@ -27,15 +28,16 @@ let runtime: ReturnType<typeof createTestServerStateRuntime>;
 describe('useRecentKnowledgeNotes', () => {
   beforeEach(() => {
     provideMap.clear();
-    // The injection seam moved to the host port (G4): drive it from the fixture map.
-    bindRepositoryUiHost({
-      ...repositoryUiHost,
+    // Drive the provided host through the same inject seam production uses.
+    const repositoryHost = {
+      ...createRepositoryUiHost(),
       useStrictInject: ((key: symbol) => {
         const value = provideMap.get(key);
         if (!value) throw new Error('missing inject');
         return value;
       }) as RepositoryUiHost['useStrictInject'],
-    });
+    } as RepositoryUiHost;
+    provideMap.set(REPOSITORY_UI_HOST_KEY, repositoryHost);
     runtime = createTestServerStateRuntime();
     provideMap.set(SERVER_STATE_RUNTIME_KEY, runtime);
     provideMap.set(SERVER_STATE_IDENTITY_SCOPE_KEY, () => 'test-identity');

@@ -25,7 +25,7 @@ setup((app) => {
   installNotificationUiHost(app);
   installSettingUiHost();
   installTaskUiHost();
-  installRepositoryUiHost();
+  installRepositoryUiHost(app);
   installRoutineUiHost(app);
   installScheduleUiHost();
   app.use(createPinia());

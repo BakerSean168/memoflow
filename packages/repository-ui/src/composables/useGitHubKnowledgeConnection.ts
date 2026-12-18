@@ -8,14 +8,15 @@ import {
   type KnowledgeRemoteBindingClientDTO,
 } from '@memoflow/repository-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 
 const INTENT_KEY = 'memoflow:knowledge-repository:web-installation-intent';
 
 /** Connection management only. Repository content is always read-only on Web. */
 export function useGitHubKnowledgeConnection() {
-  const service = repositoryUiHost.useStrictInject(
-    repositoryUiHost.REPOSITORY_SERVICE_KEY,
+  const repositoryHost = useRepositoryUiHost();
+  const service = repositoryHost.useStrictInject(
+    repositoryHost.REPOSITORY_SERVICE_KEY,
     'RepositoryService',
   );
   const route = useRoute();
@@ -52,7 +53,7 @@ export function useGitHubKnowledgeConnection() {
     popup = null;
   }
   function report(failure: unknown) {
-    error.value = repositoryUiHost.translateResultError(failure, t, {
+    error.value = repositoryHost.translateResultError(failure, t, {
       fallbackKey: 'common.operationFailed',
     });
   }

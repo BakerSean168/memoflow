@@ -4,7 +4,8 @@ import ModuleHeader from '../components/shared/ModuleHeader.vue';
 import ProductSingleSelectFilter from '../shared/components/ProductSingleSelectFilter.vue';
 import ProductPopoverSurface from '../shared/components/ProductPopoverSurface.vue';
 import { useKnowledgeBusinessLinks } from './use-knowledge-business-links';
-import { bindRepositoryUiHost } from '@memoflow/repository-ui/host';
+import { REPOSITORY_UI_HOST_KEY, type RepositoryUiHost } from '@memoflow/repository-ui/host';
+import type { App } from 'vue';
 import ProductSurfaceHeader from '../shared/components/ProductSurfaceHeader.vue';
 import ProductSurfaceState from '../shared/components/ProductSurfaceState.vue';
 import ProductDialogShell from '../shared/components/ProductDialogShell.vue';
@@ -19,9 +20,9 @@ import { RECENT_KNOWLEDGE_STALE_TIME_MS } from '../platform/server-state/query-p
 import { DESKTOP_BRIDGE_KEY, REPOSITORY_SERVICE_KEY } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
 
-/** Bind the renderer capabilities the Repository surfaces rely on before mounting them. */
-export function installRepositoryUiHost(): void {
-  bindRepositoryUiHost({
+/** Build the Repository renderer host from the composition-root capabilities. */
+export function createRepositoryUiHost(): RepositoryUiHost {
+  return {
     ...installPlatformRendererHost(),
     REPOSITORY_SERVICE_KEY,
     DESKTOP_BRIDGE_KEY,
@@ -43,8 +44,16 @@ export function installRepositoryUiHost(): void {
     renderSafeMarkdown,
     recentKnowledgeQueryKeys,
     RECENT_KNOWLEDGE_STALE_TIME_MS,
-  });
+  };
 }
 
-// Auto-bind on module load in the host renderer composition root
-installRepositoryUiHost();
+/**
+ * Provide the Repository host into the renderer's Vue provide/inject tree (#1677
+ * 决策 2). Returns the created host so callers/tests can provide the same
+ * instance without re-installing a module-level singleton.
+ */
+export function installRepositoryUiHost(app: App): RepositoryUiHost {
+  const host = createRepositoryUiHost();
+  app.provide(REPOSITORY_UI_HOST_KEY, host);
+  return host;
+}

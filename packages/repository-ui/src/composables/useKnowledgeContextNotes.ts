@@ -2,7 +2,7 @@ import { inject, onScopeDispose, ref } from 'vue';
 import type { KnowledgeContextSource } from '@memoflow/ai-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import { onKnowledgeCollectionRefresh } from './useKnowledgeNoteCollection';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 
 export interface KnowledgeContextNote {
   id: string;
@@ -14,11 +14,12 @@ export interface KnowledgeContextNote {
 
 /** Transient context candidates, distinct from durable Goal/Task document links. */
 export function useKnowledgeContextNotes() {
-  const service = repositoryUiHost.useStrictInject(
-    repositoryUiHost.REPOSITORY_SERVICE_KEY,
+  const repositoryHost = useRepositoryUiHost();
+  const service = repositoryHost.useStrictInject(
+    repositoryHost.REPOSITORY_SERVICE_KEY,
     'RepositoryService',
   );
-  const desktop = inject(repositoryUiHost.DESKTOP_BRIDGE_KEY, undefined);
+  const desktop = inject(repositoryHost.DESKTOP_BRIDGE_KEY, undefined);
   const notes = ref<KnowledgeContextNote[]>([]);
   const isLoading = ref(false);
   const error = ref<string | null>(null);
@@ -76,7 +77,7 @@ export function useKnowledgeContextNotes() {
     } catch (failure) {
       if (epoch !== generation) return;
       notes.value = [];
-      error.value = repositoryUiHost.translateResultError(failure, (key) => key, {
+      error.value = repositoryHost.translateResultError(failure, (key) => key, {
         fallbackKey: 'common.operationFailed',
       });
     } finally {

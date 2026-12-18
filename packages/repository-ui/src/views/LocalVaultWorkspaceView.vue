@@ -270,12 +270,13 @@ import {
   vaultFolderPaths,
 } from '../utils/local-vault-workspace';
 import type { KnowledgeBusinessLink, KnowledgeLinkFailure } from '../repository-ui-host';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
-const service = repositoryUiHost.useStrictInject(
-  repositoryUiHost.REPOSITORY_SERVICE_KEY,
+const repositoryHost = useRepositoryUiHost();
+const service = repositoryHost.useStrictInject(
+  repositoryHost.REPOSITORY_SERVICE_KEY,
   'RepositoryService',
 );
 const snapshot = ref<LocalVaultBindingSnapshotDTO | null>(null);
@@ -294,9 +295,8 @@ const links = ref<KnowledgeBusinessLink[]>([]);
 const gitError = ref(false);
 const linkFailures = ref<KnowledgeLinkFailure[]>([]);
 const filter = ref('all');
-const { ModuleHeader, ProductSingleSelectFilter, ProductSurfaceState } =
-  repositoryUiHost.components;
-const readBusinessLinks = repositoryUiHost.useKnowledgeBusinessLinks();
+const { ModuleHeader, ProductSingleSelectFilter, ProductSurfaceState } = repositoryHost.components;
+const readBusinessLinks = repositoryHost.useKnowledgeBusinessLinks();
 const rows = computed(() =>
   buildVaultWorkspaceRows(notes.value, git.value?.changes ?? [], links.value),
 );
@@ -409,7 +409,7 @@ async function action(work: () => Promise<void>) {
     await work();
   } catch (failure) {
     if (actionEpoch === epoch)
-      error.value = repositoryUiHost.translateResultError(failure, t, {
+      error.value = repositoryHost.translateResultError(failure, t, {
         fallbackKey: 'common.operationFailed',
       });
   } finally {

@@ -4,7 +4,7 @@ import { expect, screen, userEvent, waitFor } from 'storybook/test';
 import { ok, fail } from '@memoflow/transport-contracts/result';
 import type { LocalVaultGitChange, LocalVaultNoteSummaryDTO } from '@memoflow/repository-contracts';
 import GlobalConfirmDialog from '@repository-ui-test-host/shared/components/GlobalConfirmDialog.vue';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 import LocalVaultWorkspaceView from './LocalVaultWorkspaceView.vue';
 import { createStoryVaultSnapshot } from '../story-fixtures';
 
@@ -69,12 +69,13 @@ const builtinExcludedNotes = [
 })) as LocalVaultNoteSummaryDTO[];
 
 function installVaultPort(mode: Mode) {
+  const repositoryHost = useRepositoryUiHost();
   const configured = createStoryVaultSnapshot(mode === 'missing' ? 'Missing' : 'Available');
   configured.binding.displayName = 'Thought Forest';
   configured.binding.rootPath = '/Users/baker/Notes/Thought Forest';
   const visibleNotes = mode === 'builtin-excluded' ? [...notes, ...builtinExcludedNotes] : notes;
   let binding = mode === 'unbound' ? null : configured;
-  provide(repositoryUiHost.REPOSITORY_SERVICE_KEY, {
+  provide(repositoryHost.REPOSITORY_SERVICE_KEY, {
     getLocalVaultBinding: async () => {
       if (mode === 'loading') return new Promise(() => undefined);
       if (mode === 'error')
@@ -124,8 +125,8 @@ function installVaultPort(mode: Mode) {
     },
     openLocalVaultInObsidian: async () => ok(undefined),
   } as never);
-  const original = repositoryUiHost.useKnowledgeBusinessLinks;
-  repositoryUiHost.useKnowledgeBusinessLinks = () => async () => ({
+  const original = repositoryHost.useKnowledgeBusinessLinks;
+  repositoryHost.useKnowledgeBusinessLinks = () => async () => ({
     links:
       mode === 'empty'
         ? []
@@ -150,7 +151,7 @@ function installVaultPort(mode: Mode) {
     failures: [],
   });
   onBeforeUnmount(() => {
-    repositoryUiHost.useKnowledgeBusinessLinks = original;
+    repositoryHost.useKnowledgeBusinessLinks = original;
   });
 }
 

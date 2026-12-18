@@ -5,9 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import { REPOSITORY_SERVICE_KEY } from '@repository-ui-test-host/di/keys';
 import repository from '@repository-ui-test-host/locales/en-US/repository';
-import { repositoryUiHost } from '../repository-ui-host';
+import { REPOSITORY_UI_HOST_KEY } from '../repository-ui-host';
 import type { KnowledgeBusinessLinks } from '../repository-ui-host';
+import { createRepositoryUiHost } from '@repository-ui-test-host/di/repository-ui-host';
 import LocalVaultWorkspaceView from './LocalVaultWorkspaceView.vue';
+const repositoryHost = createRepositoryUiHost();
 const routerMocks = vi.hoisted(() => ({ replace: vi.fn(async () => undefined) }));
 const route = reactive({ name: 'repository', query: {} as Record<string, string> });
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => routerMocks }));
@@ -127,7 +129,7 @@ function linksRead(
   failures: KnowledgeBusinessLinks['failures'] = [],
 ) {
   const read = vi.fn(async () => businessLinks(links, failures));
-  vi.spyOn(repositoryUiHost, 'useKnowledgeBusinessLinks').mockReturnValue(read);
+  vi.spyOn(repositoryHost, 'useKnowledgeBusinessLinks').mockReturnValue(read);
   return read;
 }
 function options(api: ReturnType<typeof service>) {
@@ -142,7 +144,10 @@ function options(api: ReturnType<typeof service>) {
           messages: { 'en-US': { repository } },
         }),
       ],
-      provide: { [REPOSITORY_SERVICE_KEY as symbol]: api },
+      provide: {
+        [REPOSITORY_UI_HOST_KEY as symbol]: repositoryHost,
+        [REPOSITORY_SERVICE_KEY as symbol]: api,
+      },
       stubs: { Button, ProductSingleSelectFilter: Filter },
     },
   };
