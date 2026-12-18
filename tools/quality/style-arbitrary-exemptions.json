@@ -553,32 +553,42 @@
       "reason": "组件几何宽度（面板/画布/控件）"
     },
     {
-      "file": "packages/task-ui/src/views/TaskDetailView.vue",
+      "file": "packages/task-ui/src/components/TaskDetail/TaskDetailPropertyChips.vue",
       "token": "max-h-[70vh]",
       "reason": "视口高度约束，随窗口变化，无刻度等价值"
     },
     {
-      "file": "packages/task-ui/src/views/TaskDetailView.vue",
+      "file": "packages/task-ui/src/components/TaskDetail/TaskDetailPropertyChips.vue",
       "token": "max-w-[calc(100vw-2rem)]",
       "reason": "视口宽度约束，随窗口变化，无刻度等价值"
     },
     {
-      "file": "packages/task-ui/src/views/TaskDetailView.vue",
+      "file": "packages/task-ui/src/components/TaskDetail/TaskDetailPropertyChips.vue",
       "token": "w-[440px]",
       "reason": "组件几何宽度（面板/画布/控件）"
     },
     {
-      "file": "packages/task-ui/src/views/TaskDetailView.vue",
+      "file": "packages/task-ui/src/components/TaskDetail/TaskDetailPropertyChips.vue",
       "token": "w-[460px]",
       "reason": "组件几何宽度（面板/画布/控件）"
     },
     {
-      "file": "packages/task-ui/src/views/TaskDetailView.vue",
+      "file": "packages/task-ui/src/components/TaskDetail/TaskDetailOverview.vue",
+      "token": "max-h-[70vh]",
+      "reason": "视口高度约束，随窗口变化，无刻度等价值"
+    },
+    {
+      "file": "packages/task-ui/src/components/TaskDetail/TaskDetailOverview.vue",
+      "token": "max-w-[calc(100vw-2rem)]",
+      "reason": "视口宽度约束，随窗口变化，无刻度等价值"
+    },
+    {
+      "file": "packages/task-ui/src/components/TaskDetail/TaskDetailOverview.vue",
       "token": "w-[500px]",
       "reason": "组件几何宽度（面板/画布/控件）"
     },
     {
-      "file": "packages/task-ui/src/views/TaskDetailView.vue",
+      "file": "packages/task-ui/src/components/TaskDetail/TaskDetailOverview.vue",
       "token": "w-[560px]",
       "reason": "组件几何宽度（面板/画布/控件）"
     },
