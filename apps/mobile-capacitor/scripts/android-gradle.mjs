@@ -14,7 +14,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-const task = process.argv[2] === 'release' ? 'release' : process.argv[2] === 'open' ? 'open' : 'debug';
+const task =
+  process.argv[2] === 'release' ? 'release' : process.argv[2] === 'open' ? 'open' : 'debug';
 const appDir = path.resolve(import.meta.dirname, '..');
 const androidDir = path.join(appDir, 'android');
 const rootDir = path.resolve(appDir, '..', '..');
@@ -42,7 +43,7 @@ function run(executable, args, options) {
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || '';
 if (!sdk) {
   fail(
-    'ANDROID_HOME / ANDROID_SDK_ROOT is not set. Install the Android SDK (Platform 37, Build-Tools 36/37) and export ANDROID_HOME before running Android targets. See apps/mobile-capacitor/docs/BUILD.md.',
+    'ANDROID_HOME / ANDROID_SDK_ROOT is not set. Install the Android SDK (Platform 37, Build-Tools 36/37) and export ANDROID_HOME before running Android targets. See apps/mobile-capacitor/docs/build.md.',
   );
 }
 if (!existsSync(sdk)) {
@@ -51,7 +52,7 @@ if (!existsSync(sdk)) {
 const java = javaVersion();
 if (!java) {
   fail(
-    'java is not on PATH. Install JDK 21 (Temurin) and set JAVA_HOME. See apps/mobile-capacitor/docs/BUILD.md.',
+    'java is not on PATH. Install JDK 21 (Temurin) and set JAVA_HOME. See apps/mobile-capacitor/docs/build.md.',
   );
 }
 if (!java.startsWith('21')) {

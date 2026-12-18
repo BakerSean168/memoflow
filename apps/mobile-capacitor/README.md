@@ -6,20 +6,20 @@ WebView host, the splash/icon resources and the Android back-button plumbing.
 
 - Package / `applicationId`: `top.bakersean.memoflow`
 - Min SDK 26 / compile & target SDK 37 / Gradle 9.8.2 (wrapper) / AGP 9.4.1
-- Distribution: GitHub Release APK, signed locally (see [docs/BUILD.md](docs/BUILD.md))
+- Distribution: GitHub Release APK, signed locally (see [docs/build.md](docs/build.md))
 
 This app is the successor to the paused React Native client in `apps/mobile`; see
-[docs/RETIREMENT.md](docs/RETIREMENT.md) for the `apps/mobile` retirement criteria.
+[docs/mobile-retirement.md](docs/mobile-retirement.md) for the `apps/mobile` retirement criteria.
 
 ## Two modes
 
 `capacitor.config.ts` supports two build/sync modes. Both stay available; neither is
 removed in this phase.
 
-| Mode      | `CAPACITOR_MODE` | WebView loads                                              | Use                                                                  |
-| --------- | ---------------- | ---------------------------------------------------------- | -------------------------------------------------------------------- |
+| Mode      | `CAPACITOR_MODE` | WebView loads                                                | Use                                                                  |
+| --------- | ---------------- | ------------------------------------------------------------ | -------------------------------------------------------------------- |
 | `remote`  | `remote`         | `https://memoflow.bakersean.top` (or `CAPACITOR_SERVER_URL`) | Default; same-origin cookies / SSE / EventSource work out of the box |
-| `bundled` | `bundled`        | `apps/web/dist` synced into the APK (`https://localhost`)  | Offline-capable build; see caveats in [docs/BUILD.md](docs/BUILD.md) |
+| `bundled` | `bundled`        | `apps/web/dist` synced into the APK (`https://localhost`)    | Offline-capable build; see caveats in [docs/build.md](docs/build.md) |
 
 The bundled mode loads the local web bundle, but calls to the hosted API from
 `https://localhost` currently hit CORS / Better Auth `trustedOrigins` restrictions. Do
@@ -42,7 +42,7 @@ pnpm nx run mobile-capacitor:sync:bundled
 # Release safety gate (webContentsDebuggingEnabled must be false)
 pnpm nx run mobile-capacitor:check-release-config
 
-# Build APKs (requires JDK 21 + Android SDK 37 on the machine, see docs/BUILD.md)
+# Build APKs (requires JDK 21 + Android SDK 37 on the machine, see docs/build.md)
 pnpm nx run mobile-capacitor:build-android-debug
 pnpm nx run mobile-capacitor:build-android-release
 
@@ -59,8 +59,8 @@ apps/mobile-capacitor/
     app/src/main/            # AndroidManifest, MainActivity, res (icons/splash)
     app/src/debug/           # debug-only manifest overlay (android:debuggable=true)
   scripts/                   # sync, build and release-safety helpers
-  docs/BUILD.md              # toolchain, build, install, signing, mode switching
-  docs/RETIREMENT.md         # apps/mobile deprecation and retirement criteria
+  docs/build.md              # toolchain, build, install, signing, mode switching
+  docs/mobile-retirement.md         # apps/mobile deprecation and retirement criteria
 ```
 
 ## Release safety

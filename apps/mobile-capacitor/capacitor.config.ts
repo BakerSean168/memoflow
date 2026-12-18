@@ -7,7 +7,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  *               same-origin cookies, `/api/v1/*`, AI SSE streaming and
  *               notification EventSource working without server changes.
  * - `bundled`: the WebView loads the `apps/web/dist` copy synced into the APK
- *               (`https://localhost`). See docs/BUILD.md for API/CORS caveats.
+ *               (`https://localhost`). See docs/build.md for API/CORS caveats.
  *
  * Switch with `CAPACITOR_MODE=bundled|remote` (see scripts/cap-sync.mjs).
  */

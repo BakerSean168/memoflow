@@ -38,7 +38,8 @@ function readIfExists(file) {
 function walk(dir, out = []) {
   if (!existsSync(dir)) return out;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name === '.gradle' || entry.name === 'build') continue;
+    if (entry.name === 'node_modules' || entry.name === '.gradle' || entry.name === 'build')
+      continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) walk(full, out);
     else out.push(full);

@@ -55,9 +55,13 @@ const result = spawnSync(process.execPath, [capacitorCli, 'sync', 'android'], {
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
 
-const check = spawnSync(process.execPath, [path.join(appDir, 'scripts', 'check-release-config.mjs')], {
-  cwd: appDir,
-  stdio: 'inherit',
-});
+const check = spawnSync(
+  process.execPath,
+  [path.join(appDir, 'scripts', 'check-release-config.mjs')],
+  {
+    cwd: appDir,
+    stdio: 'inherit',
+  },
+);
 if (check.error) throw check.error;
 process.exit(check.status ?? 1);
