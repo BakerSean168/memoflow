@@ -115,13 +115,9 @@ function capsuleCountClass(entry: RenderedCapsule): string {
 async function openCapsule(entry: RenderedCapsule): Promise<void> {
   const kind = resolveMobileCapsuleNavigation(route.path, entry.route);
   if (kind === 'none') return;
-  await navigateBusinessSurface(
-    router,
-    { path: entry.route },
-    t,
-    kind === 'replace',
-    { surface: 'business' },
-  );
+  await navigateBusinessSurface(router, { path: entry.route }, t, kind === 'replace', {
+    surface: 'business',
+  });
 }
 
 /** Home 内的入口（新建目标 / 快速任务 / widget 跳转）：Home → 模块用 push。 */
@@ -200,7 +196,7 @@ onBeforeUnmount(() => {
           v-for="entry in capsules"
           :key="entry.id"
           type="button"
-          class="flex h-11 min-w-max flex-1 items-center gap-1 rounded-md px-1 text-[hsl(var(--foreground-muted))] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+          class="flex h-11 min-w-max flex-1 items-center gap-1 whitespace-nowrap rounded-md px-1 text-[hsl(var(--foreground-muted))] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
           :class="
             activeCapsuleId === entry.id
               ? 'bg-accent text-primary shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.46)]'
