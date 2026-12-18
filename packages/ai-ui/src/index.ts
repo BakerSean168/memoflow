@@ -7,4 +7,10 @@ export * from './composables/index';
 export * from './components/index';
 export { aiRoutes } from './router/index';
 
-export { bindAiUiHost, type AiUiHost } from './ai-ui-host';
+export {
+  bindAiUiHost,
+  type AiGoalServicePort,
+  type AiRepositoryServicePort,
+  type AiTaskServicePort,
+  type AiUiHost,
+} from './ai-ui-host';
