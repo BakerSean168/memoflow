@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide, ref, onMounted } from 'vue';
 import { ok, fail } from '@memoflow/transport-contracts/result';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 import { createStoryVaultSnapshot } from '../story-fixtures';
 import VaultWorkspaceChanges from './VaultWorkspaceChanges.vue';
 type Mode =
@@ -23,6 +23,7 @@ function story(mode: Mode): StoryObj {
     render: () => ({
       components: { VaultWorkspaceChanges },
       setup() {
+        const repositoryHost = useRepositoryUiHost();
         const panel = ref<{ refresh(): Promise<void> }>();
         let reads = 0;
         onMounted(async () => {
@@ -45,8 +46,8 @@ function story(mode: Mode): StoryObj {
             status: statuses[i % 5],
           }),
         );
-        if (mode !== 'WebUnsupported') provide(repositoryUiHost.DESKTOP_BRIDGE_KEY, {} as never);
-        provide(repositoryUiHost.REPOSITORY_SERVICE_KEY, {
+        if (mode !== 'WebUnsupported') provide(repositoryHost.DESKTOP_BRIDGE_KEY, {} as never);
+        provide(repositoryHost.REPOSITORY_SERVICE_KEY, {
           getLocalVaultBinding: async () =>
             mode === 'Loading'
               ? new Promise(() => {})

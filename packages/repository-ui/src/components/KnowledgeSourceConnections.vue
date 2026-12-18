@@ -174,7 +174,7 @@
 <script setup lang="ts">
 import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 import { useI18n } from 'vue-i18n';
 import { AtSign, ExternalLink, GitBranch, Link2, RefreshCw, Unplug } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
@@ -182,9 +182,10 @@ import type { KnowledgeRemoteBindingClientDTO } from '@memoflow/repository-contr
 import { useGitHubKnowledgeConnection } from '../composables/useGitHubKnowledgeConnection';
 const { t } = useI18n();
 const route = useRoute();
-const service = inject(repositoryUiHost.REPOSITORY_SERVICE_KEY)!;
+const repositoryHost = useRepositoryUiHost();
+const service = inject(repositoryHost.REPOSITORY_SERVICE_KEY)!;
 const linkedNote = ref<{ title: string; path: string; url: string } | null>(null);
-repositoryUiHost.useTabObjectTitle(computed(() => linkedNote.value?.title ?? null));
+repositoryHost.useTabObjectTitle(computed(() => linkedNote.value?.title ?? null));
 const linkedNoteError = ref('');
 let active = true;
 let epoch = 0;

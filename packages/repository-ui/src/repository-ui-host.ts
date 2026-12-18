@@ -1,4 +1,4 @@
-import type { Component, InjectionKey } from 'vue';
+import { inject, type Component, type InjectionKey } from 'vue';
 import type { QueryKey } from '@tanstack/vue-query';
 import type { KnowledgeDocumentRef } from '@memoflow/repository-contracts';
 import type { RepositoryClientPort } from '@memoflow/repository-client';
@@ -73,9 +73,23 @@ export interface RepositoryUiHost extends PlatformRendererHost {
   RECENT_KNOWLEDGE_STALE_TIME_MS: number;
 }
 
-// Bound once in the renderer composition root. Holds no user state: every function
-// still consults the host's existing DI, i18n, time and cache owners.
-export let repositoryUiHost: RepositoryUiHost;
-export function bindRepositoryUiHost(host: RepositoryUiHost): void {
-  repositoryUiHost = host;
+/**
+ * Scoped injection key for the Repository renderer host (#1677 决策 2).
+ *
+ * The host is provided once by the renderer composition root (`app-vue`) and
+ * resolved through Vue's provide/inject tree. No module-level mutable singleton
+ * is bound any more, so multiple renderer instances and unit tests each own an
+ * isolated host.
+ */
+export const REPOSITORY_UI_HOST_KEY: InjectionKey<RepositoryUiHost> = Symbol('RepositoryUiHost');
+
+/** Resolve the provided Repository host; throws when mounted outside the composition root. */
+export function useRepositoryUiHost(): RepositoryUiHost {
+  const host = inject(REPOSITORY_UI_HOST_KEY, null);
+  if (!host) {
+    throw new Error(
+      'RepositoryUiHost is not provided. Provide it via REPOSITORY_UI_HOST_KEY in the renderer composition root.',
+    );
+  }
+  return host;
 }

@@ -4,11 +4,12 @@ import { useI18n } from 'vue-i18n';
 import { Button, useConfirm } from '@memoflow/ui-vue-shadcn';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import type { LocalVaultBindingSnapshotDTO } from '@memoflow/repository-contracts';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 import KnowledgeNoteSettings from './KnowledgeNoteSettings.vue';
 const { t } = useI18n();
-const service = repositoryUiHost.useStrictInject(
-  repositoryUiHost.REPOSITORY_SERVICE_KEY,
+const repositoryHost = useRepositoryUiHost();
+const service = repositoryHost.useStrictInject(
+  repositoryHost.REPOSITORY_SERVICE_KEY,
   'RepositoryService',
 );
 const snapshot = ref<LocalVaultBindingSnapshotDTO | null>(null);
@@ -24,7 +25,7 @@ async function action(work: () => Promise<void>) {
   try {
     await work();
   } catch (cause) {
-    error.value = repositoryUiHost.translateResultError(cause, t, {
+    error.value = repositoryHost.translateResultError(cause, t, {
       fallbackKey: 'common.operationFailed',
     });
   } finally {

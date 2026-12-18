@@ -103,12 +103,13 @@ import {
   KNOWLEDGE_BUILTIN_EXCLUDED_DIRECTORY_NAMES,
   type KnowledgeNoteCollectionSettings,
 } from '@memoflow/repository-contracts';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 import { refreshKnowledgeNoteCollection } from '../composables/useKnowledgeNoteCollection';
 defineProps<{ rootPath: string }>();
 const { t } = useI18n();
-const service = repositoryUiHost.useStrictInject(
-  repositoryUiHost.REPOSITORY_SERVICE_KEY,
+const repositoryHost = useRepositoryUiHost();
+const service = repositoryHost.useStrictInject(
+  repositoryHost.REPOSITORY_SERVICE_KEY,
   'RepositoryService',
 );
 const ROOT_FOLDER = '.';
@@ -183,7 +184,7 @@ async function perform(work: () => Promise<void>) {
   try {
     await work();
   } catch (cause) {
-    error.value = repositoryUiHost.translateResultError(cause, t, {
+    error.value = repositoryHost.translateResultError(cause, t, {
       fallbackKey: 'common.operationFailed',
     });
   } finally {

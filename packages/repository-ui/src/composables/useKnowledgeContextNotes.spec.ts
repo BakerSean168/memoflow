@@ -3,8 +3,12 @@ import { defineComponent, h } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ok } from '@memoflow/transport-contracts/result';
-import { repositoryUiHost } from '../repository-ui-host';
+import { REPOSITORY_UI_HOST_KEY } from '../repository-ui-host';
+import { createRepositoryUiHost } from '@repository-ui-test-host/di/repository-ui-host';
+import { DESKTOP_BRIDGE_KEY, REPOSITORY_SERVICE_KEY } from '@repository-ui-test-host/di/keys';
 import { useKnowledgeContextNotes } from './useKnowledgeContextNotes';
+
+const repositoryHost = createRepositoryUiHost();
 
 function host(service: object, desktop: boolean) {
   let context!: ReturnType<typeof useKnowledgeContextNotes>;
@@ -18,8 +22,9 @@ function host(service: object, desktop: boolean) {
     {
       global: {
         provide: {
-          [repositoryUiHost.REPOSITORY_SERVICE_KEY as symbol]: service,
-          ...(desktop ? { [repositoryUiHost.DESKTOP_BRIDGE_KEY as symbol]: {} } : {}),
+          [REPOSITORY_UI_HOST_KEY as symbol]: repositoryHost,
+          [REPOSITORY_SERVICE_KEY as symbol]: service,
+          ...(desktop ? { [DESKTOP_BRIDGE_KEY as symbol]: {} } : {}),
         },
       },
     },

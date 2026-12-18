@@ -7,7 +7,6 @@ import {
   installAccountUiHost,
   installGoalUiHost,
   installAiUiHost,
-  installRepositoryUiHost,
   installSettingUiHost,
   installTaskUiHost,
 } from '@memoflow/app-vue/di';
@@ -21,7 +20,6 @@ export function bootstrapVisualApp(params: URLSearchParams, timeZone = 'UTC') {
   installGoalUiHost();
   installAiUiHost();
   installTaskUiHost();
-  installRepositoryUiHost();
   installSettingUiHost();
   const locale = params.get('locale') === 'zh-CN' ? 'zh-CN' : 'en-US';
   const theme = params.get('theme') === 'dark' ? 'dark' : 'light';

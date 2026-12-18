@@ -1,6 +1,6 @@
 import { inject, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 import { readKnowledgeGitChanges } from './knowledgeGitChangesCache';
 
 /**
@@ -11,13 +11,14 @@ import { readKnowledgeGitChanges } from './knowledgeGitChangesCache';
  * has no Vault bridge and shows no badge.
  */
 export function useKnowledgeChangeCount() {
-  const desktop = inject(repositoryUiHost.DESKTOP_BRIDGE_KEY, undefined);
-  const service = repositoryUiHost.useStrictInject(
-    repositoryUiHost.REPOSITORY_SERVICE_KEY,
+  const repositoryHost = useRepositoryUiHost();
+  const desktop = inject(repositoryHost.DESKTOP_BRIDGE_KEY, undefined);
+  const service = repositoryHost.useStrictInject(
+    repositoryHost.REPOSITORY_SERVICE_KEY,
     'RepositoryService',
   );
-  const identity = inject(repositoryUiHost.SERVER_STATE_IDENTITY_SCOPE_KEY, () => '');
-  const runtime = inject(repositoryUiHost.SERVER_STATE_RUNTIME_KEY, undefined);
+  const identity = inject(repositoryHost.SERVER_STATE_IDENTITY_SCOPE_KEY, () => '');
+  const runtime = inject(repositoryHost.SERVER_STATE_RUNTIME_KEY, undefined);
   const count = ref(0);
   let epoch = 0;
 
@@ -41,6 +42,7 @@ export function useKnowledgeChangeCount() {
         identityScope: scope,
         resolveIdentityScope: identity,
         bindingId: binding.binding.id,
+        recentKnowledgeQueryKeys: repositoryHost.recentKnowledgeQueryKeys,
         force: true,
       });
       if (current !== epoch || identity() !== scope) return;

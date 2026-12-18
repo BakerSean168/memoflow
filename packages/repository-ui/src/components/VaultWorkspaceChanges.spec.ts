@@ -4,9 +4,15 @@ import { createI18n } from 'vue-i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ok, fail } from '@memoflow/transport-contracts/result';
 import type { LocalVaultGitChanges } from '@memoflow/repository-contracts';
-import { createTestServerStateRuntime } from '@repository-ui-test-host/platform/server-state';
+import {
+  createTestServerStateRuntime,
+  SERVER_STATE_IDENTITY_SCOPE_KEY,
+  SERVER_STATE_RUNTIME_KEY,
+} from '@repository-ui-test-host/platform/server-state';
 import repository from '@repository-ui-test-host/locales/en-US/repository';
-import { repositoryUiHost } from '../repository-ui-host';
+import { DESKTOP_BRIDGE_KEY, REPOSITORY_SERVICE_KEY } from '@repository-ui-test-host/di/keys';
+import { REPOSITORY_UI_HOST_KEY } from '../repository-ui-host';
+import { createRepositoryUiHost } from '@repository-ui-test-host/di/repository-ui-host';
 import { createStoryVaultSnapshot } from '../story-fixtures';
 import { useKnowledgeChangeCount } from '../composables/useKnowledgeChangeCount';
 import {
@@ -15,6 +21,7 @@ import {
 } from '../composables/knowledgeGitChangesCache';
 import VaultWorkspaceChanges from './VaultWorkspaceChanges.vue';
 
+const repositoryHost = createRepositoryUiHost();
 const binding = createStoryVaultSnapshot();
 const snapshot = (changes: LocalVaultGitChanges['changes'] = []): LocalVaultGitChanges => ({
   bindingId: binding.binding.id,
@@ -64,10 +71,11 @@ describe('Knowledge capsule Git observation', () => {
         global: {
           plugins: [i18n],
           provide: {
-            [repositoryUiHost.DESKTOP_BRIDGE_KEY as symbol]: {},
-            [repositoryUiHost.REPOSITORY_SERVICE_KEY as symbol]: api,
-            [repositoryUiHost.SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => identity.value,
-            [repositoryUiHost.SERVER_STATE_RUNTIME_KEY as symbol]: runtime,
+            [REPOSITORY_UI_HOST_KEY as symbol]: repositoryHost,
+            [DESKTOP_BRIDGE_KEY as symbol]: {},
+            [REPOSITORY_SERVICE_KEY as symbol]: api,
+            [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => identity.value,
+            [SERVER_STATE_RUNTIME_KEY as symbol]: runtime,
           },
         },
       },
@@ -104,6 +112,7 @@ describe('Knowledge capsule Git observation', () => {
       identityScope: scope,
       resolveIdentityScope: () => scope,
       bindingId: binding.binding.id,
+      recentKnowledgeQueryKeys: repositoryHost.recentKnowledgeQueryKeys,
     };
     await Promise.all([readKnowledgeGitChanges(input), readKnowledgeGitChanges(input)]);
     expect(service.getLocalVaultGitChanges).toHaveBeenCalledTimes(1);
@@ -144,6 +153,7 @@ describe('Knowledge capsule Git observation', () => {
       identityScope: scope,
       resolveIdentityScope: () => scope,
       bindingId: binding.binding.id,
+      recentKnowledgeQueryKeys: repositoryHost.recentKnowledgeQueryKeys,
     };
     const pending = readKnowledgeGitChanges(input);
     scope = 'profile-b';
@@ -166,6 +176,7 @@ describe('Knowledge capsule Git observation', () => {
       identityScope: 'profile-a',
       resolveIdentityScope: () => 'profile-a',
       bindingId: binding.binding.id,
+      recentKnowledgeQueryKeys: repositoryHost.recentKnowledgeQueryKeys,
     };
     await readKnowledgeGitChanges(input);
     await expect(readKnowledgeGitChanges({ ...input, force: true })).rejects.toBeDefined();

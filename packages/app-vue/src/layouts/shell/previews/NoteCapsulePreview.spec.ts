@@ -1,5 +1,6 @@
 /** @vitest-environment happy-dom */
-import '../../../di/repository-ui-host';
+import { createRepositoryUiHost } from '../../../di/repository-ui-host';
+import { REPOSITORY_UI_HOST_KEY } from '@memoflow/repository-ui/host';
 import { REPOSITORY_SERVICE_KEY } from '../../../di/keys';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
@@ -7,11 +8,16 @@ import { describe, expect, it } from 'vitest';
 import { productionLocaleMessages } from '../../../locales/production-messages';
 import NoteCapsulePreview from './NoteCapsulePreview.vue';
 
+const repositoryHost = createRepositoryUiHost();
+
 describe('Knowledge capsule workspace', () => {
   it('mounts the workspace without a second catalog', async () => {
     const wrapper = mount(NoteCapsulePreview, {
       global: {
-        provide: { [REPOSITORY_SERVICE_KEY as symbol]: {} },
+        provide: {
+          [REPOSITORY_UI_HOST_KEY as symbol]: repositoryHost,
+          [REPOSITORY_SERVICE_KEY as symbol]: {},
+        },
         plugins: [
           createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }),
         ],

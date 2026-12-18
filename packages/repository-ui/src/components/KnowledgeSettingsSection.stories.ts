@@ -6,7 +6,7 @@ import {
   KNOWLEDGE_BUILTIN_EXCLUDED_DIRECTORY_NAMES,
   type KnowledgeNoteCollectionSettings,
 } from '@memoflow/repository-contracts';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 import { createStoryVaultSnapshot } from '../story-fixtures';
 import KnowledgeSettingsSection from './KnowledgeSettingsSection.vue';
 
@@ -41,6 +41,7 @@ function defaultSettings(): KnowledgeNoteCollectionSettings {
 }
 
 function installVaultPort(mode: Mode) {
+  const repositoryHost = useRepositoryUiHost();
   const snapshot = createStoryVaultSnapshot();
   snapshot.binding.displayName = 'Thought Forest';
   snapshot.binding.rootPath = '/Users/baker/Notes/Thought Forest';
@@ -52,7 +53,7 @@ function installVaultPort(mode: Mode) {
           excludedDirectoryNames: [...KNOWLEDGE_BUILTIN_EXCLUDED_DIRECTORY_NAMES],
         }
       : defaultSettings();
-  provide(repositoryUiHost.REPOSITORY_SERVICE_KEY, {
+  provide(repositoryHost.REPOSITORY_SERVICE_KEY, {
     getLocalVaultBinding: async () => ok(snapshot),
     listLocalVaultFolders: async () => ok(['.', 'notes', 'blogs', 'projects', 'drafts']),
     scanLocalVault: async () =>

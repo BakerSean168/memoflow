@@ -4,7 +4,7 @@ import type {
   ListKnowledgeNotesReq,
 } from '@memoflow/repository-contracts';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
-import { repositoryUiHost } from '../repository-ui-host';
+import { useRepositoryUiHost } from '../repository-ui-host';
 
 const revision = ref(0);
 export function refreshKnowledgeNoteCollection() {
@@ -16,8 +16,9 @@ export function onKnowledgeCollectionRefresh(refresh: () => void) {
 }
 
 export function useKnowledgeNoteCollection() {
-  const service = repositoryUiHost.useStrictInject(
-    repositoryUiHost.REPOSITORY_SERVICE_KEY,
+  const repositoryHost = useRepositoryUiHost();
+  const service = repositoryHost.useStrictInject(
+    repositoryHost.REPOSITORY_SERVICE_KEY,
     'RepositoryService',
   );
   const notes = ref<KnowledgeNoteCollectionItem[]>([]);
@@ -48,7 +49,7 @@ export function useKnowledgeNoteCollection() {
       cursor.value = page.cursor;
     } catch (cause) {
       if (current !== generation) return;
-      error.value = repositoryUiHost.translateResultError(cause, (k) => k, {
+      error.value = repositoryHost.translateResultError(cause, (k) => k, {
         fallbackKey: 'common.operationFailed',
       });
     } finally {

@@ -17,22 +17,24 @@ vi.mock('vue', async () => {
 });
 
 import { DESKTOP_BRIDGE_KEY, REPOSITORY_SERVICE_KEY } from '@repository-ui-test-host/di/keys';
-import { bindRepositoryUiHost, repositoryUiHost } from '../repository-ui-host';
+import { REPOSITORY_UI_HOST_KEY } from '../repository-ui-host';
 import type { RepositoryUiHost } from '../repository-ui-host';
+import { createRepositoryUiHost } from '@repository-ui-test-host/di/repository-ui-host';
 import { useReferenceableKnowledgeNotes } from './useReferenceableKnowledgeNotes';
 
 describe('useReferenceableKnowledgeNotes', () => {
   beforeEach(() => {
     provideMap.clear();
-    // The injection seam moved to the host port (G4): drive it from the fixture map.
-    bindRepositoryUiHost({
-      ...repositoryUiHost,
+    // Drive the provided host through the same inject seam production uses.
+    const repositoryHost = {
+      ...createRepositoryUiHost(),
       useStrictInject: ((key: symbol) => {
         const value = provideMap.get(key);
         if (!value) throw new Error('missing inject');
         return value;
       }) as RepositoryUiHost['useStrictInject'],
-    });
+    } as RepositoryUiHost;
+    provideMap.set(REPOSITORY_UI_HOST_KEY, repositoryHost);
   });
 
   it('uses the dedicated durable-document query on web', async () => {
