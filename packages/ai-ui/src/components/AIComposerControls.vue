@@ -18,19 +18,22 @@ import {
 import { useI18n } from 'vue-i18n';
 import { Popover, PopoverContent, PopoverTrigger } from '@memoflow/ui-vue-shadcn';
 import { AIChatPermissionModeSchema, resolveCompatibleRuntimeMode } from '@memoflow/ai-contracts';
+import {
+  providerModelKey,
+  rankModelPickerSearch,
+  shouldShowInstanceBadge,
+  sortProviderModelItems,
+} from '@memoflow/ai-client';
 import type {
   AIChatPermissionMode,
   AgentDriverKind,
   LocalAgentModelOptions,
 } from '@memoflow/ai-contracts';
 import type { ComposerModel, ModelCatalog } from '../composables/useAIModelCatalog';
-import { rankModelPickerSearch } from '../t3-parity/model-search';
-import { providerModelKey, sortProviderModelItems } from '../t3-parity/model-ordering';
 import { modelIdentity, useModelFavorites } from '../composables/useModelFavorites';
 import { aiUiHost } from '../ai-ui-host';
 import AgentDriverIcon from './AgentDriverIcon.vue';
 import ProviderInstanceIcon from './ProviderInstanceIcon.vue';
-import { shouldShowInstanceBadge } from '../t3-parity/provider-instance-display';
 import AIModelTraitsPanel from './AIModelTraitsPanel.vue';
 
 interface ComposerAgentOption {

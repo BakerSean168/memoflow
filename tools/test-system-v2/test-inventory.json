@@ -3636,6 +3636,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/ai-client/src/provider-pure.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-client/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/ai-client/src/runtime-assistant.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -3813,6 +3821,14 @@
     },
     {
       "path": "packages/ai-contracts/src/portable-v3.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai-contracts/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "packages/ai-contracts/src/provider-contracts.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai-contracts/vitest.config.ts"
@@ -4221,22 +4237,6 @@
     },
     {
       "path": "packages/ai-ui/src/t3-parity/baseline-trace.parity.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/t3-parity/modelSearch.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/t3-parity/searchRanking.test.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai-ui/vitest.config.ts"
@@ -14273,21 +14273,21 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 8
+      "fileCount": 9
     },
     {
       "id": "packages/ai-contracts/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 20
+      "fileCount": 21
     },
     {
       "id": "packages/ai-ui/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 56
+      "fileCount": 54
     },
     {
       "id": "packages/ai/vitest.config.ts",

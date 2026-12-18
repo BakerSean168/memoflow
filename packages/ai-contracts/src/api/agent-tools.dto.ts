@@ -4,6 +4,7 @@
  * and packages/shared/src/agentTools.ts.
  */
 import { z } from 'zod';
+import { ProjectIdSchema } from '../base-schemas';
 import { LocalAgentDriverSchema } from './local-agent.dto';
 
 export const MCP_SERVER_NAME_PATTERN = /^[a-z][a-z0-9_-]*$/u;
@@ -231,6 +232,7 @@ export type McpGatewayServer = z.infer<typeof McpGatewayServerSchema>;
 export const McpGatewayServersSchema = z.object({
   enabled: z.boolean(),
   servers: z.array(McpGatewayServerSchema),
+  projectId: ProjectIdSchema.optional(),
 });
 export type McpGatewayServers = z.infer<typeof McpGatewayServersSchema>;
 
@@ -241,22 +243,30 @@ export type McpServerIcons = z.infer<typeof McpServerIconsSchema>;
 
 export const McpGatewayServerInputSchema = z.object({
   server: McpServerNameSchema,
+  projectId: ProjectIdSchema.optional(),
 });
 export type McpGatewayServerInput = z.infer<typeof McpGatewayServerInputSchema>;
 
 export const McpGatewaySignOutInputSchema = z.object({
   server: McpServerNameSchema,
-  removingFrom: z.string().nullable().optional(),
+  projectId: ProjectIdSchema.optional(),
+  removingFrom: ProjectIdSchema.nullable().optional(),
 });
 export type McpGatewaySignOutInput = z.infer<typeof McpGatewaySignOutInputSchema>;
 
 export const McpGatewaySignInStartResultSchema = z.object({
-  authorizationUrl: z.string().url(),
+  authorizationUrl: z
+    .string()
+    .trim()
+    .min(1)
+    .max(16_384)
+    .regex(/^https?:\/\//i),
 });
 export type McpGatewaySignInStartResult = z.infer<typeof McpGatewaySignInStartResultSchema>;
 
 export const McpGatewaySignInCompleteInputSchema = z.object({
   server: McpServerNameSchema,
+  projectId: ProjectIdSchema.optional(),
   callbackUrl: z.string().trim().min(1).max(16_384),
 });
 export type McpGatewaySignInCompleteInput = z.infer<typeof McpGatewaySignInCompleteInputSchema>;

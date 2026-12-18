@@ -1,43 +1,13 @@
-// T3 Code 1019012e5 (MIT), packages/shared/src/model.ts and
-// packages/provider-core/src/server/snapshotProbe.ts. Native DTOs use id for
-// slug and preserve only capabilities reported by the native driver.
+/**
+ * MemoFlow adapter: resolves a native provider's discovered model list with the
+ * upstream custom-model settings helpers (`packages/contracts/src/model.ts` /
+ * `packages/shared/src/model.ts`, SHA 41f850fdd9ecfa85bd321955c8bf7ffa20e204c5).
+ */
 import type { LocalAgentConnectionInput, LocalAgentModel } from './local-agent.dto';
+import { readCustomModelEntries } from '../model';
 
-export interface CustomModelDefinition {
-  readonly slug: string;
-  readonly name: string;
-}
-
-/** Custom model identifiers are provider-owned, so only trim them; never expand aliases. */
-export function normalizeCustomModelSlug(model: string | null | undefined): string | null {
-  if (typeof model !== 'string') {
-    return null;
-  }
-
-  return model.trim() || null;
-}
-
-export function readCustomModelEntries(value: unknown): CustomModelDefinition[] {
-  if (!Array.isArray(value)) return [];
-  const entries: CustomModelDefinition[] = [];
-  const seen = new Set<string>();
-  for (const raw of value) {
-    const record =
-      typeof raw === 'string'
-        ? { slug: raw }
-        : raw !== null && typeof raw === 'object'
-          ? (raw as { slug?: unknown; name?: unknown })
-          : null;
-    if (!record) continue;
-    const slug = normalizeCustomModelSlug(typeof record.slug === 'string' ? record.slug : null);
-    if (!slug || seen.has(slug)) continue;
-    seen.add(slug);
-    const name =
-      (typeof record.name === 'string' ? normalizeCustomModelSlug(record.name) : null) ?? slug;
-    entries.push({ slug, name });
-  }
-  return entries;
-}
+export { normalizeCustomModelSlug, readCustomModelEntries } from '../model';
+export type { CustomModelDefinition } from '../model';
 
 export function providerModelsFromSettings(
   builtInModels: LocalAgentModel[],

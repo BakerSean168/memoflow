@@ -86,7 +86,10 @@ export function parseAgentImport(text: string) {
   if (!localImportPath(config.binaryPath, true) || !localImportPath(config.homePath, false))
     return 'importInvalid';
   const names = { codex: 'Codex', claude: 'Claude Code', pi: 'Pi', opencode: 'OpenCode' };
-  const customModels = readCustomModelEntries(config.customModels);
+  const customModels = readCustomModelEntries(config.customModels).map(({ slug, name }) => ({
+    slug,
+    name,
+  }));
   const parsed = LocalAgentConnectionInputSchema.safeParse({
     ...(customModels.length ? { customModels } : {}),
     driver,

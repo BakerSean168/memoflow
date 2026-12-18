@@ -7,7 +7,7 @@ import {
   providerAccentForegroundColor,
   providerInstanceInitials,
   providerInstanceTabMetrics,
-} from '../t3-parity/provider-instance-display';
+} from '@memoflow/ai-client';
 
 const props = defineProps<{
   driverKind: string;
