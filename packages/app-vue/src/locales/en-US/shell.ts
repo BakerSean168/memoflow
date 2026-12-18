@@ -357,5 +357,21 @@ export default {
       syncDetailsHint:
         "Sync status is provided by this device's sync service; open settings to review or sync now.",
     },
+    ai: {
+      serverSection: 'Current server',
+      serverLabel: 'Current server',
+      serverUnknown: 'Server not confirmed yet',
+      connectTitle: 'Connect a MemoFlow server',
+      connectDescription:
+        'After you sign in, you can use the AI the server provides, or reach the computers you have shared.',
+      connectAction: 'Connect server',
+      connectedTitle: 'Connected to the current server',
+      notReadyDescription:
+        'Server AI and computer sharing are not wired up in this release yet, so chatting is not available. Complete the steps below and check again.',
+      prepareTitle: 'Steps to prepare',
+      prepareSteps:
+        'Configure AI on the server, or sign in on your computer with the same account and turn on local AI sharing',
+      refreshAction: 'Check again',
+    },
   },
 } as const;

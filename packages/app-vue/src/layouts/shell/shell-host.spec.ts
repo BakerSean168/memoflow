@@ -7,6 +7,7 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { defineComponent, h, nextTick } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAuthenticationStore } from '@memoflow/account-ui';
 import { installShellTestCleanup } from '../../test/shell-cleanup';
 import { installAccountUiHost } from '../../di/account-ui-host';
 import { installSettingUiHost } from '../../di/setting-ui-host';
@@ -188,6 +189,15 @@ const TaskDetailProbe = defineComponent({
 });
 
 /**
+ * 既有登录入口的替身：AI 引导页的「连接服务器」必须进入这条既有路由，
+ * 而不是另起一套地址输入或第二套登录流程。
+ */
+const AuthProbe = defineComponent({
+  name: 'AuthProbe',
+  render: () => h('div', { 'data-testid': 'auth-route-probe' }),
+});
+
+/**
  * 「我」页的设置入口复用既有 UserSettingsView（own header row + close event），
  * 这里用与 AppShell.spec 相同的 seam 替身，由 close 事件驱动关闭。
  */
@@ -238,6 +248,11 @@ const AccountProfileEditorDialogStub = defineComponent({
 function setViewport(width: number): void {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
   window.dispatchEvent(new Event('resize'));
+}
+
+/** happy-dom 的窗口地址控制（打包壳 origin 场景用）。 */
+function setHappyDomUrl(url: string): void {
+  (window as unknown as { happyDOM: { setURL(value: string): void } }).happyDOM.setURL(url);
 }
 
 function installVisualViewport(initial: { height: number; offsetTop?: number }): {
@@ -296,6 +311,20 @@ const i18n = createI18n({
         moduleWithCount: '{name}，{count} 项',
         mobile: {
           nav: { label: '主导航', me: '我', ai: 'AI 对话', business: '业务' },
+          ai: {
+            serverSection: '当前服务器',
+            serverLabel: '当前服务器',
+            serverUnknown: '尚未确认服务器',
+            connectTitle: '连接 MemoFlow 服务器',
+            connectDescription: '登录后，可使用服务器提供的 AI，或通过它使用你已开启共享的电脑。',
+            connectAction: '连接服务器',
+            connectedTitle: '已连接当前服务器',
+            notReadyDescription:
+              '服务器 AI 与电脑共享还没有接入这个版本，现在还不能对话；下面的步骤就绪后，再回来重新检查。',
+            prepareTitle: '准备步骤',
+            prepareSteps: '在服务器配置 AI，或在电脑登录同一账号并开启本机 AI 共享',
+            refreshAction: '重新检查',
+          },
         },
         panel: {
           busyTransitionHint: '正在处理，请稍候',
@@ -319,6 +348,7 @@ async function mountHost(
     history: createMemoryHistory(),
     routes: [
       { path: '/', component: TextEntryProbe },
+      { path: '/auth', component: AuthProbe },
       { path: '/goals', component: GoalProbe },
       { path: '/tasks', component: TaskProbe },
       { path: '/tasks/:id', component: TaskDetailProbe },
@@ -645,10 +675,11 @@ describe('MobileShell slice 2 — three-entry bottom bar', () => {
 
     await router.push(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
     await flushPromises();
-    // Same root route, different section: the placeholder page is still the
-    // single mounted content view, and no KeepAlive copies exist in the shell.
+    // Same root route, different section: the AI section mounts exactly one
+    // content view (the whole-page connection guide, slice 5), and no KeepAlive
+    // copies exist in the shell.
     expect(wrapper.findAll('[data-testid="mobile-shell-content"]')).toHaveLength(1);
-    expect(wrapper.findAll('[data-testid="root-route-probe"]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-testid="mobile-ai-guide"]')).toHaveLength(1);
     expect(wrapper.find('[data-testid="goal-route-probe"]').exists()).toBe(false);
   });
 
@@ -1228,5 +1259,155 @@ describe('shell fork route mapping', () => {
     expect(withoutMobileSectionQuery({ tab: 'general', section: 'me' })).toEqual({
       tab: 'general',
     });
+  });
+});
+
+describe('MobileAiGuidePage slice 5 — AI guide page and current server', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+  });
+
+  it('renders a whole-page connection guide with the real server and no fake chat surface', async () => {
+    const { wrapper } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
+
+    const guide = wrapper.get('[data-testid="mobile-ai-guide"]');
+    expect(guide.exists()).toBe(true);
+    // A whole page, not a dialog or a drawer.
+    expect(guide.classes()).toContain('flex-1');
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+
+    // The current server comes from a real source (the page origin here) and the
+    // connect guidance states the next step.
+    expect(guide.attributes('data-mobile-ai-state')).toBe('unconnected');
+    expect(wrapper.get('[data-testid="mobile-ai-server-address"]').text()).toBe(
+      window.location.origin,
+    );
+    expect(wrapper.get('[data-testid="mobile-ai-title"]').text()).toBe('连接 MemoFlow 服务器');
+    expect(wrapper.get('[data-testid="mobile-ai-description"]').text()).toBe(
+      '登录后，可使用服务器提供的 AI，或通过它使用你已开启共享的电脑。',
+    );
+    expect(wrapper.find('[data-testid="mobile-ai-connect"]').exists()).toBe(true);
+
+    // No fake composer, no input at all: the AI section must not look chatty.
+    expect(wrapper.find('textarea').exists()).toBe(false);
+    expect(wrapper.find('input').exists()).toBe(false);
+    expect(wrapper.find('[contenteditable="true"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-ai-not-ready"]').exists()).toBe(false);
+  });
+
+  it('reuses the existing login entry and comes back to the AI section', async () => {
+    const { wrapper, router } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
+
+    await wrapper.get('[data-testid="mobile-ai-connect"]').trigger('click');
+    await flushPromises();
+
+    // The existing login route carries the AI intent back — no second login
+    // flow and no independent address input.
+    expect(router.currentRoute.value.path).toBe('/auth');
+    expect(router.currentRoute.value.query.redirect).toBe(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
+    expect(wrapper.find('[data-testid="auth-route-probe"]').exists()).toBe(true);
+  });
+
+  it('shows the connected state with the current server, the preparation steps and a re-check', async () => {
+    const { wrapper, router } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=ai`, () => {
+      useAuthenticationStore().hydrateCloudSession({
+        account: {
+          id: 'account-1',
+          email: 'mobile@example.com',
+          name: 'Mobile User',
+          emailVerified: true,
+        },
+        session: { id: 'session-1', expiresAt: '2099-01-01T00:00:00.000Z' },
+      });
+    });
+
+    const guide = wrapper.get('[data-testid="mobile-ai-guide"]');
+    expect(guide.attributes('data-mobile-ai-state')).toBe('connected');
+    expect(wrapper.get('[data-testid="mobile-ai-server-address"]').text()).toBe(
+      window.location.origin,
+    );
+    // The capability is not ready yet, and the page says so instead of
+    // pretending the user can chat (A3).
+    expect(wrapper.find('[data-testid="mobile-ai-not-ready"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="mobile-ai-prepare-steps"]').text()).toBe(
+      '在服务器配置 AI，或在电脑登录同一账号并开启本机 AI 共享',
+    );
+    expect(wrapper.find('[data-testid="mobile-ai-refresh"]').exists()).toBe(true);
+    // Already connected: no connect action, and still no composer.
+    expect(wrapper.find('[data-testid="mobile-ai-connect"]').exists()).toBe(false);
+    expect(wrapper.find('textarea').exists()).toBe(false);
+
+    // Re-checking re-reads the real sources and stays on the AI section.
+    const before = router.currentRoute.value.fullPath;
+    await wrapper.get('[data-testid="mobile-ai-refresh"]').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe(before);
+    expect(wrapper.get('[data-testid="mobile-ai-guide"]').attributes('data-mobile-ai-state')).toBe(
+      'connected',
+    );
+  });
+
+  it('never invents a server address when no real source is available', async () => {
+    const previousUrl = window.location.href;
+    // A bundled shell origin is not a real server (slice 4 rule).
+    setHappyDomUrl('https://localhost/');
+    try {
+      const { wrapper } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
+
+      const guide = wrapper.get('[data-testid="mobile-ai-guide"]');
+      expect(guide.attributes('data-mobile-ai-state')).toBe('empty');
+      expect(wrapper.find('[data-testid="mobile-ai-server-address"]').exists()).toBe(false);
+      expect(wrapper.get('[data-testid="mobile-ai-server-unknown"]').text()).toBe('尚未确认服务器');
+      // The empty state still guides the user to the existing login entry.
+      expect(wrapper.find('[data-testid="mobile-ai-connect"]').exists()).toBe(true);
+    } finally {
+      setHappyDomUrl(previousUrl);
+    }
+  });
+
+  it('resolves the three connection states and the login target from real sources', async () => {
+    const { resolveMobileAiConnectionState, resolveMobileAiLoginTarget } =
+      await import('./mobile-ai-guide');
+
+    expect(resolveMobileAiConnectionState({ serverAddress: null, hasSession: false })).toBe(
+      'empty',
+    );
+    expect(
+      resolveMobileAiConnectionState({
+        serverAddress: 'https://memo.example.com',
+        hasSession: false,
+      }),
+    ).toBe('unconnected');
+    expect(
+      resolveMobileAiConnectionState({
+        serverAddress: 'https://memo.example.com',
+        hasSession: true,
+      }),
+    ).toBe('connected');
+
+    expect(resolveMobileAiLoginTarget(`/?${MOBILE_SECTION_QUERY_KEY}=ai`)).toEqual({
+      path: '/auth',
+      query: { redirect: `/?${MOBILE_SECTION_QUERY_KEY}=ai` },
+    });
+    // Off-site and protocol-relative addresses never leave the app.
+    expect(resolveMobileAiLoginTarget('https://evil.example.com').query.redirect).toBe(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+    );
+    expect(resolveMobileAiLoginTarget('//evil.example.com').query.redirect).toBe(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+    );
+  });
+
+  it('leaves the account and sync settings untouched', async () => {
+    const { wrapper } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
+
+    // The guide page neither renders the sync/update rows nor links to the
+    // account or settings scenes — the account surfaces stay on 「我」.
+    expect(wrapper.find('[data-testid="mobile-me-page"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-me-sync-row"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-me-update-row"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="sync-status-indicator"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="desktop-update-shell-indicator"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-me-sign-out"]').exists()).toBe(false);
   });
 });
