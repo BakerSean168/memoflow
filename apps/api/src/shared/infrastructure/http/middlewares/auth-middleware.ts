@@ -130,7 +130,17 @@ export function createOptionalAuthMiddleware(
   };
 }
 
-export function createRequireEmailVerifiedMiddleware(): RequestHandler {
+/**
+ * Gate that requires a verified email for a sensitive credential lane (PAT
+ * management). The API wires `AUTH_REQUIRE_EMAIL_VERIFICATION` here: when email
+ * verification is not enforced (default), the gate passes through so a freshly
+ * signed-up user is not blocked from normal usage. Enabling the flag restores
+ * the verified-email requirement for these lanes.
+ */
+export function createRequireEmailVerifiedMiddleware(enforce = true): RequestHandler {
+  if (!enforce) {
+    return (_req, _res, next) => next();
+  }
   return (req, res, next) => {
     const authenticatedReq = req as AuthenticatedRequest;
     if (authenticatedReq.user?.emailVerified) return next();

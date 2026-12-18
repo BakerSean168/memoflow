@@ -219,6 +219,7 @@ async function bootstrap(): Promise<void> {
           readQuotaPerMinute: env.EAG_RATE_LIMIT_CREDENTIAL_PER_MIN,
           scopePolicy,
           audit: externalAgentAudit,
+          requireEmailVerified: env.AUTH_REQUIRE_EMAIL_VERIFICATION,
         }
       : undefined,
     database: prisma,
@@ -240,6 +241,7 @@ async function bootstrap(): Promise<void> {
     userProvisioner: createCloudAccountProvisioner(prisma, createSystemClock()),
     emailDelivery: testEmailLinks?.delivery ?? baseEmailDelivery,
     closureChecker: accountActiveChecker,
+    requireEmailVerification: env.AUTH_REQUIRE_EMAIL_VERIFICATION,
     rateLimit: env.LOCAL_VALIDATION
       ? {
           enabled: true,
@@ -263,6 +265,7 @@ async function bootstrap(): Promise<void> {
     },
     env.API_TRUST_PROXY_HOPS,
     externalAgentAudit,
+    env.AUTH_REQUIRE_EMAIL_VERIFICATION,
   );
 
   // Step C：宿主 runtime 负责 feature 装配。所有 remaining 模块（account /

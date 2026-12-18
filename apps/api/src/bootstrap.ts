@@ -42,6 +42,7 @@ import {
 } from './shared/infrastructure/http/middlewares';
 import { setupSwagger } from './shared/infrastructure/config/swagger';
 import { createInfrastructureRouter } from './shared/infrastructure/http/routes/infrastructure-routes';
+import { serverInfoController } from './shared/infrastructure/http/controllers';
 import { registry } from './shared/infrastructure/openapi/registry';
 import { createLogger } from '@memoflow/utils/logger';
 import { HttpRequestMetricsRecorder } from './shared/infrastructure/observability/http-request-metrics';
@@ -78,6 +79,11 @@ export class ApiBootstrapper {
     trustProxyHops: 0 | 1 = 0,
     /** Single audit sink shared by the edge observer and the Gateway module. */
     private readonly externalAgentAudit?: (event: GatewayAuditEvent) => void,
+    /**
+     * Whether PAT management must require a verified email. Defaults to `true`
+     * (historical behavior); the API passes `AUTH_REQUIRE_EMAIL_VERIFICATION`.
+     */
+    private readonly requireEmailVerification = true,
   ) {
     this.app = express();
     this.app.set('trust proxy', trustProxyHops);
@@ -171,9 +177,16 @@ export class ApiBootstrapper {
     // 3. 基础设施路由（health, metrics 等 — 无版本前缀）
     this.app.use('/', createInfrastructureRouter(this.metricsRecorder));
 
+    // 3.5 Public single-address discovery (issue #1687 M1-A). Mounted on the
+    // versioned root router by path, so it serves /api/v1/server-info and
+    // /api/server-info, unauthenticated, before any module middleware.
+    this.rootRouter.get('/server-info', serverInfoController.getServerInfo);
+
     // 4. 准备模块上下文（含平台中间件 + 邮箱验证门禁）
     const auth = createAuthMiddleware(this.cloudAuth, this.db);
-    const requireEmailVerified = createRequireEmailVerifiedMiddleware();
+    const requireEmailVerified = createRequireEmailVerifiedMiddleware(
+      this.requireEmailVerification,
+    );
     const platformMiddleware: IApiMiddleware = {
       auth,
       requireRole: (roles: string[]) => requireRole(roles),

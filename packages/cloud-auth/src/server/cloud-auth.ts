@@ -55,6 +55,15 @@ interface CloudAuthOptions {
   };
   readonly userProvisioner: CloudUserProvisioner;
   readonly emailDelivery: CloudAuthEmailDelivery;
+  /**
+   * Whether a verified email is required before sign-in (Better Auth
+   * `requireEmailVerification` + `sendOnSignUp`). Defaults to `true` to keep the
+   * historical behavior for callers that do not opt in; the API passes
+   * `AUTH_REQUIRE_EMAIL_VERIFICATION` (default off) so new sign-ups can use the
+   * app immediately. When off, no verification email is sent on sign-up, but a
+   * user can still verify later via the retained verification endpoints.
+   */
+  readonly requireEmailVerification?: boolean;
   readonly closureChecker?: (identityId: string) => Promise<boolean>;
   readonly rateLimit?: {
     readonly enabled?: boolean;
@@ -91,6 +100,7 @@ export function createCloudAuth(
   dependencies: CloudAuthDependencies = {},
 ): CloudAuth {
   const oauthStore = createOAuthStore(options.database);
+  const requireEmailVerification = options.requireEmailVerification ?? true;
   const authBasePath = new URL(options.baseUrl).pathname.replace(/\/+$/, '');
   async function isClosureBlocked(identityId: string): Promise<boolean> {
     if (options.closureChecker && (await options.closureChecker(identityId))) {
@@ -154,7 +164,7 @@ export function createCloudAuth(
     verification: { modelName: 'cloudAuthVerification' },
     emailAndPassword: {
       enabled: true,
-      requireEmailVerification: true,
+      requireEmailVerification,
       password: {
         verify: verifyCloudPassword,
       },
@@ -167,7 +177,10 @@ export function createCloudAuth(
       },
     },
     emailVerification: {
-      sendOnSignUp: true,
+      // Only email a verification link on sign-up when verification is required;
+      // an optional verification entry (resend) stays available without blocking
+      // sign-in or normal usage.
+      sendOnSignUp: requireEmailVerification,
       async afterEmailVerification(user, request) {
         // Better Auth has verified this signed token before invoking the hook.
         const token = request && new URL(request.url).searchParams.get('token');
