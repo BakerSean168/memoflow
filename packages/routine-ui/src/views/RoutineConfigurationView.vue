@@ -439,15 +439,16 @@
 </template>
 
 <script setup lang="ts">
-import { routineUiHost } from '../routine-ui-host';
+import { useRoutineUiHost } from '../routine-ui-host';
+const routineHost = useRoutineUiHost();
 const {
   formatProductHm,
   getProductTime,
   getProductTodayYmd,
   usePanelSurfaceStatus,
   vKeyboardList,
-} = routineUiHost;
-const { AppEmptyState, ModuleHeader, ProductSingleSelectFilter } = routineUiHost.components;
+} = routineHost;
+const { AppEmptyState, ModuleHeader, ProductSingleSelectFilter } = routineHost.components;
 
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -548,7 +549,7 @@ usePanelSurfaceStatus(
 const routineSubmitError = ref('');
 const profileSubmitError = ref('');
 const editingRoutine = ref<RoutineDefinitionDto | null>(null);
-routineUiHost.useTabObjectTitle(
+routineHost.useTabObjectTitle(
   computed(() => {
     if (!routineDialogOpen.value || !editingRoutine.value) return null;
     return (

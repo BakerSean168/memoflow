@@ -118,7 +118,6 @@ function installRendererHosts(): void {
   installGoalUiHost();
   installNotificationUiHost();
   installRepositoryUiHost();
-  installRoutineUiHost();
   installScheduleUiHost();
   installSettingUiHost();
   installTaskUiHost();
@@ -406,6 +405,7 @@ export async function mountPanoramaShell(options: PanoramaMountOptions): Promise
     : { bridge: null, restore: () => {} };
 
   const app = createApp(PanoramaRoot);
+  installRoutineUiHost(app);
   const pinia = createPinia();
   const i18n = createI18n({
     legacy: false,

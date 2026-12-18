@@ -3,6 +3,7 @@ import { bootstrapVisualApp } from './app-environment';
 // renderer composition root that binds the @memoflow/schedule-ui host; the real
 // app gets this from packages/app-vue/src/index.ts.
 import { installScheduleUiHost } from '@memoflow/app-vue/di/schedule-ui-host';
+import { installRoutineUiHost } from '@memoflow/app-vue/di';
 
 installScheduleUiHost();
 import { createApp, defineComponent, h } from 'vue';
@@ -369,6 +370,7 @@ app
     }),
   );
 installServerStateRuntime(app, 'web', { identityScope: 'visual-matrix' });
+installRoutineUiHost(app);
 // Fixture doubles expose supported reads and explicitly gated #459 writes; unexpected writes fail closed.
 app.provide(keys.ROUTINE_SERVICE_KEY, {
   getConfigurationSnapshot: async () => ok(routineSnapshot),

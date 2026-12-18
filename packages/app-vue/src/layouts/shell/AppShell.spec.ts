@@ -1,4 +1,3 @@
-import { installRoutineUiHost } from '../../di/routine-ui-host';
 import { installAccountUiHost } from '../../di/account-ui-host';
 /** @vitest-environment happy-dom */
 
@@ -1376,5 +1375,3 @@ describe('AppShell right-panel integration', () => {
     expect(document.querySelector('[data-testid="profile-editor-dialog"]')).toBeNull();
   });
 });
-
-installRoutineUiHost();

@@ -3,7 +3,13 @@ import path from 'node:path';
 
 const SOURCE_EXTENSIONS = new Set(['.cjs', '.js', '.mjs', '.jsx', '.ts', '.tsx', '.vue']);
 const TEST_FILE_PATTERN = /(?:\.test|\.spec)\.[^.]+$/;
-const SKIPPED_DIRECTORY_NAMES = new Set(['.git', 'dist', 'node_modules']);
+const SKIPPED_DIRECTORY_NAMES = new Set([
+  '.git',
+  'dist',
+  'dist-electron',
+  'dist-renderer',
+  'node_modules',
+]);
 
 function isProductionSourceFile(relativePath) {
   const normalized = relativePath.replaceAll(path.sep, '/');

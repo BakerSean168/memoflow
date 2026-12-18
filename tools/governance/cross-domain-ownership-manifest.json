@@ -249,7 +249,17 @@
       "token": "ActivityLedger",
       "roots": ["apps", "packages"]
     },
-    { "id": "dashboard-data-type", "token": "DashboardData", "roots": ["apps", "packages"] }
+    { "id": "dashboard-data-type", "token": "DashboardData", "roots": ["apps", "packages"] },
+    {
+      "id": "routine-ui-host-module-singleton",
+      "token": "routineUiHost",
+      "roots": ["apps", "packages"]
+    },
+    {
+      "id": "routine-ui-host-binder",
+      "token": "bindRoutineUiHost",
+      "roots": ["apps", "packages"]
+    }
   ],
   "exceptions": [
     {

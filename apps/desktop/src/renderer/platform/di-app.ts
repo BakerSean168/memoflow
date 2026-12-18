@@ -118,7 +118,7 @@ export function installDesktopAppServices(
   installTaskUiHost();
   installNotificationUiHost();
   installRepositoryUiHost();
-  installRoutineUiHost();
+  installRoutineUiHost(app);
   const bridge = requireElectronBridge('installDesktopAppServices');
 
   const resultIpcClient = createResultIpcClient({ bridge });

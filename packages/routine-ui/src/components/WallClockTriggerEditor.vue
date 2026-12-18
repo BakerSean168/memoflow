@@ -139,14 +139,15 @@
 </template>
 
 <script setup lang="ts">
-import { routineUiHost } from '../routine-ui-host';
+import { useRoutineUiHost } from '../routine-ui-host';
+const routineHost = useRoutineUiHost();
 const {
   ProductDatePicker,
   ProductPopoverSurface,
   ProductPropertyChip,
   ProductTimePicker,
   ProductTimeZoneSelector,
-} = routineUiHost.components;
+} = routineHost.components;
 
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';

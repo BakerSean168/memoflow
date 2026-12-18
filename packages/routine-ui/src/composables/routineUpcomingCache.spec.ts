@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { ok } from '@memoflow/transport-contracts/result';
 import { createTestServerStateRuntime } from '@routine-ui-test-host/platform/server-state';
 import { routineUpcomingQueryKeys } from '@routine-ui-test-host/platform/server-state/query-keys';
+import { ROUTINE_UPCOMING_STALE_TIME_MS } from '@routine-ui-test-host/platform/server-state/query-policy';
 import { fetchRoutineUpcomingCached } from './routineUpcomingCache';
+
+const deps = { routineUpcomingQueryKeys, ROUTINE_UPCOMING_STALE_TIME_MS };
 
 describe('Routine upcoming projection cache', () => {
   it('refetches a scheduled plan once its due instant passes', async () => {
@@ -22,9 +25,9 @@ describe('Routine upcoming projection cache', () => {
       includeElapsed: true,
     };
     try {
-      await fetchRoutineUpcomingCached(input);
+      await fetchRoutineUpcomingCached(input, deps);
       clock.mockReturnValue(1020);
-      await fetchRoutineUpcomingCached(input);
+      await fetchRoutineUpcomingCached(input, deps);
       expect(getUpcomingOccurrences).toHaveBeenCalledTimes(2);
     } finally {
       queryClient.clear();
@@ -53,9 +56,9 @@ describe('Routine upcoming projection cache', () => {
       includeElapsed: true,
     };
     try {
-      await fetchRoutineUpcomingCached(input);
+      await fetchRoutineUpcomingCached(input, deps);
       clock.mockReturnValue(20_000);
-      await fetchRoutineUpcomingCached(input);
+      await fetchRoutineUpcomingCached(input, deps);
       expect(getUpcomingOccurrences).toHaveBeenCalledTimes(1);
     } finally {
       queryClient.clear();
@@ -76,8 +79,8 @@ describe('Routine upcoming projection cache', () => {
       start: 100,
       end: 200,
     };
-    expect(await fetchRoutineUpcomingCached(input)).toEqual([]);
-    expect(await fetchRoutineUpcomingCached({ ...input, includeElapsed: true })).toEqual([
+    expect(await fetchRoutineUpcomingCached(input, deps)).toEqual([]);
+    expect(await fetchRoutineUpcomingCached({ ...input, includeElapsed: true }, deps)).toEqual([
       { routineId: 'elapsed' },
     ]);
     expect(getUpcomingOccurrences).toHaveBeenLastCalledWith({
@@ -86,7 +89,7 @@ describe('Routine upcoming projection cache', () => {
       limit: 500,
       includeElapsed: true,
     });
-    expect(await fetchRoutineUpcomingCached(input)).toEqual([]);
+    expect(await fetchRoutineUpcomingCached(input, deps)).toEqual([]);
     expect(getUpcomingOccurrences).toHaveBeenCalledTimes(2);
     queryClient.clear();
   });
@@ -122,9 +125,9 @@ describe('Routine upcoming projection cache', () => {
       end: todayEnd,
     };
 
-    const before = await fetchRoutineUpcomingCached(input);
+    const before = await fetchRoutineUpcomingCached(input, deps);
     expect(before[0]?.occurrenceKey).toBe(`routine-1:${todayStart}:1`);
-    await fetchRoutineUpcomingCached({ ...input, start: previousStart, end: todayStart });
+    await fetchRoutineUpcomingCached({ ...input, start: previousStart, end: todayStart }, deps);
     expect(getUpcomingOccurrences).toHaveBeenCalledTimes(2);
 
     revision = 2;
@@ -144,16 +147,19 @@ describe('Routine upcoming projection cache', () => {
 
     // The active/mounted range re-reads immediately even though the 30s staleTime has not
     // elapsed, because the owner mutation invalidated the identity-scoped projection.
-    const after = await fetchRoutineUpcomingCached(input);
+    const after = await fetchRoutineUpcomingCached(input, deps);
     expect(after[0]?.occurrenceKey).toBe(`routine-1:${todayStart}:2`);
     expect(getUpcomingOccurrences).toHaveBeenCalledTimes(3);
 
     // Re-entering a previously inactive range reads the new projection too.
-    const reentered = await fetchRoutineUpcomingCached({
-      ...input,
-      start: previousStart,
-      end: todayStart,
-    });
+    const reentered = await fetchRoutineUpcomingCached(
+      {
+        ...input,
+        start: previousStart,
+        end: todayStart,
+      },
+      deps,
+    );
     expect(reentered[0]?.occurrenceKey).toBe(`routine-1:${previousStart}:2`);
     expect(getUpcomingOccurrences).toHaveBeenCalledTimes(4);
 

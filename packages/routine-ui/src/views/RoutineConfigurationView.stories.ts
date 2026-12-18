@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide } from 'vue';
 import type { RoutineConfigurationSnapshot } from '@memoflow/routine-contracts';
 import type { RoutineClientPort } from '@memoflow/routine-client';
-import { routineUiHost } from '../routine-ui-host';
+import { useRoutineUiHost } from '../routine-ui-host';
 import RoutineConfigurationView from './RoutineConfigurationView.vue';
 
 const createdAt = '2026-10-01T08:00:00.000Z';
@@ -126,7 +126,8 @@ type RoutineStoryParameters = {
 };
 
 function installRoutinePort(parameters: RoutineStoryParameters) {
-  provide(routineUiHost.ROUTINE_SERVICE_KEY, {
+  const routineHost = useRoutineUiHost();
+  provide(routineHost.ROUTINE_SERVICE_KEY, {
     getConfigurationSnapshot: async () =>
       parameters.fail
         ? { ok: false, error: { code: 'OFFLINE', message: 'Routine owner is offline' } }

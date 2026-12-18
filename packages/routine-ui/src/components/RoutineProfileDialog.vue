@@ -87,10 +87,10 @@
 </template>
 
 <script setup lang="ts">
-import { routineUiHost } from '../routine-ui-host';
-const { useDialogCloseGuard, useTransientFeedback } = routineUiHost;
-const { ProductAutoTextarea, ProductEditorFrame, ProductInlineValidation } =
-  routineUiHost.components;
+import { useRoutineUiHost } from '../routine-ui-host';
+const routineHost = useRoutineUiHost();
+const { useDialogCloseGuard, useTransientFeedback } = routineHost;
+const { ProductAutoTextarea, ProductEditorFrame, ProductInlineValidation } = routineHost.components;
 
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';

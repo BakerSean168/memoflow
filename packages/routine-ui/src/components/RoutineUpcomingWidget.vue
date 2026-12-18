@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { routineUiHost } from '../routine-ui-host';
+import { useRoutineUiHost } from '../routine-ui-host';
+const routineHost = useRoutineUiHost();
 const {
   ROUTINE_SERVICE_KEY,
   endOfDayMs,
@@ -9,7 +10,7 @@ const {
   useServerStateIdentityScope,
   useServerStateRuntime,
   useStrictInject,
-} = routineUiHost;
+} = routineHost;
 
 import { computed, ref, watch } from 'vue';
 import { ArrowRight, Repeat2 } from '@lucide/vue';
@@ -53,15 +54,18 @@ async function load() {
   error.value = null;
   const now = Date.now();
   try {
-    const next = await fetchRoutineUpcomingCached({
-      queryClient: runtime.queryClient,
-      identityScope: resolveIdentityScope(),
-      service,
-      start: startOfDayMs(now),
-      end: endOfDayMs(now),
-      limit: 100,
-      includeElapsed: true,
-    });
+    const next = await fetchRoutineUpcomingCached(
+      {
+        queryClient: runtime.queryClient,
+        identityScope: resolveIdentityScope(),
+        service,
+        start: startOfDayMs(now),
+        end: endOfDayMs(now),
+        limit: 100,
+        includeElapsed: true,
+      },
+      routineHost,
+    );
     if (generation !== loadGeneration) return;
     occurrences.value = next.filter(
       (occurrence) =>
