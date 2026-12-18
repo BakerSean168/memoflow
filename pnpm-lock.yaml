@@ -1505,9 +1505,6 @@ importers:
       '@memoflow/ai-contracts':
         specifier: workspace:*
         version: link:../ai-contracts
-      '@memoflow/ai-client':
-        specifier: workspace:*
-        version: link:../ai-client
       '@memoflow/cloud-auth-contracts':
         specifier: workspace:*
         version: link:../cloud-auth-contracts
@@ -3714,6 +3711,9 @@ importers:
       '@memoflow/ai-contracts':
         specifier: workspace:*
         version: link:../ai-contracts
+      '@memoflow/ai-client':
+        specifier: workspace:*
+        version: link:../ai-client
       '@memoflow/desktop-contracts':
         specifier: workspace:*
         version: link:../desktop-contracts
