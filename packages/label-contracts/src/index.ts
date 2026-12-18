@@ -1,6 +1,7 @@
 /** Shared personal classification contract (ADR-054 / ADR-103). */
 import { z } from 'zod';
 import type { Instant } from '@memoflow/shared-primitives/instant';
+import type { Result } from '@memoflow/transport-contracts/result';
 
 /** Canonical Shared Label RGB color. Runtime contract is exactly #RRGGBB. */
 export type LabelColor = `#${string}`;
@@ -73,6 +74,18 @@ export interface ListLabelsQuery {
   readonly identityId: string;
   readonly search?: string | null;
   readonly limit?: number;
+}
+
+/**
+ * Transport-agnostic Label read/write seam.
+ *
+ * Client shells (app-vue / app-react / Desktop / Web) depend on this port only;
+ * the HTTP and IPC factories stay in `@memoflow/label` so no client shell has to
+ * reach the server package for a type.
+ */
+export interface LabelClientPort {
+  listLabels(request?: ListLabelsReq): Promise<Result<LabelClientDTO[]>>;
+  createLabel(request: CreateLabelReq): Promise<Result<LabelClientDTO>>;
 }
 
 export * from './portable-v3';

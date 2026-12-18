@@ -2,7 +2,10 @@
 import { computed, inject, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { EXTERNAL_AGENT_SERVICE_KEY } from '@memoflow/app-vue/di';
-import type { ExternalAgentConsent, ExternalAgentFailureCode } from '@memoflow/agent-gateway';
+import type {
+  ExternalAgentConsent,
+  ExternalAgentFailureCode,
+} from '@memoflow/cloud-auth-contracts';
 import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
 import { Checkbox } from '@memoflow/ui-vue-shadcn';
 import { APP_DISPLAY_NAME, logo128 } from '@memoflow/assets';

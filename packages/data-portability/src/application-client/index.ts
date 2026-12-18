@@ -9,19 +9,16 @@ import type {
   ExportServerHeldDataDisclosureRes,
   ExportPortableDataV3Req,
   ExportPortableDataV3Res,
+  IDataPortabilityApiClient,
   PortableDataV3ImportReq,
   PortableDataV3ImportRes,
 } from '@memoflow/data-portability-contracts';
-import type { IDataPortabilityApiClient } from './ports/data-portability-api-client.port';
 import { createDataPortabilityHttpAdapter } from '../infrastructure-client';
 
-export type { IDataPortabilityApiClient } from './ports/data-portability-api-client.port';
-
-/**
- * Application-facing client port.
- * Identical to IDataPortabilityApiClient for this module (no separate dual surface).
- */
-export type DataPortabilityClientPort = IDataPortabilityApiClient;
+export type {
+  DataPortabilityClientPort,
+  IDataPortabilityApiClient,
+} from '@memoflow/data-portability-contracts';
 
 export class DataPortabilityClientService implements IDataPortabilityApiClient {
   constructor(private readonly apiClient: IDataPortabilityApiClient) {

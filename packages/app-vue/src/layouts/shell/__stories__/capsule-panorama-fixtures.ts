@@ -25,8 +25,8 @@ import type {
 } from '@memoflow/ai-contracts';
 import type { GoalClientDTO, GoalHomeProgressSummary } from '@memoflow/goal-contracts';
 import type { GoalClientPort } from '@memoflow/goal-client';
-import type { GoalKnowledgeClientPort } from '@memoflow/relation/client';
-import type { LabelClientPort } from '@memoflow/label/client';
+import type { GoalKnowledgeClientPort } from '@memoflow/relation-contracts';
+import type { LabelClientPort } from '@memoflow/label-contracts';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 import type { NotificationClientPort } from '@memoflow/notification-client';
 import type {
@@ -45,8 +45,8 @@ import type { ScheduleClientPort } from '@memoflow/schedule-client';
 import type { TaskClientPort } from '@memoflow/task-client';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { SettingClientPort } from '@memoflow/setting-client';
-import type { DataPortabilityClientPort } from '@memoflow/data-portability/client';
-import type { ExternalAgentClientPort } from '@memoflow/agent-gateway';
+import type { DataPortabilityClientPort } from '@memoflow/data-portability-contracts';
+import type { ExternalAgentClientPort } from '@memoflow/cloud-auth-contracts';
 import type {
   CloudAuthClientPort,
   CloudAuthDesktopClientPort,

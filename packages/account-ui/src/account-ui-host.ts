@@ -2,7 +2,7 @@ import { ref, type Component, type InjectionKey, type Ref } from 'vue';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { ElectronBridge } from '@memoflow/desktop-contracts';
 import type { CloudAccountSecurityPort, CloudAuthClientPort } from '@memoflow/cloud-auth-contracts';
-import type { ExternalAgentClientPort } from '@memoflow/agent-gateway';
+import type { ExternalAgentClientPort } from '@memoflow/cloud-auth-contracts';
 import type { AccountClientPort } from '@memoflow/account-client';
 import type { PlatformRendererHost } from '@memoflow/ui-host-contracts';
 import type { AccountAvatarStore } from './account/avatar/account-avatar-store';

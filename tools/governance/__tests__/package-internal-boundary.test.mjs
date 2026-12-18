@@ -8,7 +8,15 @@ import {
 const APPLICATION_RULE = {
   layer: 'server/application',
   forbidden: ['server/transport', 'server/infrastructure', 'client', 'electron', 'api'],
-  forbiddenExternalSpecifiers: ['@memoflow/database', '@prisma/client'],
+  forbiddenExternalSpecifiers: [
+    '@memoflow/database',
+    '@prisma/client',
+    'express',
+    'electron',
+    '@memoflow/powersync-schema',
+    '@memoflow/http-client',
+    '@memoflow/ipc-client',
+  ],
 };
 
 const DOMAIN_RULE = {
@@ -21,7 +29,15 @@ const DOMAIN_RULE = {
     'electron',
     'api',
   ],
-  forbiddenExternalSpecifiers: ['@memoflow/database', '@prisma/client'],
+  forbiddenExternalSpecifiers: [
+    '@memoflow/database',
+    '@prisma/client',
+    'express',
+    'electron',
+    '@memoflow/powersync-schema',
+    '@memoflow/http-client',
+    '@memoflow/ipc-client',
+  ],
 };
 
 describe('findBoundaryViolations — forbidden external @memoflow/database', () => {

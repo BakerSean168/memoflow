@@ -20,7 +20,6 @@
     "@lucide/vue": "^1.48.0",
     "@memoflow/account-client": "workspace:*",
     "@memoflow/account-contracts": "workspace:*",
-    "@memoflow/agent-gateway": "workspace:*",
     "@memoflow/cloud-auth-contracts": "workspace:*",
     "@memoflow/desktop-contracts": "workspace:*",
     "@memoflow/ui-vue-shadcn": "workspace:*",

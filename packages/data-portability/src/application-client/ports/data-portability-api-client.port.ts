@@ -1,25 +1,12 @@
 /**
  * Data Portability API Client Port
  *
- * Transport-agnostic interface for the V3 product surface and server-held disclosure.
- * Implementations: HTTP adapters (web), IPC adapters (desktop).
+ * The canonical port definition lives in `@memoflow/data-portability-contracts`
+ * so client shells never reach this server package for a type. This module is a
+ * thin re-export kept for the in-package adapters that implement the port.
  */
 
-import type { Result } from '@memoflow/transport-contracts/result';
-import type {
-  ExportServerHeldDataDisclosureReq,
-  ExportServerHeldDataDisclosureRes,
-  ExportPortableDataV3Req,
-  ExportPortableDataV3Res,
-  PortableDataV3ImportReq,
-  PortableDataV3ImportRes,
+export type {
+  DataPortabilityClientPort,
+  IDataPortabilityApiClient,
 } from '@memoflow/data-portability-contracts';
-
-export interface IDataPortabilityApiClient {
-  exportPortableDataV3(data: ExportPortableDataV3Req): Promise<Result<ExportPortableDataV3Res>>;
-  exportServerHeldDataDisclosure(
-    data: ExportServerHeldDataDisclosureReq,
-  ): Promise<Result<ExportServerHeldDataDisclosureRes>>;
-  dryRunPortableDataV3(data: PortableDataV3ImportReq): Promise<Result<PortableDataV3ImportRes>>;
-  applyPortableDataV3(data: PortableDataV3ImportReq): Promise<Result<PortableDataV3ImportRes>>;
-}
