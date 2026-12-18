@@ -28,12 +28,7 @@ import {
   task_local_reminder_plans,
   task_local_reminder_cutovers,
 } from './task-tables';
-import {
-  labels,
-  goal_labels,
-  task_labels,
-  relations,
-} from './label-relation-tables';
+import { labels, goal_labels, task_labels, relations } from './label-relation-tables';
 import {
   schedules,
   scheduling_reconcile_operations,
@@ -108,9 +103,7 @@ import {
   ai_provider_secrets,
   ai_knowledge_index_entries_local,
 } from './ai-tables';
-import {
-  task_goal_outbox,
-} from './outbox-tables';
+import { task_goal_outbox } from './outbox-tables';
 import {
   plugin_installations,
   plugin_datasets,
@@ -118,7 +111,6 @@ import {
   plugin_audit,
 } from './plugin-tables';
 import { Schema } from '@powersync/common';
-
 
 export const PowerSyncAppSchema = new Schema({
   plugin_installations,

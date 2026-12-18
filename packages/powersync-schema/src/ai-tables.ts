@@ -40,7 +40,10 @@ export const ai_conversation_attention = new Table(
 );
 
 // Profile-local committed Attention projection and replay log; never sync transport cursors.
-export const ai_conversation_event_metadata = new Table({ epoch: column.text }, { localOnly: true });
+export const ai_conversation_event_metadata = new Table(
+  { epoch: column.text },
+  { localOnly: true },
+);
 
 export const ai_conversation_event_heads = new Table(
   {
