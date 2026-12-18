@@ -18,6 +18,7 @@ import type {
   GoalWorkspaceTaskContext,
 } from '@memoflow/goal-workspace-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
+import { presentErrorMessage } from '@memoflow/transport-contracts/result';
 import { addYmdDays } from '@memoflow/time';
 import type { Ymd } from '@memoflow/shared-primitives';
 
@@ -113,7 +114,7 @@ export async function loadLinkedCollectionPages<T>(
   const items: T[] = [];
   do {
     const page = await read({ limit: LINKED_COLLECTION_PAGE_SIZE, offset: items.length });
-    if (!page.ok) throw new Error(page.error.message);
+    if (!page.ok) throw new Error(presentErrorMessage(page.error));
     items.push(...page.data.items);
     if (items.length >= page.data.total) return items;
     if (!page.data.items.length) throw new Error('Linked collection pagination did not advance');
