@@ -1,6 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
+import { ServerInfoSchema } from '@memoflow/cloud-auth-contracts';
 
 vi.mock('../../config/env.js', () => ({
   env: {
@@ -41,6 +42,17 @@ describe('buildServerInfoPayload', () => {
     expect(payload.apiBase).toBe('https://self.hosted.example');
     expect(payload.authBase).toBe('https://self.hosted.example/api/auth');
     expect(payload.powersync).toEqual({ configured: false, url: null });
+  });
+
+  it('conforms to the shared client discovery contract', () => {
+    const payload = buildServerInfoPayload({
+      authBaseUrl: 'https://memoflow.example.com/api/auth',
+      requestOrigin: 'https://memoflow.example.com',
+      powersyncUrl: 'https://sync.example.com',
+      githubEnabled: true,
+      minClientVersion: '0.1.0',
+    });
+    expect(ServerInfoSchema.safeParse(payload).success).toBe(true);
   });
 
   it('never leaks version, memory or uptime onto the discovery payload', () => {

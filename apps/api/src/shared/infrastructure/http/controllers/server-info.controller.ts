@@ -9,9 +9,22 @@
  */
 
 import type { Request, Response } from 'express';
-import type { ServerInfo } from '@memoflow/cloud-auth-contracts';
 import { env, getGithubOAuthConfig } from '../../config/env.js';
 import { createApiResponseBuilder } from '../response-builder.js';
+
+/**
+ * Wire shape of the discovery payload. Structurally identical to the shared
+ * `ServerInfo` client contract (`@memoflow/cloud-auth-contracts`); kept local so
+ * the API does not need a runtime dependency on the contracts package. The
+ * controller spec asserts conformance against the shared schema.
+ */
+export interface ServerInfoPayload {
+  apiBase: string;
+  authBase: string;
+  powersync: { configured: boolean; url: string | null };
+  github: { enabled: boolean };
+  minClientVersion: string;
+}
 
 function stripTrailingSlash(value: string): string {
   return value.replace(/\/+$/, '');
@@ -29,7 +42,7 @@ export function buildServerInfoPayload(input: {
   readonly powersyncUrl?: string;
   readonly githubEnabled: boolean;
   readonly minClientVersion: string;
-}): ServerInfo {
+}): ServerInfoPayload {
   const authBase = input.authBaseUrl
     ? stripTrailingSlash(input.authBaseUrl)
     : `${stripTrailingSlash(input.requestOrigin)}/api/auth`;
