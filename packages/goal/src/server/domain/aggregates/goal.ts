@@ -1,5 +1,3 @@
-import type { Instant } from '@memoflow/shared-primitives';
-import type { LabelDto } from '@memoflow/label-contracts';
 /**
  * Goal 聚合根实现
  * 实现 GoalServer 接口
@@ -29,79 +27,86 @@ import type { LabelDto } from '@memoflow/label-contracts';
  * - 目标进度在 0-100 之间
  */
 
-import { AggregateRoot } from '@memoflow/utils/domain';
-import { IdentityId } from '@memoflow/utils/domain';
-import { addYmdDays } from '@memoflow/time';
-import {
-  GoalId,
-  KeyResultWeightSnapshotId,
-  KeyResultId,
-  KeyResultProgress,
-} from '../value-objects';
-import type { GoalEventMap } from '@memoflow/goal-contracts';
-import {
-  GoalStatus,
-  ReminderTriggerType,
-  goalTimeframeStartBoundary,
-  goalTimeframeEndBoundary,
-} from '@memoflow/goal-contracts';
+import type { Instant } from '@memoflow/shared-primitives';
+import type { LabelDto } from '@memoflow/label-contracts';
+import { AggregateRoot, IdentityId } from '@memoflow/utils/domain';
+import { GoalId } from '../value-objects';
 import type {
-  SnapshotTrigger,
+  GoalEventMap,
   GoalReminderConfigDTO,
   GoalReviewSystemContext,
-  GoalTimeframe,
-} from '@memoflow/goal-contracts';
-import type {
   GoalServerDTO,
-  GoalReviewServerDTO,
+  GoalTimeframe,
   KeyResultServerDTO,
   ReminderTrigger,
+  ReminderTriggerType,
+  SnapshotTrigger,
 } from '@memoflow/goal-contracts';
+import { GoalStatus } from '@memoflow/goal-contracts';
 import { KeyResult } from '../entities/key-result';
 import { GoalReview } from '../entities/goal-review';
+import type { GoalReviewState } from '../entities/goal-review';
 import {
-  GoalReminderConfig,
-  KeyResultWeightSnapshot,
-  KeyResultNotFoundInGoalError,
   GoalNameRequiredError,
-  GoalInvalidPlanningWindowError,
-  GoalInvalidReminderWindowError,
-  GoalKeyResultNotFoundError,
-  GoalReviewNotFoundError,
-  GoalDeletedError,
-  GoalArchivedError,
-  GoalInvalidLifecycleTransitionError,
-  GoalNameTooLongError,
-  KeyResultWeightInvalidError,
+  GoalReminderConfig,
+  KeyResultId,
+  KeyResultWeightSnapshot,
 } from '../value-objects';
+import type { GoalController, GoalState } from './goal-state';
+import {
+  updateBasicInfo,
+  updatePlanningTime,
+  updateSortOrder,
+  updateReminderConfig,
+  enableReminder,
+  disableReminder,
+  addReminderTrigger,
+  removeReminderTrigger,
+} from './goal-basic';
+import {
+  plan,
+  activate,
+  abandon,
+  markAsCompleted,
+  archive,
+  softDelete,
+  canBePermanentlyDeleted,
+} from './goal-lifecycle';
+import {
+  createAndAddKeyResult,
+  updateKeyResult,
+  reorderKeyResults,
+  getKeyResult,
+  getAllKeyResults,
+  updateKeyResultProgress,
+  removeKeyResult,
+  calculateProgress,
+  areAllKeyResultsCompleted,
+} from './goal-key-results';
+import {
+  restoreReview,
+  createAndAddReview,
+  getLatestReview,
+  updateReview,
+  removeReview,
+} from './goal-reviews';
+import {
+  recordWeightSnapshot,
+  getAllWeightSnapshots,
+  getWeightSnapshotsByKeyResult,
+} from './goal-weight-snapshots';
+import { toServerDTO, toClientDTO } from './goal-serialization';
+import {
+  validateDescription,
+  validateKeyResultWeight,
+  validatePlanningWindow,
+  validateReminderWindow,
+  validateSummary,
+  validateTitle,
+  sameTimeframe,
+} from './goal-validators';
 
-// ================ 常量定义 ================
-
-/**
- * Goal 内部状态接口
- * 自包含的领域状态定义，不依赖外部 DTO 接口
- */
-export interface GoalState {
-  id: GoalId;
-  identityId: IdentityId;
-  name: string;
-  summary: string | null;
-  description: string | null;
-  status: GoalStatus;
-  start: GoalTimeframe | null;
-  target: GoalTimeframe | null;
-  completedAt: Instant | null;
-  archivedAt: Instant | null;
-  sortOrder: number;
-  reminderConfig: GoalReminderConfig | null;
-  keyResults: KeyResult[];
-  goalReviews: GoalReview[];
-  weightSnapshots: KeyResultWeightSnapshot[];
-  version: number;
-  createdAt: Instant;
-  updatedAt: Instant;
-  deletedAt: Instant | null;
-}
+export type { GoalState } from './goal-state';
 
 /**
  * Goal 聚合根
@@ -146,6 +151,11 @@ export class Goal extends AggregateRoot<GoalId> {
       goalReviews: params.goalReviews ?? [],
       weightSnapshots: params.weightSnapshots ?? [],
     };
+  }
+
+  /** Internal aggregate controller view; behavior functions operate on the same state. */
+  private asController(): GoalController {
+    return this as never;
   }
 
   // ================= 3. 公共属性 (Getters) =================
@@ -276,15 +286,11 @@ export class Goal extends AggregateRoot<GoalId> {
     if (!params.identityId) {
       throw new GoalNameRequiredError();
     }
-    Goal.validateTitle(params.name);
-    Goal.validateSummary(params.summary ?? null);
-    Goal.validateDescription(params.description ?? null);
-    Goal.validatePlanningWindow(params.start, params.target);
-    Goal.validateReminderWindow(
-      params.start,
-      params.target,
-      params.reminderConfig?.toDTO() ?? null,
-    );
+    validateTitle(params.name);
+    validateSummary(params.summary ?? null);
+    validateDescription(params.description ?? null);
+    validatePlanningWindow(params.start, params.target);
+    validateReminderWindow(params.start, params.target, params.reminderConfig?.toDTO() ?? null);
 
     const now = Date.now();
     const goal = new Goal({
@@ -326,284 +332,75 @@ export class Goal extends AggregateRoot<GoalId> {
 
   // ================= 6. 业务行为 (Business Methods) =================
 
-  /**
-   * ✅ 更新基本信息
-   *
-   * 【DDD 设计】
-   * 聚合根自己保护自己的不变量：
-   * - 不允许修改已删除的目标
-   * - 不允许修改已归档的目标
-   * - 验证名称有效性
-   *
-   * @throws {GoalDeletedError} 当目标已删除时
-   * @throws {GoalArchivedError} 当目标已归档时
-   * @throws {GoalNameRequiredError} 当名称为空时
-   * @throws {GoalNameTooLongError} 当名称超过80字符时
-   */
   public updateBasicInfo(params: {
     name?: string;
     summary?: string | null;
     description?: string | null;
   }): void {
-    this.ensureModifiable();
-    let hasChanges = false;
-    if (params.name !== undefined && params.name !== this._props.name) {
-      Goal.validateTitle(params.name);
-      this._props.name = params.name.trim();
-      hasChanges = true;
-    }
-    if (params.summary !== undefined) {
-      const summary = params.summary?.trim() || null;
-      Goal.validateSummary(summary);
-      if (summary !== this._props.summary) {
-        this._props.summary = summary;
-        hasChanges = true;
-      }
-    }
-    if (params.description !== undefined) {
-      const description = params.description?.trim() || null;
-      Goal.validateDescription(description);
-      if (description !== this._props.description) {
-        this._props.description = description;
-        hasChanges = true;
-      }
-    }
-    if (hasChanges) {
-      this._props.updatedAt = Date.now();
-      this.emitGoalUpdated(Object.keys(params));
-    }
+    updateBasicInfo(this.asController(), params);
   }
 
   public updatePlanningTime(params: {
     start?: GoalTimeframe | null;
     target?: GoalTimeframe | null;
   }): void {
-    this.ensureModifiable();
-    const nextStart = params.start !== undefined ? params.start : this._props.start;
-    const nextTarget = params.target !== undefined ? params.target : this._props.target;
-    Goal.validatePlanningWindow(nextStart, nextTarget);
-    Goal.validateReminderWindow(nextStart, nextTarget, this._props.reminderConfig?.toDTO() ?? null);
-    const startUnchanged = Goal.sameTimeframe(nextStart, this._props.start);
-    const targetUnchanged = Goal.sameTimeframe(nextTarget, this._props.target);
-    if (startUnchanged && targetUnchanged) return;
-
-    const changes: string[] = [];
-    if (params.start !== undefined && !startUnchanged) {
-      this._props.start = params.start;
-      changes.push('start');
-    }
-    if (params.target !== undefined && !targetUnchanged) {
-      this._props.target = params.target;
-      changes.push('target');
-    }
-    if (changes.length === 0) return;
-
-    this._props.updatedAt = Date.now();
-    this.emitGoalUpdated(changes);
-    this.addDomainEvent<GoalEventMap['goal:schedule-time-changed']>('goal:schedule-time-changed', {
-      identityId: this._props.identityId,
-      goal: this.toServerDTO(true),
-      changes,
-    });
+    updatePlanningTime(this.asController(), params);
   }
 
-  /** Apply one explicit lifecycle transition from ADR-067. */
-  private transitionTo(newStatus: GoalStatus): boolean {
-    this.ensureModifiable();
-    if (newStatus === this._props.status) return false;
-    const previousStatus = this._props.status;
-    const allowed: Record<GoalStatus, readonly GoalStatus[]> = {
-      [GoalStatus.Planned]: [GoalStatus.InProgress, GoalStatus.Abandoned],
-      [GoalStatus.InProgress]: [GoalStatus.Planned, GoalStatus.Completed, GoalStatus.Abandoned],
-      [GoalStatus.Completed]: [GoalStatus.InProgress],
-      [GoalStatus.Abandoned]: [GoalStatus.Planned, GoalStatus.InProgress],
-    };
-    if (!allowed[previousStatus].includes(newStatus)) {
-      throw new GoalInvalidLifecycleTransitionError(previousStatus, newStatus);
-    }
-
-    const now = Date.now();
-    this._props.status = newStatus;
-    if (newStatus === GoalStatus.Completed) this._props.completedAt = now;
-    else if (previousStatus === GoalStatus.Completed) this._props.completedAt = null;
-    this._props.updatedAt = now;
-    this.addDomainEvent<GoalEventMap['goal:status-changed']>('goal:status-changed', {
-      identityId: this._props.identityId,
-      goal: this.toServerDTO(true),
-      previousStatus,
-      newStatus,
-    });
-    return true;
-  }
-
-  /** Move a Planned/Abandoned Goal back to the planning state. */
   public plan(): void {
-    this.transitionTo(GoalStatus.Planned);
+    plan(this.asController());
   }
 
-  /** Begin or reopen active pursuit of a Goal. */
   public activate(): void {
-    this.transitionTo(GoalStatus.InProgress);
+    activate(this.asController());
   }
 
   public abandon(): void {
-    this.transitionTo(GoalStatus.Abandoned);
+    abandon(this.asController());
   }
 
   public markAsCompleted(): void {
-    if (!this.transitionTo(GoalStatus.Completed)) return;
-    this.addDomainEvent<GoalEventMap['goal:completed']>('goal:completed', {
-      identityId: this._props.identityId,
-      goal: this.toServerDTO(true),
-      finalProgress: this.calculateProgress(),
-      completedAt: this._props.completedAt!,
-    });
+    markAsCompleted(this.asController());
   }
 
   public archive(): void {
-    if (this._props.archivedAt) return;
-    this.ensureNotDeleted();
-    const now = Date.now();
-    this._props.archivedAt = now;
-    this._props.updatedAt = now;
-    this.emitGoalArchived(now);
+    archive(this.asController());
   }
 
   public softDelete(): void {
-    if (this._props.deletedAt) return;
-    const now = Date.now();
-    this._props.deletedAt = now;
-    this._props.updatedAt = now;
-    this.addDomainEvent<GoalEventMap['goal:deleted']>('goal:deleted', {
-      identityId: this._props.identityId,
-      goalId: this.id,
-      goal: this.toServerDTO(true),
-      isSoftDelete: true,
-      deletedAt: now,
-    });
+    softDelete(this.asController());
   }
 
-  /**
-   * ✅ 检查是否可以永久删除
-   *
-   * 只有已归档的目标才能被永久删除。
-   */
   public canBePermanentlyDeleted(): boolean {
-    return this._props.archivedAt !== null;
+    return canBePermanentlyDeleted(this.asController());
   }
 
-  /**
-   * ✅ 更新排序
-   */
   public updateSortOrder(sortOrder: number): void {
-    this._props.sortOrder = sortOrder;
-    this._props.updatedAt = Date.now();
+    updateSortOrder(this.asController(), sortOrder);
   }
 
-  /**
-   * ✅ 更新提醒配置
-   */
   public updateReminderConfig(config: GoalReminderConfigDTO | null): void {
-    Goal.validateReminderWindow(this._props.start, this._props.target, config);
-    this._props.reminderConfig = config ? GoalReminderConfig.create(config) : null;
-    this._props.updatedAt = Date.now();
-    this.addDomainEvent<GoalEventMap['goal:reminder-config-changed']>(
-      'goal:reminder-config-changed',
-      {
-        identityId: this._props.identityId,
-        goal: this.toServerDTO(true),
-        changes: ['reminderConfig'],
-      },
-    );
+    updateReminderConfig(this.asController(), config);
   }
 
-  /**
-   * ✅ 启用提醒
-   */
   public enableReminder(): void {
-    if (this._props.reminderConfig) {
-      this._props.reminderConfig = this._props.reminderConfig.setEnabled(true);
-      this._props.updatedAt = Date.now();
-      this.addDomainEvent<GoalEventMap['goal:reminder-config-changed']>(
-        'goal:reminder-config-changed',
-        {
-          identityId: this._props.identityId,
-          goal: this.toServerDTO(true),
-          changes: ['reminderConfig', 'enabled'],
-        },
-      );
-    }
+    enableReminder(this.asController());
   }
 
-  /**
-   * ✅ 禁用提醒
-   */
   public disableReminder(): void {
-    if (this._props.reminderConfig) {
-      this._props.reminderConfig = this._props.reminderConfig.setEnabled(false);
-      this._props.updatedAt = Date.now();
-      this.addDomainEvent<GoalEventMap['goal:reminder-config-changed']>(
-        'goal:reminder-config-changed',
-        {
-          identityId: this._props.identityId,
-          goal: this.toServerDTO(true),
-          changes: ['reminderConfig', 'enabled'],
-        },
-      );
-    }
+    disableReminder(this.asController());
   }
 
-  /**
-   * ✅ 添加提醒触发器
-   */
   public addReminderTrigger(trigger: ReminderTrigger): void {
-    if (!this._props.reminderConfig) {
-      throw new Error('Reminder config not initialized');
-    }
-    this._props.reminderConfig = this._props.reminderConfig.addTrigger(trigger);
-    this._props.updatedAt = Date.now();
-    this.addDomainEvent<GoalEventMap['goal:reminder-config-changed']>(
-      'goal:reminder-config-changed',
-      {
-        identityId: this._props.identityId,
-        goal: this.toServerDTO(true),
-        changes: ['reminderConfig', 'triggers'],
-      },
-    );
+    addReminderTrigger(this.asController(), trigger);
   }
 
-  /**
-   * ✅ 移除提醒触发器
-   */
   public removeReminderTrigger(type: ReminderTriggerType, value: number): void {
-    if (!this._props.reminderConfig) {
-      throw new Error('Reminder config not initialized');
-    }
-    this._props.reminderConfig = this._props.reminderConfig.removeTrigger(type, value);
-    this._props.updatedAt = Date.now();
-    this.addDomainEvent<GoalEventMap['goal:reminder-config-changed']>(
-      'goal:reminder-config-changed',
-      {
-        identityId: this._props.identityId,
-        goal: this.toServerDTO(true),
-        changes: ['reminderConfig', 'triggers'],
-      },
-    );
+    removeReminderTrigger(this.asController(), type, value);
   }
 
   // ================= 4. 关键结果管理 (KeyResult Management) =================
 
-  /**
-   * 🏭 创建并添加关键结果
-   *
-   * 【DDD 设计】
-   * 这是一个便捷方法，结合了创建和添加操作。
-   * 聚合根自己验证权重范围和总和约束。
-   *
-   * @throws {GoalDeletedError} 当目标已删除时
-   * @throws {GoalArchivedError} 当目标已归档时
-   * @throws {KeyResultWeightInvalidError} 当权重不在1-5之间时
-   */
   public createAndAddKeyResult(params: {
     id?: KeyResultId;
     title: string;
@@ -617,43 +414,9 @@ export class Goal extends AggregateRoot<GoalId> {
     unit?: string | null;
     weight?: number;
   }): KeyResult {
-    this.ensureModifiable();
-    const weight = params.weight ?? 3;
-    Goal.validateKeyResultWeight(weight);
-    const initialValue = params.initialValue ?? 0;
-    const currentValue = params.currentValue ?? initialValue;
-    const keyResult = KeyResult.create({
-      id: params.id,
-      title: params.title,
-      description: params.description ?? undefined,
-      progress: {
-        initialValue,
-        currentValue,
-        targetValue: params.targetValue,
-        trackingBaseValue: params.trackingBaseValue ?? currentValue,
-        aggregationMethod: params.aggregationMethod ?? 'Sum',
-        unit: params.unit?.trim() || null,
-      },
-      target: params.target ?? null,
-      weight,
-      sortOrder: this._props.keyResults.length,
-    });
-
-    this._props.keyResults.push(keyResult);
-    this._props.updatedAt = Date.now();
-    this.addDomainEvent<GoalEventMap['goal:key-result-added']>('goal:key-result-added', {
-      identityId: this._props.identityId,
-      goal: this.toServerDTO(true),
-      keyResult: keyResult.toServerDTO(),
-    });
-    return keyResult;
+    return createAndAddKeyResult(this.asController(), params);
   }
 
-  /**
-   * ✅ 更新关键结果属性（标题、描述等）
-   * @throws {GoalDeletedError} 当目标已删除时
-   * @throws {GoalKeyResultNotFoundError} 当关键结果不存在时
-   */
   public updateKeyResult(
     keyResultId: string,
     updates: {
@@ -668,200 +431,43 @@ export class Goal extends AggregateRoot<GoalId> {
     },
     historyValues?: readonly number[],
   ): void {
-    this.ensureModifiable();
-    const keyResult = this._props.keyResults.find((kr) => kr.id === keyResultId);
-    if (!keyResult) throw new GoalKeyResultNotFoundError(keyResultId);
-
-    // Definition edits never assign an absolute progress value. An empty history is
-    // meaningful (use the tracking base); an omitted history on a method change is not.
-    let currentValue: number | undefined;
-    if (
-      updates.aggregationMethod !== undefined &&
-      updates.aggregationMethod !== keyResult.progress.aggregationMethod
-    ) {
-      if (!historyValues) throw new Error('Changing KR aggregation requires record history');
-      currentValue = KeyResultProgress.fromDTO({
-        ...keyResult.progress,
-        aggregationMethod: updates.aggregationMethod,
-        initialValue: updates.initialValue ?? keyResult.progress.initialValue,
-        targetValue: updates.targetValue ?? keyResult.progress.targetValue,
-      }).recalculateFromHistory(historyValues).currentValue;
-    }
-    const previousValue = currentValue === undefined ? null : keyResult.progress.currentValue;
-    const changeKeys = Object.keys(updates);
-    if (currentValue !== undefined) changeKeys.push('currentValue');
-    if (updates.title !== undefined) keyResult.updateTitle(updates.title);
-    if (updates.description !== undefined) keyResult.updateDescription(updates.description || '');
-    if (updates.weight !== undefined) {
-      Goal.validateKeyResultWeight(updates.weight);
-      keyResult.updateWeight(updates.weight);
-    }
-    const measurementPatch = {
-      ...(updates.initialValue !== undefined ? { initialValue: updates.initialValue } : {}),
-      ...(currentValue !== undefined ? { currentValue } : {}),
-      ...(updates.targetValue !== undefined ? { targetValue: updates.targetValue } : {}),
-      ...(updates.aggregationMethod !== undefined
-        ? { aggregationMethod: updates.aggregationMethod }
-        : {}),
-    };
-    if (Object.keys(measurementPatch).length > 0) keyResult.updateMeasurement(measurementPatch);
-    if (updates.target !== undefined) keyResult.updateTarget(updates.target);
-    if (updates.unit !== undefined) keyResult.updateUnit(updates.unit);
-
-    this._props.updatedAt = Date.now();
-    this.addDomainEvent<GoalEventMap['goal:key-result-updated']>('goal:key-result-updated', {
-      identityId: this._props.identityId,
-      goal: this.toServerDTO(true),
-      keyResult: keyResult.toServerDTO(),
-      changes: changeKeys,
-      previousValue,
-      newValue: currentValue ?? null,
-      goalProgress: this.calculateProgress(),
-    });
+    updateKeyResult(this.asController(), keyResultId, updates, historyValues);
   }
 
-  /**
-   * ✅ 重新排序关键结果
-   */
   public reorderKeyResults(keyResultIds: string[]): void {
-    const newOrder: KeyResult[] = [];
-    for (let i = 0; i < keyResultIds.length; i++) {
-      const kr = this._props.keyResults.find((k) => k.id === keyResultIds[i]);
-      if (kr) {
-        kr.updateSortOrder(i);
-        newOrder.push(kr);
-      }
-    }
-    // 添加未在列表中的关键结果
-    for (const kr of this._props.keyResults) {
-      if (!newOrder.includes(kr)) {
-        newOrder.push(kr);
-      }
-    }
-    this._props.keyResults = newOrder;
-    this._props.updatedAt = Date.now();
+    reorderKeyResults(this.asController(), keyResultIds);
   }
 
-  /**
-   * 📊 通过 ID 获取关键结果
-   */
   public getKeyResult(id: string): KeyResult | null {
-    return this._props.keyResults.find((kr) => kr.id === id) || null;
+    return getKeyResult(this.asController(), id);
   }
 
-  /**
-   * 📊 获取所有关键结果
-   */
   public getAllKeyResults(): KeyResult[] {
-    return [...this._props.keyResults];
+    return getAllKeyResults(this.asController());
   }
 
-  /**
-   * ✅ 更新关键结果进度
-   * @throws {GoalDeletedError} 当目标已删除时
-   * @throws {GoalKeyResultNotFoundError} 当关键结果不存在时
-   */
   public updateKeyResultProgress(
     keyResultId: string,
     newValue: number,
-    _note?: string,
+    note?: string,
   ): KeyResultServerDTO {
-    // Guard: 确保未删除
-    this.ensureNotDeleted();
-
-    const keyResult = this._props.keyResults.find((kr) => kr.id === keyResultId);
-    if (!keyResult) {
-      throw new GoalKeyResultNotFoundError(keyResultId);
-    }
-
-    const previousValue = keyResult.progress.currentValue;
-    keyResult.recalculateProgress(newValue);
-    this._props.updatedAt = Date.now();
-
-    this.addDomainEvent<GoalEventMap['goal:key-result-updated']>('goal:key-result-updated', {
-      identityId: this._props.identityId,
-      goal: this.toServerDTO(true),
-      keyResult: keyResult.toServerDTO(),
-      changes: ['currentValue', 'progress'],
-      previousValue,
-      newValue,
-      goalProgress: this.calculateProgress(),
-    });
-
-    return keyResult.toServerDTO();
+    return updateKeyResultProgress(this.asController(), keyResultId, newValue, note);
   }
 
-  /**
-   * ✅ 删除关键结果
-   * @throws {GoalDeletedError} 当目标已删除时
-   */
   public removeKeyResult(keyResultId: KeyResultId | string): KeyResult | null {
-    this.ensureModifiable();
-
-    const index = this._props.keyResults.findIndex((kr) => kr.id === keyResultId);
-    if (index !== -1) {
-      const removed = this._props.keyResults.splice(index, 1)[0];
-      this._props.updatedAt = Date.now();
-
-      this.addDomainEvent<GoalEventMap['goal:key-result-deleted']>('goal:key-result-deleted', {
-        identityId: this._props.identityId,
-        goal: this.toServerDTO(true),
-        keyResultId: keyResultId as KeyResultId,
-        keyResult: removed.toServerDTO(),
-      });
-
-      return removed;
-    }
-    return null;
+    return removeKeyResult(this.asController(), keyResultId);
   }
 
-  /**
-   * 📊 计算总进度（基于所有关键结果的加权平均）
-   *
-   * 公式：Progress = Σ(KR.progress × KR.weight) / Σ(KR.weight)
-   *
-   * @returns 目标进度百分比（0-100）
-   */
   public calculateProgress(): number {
-    if (this._props.keyResults.length === 0) return 0;
-
-    // 计算总权重
-    const totalWeight = this._props.keyResults.reduce((sum, kr) => sum + kr.weight, 0);
-
-    // 如果总权重为 0，使用简单平均
-    if (totalWeight === 0) {
-      const totalPercentage = this._props.keyResults.reduce(
-        (sum, kr) => sum + kr.calculatePercentage(),
-        0,
-      );
-      return Math.round((totalPercentage / this._props.keyResults.length) * 100) / 100;
-    }
-
-    // 加权平均计算
-    const weightedSum = this._props.keyResults.reduce(
-      (sum, kr) => sum + kr.calculatePercentage() * kr.weight,
-      0,
-    );
-
-    const progress = weightedSum / totalWeight;
-
-    // 四舍五入到小数点后 2 位
-    return Math.round(progress * 100) / 100;
+    return calculateProgress(this.asController());
   }
 
-  /**
-   * 📊 检查是否所有关键结果都已完成
-   */
   public areAllKeyResultsCompleted(): boolean {
-    if (this._props.keyResults.length === 0) return false;
-    return this._props.keyResults.every((kr) => kr.isCompleted());
+    return areAllKeyResultsCompleted(this.asController());
   }
 
   // ================= 5. 权重快照管理 (Weight Snapshots) =================
 
-  /**
-   * ✅ 记录 KR 权重变更快照
-   */
   public recordWeightSnapshot(
     krId: string,
     oldWeight: number,
@@ -870,58 +476,29 @@ export class Goal extends AggregateRoot<GoalId> {
     operatorId: string,
     reason?: string,
   ): void {
-    // 验证 KR 存在
-    const kr = this._props.keyResults.find((k) => k.id === krId);
-    if (!kr) {
-      throw new KeyResultNotFoundInGoalError(krId, this.id);
-    }
-
-    const now = Date.now();
-    // 创建快照
-    const snapshot = KeyResultWeightSnapshot.create({
-      id: KeyResultWeightSnapshotId.of(
-        KeyResultWeightSnapshotId.generate(),
-      ) as unknown as KeyResultWeightSnapshotId,
-      goalId: this.id as unknown as GoalId,
-      keyResultId: krId as unknown as KeyResultId,
-      identityId: this.identityId as unknown as IdentityId,
+    recordWeightSnapshot(
+      this.asController(),
+      krId,
       oldWeight,
       newWeight,
-      weightDelta: newWeight - oldWeight,
-      snapshotTime: now,
       trigger,
-      reason: reason ?? null,
-      operatorId: operatorId as unknown as IdentityId,
-      createdAt: now,
-    });
-
-    this._props.weightSnapshots.push(snapshot);
-    this._props.updatedAt = Date.now();
+      operatorId,
+      reason,
+    );
   }
 
-  /**
-   * 📊 获取所有权重快照
-   */
   public getAllWeightSnapshots(): ReadonlyArray<KeyResultWeightSnapshot> {
-    return this._props.weightSnapshots;
+    return getAllWeightSnapshots(this.asController());
   }
 
-  /**
-   * 📊 获取特定 KR 的权重快照
-   */
   public getWeightSnapshotsByKeyResult(krId: string): ReadonlyArray<KeyResultWeightSnapshot> {
-    return this._props.weightSnapshots.filter((snapshot) => snapshot.keyResultId === krId);
+    return getWeightSnapshotsByKeyResult(this.asController(), krId);
   }
 
   // ================= 6. 回顾管理 (Review Management) =================
 
-  /** Creates a review from server-generated system facts plus user reflection. */
-  public restoreReview(state: import('../entities/goal-review').GoalReviewState): GoalReview {
-    this.ensureNotDeleted();
-    if (String(state.goalId) !== String(this.id)) throw new Error('Review belongs to another Goal');
-    const review = GoalReview.load(state);
-    this._props.goalReviews.push(review);
-    return review;
+  public restoreReview(state: GoalReviewState): GoalReview {
+    return restoreReview(this.asController(), state);
   }
 
   public createAndAddReview(params: {
@@ -930,110 +507,30 @@ export class Goal extends AggregateRoot<GoalId> {
     adjustments?: string | null;
     systemContext: GoalReviewSystemContext;
   }): GoalReview {
-    this.ensureNotDeleted();
-    const review = GoalReview.create({
-      goalId: this.id,
-      reflection: params.reflection,
-      challenges: params.challenges,
-      adjustments: params.adjustments,
-      systemContext: params.systemContext,
-      reviewedAt: params.systemContext.windowEndAt,
-    });
-    this._props.goalReviews.push(review);
-    this._props.updatedAt = Date.now();
-    this.addDomainEvent<GoalEventMap['goal:review-added']>('goal:review-added', {
-      identityId: this._props.identityId,
-      goal: this.toServerDTO(true),
-      review: review.toServerDTO() as GoalReviewServerDTO,
-    });
-    return review;
+    return createAndAddReview(this.asController(), params);
   }
 
-  /**
-   * 📊 获取最新的回顾记录
-   */
   public getLatestReview(): GoalReview | null {
-    if (this._props.goalReviews.length === 0) return null;
-    return this._props.goalReviews[this._props.goalReviews.length - 1];
+    return getLatestReview(this.asController());
   }
 
-  /** Updates only user-authored reflection; the system snapshot is immutable. */
   public updateReview(
     reviewId: string,
-    params: {
-      reflection?: string;
-      challenges?: string | null;
-      adjustments?: string | null;
-    },
+    params: { reflection?: string; challenges?: string | null; adjustments?: string | null },
   ): void {
-    this.ensureNotDeleted();
-    const review = this._props.goalReviews.find((item) => item.id === reviewId);
-    if (!review) throw new GoalReviewNotFoundError(reviewId);
-    if (params.reflection !== undefined) review.updateReflection(params.reflection);
-    if (params.challenges !== undefined) review.updateChallenges(params.challenges);
-    if (params.adjustments !== undefined) review.updateAdjustments(params.adjustments);
-    this._props.updatedAt = Date.now();
+    updateReview(this.asController(), reviewId, params);
   }
 
-  /**
-   * ✅ 删除回顾
-   * @throws {GoalDeletedError} 当目标已删除时
-   */
   public removeReview(reviewId: string): GoalReview | null {
-    this.ensureNotDeleted();
-
-    const index = this._props.goalReviews.findIndex((r) => r.id === reviewId);
-    if (index !== -1) {
-      const removed = this._props.goalReviews.splice(index, 1)[0];
-      this._props.updatedAt = Date.now();
-      return removed;
-    }
-    return null;
-  }
-
-  // ================= 7. 业务规则检查 (Business Rules) =================
-
-  private ensureNotDeleted(): void {
-    if (this._props.deletedAt !== null) {
-      throw new GoalDeletedError();
-    }
+    return removeReview(this.asController(), reviewId);
   }
 
   // ================= 8. 序列化 (Serialization) =================
 
-  /**
-   * 转换为 Server DTO
-   */
   public toServerDTO(includeChildren: boolean = false): GoalServerDTO {
-    return {
-      id: this.id,
-      identityId: this._props.identityId,
-      name: this._props.name,
-      summary: this._props.summary,
-      description: this._props.description,
-      status: this._props.status,
-      start: this._props.start,
-      target: this._props.target,
-      completedAt: this._props.completedAt,
-      archivedAt: this._props.archivedAt,
-      sortOrder: this._props.sortOrder,
-      reminderConfig: this._props.reminderConfig?.toDTO() ?? null,
-      createdAt: this._props.createdAt,
-      updatedAt: this._props.updatedAt,
-      deletedAt: this._props.deletedAt,
-      // `null` means the child collection was not loaded; a loaded aggregate
-      // always exposes an array (possibly empty) so persistence can distinguish
-      // "not loaded, leave untouched" from "loaded empty, clear persisted rows".
-      keyResults: includeChildren ? this._props.keyResults.map((kr) => kr.toServerDTO()) : null,
-      weightSnapshots: includeChildren ? this._props.weightSnapshots.map((ws) => ws.toDTO()) : null,
-      goalReviews: includeChildren ? this._props.goalReviews.map((r) => r.toServerDTO()) : null,
-      version: this._props.version,
-    };
+    return toServerDTO(this.asController(), includeChildren);
   }
 
-  /**
-   * 转换为 Client DTO
-   */
   public toClientDTO(
     includeChildren: true,
   ): import('@memoflow/goal-contracts').GoalAggregateReadModel;
@@ -1042,152 +539,46 @@ export class Goal extends AggregateRoot<GoalId> {
   public toClientDTO(
     includeChildren: boolean = false,
   ): import('@memoflow/goal-contracts').GoalClientDTO {
-    const totalKeyResults = this._props.keyResults.length;
-    const completedKeyResults = this._props.keyResults.filter((kr) => kr.isCompleted()).length;
-
-    return {
-      id: this.id,
-      identityId: this._props.identityId,
-      name: this._props.name,
-      summary: this._props.summary,
-      description: this._props.description,
-      status: this._props.status,
-      start: this._props.start ?? null,
-      target: this._props.target ?? null,
-      completedAt: this._props.completedAt ?? null,
-      archivedAt: this._props.archivedAt ?? null,
-      sortOrder: this._props.sortOrder,
-      reminderConfig: this._props.reminderConfig?.toDTO() ?? null,
-      labels: this._labelProjection.map((label) => ({ ...label })),
-      version: this._props.version,
-      createdAt: this._props.createdAt,
-      updatedAt: this._props.updatedAt,
-      deletedAt: this._props.deletedAt ?? null,
-      keyResults: includeChildren ? this._props.keyResults.map((kr) => kr.toClientDTO()) : null,
-      reviews: includeChildren ? this._props.goalReviews.map((r) => r.toClientDTO()) : null,
-      totalKeyResults,
-      completedKeyResults,
-      overallProgress: this.calculateProgress(),
-    };
-  }
-
-  // ================= 9. Guard Clauses (守卫方法) =================
-
-  /**
-   * 确保目标未被归档
-   * @throws {GoalArchivedError} 当目标已被归档时
-   */
-  private ensureNotArchived(): void {
-    if (this._props.archivedAt !== null) {
-      throw new GoalArchivedError(this.id);
-    }
-  }
-
-  /**
-   * 确保目标可以被修改（未归档）
-   * @throws {GoalArchivedError} 当目标已被归档时
-   */
-  private ensureModifiable(): void {
-    this.ensureNotDeleted();
-    this.ensureNotArchived();
+    return toClientDTO(
+      this.asController(),
+      includeChildren as true,
+    ) as import('@memoflow/goal-contracts').GoalClientDTO;
   }
 
   // ================= 10. 静态验证方法 (Static Validators) =================
 
-  /**
-   * 验证目标标题
-   * @throws {GoalNameRequiredError} 当标题为空时
-   * @throws {GoalNameTooLongError} 当标题超过80字符时
-   */
   public static validateTitle(title: string): void {
-    const trimmed = title.trim();
-    if (trimmed.length === 0) {
-      throw new GoalNameRequiredError();
-    }
-    if (trimmed.length > 80) {
-      throw new GoalNameTooLongError(80);
-    }
+    validateTitle(title);
   }
 
-  /** Validate the short Goal identity summary. */
   public static validateSummary(summary: string | null): void {
-    if (summary !== null && summary.length > 255) {
-      throw new Error('Goal summary must not exceed 255 characters');
-    }
+    validateSummary(summary);
   }
 
   public static validateDescription(description: string | null): void {
-    if (description !== null && description.length > 10000) {
-      throw new Error('Goal description must not exceed 10000 characters');
-    }
+    validateDescription(description);
   }
 
-  /** Semantic start may overlap a coarse target period, but cannot begin after it ends. */
   public static validatePlanningWindow(
     start: GoalTimeframe | null | undefined,
     target: GoalTimeframe | null | undefined,
   ): void {
-    if (start == null || target == null) return;
-    const startBoundary = goalTimeframeStartBoundary(start);
-    const targetEndBoundary = goalTimeframeEndBoundary(target);
-    if (startBoundary > targetEndBoundary) {
-      throw new GoalInvalidPlanningWindowError(startBoundary, targetEndBoundary);
-    }
+    validatePlanningWindow(start, target);
   }
 
-  /**
-   * Target-relative reminders belong to the Goal planning window. A reminder
-   * that would fire before the Goal starts is an invalid configuration.
-   */
   public static validateReminderWindow(
     start: GoalTimeframe | null | undefined,
     target: GoalTimeframe | null | undefined,
     config: GoalReminderConfigDTO | null | undefined,
   ): void {
-    if (start == null || target == null || !config?.enabled) return;
-    const startBoundary = goalTimeframeStartBoundary(start);
-    const targetEndBoundary = goalTimeframeEndBoundary(target);
-    for (const trigger of config.triggers) {
-      if (!trigger.enabled || trigger.type !== ReminderTriggerType.RemainingDays) continue;
-      const reminderBoundary = addYmdDays(targetEndBoundary, -trigger.value);
-      if (reminderBoundary < startBoundary) {
-        throw new GoalInvalidReminderWindowError(reminderBoundary, startBoundary);
-      }
-    }
+    validateReminderWindow(start, target, config);
   }
 
   private static sameTimeframe(left: GoalTimeframe | null, right: GoalTimeframe | null): boolean {
-    if (left === null || right === null) return left === right;
-    return (
-      left.kind === right.kind && goalTimeframeEndBoundary(left) === goalTimeframeEndBoundary(right)
-    );
+    return sameTimeframe(left, right);
   }
 
-  /**
-   * 验证关键结果权重
-   * @throws {KeyResultWeightInvalidError} 当权重不在1-5之间时
-   */
   public static validateKeyResultWeight(weight: number): void {
-    if (!Number.isInteger(weight) || weight < 1 || weight > 5) {
-      throw new KeyResultWeightInvalidError(weight);
-    }
-  }
-
-  // ================= 11. 辅助方法 (Helpers) =================
-
-  private emitGoalUpdated(changes: string[]): void {
-    this.addDomainEvent<GoalEventMap['goal:updated']>('goal:updated', {
-      identityId: this._props.identityId,
-      goal: this.toServerDTO(true),
-      changes,
-    });
-  }
-
-  private emitGoalArchived(archivedAt: number): void {
-    this.addDomainEvent<GoalEventMap['goal:archived']>('goal:archived', {
-      identityId: this._props.identityId,
-      goal: this.toServerDTO(true),
-      archivedAt,
-    });
+    validateKeyResultWeight(weight);
   }
 }
