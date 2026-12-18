@@ -50,7 +50,11 @@ import {
   ScheduleActivityReadService,
 } from '@memoflow/schedule';
 import { createSchedulerPowerSyncRepositories } from '@memoflow/scheduler';
-import { LabelService, PowerSyncLabelRepository, createLabelPortableCapability } from '@memoflow/label';
+import {
+  LabelService,
+  PowerSyncLabelRepository,
+  createLabelPortableCapability,
+} from '@memoflow/label';
 import {
   GoalKnowledgeService,
   KnowledgeSubjectLinkService,
@@ -98,7 +102,10 @@ import {
   type ExternalMemoryConfig,
   type ExternalMemorySourceConfig,
 } from './compose-memory';
-import { DesktopMemoryServiceStore, memoryServiceSourceId } from '../modules/ai/memory-service-store';
+import {
+  DesktopMemoryServiceStore,
+  memoryServiceSourceId,
+} from '../modules/ai/memory-service-store';
 import { DesktopMemoryCredentialStore } from '../modules/ai/memory-credential-store';
 import { createMemoryServiceSettingsService } from '../modules/ai/memory-service-settings';
 import { createMemoryServiceBindingPort } from '../modules/ai/memory-service-binding';
@@ -133,7 +140,11 @@ import { ok, ResultErrorException } from '@memoflow/transport-contracts/result';
 import { toGoalReference, toKeyResultReference } from '@memoflow/goal-contracts';
 import type { ProfilePathResolver } from '../paths';
 import { createDesktopSyncStatusModule } from '../sync/desktop-sync-status';
-import { getCurrentSyncHealth, refreshSyncHealth, subscribeSyncHealth } from '../database/powersync';
+import {
+  getCurrentSyncHealth,
+  refreshSyncHealth,
+  subscribeSyncHealth,
+} from '../database/powersync';
 import type { WindowManager } from '../lifecycle/window-manager';
 import type { DesktopMainRuntime } from '../desktop-main-runtime';
 import type { PowerSyncDatabase } from '@powersync/node';
