@@ -128,6 +128,10 @@ function createExternalAgentClient(context: ExternalAgentRequestContext): Extern
 export interface ExternalAgentHttpClientOptions {
   /** The identity the page believes it is acting as. */
   readonly expectedIdentityProvider?: () => string | null | undefined;
+  /** Bearer token source for the cookie-less bundled mobile lane. */
+  readonly tokenProvider?: { getAccessToken(): string | null };
+  /** fetch credentials mode; bundled mobile uses 'omit' (Bearer only). */
+  readonly credentials?: RequestCredentials;
 }
 
 /** Cookie-authenticated account controls with validated wire responses (Web). */
@@ -137,10 +141,14 @@ export function createExternalAgentHttpClient(
 ): ExternalAgentClientPort {
   return createExternalAgentClient({
     origin: baseUrl,
-    credentials: 'include',
+    credentials: options.credentials ?? 'include',
     headers: (): Record<string, string> => {
+      const headers: Record<string, string> = {};
       const expectedIdentity = options.expectedIdentityProvider?.();
-      return expectedIdentity ? { [EXPECTED_IDENTITY_HEADER]: expectedIdentity } : {};
+      if (expectedIdentity) headers[EXPECTED_IDENTITY_HEADER] = expectedIdentity;
+      const token = options.tokenProvider?.getAccessToken();
+      if (token) headers.authorization = `Bearer ${token}`;
+      return headers;
     },
   });
 }

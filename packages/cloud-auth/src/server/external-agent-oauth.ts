@@ -118,15 +118,18 @@ export function createExternalAgentOAuth(
       postLogin: {
         page: new URL('/auth/external-agent', options.webOrigin).href,
         shouldRedirect: async ({ user }) => {
-          if (!user?.emailVerified || !(await activeUser(user.id)))
+          const needsVerifiedEmail = options.requireEmailVerified ?? true;
+          if (!user || (needsVerifiedEmail && !user.emailVerified) || !(await activeUser(user.id)))
             throw new APIError('FORBIDDEN', { error: 'access_denied' });
           return false;
         },
         consentReferenceId: async ({ user, scopes }) => {
           const query = new URLSearchParams((await getOAuthProviderState())?.query);
           const clientId = query.get('client_id');
+          const needsVerifiedEmail = options.requireEmailVerified ?? true;
           if (
-            !user?.emailVerified ||
+            !user ||
+            (needsVerifiedEmail && !user.emailVerified) ||
             !clientId ||
             !options.allowedClientIds.includes(clientId) ||
             !(await activeUser(user.id))

@@ -128,6 +128,20 @@ export const envSchema = z
       .preprocess(emptyStringToUndefined, z.string().url().optional())
       .describe('Canonical public MemoFlow Web URL used by browser authentication flows'),
 
+    AUTH_REQUIRE_EMAIL_VERIFICATION: z
+      .enum(['0', '1'])
+      .default('0')
+      .transform((value) => value === '1')
+      .describe(
+        'Require a verified email before sign-in and email-verified-gated APIs. Default 0 = not required (new sign-ups can use the app immediately).',
+      ),
+
+    MOBILE_MIN_CLIENT_VERSION: z
+      .preprocess(emptyStringToUndefined, z.string().trim().min(1).default('0.1.0'))
+      .describe(
+        'Minimum supported bundled/mobile client version advertised by /api/v1/server-info',
+      ),
+
     LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 
     TZ: z.string().default('Asia/Shanghai'),

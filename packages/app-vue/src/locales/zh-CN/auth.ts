@@ -10,6 +10,15 @@ export default {
     privacyPolicy: '隐私政策',
     locales: { zhCN: '中文', enUS: 'EN' },
   },
+  server: {
+    heading: '选择服务器',
+    official: '官方服务器',
+    selfHosted: '自建服务器',
+    guest: '访客',
+    discover: '发现',
+    connected: '已连接',
+    guestNote: '访客离线模式将在 M1-B 提供；当前请使用官方或自建服务器登录。',
+  },
   popup: {
     completingTitle: '正在完成 GitHub 登录',
     completingDescription: '授权完成后，此窗口会自动关闭。',

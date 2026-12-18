@@ -282,3 +282,4 @@ export const AccountSecurityRequestSchema = z.discriminatedUnion('action', [
 ]);
 
 export * from './external-agent';
+export * from './server-info';

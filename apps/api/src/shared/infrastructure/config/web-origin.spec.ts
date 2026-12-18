@@ -79,7 +79,9 @@ describe('shouldDisableCrossOriginOpenerPolicyForLocalValidation', () => {
 });
 
 describe('getTrustedWebOrigins', () => {
-  it('appends the MEMOFLOW_WEB_URL-derived origin to the CORS list', () => {
+  const capacitorOrigins = ['https://localhost', 'capacitor://localhost'];
+
+  it('appends the MEMOFLOW_WEB_URL-derived origin and the built-in Capacitor origins', () => {
     expect(
       getTrustedWebOrigins(
         ['http://localhost:58080', 'http://127.0.0.1:58080'],
@@ -89,6 +91,7 @@ describe('getTrustedWebOrigins', () => {
       'http://localhost:58080',
       'http://127.0.0.1:58080',
       'http://oracle.taile92a8e.ts.net:58080',
+      ...capacitorOrigins,
     ]);
   });
 
@@ -98,12 +101,16 @@ describe('getTrustedWebOrigins', () => {
         ['http://localhost:58080', 'http://oracle.taile92a8e.ts.net:58080'],
         'http://oracle.taile92a8e.ts.net:58080/',
       ),
-    ).toEqual(['http://localhost:58080', 'http://oracle.taile92a8e.ts.net:58080']);
+    ).toEqual([
+      'http://localhost:58080',
+      'http://oracle.taile92a8e.ts.net:58080',
+      ...capacitorOrigins,
+    ]);
   });
 
-  it('returns the CORS list unchanged when MEMOFLOW_WEB_URL is unset', () => {
+  it('returns the CORS list plus the built-in Capacitor origins when MEMOFLOW_WEB_URL is unset', () => {
     const base = ['http://localhost:58080', 'http://127.0.0.1:58080'];
-    expect(getTrustedWebOrigins(base, undefined)).toEqual(base);
+    expect(getTrustedWebOrigins(base, undefined)).toEqual([...base, ...capacitorOrigins]);
   });
 
   it('does not mutate the input list', () => {
@@ -113,9 +120,9 @@ describe('getTrustedWebOrigins', () => {
     expect(base).toEqual(['http://localhost:58080']);
   });
 
-  it('ignores an invalid MEMOFLOW_WEB_URL', () => {
+  it('ignores an invalid MEMOFLOW_WEB_URL but still includes the Capacitor origins', () => {
     const base = ['http://localhost:58080'];
-    expect(getTrustedWebOrigins(base, 'not a url')).toEqual(base);
+    expect(getTrustedWebOrigins(base, 'not a url')).toEqual([...base, ...capacitorOrigins]);
   });
 });
 

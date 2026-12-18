@@ -54,14 +54,30 @@ export function shouldDisableCrossOriginOpenerPolicyForLocalValidation(
 }
 
 /**
+ * Exact origins reserved for the Capacitor bundled client (issue #1687, M1-A).
+ *
+ * `androidScheme: 'https'` makes the bundled WebView origin `https://localhost`;
+ * iOS WKWebView uses `capacitor://localhost`. These are baked into the code with
+ * NO wildcard and NO env dependency so a self-hosted server works out of the box.
+ *
+ * This origin is not an authentication proof — the bundled client authenticates
+ * with a Bearer session token; the origin is only a CORS / CSRF-shape allowlist
+ * entry. The exact same list feeds Express CORS, Better Auth `trustedOrigins`
+ * and the PAT endpoint Origin check, all through {@link getTrustedWebOrigins}.
+ */
+export const CAPACITOR_TRUSTED_ORIGINS = ['https://localhost', 'capacitor://localhost'] as const;
+
+/**
  * Merge the API CORS/trusted-origins list with the MEMOFLOW_WEB_URL-derived
- * origin, deduped. Without MEMOFLOW_WEB_URL the input list is returned
- * unchanged (fresh array copy).
+ * origin and the built-in Capacitor origins, deduped. This is the single list
+ * shared by Express CORS, Better Auth trustedOrigins and the PAT Origin check.
  */
 export function getTrustedWebOrigins(
   corsOrigins: readonly string[],
   webUrl: string | undefined,
 ): string[] {
   const webOrigin = deriveWebOrigin(webUrl);
-  return webOrigin ? [...new Set([...corsOrigins, webOrigin])] : [...corsOrigins];
+  return [
+    ...new Set([...corsOrigins, ...(webOrigin ? [webOrigin] : []), ...CAPACITOR_TRUSTED_ORIGINS]),
+  ];
 }

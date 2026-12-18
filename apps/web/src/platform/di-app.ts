@@ -52,39 +52,48 @@ import {
   createWebAccountAvatarStore,
   createWebCloudAvatarSyncStore,
 } from '@memoflow/app-vue/web-core';
-import { handleWebSessionInvalid, resultHttpClient, webExpectedIdentity } from './http';
+import { getResultHttpClient, handleWebSessionInvalid, webExpectedIdentity } from './http';
+import { getWebRuntime } from './mobile/runtime';
 import { createLazyService } from './lazy-service';
 import { clearWebServerStateIdentity } from './server-state';
 
-const authService = createCloudAuthHttpClient({
-  baseUrl: window.location.origin,
-  expectedIdentityProvider: webExpectedIdentity,
-  onUnauthorized: handleWebSessionInvalid,
-});
+function createAuthService() {
+  const runtime = getWebRuntime();
+  return createCloudAuthHttpClient({
+    baseUrl: runtime.authBaseUrl,
+    // Mobile switches servers after discovery; resolve per request.
+    baseUrlProvider: () => getWebRuntime().authBaseUrl,
+    tokenProvider: getWebRuntime().tokenProvider,
+    onTokenReceived: (token) => getWebRuntime().persistToken(token),
+    credentials: runtime.withCredentials ? 'include' : 'omit',
+    expectedIdentityProvider: webExpectedIdentity,
+    onUnauthorized: handleWebSessionInvalid,
+  });
+}
 
 const accountService = createLazyService(async () => {
   const { createAccountHttpClient } = await import('@memoflow/account-client');
-  return createAccountHttpClient(resultHttpClient);
+  return createAccountHttpClient(getResultHttpClient());
 });
 
 const goalService = createLazyService(async () => {
   const { createGoalHttpClient } = await import('@memoflow/goal-client');
-  return createGoalHttpClient(resultHttpClient);
+  return createGoalHttpClient(getResultHttpClient());
 });
 
 const labelService = createLazyService(async () => {
   const { createLabelHttpClient } = await import('@memoflow/label/client');
-  return createLabelHttpClient(resultHttpClient);
+  return createLabelHttpClient(getResultHttpClient());
 });
 
 const goalKnowledgeService = createLazyService(async () => {
   const { createGoalKnowledgeHttpClient } = await import('@memoflow/relation/client');
-  return createGoalKnowledgeHttpClient(resultHttpClient);
+  return createGoalKnowledgeHttpClient(getResultHttpClient());
 });
 
 const notificationService = createLazyService(async () => {
   const { createNotificationHttpClient } = await import('@memoflow/notification-client');
-  return createNotificationHttpClient(resultHttpClient);
+  return createNotificationHttpClient(getResultHttpClient());
 });
 
 export function executeWebNotificationAction(request: ExecuteNotificationActionReq) {
@@ -93,60 +102,62 @@ export function executeWebNotificationAction(request: ExecuteNotificationActionR
 
 const repositoryService = createLazyService(async () => {
   const { createRepositoryHttpClient } = await import('@memoflow/repository-client');
-  return createRepositoryHttpClient(resultHttpClient);
+  return createRepositoryHttpClient(getResultHttpClient());
 });
 
 const routineService = createLazyService(async () => {
   const { createRoutineHttpClient } = await import('@memoflow/routine-client');
-  return createRoutineHttpClient(resultHttpClient);
+  return createRoutineHttpClient(getResultHttpClient());
 });
 
 const scheduleService = createLazyService(async () => {
   const { createScheduleHttpClient } = await import('@memoflow/schedule-client');
-  return createScheduleHttpClient(resultHttpClient);
+  return createScheduleHttpClient(getResultHttpClient());
 });
 
 const settingService = createLazyService(async () => {
   const { createSettingHttpClient } = await import('@memoflow/setting-client');
-  return createSettingHttpClient(resultHttpClient);
+  return createSettingHttpClient(getResultHttpClient());
 });
 
 const dataPortabilityService = createLazyService(async () => {
   const { createDataPortabilityHttpClient } = await import('@memoflow/data-portability/client');
-  return createDataPortabilityHttpClient(resultHttpClient);
+  return createDataPortabilityHttpClient(getResultHttpClient());
 });
 
 const aiClient = createLazyService(async () => {
   const { createAIHttpClient } = await import('@memoflow/ai-client');
-  return createAIHttpClient(resultHttpClient);
+  return createAIHttpClient(getResultHttpClient());
 });
 
 const agentRegistryClient = createLazyService(async () => {
   const { createAgentRegistryHttpClient } = await import('@memoflow/ai-client');
-  return createAgentRegistryHttpClient(resultHttpClient);
+  return createAgentRegistryHttpClient(getResultHttpClient());
 });
 
 const aiAssistantRuntime = createLazyService(async () => {
   const { createAssistantRuntimeHttpClient } = await import('@memoflow/ai-client');
-  return createAssistantRuntimeHttpClient(resultHttpClient);
+  return createAssistantRuntimeHttpClient(getResultHttpClient());
 });
 
 const aiWorkflowRuntime = createLazyService(async () => {
   const { createWorkflowRuntimeHttpClient } = await import('@memoflow/ai-client');
-  return createWorkflowRuntimeHttpClient(resultHttpClient);
+  return createWorkflowRuntimeHttpClient(getResultHttpClient());
 });
 
 const aiRuntimeUsage = createLazyService(async () => {
   const { createRuntimeUsageHttpClient } = await import('@memoflow/ai-client');
-  return createRuntimeUsageHttpClient(resultHttpClient);
+  return createRuntimeUsageHttpClient(getResultHttpClient());
 });
 
 const taskService = createLazyService(async () => {
   const { createTaskHttpClient } = await import('@memoflow/task-client');
-  return createTaskHttpClient(resultHttpClient);
+  return createTaskHttpClient(getResultHttpClient());
 });
 
 export function installAppServices(app: App): void {
+  const runtime = getWebRuntime();
+  const authService = createAuthService();
   installAccountUiHost();
   installGoalUiHost();
   installAiUiHost();
@@ -161,8 +172,10 @@ export function installAppServices(app: App): void {
   app.provide(CLOUD_AVATAR_SYNC_STORE_KEY, createWebCloudAvatarSyncStore());
   app.provide(
     EXTERNAL_AGENT_SERVICE_KEY,
-    createExternalAgentHttpClient(window.location.origin, {
+    createExternalAgentHttpClient(runtime.authBaseUrl, {
       expectedIdentityProvider: webExpectedIdentity,
+      tokenProvider: runtime.tokenProvider,
+      credentials: runtime.withCredentials ? 'include' : 'omit',
     }),
   );
   app.provide(GOAL_SERVICE_KEY, goalService);

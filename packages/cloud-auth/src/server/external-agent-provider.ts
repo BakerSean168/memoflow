@@ -27,6 +27,13 @@ export interface ExternalAgentOAuthOptions {
   readonly resolveIdentity?: (request: Request) => Promise<string | null>;
   /** Fixed-window read budget per connection; defaults to the calibrated gateway limit. */
   readonly readQuotaPerMinute?: number;
+  /**
+   * Whether authorizing an external agent requires a verified email. Defaults
+   * to `true`. The API passes `AUTH_REQUIRE_EMAIL_VERIFICATION` so that when
+   * email verification is not enforced, a freshly signed-up (unverified) user
+   * is not silently denied the agent OAuth consent flow.
+   */
+  readonly requireEmailVerified?: boolean;
 }
 
 export const CONNECTION_CLAIM = 'urn:memoflow:connection_id';

@@ -32,8 +32,16 @@ import {
   registerWebServerStateStartupCancel,
 } from '../platform/server-state';
 import { createCloudAuthHttpClient } from '@memoflow/cloud-auth';
+import { getWebRuntime, initWebRuntime } from '../platform/mobile/runtime';
+import { createAuthorizedEventSource } from '../platform/mobile/fetch-event-source';
 
 export async function bootstrapMainApp() {
+  // Resolve the runtime before any client is built: a bundled Capacitor shell
+  // points at its discovered server with a Bearer token, a browser tab keeps
+  // the same-origin cookie lane.
+  await initWebRuntime();
+  const webRuntime = getWebRuntime();
+
   const app = createApp(App);
 
   const pinia = createPinia();
@@ -43,7 +51,10 @@ export async function bootstrapMainApp() {
   const authStore = useAuthenticationStore();
   authStore.setIsInitializing(true);
   const cloudSession = await createCloudAuthHttpClient({
-    baseUrl: window.location.origin,
+    baseUrl: webRuntime.authBaseUrl,
+    baseUrlProvider: () => getWebRuntime().authBaseUrl,
+    tokenProvider: getWebRuntime().tokenProvider,
+    credentials: webRuntime.withCredentials ? 'include' : 'omit',
   }).getSession();
   if (cloudSession.ok) {
     authStore.hydrateCloudSession(cloudSession.data);
@@ -99,10 +110,18 @@ export async function bootstrapMainApp() {
     // Cursor is scoped by identity so account B never inherits account A's cursor (P2-5).
     // cursor 按 identity 隔离，账户 B 不会继承账户 A 的游标（P2-5）。
     const sseCursorKey = `memoflow:notifications:sse-cursor:${identityScope()}`;
+    // Bundled shells reach a different origin than the WebView, so the SSE URL
+    // is absolute and the stream carries the Bearer token via fetch (never a URL
+    // token); browser tabs keep the same-origin EventSource.
+    const sseOrigin =
+      webRuntime.mode === 'bundled' ? webRuntime.authBaseUrl : window.location.origin;
     const sseSource = createNotificationSseInvalidationSource({
       dispatcher: runtime.dispatcher,
       identityScope,
-      url: `${window.location.origin}/api/v1/notifications/sse`,
+      url: `${sseOrigin}/api/v1/notifications/sse`,
+      ...(webRuntime.mode === 'bundled'
+        ? { eventSource: createAuthorizedEventSource(webRuntime) }
+        : {}),
       presentInAppDispatch: (event) => {
         presentWebLiveNotification(event, {
           executeAction: executeWebNotificationAction,

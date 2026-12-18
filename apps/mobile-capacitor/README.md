@@ -21,11 +21,17 @@ removed in this phase.
 | `remote`  | `remote`         | `https://memoflow.bakersean.top` (or `CAPACITOR_SERVER_URL`) | Default; same-origin cookies / SSE / EventSource work out of the box |
 | `bundled` | `bundled`        | `apps/web/dist` synced into the APK (`https://localhost`)    | Offline-capable build; see caveats in [docs/build.md](docs/build.md) |
 
-The bundled mode loads the local web bundle, but calls to the hosted API from
-`https://localhost` currently hit CORS / Better Auth `trustedOrigins` restrictions. Do
-not enable CapacitorHttp to work around it: it breaks `fetch` SSE streaming and
-`EventSource`. The production plan is to reach M1 using the bundled mode once the server
-trusts the local origin, while `remote` remains the working fallback.
+The bundled mode loads the local web bundle and talks to the discovered server with a
+Bearer session token held in native secure storage (single-address discovery through
+`GET /api/v1/server-info`). The API bakes in exact CORS / Better Auth trust for
+`https://localhost` and `capacitor://localhost` (no wildcard, no env change), and the
+notification stream is read with `fetch` so the token travels in the `Authorization`
+header, never in the URL. Do not enable CapacitorHttp: it breaks `fetch` SSE streaming
+and notification SSE.
+
+Device builds must bundle `capacitor-secure-storage-plugin` (Android Keystore-backed);
+the web runtime loads it lazily and fails closed (no plaintext localStorage) when it is
+absent.
 
 ## Nx targets (manual only)
 

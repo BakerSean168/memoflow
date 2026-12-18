@@ -5,6 +5,7 @@ import type { ILogger } from '@memoflow/utils/logger';
 import {
   createAuthMiddleware,
   createExpectedIdentityMiddleware,
+  createRequireEmailVerifiedMiddleware,
   type AuthenticatedRequest,
 } from './auth-middleware';
 import type { RequestContext } from '@memoflow/transport-contracts';
@@ -241,5 +242,39 @@ describe('cloud auth middleware', () => {
       }),
     );
     expect(next).not.toHaveBeenCalled();
+  });
+});
+
+describe('require-email-verified gate (AUTH_REQUIRE_EMAIL_VERIFICATION)', () => {
+  it('blocks an unverified principal when enforcement is on (historical default)', () => {
+    const req = requestStub({ user: { identityId: 'user-id', emailVerified: false } });
+    const res = responseStub();
+    const next = vi.fn() as unknown as NextFunction;
+
+    createRequireEmailVerifiedMiddleware(true)(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('passes an unverified principal through when enforcement is off (default non-enforced mode)', () => {
+    const req = requestStub({ user: { identityId: 'user-id', emailVerified: false } });
+    const res = responseStub();
+    const next = vi.fn() as unknown as NextFunction;
+
+    createRequireEmailVerifiedMiddleware(false)(req, res, next);
+
+    expect(res.status).not.toHaveBeenCalled();
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it('passes a verified principal through when enforcement is on', () => {
+    const req = requestStub({ user: { identityId: 'user-id', emailVerified: true } });
+    const res = responseStub();
+    const next = vi.fn() as unknown as NextFunction;
+
+    createRequireEmailVerifiedMiddleware(true)(req, res, next);
+
+    expect(next).toHaveBeenCalledOnce();
   });
 });

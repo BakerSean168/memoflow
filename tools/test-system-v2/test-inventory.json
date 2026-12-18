@@ -876,6 +876,26 @@
       ]
     },
     {
+      "path": "apps/api/src/shared/infrastructure/http/controllers/server-info-cors.http.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/api/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "apps/api/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "apps/api/src/shared/infrastructure/http/controllers/server-info.controller.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/api/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "apps/api/vitest.config.ts"
+      ]
+    },
+    {
       "path": "apps/api/src/shared/infrastructure/http/middlewares/authMiddleware.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -3021,6 +3041,14 @@
     },
     {
       "path": "apps/web/src/platform/lazy-service.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/web/src/platform/mobile/mobile-runtime.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/web/vitest.config.ts"
@@ -13816,7 +13844,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 75
+      "fileCount": 77
     },
     {
       "id": "packages/account/vitest.config.ts",
@@ -14296,7 +14324,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 75
+      "fileCount": 77
     },
     {
       "id": "apps/desktop/vitest.config.ts",
@@ -14317,7 +14345,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 21
+      "fileCount": 22
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14870,6 +14898,8 @@
       "apps/api/src/shared/infrastructure/http/controllers/logs.controller.spec.ts",
       "apps/api/src/shared/infrastructure/http/controllers/metrics-result-envelope.surface.spec.ts",
       "apps/api/src/shared/infrastructure/http/controllers/metrics.controller.spec.ts",
+      "apps/api/src/shared/infrastructure/http/controllers/server-info-cors.http.spec.ts",
+      "apps/api/src/shared/infrastructure/http/controllers/server-info.controller.spec.ts",
       "apps/api/src/shared/infrastructure/http/middlewares/authMiddleware.spec.ts",
       "apps/api/src/shared/infrastructure/http/middlewares/request-context.middleware.spec.ts",
       "apps/api/src/shared/infrastructure/middleware/error-result-envelope.surface.spec.ts",
@@ -15461,7 +15491,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1285,
+    "unit": 1288,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,
