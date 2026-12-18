@@ -31,10 +31,7 @@ export async function writeConfirmedNoteInScope(
     throw new LocalVaultRuntimeError('CONFLICT', 'The reviewed Vault is no longer selected');
   }
   if (!request.proposalId.trim() || !request.requestId.trim() || request.proposalRevision < 1) {
-    throw new LocalVaultRuntimeError(
-      'VALIDATION_ERROR',
-      'Confirmed proposal metadata is required',
-    );
+    throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Confirmed proposal metadata is required');
   }
   const parsedDocumentId = KnowledgeDocumentIdSchema.safeParse(request.knowledgeDocumentId);
   if (!parsedDocumentId.success) {

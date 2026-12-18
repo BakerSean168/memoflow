@@ -25,9 +25,7 @@ export async function observeHealth(
   } catch (error) {
     state = isMissing(error) ? 'Missing' : 'Unreadable';
     detail =
-      state === 'Missing'
-        ? 'Selected Vault root is missing'
-        : 'Selected Vault root is unreadable';
+      state === 'Missing' ? 'Selected Vault root is missing' : 'Selected Vault root is unreadable';
   }
   return {
     bindingId: binding.id,

@@ -43,10 +43,16 @@ export interface NoteWriterHooks {
   assertScope(scope: VaultReadScope): void;
   ensureSafeParent(root: string, parent: string): Promise<void>;
   invalidateNoteProjection(relativePath: string): void;
-  readNoteInScope(scope: VaultReadScope, request: { relativePath: string }): Promise<LocalVaultNoteDTO>;
+  readNoteInScope(
+    scope: VaultReadScope,
+    request: { relativePath: string },
+  ): Promise<LocalVaultNoteDTO>;
   mintUniqueDocumentId(scope: VaultReadScope): Promise<KnowledgeDocumentId>;
   collectVaultDocumentIds(scope: VaultReadScope): Promise<Map<string, string[]>>;
-  walkNotesForIdentityConflict(scope: VaultReadScope, knowledgeDocumentId: KnowledgeDocumentId): Promise<void>;
+  walkNotesForIdentityConflict(
+    scope: VaultReadScope,
+    knowledgeDocumentId: KnowledgeDocumentId,
+  ): Promise<void>;
   loadLedger(): Promise<WriteLedger>;
   appendWriteLedgerEntry(ledger: WriteLedger, entry: WriteLedgerEntry): Promise<void>;
   recordWriteFailure(ledger: WriteLedger, entry: WriteFailureEntry): Promise<void>;

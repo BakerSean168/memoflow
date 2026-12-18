@@ -75,8 +75,7 @@ export async function searchVaultInScope(
     }
 
     const pathSegments = normalizedPath.split('/');
-    const basename =
-      pathSegments[pathSegments.length - 1]?.replace(/\.md$/u, '') ?? normalizedPath;
+    const basename = pathSegments[pathSegments.length - 1]?.replace(/\.md$/u, '') ?? normalizedPath;
     let score = 0;
     if (normalizedTitle === normalizedQuery) score += 2_000;
     else if (normalizedTitle.startsWith(normalizedQuery)) score += 1_200;

@@ -12,7 +12,6 @@ import type {
   LocalVaultBindingClientDTO,
   LocalVaultBindingSnapshotDTO,
   LocalVaultGitChanges,
-  LocalVaultHealthDTO,
   LocalVaultNoteDTO,
   LocalVaultNoteSummaryDTO,
   LocalVaultNoteWriteReq,

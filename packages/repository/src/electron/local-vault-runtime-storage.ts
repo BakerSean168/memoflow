@@ -16,7 +16,10 @@ import type {
   WriteLedgerEntry,
 } from './local-vault-runtime-model';
 
-export const SYNC_IGNORED_DIRECTORIES = new Set([...DEFAULT_EXCLUDED_DIRECTORY_NAMES, '.memory-flow']);
+export const SYNC_IGNORED_DIRECTORIES = new Set([
+  ...DEFAULT_EXCLUDED_DIRECTORY_NAMES,
+  '.memory-flow',
+]);
 
 /** Walks the Vault and reports whether any real user content exists for sync inspection. */
 export async function containsUserContent(

@@ -29,7 +29,10 @@ export async function readNoteInScope(
   assertScope(scope);
   if (!stat.isFile() || stat.size > MAX_NOTE_BYTES) {
     noteCache.forget(relativePath);
-    throw new LocalVaultRuntimeError('VALIDATION_ERROR', 'Vault note is not a readable Markdown file');
+    throw new LocalVaultRuntimeError(
+      'VALIDATION_ERROR',
+      'Vault note is not a readable Markdown file',
+    );
   }
   const version = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
   const cached = noteCache.get(relativePath);

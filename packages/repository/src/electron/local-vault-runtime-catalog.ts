@@ -34,7 +34,10 @@ export interface WalkNotesOptions {
 
 export interface WalkNotesHooks {
   assertScope(scope: VaultReadScope): void;
-  readNoteInScope(scope: VaultReadScope, request: { relativePath: string }): Promise<LocalVaultNoteDTO>;
+  readNoteInScope(
+    scope: VaultReadScope,
+    request: { relativePath: string },
+  ): Promise<LocalVaultNoteDTO>;
   readCollectionSettings(bindingId: string): Promise<KnowledgeNoteCollectionSettings>;
   noteCache: LocalVaultNoteCache;
 }
