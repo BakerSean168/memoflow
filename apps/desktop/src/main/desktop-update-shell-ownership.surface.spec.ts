@@ -3,6 +3,13 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const mainSource = fs.readFileSync(path.join(__dirname, 'main.ts'), 'utf8');
+// #1677 Phase 3 split: shell initialization (Phase A) moved from `main.ts` to
+// `lifecycle/shell-runtime.ts`; Desktop Update shell ownership is asserted on
+// that module now. `main.ts` stays a thin entry and only registers lifecycle.
+const shellRuntimeSource = fs.readFileSync(
+  path.join(__dirname, 'lifecycle/shell-runtime.ts'),
+  'utf8',
+);
 const runtimeSource = fs.readFileSync(path.join(__dirname, 'desktop-main-runtime.ts'), 'utf8');
 const profileRuntimeSource = fs.readFileSync(
   path.join(__dirname, 'profile/desktop-profile-runtime-manager.ts'),
@@ -15,14 +22,14 @@ const windowManagerSource = fs.readFileSync(
 
 describe('Desktop Update shell ownership surface', () => {
   it('composes Desktop Update exactly once in initializeShellRuntime', () => {
-    expect(mainSource.match(/composeDesktopUpdateShellRuntime\(/g)).toHaveLength(1);
-    expect(mainSource.match(/new UpdateInstallCoordinator\(/g)).toHaveLength(1);
-    expect(mainSource.match(/new DesktopUpdateDiagnosticsService\(/g)).toHaveLength(1);
-    expect(mainSource.match(/registerDesktopUpdateIpc\(/g)).toHaveLength(1);
+    expect(shellRuntimeSource.match(/composeDesktopUpdateShellRuntime\(/g)).toHaveLength(1);
+    expect(shellRuntimeSource.match(/new UpdateInstallCoordinator\(/g)).toHaveLength(1);
+    expect(shellRuntimeSource.match(/new DesktopUpdateDiagnosticsService\(/g)).toHaveLength(1);
+    expect(shellRuntimeSource.match(/registerDesktopUpdateIpc\(/g)).toHaveLength(1);
 
-    const shellStart = mainSource.indexOf('async function initializeShellRuntime');
-    const composition = mainSource.indexOf('composeDesktopUpdateShellRuntime(');
-    const businessModules = mainSource.indexOf('async function registerBusinessModules');
+    const shellStart = shellRuntimeSource.indexOf('export async function initializeShellRuntime');
+    const composition = shellRuntimeSource.indexOf('composeDesktopUpdateShellRuntime(');
+    const businessModules = mainSource.indexOf('registerBusinessModules');
 
     expect(shellStart).toBeGreaterThan(-1);
     expect(composition).toBeGreaterThan(shellStart);
@@ -30,8 +37,8 @@ describe('Desktop Update shell ownership surface', () => {
   });
 
   it('guards shell initialization against duplicate process-owned composition', () => {
-    expect(mainSource).toContain(
-      "if (mainRuntime) {\n    logger.warn('Shell runtime is already initialized; reusing process-owned runtime');\n    return;",
+    expect(shellRuntimeSource).toContain(
+      "if (deps.getMainRuntime()) {\n    logger.warn('Shell runtime is already initialized; reusing process-owned runtime');\n    return;",
     );
   });
 
@@ -54,21 +61,25 @@ describe('Desktop Update shell ownership surface', () => {
   });
 
   it('registers canonical updater IPC only after the process-owned coordinator initializes', () => {
-    const initialization = mainSource.indexOf('await desktopUpdateShell.coordinator.initialize()');
-    const ipcRegistration = mainSource.indexOf('registerDesktopUpdateIpc({');
+    const initialization = shellRuntimeSource.indexOf(
+      'await desktopUpdateShell.coordinator.initialize()',
+    );
+    const ipcRegistration = shellRuntimeSource.indexOf('registerDesktopUpdateIpc({');
 
     expect(initialization).toBeGreaterThan(-1);
     expect(ipcRegistration).toBeGreaterThan(initialization);
-    expect(mainSource).toContain('mainRuntime.setDesktopUpdateIpcDisposer');
+    expect(shellRuntimeSource).toContain('mainRuntime.setDesktopUpdateIpcDisposer');
     expect(runtimeSource).toContain('this._desktopUpdateIpcDisposer?.()');
   });
 
   it('verifies the device-local install receipt before ProfileRegistry initialization', () => {
-    const verification = mainSource.indexOf('verifyPendingDesktopUpdateInstall(');
-    const profileRegistry = mainSource.indexOf('const profileRegistry = new ProfileRegistry');
+    const verification = shellRuntimeSource.indexOf('verifyPendingDesktopUpdateInstall(');
+    const profileRegistry = shellRuntimeSource.indexOf(
+      'const profileRegistry = new ProfileRegistry',
+    );
 
     expect(verification).toBeGreaterThan(-1);
     expect(profileRegistry).toBeGreaterThan(verification);
-    expect(mainSource).toContain('new FileDesktopUpdateInstallReceiptStore');
+    expect(shellRuntimeSource).toContain('new FileDesktopUpdateInstallReceiptStore');
   });
 });
