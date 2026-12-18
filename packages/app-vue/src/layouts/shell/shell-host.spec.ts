@@ -1411,3 +1411,113 @@ describe('MobileAiGuidePage slice 5 — AI guide page and current server', () =>
     expect(wrapper.find('[data-testid="mobile-me-sign-out"]').exists()).toBe(false);
   });
 });
+
+/**
+ * Slice 6（Issue #1685）— 启用状态与窄屏四宽度的对照验收锁定。
+ *
+ * 窄屏壳是已交付的手机形态：三个一级入口全部启用、各自落到自己的根页；
+ * 业务 Header 的胶囊行是唯一允许横滑的区域，页面本身永远不被撑宽；胶囊只放
+ * 图标与计数，不再有会被截成「任…/日…」的模块文字标签。
+ *
+ * 真实浏览器（Chromium）里 360/390/412/430 CSS px 的对照测量结果记在 PR 正文；
+ * 这里锁定该测量所依赖的契约，避免后续改动把横溢或截断带回来。
+ */
+describe('MobileShell slice 6 — enablement and narrow-width acceptance', () => {
+  const NARROW_WIDTHS = [360, 390, 412, 430];
+
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+  });
+
+  it('enables every first-level entry with no leftover switch, placeholder or disabled tab', async () => {
+    const business = await mountHost('/');
+    const me = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
+    const ai = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
+
+    for (const { wrapper } of [business, me, ai]) {
+      const tabs = wrapper.findAll('[data-testid^="mobile-tab-"]');
+      expect(tabs.map((tab) => tab.attributes('data-testid'))).toEqual([
+        'mobile-tab-me',
+        'mobile-tab-ai',
+        'mobile-tab-business',
+      ]);
+      for (const tab of tabs) {
+        // 入口不得留成未完成的开关：不禁用、不隐藏、不留空标签。
+        expect(tab.attributes('disabled')).toBeUndefined();
+        expect(tab.attributes('aria-disabled')).toBeUndefined();
+        expect(tab.attributes('aria-hidden')).toBeUndefined();
+        expect(tab.attributes('hidden')).toBeUndefined();
+        expect(tab.classes()).not.toContain('invisible');
+        expect(tab.classes()).not.toContain('hidden');
+        expect(tab.text().trim().length).toBeGreaterThan(0);
+      }
+    }
+
+    // 每个入口各自挂真实页面，没有共用占位页。
+    expect(business.wrapper.find('[data-testid="mobile-business-home"]').exists()).toBe(true);
+    expect(business.wrapper.find('[data-testid="mobile-me-page"]').exists()).toBe(false);
+    expect(business.wrapper.find('[data-testid="mobile-ai-guide"]').exists()).toBe(false);
+    expect(me.wrapper.find('[data-testid="mobile-me-page"]').exists()).toBe(true);
+    expect(me.wrapper.find('[data-testid="mobile-business-home"]').exists()).toBe(false);
+    expect(me.wrapper.find('[data-testid="mobile-ai-guide"]').exists()).toBe(false);
+    expect(ai.wrapper.find('[data-testid="mobile-ai-guide"]').exists()).toBe(true);
+    expect(ai.wrapper.find('[data-testid="mobile-business-home"]').exists()).toBe(false);
+    expect(ai.wrapper.find('[data-testid="mobile-me-page"]').exists()).toBe(false);
+  });
+
+  it('keeps the narrow layout contracts at 360 / 390 / 412 / 430 CSS px', async () => {
+    for (const width of NARROW_WIDTHS) {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+      const { wrapper } = await mountHost('/');
+
+      // 壳自己吃掉视口：任何内容都撑不宽页面（实测 scrollWidth === clientWidth）。
+      const shell = wrapper.get('[data-testid="mobile-shell"]');
+      expect(shell.classes()).toContain('w-full');
+      expect(shell.classes()).toContain('overflow-hidden');
+      expect(shell.classes()).toContain('flex-col');
+
+      // 底栏：三等分、始终在场、不被内容挤掉。
+      const nav = wrapper.get('[data-testid="mobile-bottom-nav"]');
+      expect(nav.classes()).toContain('grid-cols-3');
+      expect(nav.classes()).toContain('shrink-0');
+      expect(nav.findAll('[data-testid^="mobile-tab-"]')).toHaveLength(3);
+
+      // 业务 Header 的胶囊行是唯一横滑容器：胶囊变多或变大时在行内横滑，
+      // 页面不被撑宽，正文不换行。
+      const capsuleRow = wrapper.get('[data-testid="mobile-business-capsules"]');
+      expect(capsuleRow.classes()).toContain('overflow-x-auto');
+
+      for (const capsule of wrapper.findAll('[data-testid^="mobile-capsule-"]')) {
+        // 按内容增宽（不缩热区），行内横滑兜底。
+        expect(capsule.classes()).toContain('min-w-max');
+        // 只放图标与计数：这里不再有会被截成「任…/日…」的模块文字标签。
+        expect(capsule.findAll('svg')).toHaveLength(1);
+        const slots = capsule.findAll('span');
+        expect(slots).toHaveLength(1);
+        // 计数槽够宽且等宽数字：0 / 9 / 99 / 99+ 都不溢出。
+        expect(slots[0]!.classes()).toContain('min-w-6');
+        expect(slots[0]!.classes()).toContain('tabular-nums');
+        expect(slots[0]!.text()).toMatch(/^(\d+|99\+|—)$/);
+      }
+    }
+  });
+
+  it('keeps the three entries at the 767px narrow edge and the desktop shell from 768px upward', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 767 });
+    const narrow = await mountHost('/');
+    expect(narrow.wrapper.find('[data-testid="mobile-shell"]').exists()).toBe(true);
+    expect(narrow.wrapper.findAll('[data-testid^="mobile-tab-"]')).toHaveLength(3);
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 768 });
+    const wide = await mountHost('/');
+    expect(wide.wrapper.find('[data-testid="desktop-shell-probe"]').exists()).toBe(true);
+    expect(wide.wrapper.find('[data-testid="mobile-shell"]').exists()).toBe(false);
+
+    // Electron 任意宽度都用桌面壳，窄窗口也不例外。
+    hostState.desktop = true;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    const electron = await mountHost('/');
+    expect(electron.wrapper.find('[data-testid="desktop-shell-probe"]').exists()).toBe(true);
+    expect(electron.wrapper.find('[data-testid="mobile-shell"]').exists()).toBe(false);
+  });
+});

@@ -18,8 +18,9 @@
  * content area, safe-area padding (top/bottom applied exactly once by the
  * mobile shell) and the bottom bar collapse while a text input is focused.
  * A first-level tab switch replaces the URL, so repeatedly tapping the three
- * entries never stacks history. The Home content, the "我" page body and the
- * AI page remain minimal placeholders until their own slices land.
+ * entries never stacks history. Slices 3–5 landed the three real pages: the
+ * business Home (capsule header + 今日概览), the 「我」 page and the AI
+ * connection guide — no entry is a placeholder any more.
  */
 import type { LocationQuery, LocationQueryRaw } from 'vue-router';
 import { WORKSPACE_COMPACT_BREAKPOINT } from './panel-geometry';

@@ -20,11 +20,15 @@
  * - 手机壳内不挂 WindowHeader / BusinessPanel / ShellAccountMenu / 切换按钮。
  *
  * 切片 3：「业务」入口的内容区交给 MobileBusinessHome（胶囊 Header + 业务
- * Home / 单个模块 RouterView）；AI 引导页仍是最小占位。
+ * Home / 单个模块 RouterView）。
  * 切片 4：「我」入口的内容区交给 MobileMePage（传统手机用户页面：真实身份 +
  * 服务器地址、资料 / 设置 / 退出登录入口；无同步/更新服务不显示对应行）。
  * 切片 5：AI 入口的内容区交给 MobileAiGuidePage（整页连接引导：当前服务器 +
  * 连接动作；未连接不展示假发送框，能力未就绪就明说）。
+ *
+ * 切片 6（启用与对照验收）：三个入口都已挂真实页面，没有未完成入口残留的
+ * 开关或占位；窄屏四宽度（360/390/412/430 CSS px）的对照核查结论见 PR 正文，
+ * 契约由 shell-host.spec.ts 的定向回归锁定。
  */
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
