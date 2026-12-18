@@ -19,13 +19,15 @@
  *   键盘恢复。仅 Web 层判定（`isMobileKeyboardOpen`），不改原生插件。
  * - 手机壳内不挂 WindowHeader / BusinessPanel / ShellAccountMenu / 切换按钮。
  *
- * 未决项（Home 内容、「我」页、AI 引导页）本片只保留最小占位，不预埋。
+ * 切片 3：「业务」入口的内容区交给 MobileBusinessHome（胶囊 Header + 业务
+ * Home / 单个模块 RouterView）；「我」页与 AI 引导页仍是最小占位，不预埋。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { LayoutGrid, MessageSquare, User, type LucideIcon } from '@lucide/vue';
 import { getI18nGlobal } from '../../plugins/i18n';
 import { useRouter, useRoute } from 'vue-router';
+import { GoalSurfaceLeaveGuardKey, GoalSurfaceStatusSinkKey } from '@memoflow/goal-ui';
 import {
   MOBILE_SHELL_SECTIONS,
   isMobileKeyboardOpen,
@@ -36,9 +38,25 @@ import {
   type MobileShellSection,
 } from './shell-fork';
 import { canLeaveBusinessSurface, navigateBusinessSurface } from './surface-leave-protocol';
+import { isMobileBusinessRoot } from './mobile-business-home';
+import MobileBusinessHome from './MobileBusinessHome.vue';
+import { useAppShellStore } from './useAppShellStore';
 
 const route = useRoute();
 const router = useRouter();
+const store = useAppShellStore();
+
+/**
+ * 草稿保护：窄屏业务壳没有右侧面板，但模块视图（Goal 等）仍通过状态汇上报
+ * dirty / busy，离开检查据此拦截。窄屏不创建 BusinessTab，也不改写持久化的
+ * 桌面 panelSurface——离开检查的 surface 由调用方显式声明。
+ */
+provide(GoalSurfaceStatusSinkKey, {
+  setSurfaceStatus: (status) => store.setSurfaceStatus(status),
+});
+provide(GoalSurfaceLeaveGuardKey, (translate, to) =>
+  canLeaveBusinessSurface(translate, to, { surface: 'business' }),
+);
 /**
  * The selected tab follows the committed URL only — no last-page storage.
  * Module deep links resolve to business, `/?section=me|ai` to the other roots.
@@ -191,14 +209,26 @@ onBeforeUnmount(() => {
   focusedTextEntry = false;
 });
 
+/**
+ * 业务入口当前是否停在根页。模块页上重按「业务」回到业务 Home
+ * （规格 §2「重按业务回 Home」/ §4「模块根回 Home」）；已在根页时重按不动。
+ */
+const atSectionRoot = computed(() => {
+  if (section.value !== 'business') return true;
+  return isMobileBusinessRoot(route.path);
+});
+
 async function selectSection(next: MobileShellSection): Promise<void> {
-  if (!shouldNavigateMobileSection(section.value, next)) return;
+  if (!shouldNavigateMobileSection(section.value, next, { atSectionRoot: atSectionRoot.value })) {
+    return;
+  }
   const target = mobileSectionLocation(next);
   // Unified leave protocol: busy / dirty-cancel keeps URL, selection and the
   // in-progress edit untouched. Route guards still run on the navigation, and
   // a rejected guard keeps the committed URL (and therefore selection) as is.
-  if (!(await canLeaveBusinessSurface(t))) return;
-  await navigateBusinessSurface(router, target, t, true);
+  // 窄屏业务壳没有桌面 Tab，surface 由调用方显式声明。
+  if (!(await canLeaveBusinessSurface(t, undefined, { surface: 'business' }))) return;
+  await navigateBusinessSurface(router, target, t, true, { surface: 'business' });
 }
 </script>
 
@@ -214,7 +244,8 @@ async function selectSection(next: MobileShellSection): Promise<void> {
       data-testid="mobile-shell-content"
       :style="contentSafeAreaStyle"
     >
-      <router-view />
+      <MobileBusinessHome v-if="section === 'business'" />
+      <router-view v-else />
     </div>
 
     <nav
