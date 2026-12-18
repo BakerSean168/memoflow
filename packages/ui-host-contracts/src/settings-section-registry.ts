@@ -97,7 +97,10 @@ export interface SettingsSectionRegistry {
 export function createSettingsSectionRegistry(): SettingsSectionRegistry {
   const byId = new Map<SettingsSectionId, SettingsSectionDescriptor>();
 
-  function assertRegistrable(descriptor: SettingsSectionDescriptor, pending: Map<string, unknown>): void {
+  function assertRegistrable(
+    descriptor: SettingsSectionDescriptor,
+    pending: Map<string, unknown>,
+  ): void {
     if (!descriptor.id) {
       throw new Error('Settings section descriptor is missing an id.');
     }

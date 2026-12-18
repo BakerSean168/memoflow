@@ -20,7 +20,11 @@ const alwaysAvailable = { desktopStartup: true, desktopUpdate: true };
 describe('createSettingsSectionRegistry', () => {
   it('returns available sections sorted by order regardless of registration order', () => {
     const registry = createSettingsSectionRegistry();
-    registry.registerAll([section('account', 50), section('appearance', 20), section('shortcuts', 10)]);
+    registry.registerAll([
+      section('account', 50),
+      section('appearance', 20),
+      section('shortcuts', 10),
+    ]);
 
     expect(registry.list(alwaysAvailable).map((s) => s.id)).toEqual([
       'shortcuts',
@@ -44,9 +48,9 @@ describe('createSettingsSectionRegistry', () => {
       section('updates', 100, { isAvailable: (a) => a.desktopUpdate }),
     ]);
 
-    expect(registry.list({ desktopStartup: false, desktopUpdate: false }).map((s) => s.id)).toEqual([
-      'shortcuts',
-    ]);
+    expect(registry.list({ desktopStartup: false, desktopUpdate: false }).map((s) => s.id)).toEqual(
+      ['shortcuts'],
+    );
     expect(registry.list({ desktopStartup: true, desktopUpdate: false }).map((s) => s.id)).toEqual([
       'shortcuts',
       'startup',
@@ -70,7 +74,9 @@ describe('createSettingsSectionRegistry', () => {
     const registry = createSettingsSectionRegistry();
     registry.register(section('data', 70));
 
-    expect(() => registry.register(section('data', 70))).toThrow(/Duplicate settings section id: data/);
+    expect(() => registry.register(section('data', 70))).toThrow(
+      /Duplicate settings section id: data/,
+    );
   });
 
   it('rejects a duplicate batch atomically without applying any descriptor', () => {

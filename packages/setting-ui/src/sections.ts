@@ -52,27 +52,34 @@ function lazySection(name: string, loader: () => Promise<{ default: Component }>
   });
 }
 
-const KeyboardSettings = lazySection('KeyboardSettings', () =>
-  import('./components/KeyboardSettings.vue'),
+const KeyboardSettings = lazySection(
+  'KeyboardSettings',
+  () => import('./components/KeyboardSettings.vue'),
 );
 const AISettings = lazySection('AISettings', () => import('./components/AISettings.vue'));
-const NotificationSettings = lazySection('NotificationSettings', () =>
-  import('./components/NotificationSettings.vue'),
+const NotificationSettings = lazySection(
+  'NotificationSettings',
+  () => import('./components/NotificationSettings.vue'),
 );
-const AccountSettingsSection = lazySection('AccountSettingsSection', () =>
-  import('./components/AccountSettingsSection.vue'),
+const AccountSettingsSection = lazySection(
+  'AccountSettingsSection',
+  () => import('./components/AccountSettingsSection.vue'),
 );
-const DataSettingsSection = lazySection('DataSettingsSection', () =>
-  import('./components/DataSettingsSection.vue'),
+const DataSettingsSection = lazySection(
+  'DataSettingsSection',
+  () => import('./components/DataSettingsSection.vue'),
 );
-const DesktopStartupSettingsSection = lazySection('DesktopStartupSettingsSection', () =>
-  import('./components/DesktopStartupSettingsSection.vue'),
+const DesktopStartupSettingsSection = lazySection(
+  'DesktopStartupSettingsSection',
+  () => import('./components/DesktopStartupSettingsSection.vue'),
 );
-const DesktopUpdateSettingsSection = lazySection('DesktopUpdateSettingsSection', () =>
-  import('./components/DesktopUpdateSettingsSection.vue'),
+const DesktopUpdateSettingsSection = lazySection(
+  'DesktopUpdateSettingsSection',
+  () => import('./components/DesktopUpdateSettingsSection.vue'),
 );
-const PluginSettingsSection = lazySection('PluginSettingsSection', () =>
-  import('./components/PluginSettingsSection.vue'),
+const PluginSettingsSection = lazySection(
+  'PluginSettingsSection',
+  () => import('./components/PluginSettingsSection.vue'),
 );
 
 /**
@@ -84,7 +91,12 @@ const PluginSettingsSection = lazySection('PluginSettingsSection', () =>
  */
 export function createSettingHubSections(): readonly SettingsSectionDescriptor[] {
   return [
-    { id: 'shortcuts', labelKey: 'setting.groups.shortcuts', order: 10, component: KeyboardSettings },
+    {
+      id: 'shortcuts',
+      labelKey: 'setting.groups.shortcuts',
+      order: 10,
+      component: KeyboardSettings,
+    },
     {
       id: 'appearance',
       labelKey: 'setting.groups.appearance',
