@@ -52,6 +52,18 @@ export interface CloudAuthHttpClientOptions {
   readonly expectedIdentityProvider?: () => string | null | undefined;
   /** Called when a guarded auth call is rejected because the tab is stale. */
   readonly onUnauthorized?: () => void;
+  /**
+   * Dynamic base URL resolved per request; overrides `baseUrl` when present.
+   * The bundled mobile client switches servers after discovery, so the auth
+   * base must not be frozen at construction time.
+   */
+  readonly baseUrlProvider?: () => string;
+  /** Bearer token source for the cookie-less bundled mobile lane. */
+  readonly tokenProvider?: { getAccessToken(): string | null };
+  /** Persist the session token on sign-in and clear it on sign-out. */
+  readonly onTokenReceived?: (token: string | null) => void;
+  /** fetch credentials mode; bundled mobile uses 'omit' (Bearer only, no cookie). */
+  readonly credentials?: RequestCredentials;
 }
 
 function account(user: BetterAuthUser) {
@@ -64,15 +76,22 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
     private readonly options: CloudAuthHttpClientOptions,
   ) {}
 
+  /** Resolve the auth base per request so mobile server switches take effect. */
+  private resolvedBaseUrl(): string {
+    return normalizeBaseUrl(this.options.baseUrlProvider?.() ?? this.baseUrl);
+  }
+
   private async request<T>(path: string, body?: unknown): Promise<Result<T>> {
     try {
       const headers: Record<string, string> = {};
       if (body !== undefined) headers['content-type'] = 'application/json';
+      const token = this.options.tokenProvider?.getAccessToken();
+      if (token) headers.authorization = `Bearer ${token}`;
       const expectedIdentity = this.options.expectedIdentityProvider?.();
       if (expectedIdentity) headers[EXPECTED_IDENTITY_HEADER] = expectedIdentity;
-      const response = await fetch(`${this.baseUrl}/api/auth${path}`, {
+      const response = await fetch(`${this.resolvedBaseUrl()}/api/auth${path}`, {
         method: body === undefined ? 'GET' : 'POST',
-        credentials: 'include',
+        credentials: this.options.credentials ?? 'include',
         headers: Object.keys(headers).length > 0 ? headers : undefined,
         body: body === undefined ? undefined : JSON.stringify(body),
       });
@@ -100,6 +119,7 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
   async signIn(request: CloudSignInRequest): Promise<Result<CloudAuthResponse>> {
     const result = await this.request<BetterAuthSignInResponse>('/sign-in/email', request);
     if (!result.ok) return result;
+    if (result.data.token) this.options.onTokenReceived?.(result.data.token);
     const session = result.data.token ? await this.getSession() : null;
     if (session && !session.ok) return session;
     return ok({
@@ -116,6 +136,7 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
       callbackURL: this.webCallbackUrl('/auth'),
     });
     if (!result.ok) return result;
+    if (result.data.token) this.options.onTokenReceived?.(result.data.token);
     const session = result.data.token ? await this.getSession() : null;
     if (session && !session.ok) return session;
     return ok({
@@ -125,8 +146,10 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
     });
   }
 
-  signOut() {
-    return this.request<void>('/sign-out', {});
+  async signOut() {
+    const result = await this.request<void>('/sign-out', {});
+    if (result.ok) this.options.onTokenReceived?.(null);
+    return result;
   }
 
   async getSession(): Promise<Result<CloudSessionState>> {

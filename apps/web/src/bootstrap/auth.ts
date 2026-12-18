@@ -11,8 +11,13 @@ import {
   applyAuthTheme,
   readPresentationPreferenceState,
 } from '../auth/presentation';
+import { initWebRuntime } from '../platform/mobile/runtime';
 
 export async function bootstrapAuthApp() {
+  // Resolve the bundled runtime before the auth client is composed so the login
+  // page can sign in against the discovered server with a Bearer token.
+  await initWebRuntime();
+
   const app = createApp(AuthApp);
 
   const presentation = readPresentationPreferenceState();

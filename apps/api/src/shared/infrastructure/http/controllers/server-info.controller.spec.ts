@@ -11,10 +11,7 @@ vi.mock('../../config/env.js', () => ({
   getGithubOAuthConfig: () => ({ clientId: 'id', clientSecret: 'secret' }),
 }));
 
-import {
-  buildServerInfoPayload,
-  serverInfoController,
-} from './server-info.controller';
+import { buildServerInfoPayload, serverInfoController } from './server-info.controller';
 
 describe('buildServerInfoPayload', () => {
   it('derives apiBase/authBase from the canonical auth base', () => {

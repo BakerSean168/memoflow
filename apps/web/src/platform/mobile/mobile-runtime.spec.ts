@@ -1,0 +1,228 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { discoverServer, normalizeServerUrl } from './discovery';
+import {
+  OFFICIAL_SERVER_URL,
+  defaultServerSelection,
+  readServerSelection,
+  writeServerSelection,
+} from './server-selection';
+import {
+  createCapacitorSecureTokenStore,
+  createMemoryTokenStore,
+  createTokenStore,
+  tokenKeyFor,
+} from './token-store';
+import { createAuthorizedEventSource } from './fetch-event-source';
+import type { WebRuntime } from './runtime';
+
+const SERVER_INFO = {
+  apiBase: 'https://self.example.com',
+  authBase: 'https://self.example.com/api/auth',
+  powersync: { configured: false, url: null },
+  github: { enabled: true },
+  minClientVersion: '0.1.0',
+};
+
+afterEach(() => {
+  delete (globalThis as { Capacitor?: unknown }).Capacitor;
+  vi.restoreAllMocks();
+});
+
+describe('discovery', () => {
+  it('normalizes a bare host to an https origin', () => {
+    const result = normalizeServerUrl('memo.example.com');
+    expect(result.ok && result.data).toBe('https://memo.example.com');
+  });
+
+  it('rejects http with an explicit https upgrade reason', () => {
+    const result = normalizeServerUrl('http://memo.example.com');
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('DISCOVERY_HTTP_REQUIRED');
+      expect(result.error.message).toContain('https://memo.example.com');
+    }
+  });
+
+  it('rejects an unparseable address with a precise message', () => {
+    const result = normalizeServerUrl('::::');
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('DISCOVERY_INVALID_URL');
+  });
+
+  it('resolves server-info from the Result envelope', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, data: SERVER_INFO }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const result = await discoverServer('self.example.com', { fetchImpl });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.baseUrl).toBe('https://self.example.com');
+      expect(result.data.info.apiBase).toBe('https://self.example.com');
+    }
+  });
+
+  it('surfaces the HTTP status on a non-2xx response', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(new Response('nope', { status: 503 }));
+    const result = await discoverServer('self.example.com', { fetchImpl });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('DISCOVERY_HTTP_STATUS');
+      expect(result.error.message).toContain('503');
+    }
+  });
+
+  it('rejects a non-conforming server-info payload', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, data: { apiBase: 'x' } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    const result = await discoverServer('self.example.com', { fetchImpl });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('DISCOVERY_BAD_RESPONSE');
+  });
+});
+
+describe('server selection', () => {
+  function fakeStorage(): Storage {
+    const map = new Map<string, string>();
+    return {
+      get length() {
+        return map.size;
+      },
+      clear: () => map.clear(),
+      getItem: (key) => map.get(key) ?? null,
+      key: (index) => [...map.keys()][index] ?? null,
+      removeItem: (key) => void map.delete(key),
+      setItem: (key, value) => void map.set(key, value),
+    };
+  }
+
+  it('defaults to the official server', () => {
+    expect(defaultServerSelection()).toEqual({ kind: 'official', baseUrl: OFFICIAL_SERVER_URL });
+    expect(readServerSelection(fakeStorage())).toEqual({
+      kind: 'official',
+      baseUrl: OFFICIAL_SERVER_URL,
+    });
+  });
+
+  it('round-trips a self-hosted selection and normalizes a guest entry', () => {
+    const storage = fakeStorage();
+    writeServerSelection({ kind: 'self-hosted', baseUrl: 'https://self.example.com' }, storage);
+    expect(readServerSelection(storage)).toEqual({
+      kind: 'self-hosted',
+      baseUrl: 'https://self.example.com',
+    });
+    storage.setItem('memoflow.mobile.server-selection', JSON.stringify({ kind: 'guest' }));
+    expect(readServerSelection(storage)).toEqual({ kind: 'guest', baseUrl: null });
+  });
+});
+
+describe('token store', () => {
+  function fakeSecureStorage(overrides: Record<string, unknown> = {}) {
+    const values = new Map<string, string>();
+    return {
+      get: vi.fn(async ({ key }: { key: string }) => ({ value: values.get(key) })),
+      set: vi.fn(async ({ key, value }: { key: string; value: string }) => {
+        values.set(key, value);
+      }),
+      remove: vi.fn(async ({ key }: { key: string }) => {
+        values.delete(key);
+      }),
+      ...overrides,
+    };
+  }
+
+  it('namespaces the key by server and profile', () => {
+    expect(tokenKeyFor('https://a.example.com', 'default')).not.toBe(
+      tokenKeyFor('https://b.example.com', 'default'),
+    );
+    expect(tokenKeyFor('https://a.example.com', 'p1')).toContain('p1');
+    expect(tokenKeyFor('https://a.example.com', 'default')).toContain(encodeURIComponent('https://a.example.com'));
+  });
+
+  it('memory store saves, loads and clears', async () => {
+    const store = createMemoryTokenStore();
+    await store.save('t1');
+    await expect(store.load()).resolves.toBe('t1');
+    await store.clear();
+    await expect(store.load()).resolves.toBeNull();
+  });
+
+  it('clears a token whose secure read fails (decrypt failure) instead of returning it', async () => {
+    const plugin = fakeSecureStorage({
+      get: vi.fn(async () => {
+        throw new Error('decrypt failed');
+      }),
+    });
+    const store = await createCapacitorSecureTokenStoreWith(plugin);
+    await expect(store.load()).resolves.toBeNull();
+    expect(plugin.remove).toHaveBeenCalled();
+  });
+
+  it('persists through the native plugin bridge', async () => {
+    const plugin = fakeSecureStorage();
+    const store = await createCapacitorSecureTokenStoreWith(plugin);
+    await store.save('tok');
+    expect(plugin.set).toHaveBeenCalledWith({ key: expect.any(String), value: 'tok' });
+    await expect(store.load()).resolves.toBe('tok');
+  });
+
+  it('uses an in-memory store on the plain web lane', async () => {
+    const store = await createTokenStore('https://self.example.com');
+    await store.save('web-token');
+    await expect(store.load()).resolves.toBe('web-token');
+  });
+
+  async function createCapacitorSecureTokenStoreWith(plugin: unknown) {
+    (globalThis as { Capacitor?: unknown }).Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: { SecureStorage: plugin },
+    };
+    return createCapacitorSecureTokenStore(tokenKeyFor('https://self.example.com'));
+  }
+});
+
+describe('authorized event source', () => {
+  it('parses notification frames and exposes lastEventId', async () => {
+    const encoder = new TextEncoder();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('event: notification\ndata: {"id":"n-1"}\nid: cursor-1\n\n'),
+        );
+        controller.close();
+      },
+    });
+    const fetchMock = vi.fn().mockResolvedValue(new Response(body, { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const runtime = {
+      getToken: () => 'tok-123',
+    } as unknown as WebRuntime;
+
+    const Ctor = createAuthorizedEventSource(runtime);
+    const source = new Ctor('https://self.example.com/api/v1/notifications/sse');
+    const received: Array<{ data: string; lastEventId: string | null }> = [];
+    source.addEventListener('notification', (event) => received.push(event));
+
+    // Give the pump a tick to read the closed stream.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://self.example.com/api/v1/notifications/sse',
+      expect.objectContaining({
+        headers: expect.objectContaining({ authorization: 'Bearer tok-123' }),
+      }),
+    );
+    expect(received).toEqual([{ data: '{"id":"n-1"}', lastEventId: 'cursor-1' }]);
+    source.close();
+    vi.unstubAllGlobals();
+  });
+});

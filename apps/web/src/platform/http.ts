@@ -1,5 +1,6 @@
 import { useAuthenticationStore } from '@memoflow/app-vue/web-core';
 import { ResultHttpClient, resetEmailVerificationCircuit } from '@memoflow/http-client';
+import { getWebRuntime } from './mobile/runtime';
 
 /** The identity the current page believes it is acting as. */
 export function webExpectedIdentity(): string | null {
@@ -18,14 +19,35 @@ export function handleWebSessionInvalid(): void {
   } catch {
     // The auth store may not be installed during early bootstrap failures.
   }
+  // A rejected Bearer token must not be reused: clear it so the bundled client
+  // returns to the login surface instead of looping on a dead session.
+  getWebRuntime().persistToken(null);
   window.location.href = '/auth';
 }
 
-export const resultHttpClient = new ResultHttpClient({
-  baseURL: '/api/v1',
-  timeout: 15000,
-  axiosConfig: { withCredentials: true },
-  onUnauthorized: handleWebSessionInvalid,
-  expectedIdentityProvider: webExpectedIdentity,
-  enableLogging: import.meta.env.DEV,
-});
+let cachedResultHttpClient: ResultHttpClient | null = null;
+
+/**
+ * ResultHttpClient bound to the current runtime. Built lazily after
+ * `initWebRuntime()` so a bundled shell points at its discovered server with a
+ * Bearer token, while a browser tab keeps same-origin cookies.
+ */
+export function getResultHttpClient(): ResultHttpClient {
+  if (cachedResultHttpClient) return cachedResultHttpClient;
+  const runtime = getWebRuntime();
+  cachedResultHttpClient = new ResultHttpClient({
+    baseURL: runtime.apiBaseUrl,
+    timeout: 15000,
+    axiosConfig: { withCredentials: runtime.withCredentials },
+    onUnauthorized: handleWebSessionInvalid,
+    expectedIdentityProvider: webExpectedIdentity,
+    tokenProvider: runtime.tokenProvider,
+    enableLogging: import.meta.env.DEV,
+  });
+  return cachedResultHttpClient;
+}
+
+/** Test seam: drop the cached client so a new runtime takes effect. */
+export function resetResultHttpClientForTests(): void {
+  cachedResultHttpClient = null;
+}
