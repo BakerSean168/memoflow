@@ -45,9 +45,7 @@ export function normalizeServerUrl(input: string): Result<string> {
   try {
     url = new URL(candidate);
   } catch {
-    return fail(
-      discoveryError('DISCOVERY_INVALID_URL', `无法解析服务器地址：${input}`, { input }),
-    );
+    return fail(discoveryError('DISCOVERY_INVALID_URL', `无法解析服务器地址：${input}`, { input }));
   }
 
   if (url.protocol === 'http:') {

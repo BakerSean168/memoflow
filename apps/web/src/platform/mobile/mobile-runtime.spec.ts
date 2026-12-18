@@ -65,9 +65,7 @@ describe('discovery', () => {
   });
 
   it('surfaces the HTTP status on a non-2xx response', async () => {
-    const fetchImpl = vi
-      .fn()
-      .mockResolvedValue(new Response('nope', { status: 503 }));
+    const fetchImpl = vi.fn().mockResolvedValue(new Response('nope', { status: 503 }));
     const result = await discoverServer('self.example.com', { fetchImpl });
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -144,7 +142,9 @@ describe('token store', () => {
       tokenKeyFor('https://b.example.com', 'default'),
     );
     expect(tokenKeyFor('https://a.example.com', 'p1')).toContain('p1');
-    expect(tokenKeyFor('https://a.example.com', 'default')).toContain(encodeURIComponent('https://a.example.com'));
+    expect(tokenKeyFor('https://a.example.com', 'default')).toContain(
+      encodeURIComponent('https://a.example.com'),
+    );
   });
 
   it('memory store saves, loads and clears', async () => {
