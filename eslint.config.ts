@@ -111,6 +111,32 @@ const transportImplementationImportGroups = [
 ] as const;
 
 /**
+ * `layer:infra` package family that the tier:ui packages must never import
+ * (Issue #1677 Phase 2c). Environment-agnostic pure helpers (escapeHtml, the
+ * pure `ILogger` contract, the runtime-local event bus) now live in
+ * `@memoflow/shared-primitives`; Node/Winston infrastructure stays behind its
+ * own infra entry points. `http-client`/`ipc-client` are already covered by the
+ * Phase 1 transport rule and are repeated here so the ban is one list.
+ */
+const layerInfraImportGroups = [
+  '@memoflow/utils',
+  '@memoflow/utils/*',
+  '@memoflow/host-runtime',
+  '@memoflow/host-runtime/*',
+  '@memoflow/agent-gateway',
+  '@memoflow/agent-gateway/*',
+  '@memoflow/cloud-auth',
+  '@memoflow/cloud-auth/*',
+  '@memoflow/database',
+  '@memoflow/database/*',
+  '@memoflow/patterns',
+  '@memoflow/patterns/*',
+  '@memoflow/scheduler',
+  '@memoflow/scheduler/*',
+  ...transportImplementationImportGroups,
+] as const;
+
+/**
  * The tier:ui package family. The list mirrors the `tier:ui` Nx project tag
  * (account-ui, ai-ui, goal-ui, notification-ui, repository-ui, routine-ui,
  * schedule-ui, setting-ui, task-ui) plus `ui-host-contracts`, the shared UI host
@@ -591,9 +617,9 @@ export default tseslint.config(
                 message: 'ADR-037: date-fns subpaths are engine-only. Use @memoflow/time.',
               },
               {
-                group: [...transportImplementationImportGroups],
+                group: [...layerInfraImportGroups],
                 message:
-                  'Issue #1677 Phase 1: tier:ui packages must not import the transport implementation packages. Use @memoflow/transport-contracts/result for error presentation and @memoflow/desktop-contracts for the Preload bridge contract.',
+                  'Issue #1677 Phase 1/2c: tier:ui packages must not import layer:infra packages. Use @memoflow/shared-primitives for pure helpers (escapeHtml, ILogger, eventBus), @memoflow/transport-contracts/result for error presentation and @memoflow/desktop-contracts for the Preload bridge contract.',
               },
             ],
           },

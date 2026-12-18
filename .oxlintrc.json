@@ -925,12 +925,26 @@
               },
               {
                 "group": [
+                  "@memoflow/utils",
+                  "@memoflow/utils/*",
+                  "@memoflow/host-runtime",
+                  "@memoflow/host-runtime/*",
+                  "@memoflow/agent-gateway",
+                  "@memoflow/agent-gateway/*",
+                  "@memoflow/cloud-auth",
+                  "@memoflow/cloud-auth/*",
+                  "@memoflow/database",
+                  "@memoflow/database/*",
+                  "@memoflow/patterns",
+                  "@memoflow/patterns/*",
+                  "@memoflow/scheduler",
+                  "@memoflow/scheduler/*",
                   "@memoflow/http-client",
                   "@memoflow/http-client/*",
                   "@memoflow/ipc-client",
                   "@memoflow/ipc-client/*"
                 ],
-                "message": "Issue #1677 Phase 1: tier:ui packages must not import the transport implementation packages. Use @memoflow/transport-contracts/result for error presentation and @memoflow/desktop-contracts for the Preload bridge contract."
+                "message": "Issue #1677 Phase 1/2c: tier:ui packages must not import layer:infra packages. Use @memoflow/shared-primitives for pure helpers (escapeHtml, ILogger, eventBus), @memoflow/transport-contracts/result for error presentation and @memoflow/desktop-contracts for the Preload bridge contract."
               }
             ]
           }
