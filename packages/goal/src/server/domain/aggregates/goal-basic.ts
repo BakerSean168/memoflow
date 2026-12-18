@@ -1,8 +1,21 @@
-import type { GoalEventMap, GoalReminderConfigDTO, GoalTimeframe, ReminderTrigger, ReminderTriggerType } from '@memoflow/goal-contracts';
+import type {
+  GoalEventMap,
+  GoalReminderConfigDTO,
+  GoalTimeframe,
+  ReminderTrigger,
+  ReminderTriggerType,
+} from '@memoflow/goal-contracts';
 import { GoalReminderConfig } from '../value-objects';
 import type { GoalController } from './goal-state';
 import { ensureModifiable, emitGoalUpdated } from './goal-helpers';
-import { validateDescription, validatePlanningWindow, validateReminderWindow, validateSummary, validateTitle, sameTimeframe } from './goal-validators';
+import {
+  validateDescription,
+  validatePlanningWindow,
+  validateReminderWindow,
+  validateSummary,
+  validateTitle,
+  sameTimeframe,
+} from './goal-validators';
 
 /**
  * ✅ 更新基本信息
@@ -18,11 +31,14 @@ import { validateDescription, validatePlanningWindow, validateReminderWindow, va
  * @throws {GoalNameRequiredError} 当名称为空时
  * @throws {GoalNameTooLongError} 当名称超过80字符时
  */
-export function updateBasicInfo(goal: GoalController, params: {
-  name?: string;
-  summary?: string | null;
-  description?: string | null;
-}): void {
+export function updateBasicInfo(
+  goal: GoalController,
+  params: {
+    name?: string;
+    summary?: string | null;
+    description?: string | null;
+  },
+): void {
   ensureModifiable(goal);
   let hasChanges = false;
   if (params.name !== undefined && params.name !== goal._props.name) {
@@ -52,10 +68,13 @@ export function updateBasicInfo(goal: GoalController, params: {
   }
 }
 
-export function updatePlanningTime(goal: GoalController, params: {
-  start?: GoalTimeframe | null;
-  target?: GoalTimeframe | null;
-}): void {
+export function updatePlanningTime(
+  goal: GoalController,
+  params: {
+    start?: GoalTimeframe | null;
+    target?: GoalTimeframe | null;
+  },
+): void {
   ensureModifiable(goal);
   const nextStart = params.start !== undefined ? params.start : goal._props.start;
   const nextTarget = params.target !== undefined ? params.target : goal._props.target;
@@ -96,7 +115,10 @@ export function updateSortOrder(goal: GoalController, sortOrder: number): void {
 /**
  * ✅ 更新提醒配置
  */
-export function updateReminderConfig(goal: GoalController, config: GoalReminderConfigDTO | null): void {
+export function updateReminderConfig(
+  goal: GoalController,
+  config: GoalReminderConfigDTO | null,
+): void {
   validateReminderWindow(goal._props.start, goal._props.target, config);
   goal._props.reminderConfig = config ? GoalReminderConfig.create(config) : null;
   goal._props.updatedAt = Date.now();
@@ -168,7 +190,11 @@ export function addReminderTrigger(goal: GoalController, trigger: ReminderTrigge
 /**
  * ✅ 移除提醒触发器
  */
-export function removeReminderTrigger(goal: GoalController, type: ReminderTriggerType, value: number): void {
+export function removeReminderTrigger(
+  goal: GoalController,
+  type: ReminderTriggerType,
+  value: number,
+): void {
   if (!goal._props.reminderConfig) {
     throw new Error('Reminder config not initialized');
   }

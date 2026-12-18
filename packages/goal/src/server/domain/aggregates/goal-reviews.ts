@@ -1,10 +1,17 @@
-import type { GoalEventMap, GoalReviewServerDTO, GoalReviewSystemContext } from '@memoflow/goal-contracts';
+import type {
+  GoalEventMap,
+  GoalReviewServerDTO,
+  GoalReviewSystemContext,
+} from '@memoflow/goal-contracts';
 import { GoalReview } from '../entities/goal-review';
 import { GoalReviewNotFoundError } from '../value-objects';
 import type { GoalController } from './goal-state';
 import { ensureNotDeleted } from './goal-helpers';
 
-export function restoreReview(goal: GoalController, state: import('../entities/goal-review').GoalReviewState): GoalReview {
+export function restoreReview(
+  goal: GoalController,
+  state: import('../entities/goal-review').GoalReviewState,
+): GoalReview {
   ensureNotDeleted(goal);
   if (String(state.goalId) !== String(goal.id)) throw new Error('Review belongs to another Goal');
   const review = GoalReview.load(state);
@@ -12,12 +19,15 @@ export function restoreReview(goal: GoalController, state: import('../entities/g
   return review;
 }
 
-export function createAndAddReview(goal: GoalController, params: {
-  reflection: string;
-  challenges?: string | null;
-  adjustments?: string | null;
-  systemContext: GoalReviewSystemContext;
-}): GoalReview {
+export function createAndAddReview(
+  goal: GoalController,
+  params: {
+    reflection: string;
+    challenges?: string | null;
+    adjustments?: string | null;
+    systemContext: GoalReviewSystemContext;
+  },
+): GoalReview {
   ensureNotDeleted(goal);
   const review = GoalReview.create({
     goalId: goal.id,

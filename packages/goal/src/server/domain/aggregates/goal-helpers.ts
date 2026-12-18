@@ -35,7 +35,6 @@ export function emitGoalArchived(goal: GoalController, archivedAt: number): void
   });
 }
 
-
 /**
  * ✅ 更新基本信息
  *

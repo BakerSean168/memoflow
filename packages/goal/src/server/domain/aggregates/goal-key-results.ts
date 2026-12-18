@@ -16,19 +16,22 @@ import { validateKeyResultWeight } from './goal-validators';
  * @throws {GoalArchivedError} 当目标已归档时
  * @throws {KeyResultWeightInvalidError} 当权重不在1-5之间时
  */
-export function createAndAddKeyResult(goal: GoalController, params: {
-  id?: KeyResultId;
-  title: string;
-  description?: string | null;
-  aggregationMethod?: KeyResultServerDTO['progress']['aggregationMethod'];
-  initialValue?: number;
-  currentValue?: number;
-  trackingBaseValue?: number;
-  targetValue: number;
-  target?: GoalTimeframe | null;
-  unit?: string | null;
-  weight?: number;
-}): KeyResult {
+export function createAndAddKeyResult(
+  goal: GoalController,
+  params: {
+    id?: KeyResultId;
+    title: string;
+    description?: string | null;
+    aggregationMethod?: KeyResultServerDTO['progress']['aggregationMethod'];
+    initialValue?: number;
+    currentValue?: number;
+    trackingBaseValue?: number;
+    targetValue: number;
+    target?: GoalTimeframe | null;
+    unit?: string | null;
+    weight?: number;
+  },
+): KeyResult {
   ensureModifiable(goal);
   const weight = params.weight ?? 3;
   validateKeyResultWeight(weight);
@@ -174,7 +177,8 @@ export function getAllKeyResults(goal: GoalController): KeyResult[] {
  * @throws {GoalDeletedError} 当目标已删除时
  * @throws {GoalKeyResultNotFoundError} 当关键结果不存在时
  */
-export function updateKeyResultProgress(goal: GoalController, 
+export function updateKeyResultProgress(
+  goal: GoalController,
   keyResultId: string,
   newValue: number,
   _note?: string,
@@ -208,7 +212,10 @@ export function updateKeyResultProgress(goal: GoalController,
  * ✅ 删除关键结果
  * @throws {GoalDeletedError} 当目标已删除时
  */
-export function removeKeyResult(goal: GoalController, keyResultId: KeyResultId | string): KeyResult | null {
+export function removeKeyResult(
+  goal: GoalController,
+  keyResultId: KeyResultId | string,
+): KeyResult | null {
   ensureModifiable(goal);
 
   const index = goal._props.keyResults.findIndex((kr) => kr.id === keyResultId);

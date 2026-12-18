@@ -1,12 +1,18 @@
 import type { SnapshotTrigger } from '@memoflow/goal-contracts';
 import type { IdentityId } from '@memoflow/utils/domain';
-import { KeyResultId, KeyResultWeightSnapshot, KeyResultWeightSnapshotId, KeyResultNotFoundInGoalError } from '../value-objects';
+import {
+  KeyResultId,
+  KeyResultWeightSnapshot,
+  KeyResultWeightSnapshotId,
+  KeyResultNotFoundInGoalError,
+} from '../value-objects';
 import type { GoalController } from './goal-state';
 
 /**
  * ✅ 记录 KR 权重变更快照
  */
-export function recordWeightSnapshot(goal: GoalController, 
+export function recordWeightSnapshot(
+  goal: GoalController,
   krId: string,
   oldWeight: number,
   newWeight: number,
@@ -44,13 +50,18 @@ export function recordWeightSnapshot(goal: GoalController,
 /**
  * 📊 获取所有权重快照
  */
-export function getAllWeightSnapshots(goal: GoalController): ReadonlyArray<KeyResultWeightSnapshot> {
+export function getAllWeightSnapshots(
+  goal: GoalController,
+): ReadonlyArray<KeyResultWeightSnapshot> {
   return goal._props.weightSnapshots;
 }
 
 /**
  * 📊 获取特定 KR 的权重快照
  */
-export function getWeightSnapshotsByKeyResult(goal: GoalController, krId: string): ReadonlyArray<KeyResultWeightSnapshot> {
+export function getWeightSnapshotsByKeyResult(
+  goal: GoalController,
+  krId: string,
+): ReadonlyArray<KeyResultWeightSnapshot> {
   return goal._props.weightSnapshots.filter((snapshot) => snapshot.keyResultId === krId);
 }

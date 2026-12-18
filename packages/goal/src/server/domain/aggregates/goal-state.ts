@@ -44,4 +44,3 @@ export type GoalController = {
   toServerDTO(includeChildren?: boolean): GoalServerDTO;
   addDomainEvent<P>(eventType: string, payload: P): void;
 };
-

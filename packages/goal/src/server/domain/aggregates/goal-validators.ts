@@ -1,5 +1,9 @@
 import { addYmdDays } from '@memoflow/time';
-import { ReminderTriggerType, goalTimeframeEndBoundary, goalTimeframeStartBoundary } from '@memoflow/goal-contracts';
+import {
+  ReminderTriggerType,
+  goalTimeframeEndBoundary,
+  goalTimeframeStartBoundary,
+} from '@memoflow/goal-contracts';
 import type { GoalReminderConfigDTO, GoalTimeframe } from '@memoflow/goal-contracts';
 import {
   GoalInvalidPlanningWindowError,
@@ -66,7 +70,9 @@ export function validateReminderWindow(
 
 export function sameTimeframe(left: GoalTimeframe | null, right: GoalTimeframe | null): boolean {
   if (left === null || right === null) return left === right;
-  return left.kind === right.kind && goalTimeframeEndBoundary(left) === goalTimeframeEndBoundary(right);
+  return (
+    left.kind === right.kind && goalTimeframeEndBoundary(left) === goalTimeframeEndBoundary(right)
+  );
 }
 
 /** Validate key-result weight. */
