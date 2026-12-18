@@ -187,23 +187,19 @@ describe('AssistantRuntimeHttpClient', () => {
     expect(events).toEqual([started, completed]);
   });
 
-  it('rejects explicit memory references over HTTP instead of silently dropping them', async () => {
+  it('rejects retired memory references during HTTP command validation', async () => {
     const stream = vi.fn();
     const client = new AssistantRuntimeHttpClient(httpStub({ stream }));
     await expect(
       client.streamMessage(
-        { ...command, memoryRefs: ['mem_67559be1-0914-4dbc-a15d-f51f378bccf9'] },
+        { ...command, memoryRefs: ['mem_67559be1-0914-4dbc-a15d-f51f378bccf9'] } as never,
         {},
       ),
-    ).rejects.toMatchObject({ code: 'NOT_SUPPORTED' });
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(stream).not.toHaveBeenCalled();
   });
 
-  it('keeps public memory receipts and legacy history while rejecting private receipt fields', async () => {
-    const memoryReceipt = {
-      status: 'delivered' as const,
-      items: [{ status: 'delivered' as const, sourceId: 'local.markdown', truncated: false }],
-    };
+  it('keeps legacy history while rejecting retired memory receipt fields', async () => {
     const legacy = {
       id: 'message-old',
       conversationId: 'conversation-1',
@@ -212,14 +208,7 @@ describe('AssistantRuntimeHttpClient', () => {
       attachments: [],
       createdAt: 1,
     };
-    const withReceipt = {
-      ...legacy,
-      id: 'message-new',
-      content: 'new reply',
-      memoryReceipt,
-      createdAt: 2,
-    };
-    const history = { conversationId: 'conversation-1', messages: [legacy, withReceipt] };
+    const history = { conversationId: 'conversation-1', messages: [legacy] };
     const post = vi.fn().mockResolvedValue(ok(history));
     const client = new AssistantRuntimeHttpClient(httpStub({ post }));
     await expect(client.listMessages('conversation-1')).resolves.toEqual(history);
@@ -229,33 +218,28 @@ describe('AssistantRuntimeHttpClient', () => {
         conversationId: 'conversation-1',
         messages: [
           {
-            ...withReceipt,
+            ...legacy,
+            id: 'message-new',
+            content: 'new reply',
             memoryReceipt: {
               status: 'delivered',
-              items: [
-                {
-                  status: 'delivered',
-                  sourceId: 'local.markdown',
-                  truncated: false,
-                  text: 'secret excerpt',
-                },
-              ],
+              items: [{ status: 'delivered', sourceId: 'local.markdown', truncated: false }],
             },
+            createdAt: 2,
           },
         ],
       }),
     );
     const rejected = await client.listMessages('conversation-1').catch((error: unknown) => error);
     expect(rejected).toMatchObject({ code: 'AI_RUNTIME_PROTOCOL_ERROR' });
-    expect(JSON.stringify(rejected)).not.toContain('secret excerpt');
   });
 
-  it('strips private event data while preserving the public memory receipt', async () => {
+  it('strips private and retired memory fields from streamed events', async () => {
     const memoryReceipt = {
       status: 'delivered' as const,
       items: [{ status: 'delivered' as const, sourceId: 'local.markdown', truncated: false }],
     };
-    const eventWithReceipt = {
+    const eventWithRetiredData = {
       ...completed,
       data: {
         ...completed.data,
@@ -269,17 +253,15 @@ describe('AssistantRuntimeHttpClient', () => {
       .mockResolvedValue(
         sse([
           `event: runtime\ndata: ${JSON.stringify(started)}\n\n`,
-          `event: runtime\ndata: ${JSON.stringify(eventWithReceipt)}\n\n`,
+          `event: runtime\ndata: ${JSON.stringify(eventWithRetiredData)}\n\n`,
         ]),
       );
     const client = new AssistantRuntimeHttpClient(httpStub({ stream }));
     const events: unknown[] = [];
     await client.streamMessage(command, { onEvent: (event) => events.push(event) });
-    expect(events).toEqual([
-      started,
-      { ...completed, data: { content: 'hello back', memoryReceipt } },
-    ]);
+    expect(events).toEqual([started, completed]);
     expect(JSON.stringify(events)).not.toContain('secret excerpt');
+    expect(JSON.stringify(events)).not.toContain('memoryReceipt');
   });
 
   it('fails closed on unknown runtime frames and client identity injection', async () => {
@@ -432,84 +414,33 @@ describe('AssistantRuntimeIpcClient', () => {
     expect(JSON.stringify(invoke.mock.calls)).not.toContain('identityId');
   });
 
-  it('forwards selected memory refs once over IPC and does not replay them on continuation', async () => {
-    const memoryRef = 'mem_67559be1-0914-4dbc-a15d-f51f378bccf9';
-    const { bridge, emit } = bridgeHarness();
-    const invoke = vi.fn(
-      async (channel: string, payload: { streamId?: string; command?: unknown }) => {
-        if (channel === AIChannels.RUNTIME_ASSISTANT_START) {
-          expect(JSON.stringify(payload.command)).not.toContain('identityId');
-          void Promise.resolve().then(() => {
-            emit(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
-              streamId: payload.streamId,
-              event: started,
-            });
-            emit(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
-              streamId: payload.streamId,
-              event: completed,
-            });
-          });
-        }
-        return ok(null);
-      },
-    );
+  it('rejects retired memory references over IPC before starting a stream', async () => {
+    const { bridge } = bridgeHarness();
+    const invoke = vi.fn(async () => ok(null));
     const client = new AssistantRuntimeIpcClient({
       invoke,
       getBridge: () => bridge,
     } as never);
-    await client.streamMessage(
-      { ...command, runtimeKind: 'local_agent', surface: 'desktop', memoryRefs: [memoryRef] },
-      {},
-    );
-    expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenCalledWith(
-      AIChannels.RUNTIME_ASSISTANT_START,
-      expect.objectContaining({
-        command: expect.objectContaining({ memoryRefs: [memoryRef] }),
-      }),
-    );
-
-    invoke.mockClear();
-    let answerStreamId: string | undefined;
-    invoke.mockImplementation(
-      async (channel: string, payload: { streamId?: string; command?: unknown }) => {
-        if (channel === AIChannels.RUNTIME_ASSISTANT_ANSWER) {
-          expect(JSON.stringify(payload.command)).not.toContain('memoryRefs');
-          answerStreamId = payload.streamId;
-          void Promise.resolve().then(() =>
-            emit(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
-              streamId: payload.streamId,
-              event: started,
-            }),
-          );
-          return ok({ accepted: true, streamId: payload.streamId });
-        }
-        return ok(null);
-      },
-    );
-    const answered = client.answerToolSuspension({
-      type: 'tool_answer',
-      runtimeKind: 'local_agent',
-      conversationId: 'conversation-1',
-      runId: 'run-1',
-      toolCallId: 'tool-1',
-      answer: 'A',
-    });
-    await vi.waitFor(() => expect(answerStreamId).toBeDefined());
-    emit(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
-      streamId: answerStreamId,
-      event: completed,
-    });
-    await expect(answered).resolves.toBe(true);
-    expect(invoke).toHaveBeenCalledTimes(1);
+    await expect(
+      client.streamMessage(
+        {
+          ...command,
+          runtimeKind: 'local_agent',
+          surface: 'desktop',
+          memoryRefs: ['mem_67559be1-0914-4dbc-a15d-f51f378bccf9'],
+        } as never,
+        {},
+      ),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('keeps the public receipt on IPC events and rejects private receipt fields', async () => {
+  it('strips retired memory receipts and private fields from IPC events', async () => {
     const memoryReceipt = {
       status: 'delivered' as const,
       items: [{ status: 'delivered' as const, sourceId: 'local.markdown', truncated: false }],
     };
-    const eventWithReceipt = {
+    const eventWithRetiredData = {
       ...completed,
       data: { ...completed.data, memoryReceipt, memoryText: 'secret excerpt' },
     };
@@ -522,7 +453,7 @@ describe('AssistantRuntimeIpcClient', () => {
         });
         emit(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
           streamId: payload.streamId,
-          event: eventWithReceipt,
+          event: eventWithRetiredData,
         });
       });
       return ok(null);
@@ -536,49 +467,9 @@ describe('AssistantRuntimeIpcClient', () => {
       { ...command, runtimeKind: 'local_agent', surface: 'desktop' },
       { onEvent: (event) => events.push(event) },
     );
-    expect(events).toEqual([
-      started,
-      { ...completed, data: { content: 'hello back', memoryReceipt } },
-    ]);
+    expect(events).toEqual([started, completed]);
     expect(JSON.stringify(events)).not.toContain('secret excerpt');
-
-    const badBridge = bridgeHarness();
-    const badInvoke = vi.fn(async (_channel: string, payload: { streamId?: string }) => {
-      void Promise.resolve().then(() => {
-        badBridge.emit(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
-          streamId: payload.streamId,
-          event: started,
-        });
-        badBridge.emit(AIStreamChannels.RUNTIME_ASSISTANT_EVENT, {
-          streamId: payload.streamId,
-          event: {
-            ...completed,
-            data: {
-              ...completed.data,
-              memoryReceipt: {
-                status: 'delivered',
-                items: [
-                  {
-                    status: 'delivered',
-                    sourceId: 'local.markdown',
-                    truncated: false,
-                    text: 'secret excerpt',
-                  },
-                ],
-              },
-            },
-          },
-        });
-      });
-      return ok(null);
-    });
-    const badClient = new AssistantRuntimeIpcClient({
-      invoke: badInvoke,
-      getBridge: () => badBridge.bridge,
-    } as never);
-    await expect(
-      badClient.streamMessage({ ...command, runtimeKind: 'local_agent', surface: 'desktop' }, {}),
-    ).rejects.toMatchObject({ code: 'AI_RUNTIME_PROTOCOL_ERROR' });
+    expect(JSON.stringify(events)).not.toContain('memoryReceipt');
   });
 
   it('subscribes to canonical push events and resolves only after a terminal runtime event', async () => {

@@ -24,7 +24,7 @@ import {
   newVariableDraft,
   type McpServerDraft,
   type McpVariableDraft,
-} from './mcpServerForm.logic';
+} from './mcp-server-form.logic';
 import type { SettingAgentToolsPort } from '../../setting-ui-host';
 
 export type McpServerDialogMode =

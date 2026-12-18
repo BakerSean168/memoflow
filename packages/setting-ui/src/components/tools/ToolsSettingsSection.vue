@@ -35,7 +35,7 @@ import {
   sortAgentMcpServers,
   type McpServerGroup,
   type McpServerNoteKind,
-} from './toolsSettings.logic';
+} from './tools-settings.logic';
 
 const { t } = useI18n();
 const toolsClient = settingUiHost.AI_AGENT_TOOLS_KEY

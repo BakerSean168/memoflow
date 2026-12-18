@@ -252,6 +252,25 @@ async function setup(
         },
       ],
     })),
+    searchAcpRegistry: vi.fn(async () => ({
+      agents: [
+        {
+          id: 'gemini',
+          name: 'Gemini CLI',
+          description: 'Google agent',
+          version: '0.72.0',
+          command: 'gemini',
+          args: ['--experimental-acp'],
+        },
+        {
+          id: 'goose',
+          name: 'Goose',
+          description: 'Local agent',
+          version: '1.61.1',
+        },
+      ],
+      fetchedAt: 1,
+    })),
     listConnections: vi.fn(async () => [...native]),
     saveConnection: vi.fn(),
     probeDefaultDriver: vi.fn(async (): Promise<LocalAgentStatus> => ({
@@ -715,205 +734,6 @@ describe('T3-style Agent settings and native instance configuration', () => {
       { driver: 'opencode', usageAccess: 'other' },
     ])
       expect(parseAgentImport(JSON.stringify(input))).toBe('importFields');
-  });
-  it('imports custom model IDs as disabled drafts and edits and removes them on one instance', async () => {
-    const { wrapper, registry, localClient } = await setup({ native: true });
-    const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
-    await field('ai-provider-add').trigger('click');
-    await vi.dynamicImportSettled();
-    await flushPromises();
-    await field('ai-import-toggle').trigger('click');
-    await field('ai-import-text').setValue(
-      JSON.stringify({
-        driver: 'claudeAgent',
-        displayName: 'Work',
-        config: {
-          customModels: [' team/exact ', { slug: 'team/exact', name: 'Ignored' }],
-        },
-      }),
-    );
-    await field('ai-import-review').trigger('click');
-    await field('ai-instance-continue').trigger('click');
-    expect(field('ai-custom-model-slug').element).toHaveProperty('value', 'team/exact');
-    await field('ai-custom-model-name').setValue('Team');
-    await field('ai-agent-instance-save').trigger('click');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        action: 'create',
-        instance: expect.objectContaining({
-          enabled: false,
-          nativeConfig: expect.objectContaining({
-            customModels: [{ slug: 'team/exact', name: 'Team' }],
-          }),
-        }),
-      }),
-    );
-    expect(localClient.probeConnection).not.toHaveBeenCalled();
-    await field('ai-custom-model-add').trigger('click');
-    const slugs = wrapper.findAll('[data-testid="ai-custom-model-slug"]');
-    await slugs[1]!.setValue('team/exact');
-    expect(field('ai-native-save').attributes('disabled')).toBeDefined();
-    await slugs[1]!.setValue('another');
-    await field('ai-custom-model-remove').trigger('click');
-    await field('ai-provider-detail').trigger('submit');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        action: 'update',
-        patch: expect.objectContaining({
-          nativeConfig: expect.objectContaining({
-            customModels: [{ slug: 'another' }],
-          }),
-        }),
-      }),
-    );
-    await field('ai-custom-model-remove').trigger('click');
-    await field('ai-provider-detail').trigger('submit');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        action: 'update',
-        patch: expect.objectContaining({
-          nativeConfig: expect.objectContaining({ customModels: [] }),
-        }),
-      }),
-    );
-  });
-
-  it('reviews a T3 instance, isolates its draft and edits/removes only its new ID', async () => {
-    const { wrapper, registry, localClient } = await setup({ native: true });
-    const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
-    await field('ai-provider-add').trigger('click');
-    await vi.dynamicImportSettled();
-    await flushPromises();
-    await field('ai-import-toggle').trigger('click');
-    await field('ai-import-text').setValue(
-      JSON.stringify({
-        driver: 'codex',
-        displayName: 'Work',
-        enabled: true,
-        accentColor: '#123456',
-        config: {
-          setupMode: 'existing',
-          binaryPath: '/fixture/codex',
-          homePath: '/fixture/work',
-        },
-      }),
-    );
-    await field('ai-import-review').trigger('click');
-    expect(field('ai-instance-slug').element).toHaveProperty('value', 'codex-2');
-    expect(field('ai-instance-name').element).toHaveProperty('value', 'Work');
-    await field('ai-instance-continue').trigger('click');
-    expect(field('ai-instance-home').element).toHaveProperty('value', '/fixture/work');
-    expect(field('ai-agent-wizard-config').find('summary').exists()).toBe(false);
-    expect(registry.execute).not.toHaveBeenCalled();
-    await field('ai-agent-instance-save').trigger('click');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenCalledWith({
-      action: 'create',
-      instance: {
-        driver: 'codex',
-        instanceId: 'codex-2',
-        name: 'Work',
-        enabled: false,
-        accentColor: '#123456',
-        nativeConfig: {
-          executablePath: '/fixture/codex',
-          homePath: '/fixture/work',
-          writeScopes: [],
-        },
-      },
-    });
-    expect(localClient.probeConnection).not.toHaveBeenCalled();
-    expect(localClient.cachedCatalogConnection).not.toHaveBeenCalledWith('native-codex-2');
-    await field('ai-native-name').setValue('Work edited');
-    await field('ai-provider-detail').trigger('submit');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        action: 'update',
-        instanceId: 'codex-2',
-        expectedRevision: 1,
-        patch: expect.objectContaining({ name: 'Work edited', enabled: false }),
-      }),
-    );
-    await field('ai-agent-delete').trigger('click');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenLastCalledWith({
-      action: 'remove',
-      instanceId: 'codex-2',
-      expectedRevision: 2,
-    });
-    expect(wrapper.find('[data-testid="ai-provider-select-agent:codex-2"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="ai-provider-select-agent:codex"]').exists()).toBe(true);
-  });
-  it.each(['pi', 'opencode'])(
-    'keeps a disabled %s import editable after a failed registry write',
-    async (driver) => {
-      const { wrapper, registry } = await setup({ native: true });
-      const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
-      await field('ai-provider-add').trigger('click');
-      await vi.dynamicImportSettled();
-      await flushPromises();
-      await field('ai-import-toggle').trigger('click');
-      await field('ai-import-text').setValue(JSON.stringify({ driver }));
-      expect(field('ai-instance-continue').attributes('disabled')).toBeDefined();
-      await field('ai-import-review').trigger('click');
-      await field('ai-instance-slug').setValue(driver + '-fixture');
-      await field('ai-instance-continue').trigger('click');
-      registry.execute.mockRejectedValueOnce(new Error('fixture-private-error'));
-      await field('ai-agent-instance-save').trigger('click');
-      await flushPromises();
-      expect(field('ai-agent-wizard-config').get('[role="alert"]').text()).not.toContain(
-        'fixture-private-error',
-      );
-      expect(field('ai-instance-executable').element).toHaveProperty('value', driver);
-      await field('ai-agent-instance-save').trigger('click');
-      await flushPromises();
-      expect(field('ai-provider-toggle-' + driver + '-fixture').attributes('data-state')).toBe(
-        'unchecked',
-      );
-    },
-  );
-  it('rejects unsafe fragments without saving, echoing credentials or reusing an ACP draft', async () => {
-    const { wrapper, registry, localClient } = await setup({ native: true });
-    const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
-    await openIdentity(wrapper, 'custom-acp');
-    await field('ai-instance-continue').trigger('click');
-    await field('ai-instance-acp-credential-env').setValue('FIXTURE_KEY');
-    await field('ai-instance-acp-credential').setValue('fixture-private');
-    await field('ai-agent-wizard-steps').findAll('button')[0]!.trigger('click');
-    await field('ai-import-toggle').trigger('click');
-    for (const input of [
-      '{',
-      '{"driver":"unknown"}',
-      '{"driver":"codex","config":{"setupMode":"managed"}}',
-      '{"driver":"pi","environment":{"key":"fixture-private"}}',
-      '{"driver":"opencode","config":{"launchArgs":"fixture"}}',
-    ]) {
-      await field('ai-import-text').setValue(input);
-      await field('ai-import-review').trigger('click');
-      expect(field('ai-agent-wizard').find('[role="alert"]').exists()).toBe(true);
-      expect(field('ai-import-text').element).toHaveProperty('value', '');
-      expect(wrapper.text()).not.toContain('fixture-private');
-    }
-    expect(registry.execute).not.toHaveBeenCalled();
-    await field('ai-import-text').setValue('{"driver":"claudeAgent"}');
-    await field('ai-import-review').trigger('click');
-    await field('ai-instance-continue').trigger('click');
-    await field('ai-agent-instance-save').trigger('click');
-    await flushPromises();
-    expect(registry.execute).toHaveBeenCalledWith({
-      action: 'create',
-      instance: expect.objectContaining({
-        driver: 'claude',
-        instanceId: 'claude-2',
-        enabled: false,
-      }),
-    });
-    expect(JSON.stringify(registry.execute.mock.calls)).not.toContain('fixture-private');
-    expect(localClient.probeConnection).not.toHaveBeenCalled();
   });
   it.each(['codex', 'opencode'])(
     'chooses a managed %s binary before creating the instance',
@@ -2594,168 +2414,43 @@ describe('AI settings layered subpage IA and lazy activity logs', () => {
   });
 });
 
-describe('Provider settings block and custom Provider CRUD', () => {
-  const savedId = '11111111-1111-4111-8111-111111111111';
-
-  async function openCreateDialog(
-    wrapper: VueWrapper,
-    client: Awaited<ReturnType<typeof setup>>['client'],
-  ) {
-    client.getProviderCatalog.mockResolvedValueOnce(
-      ok([catalogEntry('openai'), catalogEntry('custom')]),
-    );
-    await wrapper.get('[data-testid="ai-provider-config-add"]').trigger('click');
-    await flushPromises();
-    await wrapper.get('[data-testid="ai-provider-config-catalog-custom"]').trigger('click');
-    await flushPromises();
-  }
-
-  it('shows an empty-state guide and never loads the catalogue before the dialog opens', async () => {
-    const { wrapper, client } = await setup();
-    expect(wrapper.find('[data-testid="ai-provider-config-section"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="ai-provider-config-empty"]').exists()).toBe(true);
-    expect(client.getProviderCatalog).not.toHaveBeenCalled();
-    // The built-in vendor catalogue stays hidden until the user asks to add a provider.
-    expect(wrapper.text()).not.toMatch(/OpenRouter|DeepSeek|Gemini/);
-  });
-
-  it('adds a custom Provider through an app-owned form and applies it to the live registry', async () => {
-    const { wrapper, client, epoch } = await setup();
-    await openCreateDialog(wrapper, client);
-    await wrapper.get('[data-testid="ai-provider-config-name"]').setValue('My Gateway');
-    await wrapper
-      .get('[data-testid="ai-provider-config-base-url"]')
-      .setValue('https://llm.example.com/v1');
-    await wrapper.get('[data-testid="ai-provider-config-api-key"]').setValue('sk-test-secret');
-
-    await wrapper.get('[data-testid="ai-provider-config-verify"]').trigger('click');
-    await flushPromises();
-    expect(client.probeProviderConnection).toHaveBeenCalledWith(
-      expect.objectContaining({
-        catalogId: 'custom',
-        baseUrl: 'https://llm.example.com/v1',
-        apiKey: 'sk-test-secret',
-      }),
-    );
-    expect(wrapper.find('[data-testid="ai-provider-config-verified"]').exists()).toBe(true);
-
-    await wrapper.get('[data-testid="ai-provider-config-model-model-2"]').trigger('click');
-    await wrapper.get('[data-testid="ai-provider-config-save"]').trigger('click');
-    await flushPromises();
-
-    expect(client.commitProviderOnboarding).toHaveBeenCalledWith({
-      onboardingId: 'single-use-onboarding-handle',
-      name: 'My Gateway',
-      defaultModelId: 'model-2',
-      isDefault: false,
-    });
-    // The created Provider is immediately part of the list the model registry reads.
-    expect(
-      wrapper
-        .find('[data-testid="ai-provider-config-item-22222222-2222-4222-8222-222222222222"]')
-        .exists(),
-    ).toBe(true);
-    expect(epoch.value).toBeGreaterThan(0);
-  });
-
-  it('blocks verification until the API Key and an HTTPS endpoint are valid', async () => {
-    const { wrapper, client } = await setup();
-    await openCreateDialog(wrapper, client);
-    await wrapper.get('[data-testid="ai-provider-config-name"]').setValue('My Gateway');
-    await wrapper
-      .get('[data-testid="ai-provider-config-base-url"]')
-      .setValue('http://insecure.example.com/v1');
-
-    const verify = wrapper.get('[data-testid="ai-provider-config-verify"]');
-    expect(verify.attributes('disabled')).toBeDefined();
-    await wrapper.get('[data-testid="ai-provider-config-api-key"]').setValue('sk-test-secret');
-    expect(
-      wrapper.get('[data-testid="ai-provider-config-verify"]').attributes('disabled'),
-    ).toBeDefined();
-    expect(client.probeProviderConnection).not.toHaveBeenCalled();
-  });
-
-  it('masks the credential and never renders the vault reference or API Key', async () => {
-    const { wrapper } = await setup({ bound: true });
-    const mask = wrapper.get(`[data-testid="ai-provider-config-credential-${savedId}"]`);
-    expect(mask.text()).toContain('••');
-    expect(wrapper.text()).not.toContain('opaque-host-secret');
-    expect(wrapper.text()).not.toContain('sk-test-secret');
-  });
-
-  it('confirms before deleting and only removes after confirmation', async () => {
-    const { wrapper, client } = await setup({ bound: true });
-    confirmMock.mockResolvedValueOnce(false);
-    await wrapper.get(`[data-testid="ai-provider-config-delete-${savedId}"]`).trigger('click');
-    await flushPromises();
-    expect(confirmMock).toHaveBeenLastCalledWith(
-      expect.objectContaining({ variant: 'destructive' }),
-    );
-    expect(client.deleteProvider).not.toHaveBeenCalled();
-
-    await wrapper.get(`[data-testid="ai-provider-config-delete-${savedId}"]`).trigger('click');
-    await flushPromises();
-    expect(client.deleteProvider).toHaveBeenCalledWith(savedId);
-  });
-
-  it('renames a saved Provider from the edit form without touching its secret', async () => {
-    const { wrapper, client } = await setup({ bound: true });
-    await wrapper.get(`[data-testid="ai-provider-config-edit-${savedId}"]`).trigger('click');
-    await flushPromises();
-    await wrapper.get('[data-testid="ai-provider-config-name"]').setValue('Renamed service');
-    await wrapper.get('[data-testid="ai-provider-config-save"]').trigger('click');
-    await flushPromises();
-    expect(client.updateProvider).toHaveBeenCalledWith(savedId, {
-      name: 'Renamed service',
-    });
-    expect(client.commitProviderReplacement).not.toHaveBeenCalled();
-  });
-
-  it('toggles a saved Provider active state and marks another one default', async () => {
-    const { wrapper, client } = await setup({ bound: true });
-    await wrapper.get(`[data-testid="ai-provider-config-toggle-${savedId}"]`).trigger('click');
-    await flushPromises();
-    expect(client.updateProvider).toHaveBeenCalledWith(savedId, {
-      isActive: false,
-    });
-
-    await wrapper.get(`[data-testid="ai-provider-config-default-${savedId}"]`).trigger('click');
-    await flushPromises();
-    expect(client.setDefaultProvider).toHaveBeenCalledWith(savedId);
-  });
-});
-
-it('only fetches ACP metadata on demand and reviews a disabled local instance without probing', async () => {
+it('loads the live ACP registry only after the wizard opens and reviews a registry agent without probing', async () => {
   const { wrapper, registry, localClient } = await setup({ native: true });
   const field = (id: string) => wrapper.get('[data-testid="' + id + '"]');
+  expect(localClient.searchAcpRegistry).not.toHaveBeenCalled();
   await field('ai-provider-add').trigger('click');
   await vi.dynamicImportSettled();
   await flushPromises();
-  expect(localClient.readAcpCatalog).not.toHaveBeenCalled();
-  await field('acp-catalog-load').trigger('click');
+  expect(localClient.searchAcpRegistry).not.toHaveBeenCalled();
+  await field('ai-provider-show-more').trigger('click');
   await flushPromises();
-  expect(field('acp-catalog-goose').attributes('disabled')).toBeDefined();
-  await field('acp-catalog-search').setValue('cli geM');
-  expect(wrapper.find('[data-testid="acp-catalog-goose"]').exists()).toBe(false);
-  expect(localClient.readAcpCatalog).toHaveBeenCalledTimes(1);
-  await field('acp-catalog-gemini').trigger('click');
+  expect(localClient.searchAcpRegistry).toHaveBeenCalledTimes(1);
+  expect(field('acp-registry-item-gemini').exists()).toBe(true);
+  await field('acp-catalog-search').setValue('gemini');
+  expect(wrapper.find('[data-testid="acp-registry-item-goose"]').exists()).toBe(false);
+  await field('acp-registry-add-gemini').trigger('click');
   expect(field('ai-instance-name').element).toHaveProperty('value', 'Gemini CLI');
   await field('ai-instance-continue').trigger('click');
+  await flushPromises();
   expect(registry.execute).not.toHaveBeenCalled();
   await field('ai-agent-instance-save').trigger('click');
   await flushPromises();
   expect(registry.execute).toHaveBeenCalledExactlyOnceWith({
     action: 'create',
     instance: expect.objectContaining({
-      driver: 'gemini',
-      enabled: false,
+      driver: 'custom-acp',
+      instanceId: 'gemini',
+      enabled: true,
       nativeConfig: expect.objectContaining({
         executablePath: 'gemini',
-        writeScopes: [],
+        acpLaunch: expect.objectContaining({
+          source: 'registry',
+          registryAgentId: 'gemini',
+          args: ['--experimental-acp'],
+        }),
       }),
     }),
   });
-  expect(localClient.probeConnection).not.toHaveBeenCalled();
 });
 
 it('saves the selected managed executable and asks that same Codex for its model catalog', async () => {

@@ -77,7 +77,6 @@ describe('AI application capability boundaries', () => {
     expect(apiComposition).toContain('module: createAIApiModule({ instance }),');
     expect(desktopComposition).toContain('const instance = createAIModule({');
     expect(desktopComposition).toContain('const module = createAIElectronModule({');
-    expect(desktopComposition).toContain('memory: {');
   });
 
   it('locks each API consumer to its own capability and excludes unrelated authority', () => {

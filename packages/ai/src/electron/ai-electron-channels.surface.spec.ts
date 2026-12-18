@@ -72,9 +72,7 @@ const AI_ELECTRON_CHANNELS = [
   'ai:knowledge:reindex',
   'ai:analytics:query',
   'ai:evaluations:overview:get',
-  'ai:memory:operation',
-  'ai:memory:abort',
-  'ai:memory:service:settings',
+  'ai:agent-tools',
 ] as const;
 
 function createFakeInstance() {
@@ -96,9 +94,9 @@ describe('AI Electron channel surface', () => {
     vi.clearAllMocks();
   });
 
-  it('publishes the exact 48-channel inventory owned by the AI transport module', () => {
-    expect(AI_ELECTRON_CHANNELS).toHaveLength(48);
-    expect(new Set(AI_ELECTRON_CHANNELS).size).toBe(48);
+  it('publishes the exact 46-channel inventory owned by the AI transport module', () => {
+    expect(AI_ELECTRON_CHANNELS).toHaveLength(46);
+    expect(new Set(AI_ELECTRON_CHANNELS).size).toBe(46);
     for (const channel of AI_ELECTRON_CHANNELS) {
       expect(Object.values(AIChannels)).toContain(channel);
     }
@@ -121,9 +119,9 @@ describe('AI Electron channel surface', () => {
     // Only the workspace-stop tombstone remains after teardown, so renderer
     // subscription cleanup after a Profile switch cannot hit a missing
     // handler. removeHandler also covers clearing the prior tombstone on
-    // register and replacing the real stop handler on destroy.
+    // register, agent-tools pre-clear, and replacing the real stop handler on destroy.
     expect(mocks.channels).toEqual(['ai:runtime:workspace:stop']);
-    expect(mocks.removeHandler).toHaveBeenCalledTimes(AI_ELECTRON_CHANNELS.length + 2);
+    expect(mocks.removeHandler).toHaveBeenCalledTimes(AI_ELECTRON_CHANNELS.length + 3);
   });
 
   it('starts the assembled instance only after all channels are registered', async () => {

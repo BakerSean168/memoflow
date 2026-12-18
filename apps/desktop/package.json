@@ -95,7 +95,6 @@
     "dotenv-expand": "13.0.0",
     "winston-daily-rotate-file": "5.0.0",
     "@memoflow/label": "workspace:*",
-    "@memoflow/markdown": "workspace:*",
     "@memoflow/repository": "workspace:*",
     "@memoflow/utils": "workspace:*",
     "@memoflow/assets": "workspace:*",
