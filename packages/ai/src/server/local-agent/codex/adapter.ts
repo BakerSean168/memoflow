@@ -138,6 +138,7 @@ export type CodexEmit = (event: NativeAgentEvent) => void;
 export interface PendingCodexRequest {
   wireId: string | number;
   request: LocalAgentRequest;
+  mcpElicitation?: boolean;
   answered?: boolean;
 }
 
@@ -342,6 +343,29 @@ export class CodexProtocolAdapter {
         }
       return;
     }
+    if (method === 'mcpServer/startupStatus/updated') {
+      const value = z
+        .object({
+          threadId: z.string(),
+          name: z.string().min(1).max(200),
+          status: z.string(),
+        })
+        .safeParse(params);
+      if (value.success && value.data.threadId === this.threadId && value.data.status === 'failed') {
+        const safeName = value.data.name.slice(0, 64);
+        const toolCallId = `mcp-startup:${safeName}`;
+        emit({
+          type: 'activity',
+          toolCallId,
+          label: `mcp:${safeName}`,
+          state: 'failed',
+          kind: 'mcp_tool',
+          phase: 'unknown',
+          ordinal: this.ordinalFor(toolCallId),
+        });
+      }
+      return;
+    }
     if (
       method !== 'item/reasoning/summaryPartAdded' &&
       method !== 'thread/tokenUsage/updated' &&
@@ -354,11 +378,15 @@ export class CodexProtocolAdapter {
   }
 
   handleRequest(wire: NativeServerRequest, emit: CodexEmit): void {
-    const scope = scopedSchema.safeParse(wire.params);
+    const scopeSchema =
+      wire.method === 'mcpServer/elicitation/request'
+        ? z.object({ threadId: z.string(), turnId: z.string().nullish() })
+        : scopedSchema;
+    const scope = scopeSchema.safeParse(wire.params);
     if (
       !scope.success ||
       scope.data.threadId !== this.threadId ||
-      scope.data.turnId !== this.turnId ||
+      (scope.data.turnId ? scope.data.turnId !== this.turnId : wire.method !== 'mcpServer/elicitation/request') ||
       this.requests.size >= MAX_PENDING_REQUESTS ||
       this.cancelled
     ) {
@@ -383,6 +411,7 @@ export class CodexProtocolAdapter {
     }
     const requestId = randomUUID();
     let request: LocalAgentRequest;
+    let mcpElicitation = false;
     if (
       wire.method === 'item/commandExecution/requestApproval' ||
       wire.method === 'item/fileChange/requestApproval'
@@ -409,6 +438,46 @@ export class CodexProtocolAdapter {
           'Allow this native Agent operation once?',
         ...(value.data.command && value.data.reason ? { reason: value.data.reason } : {}),
         ...(value.data.grantRoot ? { scope: value.data.grantRoot } : {}),
+      };
+    } else if (wire.method === 'mcpServer/elicitation/request') {
+      const value = z
+        .object({
+          serverName: z.string().max(200),
+          mode: z.enum(['form', 'url']).nullish(),
+          message: z.string().max(4000).nullish(),
+          requestedSchema: z
+            .object({
+              required: z.array(z.string()).nullish(),
+            })
+            .nullish(),
+          _meta: z
+            .object({
+              tool_name: z.string().max(200).nullish(),
+            })
+            .nullish(),
+        })
+        .safeParse(wire.params);
+      if (!value.success) {
+        this.port.rejectRequest(wire.id);
+        return;
+      }
+      const mode = value.data.mode ?? 'form';
+      if (mode !== 'form' || (value.data.requestedSchema?.required?.length ?? 0) > 0) {
+        // URL prompts and multi-field forms cannot be answered via approval cards; cancel without poisoning thread denial state.
+        this.port.respond(wire.id, { action: 'cancel' });
+        return;
+      }
+      mcpElicitation = true;
+      const toolName = value.data._meta?.tool_name;
+      const scope = toolName
+        ? `mcp:${value.data.serverName}:${toolName}`
+        : `mcp:${value.data.serverName}`;
+      request = {
+        type: 'permission',
+        operation: 'other',
+        requestId,
+        title: value.data.message?.trim() || `${value.data.serverName} · ${toolName ?? 'MCP tool'}`,
+        scope,
       };
     } else if (wire.method === 'item/tool/requestUserInput') {
       const value = z
@@ -445,7 +514,11 @@ export class CodexProtocolAdapter {
       this.port.rejectRequest(wire.id);
       return;
     }
-    this.requests.set(requestId, { wireId: wire.id, request });
+    this.requests.set(requestId, {
+      wireId: wire.id,
+      request,
+      ...(mcpElicitation ? { mcpElicitation: true } : {}),
+    });
     emit({ type: 'request', request });
   }
 
@@ -459,11 +532,30 @@ export class CodexProtocolAdapter {
       const accept = response.decision !== 'decline';
       const persistent =
         response.decision === 'approve_conversation' || response.decision === 'approve_always';
-      this.port.respond(pending.wireId, {
-        decision: persistent ? 'acceptForSession' : accept ? 'accept' : 'decline',
-      });
-      if (accept && persistent)
-        this.sessionAllowances.add(request.operation === 'edit' ? 'file-change' : 'command');
+      if (pending.mcpElicitation) {
+        const persist =
+          response.decision === 'approve_always'
+            ? 'always'
+            : response.decision === 'approve_conversation'
+              ? 'session'
+              : undefined;
+        this.port.respond(
+          pending.wireId,
+          accept
+            ? {
+                action: 'accept',
+                content: {},
+                ...(persist ? { _meta: { persist } } : {}),
+              }
+            : { action: 'decline' },
+        );
+      } else {
+        this.port.respond(pending.wireId, {
+          decision: persistent ? 'acceptForSession' : accept ? 'accept' : 'decline',
+        });
+        if (accept && persistent)
+          this.sessionAllowances.add(request.operation === 'edit' ? 'file-change' : 'command');
+      }
     } else {
       if (response.type !== 'user_input') return false;
       if (

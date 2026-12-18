@@ -99,20 +99,9 @@ import { composeSchedule } from './runtime/compose-schedule';
 import { composeSetting } from './runtime/compose-setting';
 import { composeDataPortability } from './runtime/compose-data-portability';
 import { composeAI } from './runtime/compose-ai';
+import { AgentToolsService } from '@memoflow/ai';
+import { DesktopMcpSecretStore } from './modules/ai/mcp-secret-store';
 import { composePlugins } from './runtime/compose-plugins';
-import {
-  composeMemory,
-  type ExternalMemoryConfig,
-  type ExternalMemorySourceConfig,
-} from './runtime/compose-memory';
-import {
-  DesktopMemoryServiceStore,
-  memoryServiceSourceId,
-} from './modules/ai/memory-service-store';
-import { DesktopMemoryCredentialStore } from './modules/ai/memory-credential-store';
-import { createMemoryServiceSettingsService } from './modules/ai/memory-service-settings';
-import { createMemoryServiceBindingPort } from './modules/ai/memory-service-binding';
-import { findMemoryServiceAdapter } from './modules/ai/memory-service-adapters';
 import { getProfilePartition } from './profile/profile-partition';
 import {
   createElectronPluginUiHost,
@@ -846,148 +835,13 @@ async function registerBusinessModules(
   // installations whose manifest declares `sidecar`, so other plugins keep the
   // zero-tool behavior they had before the seam existed.
   const pluginLocalToolProviders = new PluginLocalToolProviderRegistry();
-  // Profile-scoped memory (M11): one composition feeds the AI IPC surface,
-  // the BYOA turn port and plugin contribution discovery. A composition
-  // failure degrades to legacy chat with memory unavailable; it never
-  // blocks Profile activation or starts an external connection.
-  const externalMemory = ((): ExternalMemoryConfig | undefined => {
-    const endpoint = process.env.MEMOFLOW_MEMORY_MCP_ENDPOINT?.trim();
-    const bank = process.env.MEMOFLOW_MEMORY_MCP_BANK?.trim();
-    if (!endpoint || !bank) return undefined;
-    try {
-      const url = new URL(endpoint);
-      if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password) {
-        throw new Error('invalid endpoint');
-      }
-    } catch {
-      logger.warn('[memory] Ignoring invalid MEMOFLOW_MEMORY_MCP_ENDPOINT configuration');
-      return undefined;
-    }
-    const credentialEnv = process.env.MEMOFLOW_MEMORY_MCP_CREDENTIAL_ENV?.trim();
-    return {
-      endpoint,
-      bank,
-      // Credential by reference only: the value is read at request time
-      // from the named environment variable and never persisted.
-      ...(credentialEnv
-        ? {
-            resolveCredential: async () => process.env[credentialEnv]?.trim() || undefined,
-          }
-        : {}),
-    };
-  })();
-  // Settings-driven external memory services (M19, #1673). Stored per
-  // Profile + identity; the legacy MEMOFLOW_MEMORY_MCP_* env config above is
-  // still honored, with the precedence/dedup rule applied inside composeMemory.
-  const memoryServiceStore = new DesktopMemoryServiceStore(profilePaths.storageDir);
-  const memoryCredentialStore = new DesktopMemoryCredentialStore(profilePaths.storageDir);
-  const memoryOwner = { profileId: profilePaths.profileId, identityId: profileIdentityId };
-  let lastExternalServices: ExternalMemorySourceConfig[] = [];
-  try {
-    const configs = await memoryServiceStore.list(memoryOwner);
-    lastExternalServices = configs.flatMap((config) => {
-      const adapter = findMemoryServiceAdapter(config.serviceId);
-      if (!adapter) return [];
-      return [
-        {
-          configId: config.configId,
-          serviceId: config.serviceId,
-          sourceId: memoryServiceSourceId(config.serviceId, config.configId),
-          revision: config.revision,
-          endpoint: config.endpoint,
-          bank: config.bank,
-          displayName: config.displayName,
-          serviceName: adapter.description.displayName,
-          toolMap: config.toolMap as ExternalMemorySourceConfig['toolMap'],
-          resolveCredential: () => memoryCredentialStore.resolve(memoryOwner, config.configId),
-          // The shipped registry owns the service: the composition asks it
-          // for a provider instead of knowing which service it is.
-          createProvider: adapter.createProvider,
-        } satisfies ExternalMemorySourceConfig,
-      ];
-    });
-  } catch (error) {
-    logger.warn('[memory] Ignoring unreadable external memory service settings', { error });
-  }
-  const memoryComposed = await composeMemory({
-    profileId: profilePaths.profileId,
-    identityId: profileIdentityId,
+  const agentTools = new AgentToolsService({
     storageDir: profilePaths.storageDir,
-    dialogs: {
-      showOpenDialog: (options) => dialog.showOpenDialog(options),
-    },
-    registry: pluginRegistry,
-    tools: pluginTools,
-    isActive: () =>
-      mainRuntime?.profileRuntimeManager.getActiveProfileId() === profilePaths.profileId,
-    external: externalMemory,
-    externalServices: lastExternalServices,
-  }).catch((error: unknown) => {
-    logger.warn('[memory] Memory composition unavailable for this Profile', { error });
-    return undefined;
+    secretStore: new DesktopMcpSecretStore(profilePaths.storageDir),
   });
-  const refreshExternalMemoryServices = async (): Promise<void> => {
-    if (!memoryComposed) return;
-    try {
-      const configs = await memoryServiceStore.list(memoryOwner);
-      lastExternalServices = configs.flatMap((config) => {
-        const adapter = findMemoryServiceAdapter(config.serviceId);
-        if (!adapter) return [];
-        return [
-          {
-            configId: config.configId,
-            serviceId: config.serviceId,
-            sourceId: memoryServiceSourceId(config.serviceId, config.configId),
-            revision: config.revision,
-            endpoint: config.endpoint,
-            bank: config.bank,
-            displayName: config.displayName,
-            serviceName: adapter.description.displayName,
-            toolMap: config.toolMap as ExternalMemorySourceConfig['toolMap'],
-            resolveCredential: () => memoryCredentialStore.resolve(memoryOwner, config.configId),
-            createProvider: adapter.createProvider,
-          } satisfies ExternalMemorySourceConfig,
-        ];
-      });
-      await memoryComposed.refreshExternalServices(lastExternalServices);
-    } catch (error) {
-      logger.warn('[memory] Failed to refresh external memory services', { error });
-    }
-  };
-  const memoryServiceSettingsBase = memoryComposed
-    ? createMemoryServiceSettingsService({
-        store: memoryServiceStore,
-        credentials: memoryCredentialStore,
-        memory: createMemoryServiceBindingPort({
-          memory: memoryComposed.service,
-          listConfigs: () => memoryServiceStore.list(memoryOwner),
-          profileId: profilePaths.profileId,
-          identityId: profileIdentityId,
-          isActive: () =>
-            mainRuntime?.profileRuntimeManager.getActiveProfileId() === profilePaths.profileId,
-        }),
-      })
-    : undefined;
-  // Every settings mutation re-evaluates the external sources so a changed,
-  // disabled or removed destination invalidates its old selection, draft and
-  // connection immediately (M19 invalidation rules).
-  const memoryServiceSettings = memoryServiceSettingsBase
-    ? {
-        ...memoryServiceSettingsBase,
-        save: async (...args: Parameters<typeof memoryServiceSettingsBase.save>) => {
-          const result = await memoryServiceSettingsBase.save(...args);
-          if (result.status === 'ok') await refreshExternalMemoryServices();
-          return result;
-        },
-        remove: async (...args: Parameters<typeof memoryServiceSettingsBase.remove>) => {
-          const result = await memoryServiceSettingsBase.remove(...args);
-          if (result.status === 'ok') await refreshExternalMemoryServices();
-          return result;
-        },
-      }
-    : undefined;
   const aiComposed = composeAI({
     db,
+    agentTools,
     pluginTools,
     contextRoot: path.join(profilePaths.storageDir, 'context'),
     readableDatasets: () => pluginRegistry.readableDatasets(),
@@ -1025,18 +879,6 @@ async function registerBusinessModules(
     notificationInbox: notificationComposed.inbox,
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     labelService,
-    memory: memoryComposed,
-    ...(memoryServiceSettings
-      ? {
-          memoryServices: {
-            port: memoryServiceSettings,
-            profileId: () =>
-              mainRuntime?.profileRuntimeManager.getActiveProfileId() === profilePaths.profileId
-                ? profilePaths.profileId
-                : null,
-          },
-        }
-      : {}),
   });
   maintenanceChecks.set(db, aiComposed.idleForMaintenance);
 
@@ -1050,7 +892,6 @@ async function registerBusinessModules(
     },
     registry: pluginRegistry,
     tools: pluginTools,
-    memory: memoryComposed,
     localToolProviders: pluginLocalToolProviders.providers,
     // Explicit, local developer startup only. Never available to packaged builds or renderer IPC.
     developmentUpdate:

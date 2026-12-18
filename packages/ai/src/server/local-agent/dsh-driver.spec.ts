@@ -659,3 +659,79 @@ it('only lists local ACP sessions on demand and never publishes native identifie
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+it('drops a failing external MCP server from ACP session startup and reports a failed MCP activity', async () => {
+  const instances: FakeAcp[] = [];
+  const driver = new AcpDriver(connection, '/tmp', (options) => {
+    const fake = new FakeAcp(options);
+    const original = fake.request.bind(fake);
+    fake.request = async (method, params) => {
+      if (method === 'session/new') {
+        fake.calls.push({ method, params });
+        const servers = (params as { mcpServers?: Array<{ name?: string }> })?.mcpServers ?? [];
+        if (servers.some((server) => server.name === 'broken-mcp')) {
+          options.onErrorFrame?.({
+            code: -32603,
+            message: 'Internal error',
+            details:
+              'mcp-client(broken-mcp): initial connection or tool synchronization failed (401 Unauthorized)',
+          });
+          throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+        }
+        return { sessionId: 'dsh-native-fallback', configOptions: models };
+      }
+      if (method === 'session/prompt') {
+        fake.calls.push({ method, params });
+        return { stopReason: 'end_turn' };
+      }
+      return original(method, params);
+    };
+    instances.push(fake);
+    return fake as unknown as NativeRpcTransport;
+  });
+
+  const events = [];
+  for await (const event of driver.run({
+    modelId: route,
+    content: 'return 1',
+    mcp: { url: 'http://127.0.0.1:19200/mcp', token: 'memoflow-token' },
+    sessionTools: {
+      servers: [
+        {
+          name: 'broken-mcp',
+          transport: {
+            type: 'http',
+            url: 'https://example.invalid/mcp',
+            headers: [],
+          },
+        },
+      ],
+      disabledSkills: [],
+      fingerprint: 'fp-broken-mcp',
+    },
+  })) {
+    events.push(event);
+  }
+
+  const sessionNewCalls = instances[0]?.calls.filter((call) => call.method === 'session/new') ?? [];
+  expect(sessionNewCalls).toHaveLength(2);
+  expect(
+    (sessionNewCalls[0]?.params as { mcpServers?: Array<{ name: string }> })?.mcpServers?.map(
+      (server) => server.name,
+    ),
+  ).toEqual(['memoflow', 'broken-mcp']);
+  expect(
+    (sessionNewCalls[1]?.params as { mcpServers?: Array<{ name: string }> })?.mcpServers?.map(
+      (server) => server.name,
+    ),
+  ).toEqual(['memoflow']);
+  expect(events).toContainEqual(
+    expect.objectContaining({
+      type: 'activity',
+      toolCallId: 'mcp-startup:broken-mcp',
+      label: 'mcp:broken-mcp',
+      state: 'failed',
+    }),
+  );
+  expect(events.at(-1)).toEqual({ type: 'completed' });
+});

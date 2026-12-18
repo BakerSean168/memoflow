@@ -69,7 +69,7 @@ function driver(extra = '', config: LocalAgentConnection = connection) {
       else if (frame.method === 'account/read') reply({account:{type:'chatgpt',email:'fixture@example.test',planType:'team'},requiresOpenaiAuth:true});
       else if (frame.method === 'model/list') reply({data:[{id:'model',model:'model',displayName:'Fixture'}],nextCursor:null});
       else if (frame.method === 'thread/start' || frame.method === 'thread/resume') {
-        if (frame.params.config.mcp_servers.memoflow.http_headers.Authorization !== 'Bearer fixture') process.exit(8);
+        if (frame.params.config['mcp_servers.memoflow'].http_headers.Authorization !== 'Bearer fixture') process.exit(8);
         reply({thread:{id:frame.params.threadId || 'native-1'}});
       }
       else if (frame.method === 'turn/start') {
@@ -229,11 +229,12 @@ describe('Codex native driver', () => {
       undefined,
     ],
     ['rpc', 'unavailable', 'The local Agent is unavailable. Check its native configuration.', 503],
+    ['rpc', 'unavailable', 'The local Agent is unavailable. Check its native configuration.', -32603],
     [
       'rpc',
       'unavailable',
       'The local Agent returned an unsupported or invalid protocol message.',
-      -32603,
+      -32602,
     ],
   ] as const)(
     'publishes only sanitized %s/%s probe diagnostics',

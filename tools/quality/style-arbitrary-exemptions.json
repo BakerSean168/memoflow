@@ -459,11 +459,6 @@
     },
     {
       "file": "packages/setting-ui/src/components/AgentInstanceWizard.vue",
-      "token": "min-h-[16rem]",
-      "reason": "组件几何高度（画布/列表/控件）"
-    },
-    {
-      "file": "packages/setting-ui/src/components/AgentInstanceWizard.vue",
       "token": "w-[calc(100%-2rem)]",
       "reason": "相对容器比例尺寸，无刻度等价值"
     },

@@ -25,7 +25,28 @@ import {
 } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
-import { PanelLeft, RotateCcw, X } from '@lucide/vue';
+import {
+  AppWindow,
+  Bell,
+  BookOpen,
+  Bot,
+  Database,
+  Download,
+  History,
+  Keyboard,
+  KeyRound,
+  Laptop,
+  Palette,
+  PanelLeft,
+  Plug,
+  Power,
+  Puzzle,
+  RotateCcw,
+  ShieldCheck,
+  User,
+  Wrench,
+  X,
+} from '@lucide/vue';
 import {
   Button,
   Sheet,
@@ -45,6 +66,18 @@ import { settingUiHost } from '../setting-ui-host';
 
 const KeyboardSettings = defineAsyncComponent(() => import('../components/KeyboardSettings.vue'));
 const AISettings = defineAsyncComponent(() => import('../components/AISettings.vue'));
+const ToolsSettingsSection = defineAsyncComponent(
+  () => import('../components/tools/ToolsSettingsSection.vue'),
+);
+const ExternalMcpClients = defineAsyncComponent(
+  () => import('../components/ExternalMcpClients.vue'),
+);
+const AIPermissionSettings = defineAsyncComponent(
+  () => import('../components/AIPermissionSettings.vue'),
+);
+const AIActivitySettings = defineAsyncComponent(
+  () => import('../components/AIActivitySettings.vue'),
+);
 const NotificationSettings = defineAsyncComponent(
   () => import('../components/NotificationSettings.vue'),
 );
@@ -81,6 +114,8 @@ const emit = defineEmits<{ close: [] }>();
 const shellStore = settingUiHost.useAppShellStore();
 const desktopStartupService = inject(settingUiHost.DESKTOP_STARTUP_SERVICE_KEY, null);
 const desktopUpdateService = inject(settingUiHost.DESKTOP_UPDATE_SERVICE_KEY, null);
+const aiLocalAgent = inject(settingUiHost.AI_LOCAL_AGENT_KEY, null);
+const externalAgents = inject(settingUiHost.EXTERNAL_AGENT_SERVICE_KEY, null);
 const SETTINGS_NARROW_VIEWPORT = 1024;
 const contentWidth = ref(
   typeof window !== 'undefined' ? window.innerWidth : SETTINGS_NARROW_VIEWPORT,
@@ -90,12 +125,21 @@ const settingsContentRef = ref<HTMLElement | null>(null);
 const settingsScrollRef = ref<HTMLElement | null>(null);
 let settingsResizeObserver: ResizeObserver | null = null;
 
+type SettingsCategory = 'general' | 'agents' | 'account' | 'workspace' | 'desktop';
+
 type SettingsGroup =
   | 'shortcuts'
   | 'appearance'
   | 'ai'
+  | 'ai-tools'
+  | 'ai-mcp'
+  | 'ai-permissions'
+  | 'ai-activity'
   | 'notifications'
   | 'account'
+  | 'account-devices'
+  | 'account-applications'
+  | 'account-tokens'
   | 'knowledge'
   | 'data'
   | 'plugins'
@@ -105,37 +149,151 @@ type SettingsGroup =
 const GROUP_DEFINITIONS: ReadonlyArray<{
   value: SettingsGroup;
   labelKey: string;
+  group: SettingsCategory;
+  groupLabelKey: string;
+  icon: typeof Palette;
 }> = [
-  { value: 'shortcuts', labelKey: 'setting.groups.shortcuts' },
-  { value: 'appearance', labelKey: 'setting.groups.appearance' },
-  { value: 'ai', labelKey: 'setting.groups.ai' },
-  { value: 'notifications', labelKey: 'setting.groups.notifications' },
-  { value: 'account', labelKey: 'setting.groups.account' },
-  { value: 'knowledge', labelKey: 'repository.hub.title' },
-  { value: 'data', labelKey: 'setting.groups.data' },
-  { value: 'plugins', labelKey: 'setting.groups.plugins' },
-  { value: 'startup', labelKey: 'setting.groups.startup' },
-  { value: 'updates', labelKey: 'setting.groups.updates' },
+  {
+    value: 'appearance',
+    labelKey: 'setting.groups.appearance',
+    group: 'general',
+    groupLabelKey: 'setting.categories.general',
+    icon: Palette,
+  },
+  {
+    value: 'shortcuts',
+    labelKey: 'setting.groups.shortcuts',
+    group: 'general',
+    groupLabelKey: 'setting.categories.general',
+    icon: Keyboard,
+  },
+  {
+    value: 'notifications',
+    labelKey: 'setting.groups.notifications',
+    group: 'general',
+    groupLabelKey: 'setting.categories.general',
+    icon: Bell,
+  },
+  {
+    value: 'ai',
+    labelKey: 'setting.groups.aiProviders',
+    group: 'agents',
+    groupLabelKey: 'setting.categories.agents',
+    icon: Bot,
+  },
+  {
+    value: 'ai-tools',
+    labelKey: 'setting.groups.aiTools',
+    group: 'agents',
+    groupLabelKey: 'setting.categories.agents',
+    icon: Wrench,
+  },
+  {
+    value: 'ai-mcp',
+    labelKey: 'setting.groups.aiMcp',
+    group: 'agents',
+    groupLabelKey: 'setting.categories.agents',
+    icon: Plug,
+  },
+  {
+    value: 'ai-permissions',
+    labelKey: 'setting.groups.aiPermissions',
+    group: 'agents',
+    groupLabelKey: 'setting.categories.agents',
+    icon: ShieldCheck,
+  },
+  {
+    value: 'ai-activity',
+    labelKey: 'setting.groups.aiActivity',
+    group: 'agents',
+    groupLabelKey: 'setting.categories.agents',
+    icon: History,
+  },
+  {
+    value: 'account',
+    labelKey: 'setting.groups.accountProfile',
+    group: 'account',
+    groupLabelKey: 'setting.categories.account',
+    icon: User,
+  },
+  {
+    value: 'account-devices',
+    labelKey: 'setting.groups.accountDevices',
+    group: 'account',
+    groupLabelKey: 'setting.categories.account',
+    icon: Laptop,
+  },
+  {
+    value: 'account-applications',
+    labelKey: 'setting.groups.accountApplications',
+    group: 'account',
+    groupLabelKey: 'setting.categories.account',
+    icon: AppWindow,
+  },
+  {
+    value: 'account-tokens',
+    labelKey: 'setting.groups.accountTokens',
+    group: 'account',
+    groupLabelKey: 'setting.categories.account',
+    icon: KeyRound,
+  },
+  {
+    value: 'knowledge',
+    labelKey: 'repository.hub.title',
+    group: 'workspace',
+    groupLabelKey: 'setting.categories.workspace',
+    icon: BookOpen,
+  },
+  {
+    value: 'data',
+    labelKey: 'setting.groups.data',
+    group: 'workspace',
+    groupLabelKey: 'setting.categories.workspace',
+    icon: Database,
+  },
+  {
+    value: 'plugins',
+    labelKey: 'setting.groups.plugins',
+    group: 'desktop',
+    groupLabelKey: 'setting.categories.desktop',
+    icon: Puzzle,
+  },
+  {
+    value: 'startup',
+    labelKey: 'setting.groups.startup',
+    group: 'desktop',
+    groupLabelKey: 'setting.categories.desktop',
+    icon: Power,
+  },
+  {
+    value: 'updates',
+    labelKey: 'setting.groups.updates',
+    group: 'desktop',
+    groupLabelKey: 'setting.categories.desktop',
+    icon: Download,
+  },
 ];
 const GROUP_VALUES: SettingsGroup[] = GROUP_DEFINITIONS.map((group) => group.value);
 
 function isGroupAvailable(group: SettingsGroup): boolean {
-  if (group === 'startup') return desktopStartupService !== null;
-  if (group === 'plugins') return desktopStartupService !== null;
+  if (group === 'ai-mcp' || group === 'ai-permissions' || group === 'ai-activity') {
+    return aiLocalAgent !== null;
+  }
+  if (group === 'account-applications' || group === 'account-tokens') {
+    return externalAgents !== null;
+  }
+  if (group === 'startup' || group === 'plugins') return desktopStartupService !== null;
   return group !== 'updates' || desktopUpdateService !== null;
 }
 
 function normalizeGroup(value: unknown): SettingsGroup {
-  // Keep old Settings -> AI permissions deep links landing on the merged section.
-  if (value === 'ai-permissions') return 'ai';
+  if (value === 'ai-permissions' && !isGroupAvailable('ai-permissions')) return 'ai';
   const candidate = value as SettingsGroup;
   return GROUP_VALUES.includes(candidate) && isGroupAvailable(candidate) ? candidate : 'appearance';
 }
 
 const accountPage = ref<'overview' | 'devices' | 'applications' | 'tokens'>('overview');
-const aiPage = ref<'overview' | 'mcp-clients' | 'permissions' | 'activity'>(
-  props.initialTab === 'ai-permissions' ? 'permissions' : 'overview',
-);
+const aiPage = ref<'overview' | 'mcp-clients' | 'permissions' | 'activity'>('overview');
 const aiActivityTab = ref<'mcp' | 'permissions'>('mcp');
 const accountPageLabel = computed(() =>
   accountPage.value === 'devices'
@@ -156,6 +314,9 @@ const groups = computed(() =>
   GROUP_DEFINITIONS.filter((group) => isGroupAvailable(group.value)).map((group) => ({
     value: group.value,
     label: t(group.labelKey),
+    group: group.group,
+    groupLabel: t(group.groupLabelKey),
+    icon: group.icon,
   })),
 );
 const activeLabel = computed(
@@ -182,9 +343,29 @@ watch(
 function selectGroup(group: SettingsGroup | string): void {
   activeTab.value = normalizeGroup(group);
   accountPage.value = 'overview';
-  aiPage.value = group === 'ai-permissions' ? 'permissions' : 'overview';
+  aiPage.value = 'overview';
   aiActivityTab.value = 'mcp';
   if (isNarrow.value) shellStore.setSettingsNavigationOpen(false);
+}
+
+function openAiActivity(tab: 'mcp' | 'permissions'): void {
+  aiActivityTab.value = tab;
+  activeTab.value = 'ai-activity';
+}
+
+function onAccountSubpage(next: 'overview' | 'devices' | 'applications' | 'tokens'): void {
+  const mapped: Record<'overview' | 'devices' | 'applications' | 'tokens', SettingsGroup> = {
+    overview: 'account',
+    devices: 'account-devices',
+    applications: 'account-applications',
+    tokens: 'account-tokens',
+  };
+  const target = mapped[next];
+  if (isGroupAvailable(target)) {
+    activeTab.value = target;
+  } else {
+    accountPage.value = next;
+  }
 }
 
 function openNavigation(): void {
@@ -337,7 +518,15 @@ onBeforeUnmount(() => {
       >
         <div
           class="mx-auto w-full px-5 py-8 sm:px-8 sm:py-10"
-          :class="activeTab === 'ai' ? 'max-w-[1064px]' : 'max-w-4xl'"
+          :class="
+            activeTab === 'ai' ||
+            activeTab === 'ai-tools' ||
+            activeTab === 'ai-mcp' ||
+            activeTab === 'ai-permissions' ||
+            activeTab === 'ai-activity'
+              ? 'max-w-[1064px]'
+              : 'max-w-4xl'
+          "
         >
           <Transition name="content-fade-slide">
             <div :key="activeTab" class="min-w-0 space-y-8">
@@ -347,11 +536,41 @@ onBeforeUnmount(() => {
                 v-else-if="activeTab === 'ai'"
                 v-model:page="aiPage"
                 v-model:activity-tab="aiActivityTab"
+                mode="providers"
+              />
+              <ToolsSettingsSection v-else-if="activeTab === 'ai-tools'" />
+              <ExternalMcpClients
+                v-else-if="activeTab === 'ai-mcp'"
+                @open-activity="openAiActivity('mcp')"
+              />
+              <AIPermissionSettings
+                v-else-if="activeTab === 'ai-permissions'"
+                @open-activity="openAiActivity('permissions')"
+              />
+              <AIActivitySettings
+                v-else-if="activeTab === 'ai-activity'"
+                v-model:tab="aiActivityTab"
               />
               <NotificationSettings v-else-if="activeTab === 'notifications'" />
               <AccountSettingsSection
                 v-else-if="activeTab === 'account'"
-                v-model:page="accountPage"
+                :page="accountPage"
+                @update:page="onAccountSubpage"
+              />
+              <AccountSettingsSection
+                v-else-if="activeTab === 'account-devices'"
+                page="devices"
+                @update:page="onAccountSubpage"
+              />
+              <AccountSettingsSection
+                v-else-if="activeTab === 'account-applications'"
+                page="applications"
+                standalone
+              />
+              <AccountSettingsSection
+                v-else-if="activeTab === 'account-tokens'"
+                page="tokens"
+                standalone
               />
               <KnowledgeSettingsSection v-if="activeTab === 'knowledge' && desktopStartupService" />
               <KnowledgeDesktopOnlySection v-else-if="activeTab === 'knowledge'" />

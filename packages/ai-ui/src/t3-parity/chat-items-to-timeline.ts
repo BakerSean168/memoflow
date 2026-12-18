@@ -82,7 +82,6 @@ function itemRunId(item: ChatItem, timing: ChatRunTiming | null): string | null 
 function itemHasVisibleContent(item: ChatItem): boolean {
   return Boolean(
     item.role === 'user' ||
-    item.memoryReceipt ||
     item.content.trim() ||
     item.reasoning?.trim() ||
     item.status !== 'success' ||
@@ -360,7 +359,7 @@ function buildItemEntries(
     // A request-only turn still needs a row for its approval/input cards.
     const hasRequests =
       (item.askUserRequests?.length ?? 0) > 0 || (item.nativeRequests?.length ?? 0) > 0;
-    if (hasRequests || (item.memoryReceipt && !terminalTextId)) {
+    if (hasRequests) {
       pushMessage({
         id: item.id,
         item,
@@ -417,7 +416,6 @@ function buildItemEntries(
     item.status === 'error' || item.status === 'aborted' || item.status === 'interrupted';
   if (
     item.content.trim() ||
-    item.memoryReceipt ||
     item.workflowInterruption ||
     item.askUserRequests?.length ||
     item.nativeRequests?.length ||

@@ -313,7 +313,6 @@ export function registerAssistantRuntimeHandlers(
         ...(messageCommand.runtimeKind === 'local_agent' && messageCommand.nativeModelOptions
           ? { modelOptions: messageCommand.nativeModelOptions }
           : {}),
-        ...(messageCommand.memoryRefs ? { memoryRefs: messageCommand.memoryRefs } : {}),
         attachments: messageCommand.attachments,
         selectedEntities: messageCommand.selectedEntities,
         signal: abortController.signal,

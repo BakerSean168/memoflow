@@ -12,6 +12,12 @@ const { t } = useI18n();
 const connectionsHeading = ref<HTMLElement | null>(null);
 const connectionsTrigger = ref<{ focus(): void } | null>(null);
 
+const props = withDefaults(
+  defineProps<{
+    standalone?: boolean;
+  }>(),
+  { standalone: false },
+);
 const page = defineModel<'overview' | 'devices' | 'applications' | 'tokens'>('page', {
   default: 'overview',
 });
@@ -44,6 +50,7 @@ watch(page, async (value, previous) => {
     </AccountSettingsComposition>
     <section v-else class="space-y-8" data-testid="account-connections-page">
       <Button
+        v-if="!props.standalone"
         variant="ghost"
         class="gap-2"
         data-testid="account-connections-back"

@@ -52,6 +52,7 @@ import { getGlobalResultErrorT } from '../shared/utils/translate-result-error';
 import { setI18nLocale } from '../plugins/i18n';
 import {
   AI_AGENT_REGISTRY_KEY,
+  AI_AGENT_TOOLS_KEY,
   AI_LOCAL_AGENT_KEY,
   AUTH_SERVICE_KEY,
   DATA_PORTABILITY_SERVICE_KEY,
@@ -68,10 +69,9 @@ import { installPlatformRendererHost } from './platform-ui-host';
 import type { SettingUiHost } from '@memoflow/setting-ui/host';
 
 /** Bind the renderer capabilities the Settings surfaces rely on before mounting them. */
-export function installSettingUiHost(memoryClient?: SettingUiHost['memoryClient']): void {
+export function installSettingUiHost(): void {
   bindSettingUiHost({
     ...installPlatformRendererHost(),
-    ...(memoryClient ? { memoryClient } : {}),
     SETTING_SERVICE_KEY,
     DATA_PORTABILITY_SERVICE_KEY,
     DESKTOP_AUTH_API_KEY,
@@ -81,6 +81,7 @@ export function installSettingUiHost(memoryClient?: SettingUiHost['memoryClient'
     DESKTOP_UPDATE_SERVICE_KEY,
     DESKTOP_STARTUP_SERVICE_KEY,
     AI_AGENT_REGISTRY_KEY,
+    AI_AGENT_TOOLS_KEY,
     AI_LOCAL_AGENT_KEY,
     AUTH_SERVICE_KEY,
     EXTERNAL_AGENT_SERVICE_KEY,

@@ -1,6 +1,4 @@
-import { resolveAgentForConnection } from '@memoflow/ai-contracts';
 import { aiUiHost } from '../ai-ui-host';
-import { ChatMemoryKey, useChatMemory } from './useChatMemory';
 import { computed, provide, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -483,40 +481,6 @@ export function useAIChatView(options: UseAIChatViewOptions) {
         knowledgeCaptureWorkflow.knowledgeCaptureRun.value,
       ].some((run) => run && !['completed', 'failed', 'cancelled'].includes(run.status)),
   );
-  const memoryAgentInstance = computed(() => {
-    const choice = chatSession.runtimeChoice.value;
-    if (
-      toolMode.value !== 'chat' ||
-      workflowSelectionLocked.value ||
-      choice.runtimeKind !== 'local_agent'
-    )
-      return undefined;
-    const snapshot = catalog.snapshot.value;
-    return snapshot && choice.connectionId
-      ? resolveAgentForConnection(snapshot, choice.connectionId)
-      : undefined;
-  });
-  if (aiUiHost.memoryClient) {
-    provide(
-      ChatMemoryKey,
-      useChatMemory({
-        client: aiUiHost.memoryClient,
-        selection: chatSession.memorySelection,
-        identity: resolveIdentity,
-        revision: () => configurationRevision?.value ?? 0,
-        conversation: chatSession.chatConversationId,
-        busy: chatSession.chatLoading,
-        ensureConversation: (signal) =>
-          chatSession.ensureConversationCreated(
-            service,
-            getDefaultConversationName('chat'),
-            signal,
-          ),
-        agent: () => memoryAgentInstance.value?.instanceId,
-        agentName: () => memoryAgentInstance.value?.name,
-      }),
-    );
-  }
   const canSendMessage = computed(
     () =>
       !chatSession.chatLoading.value &&
@@ -830,7 +794,13 @@ export function useAIChatView(options: UseAIChatViewOptions) {
         const choice = chatSession.runtimeChoice.value;
         const conversationId = chatSession.chatConversationId.value;
         const runId = chatSession.activeRuntimeRunId.value;
-        if (!localAgent || choice.runtimeKind !== 'local_agent' || !conversationId || !runId)
+        if (
+          toolMode.value !== 'task-create' ||
+          !localAgent ||
+          choice.runtimeKind !== 'local_agent' ||
+          !conversationId ||
+          !runId
+        )
           return undefined;
         const connectionId = choice.connectionId;
         return (

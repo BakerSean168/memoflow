@@ -118,13 +118,6 @@ export type {
 // Host capability ports are re-exported through the package root so desktop
 // composers import only `@memoflow/ai` (no `/ports` subpath).
 export type {
-  MemoryCallContext,
-  MemoryTurnContext,
-  MemoryServicePort,
-  MemoryProviderItem,
-  MemoryProviderPort,
-  MemoryTurnItem,
-  MemoryTurnPort,
   AnalyticsOwnerReads,
   AnalyticsScheduleItem,
   AnalyticsTaskBoard,
@@ -209,14 +202,6 @@ export type {
 } from './server/context/application/platform-context-service';
 export { ContextServiceError } from './server/context/application/platform-context-service';
 export { MarkdownContextService } from './server/context/infrastructure/markdown-context-service';
-export {
-  createMemoryService,
-  MemoryBindingRecordSchema,
-  type MemoryBindingRecord,
-  type MemoryBindingStore,
-  type MemoryDestination,
-  type MemoryOwner,
-  type MemoryService,
-  type MemoryServiceOptions,
-  type MemorySource,
-} from './server/memory/memory-service';
+export { AgentToolsService, type AgentToolsServiceOptions } from './server/mcp/agent-tools-service';
+export type { McpSecretStorePort } from './server/mcp/mcp-server-secrets';
+export type { McpProviderSessionTools } from './server/mcp/mcp-session';

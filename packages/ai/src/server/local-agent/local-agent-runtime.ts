@@ -1,8 +1,3 @@
-import type {
-  MemoryTurnContext,
-  MemoryTurnItem,
-  MemoryTurnPort,
-} from '../application/ports/memory.port';
 import type { ArchivedTitleQuery } from '../domain/repositories/i-ai-conversation-repository';
 import { MEMOFLOW_WORKFLOW_INSTRUCTIONS } from '@memoflow/agent-gateway';
 import { readSelectedLocalAgentKnowledge } from './selected-knowledge';
@@ -12,10 +7,6 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { z } from 'zod';
 import type {
-  MemoryContextSection,
-  MemoryDeliveryReceipt,
-  MemoryFailure,
-  MemoryRef,
   BusinessApproval,
   BusinessApprovalDecision,
   PermissionCommand,
@@ -44,10 +35,6 @@ import type {
   AssistantRuntimeItemView,
 } from '@memoflow/ai-contracts';
 import {
-  MemoryContextSectionSchema,
-  MemoryFailureSchema,
-  MemoryRefsSchema,
-  MemorySourceDescriptorSchema,
   LocalAgentConversationSchema,
   providerModelsFromSettings,
   HandoffSelectionSchema,
@@ -66,15 +53,8 @@ import {
   LocalAgentDriverSchema,
 } from '@memoflow/ai-contracts';
 import type { NativeAgentEvent, NativeAgentItem } from './native-events';
-import {
-  allocateNativeContext,
-  memoryReceiptFromAllocation,
-  nativeMemorySections,
-  omittedMemoryReceipt,
-  settleMemoryReceipt,
-  type NativeContextSection,
-  type NativeMemoryPlanNode,
-} from './native-context';
+import type { McpProviderSessionTools } from '../mcp/mcp-session';
+import { allocateNativeContext, type NativeContextSection } from './native-context';
 import type { LocalAgentDriverRuntime } from './agent-driver-catalog';
 import {
   createDefaultAgentProviderRegistry,
@@ -95,7 +75,7 @@ import { LocalAgentError } from '../../shared/local-agent-error';
 import { AIExecutionError } from '../../shared/ai-execution-error';
 import { DshSessionListing } from './acp/dsh-session-listing';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
-import { wslPath } from './native-wsl';
+import { wslPath, discoverWslEnvironment } from './native-wsl';
 import { antigravityHasCachedAuth } from './antigravity-native';
 import {
   cheapVerdict,
@@ -286,12 +266,6 @@ export interface LocalAgentRuntimeOptions {
   cwd: string;
   isActive?: () => boolean;
   bridge?: LocalAgentToolBridgePort;
-  memoryTurn?: MemoryTurnPort;
-  /** Resolve the active Profile and registered instance for this owner and native connection. */
-  resolveMemoryScope?: (
-    identityId: string,
-    connectionId: string,
-  ) => Promise<Pick<MemoryTurnContext, 'profileId' | 'agentInstanceId' | 'agentKey'> | undefined>;
   createDriver?: (connection: LocalAgentConnection, cwd: string) => Driver;
   /**
    * Resolve a host-vault credential handle for a user-added ACP Agent.
@@ -309,6 +283,8 @@ export interface LocalAgentRuntimeOptions {
   providers?: AgentProviderRegistry;
   /** Directory change push; only content changes are emitted, never timestamp-only updates. */
   onSnapshotChange?: (change: LocalAgentSnapshotChange) => void;
+  /** Resolve enabled user-configured MCP servers & skills for the current turn. */
+  resolveSessionTools?: () => Promise<McpProviderSessionTools>;
 }
 type MessageInput = {
   identityId: string;
@@ -317,59 +293,10 @@ type MessageInput = {
   modelId?: string;
   permissionMode?: AIChatPermissionMode;
   modelOptions?: LocalAgentModelOptions;
-  memoryRefs?: readonly MemoryRef[];
   selectedEntities?: readonly AssistantRuntimeSelectedEntity[];
   attachments?: readonly AssistantRuntimeAttachment[];
   signal?: AbortSignal;
 };
-function omittedMemory(
-  refs: readonly MemoryRef[],
-  reason: MemoryFailure['status'] | 'send_failed' | 'budget',
-): MemoryDeliveryReceipt {
-  return omittedMemoryReceipt(refs.length, reason);
-}
-
-class MemorySelectionError extends LocalAgentError {
-  constructor(readonly receipt: MemoryDeliveryReceipt) {
-    super('LOCAL_AGENT_REQUEST_EXPIRED');
-    this.message =
-      'Selected memory could not be verified. Select it again or remove it before sending.';
-  }
-}
-
-/** Pin a copy of the exact preview. Never accept replacement content, reordered refs or private source labels. */
-function checkedPreviews(
-  refs: readonly MemoryRef[],
-  items: readonly MemoryTurnItem[],
-  pinned?: readonly MemoryContextSection[],
-): MemoryContextSection[] {
-  const previews: MemoryContextSection[] = [];
-  const receipt = omittedMemory(refs, 'send_failed');
-  for (const [index, ref] of refs.entries()) {
-    const item = items[index];
-    if (items.length !== refs.length || item?.ref !== ref) {
-      receipt.items[index] = { status: 'omitted', reason: 'conflict' };
-    } else if (item.status !== 'resolved') {
-      const reason = MemoryFailureSchema.shape.status.safeParse(item.status);
-      receipt.items[index] = { status: 'omitted', reason: reason.success ? reason.data : 'failed' };
-    } else {
-      const section = MemoryContextSectionSchema.safeParse(item.section);
-      if (
-        !section.success ||
-        !MemorySourceDescriptorSchema.shape.sourceId.safeParse(section.data.source).success ||
-        (pinned && JSON.stringify(section.data) !== JSON.stringify(pinned[index]))
-      ) {
-        receipt.items[index] = { status: 'omitted', reason: 'conflict' };
-      } else {
-        previews.push(section.data);
-      }
-    }
-  }
-  // No implicit consent to proceed with a stale or revoked selection.
-  if (previews.length !== refs.length) throw new MemorySelectionError(receipt);
-  return previews;
-}
-
 type ConversationInput = { identityId: string; conversationId: string };
 
 // T3-inspired Provider snapshot: only public model metadata is persisted in
@@ -757,7 +684,9 @@ export class LocalAgentRuntime {
       connection,
       cwd: this.options.cwd,
       ...(resolveCredential && identityId
-        ? { resolveCredential: (ref: string) => resolveCredential(identityId, ref) }
+        ? {
+            resolveCredential: (ref: string) => resolveCredential(identityId, ref),
+          }
         : {}),
     });
     if (!driver) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
@@ -816,7 +745,9 @@ export class LocalAgentRuntime {
       return answer;
     } catch (cause) {
       if (controller.signal.aborted)
-        throw new AIExecutionError('timeout', 'Read-only request timed out', { cause });
+        throw new AIExecutionError('timeout', 'Read-only request timed out', {
+          cause,
+        });
       throw cause;
     } finally {
       clearTimeout(timer);
@@ -883,6 +814,10 @@ export class LocalAgentRuntime {
     await this.clearCatalog(identityId, id);
   }
   /** Probe an existing saved instance without mutating its configuration. */
+  async discoverWsl(driver: 'codex' | 'dsh', distribution?: string) {
+    return discoverWslEnvironment(driver, distribution);
+  }
+
   async probeConnection(identityId: string, id: string): Promise<LocalAgentStatus> {
     const { status } = await this.probeOnce(JSON.stringify([identityId, id]), () =>
       this.observeConnection(identityId, id),
@@ -959,7 +894,10 @@ export class LocalAgentRuntime {
           reason: 'not_installed',
         };
       if (error.code === 'LOCAL_AGENT_LOGIN_REQUIRED')
-        return { status: { status: 'login_required', message: error.message }, reason: 'login' };
+        return {
+          status: { status: 'login_required', message: error.message },
+          reason: 'login',
+        };
       if (error.code === 'LOCAL_AGENT_PROTOCOL_ERROR')
         return {
           status: { status: 'unavailable', message: error.message },
@@ -967,7 +905,10 @@ export class LocalAgentRuntime {
         };
     }
     return {
-      status: { status: 'unavailable', message: 'The local Agent probe failed.' },
+      status: {
+        status: 'unavailable',
+        message: 'The local Agent probe failed.',
+      },
       reason: 'spawn_failed',
     };
   }
@@ -1098,7 +1039,10 @@ export class LocalAgentRuntime {
         JSON.stringify(previousStatus ? this.projectStatus(previousStatus) : null) !==
         JSON.stringify(this.projectStatus(status))
       )
-        this.emitSnapshotChange({ key: connectionId, status: this.projectStatus(status) });
+        this.emitSnapshotChange({
+          key: connectionId,
+          status: this.projectStatus(status),
+        });
     } catch {
       // Discovery still produced a result. Cache invalidation is best effort.
     }
@@ -1916,7 +1860,10 @@ export class LocalAgentRuntime {
         const text = await restoreNativeAttachmentMessage(restored, undefined);
         messages.push({
           ...text,
-          attachments: text.attachments.map(({ mediaType, filename }) => ({ mediaType, filename })),
+          attachments: text.attachments.map(({ mediaType, filename }) => ({
+            mediaType,
+            filename,
+          })),
         });
       } else {
         messages.push(await restoreNativeAttachmentMessage(restored, this.options.cwd));
@@ -2132,71 +2079,14 @@ export class LocalAgentRuntime {
     return LocalAgentConversationSchema.parse(view);
   }
 
-  private async memoryForTurn(
-    run: ActiveRun,
-    connection: LocalAgentConnection,
-    refs: readonly MemoryRef[],
-  ) {
-    const { memoryTurn, resolveMemoryScope } = this.options;
-    const {
-      identityId,
-      conversationId,
-      runId,
-      abort: { signal },
-    } = run;
-    const scope = await resolveMemoryScope?.(identityId, connection.id);
-    if (!memoryTurn || !scope?.profileId || !scope.agentInstanceId)
-      throw new MemorySelectionError(omittedMemory(refs, 'unavailable'));
-    const context: MemoryTurnContext = {
-      profileId: scope.profileId,
-      agentInstanceId: scope.agentInstanceId,
-      agentKey: scope.agentKey,
-      identityId,
-      conversationId,
-      runId,
-      signal,
-    };
-    this.assertActive();
-    signal.throwIfAborted();
-    const items = await memoryTurn.resolve(context, refs);
-    const previews = checkedPreviews(refs, items);
-    return {
-      previews,
-      revalidate: async () => {
-        const { connection: current } = await this.persist(() =>
-          this.options.store.resolveConversation(identityId, conversationId),
-        );
-        const latest = await resolveMemoryScope!(identityId, current.id);
-        if (
-          current.id !== connection.id ||
-          current.revision !== connection.revision ||
-          latest?.profileId !== context.profileId ||
-          latest.agentInstanceId !== context.agentInstanceId ||
-          latest.agentKey !== context.agentKey
-        )
-          throw new MemorySelectionError(omittedMemory(refs, 'conflict'));
-        this.assertActive();
-        signal.throwIfAborted();
-        checkedPreviews(refs, await memoryTurn.revalidate(context, items), previews);
-        this.assertActive();
-        signal.throwIfAborted();
-      },
-    };
-  }
-
   async *dispatchMessage(input: MessageInput): AsyncGenerator<AssistantRuntimeEvent> {
     this.assertActive();
     if ((await this.listAskUserSuspensions(input)).length) throw new LocalAgentError('CONFLICT');
     if (input.permissionMode && !AIChatPermissionModeSchema.safeParse(input.permissionMode).success)
       throw new LocalAgentError('LOCAL_AGENT_PERMISSION_DENIED');
-    if (input.memoryRefs !== undefined) {
-      const refs = MemoryRefsSchema.safeParse(input.memoryRefs);
-      if (!refs.success) throw new LocalAgentError('LOCAL_AGENT_UNSUPPORTED_INPUT');
-      input = { ...input, memoryRefs: refs.data };
-    }
     // The durable goal-intent continuation currently stores only the text.
     // Reject rather than silently discard the selected files on clarification.
-    if ((input.attachments?.length || input.memoryRefs) && inspectGoalIntent(input.content))
+    if (input.attachments?.length && inspectGoalIntent(input.content))
       throw new LocalAgentError('LOCAL_AGENT_UNSUPPORTED_INPUT');
     // Snapshots decide admission, never spawn: a fresh deterministic failure is
     // reported early, while missing/stale/unavailable states pass through to the
@@ -2294,14 +2184,6 @@ export class LocalAgentRuntime {
       createdAt: Date.now(),
     });
     let assistant: AssistantRuntimeMessageView | undefined;
-    const receiptData = (outcome: 'cancelled' | 'send_failed' | 'delivered') => {
-      if (!input.memoryRefs) return {};
-      const memoryReceipt = assistant?.memoryReceipt
-        ? settleMemoryReceipt(assistant.memoryReceipt, outcome)
-        : omittedMemory(input.memoryRefs, outcome === 'cancelled' ? 'cancelled' : 'send_failed');
-      if (assistant) assistant.memoryReceipt = memoryReceipt;
-      return { memoryReceipt };
-    };
     let executionPending = false;
     let pendingHandoff:
       | {
@@ -2337,14 +2219,14 @@ export class LocalAgentRuntime {
       this.assertActive();
       run.driver = this.driver(connection, input.identityId);
       if (run.abort.signal.aborted) {
-        yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+        yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
         return;
       }
       staged = await stageNativeAttachments(this.options.cwd, input.attachments ?? []);
       run.cleanupAttachments = staged.cleanup;
       if (run.abort.signal.aborted || this.stopped || this.options.isActive?.() === false) {
         await staged.cleanup();
-        yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+        yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
         return;
       }
       const now = Date.now();
@@ -2485,7 +2367,11 @@ export class LocalAgentRuntime {
                     title: `MemoFlow: ${toolName}`,
                     reason: '确认写入 MemoFlow 数据 / Confirm writing MemoFlow data',
                     scope: toolName,
-                    ...(business ? { business: { ...business, agentName: connection.name } } : {}),
+                    ...(business
+                      ? {
+                          business: { ...business, agentName: connection.name },
+                        }
+                      : {}),
                   },
                 });
               }),
@@ -2513,20 +2399,17 @@ export class LocalAgentRuntime {
         // Persist the terminal outcome like every other cancel path, or the
         // incomplete reply reloads without one.
         if (!this.stopped && this.options.isActive?.() !== false) {
-          receiptData('cancelled');
           assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
           syncAssistantContent(assistant);
           await this.persist(() =>
             this.options.store.saveMessage(input.identityId, assistant!, false),
           ).catch(() => undefined);
         }
-        yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+        yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
         return;
       }
       const driver = run.driver;
-      const memory = input.memoryRefs
-        ? await this.memoryForTurn(run, connection, input.memoryRefs)
-        : undefined;
+      const resolveSessionTools = this.options.resolveSessionTools;
       const active = () =>
         !this.stopped && this.options.isActive?.() !== false && !run.abort.signal.aborted;
       // Start hydration inside the event iterator so permission prompts remain live.
@@ -2597,19 +2480,6 @@ export class LocalAgentRuntime {
             )}`,
           });
         }
-        if (memory) sections.push(...nativeMemorySections(memory.previews));
-        const memoryNodes: NativeMemoryPlanNode[] = memory
-          ? memory.previews.map((preview, index) => ({
-              preview,
-              ref: input.memoryRefs![index]!,
-              sectionIndex: sections.length - memory.previews.length + index,
-            }))
-          : [];
-        // A pending Agent switch hands this new session what ran before the switch
-        // (T3 provider-switch handoff). It is host-authored history, not user input,
-        // so it stays application-scoped and never alters the user's turn text.
-        // It is the lowest-priority section: the shared allocator sizes it to the
-        // budget left after policy and this turn's selections.
         let handoffPlan: HandoffPlan | undefined;
         if (pendingHandoff) {
           handoffPlan = await pendingHandoff.plan(
@@ -2690,17 +2560,18 @@ export class LocalAgentRuntime {
                 })),
               )
             : staged?.attachments;
-        if (memory) {
-          if (!active()) {
-            yield { type: 'cancelled' as const };
-            return;
+        let sessionTools: McpProviderSessionTools | undefined;
+        if (resolveSessionTools) {
+          try {
+            sessionTools = await resolveSessionTools();
+          } catch (error) {
+            logger.error('Failed to resolve session MCP tools', {
+              connectionId: connection.id,
+              driver: connection.driver,
+              error: error instanceof Error ? error.message : String(error),
+            });
+            throw new LocalAgentError('LOCAL_AGENT_TOOLS_UNAVAILABLE');
           }
-          await memory.revalidate();
-          if (!active()) {
-            yield { type: 'cancelled' as const };
-            return;
-          }
-          assistant!.memoryReceipt = memoryReceiptFromAllocation(memoryNodes, allocation);
         }
         yield* driver.run({
           runtimeMode,
@@ -2718,9 +2589,9 @@ export class LocalAgentRuntime {
           ...(input.modelOptions ? { modelOptions: input.modelOptions } : {}),
           content: nativeAttachmentPrompt(input.content, attachments ?? []),
           ...(Object.keys(additionalContext).length ? { additionalContext } : {}),
-          ...(memory ? { beforePrompt: memory.revalidate } : {}),
           attachments,
           mcp: run.grant,
+          ...(sessionTools?.servers.length ? { sessionTools } : {}),
           signal: run.abort.signal,
         });
       })();
@@ -2728,14 +2599,13 @@ export class LocalAgentRuntime {
       for await (const event of mergeRunEvents(nativeEvents, events)) {
         if (run.abort.signal.aborted || this.stopped || this.options.isActive?.() === false) {
           if (!this.stopped && this.options.isActive?.() !== false) {
-            receiptData('cancelled');
             assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
             syncAssistantContent(assistant);
             await this.persist(() =>
               this.options.store.saveMessage(input.identityId, assistant!, false),
             ).catch(() => undefined);
           }
-          yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+          yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
           return;
         }
         if (event.type === 'session') {
@@ -2890,11 +2760,13 @@ export class LocalAgentRuntime {
           if (this.executionFailures.get(key)?.context === run.accountContext)
             this.executionFailures.delete(key);
           syncAssistantContent(assistant);
-          const receipt = receiptData('delivered');
           // A completed execution is never a pending retry, even on a local persistence failure.
           const assembly =
             pendingHandoff && assembled
-              ? { grantId: pendingHandoff.grantId, included: assembled.included }
+              ? {
+                  grantId: pendingHandoff.grantId,
+                  included: assembled.included,
+                }
               : undefined;
           if (assembly) handoffConsumed = true;
           assembled = undefined;
@@ -2907,19 +2779,17 @@ export class LocalAgentRuntime {
             data: {
               content: assistant.content,
               assistantMessageId: assistant.id,
-              ...receipt,
               ...(assistant.items?.length ? { items: assistant.items } : {}),
             },
           };
           return;
         } else {
-          receiptData('cancelled');
           assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
           syncAssistantContent(assistant);
           await this.persist(() =>
             this.options.store.saveMessage(input.identityId, assistant!, false),
           );
-          yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+          yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
           return;
         }
       }
@@ -2927,20 +2797,16 @@ export class LocalAgentRuntime {
     } catch (error) {
       if (run.abort.signal.aborted || this.stopped || this.options.isActive?.() === false) {
         if (assistant && !this.stopped && this.options.isActive?.() !== false) {
-          receiptData('cancelled');
           assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
           syncAssistantContent(assistant);
           await this.persist(() =>
             this.options.store.saveMessage(input.identityId, assistant!, false),
           ).catch(() => undefined);
         }
-        yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+        yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
         return;
       }
       if (!executionPending) throw error;
-      if (assistant && error instanceof MemorySelectionError)
-        assistant.memoryReceipt = error.receipt;
-      const receipt = receiptData('send_failed');
       if (assistant && !this.stopped && this.options.isActive?.() !== false) {
         assistant.runOutcome = { runId: run.runId, status: 'failed' };
         syncAssistantContent(assistant);
@@ -2983,7 +2849,7 @@ export class LocalAgentRuntime {
       yield {
         ...envelope(),
         type: 'assistant.run.failed',
-        data: { code: failure.code, message: failure.message, ...receipt },
+        data: { code: failure.code, message: failure.message },
       };
     } finally {
       input.signal?.removeEventListener('abort', onAbort);
@@ -3137,13 +3003,19 @@ export class LocalAgentRuntime {
             : {}),
           ...(input.signal ? { signal: input.signal } : {}),
         };
-        admitted = { run: this.admitRun(continuationInput), input: continuationInput };
+        admitted = {
+          run: this.admitRun(continuationInput),
+          input: continuationInput,
+        };
       });
     } finally {
       this.runSlots.releaseReservation();
     }
     return admitted
-      ? { accepted, continuation: this.streamAdmittedRun(admitted.run, admitted.input) }
+      ? {
+          accepted,
+          continuation: this.streamAdmittedRun(admitted.run, admitted.input),
+        }
       : { accepted };
   }
 

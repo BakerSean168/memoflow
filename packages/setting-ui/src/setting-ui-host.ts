@@ -13,8 +13,6 @@
  */
 import { defineAsyncComponent, type Component, type InjectionKey, type Ref } from 'vue';
 import type {
-  MemoryRequest,
-  MemoryResult,
   PermissionCommand,
   PermissionSnapshot,
   AgentConversationSelection,
@@ -41,14 +39,20 @@ import type {
   LocalMcpClientCredential,
   LocalMcpEndpoint,
   LocalGatewayAuditRecord,
+  WslDiscoveryResult,
   ProbeAIProviderConnectionReq,
   ProbeAIProviderConnectionRes,
   ProbeAIProviderReplacementReq,
   TestAIProviderOnboardingModelReq,
   TestAIProviderOnboardingModelRes,
-  MemoryServiceSettingsOperation,
-  MemoryServiceSettingsRequest,
-  MemoryServiceSettingsResult,
+  AgentToolsSettingsSnapshot,
+  AgentToolsSettingsPatch,
+  AgentMcpServers,
+  AgentToolsList,
+  McpGatewayServers,
+  McpServerIcons,
+  McpGatewaySignInStartResult,
+  ThreadToolOverrides,
 } from '@memoflow/ai-contracts';
 import type {
   DesktopAccessSnapshot,
@@ -144,6 +148,7 @@ export interface SettingLocalAgentPort {
   probeConnection(id: string): Promise<LocalAgentStatus>;
   cachedCatalogConnection(id: string): Promise<LocalAgentStatus | null>;
   probeDefaultDriver(driver: LocalAgentDriver): Promise<LocalAgentStatus>;
+  discoverWsl?(driver: 'codex' | 'dsh', distribution?: string): Promise<WslDiscoveryResult>;
   startLogin(connectionId: string): Promise<LocalAgentAuthState>;
   loginStatus(connectionId: string): Promise<LocalAgentAuthState>;
   cancelLogin(connectionId: string, flowId: string): Promise<LocalAgentAuthState>;
@@ -366,29 +371,7 @@ export interface SettingShellStore {
  * (#1677 Phase 0 dependency hygiene); the renderer composition root binds the
  * real implementation.
  */
-type SettingMemoryServiceSettingsClient = {
-  [K in MemoryServiceSettingsOperation]: (
-    request: MemoryServiceSettingsRequest<K>,
-    signal?: AbortSignal,
-  ) => Promise<MemoryServiceSettingsResult<K>>;
-};
-
-type SettingMemoryPort = {
-  [K in 'discover' | 'select' | 'bind' | 'revoke']: (
-    request: MemoryRequest<K>,
-    signal?: AbortSignal,
-  ) => Promise<MemoryResult<K>>;
-} & {
-  /** External MCP memory service settings (#1673, M19). */
-  serviceSettings?: SettingMemoryServiceSettingsClient;
-};
-
-/**
- * Renderer composition dependencies. Platform capabilities come from
- * {@link PlatformRendererHost}; this port only declares the Settings slots.
- */
 export interface SettingUiHost extends PlatformRendererHost {
-  memoryClient?: SettingMemoryPort;
   SETTING_SERVICE_KEY: InjectionKey<SettingClientPort>;
   DATA_PORTABILITY_SERVICE_KEY: InjectionKey<SettingDataPortabilityPort>;
   DESKTOP_AUTH_API_KEY: InjectionKey<SettingDesktopAuthApi>;
@@ -397,6 +380,7 @@ export interface SettingUiHost extends PlatformRendererHost {
   DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<SettingDesktopStartupService>;
   DESKTOP_UPDATE_SERVICE_KEY: InjectionKey<SettingDesktopUpdateService>;
   AI_AGENT_REGISTRY_KEY: InjectionKey<SettingAgentRegistryPort>;
+  AI_AGENT_TOOLS_KEY?: InjectionKey<SettingAgentToolsPort>;
   AI_LOCAL_AGENT_KEY: InjectionKey<SettingLocalAgentPort>;
   AUTH_SERVICE_KEY: InjectionKey<SettingCloudAuthService>;
   EXTERNAL_AGENT_SERVICE_KEY: InjectionKey<SettingExternalAgentService>;
@@ -458,6 +442,19 @@ export interface SettingUiHost extends PlatformRendererHost {
     | 'ExternalAgentConnectionsSection',
     Component
   >;
+}
+
+/** Structural port for Agent Tools & MCP Gateway settings. */
+export interface SettingAgentToolsPort {
+  getSettings(): Promise<AgentToolsSettingsSnapshot>;
+  updateSettings(patch: AgentToolsSettingsPatch): Promise<AgentToolsSettingsSnapshot>;
+  listAgentMcpServers(): Promise<AgentMcpServers>;
+  listTools(conversationId?: string): Promise<AgentToolsList>;
+  gatewayServers(): Promise<McpGatewayServers>;
+  gatewaySignInStart(server: string): Promise<McpGatewaySignInStartResult>;
+  gatewaySignInComplete(server: string, callbackUrl: string): Promise<void>;
+  gatewaySignOut(server: string, removingFrom?: string | null): Promise<void>;
+  serverIcons(): Promise<McpServerIcons>;
 }
 
 /** Cloud auth service projection used by the account section. */

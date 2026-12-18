@@ -92,6 +92,9 @@ export function resolveEffectiveExecutable(
     if (platform !== 'win32') throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
     const path = wslHostFile(connection.wslDistribution, connection.executablePath);
     if ((environment.isFile ?? defaultIsFile)(path)) return path;
+    // Linux symlinks (e.g. ~/.local/bin/codex) can report ENOENT/EISDIR over \\wsl.localhost\.
+    // Fall back to the mapped host path when no custom isFile predicate rejected it.
+    if (!environment.isFile) return path;
     throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
   }
   if (connection.driver === 'antigravity')
@@ -151,8 +154,15 @@ export function nativeExecutableSignature(
 ): string | null {
   try {
     const resolved = resolveEffectiveExecutable(connection, environment);
-    const info = (environment.stat ?? statSync)(resolved);
-    return `${info.size}:${info.mtimeMs}${info.ino !== undefined ? `:${info.ino}` : ''}`;
+    try {
+      const info = (environment.stat ?? statSync)(resolved);
+      return `${info.size}:${info.mtimeMs}${info.ino !== undefined ? `:${info.ino}` : ''}`;
+    } catch {
+      if (connection.wslDistribution && !environment.stat) {
+        return `wsl:${connection.wslDistribution}:${connection.executablePath}`;
+      }
+      return null;
+    }
   } catch {
     return null;
   }

@@ -85,13 +85,8 @@ import {
 } from './handlers/assistant-runtime';
 import { registerWorkflowHandlers } from './handlers/workflow';
 import { registerKnowledgeAnalyticsHandlers } from './handlers/knowledge-analytics';
-import {
-  createMemoryHandlerState,
-  disposeMemoryHandlerState,
-  registerMemoryHandlers,
-  type AIElectronMemoryOptions,
-} from './handlers/memory';
-import { registerMemoryServiceHandlers } from './handlers/memory-service';
+import { registerAgentToolsHandlers } from './handlers/agent-tools';
+import type { AgentToolsService } from '../server/mcp/agent-tools-service';
 
 const logger = createLogger('AIElectron');
 
@@ -139,20 +134,8 @@ export interface AIElectronModuleDef {
  */
 export interface AIElectronModuleOptions {
   readonly instance: AITransportModuleInstance;
-  /**
-   * Host-owned scoped memory service for M11. Omitting it keeps the memory
-   * channels registered as unavailable while legacy chat continues to work.
-   * `destroy()` aborts pending memory calls and invalidates their handlers.
-   */
-  readonly memory?: AIElectronMemoryOptions;
+  readonly agentTools?: AgentToolsService;
 }
-
-export type { AIElectronMemoryOptions, AIElectronMemoryProfileId } from './handlers/memory';
-export type {
-  AIElectronMemoryServiceSettingsOptions,
-  MemoryServiceSettingsCallContext,
-  MemoryServiceSettingsPort,
-} from './handlers/memory-service';
 
 /**
  * Creates the AI Electron transport module handle.
@@ -180,8 +163,6 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
   const activeStreamSessions = new Map<string, StreamSession>();
   const workspaceOwners = new Map<string, { identityId: string; webContentsId: number }>();
   const workspaceAcks = new Map<string, { cursor: string; resolve: () => void }>();
-  const memoryState = createMemoryHandlerState();
-  const memoryServiceState = { disposed: false };
   const ownedChannels: string[] = [];
 
   return {
@@ -203,9 +184,6 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
           activeStreamSessions,
           workspaceOwners,
           workspaceAcks,
-          ...(options.memory ? { memory: options.memory } : {}),
-          memoryState,
-          memoryServiceState,
           installed,
         };
 
@@ -217,8 +195,7 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
         registerAssistantRuntimeHandlers(ctx, deps);
         registerWorkflowHandlers(ctx, deps);
         registerKnowledgeAnalyticsHandlers(ctx, deps);
-        registerMemoryHandlers(ctx, deps);
-        registerMemoryServiceHandlers(ctx, deps);
+        registerAgentToolsHandlers(ctx, deps, options.agentTools);
 
         await aiModule.start();
         ownedChannels.push(...installed);
@@ -235,8 +212,6 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
           session.abortController.abort();
         }
         activeStreamSessions.clear();
-        disposeMemoryHandlerState(memoryState);
-        memoryServiceState.disposed = true;
         try {
           await options.instance.dispose();
         } catch (disposeError) {
@@ -263,8 +238,6 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
         session.abortController.abort();
       }
       activeStreamSessions.clear();
-      disposeMemoryHandlerState(memoryState);
-      memoryServiceState.disposed = true;
       state = 'disposed';
 
       await options.instance.dispose();

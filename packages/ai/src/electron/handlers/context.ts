@@ -1,6 +1,5 @@
 import { createAuthenticatedIpcWrapper } from '@memoflow/host-runtime/electron-ipc';
 import type { AITransportModuleInstance } from '../../server/infrastructure';
-import type { AIElectronMemoryOptions, MemoryHandlerState } from './memory';
 
 export type StreamSession = {
   abortController: AbortController;
@@ -16,10 +15,6 @@ export interface AIElectronHandlerDeps {
   readonly activeStreamSessions: Map<string, StreamSession>;
   readonly workspaceOwners: Map<string, { identityId: string; webContentsId: number }>;
   readonly workspaceAcks: Map<string, { cursor: string; resolve: () => void }>;
-  readonly memory?: AIElectronMemoryOptions;
-  readonly memoryState: MemoryHandlerState;
-  /** Disposed with the module so in-flight settings calls never land late. */
-  readonly memoryServiceState: { disposed: boolean };
   readonly installed: string[];
 }
 

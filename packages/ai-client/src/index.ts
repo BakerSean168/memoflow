@@ -190,17 +190,9 @@ export {
   type RuntimeUsageClient,
 } from './runtime-usage';
 export { createLocalAgentIpcClient, type LocalAgentClient } from './local-agent';
+export { createAgentToolsIpcClient, type AgentToolsClient } from './agent-tools';
 export {
   createAgentRegistryHttpClient,
   createAgentRegistryIpcClient,
   type AgentRegistryClient,
 } from './agent-instance';
-export {
-  createMemoryHttpClient,
-  createMemoryIpcClient,
-  createMemoryIpcServiceSettingsClient,
-  createMemoryUnavailableClient,
-  type MemoryClient,
-  type MemoryServiceSettingsClient,
-  type MemorySettingsSurfaceClient,
-} from './memory';

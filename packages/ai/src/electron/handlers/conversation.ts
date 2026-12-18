@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron';
-import { readDesktopAcpCatalog } from './acp-catalog';
+import { readDesktopAcpCatalog, searchLiveAcpRegistry } from './acp-catalog';
 import { AIChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
 import {
   LocalAgentClientCommandSchema,
@@ -106,6 +106,8 @@ export function registerConversationHandlers(
             return ok(await runtime.permissions(owner, input.command));
           case 'acp_catalog':
             return ok(await readDesktopAcpCatalog());
+          case 'search_acp_registry':
+            return ok(await searchLiveAcpRegistry(input.query));
           case 'list_connections':
             return ok(await runtime.listConnections(owner));
           case 'get_default':
@@ -131,6 +133,8 @@ export function registerConversationHandlers(
             return ok(await runtime.cachedCatalogConnection(owner, input.id));
           case 'probe_default':
             return ok(await runtime.probeDefaultDriver(owner, input.driver));
+          case 'wsl_discover':
+            return ok(await runtime.discoverWsl(input.driver, input.distribution));
           case 'list_conversations':
             return ok(await runtime.listConversations(owner, input.search));
           case 'rename_conversation':

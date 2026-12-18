@@ -3850,3 +3850,43 @@ describe('explicit turn memory', () => {
     await runtime.dispose();
   });
 });
+
+it('surfaces LOCAL_AGENT_TOOLS_UNAVAILABLE instead of dropping MCPs when resolveSessionTools fails', async () => {
+  const { store, conversation } = await setup();
+  const driverRun = vi.fn();
+  const runtime = new LocalAgentRuntime({
+    store,
+    cwd: ephemeralHomes.at(-1) ?? tmpdir(),
+    resolveSessionTools: async () => {
+      throw new Error('decrypt failed');
+    },
+    createDriver: () => ({
+      async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+        driverRun(input);
+        yield { type: 'completed' };
+      },
+      respond: () => false,
+      cancel() {},
+      async close() {},
+      async probe() {
+        return { status: 'ready' as const, models: [] };
+      },
+    }),
+  });
+  try {
+    const events = await Array.fromAsync(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'Check MCP',
+      }),
+    );
+    expect(driverRun).not.toHaveBeenCalled();
+    expect(events.at(-1)).toMatchObject({
+      type: 'assistant.run.failed',
+      data: { code: 'LOCAL_AGENT_TOOLS_UNAVAILABLE' },
+    });
+  } finally {
+    await runtime.dispose();
+  }
+});

@@ -15,7 +15,6 @@
  * ai-service runtime config are removed.
  */
 
-import { agentMemoryKey, resolveAgentForConnection } from '@memoflow/ai-contracts';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -48,13 +47,13 @@ import {
   type IKnowledgeSourcePort,
   type AIModuleInstance,
   type PlatformContextService,
+  type AgentToolsService,
 } from '@memoflow/ai';
 import { createAIElectronModule, type AIElectronModuleDef } from '@memoflow/ai/electron';
 import { createDesktopLocalAgentTools } from '../modules/ai/local-agent-tools';
 import type { IDesktopNativePanelBridge } from '../modules/ai/desktop-native-panel-bridge';
 import { bindLocalLabelReadPort } from '../modules/ai/label-read.adapter';
 import { bindLocalAgentArchiveReadPort } from '../modules/ai/agent-archive-read.adapter';
-import type { ComposedMemory } from './compose-memory';
 
 export interface ComposeAIElectronDependencies {
   readonly bindKnowledgeNote?: import('../modules/relation/bind-goal-knowledge-note').BindGoalKnowledgeNoteService;
@@ -88,17 +87,7 @@ export interface ComposeAIElectronDependencies {
     onSnapshotChange?: (change: LocalAgentSnapshotChange) => void;
   };
   readonly panelBridge?: IDesktopNativePanelBridge;
-  /** Profile-scoped memory composition (M11); absent keeps legacy chat only. */
-  readonly memory?: ComposedMemory;
-  /**
-   * External memory service settings port (#1673, M19). Absent keeps the
-   * settings channel registered but failing closed as unavailable, so the
-   * existing memory surface keeps working.
-   */
-  readonly memoryServices?: {
-    readonly port: import('@memoflow/ai/electron').MemoryServiceSettingsPort;
-    readonly profileId: () => string | null;
-  };
+  readonly agentTools?: AgentToolsService;
 }
 
 /**
@@ -136,25 +125,6 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
   const agentRegistry = new AgentInstanceRegistry(agentInstanceRepository, 'desktop');
   const agentArchiveRead = new AgentInstanceReadService(agentInstanceRepository);
   const localStore = new LocalAgentRepository(dependencies.db);
-  const memory = dependencies.memory;
-  // BYOA turn scope: the native connection must belong to exactly one
-  // enabled registered Agent instance in this Profile. Ambiguity fails
-  // closed instead of delivering selected memory to the wrong instance.
-  const resolveMemoryScope = memory
-    ? async (identityId: string, connectionId: string) => {
-        if (identityId !== memory.identityId || !dependencies.localAgent.isActive()) {
-          return undefined;
-        }
-        const snapshot = await agentRegistry.list(identityId);
-        const owner = resolveAgentForConnection(snapshot, connectionId);
-        if (!owner || !dependencies.localAgent.isActive()) return undefined;
-        return {
-          profileId: memory.profileId,
-          agentInstanceId: owner.instanceId,
-          agentKey: agentMemoryKey(owner),
-        };
-      }
-    : undefined;
   const localMcpClients = new LocalMcpClientRepository(dependencies.db);
   const localAgentRuntime = new LocalAgentRuntime({
     store: localStore,
@@ -185,7 +155,9 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
       },
     ),
     ...dependencies.localAgent,
-    ...(memory && resolveMemoryScope ? { memoryTurn: memory.service, resolveMemoryScope } : {}),
+    ...(dependencies.agentTools
+      ? { resolveSessionTools: () => dependencies.agentTools!.resolveSessionTools() }
+      : {}),
     // A user-added ACP Agent's credential is resolved here, at the spawn edge,
     // from the same host vault HTTP Providers use. Plaintext never leaves it.
     resolveCredential: async (identityId, credentialRef) => {
@@ -224,20 +196,12 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
 
   const module = createAIElectronModule({
     instance,
-    ...(memory
-      ? {
-          memory: {
-            service: memory.service,
-            profileId: () => (dependencies.localAgent.isActive() ? memory.profileId : null),
-            ...(dependencies.memoryServices ? { services: dependencies.memoryServices } : {}),
-          },
-        }
-      : {}),
+    ...(dependencies.agentTools ? { agentTools: dependencies.agentTools } : {}),
   });
   const releaseVaultIndex = (owner: string, bindingId: string) =>
     knowledgeIndexRepository.removeByBinding(owner, bindingId);
   const idleForMaintenance = () => localAgentRuntime.isIdleForMaintenance();
-  if (!contextService && !memory) {
+  if (!contextService) {
     return {
       idleForMaintenance,
       module,
@@ -257,7 +221,6 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
         try {
           await destroy?.call(module);
         } finally {
-          await memory?.dispose();
           await contextService?.close();
         }
       },

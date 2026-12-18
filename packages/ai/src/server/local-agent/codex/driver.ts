@@ -5,6 +5,7 @@ import { nativeModelVisibilityContext } from '../native-identity';
 import type { NativeAgentEvent, NativeAgentRunInput } from '../native-events';
 import type { LocalAgentRequestResponse } from '@memoflow/ai-contracts';
 import { CodexAppServerClient, type CodexTransportFactory } from './client';
+import { codexMcpServersFromSessionTools } from '../mcp-session-injection';
 import { CodexProtocolAdapter } from './adapter';
 
 /**
@@ -139,16 +140,17 @@ export class CodexDriver {
       if (input.accountFingerprint && input.accountFingerprint !== accountFingerprint)
         throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
       this.client.setHandlers({ onFailure: fail });
-      const config = input.mcp
-        ? {
-            mcp_servers: {
-              memoflow: {
+      const config = {
+        ...codexMcpServersFromSessionTools(input.sessionTools),
+        ...(input.mcp
+          ? {
+              'mcp_servers.memoflow': {
                 url: input.mcp.url,
                 http_headers: { Authorization: `Bearer ${input.mcp.token}` },
               },
-            },
-          }
-        : {};
+            }
+          : {}),
+      };
       // on-request plus MemoFlow's relay handles approvals; edits are accepted only in edits mode.
       const policy =
         CODEX_RUNTIME_POLICY[

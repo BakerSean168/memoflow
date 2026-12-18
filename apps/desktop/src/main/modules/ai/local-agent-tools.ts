@@ -807,7 +807,7 @@ export function createDesktopLocalAgentTools(
           description: 'List Task owner drafts for this connection.',
         },
         () =>
-          writeCall('task_plan_create', 'tasks:write', async () => ({
+          writeCall('task_plan_get', 'tasks:write', async () => ({
             drafts: await taskWrites.listDrafts(
               {
                 identityId: context.identityId,
@@ -896,7 +896,7 @@ export function createDesktopLocalAgentTools(
           description: 'List Goal owner drafts for this connection.',
         },
         () =>
-          writeCall('goal_create', 'goals:write', async () => ({
+          writeCall('goal_get', 'goals:write', async () => ({
             drafts: await goalWrites.listDrafts(
               {
                 identityId: context.identityId,

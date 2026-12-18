@@ -8,7 +8,7 @@ import {
   type LocalAgentConnectionInput,
 } from '@memoflow/ai-contracts';
 
-defineProps<{ disabled: boolean }>();
+defineProps<{ disabled: boolean; hideHeader?: boolean }>();
 const models = defineModel<LocalAgentConnectionInput['customModels']>();
 const { t } = useI18n();
 const valid = computed(() => LocalAgentCustomModelsSchema.safeParse(models.value ?? []).success);
@@ -20,8 +20,8 @@ function update(index: number, field: 'slug' | 'name', value: string | number) {
 </script>
 
 <template>
-  <fieldset class="min-w-0 space-y-2 px-3" :disabled="disabled">
-    <div class="flex items-center justify-between gap-2">
+  <fieldset v-if="!hideHeader || models?.length" class="mt-3 min-w-0 space-y-2" :disabled="disabled">
+    <div v-if="!hideHeader" class="flex items-center justify-between gap-2">
       <span class="text-xs font-medium">{{ t('setting.agentInstances.customModel') }}</span>
       <Button
         type="button"

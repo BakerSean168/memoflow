@@ -189,4 +189,3 @@ export type {
   GoalPlanKnowledgeCreateMutationRequest,
 } from './goal-plan-mutation.port';
 export type { TaskPlanMutationPort, ApplyTaskPlanInput } from './task-plan-mutation.port';
-export type * from './memory.port';

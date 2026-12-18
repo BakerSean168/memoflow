@@ -52,7 +52,6 @@ vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => ({
   useConfirm: confirmMock,
 }));
 
-import AIMemorySettings from './AIMemorySettings.vue';
 import AISettings from './AISettings.vue';
 import { parseAgentImport } from './import-agent-instance';
 import { SERVER_STATE_IDENTITY_SCOPE_KEY } from '@setting-ui-test-host/platform/server-state';
@@ -113,7 +112,11 @@ function probeResult(): ProbeAIProviderConnectionRes {
 }
 function catalogEntry(
   id: 'openai' | 'custom',
-  overrides: { name?: string; defaultBaseUrl?: string; baseUrlEditable?: boolean } = {},
+  overrides: {
+    name?: string;
+    defaultBaseUrl?: string;
+    baseUrlEditable?: boolean;
+  } = {},
 ) {
   return {
     id,
@@ -150,7 +153,11 @@ async function setup(
       ),
     );
   if (options.extra)
-    instances.push({ ...instance('codex-other'), name: 'Other Agent', revision: 1 });
+    instances.push({
+      ...instance('codex-other'),
+      name: 'Other Agent',
+      revision: 1,
+    });
   let providers: AIProviderConfigClientDTO[] = options.bound ? [provider()] : [];
   let bindings: AgentInstanceModelBinding[] = options.bound
     ? [
@@ -205,7 +212,10 @@ async function setup(
       return ok(next);
     }),
     commitProviderReplacement: vi.fn(async () => {
-      providers = providers.map((item) => ({ ...item, version: item.version + 1 }));
+      providers = providers.map((item) => ({
+        ...item,
+        version: item.version + 1,
+      }));
       return ok(providers[0]);
     }),
     refreshProviderModels: vi.fn(async () =>
@@ -285,12 +295,19 @@ async function setup(
       failure: null,
     })),
   };
-  const bridge = { invoke: vi.fn(async (_channel?: string, _payload?: unknown) => ({ ok: true })) };
+  const bridge = {
+    invoke: vi.fn(async (_channel?: string, _payload?: unknown) => ({
+      ok: true,
+    })),
+  };
   const managedStatus = vi.fn(async (_channel?: string, _payload?: unknown): Promise<unknown> =>
     ok({ stage: 'idle', supported: options.managedSupported ?? true }),
   );
   const registry = {
-    list: vi.fn(async () => ({ instances: [...instances], bindings: [...bindings] })),
+    list: vi.fn(async () => ({
+      instances: [...instances],
+      bindings: [...bindings],
+    })),
     execute: vi.fn(async (raw: unknown) => {
       const command = AgentRegistryCommandSchema.parse(raw);
       if (command.action === 'list') return { instances: [...instances], bindings: [...bindings] };
@@ -377,8 +394,17 @@ async function setup(
   const wrapper = mount(AISettings, {
     attachTo: options.dom ? document.body : undefined,
     global: {
-      stubs: { teleport: !options.dom, DialogContent: { template: '<div><slot /></div>' } },
-      plugins: [createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages })],
+      stubs: {
+        teleport: !options.dom,
+        DialogContent: { template: '<div><slot /></div>' },
+      },
+      plugins: [
+        createI18n({
+          legacy: false,
+          locale: 'en-US',
+          messages: productionLocaleMessages,
+        }),
+      ],
       provide: {
         [AI_CLIENT_KEY as symbol]: client,
         [AI_CONFIGURATION_REVISION_KEY as symbol]: epoch,
@@ -399,7 +425,15 @@ async function setup(
   wrappers.push(wrapper);
   await flushPromises();
   await flushPromises();
-  return { wrapper, client, registry, localClient, epoch, bridge, managedStatus };
+  return {
+    wrapper,
+    client,
+    registry,
+    localClient,
+    epoch,
+    bridge,
+    managedStatus,
+  };
 }
 async function openIdentity(wrapper: VueWrapper, driver = 'codex') {
   await wrapper.get('[data-testid="ai-provider-add"]').trigger('click');
@@ -409,93 +443,6 @@ async function openIdentity(wrapper: VueWrapper, driver = 'codex') {
   await wrapper.get('[data-testid="ai-instance-continue"]').trigger('click');
   await flushPromises();
 }
-describe('memory grants', () => {
-  afterEach(() => installSettingUiHost());
-
-  async function openGrants(access: 'read' | 'read_write') {
-    const agent = instance('work');
-    const binding = {
-      bindingId: '11111111-1111-4111-8111-111111111111',
-      bindingVersion: 3,
-      sourceId: 'svc.memory',
-      displayName: 'Team notes',
-      agentInstanceId: agent.instanceId,
-      state: 'active' as const,
-      access,
-      defaultWrite: access === 'read_write',
-    };
-    const bind = vi.fn(async () => ({ status: 'ok' as const, value: binding }));
-    installSettingUiHost({
-      select: vi.fn(),
-      revoke: vi.fn(),
-      bind,
-      discover: async () => ({
-        status: 'ok',
-        value: {
-          bindings: [binding],
-          sources: [
-            {
-              sourceId: binding.sourceId,
-              displayName: 'Notes',
-              kind: 'external',
-              contractVersion: 1,
-              capabilities: { search: true, remember: true },
-            },
-          ],
-        },
-      }),
-    });
-    const wrapper = mount(AIMemorySettings, {
-      props: { agent },
-      global: {
-        plugins: [
-          createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }),
-        ],
-      },
-    });
-    wrappers.push(wrapper);
-    await wrapper.get('button[aria-expanded]').trigger('click');
-    await flushPromises();
-    return { wrapper, bind, binding };
-  }
-
-  it('requires a fresh selection to upgrade a read-only grant', async () => {
-    const { wrapper, bind } = await openGrants('read');
-    expect(wrapper.get('li').text()).toContain('Team notes');
-    expect(wrapper.text()).not.toContain('Edit grant');
-    expect(wrapper.find('[role="checkbox"]').exists()).toBe(false);
-    expect(bind).not.toHaveBeenCalled();
-  });
-
-  it('lets the user drop write access and clear the default target together', async () => {
-    const { wrapper, bind, binding } = await openGrants('read_write');
-    const button = (text: string) => {
-      const match = wrapper.findAll('button').find((entry) => entry.text() === text);
-      if (!match) throw new Error(`Missing button: ${text}`);
-      return match;
-    };
-    await button('Edit grant').trigger('click');
-    expect(wrapper.findAll('[role="checkbox"]')).toHaveLength(2);
-    await wrapper.get('[role="checkbox"]').trigger('click');
-    expect(wrapper.findAll('[role="checkbox"]')).toHaveLength(1);
-    await button('Authorize').trigger('click');
-    expect(bind).toHaveBeenCalledWith(
-      {
-        agentInstanceId: binding.agentInstanceId,
-        sourceId: binding.sourceId,
-        input: {
-          kind: 'existing',
-          bindingId: binding.bindingId,
-          bindingVersion: binding.bindingVersion,
-        },
-        access: 'read',
-        defaultWrite: false,
-      },
-      expect.any(AbortSignal),
-    );
-  });
-});
-
 describe('T3-style Agent settings and native instance configuration', () => {
   it('shows a real default Agent with a single list enable switch and no vendor catalogue', async () => {
     const { wrapper, client, localClient } = await setup();
@@ -590,7 +537,10 @@ describe('T3-style Agent settings and native instance configuration', () => {
     expect(wrapper.find('[data-testid="ai-provider-select-agent:codex"]').exists()).toBe(false);
   });
   it('keeps the instance editor when an auxiliary request fails, and keeps it on refresh failure', async () => {
-    const { wrapper, client, registry, localClient } = await setup({ native: true, bound: true });
+    const { wrapper, client, registry, localClient } = await setup({
+      native: true,
+      bound: true,
+    });
     client.listProviders.mockRejectedValueOnce(new Error('provider list unavailable'));
     localClient.listConnections.mockRejectedValueOnce(new Error('native unavailable'));
     await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
@@ -678,7 +628,12 @@ describe('T3-style Agent settings and native instance configuration', () => {
     'imports %s settings without carrying T3 usage grants or driver defaults',
     (driver, localDriver, config) => {
       for (const usageAccess of ['allowed', 'denied']) {
-        const fragment = { driver, displayName: 'Fixture', enabled: true, usageAccess };
+        const fragment = {
+          driver,
+          displayName: 'Fixture',
+          enabled: true,
+          usageAccess,
+        };
         const sparse =
           driver === 'codex' ? { ...fragment, config: { setupMode: 'existing' } } : fragment;
         for (const input of [sparse, { ...fragment, config }]) {
@@ -738,12 +693,23 @@ describe('T3-style Agent settings and native instance configuration', () => {
       { driver: 'codex', profileId: 'foreign-profile' },
       { driver: 'codex', config: { environment: { VAR: 'test-only' } } },
       { driver: 'codex', config: { sessionId: 'foreign-session' } },
-      { providerInstances: { first: { driver: 'pi' }, second: { driver: 'codex' } } },
+      {
+        providerInstances: {
+          first: { driver: 'pi' },
+          second: { driver: 'codex' },
+        },
+      },
       { driver: 'codex', config: { shadowHomePath: '/fixture/other' } },
       { driver: 'pi', config: { launchArgs: 'fixture' } },
       { driver: 'pi', config: { customModels: ['fixture'] } },
-      { driver: 'claudeAgent', config: { customModels: [{ slug: 'fixture', capabilities: {} }] } },
-      { driver: 'codex', config: { customModels: [{ slug: 'one', command: 'ignored' }] } },
+      {
+        driver: 'claudeAgent',
+        config: { customModels: [{ slug: 'fixture', capabilities: {} }] },
+      },
+      {
+        driver: 'codex',
+        config: { customModels: [{ slug: 'one', command: 'ignored' }] },
+      },
       { driver: 'opencode', config: { serverPassword: 'fixture' } },
       { driver: 'opencode', config: { serverUrl: 'https://fixture.invalid' } },
       { driver: 'opencode', usageAccess: 'other' },
@@ -761,7 +727,9 @@ describe('T3-style Agent settings and native instance configuration', () => {
       JSON.stringify({
         driver: 'claudeAgent',
         displayName: 'Work',
-        config: { customModels: [' team/exact ', { slug: 'team/exact', name: 'Ignored' }] },
+        config: {
+          customModels: [' team/exact ', { slug: 'team/exact', name: 'Ignored' }],
+        },
       }),
     );
     await field('ai-import-review').trigger('click');
@@ -794,7 +762,9 @@ describe('T3-style Agent settings and native instance configuration', () => {
       expect.objectContaining({
         action: 'update',
         patch: expect.objectContaining({
-          nativeConfig: expect.objectContaining({ customModels: [{ slug: 'another' }] }),
+          nativeConfig: expect.objectContaining({
+            customModels: [{ slug: 'another' }],
+          }),
         }),
       }),
     );
@@ -824,7 +794,11 @@ describe('T3-style Agent settings and native instance configuration', () => {
         displayName: 'Work',
         enabled: true,
         accentColor: '#123456',
-        config: { setupMode: 'existing', binaryPath: '/fixture/codex', homePath: '/fixture/work' },
+        config: {
+          setupMode: 'existing',
+          binaryPath: '/fixture/codex',
+          homePath: '/fixture/work',
+        },
       }),
     );
     await field('ai-import-review').trigger('click');
@@ -999,7 +973,14 @@ describe('T3-style Agent settings and native instance configuration', () => {
       const panel = wizard.get('summary').element.closest('details')!;
       bridge.invoke.mockResolvedValue(
         ok({
-          releases: [{ version: '1', state: 'installed', recommended: true, source: 'fixture' }],
+          releases: [
+            {
+              version: '1',
+              state: 'installed',
+              recommended: true,
+              source: 'fixture',
+            },
+          ],
         }),
       );
       panel.open = true;
@@ -1098,7 +1079,10 @@ describe('T3-style Agent settings and native instance configuration', () => {
   it('keeps Windows-managed CLI actions and native discovery results out of a WSL draft', async () => {
     const userAgent = vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Windows NT');
     try {
-      const { wrapper, bridge, localClient } = await setup({ native: true, configured: ['codex'] });
+      const { wrapper, bridge, localClient } = await setup({
+        native: true,
+        configured: ['codex'],
+      });
       localClient.probeConnection.mockResolvedValue({
         status: 'ready',
         models: [{ id: 'native-model', name: 'Native Model' }],
@@ -1300,7 +1284,10 @@ describe('T3-style Agent settings and native instance configuration', () => {
     );
   });
   it('shows DSH resolved path and version without claiming sign-in', async () => {
-    const { wrapper, localClient } = await setup({ native: true, configured: ['dsh'] });
+    const { wrapper, localClient } = await setup({
+      native: true,
+      configured: ['dsh'],
+    });
     localClient.cachedCatalogConnection.mockResolvedValue({
       status: 'ready',
       models: [{ id: 'fixture', name: 'Fixture' }],
@@ -1462,7 +1449,12 @@ describe('T3-style Agent settings and native instance configuration', () => {
             resolve(
               ok({
                 releases: [
-                  { version: '0.177.4', state: 'missing', source: 'fixture', recommended: true },
+                  {
+                    version: '0.177.4',
+                    state: 'missing',
+                    source: 'fixture',
+                    recommended: true,
+                  },
                   {
                     version: '0.177.3',
                     state: 'installed',
@@ -1568,7 +1560,10 @@ describe('T3-style Agent settings and native instance configuration', () => {
 
   it('filters and groups models, reorders within groups and toggles the entire reported inventory', async () => {
     const { wrapper, localClient } = await setup({ native: true });
-    const models = Array.from({ length: 9 }, (_, i) => ({ id: 'm' + i, name: 'Model ' + i }));
+    const models = Array.from({ length: 9 }, (_, i) => ({
+      id: 'm' + i,
+      name: 'Model ' + i,
+    }));
     localClient.probeDefaultDriver.mockResolvedValue({
       status: 'ready',
       modelVisibilityContext: 'mvc1:' + 'a'.repeat(64),
@@ -1700,7 +1695,11 @@ describe('T3-style Agent settings and native instance configuration', () => {
     localClient.probeDefaultDriver.mockResolvedValue({
       status: 'ready',
       models: [{ id: 'verified-model', name: 'Verified' }],
-      account: { type: 'chatgpt', email: 'alice@fixture.invalid', planType: 'team' },
+      account: {
+        type: 'chatgpt',
+        email: 'alice@fixture.invalid',
+        planType: 'team',
+      },
     });
     await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
     await flushPromises();
@@ -1900,7 +1899,10 @@ it.each([
   ]) {
     expect(document.body.innerHTML).not.toContain(marker);
   }
-  localClient.probeDefaultDriver.mockResolvedValue({ status: 'ready', models: [] });
+  localClient.probeDefaultDriver.mockResolvedValue({
+    status: 'ready',
+    models: [],
+  });
   await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
   await flushPromises();
   expect(button.get('.whitespace-nowrap').text()).not.toBe(message);
@@ -1969,7 +1971,10 @@ it.each([
       localClient.probeDefaultDriver.mockImplementation(async (driver) =>
         driver === 'codex'
           ? local.probeDefaultDriver(driver)
-          : { status: 'not_installed', message: 'Other fixture Agent not installed' },
+          : {
+              status: 'not_installed',
+              message: 'Other fixture Agent not installed',
+            },
       );
       await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
       await vi.waitFor(() => expect(localClient.probeDefaultDriver).toHaveBeenCalledWith('codex'));
@@ -2117,7 +2122,9 @@ it('starts and cancels an explicit Google sign-in from the AGY provider', async 
   await wrapper.get('[data-testid="ai-agy-login"]').trigger('click');
   await flushPromises();
   expect(localClient.startLogin).toHaveBeenCalledWith('native-antigravity');
-  expect(bridge.invoke).toHaveBeenCalledWith('system:openExternalUrl', { url: authorizationUrl });
+  expect(bridge.invoke).toHaveBeenCalledWith('system:openExternalUrl', {
+    url: authorizationUrl,
+  });
   expect(wrapper.get('[data-testid="ai-agy-login-status"]').text()).toContain(
     'Google sign-in is open in your browser',
   );
@@ -2390,7 +2397,10 @@ it.each([
       configured: ['antigravity'],
       dom: true,
     });
-    localClient.probeConnection.mockResolvedValue({ status: 'login_required', message: 'Sign in' });
+    localClient.probeConnection.mockResolvedValue({
+      status: 'login_required',
+      message: 'Sign in',
+    });
     await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
     await flushPromises();
     await wrapper.get('[data-testid="ai-provider-select-agent:antigravity"]').trigger('click');
@@ -2403,7 +2413,10 @@ it.each([
       failure: null,
     });
     const writeText = vi.fn(async () => undefined);
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
     await wrapper.get('[data-testid="ai-agy-login"]').trigger('click');
     await flushPromises();
     const copy = wrapper.find('[data-testid="ai-agy-login-copy"]');
@@ -2457,7 +2470,11 @@ describe('AI settings layered subpage IA and lazy activity logs', () => {
       },
     ]);
     const permissions = vi.fn(async () => ({
-      settings: { preset: 'confirm_each' as const, agentPresets: {}, revision: 1 },
+      settings: {
+        preset: 'confirm_each' as const,
+        agentPresets: {},
+        revision: 1,
+      },
       rules: [],
       audit: [
         {
@@ -2480,7 +2497,11 @@ describe('AI settings layered subpage IA and lazy activity logs', () => {
     const wrapper = mount(AISettings, {
       global: {
         plugins: [
-          createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }),
+          createI18n({
+            legacy: false,
+            locale: 'en-US',
+            messages: productionLocaleMessages,
+          }),
         ],
         provide: {
           [AI_CLIENT_KEY as symbol]: {
@@ -2498,7 +2519,10 @@ describe('AI settings layered subpage IA and lazy activity logs', () => {
             permissions,
           },
           [AI_AGENT_REGISTRY_KEY as symbol]: {
-            list: vi.fn(async () => ({ instances: [instance('codex')], bindings: [] })),
+            list: vi.fn(async () => ({
+              instances: [instance('codex')],
+              bindings: [],
+            })),
             execute: vi.fn(),
           },
         },
@@ -2681,7 +2705,9 @@ describe('Provider settings block and custom Provider CRUD', () => {
     await wrapper.get('[data-testid="ai-provider-config-name"]').setValue('Renamed service');
     await wrapper.get('[data-testid="ai-provider-config-save"]').trigger('click');
     await flushPromises();
-    expect(client.updateProvider).toHaveBeenCalledWith(savedId, { name: 'Renamed service' });
+    expect(client.updateProvider).toHaveBeenCalledWith(savedId, {
+      name: 'Renamed service',
+    });
     expect(client.commitProviderReplacement).not.toHaveBeenCalled();
   });
 
@@ -2689,7 +2715,9 @@ describe('Provider settings block and custom Provider CRUD', () => {
     const { wrapper, client } = await setup({ bound: true });
     await wrapper.get(`[data-testid="ai-provider-config-toggle-${savedId}"]`).trigger('click');
     await flushPromises();
-    expect(client.updateProvider).toHaveBeenCalledWith(savedId, { isActive: false });
+    expect(client.updateProvider).toHaveBeenCalledWith(savedId, {
+      isActive: false,
+    });
 
     await wrapper.get(`[data-testid="ai-provider-config-default-${savedId}"]`).trigger('click');
     await flushPromises();
@@ -2721,7 +2749,10 @@ it('only fetches ACP metadata on demand and reviews a disabled local instance wi
     instance: expect.objectContaining({
       driver: 'gemini',
       enabled: false,
-      nativeConfig: expect.objectContaining({ executablePath: 'gemini', writeScopes: [] }),
+      nativeConfig: expect.objectContaining({
+        executablePath: 'gemini',
+        writeScopes: [],
+      }),
     }),
   });
   expect(localClient.probeConnection).not.toHaveBeenCalled();
@@ -2734,7 +2765,9 @@ it('saves the selected managed executable and asks that same Codex for its model
   const { local, registryClient } = nativeAgentClients(flow);
   const executable = join(directory, 'managed-codex', '0.177.4', 'codex');
   try {
-    const { wrapper, registry, localClient, bridge } = await setup({ native: true });
+    const { wrapper, registry, localClient, bridge } = await setup({
+      native: true,
+    });
     const original = (await registry.list()).instances.find((item) => item.instanceId === 'codex')!;
     await registryClient.execute({
       action: 'create',
@@ -2814,286 +2847,4 @@ it('saves the selected managed executable and asks that same Codex for its model
     vi.unstubAllEnvs();
     await rm(directory, { recursive: true, force: true });
   }
-});
-
-describe('AI settings external memory services (M19, #1673)', () => {
-  const configId = 'b4a89270-ff8e-449f-9f77-b5b5b90cdab4';
-  const description = {
-    serviceId: 'external.mnemosyne',
-    contractVersion: 1 as const,
-    displayName: 'Mnemosyne',
-    description: 'External Mnemosyne memory service',
-    kind: 'external' as const,
-    transport: 'streamable-http' as const,
-    auth: { kind: 'bearer' as const, optional: true },
-    toolMap: {
-      search: {
-        tool: 'mnemosyne_recall',
-        args: { query: '{query}', limit: '{limit}', bank: '{bank}' },
-      },
-      get: { tool: 'mnemosyne_get', args: { memory_id: '{itemId}', bank: '{bank}' } },
-      remember: { tool: 'mnemosyne_remember', args: { content: '{text}', bank: '{bank}' } },
-    },
-  };
-  const baseConfig = {
-    configId,
-    serviceId: 'external.mnemosyne',
-    sourceId: 'external.mnemosyne.b1d1b39f',
-    displayName: 'Mnemosyne home',
-    endpoint: 'https://memory.example.test:8443/mcp',
-    endpointLabel: 'https://memory.example.test:8443',
-    bank: 'personal',
-    toolMap: description.toolMap,
-    credentialConfigured: true,
-    revision: 1,
-    createdAt: 1,
-    updatedAt: 1,
-    verifiedAt: null,
-    verification: 'unverified' as const,
-  };
-  const verifiedConfig = {
-    ...baseConfig,
-    verification: 'verified' as const,
-    verifiedAt: 1000,
-  };
-  const readOnlyDescription = {
-    ...description,
-    serviceId: 'external.notes',
-    displayName: 'Notes',
-    toolMap: {
-      search: { tool: 'notes_find', args: { q: '{query}', ns: '{bank}' } },
-    },
-  };
-
-  function mountWith(services: unknown[], descriptions = [description]) {
-    const memory = {
-      discover: vi.fn(async () => ({ status: 'ok', value: { sources: [], bindings: [] } })),
-      list: vi.fn(async () => ({ status: 'ok', value: { descriptions, services } })),
-      save: vi.fn(async () => ({ status: 'ok', value: baseConfig })),
-      remove: vi.fn(async () => ({ status: 'ok', value: null })),
-      probe: vi.fn(async () => ({
-        status: 'ok',
-        value: {
-          status: 'ok',
-          capabilities: { search: true, get: true, remember: true },
-          tools: ['mnemosyne_recall', 'mnemosyne_get', 'mnemosyne_remember'],
-          destinationLabel: 'https://memory.example.test:8443',
-          verifiedAt: 1000,
-        },
-      })),
-      bind: vi.fn(async () => ({
-        status: 'ok',
-        value: {
-          agentInstanceId: 'codex',
-          bindingId: 'b1',
-          bindingVersion: 1,
-          access: 'read_write',
-          defaultWrite: false,
-          sourceId: 'external.mnemosyne',
-          displayName: 'Mnemosyne home',
-          state: 'active',
-        },
-      })),
-      unbind: vi.fn(async () => ({ status: 'ok', value: null })),
-    };
-    installSettingUiHost({ ...memory, serviceSettings: memory } as never);
-    const wrapper = mount(AISettings, {
-      global: {
-        stubs: { teleport: true, DialogContent: { template: '<div><slot /></div>' } },
-        plugins: [
-          createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }),
-        ],
-        provide: {
-          [AI_CLIENT_KEY as symbol]: {
-            listProviders: vi.fn(async () => ok([])),
-            getProviderCatalog: vi.fn(async () => ok([])),
-          },
-          [AI_CONFIGURATION_REVISION_KEY as symbol]: ref(0),
-          [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => 'desktop-profile-a',
-          [AI_AGENT_REGISTRY_KEY as symbol]: {
-            list: vi.fn(async () => ({ instances: [instance('codex')], bindings: [] })),
-            execute: vi.fn(),
-          },
-          [DESKTOP_BRIDGE_KEY as symbol]: { invoke: vi.fn(async () => ok({})) },
-        },
-      },
-    });
-    wrappers.push(wrapper);
-    return { wrapper, memory };
-  }
-
-  async function openMemory(wrapper: VueWrapper) {
-    await flushPromises();
-    // Expand the "Manage … memory sources" toggle if present.
-    const manage = wrapper.find('[data-testid="ai-memory-settings"] button[aria-expanded]');
-    if (manage.exists()) {
-      await manage.trigger('click');
-      await flushPromises();
-    }
-    await flushPromises();
-  }
-
-  it('shows an empty state and an add entry when no service is configured', async () => {
-    const { wrapper, memory } = mountWith([]);
-    await openMemory(wrapper);
-    expect(wrapper.find('[data-testid="ai-memory-services-empty"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="ai-memory-service-add"]').exists()).toBe(true);
-    expect(memory.list).toHaveBeenCalled();
-    // Opening settings never probes or binds.
-    expect(memory.probe).not.toHaveBeenCalled();
-    expect(memory.bind).not.toHaveBeenCalled();
-  });
-
-  it('shows the password placeholder instead of echoing a saved credential', async () => {
-    const { wrapper } = mountWith([baseConfig]);
-    await openMemory(wrapper);
-    await wrapper.get(`[data-testid="ai-memory-service-edit-${configId}"]`).trigger('click');
-    await flushPromises();
-    const input = wrapper.get('[data-testid="ai-memory-service-credential"]');
-    expect(input.attributes('type')).toBe('password');
-    expect(input.attributes('placeholder')).toBe('Saved');
-    expect((input.element as HTMLInputElement).value).toBe('');
-    expect(wrapper.html()).not.toContain('super-secret-token');
-  });
-
-  it('requires confirming the destination before verifying and binds only after verification', async () => {
-    const { wrapper, memory } = mountWith([baseConfig]);
-    await openMemory(wrapper);
-    await wrapper.get(`[data-testid="ai-memory-service-edit-${configId}"]`).trigger('click');
-    await flushPromises();
-    confirmMock.mockResolvedValueOnce(false);
-    await wrapper.get('[data-testid="ai-memory-service-verify"]').trigger('click');
-    await flushPromises();
-    expect(memory.probe).not.toHaveBeenCalled();
-    confirmMock.mockResolvedValueOnce(true);
-    await wrapper.get('[data-testid="ai-memory-service-verify"]').trigger('click');
-    await flushPromises();
-    expect(memory.probe).toHaveBeenCalledTimes(1);
-    expect(memory.bind).not.toHaveBeenCalled();
-    expect(wrapper.find('[data-testid="ai-memory-service-bind-verified"]').exists()).toBe(true);
-  });
-
-  it('surfaces the concrete missing capability when verification fails', async () => {
-    const { wrapper, memory } = mountWith([baseConfig]);
-    memory.probe.mockResolvedValueOnce({
-      status: 'ok',
-      value: { status: 'failed', reason: 'tool_missing', missingCapabilities: ['remember'] },
-    } as never);
-    await openMemory(wrapper);
-    await wrapper.get(`[data-testid="ai-memory-service-edit-${configId}"]`).trigger('click');
-    await flushPromises();
-    await wrapper.get('[data-testid="ai-memory-service-verify"]').trigger('click');
-    await flushPromises();
-    const error = wrapper.get('[data-testid="ai-memory-service-probe-error"]');
-    expect(error.text()).toContain('Write');
-  });
-
-  it('does not offer a write entry for a read-only service', async () => {
-    const readOnly = {
-      ...verifiedConfig,
-      serviceId: 'external.notes',
-      sourceId: 'external.notes.ro1d0nly',
-      toolMap: readOnlyDescription.toolMap,
-    };
-    const { wrapper } = mountWith([readOnly], [readOnlyDescription]);
-    await openMemory(wrapper);
-    expect(wrapper.find('[data-testid="ai-memory-service-bind-verified"]').exists()).toBe(false);
-    // Bound read-only state also has no default-write badge.
-    const bound = mountWith([readOnly], [readOnlyDescription]);
-    bound.memory.discover.mockResolvedValueOnce({
-      status: 'ok',
-      value: {
-        sources: [],
-        bindings: [
-          {
-            agentInstanceId: 'codex',
-            bindingId: 'b1',
-            bindingVersion: 1,
-            access: 'read',
-            defaultWrite: false,
-            sourceId: 'external.notes.ro1d0nly',
-            displayName: 'Notes',
-            state: 'active',
-          },
-        ],
-      },
-    } as never);
-    await openMemory(bound.wrapper);
-    expect(bound.wrapper.text()).not.toContain('Default write');
-  });
-
-  it('drops a stale verification reply after the Profile changes', async () => {
-    const owner = ref('desktop-profile-a');
-    const memory = {
-      discover: vi.fn(async () => ({ status: 'ok', value: { sources: [], bindings: [] } })),
-      list: vi.fn(async () => ({
-        status: 'ok',
-        value: { descriptions: [description], services: [baseConfig] },
-      })),
-      probe: vi.fn(async () => ({
-        status: 'ok',
-        value: {
-          status: 'ok',
-          capabilities: { search: true },
-          tools: ['mnemosyne_recall'],
-          destinationLabel: 'https://memory.example.test:8443',
-          verifiedAt: 1,
-        },
-      })),
-      save: vi.fn(),
-      remove: vi.fn(),
-      bind: vi.fn(),
-      unbind: vi.fn(),
-    };
-    installSettingUiHost({ ...memory, serviceSettings: memory } as never);
-    const wrapper = mount(AISettings, {
-      global: {
-        stubs: { teleport: true, DialogContent: { template: '<div><slot /></div>' } },
-        plugins: [
-          createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }),
-        ],
-        provide: {
-          [AI_CLIENT_KEY as symbol]: {
-            listProviders: vi.fn(async () => ok([])),
-            getProviderCatalog: vi.fn(async () => ok([])),
-          },
-          [AI_CONFIGURATION_REVISION_KEY as symbol]: ref(0),
-          [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => owner.value,
-          [AI_AGENT_REGISTRY_KEY as symbol]: {
-            list: vi.fn(async () => ({ instances: [instance('codex')], bindings: [] })),
-            execute: vi.fn(),
-          },
-          [DESKTOP_BRIDGE_KEY as symbol]: { invoke: vi.fn(async () => ok({})) },
-        },
-      },
-    });
-    wrappers.push(wrapper);
-    await openMemory(wrapper);
-    await wrapper.get(`[data-testid="ai-memory-service-edit-${configId}"]`).trigger('click');
-    await flushPromises();
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    memory.probe.mockImplementationOnce(async () => {
-      await gate;
-      return {
-        status: 'ok',
-        value: {
-          status: 'ok',
-          capabilities: { search: true },
-          tools: ['mnemosyne_recall'],
-          destinationLabel: 'https://memory.example.test:8443',
-          verifiedAt: 1,
-        },
-      };
-    });
-    await wrapper.get('[data-testid="ai-memory-service-verify"]').trigger('click');
-    await flushPromises();
-    owner.value = 'desktop-profile-b';
-    await flushPromises();
-    release();
-    await flushPromises();
-    expect(wrapper.find('[data-testid="ai-memory-service-verified"]').exists()).toBe(false);
-  });
 });

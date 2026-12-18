@@ -108,6 +108,9 @@ export type LocalAgentAcpCredential = z.infer<typeof LocalAgentAcpCredentialSche
  */
 export const LocalAgentAcpLaunchSchema = z
   .object({
+    source: z.enum(['registry', 'local']).optional(),
+    registryAgentId: z.string().trim().min(1).max(128).optional(),
+    authMethodId: z.string().trim().min(1).max(128).optional(),
     /** Fixed ACP entry arguments reported by the Agent's own documentation. */
     args: z.array(LocalAgentAcpArgSchema).max(8).default([]),
     /** Environment variable the host-vaulted credential is injected as. */
@@ -210,7 +213,7 @@ export const LocalAgentConnectionInputBaseSchema = z
       .regex(/^#[0-9a-fA-F]{6}$/u)
       .optional(),
     name: z.string().trim().min(1).max(120),
-    executablePath: nativePath,
+    executablePath: nativePath.or(z.literal('')),
     homePath: nativePath.optional(),
     wslDistribution: LocalAgentWslDistributionSchema.optional(),
     enabled: z.boolean(),
@@ -241,12 +244,21 @@ export const LocalAgentConnectionInputSchema = LocalAgentConnectionInputBaseSche
         message: 'WSL requires Codex or DSH with absolute Linux executable and home paths',
       });
     }
+    if (value.driver !== 'custom-acp' && !value.executablePath) {
+      context.addIssue({
+        code: 'custom',
+        path: ['executablePath'],
+        message: 'Executable path is required',
+      });
+    }
     if (value.driver === 'custom-acp') {
-      if (!value.executablePath)
+      const hasRegistryId =
+        value.acpLaunch?.source === 'registry' && Boolean(value.acpLaunch.registryAgentId?.trim());
+      if (!value.executablePath && !hasRegistryId)
         context.addIssue({
           code: 'custom',
           path: ['executablePath'],
-          message: 'A custom ACP Agent requires its own command',
+          message: 'A custom ACP Agent requires its own command or a registry agent ID',
         });
       if (value.acpLaunch?.credential && value.driver !== 'custom-acp')
         context.addIssue({
@@ -768,6 +780,12 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   z.object({ action: z.literal('acp_catalog') }).strict(),
+  z
+    .object({
+      action: z.literal('search_acp_registry'),
+      query: z.string().max(128).optional(),
+    })
+    .strict(),
   z.object({ action: z.literal('list_connections') }).strict(),
   z
     .object({
@@ -891,5 +909,22 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
   z
     .object({ action: z.literal('list_native_sessions'), selection: NativeSessionSelectionSchema })
     .strict(),
+  z
+    .object({
+      action: z.literal('wsl_discover'),
+      driver: z.enum(['codex', 'dsh']),
+      distribution: z.string().trim().min(1).max(80).optional(),
+    })
+    .strict(),
 ]);
 export type LocalAgentClientCommand = z.infer<typeof LocalAgentClientCommandSchema>;
+
+export const WslDiscoveryResultSchema = z
+  .object({
+    distributions: z.array(z.string()),
+    distribution: z.string().optional(),
+    executablePath: z.string().optional(),
+    homePath: z.string().optional(),
+  })
+  .strict();
+export type WslDiscoveryResult = z.infer<typeof WslDiscoveryResultSchema>;
