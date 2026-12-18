@@ -1,6 +1,7 @@
 import type { ArchivedTitleQuery } from '../domain/repositories/i-ai-conversation-repository';
 import type {
   AssistantRuntimeEvent,
+  LocalAgentConversation,
   AssistantRuntimeChoice,
   AssistantRuntimeToolAnswerCommand,
   HandoffExpectation,
@@ -34,14 +35,12 @@ import {
   type ActiveRun,
   type ConversationInput,
   type Driver,
-  type HandoffDigest,
   type MessageInput,
   type HandoffPlan,
   type LocalAgentRuntimeOptions,
   type LocalAgentSnapshotChange,
   type ObservedNativeCatalog,
   type ProbeOutcome,
-  type SnapshotReason,
 } from './local-agent-runtime-types';
 import type { RuntimeProviderContext } from './local-agent-runtime-provider';
 import type { AgentProviderRegistry } from './provider-core/provider-registry';
@@ -285,7 +284,7 @@ export class LocalAgentRuntime {
   private probeOnce(
     key: string,
     work: () => Promise<ProbeOutcome>,
-    full = true,
+    _full = true,
   ): Promise<ProbeOutcome> {
     return probeOnce(this.catalogContext, key, work);
   }
@@ -413,7 +412,7 @@ export class LocalAgentRuntime {
       selection?: HandoffSelection;
       expected?: HandoffExpectation;
     },
-  ): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
+  ): Promise<LocalAgentConversation> {
     return switchConversation(this.sessionContext, identityId, id, input);
   }
 

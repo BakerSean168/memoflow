@@ -22,7 +22,11 @@ import type {
   AssistantRuntimeSelectedEntity,
   AssistantRuntimeAttachment,
 } from '@memoflow/ai-contracts';
-import type { MemoryTurnContext, MemoryTurnItem, MemoryTurnPort } from '../application/ports/memory.port';
+import type {
+  MemoryTurnContext,
+  MemoryTurnItem,
+  MemoryTurnPort,
+} from '../application/ports/memory.port';
 import type { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
 import {
   MemoryContextSectionSchema,
@@ -338,7 +342,6 @@ export type SnapshotReason =
   | 'login'
   | 'not_installed'
   | 'unknown';
-
 
 /** Content change broadcast to renderers; never carries identity, paths or credentials. */
 export interface LocalAgentSnapshotChange {

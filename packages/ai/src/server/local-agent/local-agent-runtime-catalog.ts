@@ -72,7 +72,11 @@ export interface RuntimeCatalogContext {
   cancelConnection(identityId: string, connectionId: string): void;
 }
 
-export function catalogFile(ctx: RuntimeCatalogContext, identityId: string, connectionId: string): string {
+export function catalogFile(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  connectionId: string,
+): string {
   // Profile directory is already scoped by the Desktop path resolver. The
   // filename intentionally contains neither login identity nor native token.
   const key = createHash('sha256')
@@ -81,7 +85,8 @@ export function catalogFile(ctx: RuntimeCatalogContext, identityId: string, conn
   return join(ctx.options.cwd, 'model-catalog', key + '.json');
 }
 
-export async function readCatalog(ctx: RuntimeCatalogContext, 
+export async function readCatalog(
+  ctx: RuntimeCatalogContext,
   identityId: string,
   connectionId: string,
 ): Promise<ObservedNativeCatalog | null> {
@@ -104,7 +109,10 @@ export async function readCatalog(ctx: RuntimeCatalogContext,
   }
 }
 
-export function projectStatus(ctx: RuntimeCatalogContext, status: LocalAgentStatus): LocalAgentStatus {
+export function projectStatus(
+  ctx: RuntimeCatalogContext,
+  status: LocalAgentStatus,
+): LocalAgentStatus {
   if (status.status !== 'ready') return { status: status.status, message: status.message };
   return {
     status: 'ready',
@@ -116,7 +124,11 @@ export function projectStatus(ctx: RuntimeCatalogContext, status: LocalAgentStat
   };
 }
 
-export async function catalogCheckedAt(ctx: RuntimeCatalogContext, identityId: string, connectionId: string): Promise<number | null> {
+export async function catalogCheckedAt(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  connectionId: string,
+): Promise<number | null> {
   try {
     const parsed = z
       .object({ checkedAt: z.number().finite() })
@@ -127,7 +139,8 @@ export async function catalogCheckedAt(ctx: RuntimeCatalogContext, identityId: s
   }
 }
 
-export async function saveCatalog(ctx: RuntimeCatalogContext, 
+export async function saveCatalog(
+  ctx: RuntimeCatalogContext,
   identityId: string,
   connectionId: string,
   observation: ObservedNativeCatalog,
@@ -142,8 +155,7 @@ export async function saveCatalog(ctx: RuntimeCatalogContext,
     const current = await catalogCheckedAt(ctx, identityId, connectionId);
     if (
       current !== null &&
-      (current > observation.checkedAt ||
-        (!allowEqualReplace && current === observation.checkedAt))
+      (current > observation.checkedAt || (!allowEqualReplace && current === observation.checkedAt))
     )
       return false;
     await mkdir(join(ctx.options.cwd, 'model-catalog'), {
@@ -170,9 +182,7 @@ export async function saveCatalog(ctx: RuntimeCatalogContext,
           ? { visibilityContext: observation.visibilityContext }
           : {}),
         checkedAt: observation.checkedAt,
-        ...(observation.validatedAt !== undefined
-          ? { validatedAt: observation.validatedAt }
-          : {}),
+        ...(observation.validatedAt !== undefined ? { validatedAt: observation.validatedAt } : {}),
         ...(observation.reason ? { reason: observation.reason } : {}),
         status: projectStatus(ctx, observation.status),
       }),
@@ -185,7 +195,11 @@ export async function saveCatalog(ctx: RuntimeCatalogContext,
   }
 }
 
-export async function clearCatalog(ctx: RuntimeCatalogContext, identityId: string, connectionId: string) {
+export async function clearCatalog(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  connectionId: string,
+) {
   const key = JSON.stringify([identityId, connectionId]);
   const hadSnapshot = ctx.nativeCatalogObservations.delete(key);
   let existed = hadSnapshot;
@@ -201,7 +215,8 @@ export async function clearCatalog(ctx: RuntimeCatalogContext, identityId: strin
   if (existed) emitSnapshotChange(ctx, { key: connectionId, status: null });
 }
 
-export function probeOnce(ctx: RuntimeCatalogContext, 
+export function probeOnce(
+  ctx: RuntimeCatalogContext,
   key: string,
   work: () => Promise<ProbeOutcome>,
   full = true,
@@ -220,24 +235,31 @@ export function probeOnce(ctx: RuntimeCatalogContext,
   return run;
 }
 
-export async function observeConnection(ctx: RuntimeCatalogContext, identityId: string, id: string): Promise<ProbeOutcome> {
+export async function observeConnection(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  id: string,
+): Promise<ProbeOutcome> {
   let probedConnection: LocalAgentConnection | undefined;
   let outcome: ProbeOutcome;
   try {
-    outcome = await runCatalogProbe(ctx, async () => {
-      const connection = await ctx.persist(() =>
-        ctx.options.store.getConnection(identityId, id),
-      );
-      probedConnection = connection;
-      return connection;
-    }, identityId);
+    outcome = await runCatalogProbe(
+      ctx,
+      async () => {
+        const connection = await ctx.persist(() => ctx.options.store.getConnection(identityId, id));
+        probedConnection = connection;
+        return connection;
+      },
+      identityId,
+    );
   } catch (error) {
     // Explicit verify keeps its synchronous failure, but a failed attempt is
     // still the newest discovery fact for the next snapshot read.
     if (probedConnection && !ctx.stopped && ctx.options.isActive?.() !== false) {
       const failure = failureOutcome(ctx, error);
       if (failure)
-        await recordCatalog(ctx, 
+        await recordCatalog(
+          ctx,
           identityId,
           id,
           probedConnection,
@@ -274,13 +296,15 @@ export function failureOutcome(ctx: RuntimeCatalogContext, error: unknown): Prob
   };
 }
 
-export async function publishCatalogProbe(ctx: RuntimeCatalogContext, 
+export async function publishCatalogProbe(
+  ctx: RuntimeCatalogContext,
   owner: string,
   id: string,
   connection: LocalAgentConnection,
   outcome: ProbeOutcome,
 ): Promise<ProbeOutcome> {
-  const accepted = await recordCatalog(ctx, 
+  const accepted = await recordCatalog(
+    ctx,
     owner,
     id,
     connection,
@@ -301,7 +325,7 @@ export async function publishCatalogProbe(ctx: RuntimeCatalogContext,
   return outcome;
 }
 
-export function supersededCatalog(ctx: RuntimeCatalogContext): ProbeOutcome {
+export function supersededCatalog(_ctx: RuntimeCatalogContext): ProbeOutcome {
   return {
     status: {
       status: 'unavailable',
@@ -311,7 +335,8 @@ export function supersededCatalog(ctx: RuntimeCatalogContext): ProbeOutcome {
   };
 }
 
-export async function recordCatalog(ctx: RuntimeCatalogContext, 
+export async function recordCatalog(
+  ctx: RuntimeCatalogContext,
   identityId: string,
   connectionId: string,
   observed: LocalAgentConnection,
@@ -361,8 +386,7 @@ export async function recordCatalog(ctx: RuntimeCatalogContext,
         return status.modelVisibilityContext ? false : undefined;
     }
     const key = JSON.stringify([identityId, connectionId]);
-    const visibilityContext =
-      status.status === 'ready' ? status.modelVisibilityContext : undefined;
+    const visibilityContext = status.status === 'ready' ? status.modelVisibilityContext : undefined;
     const previousStatus = ctx.nativeCatalogObservations.get(key)?.status;
     const observation: ObservedNativeCatalog = {
       schemaVersion: 2,
@@ -377,8 +401,7 @@ export async function recordCatalog(ctx: RuntimeCatalogContext,
       ...(reason ? { reason } : {}),
       status,
     };
-    if (!(await saveCatalog(ctx, identityId, connectionId, observation, allowEqualReplace)))
-      return;
+    if (!(await saveCatalog(ctx, identityId, connectionId, observation, allowEqualReplace))) return;
     // Publishing a ready observation after an asynchronous write also requires
     // its original proof. The file is still fenced when read after a process restart.
     if (authority && !(await isCurrentCatalogAuthority(ctx, identityId, latest, authority)))
@@ -399,7 +422,10 @@ export async function recordCatalog(ctx: RuntimeCatalogContext,
   }
 }
 
-export function executableFacts(ctx: RuntimeCatalogContext, connection: LocalAgentConnection): {
+export function executableFacts(
+  ctx: RuntimeCatalogContext,
+  connection: LocalAgentConnection,
+): {
   resolvedExecutablePath?: string;
   executableSignature?: string;
 } {
@@ -416,7 +442,10 @@ export function executableFacts(ctx: RuntimeCatalogContext, connection: LocalAge
   }
 }
 
-export function emitSnapshotChange(ctx: RuntimeCatalogContext, change: LocalAgentSnapshotChange): void {
+export function emitSnapshotChange(
+  ctx: RuntimeCatalogContext,
+  change: LocalAgentSnapshotChange,
+): void {
   if (ctx.stopped || ctx.options.isActive?.() === false) return;
   try {
     ctx.options.onSnapshotChange?.(change);
@@ -425,11 +454,16 @@ export function emitSnapshotChange(ctx: RuntimeCatalogContext, change: LocalAgen
   }
 }
 
-export async function cachedCatalogConnection(ctx: RuntimeCatalogContext, identityId: string, id: string): Promise<LocalAgentStatus | null> {
+export async function cachedCatalogConnection(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  id: string,
+): Promise<LocalAgentStatus | null> {
   return (await readSnapshot(ctx, identityId, id)).status;
 }
 
-export async function readSnapshot(ctx: RuntimeCatalogContext, 
+export async function readSnapshot(
+  ctx: RuntimeCatalogContext,
   identityId: string,
   id: string,
 ): Promise<{ status: LocalAgentStatus | null; fresh: boolean }> {
@@ -483,8 +517,7 @@ export async function readSnapshot(ctx: RuntimeCatalogContext,
   const file = executableFacts(ctx, connection);
   if (
     proof.status.status === 'ready' &&
-    ((!ctx.options.createDriver &&
-      (!file.resolvedExecutablePath || !file.executableSignature)) ||
+    ((!ctx.options.createDriver && (!file.resolvedExecutablePath || !file.executableSignature)) ||
       file.resolvedExecutablePath !== proof.resolvedExecutablePath ||
       file.executableSignature !== proof.executableSignature)
   ) {
@@ -531,7 +564,8 @@ export async function readSnapshot(ctx: RuntimeCatalogContext,
   return { status, fresh };
 }
 
-export async function loadCatalogConnection(ctx: RuntimeCatalogContext, 
+export async function loadCatalogConnection(
+  ctx: RuntimeCatalogContext,
   identityId: string,
   id: string,
 ): Promise<LocalAgentConnection | null> {
@@ -590,7 +624,8 @@ export async function drainRefreshQueue(ctx: RuntimeCatalogContext): Promise<voi
       const [key, item] = entry.value;
       ctx.refreshQueue.delete(key);
       try {
-        await probeOnce(ctx, 
+        await probeOnce(
+          ctx,
           key,
           () => refreshConnection(ctx, item.identityId, item.connectionId),
           false,
@@ -604,7 +639,11 @@ export async function drainRefreshQueue(ctx: RuntimeCatalogContext): Promise<voi
   }
 }
 
-export async function refreshConnection(ctx: RuntimeCatalogContext, identityId: string, id: string): Promise<ProbeOutcome> {
+export async function refreshConnection(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  id: string,
+): Promise<ProbeOutcome> {
   const connection = await loadCatalogConnection(ctx, identityId, id);
   if (!connection) throw new LocalAgentError('NOT_FOUND');
   if (!connection.enabled) throw new LocalAgentError('NOT_FOUND');
@@ -652,7 +691,8 @@ export async function refreshConnection(ctx: RuntimeCatalogContext, identityId: 
   }
 
   try {
-    const outcome = await publishCatalogProbe(ctx, 
+    const outcome = await publishCatalogProbe(
+      ctx,
       identityId,
       id,
       connection,
@@ -671,7 +711,8 @@ export async function refreshConnection(ctx: RuntimeCatalogContext, identityId: 
   }
 }
 
-export async function markValidated(ctx: RuntimeCatalogContext, 
+export async function markValidated(
+  ctx: RuntimeCatalogContext,
   identityId: string,
   id: string,
   proof: ObservedNativeCatalog,
@@ -685,7 +726,10 @@ export async function markValidated(ctx: RuntimeCatalogContext,
     ctx.nativeCatalogObservations.set(JSON.stringify([identityId, id]), validated);
 }
 
-export function implicitConnection(ctx: RuntimeCatalogContext, kind: LocalAgentDriver): LocalAgentConnection | null {
+export function implicitConnection(
+  ctx: RuntimeCatalogContext,
+  kind: LocalAgentDriver,
+): LocalAgentConnection | null {
   if (!Object.prototype.hasOwnProperty.call(LOCAL_AGENT_DEFAULT_EXECUTABLES, kind)) return null;
   // A user-added Agent has no implicit default: it exists only as a saved,
   // separately named instance with its own command and entry arguments.
@@ -703,7 +747,11 @@ export function implicitConnection(ctx: RuntimeCatalogContext, kind: LocalAgentD
   };
 }
 
-export async function startLogin(ctx: RuntimeCatalogContext, identityId: string, connectionId: string) {
+export async function startLogin(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  connectionId: string,
+) {
   ctx.assertActive();
   await clearCatalog(ctx, identityId, connectionId);
   return ctx.logins.start(identityId, connectionId);
@@ -714,53 +762,71 @@ export function loginStatus(ctx: RuntimeCatalogContext, identityId: string, conn
   return ctx.logins.status(identityId, connectionId);
 }
 
-export function cancelLogin(ctx: RuntimeCatalogContext, identityId: string, connectionId: string, flowId: string) {
+export function cancelLogin(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  connectionId: string,
+  flowId: string,
+) {
   ctx.assertActive();
   return ctx.logins.cancel(identityId, connectionId, flowId);
 }
 
-export function completeLogin(ctx: RuntimeCatalogContext, identityId: string, connectionId: string, flowId: string, callbackUrl: string) {
+export function completeLogin(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  connectionId: string,
+  flowId: string,
+  callbackUrl: string,
+) {
   ctx.assertActive();
   return ctx.logins.complete(identityId, connectionId, flowId, callbackUrl);
 }
 
-export async function signOutLogin(ctx: RuntimeCatalogContext, identityId: string, connectionId: string) {
+export async function signOutLogin(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  connectionId: string,
+) {
   ctx.assertActive();
   await clearCatalog(ctx, identityId, connectionId);
   return ctx.logins.signOut(identityId, connectionId);
 }
 
-export async function probeDefaultDriver(ctx: RuntimeCatalogContext, identityId: string, kind: LocalAgentDriver): Promise<LocalAgentStatus> {
+export async function probeDefaultDriver(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  kind: LocalAgentDriver,
+): Promise<LocalAgentStatus> {
   const connection = implicitConnection(ctx, kind);
   if (!connection) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
-  const { status } = await probeOnce(ctx, 
-    JSON.stringify([identityId, connection.id]),
-    async () => {
-      let outcome: ProbeOutcome;
-      try {
-        outcome = await runCatalogProbe(ctx, async () => connection, identityId);
-      } catch (error) {
-        // Explicit verify still rejects, but the failed attempt is persisted first.
-        if (!ctx.stopped && ctx.options.isActive?.() !== false) {
-          const failure = failureOutcome(ctx, error);
-          if (failure)
-            await recordCatalog(ctx, 
-              identityId,
-              connection.id,
-              connection,
-              failure.status,
-              failure.reason,
-            ).catch(() => undefined);
-        }
-        throw error;
+  const { status } = await probeOnce(ctx, JSON.stringify([identityId, connection.id]), async () => {
+    let outcome: ProbeOutcome;
+    try {
+      outcome = await runCatalogProbe(ctx, async () => connection, identityId);
+    } catch (error) {
+      // Explicit verify still rejects, but the failed attempt is persisted first.
+      if (!ctx.stopped && ctx.options.isActive?.() !== false) {
+        const failure = failureOutcome(ctx, error);
+        if (failure)
+          await recordCatalog(
+            ctx,
+            identityId,
+            connection.id,
+            connection,
+            failure.status,
+            failure.reason,
+          ).catch(() => undefined);
       }
-      return publishCatalogProbe(ctx, identityId, connection.id, connection, outcome);
-    },
-  );
+      throw error;
+    }
+    return publishCatalogProbe(ctx, identityId, connection.id, connection, outcome);
+  });
   return status;
 }
 
-export async function catalogAuthority(ctx: RuntimeCatalogContext, 
+export async function catalogAuthority(
+  ctx: RuntimeCatalogContext,
   connection: LocalAgentConnection,
 ): Promise<CatalogAuthority | undefined> {
   try {
@@ -771,7 +837,8 @@ export async function catalogAuthority(ctx: RuntimeCatalogContext,
   }
 }
 
-export async function matchesCatalogAuthority(ctx: RuntimeCatalogContext, 
+export async function matchesCatalogAuthority(
+  ctx: RuntimeCatalogContext,
   connection: LocalAgentConnection,
   expected: CatalogAuthority,
 ) {
@@ -784,7 +851,8 @@ export async function matchesCatalogAuthority(ctx: RuntimeCatalogContext,
   );
 }
 
-export async function isCurrentCatalogAuthority(ctx: RuntimeCatalogContext, 
+export async function isCurrentCatalogAuthority(
+  ctx: RuntimeCatalogContext,
   owner: string,
   observed: LocalAgentConnection,
   authority: CatalogAuthority,
@@ -809,17 +877,22 @@ export async function isCurrentCatalogAuthority(ctx: RuntimeCatalogContext,
   );
 }
 
-export async function runCatalogProbe(ctx: RuntimeCatalogContext, 
+export async function runCatalogProbe(
+  ctx: RuntimeCatalogContext,
   loadConnection: () => Promise<LocalAgentConnection>,
   identityId: string,
 ): Promise<ProbeOutcome> {
   let observed: LocalAgentConnection | undefined;
   let authority: CatalogAuthority | undefined;
-  const outcome = await runProbe(ctx, async () => {
-    observed = await loadConnection();
-    authority = await catalogAuthority(ctx, observed);
-    return observed;
-  }, identityId);
+  const outcome = await runProbe(
+    ctx,
+    async () => {
+      observed = await loadConnection();
+      authority = await catalogAuthority(ctx, observed);
+      return observed;
+    },
+    identityId,
+  );
   const ready = outcome.status.status === 'ready';
   if (
     (outcome.status.status !== 'ready' && outcome.status.discoveryIssue !== 'no_models') ||
@@ -838,7 +911,8 @@ export async function runCatalogProbe(ctx: RuntimeCatalogContext,
   return ready ? supersededCatalog(ctx) : outcome;
 }
 
-export async function runProbe(ctx: RuntimeCatalogContext, 
+export async function runProbe(
+  ctx: RuntimeCatalogContext,
   loadConnection: () => Promise<LocalAgentConnection>,
   identityId: string,
 ): Promise<ProbeOutcome> {
@@ -901,19 +975,22 @@ export async function runProbe(ctx: RuntimeCatalogContext,
   }
 }
 
-export async function probeConnection(ctx: RuntimeCatalogContext, identityId: string, id: string): Promise<LocalAgentStatus> {
+export async function probeConnection(
+  ctx: RuntimeCatalogContext,
+  identityId: string,
+  id: string,
+): Promise<LocalAgentStatus> {
   const { status } = await probeOnce(ctx, JSON.stringify([identityId, id]), () =>
     observeConnection(ctx, identityId, id),
   );
   const previous = ctx.executionFailures.get(JSON.stringify([identityId, id]));
-  return status.status === 'ready' &&
-    previous &&
-    previous.context === status.modelVisibilityContext
+  return status.status === 'ready' && previous && previous.context === status.modelVisibilityContext
     ? { ...status, lastExecutionFailure: previous.failure }
     : status;
 }
 
-export async function listNativeSessions(ctx: RuntimeCatalogContext, 
+export async function listNativeSessions(
+  ctx: RuntimeCatalogContext,
   owner: string,
   selection: NativeSessionSelection,
   currentOwner: () => Promise<string>,

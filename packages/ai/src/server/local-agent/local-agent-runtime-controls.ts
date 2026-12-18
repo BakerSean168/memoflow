@@ -54,7 +54,11 @@ export interface RuntimeControlContext {
   cancel(run: ActiveRun): void;
 }
 
-export async function permissions(ctx: RuntimeControlContext, owner: string, command: PermissionCommand): Promise<PermissionSnapshot> {
+export async function permissions(
+  ctx: RuntimeControlContext,
+  owner: string,
+  command: PermissionCommand,
+): Promise<PermissionSnapshot> {
   ctx.assertActive();
   if (!ctx.options.bridge?.permissions) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
   return ctx.options.bridge.permissions(owner, command);
@@ -77,13 +81,17 @@ export async function mcpEndpoint(ctx: RuntimeControlContext): Promise<LocalMcpE
   return ctx.options.bridge.endpoint();
 }
 
-export async function listMcpClients(ctx: RuntimeControlContext, owner: string): Promise<LocalMcpClient[]> {
+export async function listMcpClients(
+  ctx: RuntimeControlContext,
+  owner: string,
+): Promise<LocalMcpClient[]> {
   ctx.assertActive();
   if (!ctx.options.bridge?.listMcpClients) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
   return ctx.options.bridge.listMcpClients(owner);
 }
 
-export async function createMcpClient(ctx: RuntimeControlContext, 
+export async function createMcpClient(
+  ctx: RuntimeControlContext,
   owner: string,
   input: LocalMcpClientCreate,
 ): Promise<LocalMcpClientCredential> {
@@ -92,13 +100,18 @@ export async function createMcpClient(ctx: RuntimeControlContext,
   return ctx.options.bridge.createMcpClient(owner, input);
 }
 
-export async function revokeMcpClient(ctx: RuntimeControlContext, owner: string, id: string): Promise<LocalMcpClient> {
+export async function revokeMcpClient(
+  ctx: RuntimeControlContext,
+  owner: string,
+  id: string,
+): Promise<LocalMcpClient> {
   ctx.assertActive();
   if (!ctx.options.bridge?.revokeMcpClient) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
   return ctx.options.bridge.revokeMcpClient(owner, id);
 }
 
-export async function callOwnerDraftTool(ctx: RuntimeControlContext, 
+export async function callOwnerDraftTool(
+  ctx: RuntimeControlContext,
   identityId: string,
   input: { conversationId: string; runId: string; connectionId: string },
   name: Parameters<typeof callLocalAgentOwnerDraftTool>[1],
@@ -118,13 +131,21 @@ export async function callOwnerDraftTool(ctx: RuntimeControlContext,
   return callLocalAgentOwnerDraftTool(run.grant, name, args, run.abort.signal);
 }
 
-export async function listGatewayAudit(ctx: RuntimeControlContext, owner: string, limit?: number): Promise<LocalGatewayAuditRecord[]> {
+export async function listGatewayAudit(
+  ctx: RuntimeControlContext,
+  owner: string,
+  limit?: number,
+): Promise<LocalGatewayAuditRecord[]> {
   ctx.assertActive();
   if (!ctx.options.bridge?.listGatewayAudit) return [];
   return ctx.options.bridge.listGatewayAudit(owner, limit);
 }
 
-export function respond(ctx: RuntimeControlContext, identityId: string, input: LocalAgentRequestResponse): boolean {
+export function respond(
+  ctx: RuntimeControlContext,
+  identityId: string,
+  input: LocalAgentRequestResponse,
+): boolean {
   ctx.assertActive();
   const run = ctx.runs.get(input.runId);
   if (
@@ -153,7 +174,10 @@ export function respond(ctx: RuntimeControlContext, identityId: string, input: L
   return true;
 }
 
-export function cancelRun(ctx: RuntimeControlContext, input: { identityId: string; runId: string }): boolean {
+export function cancelRun(
+  ctx: RuntimeControlContext,
+  input: { identityId: string; runId: string },
+): boolean {
   const run = ctx.runs.get(input.runId);
   if (!run || run.identityId !== input.identityId) return false;
   cancel(ctx, run);

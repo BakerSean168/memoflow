@@ -1,6 +1,7 @@
 import type { ArchivedTitleQuery } from '../domain/repositories/i-ai-conversation-repository';
 import type {
   HandoffExpectation,
+  LocalAgentConversation,
   HandoffSelection,
   LocalAgentConnection,
   LocalAgentContextHandoff,
@@ -8,17 +9,10 @@ import type {
   LocalAgentDriver,
   LocalAgentStatus,
 } from '@memoflow/ai-contracts';
-import {
-  HandoffSelectionSchema,
-  LocalAgentConversationSchema,
-} from '@memoflow/ai-contracts';
-import { createHash, randomUUID } from 'node:crypto';
+import { HandoffSelectionSchema, LocalAgentConversationSchema } from '@memoflow/ai-contracts';
+import { createHash } from 'node:crypto';
 import { LocalAgentError } from '../../shared/local-agent-error';
-import {
-  handoffReferences,
-  selectedHandoffItems,
-  type HandoffItem,
-} from './native-handoff';
+import { handoffReferences, selectedHandoffItems, type HandoffItem } from './native-handoff';
 import { restoreNativeAttachmentMessage } from './native-attachments';
 import { nativeModelVisibilityContext } from './native-identity';
 import {
@@ -44,7 +38,10 @@ export interface RuntimeSessionContext {
   assertActive(): void;
   persist<T>(work: () => Promise<T>): Promise<T>;
   cancel(run: ActiveRun): void;
-  readSnapshot(identityId: string, id: string): Promise<{ status: LocalAgentStatus | null; fresh: boolean }>;
+  readSnapshot(
+    identityId: string,
+    id: string,
+  ): Promise<{ status: LocalAgentStatus | null; fresh: boolean }>;
   loadCatalogConnection(identityId: string, id: string): Promise<LocalAgentConnection | null>;
   executableFacts(connection: LocalAgentConnection): {
     resolvedExecutablePath?: string;
@@ -52,8 +49,16 @@ export interface RuntimeSessionContext {
   };
 }
 
-import { executableFacts, loadCatalogConnection, readSnapshot } from './local-agent-runtime-catalog';
-export async function listConversations(ctx: RuntimeSessionContext, identityId: string, search?: ArchivedTitleQuery) {
+import {
+  executableFacts,
+  loadCatalogConnection,
+  readSnapshot,
+} from './local-agent-runtime-catalog';
+export async function listConversations(
+  ctx: RuntimeSessionContext,
+  identityId: string,
+  search?: ArchivedTitleQuery,
+) {
   ctx.assertActive();
   return (
     await ctx.persist(() =>
@@ -78,7 +83,8 @@ export async function listConversations(ctx: RuntimeSessionContext, identityId: 
   );
 }
 
-export async function renameConversation(ctx: RuntimeSessionContext, 
+export async function renameConversation(
+  ctx: RuntimeSessionContext,
   identityId: string,
   id: string,
   name: string,
@@ -91,20 +97,27 @@ export async function renameConversation(ctx: RuntimeSessionContext,
   );
 }
 
-export async function setConversationStatus(ctx: RuntimeSessionContext, identityId: string, id: string, status: 'Active' | 'Archived') {
+export async function setConversationStatus(
+  ctx: RuntimeSessionContext,
+  identityId: string,
+  id: string,
+  status: 'Active' | 'Archived',
+) {
   ctx.assertActive();
   // A live run can be waiting for user input; never cancel it as an archive side effect.
   if (
     status === 'Archived' &&
-    [...ctx.runs.values()].some(
-      (run) => run.identityId === identityId && run.conversationId === id,
-    )
+    [...ctx.runs.values()].some((run) => run.identityId === identityId && run.conversationId === id)
   )
     throw new LocalAgentError('CONFLICT');
   return ctx.persist(() => ctx.options.store.setConversationStatus(identityId, id, status));
 }
 
-export async function createConversation(ctx: RuntimeSessionContext, identityId: string, input: LocalAgentConversationCreate) {
+export async function createConversation(
+  ctx: RuntimeSessionContext,
+  identityId: string,
+  input: LocalAgentConversationCreate,
+) {
   // Creation is always optimistic: a missing/stale snapshot is "not discovered yet",
   // not a failure. Only a *fresh* snapshot can reject, and only for a deterministic
   // state or a fresh ready catalog that does not advertise the requested model.
@@ -123,9 +136,7 @@ export async function createConversation(ctx: RuntimeSessionContext, identityId:
       throw new LocalAgentError('LOCAL_AGENT_MODEL_UNSUPPORTED');
   }
   ctx.assertActive();
-  const saved = await ctx.persist(() =>
-    ctx.options.store.createConversation(identityId, input),
-  );
+  const saved = await ctx.persist(() => ctx.options.store.createConversation(identityId, input));
   const {
     checkpoints: _checkpoints,
     nativeSessionId: _native,
@@ -137,7 +148,11 @@ export async function createConversation(ctx: RuntimeSessionContext, identityId:
   return LocalAgentConversationSchema.parse(view);
 }
 
-export async function handoffSourceProof(ctx: RuntimeSessionContext, owner: string, source: HandoffExpectation['source']) {
+export async function handoffSourceProof(
+  ctx: RuntimeSessionContext,
+  owner: string,
+  source: HandoffExpectation['source'],
+) {
   const previous = await ctx.persist(async () => {
     try {
       return await ctx.options.store.getConnection(owner, source.id);
@@ -164,7 +179,8 @@ export async function handoffSourceProof(ctx: RuntimeSessionContext, owner: stri
   }
 }
 
-export async function handoffTargetProof(ctx: RuntimeSessionContext, 
+export async function handoffTargetProof(
+  ctx: RuntimeSessionContext,
   owner: string,
   connection: LocalAgentConnection,
   modelId: string,
@@ -194,7 +210,8 @@ export async function handoffTargetProof(ctx: RuntimeSessionContext,
   }
 }
 
-export async function handoffForTurn(ctx: RuntimeSessionContext, 
+export async function handoffForTurn(
+  ctx: RuntimeSessionContext,
   identityId: string,
   modelId: string,
   conversation: {
@@ -277,22 +294,20 @@ export async function handoffForTurn(ctx: RuntimeSessionContext,
   };
 }
 
-export async function listMessages(ctx: RuntimeSessionContext, input: ConversationInput & { beforeCreatedAt?: number }) {
+export async function listMessages(
+  ctx: RuntimeSessionContext,
+  input: ConversationInput & { beforeCreatedAt?: number },
+) {
   ctx.assertActive();
   const history = await ctx.persist(() =>
-    ctx.options.store.listMessages(
-      input.identityId,
-      input.conversationId,
-      input.beforeCreatedAt,
-    ),
+    ctx.options.store.listMessages(input.identityId, input.conversationId, input.beforeCreatedAt),
   );
   // The store marks outcome-less incomplete replies `interrupted`; while
   // that run is still streaming here it has no terminal state yet.
   const activeRunIds = new Set(
     [...ctx.runs.values()]
       .filter(
-        (run) =>
-          run.identityId === input.identityId && run.conversationId === input.conversationId,
+        (run) => run.identityId === input.identityId && run.conversationId === input.conversationId,
       )
       .map((run) => run.runId),
   );
@@ -328,13 +343,16 @@ export async function deleteConversation(ctx: RuntimeSessionContext, input: Conv
   );
 }
 
-export async function revokeHandoff(ctx: RuntimeSessionContext, identityId: string, id: string, grantId: string) {
+export async function revokeHandoff(
+  ctx: RuntimeSessionContext,
+  identityId: string,
+  id: string,
+  grantId: string,
+) {
   ctx.assertActive();
   return withConversationLock(ctx, identityId, id, async () => {
     if (hasActiveRun(ctx, identityId, id)) throw new LocalAgentError('CONFLICT');
-    await ctx.persist(() =>
-      ctx.options.store.recordHandoff(identityId, id, grantId, 'revoked'),
-    );
+    await ctx.persist(() => ctx.options.store.recordHandoff(identityId, id, grantId, 'revoked'));
     const {
       checkpoints: _checkpoints,
       nativeSessionId: _native,
@@ -347,7 +365,8 @@ export async function revokeHandoff(ctx: RuntimeSessionContext, identityId: stri
   });
 }
 
-export async function switchConversation(ctx: RuntimeSessionContext, 
+export async function switchConversation(
+  ctx: RuntimeSessionContext,
   identityId: string,
   id: string,
   input: {
@@ -356,13 +375,14 @@ export async function switchConversation(ctx: RuntimeSessionContext,
     selection?: HandoffSelection;
     expected?: HandoffExpectation;
   },
-): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
+): Promise<LocalAgentConversation> {
   return withConversationLock(ctx, identityId, id, () =>
     switchConversationLocked(ctx, identityId, id, input),
   );
 }
 
-export async function switchConversationLocked(ctx: RuntimeSessionContext, 
+export async function switchConversationLocked(
+  ctx: RuntimeSessionContext,
   identityId: string,
   id: string,
   input: {
@@ -371,12 +391,10 @@ export async function switchConversationLocked(ctx: RuntimeSessionContext,
     selection?: HandoffSelection;
     expected?: HandoffExpectation;
   },
-): Promise<import('@memoflow/ai-contracts').LocalAgentConversation> {
+): Promise<LocalAgentConversation> {
   ctx.assertActive();
   if (
-    [...ctx.runs.values()].some(
-      (run) => run.identityId === identityId && run.conversationId === id,
-    )
+    [...ctx.runs.values()].some((run) => run.identityId === identityId && run.conversationId === id)
   )
     throw new LocalAgentError('CONFLICT');
   if ((await listAskUserSuspensions(ctx, { identityId, conversationId: id })).length)
@@ -545,13 +563,18 @@ export async function listAskUserSuspensions(ctx: RuntimeSessionContext, input: 
   });
 }
 
-export function hasActiveRun(ctx: RuntimeSessionContext, identityId: string, conversationId: string): boolean {
+export function hasActiveRun(
+  ctx: RuntimeSessionContext,
+  identityId: string,
+  conversationId: string,
+): boolean {
   return [...ctx.runs.values()].some(
     (run) => run.identityId === identityId && run.conversationId === conversationId,
   );
 }
 
-export async function withConversationLock<T>(ctx: RuntimeSessionContext, 
+export async function withConversationLock<T>(
+  ctx: RuntimeSessionContext,
   identityId: string,
   conversationId: string,
   work: () => Promise<T>,

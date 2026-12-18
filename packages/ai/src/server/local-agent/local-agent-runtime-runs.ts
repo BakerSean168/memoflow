@@ -1,5 +1,8 @@
 import type {
   AssistantRuntimeEvent,
+  LocalAgentDriver,
+  LocalAgentContextHandoff,
+  LocalAgentStatus,
   AssistantRuntimeMessageView,
   AssistantRuntimeToolAnswerCommand,
   BusinessApprovalDecision,
@@ -16,7 +19,7 @@ import {
   resolveCompatibleRuntimeMode,
   resolveGoalIntent,
 } from '@memoflow/ai-contracts';
-import type { MemoryTurnContext, MemoryTurnItem } from '../application/ports/memory.port';
+import type { MemoryTurnContext } from '../application/ports/memory.port';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { createLogger } from '@memoflow/utils/logger';
@@ -40,12 +43,8 @@ import {
 } from './native-handoff';
 import { nativeModelVisibilityContext } from './native-identity';
 import { wslPath } from './native-wsl';
-import {
-  nativeAttachmentPrompt,
-  stageNativeAttachments,
-} from './native-attachments';
+import { nativeAttachmentPrompt, stageNativeAttachments } from './native-attachments';
 import { readSelectedLocalAgentKnowledge } from './selected-knowledge';
-import { callLocalAgentOwnerDraftTool } from './local-tool-bridge';
 import {
   MemorySelectionError,
   omittedMemory,
@@ -95,9 +94,9 @@ export interface RuntimeRunContext {
     modelId: string,
     conversation: {
       id: string;
-      driver: import('@memoflow/ai-contracts').LocalAgentDriver;
+      driver: LocalAgentDriver;
       modelId: string;
-      pendingHandoff?: import('@memoflow/ai-contracts').LocalAgentContextHandoff;
+      pendingHandoff?: LocalAgentContextHandoff;
       handoffReceipt?: { grantId: string };
     },
   ): Promise<
@@ -124,17 +123,21 @@ export interface RuntimeRunContext {
   readSnapshot(
     identityId: string,
     id: string,
-  ): Promise<{ status: import('@memoflow/ai-contracts').LocalAgentStatus | null; fresh: boolean }>;
+  ): Promise<{ status: LocalAgentStatus | null; fresh: boolean }>;
   withConversationLock<T>(
     identityId: string,
     conversationId: string,
     work: () => Promise<T>,
   ): Promise<T>;
-  verifyMcpConnectivity?(grant: LocalAgentToolGrant, options?: unknown): Promise<{ ok: boolean; tools?: readonly string[] }>;
+  verifyMcpConnectivity?(
+    grant: LocalAgentToolGrant,
+    options?: unknown,
+  ): Promise<{ ok: boolean; tools?: readonly string[] }>;
 }
 
 import { verifyLocalAgentMcpConnectivity } from './local-tool-bridge';
-export async function memoryForTurn(ctx: RuntimeRunContext, 
+export async function memoryForTurn(
+  ctx: RuntimeRunContext,
   run: ActiveRun,
   connection: LocalAgentConnection,
   refs: readonly MemoryRef[],
@@ -186,7 +189,10 @@ export async function memoryForTurn(ctx: RuntimeRunContext,
   };
 }
 
-export async function* dispatchMessage(ctx: RuntimeRunContext, input: MessageInput): AsyncGenerator<AssistantRuntimeEvent> {
+export async function* dispatchMessage(
+  ctx: RuntimeRunContext,
+  input: MessageInput,
+): AsyncGenerator<AssistantRuntimeEvent> {
   ctx.assertActive();
   if ((await ctx.listAskUserSuspensions(input)).length) throw new LocalAgentError('CONFLICT');
   if (input.permissionMode && !AIChatPermissionModeSchema.safeParse(input.permissionMode).success)
@@ -274,7 +280,8 @@ export function admitRun(ctx: RuntimeRunContext, input: MessageInput): ActiveRun
   return run;
 }
 
-export async function* streamAdmittedRun(ctx: RuntimeRunContext, 
+export async function* streamAdmittedRun(
+  ctx: RuntimeRunContext,
   run: ActiveRun,
   input: MessageInput,
 ): AsyncGenerator<AssistantRuntimeEvent, void> {
@@ -395,9 +402,7 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
             : {}),
         },
       };
-      await ctx.persist(() =>
-        ctx.options.store.saveMessage(input.identityId, assistant!, true),
-      );
+      await ctx.persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, true));
       yield {
         ...envelope(),
         type: 'assistant.run.started',
@@ -429,9 +434,7 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
     }
     const runtimeMode = resolveCompatibleRuntimeMode(
       input.permissionMode ??
-        (connection.nativePermissionMode === 'auto-approve'
-          ? 'full-access'
-          : 'approval-required'),
+        (connection.nativePermissionMode === 'auto-approve' ? 'full-access' : 'approval-required'),
       AGENT_SUPPORTED_RUNTIME_MODES[connection.driver],
     );
     const events = new NativeEventQueue();
@@ -511,9 +514,9 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
         receiptData('cancelled');
         assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
         syncAssistantContent(assistant);
-        await ctx.persist(() =>
-          ctx.options.store.saveMessage(input.identityId, assistant!, false),
-        ).catch(() => undefined);
+        await ctx
+          .persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false))
+          .catch(() => undefined);
       }
       yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
       return;
@@ -706,9 +709,7 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
         nativeSessionId:
           pendingHandoff && !conversation.nativeSessionId ? null : conversation.nativeSessionId,
         accountFingerprint:
-          pendingHandoff && !conversation.nativeSessionId
-            ? null
-            : conversation.accountFingerprint,
+          pendingHandoff && !conversation.nativeSessionId ? null : conversation.accountFingerprint,
         modelId,
         ...(input.modelOptions ? { modelOptions: input.modelOptions } : {}),
         content: nativeAttachmentPrompt(input.content, attachments ?? []),
@@ -726,9 +727,9 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
           receiptData('cancelled');
           assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
           syncAssistantContent(assistant);
-          await ctx.persist(() =>
-            ctx.options.store.saveMessage(input.identityId, assistant!, false),
-          ).catch(() => undefined);
+          await ctx
+            .persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false))
+            .catch(() => undefined);
         }
         yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
         return;
@@ -759,9 +760,7 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
       } else if (event.type === 'item.started') {
         // Item start is persisted so an interrupted run replays the same order.
         upsertRuntimeItem(assistant, nativeItemView(run.runId, event.item), false);
-        await ctx.persist(() =>
-          ctx.options.store.saveMessage(input.identityId, assistant!, false),
-        );
+        await ctx.persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false));
       } else if (event.type === 'item.delta') {
         const item = appendRuntimeItemDelta(assistant, run.runId, event, event.delta);
         if (event.channel === 'text') {
@@ -798,9 +797,7 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
         const view = nativeItemView(run.runId, event.item);
         const item = upsertRuntimeItem(assistant, view, true);
         syncAssistantContent(assistant);
-        await ctx.persist(() =>
-          ctx.options.store.saveMessage(input.identityId, assistant!, false),
-        );
+        await ctx.persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false));
         yield {
           ...envelope(),
           type: 'assistant.item.completed',
@@ -823,9 +820,7 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
           assistant.nativeActivities.push(activity);
         }
         // Persist accepted activity snapshots, never tokens or executable checkpoints.
-        await ctx.persist(() =>
-          ctx.options.store.saveMessage(input.identityId, assistant!, false),
-        );
+        await ctx.persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false));
         yield {
           ...envelope(),
           type: 'assistant.activity',
@@ -911,9 +906,7 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
         receiptData('cancelled');
         assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
         syncAssistantContent(assistant);
-        await ctx.persist(() =>
-          ctx.options.store.saveMessage(input.identityId, assistant!, false),
-        );
+        await ctx.persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false));
         yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
         return;
       }
@@ -925,23 +918,22 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
         receiptData('cancelled');
         assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
         syncAssistantContent(assistant);
-        await ctx.persist(() =>
-          ctx.options.store.saveMessage(input.identityId, assistant!, false),
-        ).catch(() => undefined);
+        await ctx
+          .persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false))
+          .catch(() => undefined);
       }
       yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
       return;
     }
     if (!executionPending) throw error;
-    if (assistant && error instanceof MemorySelectionError)
-      assistant.memoryReceipt = error.receipt;
+    if (assistant && error instanceof MemorySelectionError) assistant.memoryReceipt = error.receipt;
     const receipt = receiptData('send_failed');
     if (assistant && !ctx.stopped && ctx.options.isActive?.() !== false) {
       assistant.runOutcome = { runId: run.runId, status: 'failed' };
       syncAssistantContent(assistant);
-      await ctx.persist(() =>
-        ctx.options.store.saveMessage(input.identityId, assistant!, false),
-      ).catch(() => undefined);
+      await ctx
+        .persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false))
+        .catch(() => undefined);
     }
     const failure =
       error instanceof LocalAgentError ? error : new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
@@ -993,15 +985,17 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
       !ctx.stopped &&
       ctx.options.isActive?.() !== false
     ) {
-      await ctx.persist(() =>
-        ctx.options.store.recordHandoff(
-          input.identityId,
-          input.conversationId,
-          pendingHandoff!.grantId,
-          assembled ? (assembled.included ? 'retry' : 'deferred') : 'deferred',
-          assembled?.included ?? 0,
-        ),
-      ).catch(() => logger.warn('Could not record pending context handoff'));
+      await ctx
+        .persist(() =>
+          ctx.options.store.recordHandoff(
+            input.identityId,
+            input.conversationId,
+            pendingHandoff!.grantId,
+            assembled ? (assembled.included ? 'retry' : 'deferred') : 'deferred',
+            assembled?.included ?? 0,
+          ),
+        )
+        .catch(() => logger.warn('Could not record pending context handoff'));
     }
     try {
       await run.driver?.close();
@@ -1016,11 +1010,14 @@ export async function* streamAdmittedRun(ctx: RuntimeRunContext,
   }
 }
 
-export async function answerToolSuspension(ctx: RuntimeRunContext, input: {
-  identityId: string;
-  command: AssistantRuntimeToolAnswerCommand;
-  signal?: AbortSignal;
-}): Promise<{
+export async function answerToolSuspension(
+  ctx: RuntimeRunContext,
+  input: {
+    identityId: string;
+    command: AssistantRuntimeToolAnswerCommand;
+    signal?: AbortSignal;
+  },
+): Promise<{
   accepted: boolean;
   continuation?: AsyncGenerator<AssistantRuntimeEvent, void>;
 }> {
