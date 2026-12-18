@@ -39,7 +39,9 @@ export function resolveMobileMeCapabilities(input: {
 export function isBundledShellOrigin(origin: string): boolean {
   try {
     const url = new URL(origin);
-    return url.protocol === 'https:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+    return (
+      url.protocol === 'https:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')
+    );
   } catch {
     return false;
   }

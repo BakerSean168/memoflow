@@ -18,20 +18,9 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import {
-  ChevronRight,
-  Download,
-  Info,
-  LogOut,
-  RefreshCw,
-  Settings,
-  UserPen,
-} from '@lucide/vue';
+import { ChevronRight, Download, Info, LogOut, RefreshCw, Settings, UserPen } from '@lucide/vue';
 import { Button, Dialog } from '@memoflow/ui-vue-shadcn';
-import type {
-  DesktopSyncSnapshotDTO,
-  DesktopUpdateSnapshotDTO,
-} from '@memoflow/desktop-contracts';
+import type { DesktopSyncSnapshotDTO, DesktopUpdateSnapshotDTO } from '@memoflow/desktop-contracts';
 import {
   AccountProfileEditorDialog,
   useAccountAvatar,
@@ -210,8 +199,7 @@ function closeSettings(): void {
   settingsOpen.value = false;
   // 关闭设置回原处：从「我」页打开即回「我」；若地址另有站内来源则回来源，
   // 无来源（直接深链）回「我」，不盲退到壳外地址。
-  const target =
-    settingsOrigin.value ?? resolveMobileSettingsReturn(route.query);
+  const target = settingsOrigin.value ?? resolveMobileSettingsReturn(route.query);
   settingsOrigin.value = null;
   if (route.fullPath !== router.resolve(target).fullPath) {
     void router.replace(target).catch(() => {});
