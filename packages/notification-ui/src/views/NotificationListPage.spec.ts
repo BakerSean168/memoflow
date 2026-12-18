@@ -8,7 +8,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 import enNotification from '@notification-ui-test-host/locales/en-US/notification';
 import NotificationListPage from './NotificationListPage.vue';
-import { notificationUiHost } from '../notification-ui-host';
+import { createNotificationUiHost } from '@notification-ui-test-host/di/notification-ui-host';
+import { NOTIFICATION_UI_HOST_KEY } from '../notification-ui-host';
+
+const notificationHost = createNotificationUiHost();
 
 const viewMocks = vi.hoisted(() => ({
   notifications: { __v_isRef: true, value: [] as NotificationClientDTO[] },
@@ -140,7 +143,7 @@ vi.mock('@memoflow/ui-vue-shadcn', async () => {
   };
 });
 
-notificationUiHost.components.ModuleHeader = defineComponent({
+notificationHost.components.ModuleHeader = defineComponent({
   name: 'ModuleHeader',
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
@@ -148,7 +151,7 @@ notificationUiHost.components.ModuleHeader = defineComponent({
   },
 });
 
-notificationUiHost.components.ProductSurfaceState = defineComponent({
+notificationHost.components.ProductSurfaceState = defineComponent({
   name: 'ProductSurfaceState',
   props: {
     family: String,
@@ -168,7 +171,7 @@ notificationUiHost.components.ProductSurfaceState = defineComponent({
   },
 });
 
-notificationUiHost.components.ResponsiveSegmentedFilter = defineComponent({
+notificationHost.components.ResponsiveSegmentedFilter = defineComponent({
   name: 'ResponsiveSegmentedFilter',
   props: {
     modelValue: String,
@@ -312,7 +315,10 @@ async function mountPage() {
   await router.isReady();
   const push = vi.spyOn(router, 'push');
   const wrapper = mount(NotificationListPage, {
-    global: { plugins: [router, i18n] },
+    global: {
+      plugins: [router, i18n],
+      provide: { [NOTIFICATION_UI_HOST_KEY as symbol]: notificationHost },
+    },
   });
   await flushPromises();
   return { wrapper, router, push };

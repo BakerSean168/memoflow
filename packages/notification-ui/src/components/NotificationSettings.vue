@@ -2,10 +2,11 @@
 import { computed, onMounted, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Switch } from '@memoflow/ui-vue-shadcn';
-import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationUiHost } from '../notification-ui-host';
 import { useNotificationPreferences } from '../composables/useNotificationPreferences';
 
-const { SettingsPropertyRow, SettingsSection, SettingsStatusBlock } = notificationUiHost.components;
+const notificationHost = useNotificationUiHost();
+const { SettingsPropertyRow, SettingsSection, SettingsStatusBlock } = notificationHost.components;
 const { t } = useI18n();
 const switchId = useId();
 const {

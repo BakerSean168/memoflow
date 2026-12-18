@@ -10,7 +10,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/vue-query';
 import type { NotificationListResponse, UnreadCountResponse } from '@memoflow/notification-client';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
-import { notificationUiHost } from '../notification-ui-host';
+import type { NotificationQueryKeys } from '../notification-ui-host';
 
 /**
  * Read one notification from the detail cache, falling back to any cached identity list.
@@ -20,13 +20,14 @@ export function findNotificationInCache(
   queryClient: QueryClient,
   identityScope: string,
   id: string,
+  queryKeys: NotificationQueryKeys,
 ): NotificationClientDTO | undefined {
   const detail = queryClient.getQueryData<NotificationClientDTO>(
-    notificationUiHost.notificationQueryKeys.detail(identityScope, id),
+    queryKeys.detail(identityScope, id),
   );
   if (detail) return detail;
   const lists = queryClient.getQueriesData<NotificationListResponse>({
-    queryKey: notificationUiHost.notificationQueryKeys.lists(identityScope),
+    queryKey: queryKeys.lists(identityScope),
   });
   for (const [, data] of lists) {
     const found = data?.notifications.find((n) => n.id === id);
@@ -43,9 +44,10 @@ export function patchNotificationFromServer(
   queryClient: QueryClient,
   identityScope: string,
   notification: NotificationClientDTO,
+  queryKeys: NotificationQueryKeys,
 ): void {
   const lists = queryClient.getQueriesData<NotificationListResponse>({
-    queryKey: notificationUiHost.notificationQueryKeys.lists(identityScope),
+    queryKey: queryKeys.lists(identityScope),
   });
   for (const [queryKey, data] of lists) {
     if (!data) continue;
@@ -65,7 +67,7 @@ export function patchNotificationFromServer(
     });
   }
   queryClient.setQueryData<NotificationClientDTO>(
-    notificationUiHost.notificationQueryKeys.detail(identityScope, notification.id),
+    queryKeys.detail(identityScope, notification.id),
     (previous) =>
       previous
         ? {
@@ -87,9 +89,10 @@ export function adjustUnreadCount(
   queryClient: QueryClient,
   identityScope: string,
   delta: number,
+  queryKeys: NotificationQueryKeys,
 ): void {
   const unread = queryClient.getQueriesData<UnreadCountResponse>({
-    queryKey: notificationUiHost.notificationQueryKeys.unread(identityScope),
+    queryKey: queryKeys.unread(identityScope),
   });
   for (const [queryKey, data] of unread) {
     const current = typeof data?.count === 'number' ? data.count : 0;

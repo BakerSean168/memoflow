@@ -13,7 +13,7 @@ import { computed } from 'vue';
 import { useMutation } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import { unwrap } from '@memoflow/transport-contracts';
-import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationUiHost } from '../notification-ui-host';
 import {
   adjustUnreadCount,
   findNotificationInCache,
@@ -25,16 +25,17 @@ import {
  * 创建通知 mutation 集合（已读/全部已读/执行操作/清理已处理）。
  */
 export function useNotificationMutations() {
-  const service = notificationUiHost.useStrictInject(
-    notificationUiHost.NOTIFICATION_SERVICE_KEY,
+  const notificationHost = useNotificationUiHost();
+  const service = notificationHost.useStrictInject(
+    notificationHost.NOTIFICATION_SERVICE_KEY,
     'NotificationService',
   );
-  const runtime = notificationUiHost.useServerStateRuntime();
-  const resolveIdentityScope = notificationUiHost.useServerStateIdentityScope();
+  const runtime = notificationHost.useServerStateRuntime();
+  const resolveIdentityScope = notificationHost.useServerStateIdentityScope();
   const { t } = useI18n();
 
   // 与基线一致：Notification Pinia 不再持有 server error 字段，错误走 i18n 翻译 + console 报告。
-  const handleError = notificationUiHost.createComposableHandleError({
+  const handleError = notificationHost.createComposableHandleError({
     t,
     setError: () => {},
   });
@@ -44,10 +45,25 @@ export function useNotificationMutations() {
     onMutate: () => ({ identityScope: resolveIdentityScope() }),
     onSuccess: (dto, _vars, context) => {
       const identityScope = context!.identityScope;
-      const cached = findNotificationInCache(runtime.queryClient, identityScope, dto.id);
-      patchNotificationFromServer(runtime.queryClient, identityScope, dto);
+      const cached = findNotificationInCache(
+        runtime.queryClient,
+        identityScope,
+        dto.id,
+        notificationHost.notificationQueryKeys,
+      );
+      patchNotificationFromServer(
+        runtime.queryClient,
+        identityScope,
+        dto,
+        notificationHost.notificationQueryKeys,
+      );
       if (dto.isRead && cached && !cached.isRead) {
-        adjustUnreadCount(runtime.queryClient, identityScope, -1);
+        adjustUnreadCount(
+          runtime.queryClient,
+          identityScope,
+          -1,
+          notificationHost.notificationQueryKeys,
+        );
       }
     },
     onSettled: (_data, error, id, context) => {

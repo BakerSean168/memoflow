@@ -10,14 +10,16 @@ import { semanticToneSurfaceClass } from '@notification-ui-test-host/shared/cons
 import InAppNotification from './InAppNotification.vue';
 import NotificationItem from './NotificationItem.vue';
 import { resolveNotificationSemanticTone } from '../presentation/notification-presentation';
-import { notificationUiHost } from '../notification-ui-host';
+import { createNotificationUiHost } from '@notification-ui-test-host/di/notification-ui-host';
+import { NOTIFICATION_UI_HOST_KEY } from '../notification-ui-host';
 
-notificationUiHost.components.ActionableWrapper = defineComponent({
+const notificationHost = createNotificationUiHost();
+notificationHost.components.ActionableWrapper = defineComponent({
   setup(_, { slots }) {
     return () => h('div', slots.default?.());
   },
 });
-notificationUiHost.menuLabel = (key: string) => key;
+notificationHost.menuLabel = (key: string) => key;
 
 const i18n = createI18n({
   legacy: false,
@@ -61,7 +63,10 @@ function createNotification(overrides: Partial<NotificationClientDTO> = {}): Not
 function mountItem(overrides: Partial<NotificationClientDTO> = {}) {
   return mount(NotificationItem, {
     props: { notification: createNotification(overrides) },
-    global: { plugins: [i18n] },
+    global: {
+      plugins: [i18n],
+      provide: { [NOTIFICATION_UI_HOST_KEY as symbol]: notificationHost },
+    },
   });
 }
 

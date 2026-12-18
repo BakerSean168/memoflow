@@ -7,7 +7,6 @@ import {
   installAccountUiHost,
   installGoalUiHost,
   installAiUiHost,
-  installNotificationUiHost,
   installRepositoryUiHost,
   installSettingUiHost,
   installTaskUiHost,
@@ -22,7 +21,6 @@ export function bootstrapVisualApp(params: URLSearchParams, timeZone = 'UTC') {
   installGoalUiHost();
   installAiUiHost();
   installTaskUiHost();
-  installNotificationUiHost();
   installRepositoryUiHost();
   installSettingUiHost();
   const locale = params.get('locale') === 'zh-CN' ? 'zh-CN' : 'en-US';

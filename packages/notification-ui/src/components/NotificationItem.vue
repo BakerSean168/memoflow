@@ -122,12 +122,13 @@ import { Info, CheckCircle2, Target, BellRing, CalendarClock, Bell, Eye } from '
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 import { ImportanceLevel } from '@memoflow/shared-primitives';
 import { presentNotification } from '../presentation/notification-presentation';
-import { notificationUiHost, type NotificationSemanticTone } from '../notification-ui-host';
+import { useNotificationUiHost, type NotificationSemanticTone } from '../notification-ui-host';
 
+const notificationHost = useNotificationUiHost();
 const formatProductRelative = (value: number | null | undefined): string =>
-  notificationUiHost.formatProductRelative(value);
+  notificationHost.formatProductRelative(value);
 const semanticToneSurfaceClass = (tone: NotificationSemanticTone): string =>
-  notificationUiHost.semanticToneSurfaceClass(tone);
+  notificationHost.semanticToneSurfaceClass(tone);
 
 interface Props {
   notification: NotificationClientDTO;

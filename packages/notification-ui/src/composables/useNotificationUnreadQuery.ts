@@ -8,24 +8,25 @@ import { computed } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import { translateResultErrorMessage } from '@memoflow/transport-contracts/result';
-import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationUiHost } from '../notification-ui-host';
 
 /**
  * Create the shared, identity-scoped Notification unread-count query.
  * 创建共享的 identity-scoped 通知未读数查询。
  */
 export function useNotificationUnreadQuery() {
-  const service = notificationUiHost.useStrictInject(
-    notificationUiHost.NOTIFICATION_SERVICE_KEY,
+  const notificationHost = useNotificationUiHost();
+  const service = notificationHost.useStrictInject(
+    notificationHost.NOTIFICATION_SERVICE_KEY,
     'NotificationService',
   );
-  const resolveIdentityScope = notificationUiHost.useServerStateIdentityScope();
+  const resolveIdentityScope = notificationHost.useServerStateIdentityScope();
   const { t } = useI18n();
 
   const query = useQuery(() => ({
-    queryKey: notificationUiHost.notificationQueryKeys.unread(resolveIdentityScope()),
-    queryFn: () => notificationUiHost.resultQueryFn(() => service.getUnreadCount())(),
-    staleTime: notificationUiHost.NOTIFICATION_STALE_TIME_MS,
+    queryKey: notificationHost.notificationQueryKeys.unread(resolveIdentityScope()),
+    queryFn: () => notificationHost.resultQueryFn(() => service.getUnreadCount())(),
+    staleTime: notificationHost.NOTIFICATION_STALE_TIME_MS,
   }));
 
   const unreadCount = computed(() => query.data.value?.count ?? 0);

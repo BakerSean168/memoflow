@@ -259,6 +259,16 @@
       "id": "routine-ui-host-binder",
       "token": "bindRoutineUiHost",
       "roots": ["apps", "packages"]
+    },
+    {
+      "id": "notification-ui-host-module-singleton",
+      "token": "notificationUiHost",
+      "roots": ["apps", "packages"]
+    },
+    {
+      "id": "notification-ui-host-binder",
+      "token": "bindNotificationUiHost",
+      "roots": ["apps", "packages"]
     }
   ],
   "exceptions": [

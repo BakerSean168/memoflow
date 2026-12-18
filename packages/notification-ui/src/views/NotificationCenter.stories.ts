@@ -8,7 +8,7 @@ import type {
 import type { NotificationClientPort } from '@memoflow/notification-client';
 import NotificationListPage from './NotificationListPage.vue';
 import NotificationCapsulePreview from '../components/NotificationCapsulePreview.vue';
-import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationUiHost } from '../notification-ui-host';
 import { useNotificationStore } from '../stores/notification-store';
 
 const now = Date.now();
@@ -103,19 +103,20 @@ function renderInbox(capsule = false, narrow = false) {
   return {
     components: { NotificationListPage, NotificationCapsulePreview },
     setup() {
+      const notificationHost = useNotificationUiHost();
       let items = initialRows();
       const store = useNotificationStore();
       const priorFilter = store.filter;
       store.setFilter('all');
-      const runtime = notificationUiHost.useServerStateRuntime();
-      const identity = notificationUiHost.useServerStateIdentityScope()();
+      const runtime = notificationHost.useServerStateRuntime();
+      const identity = notificationHost.useServerStateIdentityScope()();
       runtime.queryClient.removeQueries({
-        queryKey: notificationUiHost.notificationQueryKeys.identity(identity),
+        queryKey: notificationHost.notificationQueryKeys.identity(identity),
       });
       onBeforeUnmount(() => {
         store.setFilter(priorFilter);
         runtime.queryClient.removeQueries({
-          queryKey: notificationUiHost.notificationQueryKeys.identity(identity),
+          queryKey: notificationHost.notificationQueryKeys.identity(identity),
         });
       });
       const eligible = (item: NotificationClientDTO) =>
@@ -190,7 +191,7 @@ function renderInbox(capsule = false, narrow = false) {
           return ok({ interaction: { outcome: 'accepted' } });
         },
       } as unknown as NotificationClientPort;
-      provide(notificationUiHost.NOTIFICATION_SERVICE_KEY, service);
+      provide(notificationHost.NOTIFICATION_SERVICE_KEY, service);
       return { capsule, narrow };
     },
     template:

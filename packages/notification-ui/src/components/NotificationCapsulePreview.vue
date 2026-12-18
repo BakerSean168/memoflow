@@ -84,7 +84,7 @@ import { useQueryClient } from '@tanstack/vue-query';
 import { computed, ref, watch, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
-import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationUiHost } from '../notification-ui-host';
 import { resolveNotificationDestination } from '../notification-destination';
 import { useNotificationListQuery } from '../composables/useNotificationListQuery';
 import { useNotificationAttentionQuery } from '../composables/useNotificationAttentionQuery';
@@ -93,9 +93,10 @@ import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 
 const RECENT_LIMIT = 8;
 
-const CapsulePreviewHeader = notificationUiHost.components.CapsulePreviewHeader;
-const CapsulePreviewShell = notificationUiHost.components.CapsulePreviewShell;
-const CapsulePreviewState = notificationUiHost.components.CapsulePreviewState;
+const notificationHost = useNotificationUiHost();
+const CapsulePreviewHeader = notificationHost.components.CapsulePreviewHeader;
+const CapsulePreviewShell = notificationHost.components.CapsulePreviewShell;
+const CapsulePreviewState = notificationHost.components.CapsulePreviewState;
 
 const emit = defineEmits<{
   navigate: [destination: { path: string; query?: Record<string, string> }];
@@ -111,7 +112,7 @@ const { notifications, isLoading, isFetching, isError, refetch, query } = useNot
 const { query: attentionQuery } = useNotificationAttentionQuery();
 const { markAsRead, executeAction } = useNotificationMutations();
 
-const resolveIdentityScope = notificationUiHost.useServerStateIdentityScope();
+const resolveIdentityScope = notificationHost.useServerStateIdentityScope();
 const identityScope = computed(() => resolveIdentityScope());
 const identityInfo = computed(() => {
   if (!identityScope.value) return '登录后查看通知';
@@ -127,12 +128,12 @@ watch(
     const oldScope = previous?.[0];
     if (oldScope && oldScope !== scope) {
       queryClient.removeQueries({
-        queryKey: notificationUiHost.notificationQueryKeys.identity(oldScope),
+        queryKey: notificationHost.notificationQueryKeys.identity(oldScope),
       });
     }
     if (info) {
       queryClient.removeQueries({
-        queryKey: notificationUiHost.notificationQueryKeys.all,
+        queryKey: notificationHost.notificationQueryKeys.all,
         predicate: (entry) => !scope || entry.queryKey[2] === scope,
       });
     }

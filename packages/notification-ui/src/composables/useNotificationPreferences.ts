@@ -7,7 +7,7 @@
 
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationUiHost } from '../notification-ui-host';
 import type {
   NotificationChannelType,
   NotificationPreferenceClientDTO,
@@ -43,8 +43,9 @@ function toPreferenceErrorMessage(
 }
 
 export function useNotificationPreferences() {
-  const service = notificationUiHost.useStrictInject(
-    notificationUiHost.NOTIFICATION_SERVICE_KEY,
+  const notificationHost = useNotificationUiHost();
+  const service = notificationHost.useStrictInject(
+    notificationHost.NOTIFICATION_SERVICE_KEY,
     'NotificationService',
   );
   const { t } = useI18n();

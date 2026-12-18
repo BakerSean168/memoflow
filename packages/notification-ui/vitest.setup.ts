@@ -1,9 +1,15 @@
-/**
- * Test-only host binding for the extracted Notification UI package.
- *
- * The specs exercise the real renderer binding owned by app-vue, reached through the
- * `@notification-ui-test-host/*` alias. Production sources never import app-vue.
- */
-import { installNotificationUiHost } from '@notification-ui-test-host/di/notification-ui-host';
+import { config } from '@vue/test-utils';
+import { beforeAll } from 'vitest';
+import { NOTIFICATION_UI_HOST_KEY } from './src/notification-ui-host';
 
-installNotificationUiHost();
+// Resolve the real host after each spec's hoisted mocks have been registered,
+// then provide it through the same Vue provide/inject seam production uses.
+beforeAll(async () => {
+  const { createNotificationUiHost } =
+    await import('@notification-ui-test-host/di/notification-ui-host');
+  const host = createNotificationUiHost();
+  config.global.provide = {
+    ...(config.global.provide ?? {}),
+    [NOTIFICATION_UI_HOST_KEY as symbol]: host,
+  };
+}, 60_000);

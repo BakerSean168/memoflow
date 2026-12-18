@@ -6,8 +6,11 @@ import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
-import { notificationUiHost } from '../notification-ui-host';
+import { createNotificationUiHost } from '@notification-ui-test-host/di/notification-ui-host';
+import { NOTIFICATION_UI_HOST_KEY } from '../notification-ui-host';
 import NotificationCapsulePreview from './NotificationCapsulePreview.vue';
+
+const notificationHost = createNotificationUiHost();
 
 const notificationsRef = ref<NotificationClientDTO[]>([]);
 const unreadCountRef = ref(0);
@@ -149,10 +152,11 @@ function createNotification(overrides: Partial<NotificationClientDTO> = {}): Not
 const identity = ref('u-1');
 const client = new QueryClient();
 function mountPreview() {
-  vi.spyOn(notificationUiHost, 'useServerStateIdentityScope').mockReturnValue(() => identity.value);
+  vi.spyOn(notificationHost, 'useServerStateIdentityScope').mockReturnValue(() => identity.value);
   return mount(NotificationCapsulePreview, {
     global: {
       plugins: [i18n, [VueQueryPlugin, { queryClient: client }]],
+      provide: { [NOTIFICATION_UI_HOST_KEY as symbol]: notificationHost },
     },
   });
 }
@@ -163,9 +167,7 @@ describe('NotificationCapsulePreview (V2 §6.5)', () => {
     listErrorRef.value = false;
     identity.value = 'u-1';
     client.clear();
-    vi.spyOn(notificationUiHost, 'useServerStateIdentityScope').mockReturnValue(
-      () => identity.value,
-    );
+    vi.spyOn(notificationHost, 'useServerStateIdentityScope').mockReturnValue(() => identity.value);
   });
   afterEach(() => {
     notificationsRef.value = [];
@@ -194,7 +196,7 @@ describe('NotificationCapsulePreview (V2 §6.5)', () => {
   });
 
   it('clears denied identity results and shows permission info', async () => {
-    const key = notificationUiHost.notificationQueryKeys.attention('u-1');
+    const key = notificationHost.notificationQueryKeys.attention('u-1');
     client.setQueryData(key, { count: 7 });
     const wrapper = mountPreview();
     queryError.value = { code: 'FORBIDDEN' };
@@ -205,7 +207,7 @@ describe('NotificationCapsulePreview (V2 §6.5)', () => {
   });
 
   it('clears old identity results on logout and shows info', async () => {
-    const key = notificationUiHost.notificationQueryKeys.attention('u-1');
+    const key = notificationHost.notificationQueryKeys.attention('u-1');
     client.setQueryData(key, { count: 7 });
     const wrapper = mountPreview();
     identity.value = '';
@@ -216,8 +218,8 @@ describe('NotificationCapsulePreview (V2 §6.5)', () => {
   });
 
   it('isolates late old responses after identity switch', async () => {
-    const oldKey = notificationUiHost.notificationQueryKeys.attention('u-1');
-    const newKey = notificationUiHost.notificationQueryKeys.attention('u-2');
+    const oldKey = notificationHost.notificationQueryKeys.attention('u-1');
+    const newKey = notificationHost.notificationQueryKeys.attention('u-2');
     let resolve!: (value: number) => void;
     const pending = client
       .fetchQuery({
@@ -384,7 +386,10 @@ describe('NotificationCapsulePreview (V2 §6.5)', () => {
     );
     const wrapper = mount(NotificationCapsulePreview, {
       attachTo: document.body,
-      global: { plugins: [i18n, [VueQueryPlugin, { queryClient: client }]] },
+      global: {
+        plugins: [i18n, [VueQueryPlugin, { queryClient: client }]],
+        provide: { [NOTIFICATION_UI_HOST_KEY as symbol]: notificationHost },
+      },
     });
     try {
       const id = notificationsRef.value[removed]!.id;

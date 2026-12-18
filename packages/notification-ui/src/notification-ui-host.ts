@@ -1,4 +1,4 @@
-import type { Component, InjectionKey, Ref } from 'vue';
+import { inject, type Component, type InjectionKey, type Ref } from 'vue';
 import type { QueryClient, QueryKey } from '@tanstack/vue-query';
 import type { NotificationClientPort } from '@memoflow/notification-client';
 import type { Result } from '@memoflow/transport-contracts';
@@ -112,9 +112,24 @@ export interface NotificationUiHost extends PlatformRendererHost {
   formatProductRelative(value: number | null | undefined, empty?: string): string;
 }
 
-// Bound once in the renderer composition root. Holds no user state: every function
-// still consults the host's existing DI, i18n, time and cache owners.
-export let notificationUiHost: NotificationUiHost;
-export function bindNotificationUiHost(host: NotificationUiHost): void {
-  notificationUiHost = host;
+/**
+ * Scoped injection key for the Notification renderer host (#1677 决策 2).
+ *
+ * The host is provided once by the renderer composition root (`app-vue`) and
+ * resolved through Vue's provide/inject tree. No module-level mutable singleton
+ * is bound any more, so multiple renderer instances and unit tests each own an
+ * isolated host.
+ */
+export const NOTIFICATION_UI_HOST_KEY: InjectionKey<NotificationUiHost> =
+  Symbol('NotificationUiHost');
+
+/** Resolve the provided Notification host; throws when mounted outside the composition root. */
+export function useNotificationUiHost(): NotificationUiHost {
+  const host = inject(NOTIFICATION_UI_HOST_KEY, null);
+  if (!host) {
+    throw new Error(
+      'NotificationUiHost is not provided. Provide it via NOTIFICATION_UI_HOST_KEY in the renderer composition root.',
+    );
+  }
+  return host;
 }

@@ -1,4 +1,5 @@
-import { bindNotificationUiHost } from '@memoflow/notification-ui/host';
+import { NOTIFICATION_UI_HOST_KEY, type NotificationUiHost } from '@memoflow/notification-ui/host';
+import type { App } from 'vue';
 import ActionableWrapper from '../components/shared/ActionableWrapper.vue';
 import { menuLabel } from '../components/shared/menu-labels';
 import ModuleHeader from '../components/shared/ModuleHeader.vue';
@@ -27,9 +28,9 @@ import { resultQueryFn } from '../platform/server-state/result-query';
 import { NOTIFICATION_SERVICE_KEY } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
 
-/** Bind the renderer capabilities the Notification surfaces rely on before mounting them. */
-export function installNotificationUiHost(): void {
-  bindNotificationUiHost({
+/** Build the Notification renderer host from the composition-root capabilities. */
+export function createNotificationUiHost(): NotificationUiHost {
+  return {
     ...installPlatformRendererHost(),
     NOTIFICATION_SERVICE_KEY,
     components: {
@@ -55,5 +56,16 @@ export function installNotificationUiHost(): void {
     semanticToneBorderClass,
     semanticElevationClass,
     formatProductRelative,
-  });
+  };
+}
+
+/**
+ * Provide the Notification host into the renderer's Vue provide/inject tree (#1677
+ * 决策 2). Returns the created host so callers/tests can provide the same
+ * instance without re-installing a module-level singleton.
+ */
+export function installNotificationUiHost(app: App): NotificationUiHost {
+  const host = createNotificationUiHost();
+  app.provide(NOTIFICATION_UI_HOST_KEY, host);
+  return host;
 }

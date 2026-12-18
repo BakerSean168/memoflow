@@ -205,11 +205,12 @@ import { useNotificationMutations } from '../composables/useNotificationMutation
 import { useNotificationStore } from '../stores/notification-store';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 import { resolveNotificationDestination } from '../notification-destination';
-import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationUiHost } from '../notification-ui-host';
 
-const ModuleHeader = notificationUiHost.components.ModuleHeader;
-const ProductSurfaceState = notificationUiHost.components.ProductSurfaceState;
-const ResponsiveSegmentedFilter = notificationUiHost.components.ResponsiveSegmentedFilter;
+const notificationHost = useNotificationUiHost();
+const ModuleHeader = notificationHost.components.ModuleHeader;
+const ProductSurfaceState = notificationHost.components.ProductSurfaceState;
+const ResponsiveSegmentedFilter = notificationHost.components.ResponsiveSegmentedFilter;
 
 const {
   notifications,
