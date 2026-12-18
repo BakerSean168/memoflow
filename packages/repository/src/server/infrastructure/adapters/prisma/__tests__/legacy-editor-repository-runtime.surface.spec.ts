@@ -39,7 +39,12 @@ describe('legacy editor/repository runtime surface', () => {
     resolve(repoRoot, 'packages/repository-contracts/src/protocol/repository-rpc-map.ts'),
     'utf8',
   );
-  const desktopMain = readFileSync(resolve(repoRoot, 'apps/desktop/src/main/main.ts'), 'utf8');
+  // #1677 Phase 3 split: the per-Profile business-module assembly (including the
+  // repository composer wiring) moved from `main.ts` to `runtime/profile-composition.ts`.
+  const desktopMain = readFileSync(
+    resolve(repoRoot, 'apps/desktop/src/main/runtime/profile-composition.ts'),
+    'utf8',
+  );
   const vueRepositoryRouter = readFileSync(
     resolve(repoRoot, 'packages/repository-ui/src/router/index.ts'),
     'utf8',
@@ -82,7 +87,7 @@ describe('legacy editor/repository runtime surface', () => {
   });
 
   it('Desktop main composes knowledge repository via composer, never Editor module (residual 167)', () => {
-    expect(desktopMain).toContain("from './runtime/compose-repository'");
+    expect(desktopMain).toContain("from './compose-repository'");
     expect(desktopMain).toContain('composeRepository({');
     expect(desktopMain).toContain('.register(repositoryElectronModule)');
     expect(desktopMain).not.toContain('createRepositoryElectronModule');

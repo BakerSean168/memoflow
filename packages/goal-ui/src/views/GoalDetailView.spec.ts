@@ -141,6 +141,8 @@ function mountDetail(
       plugins: [createI18n({ legacy: false, locale, messages: productionLocaleMessages })],
       stubs: {
         GoalRecordDialog: DialogStub,
+        GoalDetailHeader: false,
+        GoalDetailKeyResults: false,
         ProductMetadataRow: SlotStub,
         GoalKeyResultTrajectoryPlot: false,
         GoalKeyResultDirectControls: false,

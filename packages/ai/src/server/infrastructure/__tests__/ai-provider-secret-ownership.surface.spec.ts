@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,16 @@ const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../.
 
 function source(relativePath: string): string {
   return readFileSync(resolve(repositoryRoot, relativePath), 'utf8');
+}
+
+// The PowerSync schema is split into per-domain modules; read the whole
+// package source so surface assertions cover every table declaration.
+function powersyncSchemaSource(): string {
+  const schemaDir = resolve(repositoryRoot, 'packages/powersync-schema/src');
+  return readdirSync(schemaDir)
+    .filter((entry) => entry.endsWith('.ts') && !entry.endsWith('.spec.ts'))
+    .map((entry) => readFileSync(resolve(schemaDir, entry), 'utf8'))
+    .join('\n');
 }
 
 describe('AI provider secret ownership surface', () => {
@@ -37,7 +47,7 @@ describe('AI provider secret ownership surface', () => {
   });
 
   it('keeps SecretVault storage out of the PowerSync upload surface', () => {
-    const powersyncSchema = source('packages/powersync-schema/src/index.ts');
+    const powersyncSchema = powersyncSchemaSource();
     const syncConfig = source('docker/powersync/sync-config.yaml');
     const desktopPowerSync = source('apps/desktop/src/main/database/powersync.ts');
     // The non-syncable table allowlist (what the upload queue must exclude)

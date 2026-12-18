@@ -430,7 +430,9 @@
       "files": [
         "packages/ai-ui/src/composables/useAIChatSession.ts",
         "packages/ai-ui/src/composables/useAssistantStream.ts",
-        "packages/ai-ui/src/composables/useConversationProjection.ts",
+        "packages/ai-ui/src/composables/conversationProjection.history.ts",
+        "packages/ai-ui/src/composables/conversationProjection.mutations.ts",
+        "packages/ai-ui/src/composables/conversationProjection.titles.ts",
         "packages/ai-ui/src/composables/useAIComposerContext.ts"
       ],
       "forbidIdentifiers": [
@@ -447,10 +449,10 @@
       ],
       "requireTypeMembers": ["runtime:AssistantRuntimeClient"],
       "requireExpressions": [
-        "options.runtime.listMessages(conversationId)",
-        "options.runtime.deleteConversation(id)",
+        "state.options.runtime.listMessages(conversationId)",
+        "state.options.runtime.deleteConversation(id)",
+        "state.options.runtime.listMessages(conversationId, kind)",
         "options.runtime.cancelRun(runId)",
-        "options.runtime.listMessages(conversationId, kind)",
         "event.type === 'assistant.message.delta'",
         "event.type === 'assistant.usage.updated'",
         "event.type === 'assistant.run.completed'"

@@ -33,7 +33,7 @@
           "refs": ["taskBindingReadPort", "GoalDependencyReadPort"]
         },
         {
-          "file": "apps/desktop/src/main/main.ts",
+          "file": "apps/desktop/src/main/runtime/profile-composition.ts",
           "refs": ["new PowerSyncTaskBindingReadPort(", "taskBindingReadPort"]
         }
       ]
@@ -61,7 +61,7 @@
           "refs": ["analyticsReadPort", "IAnalyticsReadPort"]
         },
         {
-          "file": "apps/desktop/src/main/main.ts",
+          "file": "apps/desktop/src/main/runtime/profile-composition.ts",
           "refs": ["new DesktopAnalyticsReadAdapter(", "analyticsReadPort"]
         }
       ]
@@ -89,7 +89,7 @@
           "refs": ["knowledgeSourcePort", "IKnowledgeSourcePort"]
         },
         {
-          "file": "apps/desktop/src/main/main.ts",
+          "file": "apps/desktop/src/main/runtime/profile-composition.ts",
           "refs": ["new DesktopKnowledgeSourceAdapter(", "knowledgeSourcePort"]
         }
       ]
