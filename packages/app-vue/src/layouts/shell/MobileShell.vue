@@ -20,7 +20,9 @@
  * - 手机壳内不挂 WindowHeader / BusinessPanel / ShellAccountMenu / 切换按钮。
  *
  * 切片 3：「业务」入口的内容区交给 MobileBusinessHome（胶囊 Header + 业务
- * Home / 单个模块 RouterView）；「我」页与 AI 引导页仍是最小占位，不预埋。
+ * Home / 单个模块 RouterView）；AI 引导页仍是最小占位。
+ * 切片 4：「我」入口的内容区交给 MobileMePage（传统手机用户页面：真实身份 +
+ * 服务器地址、资料 / 设置 / 退出登录入口；无同步/更新服务不显示对应行）。
  */
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -40,6 +42,7 @@ import {
 import { canLeaveBusinessSurface, navigateBusinessSurface } from './surface-leave-protocol';
 import { isMobileBusinessRoot } from './mobile-business-home';
 import MobileBusinessHome from './MobileBusinessHome.vue';
+import MobileMePage from './MobileMePage.vue';
 import { useAppShellStore } from './useAppShellStore';
 
 const route = useRoute();
@@ -245,6 +248,7 @@ async function selectSection(next: MobileShellSection): Promise<void> {
       :style="contentSafeAreaStyle"
     >
       <MobileBusinessHome v-if="section === 'business'" />
+      <MobileMePage v-else-if="section === 'me'" />
       <router-view v-else />
     </div>
 

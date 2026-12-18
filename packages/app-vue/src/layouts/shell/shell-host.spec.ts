@@ -8,6 +8,8 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { defineComponent, h, nextTick } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { installShellTestCleanup } from '../../test/shell-cleanup';
+import { installAccountUiHost } from '../../di/account-ui-host';
+import { installSettingUiHost } from '../../di/setting-ui-host';
 import ShellHost from './ShellHost.vue';
 import {
   MOBILE_SECTION_QUERY_KEY,
@@ -25,8 +27,41 @@ import {
   resolveMobileCapsuleNavigation,
 } from './mobile-business-home';
 import { MODULE_TITLE_KEYS, useAppShellStore } from './useAppShellStore';
+import {
+  ACCOUNT_SERVICE_KEY,
+  DESKTOP_SYNC_STATUS_SERVICE_KEY,
+  DESKTOP_UPDATE_SERVICE_KEY,
+  LOGOUT_HANDLER_KEY,
+} from '../../di/keys';
 
 const hostState = vi.hoisted(() => ({ desktop: false }));
+/** Host seam for the account surfaces mounted on 「我」 (profile editor dialog). */
+const accountServiceStub = {
+  getMyProfile: vi.fn().mockResolvedValue({
+    ok: true,
+    data: {
+      account: {
+        id: 'account-1',
+        status: 'Active',
+        profile: {
+          nickname: 'Mobile User',
+          realName: null,
+          avatarUrl: null,
+          bio: null,
+          gender: 'Unspecified',
+          birthday: null,
+        },
+        version: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        closedAt: null,
+      },
+      cloudIdentity: null,
+    },
+  }),
+  updateMyProfile: vi.fn(),
+  closeAccount: vi.fn(),
+};
 const confirmState = vi.hoisted(() => ({
   calls: [] as unknown[],
   answer: false,
@@ -47,6 +82,7 @@ const badgeState = vi.hoisted(() => ({
 
 vi.mock('../../shared/utils/desktop-auth-recovery', () => ({
   hasDesktopAuthApi: () => hostState.desktop,
+  getDesktopAuthApi: () => (hostState.desktop ? {} : null),
 }));
 
 // The leave protocol asks for confirmation through the shared `useConfirm`
@@ -103,9 +139,11 @@ vi.mock('./useCapsuleBadgeCounts', async () => {
   };
 });
 
-vi.mock('@memoflow/notification-ui', async () => {
+vi.mock('@memoflow/notification-ui', async (importOriginal) => {
   const { computed } = await import('vue');
+  const actual = await importOriginal<typeof import('@memoflow/notification-ui')>();
   return {
+    ...actual,
     useNotificationAttentionQuery: () => ({
       attentionCount: computed(() => badgeState.notification),
     }),
@@ -113,6 +151,8 @@ vi.mock('@memoflow/notification-ui', async () => {
 });
 
 installShellTestCleanup();
+installAccountUiHost();
+installSettingUiHost();
 
 const GoalProbe = defineComponent({
   name: 'GoalProbe',
@@ -145,6 +185,54 @@ const TaskProbe = defineComponent({
 const TaskDetailProbe = defineComponent({
   name: 'TaskDetailProbe',
   render: () => h('div', { 'data-testid': 'task-detail-probe' }),
+});
+
+/**
+ * 「我」页的设置入口复用既有 UserSettingsView（own header row + close event），
+ * 这里用与 AppShell.spec 相同的 seam 替身，由 close 事件驱动关闭。
+ */
+const UserSettingsViewStub = defineComponent({
+  name: 'UserSettingsView',
+  props: {
+    initialTab: { type: String, default: undefined },
+  },
+  emits: ['close'],
+  setup(_props, { emit }) {
+    return () =>
+      h('div', { 'data-testid': 'user-settings-view-stub' }, [
+        h(
+          'button',
+          {
+            type: 'button',
+            'data-testid': 'user-settings-view-return',
+            onClick: () => emit('close'),
+          },
+          'Back',
+        ),
+      ]);
+  },
+});
+
+const AccountProfileEditorDialogStub = defineComponent({
+  name: 'AccountProfileEditorDialog',
+  props: { open: { type: Boolean, default: false } },
+  emits: ['update:open'],
+  setup(props, { emit }) {
+    return () =>
+      props.open
+        ? h('div', { 'data-testid': 'account-profile-editor-probe' }, [
+            h(
+              'button',
+              {
+                type: 'button',
+                'data-testid': 'account-profile-editor-close',
+                onClick: () => emit('update:open', false),
+              },
+              'Close',
+            ),
+          ])
+        : null;
+  },
 });
 
 function setViewport(width: number): void {
@@ -219,7 +307,11 @@ const i18n = createI18n({
   },
 });
 
-async function mountHost(initialPath = '/', seed?: () => void, options?: { attachTo?: Element }) {
+async function mountHost(
+  initialPath = '/',
+  seed?: () => void,
+  options?: { attachTo?: Element; logoutHandler?: () => Promise<void> },
+) {
   const pinia = createPinia();
   setActivePinia(pinia);
   seed?.();
@@ -236,7 +328,19 @@ async function mountHost(initialPath = '/', seed?: () => void, options?: { attac
   await router.isReady();
   const wrapper = mount(ShellHost, {
     attachTo: options?.attachTo,
-    global: { plugins: [pinia, router, i18n] },
+    global: {
+      plugins: [pinia, router, i18n],
+      provide: {
+        [ACCOUNT_SERVICE_KEY as symbol]: accountServiceStub,
+        ...(options?.logoutHandler
+          ? { [LOGOUT_HANDLER_KEY as symbol]: options.logoutHandler }
+          : {}),
+      },
+      stubs: {
+        UserSettingsView: UserSettingsViewStub,
+        AccountProfileEditorDialog: AccountProfileEditorDialogStub,
+      },
+    },
   });
   await flushPromises();
   return { wrapper, router, store: useAppShellStore() };
@@ -273,7 +377,16 @@ async function mountAppShaped(initialPath = '/') {
       name: 'AppRoot',
       render: () => h(RouterView),
     }),
-    { global: { plugins: [pinia, router, i18n] } },
+    {
+      global: {
+        plugins: [pinia, router, i18n],
+        provide: { [ACCOUNT_SERVICE_KEY as symbol]: accountServiceStub },
+        stubs: {
+          UserSettingsView: UserSettingsViewStub,
+          AccountProfileEditorDialog: AccountProfileEditorDialogStub,
+        },
+      },
+    },
   );
   await flushPromises();
   return { wrapper, router, store: useAppShellStore() };
@@ -933,6 +1046,169 @@ describe('shell fork keyboard helpers', () => {
     expect(isTextEntryElement(editable)).toBe(true);
 
     expect(isTextEntryElement(null)).toBe(false);
+  });
+});
+
+describe('MobileMePage slice 4 — 我 page, settings, sign-out', () => {
+  let logoutCalls: number;
+
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+    confirmState.calls.length = 0;
+    confirmState.answer = false;
+    logoutCalls = 0;
+  });
+
+  it('renders the 我 page as a traditional mobile user page with real identity and no fake actions', async () => {
+    const { wrapper } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
+
+    // No desktop chrome / account popover menu leaks into the mobile 我 page.
+    for (const testId of [
+      'shell-account-card',
+      'shell-account-card-panel',
+      'shell-account-identity',
+      'shell-settings-dialog',
+      'window-header',
+    ]) {
+      expect(wrapper.find(`[data-testid="${testId}"]`).exists()).toBe(false);
+    }
+
+    const page = wrapper.get('[data-testid="mobile-me-page"]');
+    expect(page.exists()).toBe(true);
+    // Without a host sync/update service the two rows are hidden outright (A2):
+    // no read-only note and no dead action.
+    expect(wrapper.find('[data-testid="mobile-me-services"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-me-sync-row"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-me-update-row"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="sync-status-indicator"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="desktop-update-shell-indicator"]').exists()).toBe(false);
+
+    // Real identity + entry points live inside the page.
+    expect(wrapper.find('[data-testid="mobile-me-profile"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="mobile-me-settings"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="mobile-me-sign-out"]').exists()).toBe(true);
+  });
+
+  it('shows the current server address only from a real source, never a bundled localhost origin', async () => {
+    const { resolveMobileServerAddress } = await import('./mobile-me-page');
+    expect(resolveMobileServerAddress({ pageOrigin: 'https://memoflow.example.com' })).toBe(
+      'https://memoflow.example.com',
+    );
+    expect(resolveMobileServerAddress({ runtimeBaseUrl: 'https://self.example.com/api' })).toBe(
+      'https://self.example.com',
+    );
+    expect(
+      resolveMobileServerAddress({ pageOrigin: 'https://localhost', runtimeBaseUrl: null }),
+    ).toBeNull();
+    expect(resolveMobileServerAddress({ pageOrigin: 'not-a-url' })).toBeNull();
+  });
+
+  it('opens settings full-screen from 我 and closes back into 我 at the same URL', async () => {
+    const { wrapper, router } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
+    const before = router.currentRoute.value.fullPath;
+    const page = wrapper.get('[data-testid="mobile-me-page"]').element;
+
+    await wrapper.get('[data-testid="mobile-me-settings"]').trigger('click');
+    await flushPromises();
+    expect(document.querySelector('[data-testid="mobile-me-settings-dialog"]')).not.toBeNull();
+
+    // Closing returns to the exact 我 URL and the page instance survives.
+    const closeButton = document.querySelector<HTMLElement>(
+      '[data-testid="user-settings-view-return"]',
+    );
+    expect(closeButton).not.toBeNull();
+    closeButton!.click();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="mobile-me-settings-dialog"]')).toBeNull();
+    expect(router.currentRoute.value.fullPath).toBe(before);
+    expect(wrapper.get('[data-testid="mobile-me-page"]').element).toBe(page);
+  });
+
+  it('keeps the session when sign-out is cancelled and runs the existing handler when confirmed', async () => {
+    const { wrapper } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=me`, undefined, {
+      logoutHandler: async () => {
+        logoutCalls += 1;
+      },
+    });
+
+    // Cancel: the confirmation gate asks once and the session stays.
+    confirmState.answer = false;
+    await wrapper.get('[data-testid="mobile-me-sign-out"]').trigger('click');
+    await flushPromises();
+    expect(confirmState.calls).toHaveLength(1);
+    expect(logoutCalls).toBe(0);
+    expect(wrapper.find('[data-testid="mobile-me-sign-out-error"]').exists()).toBe(false);
+
+    // Confirm: the same existing execution flow runs once.
+    confirmState.answer = true;
+    await wrapper.get('[data-testid="mobile-me-sign-out"]').trigger('click');
+    await flushPromises();
+    expect(confirmState.calls).toHaveLength(2);
+    expect(logoutCalls).toBe(1);
+  });
+
+  it('renders sync/update rows only when the host provides those services', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { render: () => h('div') } }],
+    });
+    await router.push(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
+    await router.isReady();
+    const wrapper = mount(ShellHost, {
+      global: {
+        plugins: [pinia, router, i18n],
+        provide: {
+          [ACCOUNT_SERVICE_KEY as symbol]: accountServiceStub,
+          [DESKTOP_SYNC_STATUS_SERVICE_KEY as symbol]: {
+            subscribe: () => () => {},
+            getSnapshot: vi.fn(async () => ({ ok: false })),
+            syncNow: vi.fn(async () => ({ ok: false })),
+          },
+          [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {
+            subscribe: () => () => {},
+            getSnapshot: vi.fn(async () => ({ ok: false })),
+            check: vi.fn(async () => ({ ok: false })),
+            restartAndInstall: vi.fn(async () => ({ ok: false })),
+            installAndRestart: vi.fn(async () => ({ ok: false })),
+          },
+        },
+        stubs: {
+          UserSettingsView: UserSettingsViewStub,
+          AccountProfileEditorDialog: AccountProfileEditorDialogStub,
+        },
+      },
+    });
+    await flushPromises();
+    expect(wrapper.find('[data-testid="mobile-me-services"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="mobile-me-sync-row"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="mobile-me-update-row"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('resolves the mobile settings return target: in-app origin wins, deep links land on 我', async () => {
+    const { resolveMobileSettingsReturn } = await import('./mobile-me-page');
+    expect(resolveMobileSettingsReturn({ returnTo: `/?${MOBILE_SECTION_QUERY_KEY}=me` })).toEqual({
+      path: '/',
+      query: { [MOBILE_SECTION_QUERY_KEY]: 'me' },
+    });
+    expect(resolveMobileSettingsReturn({ returnTo: '/goals' })).toEqual({
+      path: '/goals',
+      query: {},
+    });
+    expect(resolveMobileSettingsReturn({})).toEqual({
+      path: '/',
+      query: { [MOBILE_SECTION_QUERY_KEY]: 'me' },
+    });
+    expect(resolveMobileSettingsReturn({ returnTo: 'https://evil.example.com' })).toEqual({
+      path: '/',
+      query: { [MOBILE_SECTION_QUERY_KEY]: 'me' },
+    });
+    expect(resolveMobileSettingsReturn({ returnTo: '/auth' })).toEqual({
+      path: '/',
+      query: { [MOBILE_SECTION_QUERY_KEY]: 'me' },
+    });
   });
 });
 

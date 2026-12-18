@@ -14,7 +14,9 @@ installScheduleUiHost();
 
 import ShellHost from '../layouts/shell/ShellHost.vue';
 import ShellHomeRoute from '../layouts/shell/shell-home-route';
+import MobileSettingsPage from '../layouts/shell/MobileSettingsPage.vue';
 import { isMobileShellWindow, mobileSectionLocation } from '../layouts/shell/shell-fork';
+import { isStandaloneSettingsPath } from '../layouts/shell/shell-scene';
 
 // Module routes
 import { accountRoutes } from '@memoflow/account-ui';
@@ -59,6 +61,21 @@ function withNarrowAiIntent(routes: RouteRecordRaw[]): RouteRecordRaw[] {
       name: route.name,
       redirect: () => (isMobileShellWindow() ? mobileSectionLocation('ai') : '/'),
     };
+  });
+}
+
+/**
+ * 窄屏设置/账户深链：桌面 `/settings`、`/account` 是壳层设置弹窗的深链，AppShell
+ * 保持工作区常驻并从路由打开弹窗。窄屏没有桌面壳，`/settings`（含 `/account`
+ * 重定向到它的设置 tab 地址）直接由移动设置页渲染既有 UserSettingsView；
+ * 宽屏与 Electron 的组件不变（保持字节级一致）。
+ */
+function withMobileSettingsRoute(routes: RouteRecordRaw[]): RouteRecordRaw[] {
+  return routes.map((route): RouteRecordRaw => {
+    if (route.name !== 'settings') return route;
+    const next = { ...route } as RouteRecordRaw & { component?: Component };
+    if (isStandaloneSettingsPath(route.path)) next.component = MobileSettingsPage;
+    return next;
   });
 }
 
@@ -115,7 +132,7 @@ export function createAppRouter(options?: {
         ...repositoryRoutes,
         ...notificationRoutes,
         ...withNarrowAiIntent(aiRoutes),
-        ...settingRoutes,
+        ...withMobileSettingsRoute(settingRoutes),
         // Host-provided additional routes
         ...additionalRoutes,
       ],

@@ -335,5 +335,11 @@ export default {
       ai: 'AI 对话',
       business: '业务',
     },
+    me: {
+      accountSection: '账户',
+      serverLabel: '当前服务器',
+      syncDetails: '同步详情',
+      syncDetailsHint: '同步状态由当前设备的同步服务提供，可在设置中查看或重新同步。',
+    },
   },
 } as const;

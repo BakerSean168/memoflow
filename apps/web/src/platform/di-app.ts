@@ -45,6 +45,7 @@ import {
   MODULE_CAPSULES_KEY,
   LOGOUT_HANDLER_KEY,
   ASSISTANT_SURFACE_KEY,
+  RUNTIME_SERVER_ADDRESS_KEY,
   defaultModuleCapsules,
   useAuthenticationStore,
   ACCOUNT_AVATAR_STORE_KEY,
@@ -206,6 +207,11 @@ export function installAppServices(app: App): void {
   app.provide(MODULE_CAPSULES_KEY, defaultModuleCapsules);
   // Residual 349: Web host advertises the 'web' assistant surface to shared Vue.
   app.provide(ASSISTANT_SURFACE_KEY, 'web');
+  // #1685 切片 4：「我」页账号区展示当前服务器地址。浏览器页即页面同源 origin；
+  // 打包壳里是用户选中的服务器地址（`https://localhost` 不算）。
+  app.provide(RUNTIME_SERVER_ADDRESS_KEY, {
+    baseUrl: getWebRuntime().mode === 'bundled' ? getWebRuntime().authBaseUrl : null,
+  });
   app.provide(LOGOUT_HANDLER_KEY, async () => {
     const authStore = useAuthenticationStore();
     // Stop realtime sources first, then clear the identity cache (plan §3.1).

@@ -148,6 +148,22 @@ export const DESKTOP_SYNC_STATUS_SERVICE_KEY: InjectionKey<DesktopSyncStatusServ
 );
 
 /**
+ * 当前服务器地址来源（Issue #1685 切片 4）。
+ *
+ * 「我」页账号区只展示真实登录身份与当前服务器地址：宿主把打包壳里选中的
+ * 服务器地址 / 发现到的 `/server-info` 地址通过这个端口交出来；浏览器页不
+ * provide，页面按自身 origin 展示（打包壳的 `https://localhost` 不算真实服务器）。
+ * 读不到真实来源时不显示服务器行，不虚构地址。
+ */
+export interface RuntimeServerAddressSource {
+  /** 当前服务器地址（origin 或可规范化的 URL）；未知时为 null。 */
+  readonly baseUrl: string | null;
+}
+
+export const RUNTIME_SERVER_ADDRESS_KEY: InjectionKey<RuntimeServerAddressSource> =
+  Symbol('RuntimeServerAddress');
+
+/**
  * Host-provided Assistant surface tag (ADR-035 / plan §4.2).
  * Web provides `'web'`, Desktop renderer provides `'desktop'`; shared
  * composables read this instead of sniffing `window`. The value travels
