@@ -350,5 +350,12 @@ export default {
       ai: 'AI Chat',
       business: 'Business',
     },
+    me: {
+      accountSection: 'Account',
+      serverLabel: 'Server',
+      syncDetails: 'Sync details',
+      syncDetailsHint:
+        "Sync status is provided by this device's sync service; open settings to review or sync now.",
+    },
   },
 } as const;

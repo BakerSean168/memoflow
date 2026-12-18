@@ -45,6 +45,7 @@ export {
   MODULE_CAPSULES_KEY,
   PLUGIN_NAV_ENTRIES_KEY,
   LOGOUT_HANDLER_KEY,
+  RUNTIME_SERVER_ADDRESS_KEY,
 } from './di/keys';
 export type { PluginNavEntry } from './di/types';
 export { defaultModuleCapsules } from './di/navigation';

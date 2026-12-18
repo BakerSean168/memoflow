@@ -1,6 +1,7 @@
 import { createMemoryHistory } from 'vue-router';
 import { describe, expect, it } from 'vitest';
 import { createAppRouter } from './index';
+import MobileSettingsPage from '../layouts/shell/MobileSettingsPage.vue';
 
 describe('createAppRouter', () => {
   it('mounts the AI Agent Workspace at the root route', () => {
@@ -59,6 +60,29 @@ describe('createAppRouter', () => {
     const mod = await loader!();
     const name = mod.default.name ?? mod.default.__name ?? '';
     expect(name).toMatch(/AuthPlatformEntry/i);
+  });
+
+  it('renders the mobile settings page at /settings', () => {
+    const router = createAppRouter({
+      history: createMemoryHistory(),
+      canAccessApp: () => true,
+    });
+    const settings = router.resolve('/settings');
+    // `/settings` stays the same named route and URL; narrow devices just render
+    // the shared settings view directly instead of the desktop dialog deep-link.
+    expect(settings.name).toBe('settings');
+    expect(settings.matched.at(-1)?.components?.default).toBe(MobileSettingsPage);
+    expect(router.resolve('/settings?tab=updates').query.tab).toBe('updates');
+  });
+
+  it('redirects the legacy /account entry into the settings account tab on every width', async () => {
+    const router = createAppRouter({
+      history: createMemoryHistory(),
+      canAccessApp: () => true,
+    });
+    await router.push('/account');
+    expect(router.currentRoute.value.path).toBe('/settings');
+    expect(router.currentRoute.value.query.tab).toBe('account');
   });
 
   it('replaces a named module route component only when a host passes overrides', () => {
