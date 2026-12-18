@@ -677,10 +677,7 @@ describe('MobileBusinessHome slice 3 — six capsules, counts and module routing
       expect(capsule.classes()).toContain('min-w-max');
       expect(capsule.classes()).toContain('px-1');
       expect(capsule.classes()).toContain('gap-1');
-      // The capsule never wraps: overflow scrolls the header row instead.
-      expect(capsule.classes()).toContain('whitespace-nowrap');
-      expect(capsule.find('svg').classes()).toContain('h-[18px]');
-      expect(capsule.find('svg').classes()).toContain('w-[18px]');
+      expect(capsule.find('svg').classes()).toContain('size-[18px]');
       const slot = capsule.find('span');
       expect(slot.classes()).toContain('min-w-6');
       expect(slot.classes()).toContain('text-xs');

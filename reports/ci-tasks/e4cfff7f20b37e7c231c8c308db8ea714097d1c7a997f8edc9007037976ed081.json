@@ -1,0 +1,25 @@
+{
+  "kind": "ci-task-receipt-v1",
+  "version": 1,
+  "job": "lint",
+  "key": "workspace:format",
+  "resourceShard": null,
+  "taskDigest": "fb7c1b1f9c93542530b6a135c61e18483339a53cda20b732008841e9e5d53dac",
+  "planDigest": "db6df0a7872ba2207fc0828ce68a7f75836a44b58f6a99d1eafa9cc41f45062e",
+  "commit": "72c1e5ba63495b6deff39937ee1e1c651437a514",
+  "runId": "local",
+  "runAttempt": 1,
+  "manifestDigest": null,
+  "command": [
+    "node",
+    "tools/quality/fmt.mjs",
+    "--check",
+    "--all",
+    "--receipt",
+    "reports/quality/fmt-receipt.json"
+  ],
+  "exitCode": 0,
+  "signal": null,
+  "durationMs": 32279,
+  "digest": "2a46ef49412daf79e6e31ecd7ab10734fb471e021681e703aced1f2405349b92"
+}

@@ -1,0 +1,23 @@
+{
+  "kind": "ci-task-receipt-v1",
+  "version": 1,
+  "job": "lint",
+  "key": "workspace:sync",
+  "resourceShard": null,
+  "taskDigest": "7c54f7c7185a019f13d6be91ff131b32704dbeebc28c0ec563604fd453710bbd",
+  "planDigest": "db6df0a7872ba2207fc0828ce68a7f75836a44b58f6a99d1eafa9cc41f45062e",
+  "commit": "72c1e5ba63495b6deff39937ee1e1c651437a514",
+  "runId": "local",
+  "runAttempt": 1,
+  "manifestDigest": null,
+  "command": [
+    "pnpm",
+    "exec",
+    "nx",
+    "sync:check"
+  ],
+  "exitCode": 1,
+  "signal": null,
+  "durationMs": 3547,
+  "digest": "508546e1e20722dfdb47ec9746de48ceb1d39183ff35f30856f3176505c13ed7"
+}

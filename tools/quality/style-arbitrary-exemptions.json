@@ -114,12 +114,7 @@
     },
     {
       "file": "packages/app-vue/src/layouts/shell/MobileBusinessHome.vue",
-      "token": "h-[18px]",
-      "reason": "业务胶囊图标尺寸，规格 #1685 §4 明确 18px（54px 胶囊预算），无刻度等价值"
-    },
-    {
-      "file": "packages/app-vue/src/layouts/shell/MobileBusinessHome.vue",
-      "token": "w-[18px]",
+      "token": "size-[18px]",
       "reason": "业务胶囊图标尺寸，规格 #1685 §4 明确 18px（54px 胶囊预算），无刻度等价值"
     },
     {

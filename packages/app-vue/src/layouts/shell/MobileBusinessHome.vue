@@ -21,6 +21,7 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
+import { Button } from '@memoflow/ui-vue-shadcn';
 import { useNotificationAttentionQuery } from '@memoflow/notification-ui';
 import { defaultModuleCapsules } from '../../di/navigation';
 import { MODULE_CAPSULES_KEY, PLUGIN_NAV_ENTRIES_KEY } from '../../di/keys';
@@ -192,16 +193,18 @@ onBeforeUnmount(() => {
         :aria-label="t('shell.moduleNav')"
         @scroll="syncScrollState"
       >
-        <button
+        <Button
           v-for="entry in capsules"
           :key="entry.id"
           type="button"
-          class="flex h-11 min-w-max flex-1 items-center gap-1 whitespace-nowrap rounded-md px-1 text-[hsl(var(--foreground-muted))] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
-          :class="
+          variant="ghost"
+          size="default"
+          :class="[
+            'h-11 min-w-max flex-1 gap-1 px-1 text-[hsl(var(--foreground-muted))] hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:ring-2',
             activeCapsuleId === entry.id
               ? 'bg-accent text-primary shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.46)]'
-              : 'hover:bg-[hsl(var(--hover))] hover:text-foreground'
-          "
+              : '',
+          ]"
           :data-testid="`mobile-capsule-${entry.id}`"
           :data-mobile-capsule-active="activeCapsuleId === entry.id ? 'true' : 'false'"
           :aria-current="activeCapsuleId === entry.id ? 'page' : undefined"
@@ -209,14 +212,14 @@ onBeforeUnmount(() => {
           :title="entry.label"
           @click="openCapsule(entry)"
         >
-          <component :is="entry.icon" class="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+          <component :is="entry.icon" class="size-[18px] shrink-0" aria-hidden="true" />
           <span
             class="min-w-6 text-xs leading-none tabular-nums"
             :class="capsuleCountClass(entry)"
             aria-hidden="true"
             >{{ entry.countView.text }}</span
           >
-        </button>
+        </Button>
       </nav>
       <div
         v-if="overflowing && !atScrollStart"

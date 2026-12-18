@@ -1,0 +1,25 @@
+{
+  "kind": "ci-task-receipt-v1",
+  "version": 1,
+  "job": "lint",
+  "key": "memoflow:governance-check",
+  "resourceShard": null,
+  "taskDigest": "2f0916b005fe8f68d9798ab279ba7395a487c974ac0ef8e1c0e4b2cc4f878224",
+  "planDigest": "db6df0a7872ba2207fc0828ce68a7f75836a44b58f6a99d1eafa9cc41f45062e",
+  "commit": "72c1e5ba63495b6deff39937ee1e1c651437a514",
+  "runId": "local",
+  "runAttempt": 1,
+  "manifestDigest": null,
+  "command": [
+    "pnpm",
+    "exec",
+    "nx",
+    "run",
+    "memoflow:governance-check",
+    "--outputStyle=static"
+  ],
+  "exitCode": 1,
+  "signal": null,
+  "durationMs": 3531,
+  "digest": "b563ec34a25b49a84bc1e6f5f53538d307ec130a0e958f237af1d470c4b23f1e"
+}
