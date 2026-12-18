@@ -949,7 +949,7 @@ original disclosure assertion; it is not a green equivalence claim.
 - T3 固定参照：`59c38681cac474c9e627559c501ee8d7d59e6ed5`；三个参照文件 sha256 与任务词一致（`d3efc1b3…`、`b8d9895b…`、`dc09273e…`）。
 - 新增模块：`packages/ai-ui/src/t3-parity/`
   - `types.ts`：投影读取的 T3 条目/行模型（裁剪到实际字段）。
-  - `messages-timeline.logic.ts`：fold、分组、排序、active tools 的逐函数移植（目标文件名按仓库 file-naming 治理改为 kebab-case，上游原名 MessagesTimeline.logic.ts）。
+  - `messages-timeline.logic.ts`：fold、分组、排序、active tools 的逐函数移植的公开门面（目标文件名按仓库 file-naming 治理改为 kebab-case，上游原名 MessagesTimeline.logic.ts）。#1677 Phase 3 已按单一职责把实现拆到同目录 `messages-timeline-*.ts` 子模块（messages/types/entry-predicates/work-labels/row-model/turn-folds/row-assembly/rows/incremental），本文件只保留 re-export，导出面与行为不变。
   - `MessagesTimeline.logic.parity.spec.ts`、`MessagesTimeline.active-tools.parity.spec.ts`：上游逻辑测试。
   - `baseline-trace.parity.spec.ts`：账本基线 research trace 的跨边界检查。
   - `UPSTREAM.md`：固定 SHA、三个源文件 sha256、MIT 许可与移植范围。
