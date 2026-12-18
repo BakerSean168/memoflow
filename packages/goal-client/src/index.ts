@@ -68,5 +68,16 @@ export {
   createGoalIpcAdapters,
 };
 
-export * from '@memoflow/goal-core/key-result-progress-calculator';
-export * from '@memoflow/goal-core/goal-record-preview';
+// Runtime-neutral Goal arithmetic now lives in @memoflow/goal-contracts; these
+// named re-exports keep the client seam stable without widening its surface.
+export {
+  appendGoalRecordSnapshot,
+  calculateKeyResultProgress,
+  createGoalRecordAggregationSnapshot,
+  previewGoalRecord,
+} from '@memoflow/goal-contracts';
+export type {
+  GoalRecordPreview,
+  KeyResultProgressCalculation,
+  KeyResultProgressDirection,
+} from '@memoflow/goal-contracts';

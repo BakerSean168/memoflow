@@ -110,7 +110,6 @@ const domainAliasPackages = [
   'account',
   'repository',
   'goal',
-  'goal-core',
   'shared-primitives',
   'transport-contracts',
   'reliable-messaging-contracts',
@@ -153,8 +152,6 @@ export const domainResolveAliases = domainAliasPackages.flatMap((packageName) =>
   const definition = getWorkspacePackage(packageName);
 
   return createWorkspaceAliasTargets([packageName], {
-    // Vitest resolves goal-core subpaths through the deep import alias only.
-    includeSubpaths: packageName !== 'goal-core',
     // Vitest only aliases the bare setting-contracts import; Vite also needs the deep alias.
     includeDeepImport: packageName !== 'setting-contracts',
   }).map(({ specifier, target }) => {

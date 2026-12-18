@@ -61,13 +61,6 @@ const webDevWorkspaceEntries = [
   ['@memoflow/agent-gateway', 'packages/agent-gateway/src/index.ts'],
   ['@memoflow/cloud-auth', 'packages/cloud-auth/src/index.ts'],
   ['@memoflow/goal-client', 'packages/goal-client/src/index.ts'],
-  ['@memoflow/goal-core/ids', 'packages/goal-core/src/ids.ts'],
-  [
-    '@memoflow/goal-core/key-result-progress-calculator',
-    'packages/goal-core/src/key-result-progress-calculator.ts',
-  ],
-  ['@memoflow/goal-core/goal-record-preview', 'packages/goal-core/src/goal-record-preview.ts'],
-  ['@memoflow/goal-core', 'packages/goal-core/src/index.ts'],
   ['@memoflow/shared-primitives/command', 'packages/shared-primitives/src/command.ts'],
   ['@memoflow/shared-primitives/duration', 'packages/shared-primitives/src/duration.ts'],
   ['@memoflow/shared-primitives/hm', 'packages/shared-primitives/src/hm.ts'],

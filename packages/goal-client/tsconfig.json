@@ -16,9 +16,7 @@
       "@memoflow/test-utils/*": ["../test-utils/src/*", "../test-utils/src/*.ts"],
       "@memoflow/utils": ["../utils/src/index.ts"],
       "@memoflow/utils/result": ["../utils/src/result/index.ts"],
-      "@memoflow/patterns": ["../patterns/src/index.ts"],
-      "@memoflow/goal-core": ["../goal-core/src/index.ts"],
-      "@memoflow/goal-core/*": ["../goal-core/src/*"]
+      "@memoflow/patterns": ["../patterns/src/index.ts"]
     }
   },
   "include": ["src"],

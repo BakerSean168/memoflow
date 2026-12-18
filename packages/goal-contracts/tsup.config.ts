@@ -11,7 +11,12 @@ import { createTsupConfig } from '../../tools/build/tsup.base.config.ts';
 
 export default createTsupConfig({
   packageName: '@memoflow/goal-contracts',
-  entry: ['src/index.ts', 'src/test-support/goal.mock.ts'],
+  entry: [
+    'src/index.ts',
+    'src/key-result-progress-calculator.ts',
+    'src/goal-record-preview.ts',
+    'src/test-support/goal.mock.ts',
+  ],
   extraOptions: {
     dts: false,
   },

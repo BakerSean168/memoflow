@@ -45,8 +45,6 @@
       ],
       "@memoflow/routine-client": ["./packages/routine-client/dist/index.d.ts"],
 
-      "@memoflow/goal-core": ["./packages/goal-core/dist/index.d.ts"],
-      "@memoflow/goal-core/*": ["./packages/goal-core/dist/*.d.ts"],
       "@memoflow/shared-primitives": ["./packages/shared-primitives/dist/index.d.ts"],
       "@memoflow/shared-primitives/*": ["./packages/shared-primitives/dist/*.d.ts"],
       "@memoflow/transport-contracts": ["./packages/transport-contracts/dist/index.d.ts"],

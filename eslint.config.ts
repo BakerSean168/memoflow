@@ -244,13 +244,13 @@ const moduleBoundaryDepConstraints = [
     onlyDependOnLibsWithTags: ['platform:contract-foundation'],
     notDependOnLibsWithTags: ['tier:core', 'tier:client', 'tier:server'],
   },
-  // ============ Domain tier isolation (goal pilot, Issue #634) ============
-  // A feature scope split into core/client/server packages (goal-core,
-  // goal-client, goal) carries one extra `tier:*` tag per package. The pure
-  // domain core must not depend on the client or server tiers, and the
-  // client and server tiers must not depend on each other; both may depend
-  // on tier:core. `notDependOnLibsWithTags` also rejects transitive paths,
-  // so a banned tier cannot be reached through an intermediary package.
+  // ============ Tier isolation (standard 4-package model) ============
+  // Every business domain follows `<x>` / `<x>-client` / `<x>-contracts` / `<x>-ui`
+  // and carries one `tier:*` tag per package. `tier:core` is the runtime-neutral
+  // contracts tier; client and server tiers must not depend on each other, and
+  // neither may reach `tier:ui`. `notDependOnLibsWithTags` also rejects
+  // transitive paths, so a banned tier cannot be reached through an intermediary
+  // package.
   {
     sourceTag: 'tier:core',
     notDependOnLibsWithTags: ['tier:client', 'tier:server', 'tier:ui'],

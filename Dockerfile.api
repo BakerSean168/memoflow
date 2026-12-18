@@ -42,7 +42,6 @@ COPY packages/database/package.json ./packages/database/package.json
 COPY packages/database/prisma ./packages/database/prisma
 COPY packages/desktop-contracts/package.json ./packages/desktop-contracts/package.json
 COPY packages/goal/package.json ./packages/goal/package.json
-COPY packages/goal-core/package.json ./packages/goal-core/package.json
 COPY packages/host-runtime/package.json ./packages/host-runtime/package.json
 COPY packages/http-client/package.json ./packages/http-client/package.json
 COPY packages/ipc-client/package.json ./packages/ipc-client/package.json
@@ -101,7 +100,6 @@ COPY packages/data-portability ./packages/data-portability
 COPY packages/database ./packages/database
 COPY packages/desktop-contracts ./packages/desktop-contracts
 COPY packages/goal ./packages/goal
-COPY packages/goal-core ./packages/goal-core
 COPY packages/host-runtime ./packages/host-runtime
 COPY packages/http-client ./packages/http-client
 COPY packages/ipc-client ./packages/ipc-client
