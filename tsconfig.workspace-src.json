@@ -107,6 +107,7 @@
       "@memoflow/setting-contracts/*": ["./packages/setting-contracts/src/*.ts"],
       "@memoflow/setting-client": ["./packages/setting-client/src/index.ts"],
       "@memoflow/setting-ui/host": ["./packages/setting-ui/src/setting-ui-host.ts"],
+      "@memoflow/setting-ui/sections": ["./packages/setting-ui/src/sections.ts"],
       "@memoflow/setting-ui": ["./packages/setting-ui/src/index.ts"],
       "@memoflow/goal-workspace-contracts": ["./packages/goal-workspace-contracts/src/index.ts"],
       "@memoflow/task-workspace-contracts": ["./packages/task-workspace-contracts/src/index.ts"],
