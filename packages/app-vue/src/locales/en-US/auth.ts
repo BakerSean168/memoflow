@@ -10,6 +10,16 @@ export default {
     privacyPolicy: 'Privacy Policy',
     locales: { zhCN: '中文', enUS: 'EN' },
   },
+  server: {
+    heading: 'Server',
+    official: 'Official',
+    selfHosted: 'Self-hosted',
+    guest: 'Guest',
+    discover: 'Discover',
+    connected: 'Connected',
+    guestNote:
+      'Guest offline mode arrives in M1-B; sign in with an official or self-hosted server for now.',
+  },
   popup: {
     completingTitle: 'Completing GitHub sign-in',
     completingDescription: 'This window will close automatically when authorization finishes.',

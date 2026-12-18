@@ -75,6 +75,19 @@ function extractServerInfoPayload(json: unknown): unknown {
   return json;
 }
 
+/** Map a fetch failure to a safe, actionable reason without leaking raw messages. */
+function unreachableReason(error: unknown): string {
+  if (error instanceof Error) {
+    if (error.name === 'AbortError' || error.name === 'TimeoutError') {
+      return '请求超时（8 秒内无响应）';
+    }
+    if (error.name === 'TypeError') {
+      return '网络不可达或 TLS 证书无效';
+    }
+  }
+  return '网络请求失败';
+}
+
 export async function discoverServer(
   input: string,
   options: DiscoveryOptions = {},
@@ -95,9 +108,10 @@ export async function discoverServer(
       signal: controller.signal,
     });
   } catch (error) {
-    const reason = error instanceof Error ? error.message : '网络错误';
     return fail(
-      discoveryError('DISCOVERY_UNREACHABLE', `无法连接 ${baseUrl}：${reason}`, { url: baseUrl }),
+      discoveryError('DISCOVERY_UNREACHABLE', `无法连接 ${baseUrl}：${unreachableReason(error)}`, {
+        url: baseUrl,
+      }),
     );
   } finally {
     clearTimeout(timer);

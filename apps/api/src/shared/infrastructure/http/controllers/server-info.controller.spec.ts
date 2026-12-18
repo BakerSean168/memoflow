@@ -1,6 +1,6 @@
 import express from 'express';
 import request from 'supertest';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../config/env.js', () => ({
   env: {
