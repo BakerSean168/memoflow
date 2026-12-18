@@ -152,13 +152,13 @@ for (const file of productionTypeScriptFiles(join(root, 'packages/relation/src')
   }
 }
 
-requireTokens('packages/powersync-schema/src/index.ts', [
+requireTokens('packages/powersync-schema/src/label-relation-tables.ts', [
   'const relations = new Table({',
   'identity_id: column.text',
   'subject_id: column.text',
   'object_id: column.text',
-  'relations,',
 ]);
+requireTokens('packages/powersync-schema/src/schema.ts', ['relations,']);
 requireTokens('docker/powersync/sync-config.yaml', [
   'SELECT * FROM relations WHERE identity_id = auth.user_id()',
 ]);
