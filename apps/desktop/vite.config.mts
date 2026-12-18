@@ -81,6 +81,7 @@ const desktopRendererDevWorkspaceEntries = [
   ['@memoflow/notification-ui/host', 'packages/notification-ui/src/notification-ui-host.ts'],
   ['@memoflow/notification-ui', 'packages/notification-ui/src/index.ts'],
   ['@memoflow/setting-ui/host', 'packages/setting-ui/src/setting-ui-host.ts'],
+  ['@memoflow/setting-ui/sections', 'packages/setting-ui/src/sections.ts'],
   ['@memoflow/setting-ui', 'packages/setting-ui/src/index.ts'],
   ['@memoflow/repository-ui/host', 'packages/repository-ui/src/repository-ui-host.ts'],
   ['@memoflow/repository-ui', 'packages/repository-ui/src/index.ts'],
