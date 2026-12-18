@@ -210,13 +210,20 @@ describe('single MCP context aggregation', () => {
   });
 
   it('wires the registry and context tools into the desktop single bridge', () => {
+    // The tool surface is split by responsibility; the single-bridge assembly
+    // lives in the surface module behind the `local-agent-tools.ts` facade.
     const tools = readFileSync(
+      new URL('../modules/ai/local-agent-tools-surface.ts', import.meta.url),
+      'utf8',
+    );
+    const facade = readFileSync(
       new URL('../modules/ai/local-agent-tools.ts', import.meta.url),
       'utf8',
     );
     const compose = readFileSync(new URL('../runtime/compose-ai.ts', import.meta.url), 'utf8');
     expect(tools).toContain('domains?.pluginTools?.registerTools(server, context)');
     expect(tools).toContain('registerContextTools(');
+    expect(facade).toContain('registerDesktopToolSurface(server, context, {');
     expect(compose).toContain('readonly contextRoot?: string');
     expect(compose).toContain('new MarkdownContextService(');
     expect(compose).toContain('context: { service: contextService, readableDatasets }');
