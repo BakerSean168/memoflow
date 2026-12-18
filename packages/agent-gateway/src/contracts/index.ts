@@ -53,7 +53,45 @@ export const GoalSearchOutputSchema = z.strictObject({
 // the first-party client port) is owned by `@memoflow/cloud-auth-contracts` so
 // client shells never reach this server package for a type. Re-exported here for
 // the gateway's own server-side consumers and existing gateway imports.
-export * from '@memoflow/cloud-auth-contracts';
+//
+// The names are listed explicitly rather than via `export *`: tsup/esbuild
+// lowers a star re-export into a runtime `__reExport(...)` helper that is
+// emitted before the namespace import is initialized, so the names never reach
+// the published `dist/index.js` static export surface (Rolldown then reports
+// MISSING_EXPORT when bundling Desktop). An explicit named re-export keeps the
+// public surface static and bundler-safe.
+export {
+  EXTERNAL_AGENT_READ_SCOPES,
+  EXTERNAL_AGENT_WRITE_SCOPES,
+  EXTERNAL_AGENT_SCOPES,
+  EXTERNAL_AGENT_OAUTH_SCOPES,
+  ExternalAgentScopeSchema,
+  ScopedPatScopesSchema,
+  createExternalAgentScopePolicy,
+  CreateScopedPatSchema,
+  ScopedPatSummarySchema,
+  OAuthConnectionSchema,
+  ExternalAgentConsentSchema,
+  ScopedPatCreationSchema,
+  ScopedPatCreateReceiptSchema,
+  ExternalAgentCapabilitiesSchema,
+  ExternalAgentFailureRegistry,
+  ExternalAgentFailureSchema,
+  externalAgentFailure,
+} from '@memoflow/cloud-auth-contracts';
+export type {
+  ExternalAgentScopePolicy,
+  CreateScopedPatInput,
+  ScopedPatSummary,
+  OAuthConnection,
+  ExternalAgentConsent,
+  ScopedPatCreation,
+  ExternalAgentCapabilities,
+  ExternalAgentClientPort,
+  ExternalAgentResult,
+  ExternalAgentFailure,
+  ExternalAgentFailureCode,
+} from '@memoflow/cloud-auth-contracts';
 export const GatewayFailureCodeSchema = z.enum([
   'NOT_FOUND',
   'FORBIDDEN',
