@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTypedEventPublisher } from '@memoflow/utils/domain';
-import { eventBus } from '@memoflow/utils/domain';
+import { createTypedEventPublisher, eventBus } from '@memoflow/shared-primitives';
 import type {
   NotificationDispatchInAppEvent,
   NotificationEventMap,

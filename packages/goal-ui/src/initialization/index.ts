@@ -5,7 +5,7 @@
  * Each runtime (web, desktop renderer) explicitly calls this during startup.
  */
 
-import { createLogger } from '@memoflow/utils/logger';
+import { createLogger } from '@memoflow/shared-primitives';
 import { useGoalStore } from '../stores/goal-store';
 
 const logger = createLogger('goal:init');

@@ -7,7 +7,7 @@
  */
 import type { App } from 'vue';
 import { createI18nPlugin, loadLocaleMessages } from '@memoflow/app-vue/plugins/i18n';
-import { detectBrowserLocale, normalizeLocalePreference } from '@memoflow/utils/shared';
+import { detectBrowserLocale, normalizeLocalePreference } from '@memoflow/shared-primitives';
 
 const PRESENTATION_STORAGE_KEY = 'presentation-preference';
 

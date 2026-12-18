@@ -7,7 +7,7 @@ import {
   type PresentationLocale,
   type PresentationLocalePreference,
   type PresentationThemeMode,
-} from '@memoflow/utils/shared';
+} from '@memoflow/shared-primitives';
 
 export { normalizeLocale };
 
@@ -26,7 +26,7 @@ interface PresentationPreferenceState {
   theme: AuthThemeMode;
 }
 
-// Residual 1005: detectBrowserLocale/normalizeLocale/normalizeTheme elevated to @memoflow/utils/shared.
+// Residual 1005: detectBrowserLocale/normalizeLocale/normalizeTheme elevated to @memoflow/shared-primitives (Phase 2c).
 
 function readStoredLocalePreference(): PresentationLocalePreference {
   if (typeof window === 'undefined') return 'system';

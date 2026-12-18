@@ -1,4 +1,12 @@
+/// <reference lib="dom" />
+
 /**
+ * Environment-agnostic presentation preference helpers (Issue #1677 Phase 2c).
+ *
+ * Moved here from `@memoflow/utils/shared` so the `layer:shared` layer owns the
+ * browser-locale/theme presentation primitives and UI packages no longer depend
+ * on the `layer:infra` utils package.
+ *
  * Residual 1005: sole presentation preference helpers for web auth + app-vue settings.
  * Locale is zh-CN when browser language starts with zh; theme defaults to auto.
  */

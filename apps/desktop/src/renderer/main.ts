@@ -5,8 +5,8 @@
  * authenticated renderer shell.
  */
 import { applyDocumentIcons, logo128, logoIco } from '@memoflow/assets';
-// Residual 943: escapeHtml dual retired — @memoflow/utils/shared sole helper.
-import { escapeHtml } from '@memoflow/utils/shared';
+// Residual 943: escapeHtml dual retired — @memoflow/shared-primitives sole helper (Phase 2c).
+import { escapeHtml } from '@memoflow/shared-primitives';
 
 import './styles/index.css';
 // Residual 941: host bridge via ensureElectronBridgeAvailable sole helper.

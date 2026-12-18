@@ -6,6 +6,7 @@
   "devDependencies": {
     "@faker-js/faker": "10.6.0",
     "@memoflow/test-utils": "workspace:*",
+    "@memoflow/utils": "workspace:*",
     "msw": "2.15.0",
     "pg": "8.23.0",
     "shadcn": "4.21.0",
@@ -42,7 +43,7 @@
     "@memoflow/cloud-auth-contracts": "workspace:*",
     "@memoflow/routine-client": "workspace:*",
     "@memoflow/label": "workspace:*",
-    "@memoflow/utils": "workspace:*",
+    "@memoflow/shared-primitives": "workspace:*",
     "@memoflow/assets": "workspace:*",
     "@memoflow/app-vue": "workspace:*",
     "@memoflow/setting-contracts": "workspace:*",

@@ -11360,6 +11360,14 @@
       ]
     },
     {
+      "path": "packages/shared-primitives/src/__tests__/cross-platform-event-bus.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/shared-primitives/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/shared-primitives/src/command.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -12926,14 +12934,6 @@
       "primarySuite": "unit",
       "collectors": [
         "packages/ui-vue-shadcn/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/utils/src/domain/__tests__/cross-platform-event-bus.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/utils/vitest.config.ts"
       ],
       "measurementCollectors": []
     },
@@ -14723,7 +14723,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 3
+      "fileCount": 4
     },
     {
       "id": "packages/task-client/vitest.config.ts",
@@ -14800,7 +14800,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 16
+      "fileCount": 15
     }
   ],
   "measurementSuites": {

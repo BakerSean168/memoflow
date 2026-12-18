@@ -18,7 +18,7 @@ import {
   type TimeFacade,
   type ResolveEmptyLabelOptions,
 } from '@memoflow/time';
-import { detectBrowserLocale } from '@memoflow/utils/shared';
+import { detectBrowserLocale } from '@memoflow/shared-primitives';
 
 export const productTimeRevision = shallowRef(0);
 
