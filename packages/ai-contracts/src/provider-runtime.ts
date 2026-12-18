@@ -103,9 +103,7 @@ export const ToolActivityNativeAppReferenceSchema = z.union([
     displayName: TrimmedNonEmptyStringSchema.max(160),
   }),
 ]);
-export type ToolActivityNativeAppReference = z.infer<
-  typeof ToolActivityNativeAppReferenceSchema
->;
+export type ToolActivityNativeAppReference = z.infer<typeof ToolActivityNativeAppReferenceSchema>;
 
 export const ToolActivityIconSchema = z.union([
   z.object({

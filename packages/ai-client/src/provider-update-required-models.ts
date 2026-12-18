@@ -3,10 +3,7 @@
  * packages/client-runtime/src/providerUpdateRequiredModels.ts (gt-i18n calls
  * resolved through an optional plain resolver; English text matches upstream).
  */
-import {
-  PROVIDER_DISPLAY_NAMES,
-  type ProviderDriverKind,
-} from '@memoflow/ai-contracts';
+import { PROVIDER_DISPLAY_NAMES, type ProviderDriverKind } from '@memoflow/ai-contracts';
 import { formatConjunctionList } from './list-format';
 import { compareSemverVersions, parseSemver } from './semver';
 
@@ -23,21 +20,22 @@ const HOMEBREW_LATEST_CASK_SWITCH_COMMAND =
 
 export interface UpdateRequiredProviderLike {
   readonly driver: ProviderDriverKind | string;
-  readonly updateRequiredModels?: ReadonlyArray<{
-    readonly slug: string;
-    readonly name: string;
-    readonly minVersion: string;
-  }> | undefined;
-  readonly versionAdvisory?: {
-    readonly latestVersion?: string | undefined;
-    readonly updateCommand?: string | undefined;
-  } | undefined;
+  readonly updateRequiredModels?:
+    | ReadonlyArray<{
+        readonly slug: string;
+        readonly name: string;
+        readonly minVersion: string;
+      }>
+    | undefined;
+  readonly versionAdvisory?:
+    | {
+        readonly latestVersion?: string | undefined;
+        readonly updateCommand?: string | undefined;
+      }
+    | undefined;
 }
 
-function matchingUpdateRequiredModels(
-  provider: UpdateRequiredProviderLike,
-  searchQuery: string,
-) {
+function matchingUpdateRequiredModels(provider: UpdateRequiredProviderLike, searchQuery: string) {
   const query = searchQuery.trim().toLocaleLowerCase();
   return (provider.updateRequiredModels ?? []).filter(
     (model) =>

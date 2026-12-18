@@ -4,10 +4,7 @@
  * packages/shared/src/model.ts.
  */
 import { z } from 'zod';
-import {
-  forwardCompatibleArraySchema,
-  TrimmedNonEmptyStringSchema,
-} from './base-schemas';
+import { forwardCompatibleArraySchema, TrimmedNonEmptyStringSchema } from './base-schemas';
 import { ProviderDriverKindSchema, type ProviderDriverKind } from './provider-instance';
 
 export const ProviderOptionDescriptorTypeSchema = z.enum(['select', 'boolean']);

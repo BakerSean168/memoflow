@@ -46,9 +46,7 @@ export const AgentSessionProjectCandidateSchema = z.object({
   alreadyImported: z.boolean(),
   git: AgentSessionProjectGitSchema.nullable().optional(),
 });
-export type AgentSessionProjectCandidate = z.infer<
-  typeof AgentSessionProjectCandidateSchema
->;
+export type AgentSessionProjectCandidate = z.infer<typeof AgentSessionProjectCandidateSchema>;
 
 export const AgentSessionScanResultSchema = z.object({
   candidates: z.array(AgentSessionProjectCandidateSchema),

@@ -86,10 +86,7 @@ export const ProviderUserInputAnswersSchema = z.record(z.string(), z.unknown());
 export type ProviderUserInputAnswers = z.infer<typeof ProviderUserInputAnswersSchema>;
 
 /** Attachment slots are MemoFlow business-owned; keep the upstream record shape bounded. */
-export const UserInputAttachmentsSchema = z.record(
-  z.string(),
-  z.array(z.unknown()).max(100),
-);
+export const UserInputAttachmentsSchema = z.record(z.string(), z.array(z.unknown()).max(100));
 export type UserInputAttachments = z.infer<typeof UserInputAttachmentsSchema>;
 
 export const UserInputAttachmentAnswerPayloadSchema = z.object({

@@ -68,9 +68,9 @@ describe('provider instance contracts', () => {
       { driver: 'future', config: { any: true } },
     );
     expect(defaultInstanceIdForDriver(ProviderDriverKindSchema.parse('codex'))).toBe('codex');
-    expect(withProviderUsageAccess(undefined, ProviderDriverKindSchema.parse('codex'), 'allowed')).toEqual(
-      { driver: 'codex', usageAccess: 'allowed' },
-    );
+    expect(
+      withProviderUsageAccess(undefined, ProviderDriverKindSchema.parse('codex'), 'allowed'),
+    ).toEqual({ driver: 'codex', usageAccess: 'allowed' });
     expect(ProviderUsageAccessSchema.safeParse('ask').success).toBe(false);
   });
 });
@@ -123,9 +123,7 @@ describe('provider auth state contracts', () => {
         interaction: { type: 'deviceCode', id: 'd', url: script, userCode: 'ABCD' },
       }),
     ).toEqual(state);
-    expect(() =>
-      ProviderAuthStateSchema.parse({ ...state, authorizationUrl: script }),
-    ).toThrow();
+    expect(() => ProviderAuthStateSchema.parse({ ...state, authorizationUrl: script })).toThrow();
     expect(
       ProviderAuthStateSchema.parse({
         ...state,
@@ -180,7 +178,10 @@ describe('model selection and option contracts', () => {
       id: 'thinking',
       label: 'Thinking',
       type: 'select' as const,
-      options: [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High', isDefault: true }],
+      options: [
+        { id: 'low', label: 'Low' },
+        { id: 'high', label: 'High', isDefault: true },
+      ],
       promptInjectedValues: ['ultrathink'],
       role: 'reasoning' as const,
     };
@@ -319,7 +320,9 @@ describe('provider settings contracts', () => {
       resolveProjectProviderInstanceEnabled(
         {
           providerInstances: {},
-          projectSettingsOverrides: { project: { providerInstances: { codex: { enabled: false } } } },
+          projectSettingsOverrides: {
+            project: { providerInstances: { codex: { enabled: false } } },
+          },
         },
         'project',
         ProviderInstanceIdSchema.parse('codex'),
@@ -389,5 +392,4 @@ describe('provider policy and runtime contracts', () => {
       }).usageStatus,
     ).toBe('complete');
   });
-
 });

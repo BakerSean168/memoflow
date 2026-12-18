@@ -34,9 +34,7 @@ export const ServerProviderResetCreditOptionSchema = z.object({
   availableCount: NonNegativeIntSchema,
   expiresAt: IsoDateTimeSchema.optional(),
 });
-export type ServerProviderResetCreditOption = z.infer<
-  typeof ServerProviderResetCreditOptionSchema
->;
+export type ServerProviderResetCreditOption = z.infer<typeof ServerProviderResetCreditOptionSchema>;
 
 export const ServerProviderResetCreditsSchema = z.object({
   availableCount: NonNegativeIntSchema,
@@ -140,9 +138,7 @@ export const ProviderConsumeResetCreditInputSchema = z.union([
   }),
   UsageLimitSourceConsumeResetCreditInputSchema,
 ]);
-export type ProviderConsumeResetCreditInput = z.infer<
-  typeof ProviderConsumeResetCreditInputSchema
->;
+export type ProviderConsumeResetCreditInput = z.infer<typeof ProviderConsumeResetCreditInputSchema>;
 
 export const UsageLimitSourceErrorSchema = z.object({
   _tag: z.literal('UsageLimitSourceError'),

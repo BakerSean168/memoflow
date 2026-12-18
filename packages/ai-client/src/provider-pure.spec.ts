@@ -65,7 +65,9 @@ describe('model picker search (upstream client-runtime/modelSearch)', () => {
   it('matches accents whether they are precomposed or decomposed', () => {
     const model = { driverKind: 'pi', providerDisplayName: 'Pi', name: 'Caf\u00e9 Pro' };
     expect(scoreModelPickerSearch(model, 'Cafe\u0301 Pro')).not.toBeNull();
-    expect(scoreModelPickerSearch({ ...model, name: 'Cafe\u0301 Pro' }, 'Caf\u00e9 Pro')).not.toBeNull();
+    expect(
+      scoreModelPickerSearch({ ...model, name: 'Cafe\u0301 Pro' }, 'Caf\u00e9 Pro'),
+    ).not.toBeNull();
   });
 
   const catalog = [
@@ -75,7 +77,12 @@ describe('model picker search (upstream client-runtime/modelSearch)', () => {
     { driverKind: 'claudeAgent', providerDisplayName: 'Claude', name: 'Claude Opus 4.6' },
     { driverKind: 'codex', providerDisplayName: 'Codex', name: 'GPT-6 Sol' },
     { driverKind: 'codex', providerDisplayName: 'Codex', name: 'GPT-6.1 Sol' },
-    { driverKind: 'opencode', providerDisplayName: 'OpenCode', name: 'Kimi K3', subProvider: 'Moonshot' },
+    {
+      driverKind: 'opencode',
+      providerDisplayName: 'OpenCode',
+      name: 'Kimi K3',
+      subProvider: 'Moonshot',
+    },
     { driverKind: 'opencode', providerDisplayName: 'OpenCode', name: 'Big Pickle' },
   ];
   const search = (query: string) =>
@@ -141,11 +148,9 @@ describe('model picker search (upstream client-runtime/modelSearch)', () => {
 describe('model ordering and traits', () => {
   it('sorts models by saved order, favorites and original order', () => {
     const models = [{ slug: 'c' }, { slug: 'a' }, { slug: 'b' }];
-    expect(sortModelsForProviderInstance(models, { modelOrder: ['b'] }).map((m) => m.slug)).toEqual([
-      'b',
-      'c',
-      'a',
-    ]);
+    expect(sortModelsForProviderInstance(models, { modelOrder: ['b'] }).map((m) => m.slug)).toEqual(
+      ['b', 'c', 'a'],
+    );
     expect(
       sortModelsForProviderInstance(models, {
         modelOrder: ['b'],
@@ -252,14 +257,12 @@ describe('model ordering and traits', () => {
         currentValue: 'low',
       },
     ];
-    const selected = { ...getPromptControlledTraits(descriptors, 'Ultrathink: solve it'), descriptors };
+    const selected = {
+      ...getPromptControlledTraits(descriptors, 'Ultrathink: solve it'),
+      descriptors,
+    };
     expect(selected.ultrathinkPromptControlled).toBe(true);
-    const change = getTraitSelectChange(
-      selected,
-      descriptors[0]!,
-      'Ultrathink:\nsolve it',
-      'low',
-    );
+    const change = getTraitSelectChange(selected, descriptors[0]!, 'Ultrathink:\nsolve it', 'low');
     expect(change).toEqual({
       prompt: 'solve it',
       modelOptions: [{ id: 'thinking', value: 'low' }],
@@ -281,11 +284,7 @@ describe('provider instance helpers', () => {
   });
 
   it('groups models by sub-provider order', () => {
-    const models = [
-      { id: 'a', sub: 'x' },
-      { id: 'b' },
-      { id: 'c', sub: 'y' },
-    ];
+    const models = [{ id: 'a', sub: 'x' }, { id: 'b' }, { id: 'c', sub: 'y' }];
     const grouped = groupModelsBySubProvider(
       models,
       [{ name: 'y' }, { name: 'z' }],
@@ -299,9 +298,9 @@ describe('provider instance helpers', () => {
   });
 
   it('resolves provider instance display names, initials and badges', () => {
-    expect(
-      resolveProviderInstanceDisplayName({ instanceId: 'codex', driver: 'codex' }),
-    ).toBe('Codex');
+    expect(resolveProviderInstanceDisplayName({ instanceId: 'codex', driver: 'codex' })).toBe(
+      'Codex',
+    );
     expect(
       resolveProviderInstanceDisplayName({
         instanceId: 'codex_work',
@@ -310,7 +309,7 @@ describe('provider instance helpers', () => {
       }),
     ).toBe('Codex Work');
     expect(providerInstanceInitials('Codex (hub)')).toBe('CH');
-    expect(providerInstanceInitials('Theo\'s Codex')).toBe('TC');
+    expect(providerInstanceInitials("Theo's Codex")).toBe('TC');
     expect(providerInstanceInitials('ClaudeProx')).toBe('CP');
     expect(normalizeProviderAccentColor(' #6469da ')).toBe('#6469da');
     expect(normalizeProviderAccentColor('url(x)')).toBeUndefined();
@@ -333,12 +332,17 @@ describe('provider skills and workspace snapshots', () => {
       }),
     ).toBe('Run checks.');
     expect(
-      providerSkillInstructions({ contents: '\uFEFF---\r\nname: v\r\n...\r\nRead diff.\r\n', truncated: false }),
+      providerSkillInstructions({
+        contents: '\uFEFF---\r\nname: v\r\n...\r\nRead diff.\r\n',
+        truncated: false,
+      }),
     ).toBe('Read diff.');
     expect(
       providerSkillInstructions({ contents: 'Read diff.\n\n---\n\nRun checks.', truncated: false }),
     ).toBe('Read diff.\n\n---\n\nRun checks.');
-    expect(providerSkillInstructions({ contents: '---\nname: empty\n---\n', truncated: false })).toBeNull();
+    expect(
+      providerSkillInstructions({ contents: '---\nname: empty\n---\n', truncated: false }),
+    ).toBeNull();
     expect(providerSkillInstructions({ contents: 'partial', truncated: true })).toBeNull();
     expect(providerSkillInstructions({ contents: '', truncated: false, exists: false })).toBeNull();
   });
@@ -352,13 +356,19 @@ describe('provider skills and workspace snapshots', () => {
     expect(
       getProviderSkillsForSlashMenu(
         [
-          { name: 'babysit-pr', path: '/Users/matt/.codex/skills/babysit-pr/SKILL.md', enabled: false },
+          {
+            name: 'babysit-pr',
+            path: '/Users/matt/.codex/skills/babysit-pr/SKILL.md',
+            enabled: false,
+          },
           enabledSkill,
         ],
         true,
       ),
     ).toEqual([enabledSkill]);
-    const skills = [{ name: 'pstack:bro', path: '/plugins/pstack/skills/bro/SKILL.md', enabled: true }];
+    const skills = [
+      { name: 'pstack:bro', path: '/plugins/pstack/skills/bro/SKILL.md', enabled: true },
+    ];
     const slashCommands = [{ name: 'pstack:bro' }, { name: 'compact' }];
     expect(
       getProviderSlashCommandsForSlashMenu(slashCommands, skills, 'claudeAgent', false),
@@ -366,9 +376,9 @@ describe('provider skills and workspace snapshots', () => {
     expect(
       getProviderSlashCommandsForSlashMenu(slashCommands, skills, 'antigravity', false),
     ).toEqual([{ name: 'compact' }]);
-    expect(
-      getProviderSlashCommandsForSlashMenu(slashCommands, skills, 'antigravity'),
-    ).toEqual(slashCommands);
+    expect(getProviderSlashCommandsForSlashMenu(slashCommands, skills, 'antigravity')).toEqual(
+      slashCommands,
+    );
   });
 
   it('resolves cwd snapshots and snapshot refresh planning', () => {
@@ -438,9 +448,9 @@ describe('provider update notices and presets', () => {
     expect(resolveModelShortName({ name: 'Anthropic: Claude Sonnet 4.6' }, 'codex')).toBe(
       'Sonnet 4.6',
     );
-    expect(resolveModelShortName({ name: 'Claude Opus 5.5', shortName: 'Opus' }, 'claudeAgent')).toBe(
-      'Opus',
-    );
+    expect(
+      resolveModelShortName({ name: 'Claude Opus 5.5', shortName: 'Opus' }, 'claudeAgent'),
+    ).toBe('Opus');
   });
 });
 
@@ -488,9 +498,9 @@ describe('connection status and error presentation', () => {
   it('identifies transport errors and supports shared settings sync', () => {
     expect(sanitizeThreadErrorMessage('Socket is not connected')).toBeNull();
     expect(sanitizeThreadErrorMessage('Provider rejected')).toBe('Provider rejected');
-    expect(supportsSharedSettingsSync({ connection: { phase: 'connected' }, serverConfig: {} })).toBe(
-      true,
-    );
+    expect(
+      supportsSharedSettingsSync({ connection: { phase: 'connected' }, serverConfig: {} }),
+    ).toBe(true);
     expect(supportsSharedSettingsSync({ connection: { phase: 'offline' }, serverConfig: {} })).toBe(
       false,
     );

@@ -140,16 +140,12 @@ export const AcpRegistryAcceptUrlAuthInputSchema = z.object({
   instanceId: ProviderInstanceIdSchema,
   elicitationId: AcpRegistryProbeTextSchema,
 });
-export type AcpRegistryAcceptUrlAuthInput = z.infer<
-  typeof AcpRegistryAcceptUrlAuthInputSchema
->;
+export type AcpRegistryAcceptUrlAuthInput = z.infer<typeof AcpRegistryAcceptUrlAuthInputSchema>;
 
 export const AcpRegistryAcceptUrlAuthResultSchema = z.object({
   accepted: z.boolean(),
 });
-export type AcpRegistryAcceptUrlAuthResult = z.infer<
-  typeof AcpRegistryAcceptUrlAuthResultSchema
->;
+export type AcpRegistryAcceptUrlAuthResult = z.infer<typeof AcpRegistryAcceptUrlAuthResultSchema>;
 
 const AcpRegistrySessionIdSchema = TrimmedNonEmptyStringSchema.max(1_024);
 const AcpRegistrySessionPathSchema = NonBlankStringSchema.max(4_096);
@@ -174,9 +170,7 @@ export const AcpRegistryListSessionsInputSchema = z.object({
   projectId: ProjectIdSchema,
   cursor: AcpRegistrySessionCursorSchema.optional(),
 });
-export type AcpRegistryListSessionsInput = z.infer<
-  typeof AcpRegistryListSessionsInputSchema
->;
+export type AcpRegistryListSessionsInput = z.infer<typeof AcpRegistryListSessionsInputSchema>;
 
 export const AcpRegistryListSessionsResultSchema = z.object({
   sessions: z.array(AcpRegistrySessionSchema).max(256),
@@ -186,9 +180,7 @@ export const AcpRegistryListSessionsResultSchema = z.object({
   canResume: z.boolean(),
   canDelete: z.boolean(),
 });
-export type AcpRegistryListSessionsResult = z.infer<
-  typeof AcpRegistryListSessionsResultSchema
->;
+export type AcpRegistryListSessionsResult = z.infer<typeof AcpRegistryListSessionsResultSchema>;
 
 export const AcpRegistryImportSessionInputSchema = z.object({
   instanceId: ProviderInstanceIdSchema,
@@ -197,33 +189,25 @@ export const AcpRegistryImportSessionInputSchema = z.object({
   title: TrimmedNonEmptyStringSchema.max(1_024).nullable().optional(),
   updatedAt: TrimmedNonEmptyStringSchema.max(128).nullable().optional(),
 });
-export type AcpRegistryImportSessionInput = z.infer<
-  typeof AcpRegistryImportSessionInputSchema
->;
+export type AcpRegistryImportSessionInput = z.infer<typeof AcpRegistryImportSessionInputSchema>;
 
 export const AcpRegistryImportSessionResultSchema = z.object({
   threadId: ThreadIdSchema,
   imported: z.boolean(),
 });
-export type AcpRegistryImportSessionResult = z.infer<
-  typeof AcpRegistryImportSessionResultSchema
->;
+export type AcpRegistryImportSessionResult = z.infer<typeof AcpRegistryImportSessionResultSchema>;
 
 export const AcpRegistryDeleteSessionInputSchema = z.object({
   instanceId: ProviderInstanceIdSchema,
   projectId: ProjectIdSchema,
   sessionId: AcpRegistrySessionIdSchema,
 });
-export type AcpRegistryDeleteSessionInput = z.infer<
-  typeof AcpRegistryDeleteSessionInputSchema
->;
+export type AcpRegistryDeleteSessionInput = z.infer<typeof AcpRegistryDeleteSessionInputSchema>;
 
 export const AcpRegistryDeleteSessionResultSchema = z.object({
   deleted: z.literal(true),
 });
-export type AcpRegistryDeleteSessionResult = z.infer<
-  typeof AcpRegistryDeleteSessionResultSchema
->;
+export type AcpRegistryDeleteSessionResult = z.infer<typeof AcpRegistryDeleteSessionResultSchema>;
 
 const AcpRegistryProviderIdSchema = TrimmedNonEmptyStringSchema.max(256);
 const AcpRegistryProviderProtocolSchema = TrimmedNonEmptyStringSchema.max(64);
@@ -239,24 +223,18 @@ export const AcpRegistryConfigurableProviderSchema = z.object({
     })
     .nullable(),
 });
-export type AcpRegistryConfigurableProvider = z.infer<
-  typeof AcpRegistryConfigurableProviderSchema
->;
+export type AcpRegistryConfigurableProvider = z.infer<typeof AcpRegistryConfigurableProviderSchema>;
 
 export const AcpRegistryListProvidersInputSchema = z.object({
   instanceId: ProviderInstanceIdSchema,
   projectId: ProjectIdSchema,
 });
-export type AcpRegistryListProvidersInput = z.infer<
-  typeof AcpRegistryListProvidersInputSchema
->;
+export type AcpRegistryListProvidersInput = z.infer<typeof AcpRegistryListProvidersInputSchema>;
 
 export const AcpRegistryListProvidersResultSchema = z.object({
   providers: z.array(AcpRegistryConfigurableProviderSchema).max(64),
 });
-export type AcpRegistryListProvidersResult = z.infer<
-  typeof AcpRegistryListProvidersResultSchema
->;
+export type AcpRegistryListProvidersResult = z.infer<typeof AcpRegistryListProvidersResultSchema>;
 
 export const AcpRegistrySetProviderInputSchema = z.object({
   instanceId: ProviderInstanceIdSchema,
@@ -264,9 +242,7 @@ export const AcpRegistrySetProviderInputSchema = z.object({
   providerId: AcpRegistryProviderIdSchema,
   apiType: AcpRegistryProviderProtocolSchema,
   baseUrl: AcpRegistryUrlSchema,
-  headers: z
-    .record(TrimmedNonEmptyStringSchema.max(128), z.string().max(8_192))
-    .optional(),
+  headers: z.record(TrimmedNonEmptyStringSchema.max(128), z.string().max(8_192)).optional(),
 });
 export type AcpRegistrySetProviderInput = z.infer<typeof AcpRegistrySetProviderInputSchema>;
 
@@ -278,9 +254,7 @@ export const AcpRegistryDisableProviderInputSchema = z.object({
   projectId: ProjectIdSchema,
   providerId: AcpRegistryProviderIdSchema,
 });
-export type AcpRegistryDisableProviderInput = z.infer<
-  typeof AcpRegistryDisableProviderInputSchema
->;
+export type AcpRegistryDisableProviderInput = z.infer<typeof AcpRegistryDisableProviderInputSchema>;
 
 export const AcpRegistryDisableProviderResultSchema = z.object({ disabled: z.literal(true) });
 export type AcpRegistryDisableProviderResult = z.infer<
@@ -359,9 +333,7 @@ export const AcpRegistryOperationErrorReasonSchema = z.enum([
   'unsupported_distribution',
   'unsupported_platform',
 ]);
-export type AcpRegistryOperationErrorReason = z.infer<
-  typeof AcpRegistryOperationErrorReasonSchema
->;
+export type AcpRegistryOperationErrorReason = z.infer<typeof AcpRegistryOperationErrorReasonSchema>;
 
 export const AcpRegistryOperationErrorSchema = z.object({
   _tag: z.literal('AcpRegistryOperationError'),

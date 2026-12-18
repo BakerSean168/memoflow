@@ -47,16 +47,12 @@ export const ProviderMcpSignInCompleteInputSchema = z.object({
   server: McpServerNameSchema,
   callbackUrl: TrimmedNonEmptyStringSchema.max(16_384),
 });
-export type ProviderMcpSignInCompleteInput = z.infer<
-  typeof ProviderMcpSignInCompleteInputSchema
->;
+export type ProviderMcpSignInCompleteInput = z.infer<typeof ProviderMcpSignInCompleteInputSchema>;
 
 export const ProviderMcpSignInCompleteResultSchema = z.object({
   signedInAt: IsoDateTimeSchema,
 });
-export type ProviderMcpSignInCompleteResult = z.infer<
-  typeof ProviderMcpSignInCompleteResultSchema
->;
+export type ProviderMcpSignInCompleteResult = z.infer<typeof ProviderMcpSignInCompleteResultSchema>;
 
 /** Safe to show: never carries the callback URL, codes or tokens. */
 export const ProviderMcpSignInErrorSchema = z.object({

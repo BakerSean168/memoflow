@@ -2,10 +2,7 @@
  * Ported from pingdotgg/t3code (MIT License, SHA 41f850fdd9ecfa85bd321955c8bf7ffa20e204c5)
  * packages/client-runtime/src/state/providerInstanceDisplay.ts.
  */
-import {
-  PROVIDER_DISPLAY_NAMES,
-  type ProviderDriverKind,
-} from '@memoflow/ai-contracts';
+import { PROVIDER_DISPLAY_NAMES, type ProviderDriverKind } from '@memoflow/ai-contracts';
 import { graphemeCutIndex } from './grapheme-cut-index';
 
 function humanizeSlug(slug: string): string {
@@ -23,8 +20,7 @@ export function resolveProviderInstanceDisplayName(snapshot: {
 }): string {
   const trimmedSnapshotName = snapshot.displayName?.trim();
   const kindLabel =
-    PROVIDER_DISPLAY_NAMES[snapshot.driver as ProviderDriverKind] ??
-    humanizeSlug(snapshot.driver);
+    PROVIDER_DISPLAY_NAMES[snapshot.driver as ProviderDriverKind] ?? humanizeSlug(snapshot.driver);
   if (trimmedSnapshotName && trimmedSnapshotName !== kindLabel) return trimmedSnapshotName;
   if (snapshot.instanceId !== snapshot.driver) {
     const humanized = humanizeSlug(snapshot.instanceId);
@@ -177,8 +173,7 @@ function isBadgeSibling(entry: ProviderInstanceBadgeEntry, candidate: ProviderIn
   // Historical threads still need to distinguish accounts that are all disabled.
   if (entry.enabled && !candidate.enabled) return false;
   return (
-    entry.driverKind !== 'acpRegistry' ||
-    candidate.acpRegistryAgentId === entry.acpRegistryAgentId
+    entry.driverKind !== 'acpRegistry' || candidate.acpRegistryAgentId === entry.acpRegistryAgentId
   );
 }
 

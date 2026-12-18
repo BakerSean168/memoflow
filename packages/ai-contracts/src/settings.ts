@@ -86,10 +86,7 @@ export function secretSettingsFields(schema: {
   );
 }
 
-export const SettingsSecretValueSchema = z.union([
-  TrimmedStringSchema,
-  SecretReferenceSchema,
-]);
+export const SettingsSecretValueSchema = z.union([TrimmedStringSchema, SecretReferenceSchema]);
 export type SettingsSecretValue = z.infer<typeof SettingsSecretValueSchema>;
 
 export function containsSecretReference(value: unknown): boolean {
@@ -379,7 +376,11 @@ export const AcpRegistrySettingsSchema = makeProviderSettingsSchema(
 export type AcpRegistrySettings = z.infer<typeof AcpRegistrySettingsSchema>;
 
 export const CodexMcpToolApprovalSchema = z.object({
-  projectId: z.string().trim().min(1).transform((value) => value as string & { readonly __brand: 'ProjectId' }),
+  projectId: z
+    .string()
+    .trim()
+    .min(1)
+    .transform((value) => value as string & { readonly __brand: 'ProjectId' }),
   instanceId: ProviderInstanceIdSchema,
   server: z.enum(['t3-code', 't3-code-direct']),
   tool: TrimmedNonEmptyStringSchema,
@@ -429,7 +430,10 @@ export const resolveProviderInstanceEnabled = (
 type ProviderSettingsSlice = {
   readonly providerInstances: Readonly<Record<string, ProviderInstanceConfig>>;
   readonly projectSettingsOverrides: Readonly<
-    Record<string, { readonly providerInstances?: Readonly<Record<string, { readonly enabled?: boolean }>> }>
+    Record<
+      string,
+      { readonly providerInstances?: Readonly<Record<string, { readonly enabled?: boolean }>> }
+    >
   >;
 };
 
@@ -438,7 +442,10 @@ export const resolveProjectProviderInstanceEnabled = (
   projectId: string | null,
   instanceId: ProviderInstanceId,
 ): boolean => {
-  const instanceConfig = Object.prototype.hasOwnProperty.call(settings.providerInstances, instanceId)
+  const instanceConfig = Object.prototype.hasOwnProperty.call(
+    settings.providerInstances,
+    instanceId,
+  )
     ? settings.providerInstances[instanceId]
     : undefined;
   if (instanceConfig?.driver === 'grok') return false;
@@ -483,7 +490,10 @@ export const resolveReportedProviderEnabled = (
       : settings.projectSettingsOverrides[projectId]?.providerInstances?.[provider.instanceId]
           ?.enabled;
   if (override !== undefined) return override;
-  const instance = Object.prototype.hasOwnProperty.call(settings.providerInstances, provider.instanceId)
+  const instance = Object.prototype.hasOwnProperty.call(
+    settings.providerInstances,
+    provider.instanceId,
+  )
     ? settings.providerInstances[provider.instanceId]
     : undefined;
   return (
@@ -530,10 +540,7 @@ export const withIdleCompaction = <S extends IdleCompactionSettings>(
 export const readsIdleCompactionModes = (settings: IdleCompactionSettings) =>
   settings.idleCompaction !== undefined || typeof settings.compactIdleThreads === 'string';
 
-export const idleCompactionPatch = (
-  settings: IdleCompactionSettings,
-  mode: IdleCompactionMode,
-) =>
+export const idleCompactionPatch = (settings: IdleCompactionSettings, mode: IdleCompactionMode) =>
   settings.idleCompaction !== undefined
     ? { idleCompaction: mode }
     : readsIdleCompactionModes(settings)

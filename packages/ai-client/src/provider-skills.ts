@@ -199,8 +199,8 @@ function hasCurrentProviderWorkspaceSnapshot(
   const snapshot = provider && resolveProviderWorkspaceSnapshot(provider, cwd);
   return Boolean(
     snapshot &&
-      !isProviderWorkspaceSnapshotPending(snapshot) &&
-      isProviderWorkspaceSnapshotCurrent(snapshot, nowMs),
+    !isProviderWorkspaceSnapshotPending(snapshot) &&
+    isProviderWorkspaceSnapshotCurrent(snapshot, nowMs),
   );
 }
 
@@ -239,7 +239,10 @@ export type ProviderMentionSkill = Pick<ProviderSkillLike, 'name'> &
 export function resolveProviderMentionSkillsForCwd(
   provider: ServerProviderLike,
   cwd: string | null | undefined,
-  retained: ReadonlyArray<{ readonly instanceId: string; readonly skills: ReadonlyArray<ProviderMentionSkill> }>,
+  retained: ReadonlyArray<{
+    readonly instanceId: string;
+    readonly skills: ReadonlyArray<ProviderMentionSkill>;
+  }>,
 ): ReadonlyArray<ProviderMentionSkill> {
   const snapshot = resolveProviderWorkspaceSnapshot(provider, cwd);
   if (snapshot !== undefined) return snapshot.skills;
@@ -261,9 +264,11 @@ function resolveProviderModelsForCwd(
   provider: ServerProviderLike,
   cwd: string | null | undefined,
 ): ServerProviderLike['models'] {
-  return (resolveProviderWorkspaceSnapshot(provider, cwd)?.models as
-    | ServerProviderLike['models']
-    | undefined) ?? provider.models;
+  return (
+    (resolveProviderWorkspaceSnapshot(provider, cwd)?.models as
+      | ServerProviderLike['models']
+      | undefined) ?? provider.models
+  );
 }
 
 /** Providers keep their identity unless the cwd has its own catalog. */

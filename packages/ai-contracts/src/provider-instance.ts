@@ -3,10 +3,7 @@
  * packages/contracts/src/providerInstance.ts and packages/contracts/src/secretReference.ts.
  */
 import { z } from 'zod';
-import {
-  NonBlankStringSchema,
-  TrimmedNonEmptyStringSchema,
-} from './base-schemas';
+import { NonBlankStringSchema, TrimmedNonEmptyStringSchema } from './base-schemas';
 
 const PROVIDER_SLUG_MAX_CHARS = 64;
 const PROVIDER_SLUG_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
@@ -58,17 +55,15 @@ const StoredProviderInstanceEnvironmentVariableSchema = z.object({
   secret: SecretReferenceSchema.optional(),
 });
 
-export const ProviderInstanceEnvironmentVariableSchema = StoredProviderInstanceEnvironmentVariableSchema.transform(
-  ({ secret, ...variable }) =>
+export const ProviderInstanceEnvironmentVariableSchema =
+  StoredProviderInstanceEnvironmentVariableSchema.transform(({ secret, ...variable }) =>
     secret === undefined ? variable : { ...variable, value: secret, sensitive: true },
-);
+  );
 export type ProviderInstanceEnvironmentVariable = z.infer<
   typeof ProviderInstanceEnvironmentVariableSchema
 >;
 
-export const ProviderInstanceEnvironmentSchema = z.array(
-  ProviderInstanceEnvironmentVariableSchema,
-);
+export const ProviderInstanceEnvironmentSchema = z.array(ProviderInstanceEnvironmentVariableSchema);
 export type ProviderInstanceEnvironment = z.infer<typeof ProviderInstanceEnvironmentSchema>;
 
 export type ResolvedProviderInstanceEnvironment = ReadonlyArray<

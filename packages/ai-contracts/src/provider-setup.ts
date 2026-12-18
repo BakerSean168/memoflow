@@ -117,15 +117,7 @@ export type ProviderAuthRespondInput = z.infer<typeof ProviderAuthRespondInputSc
 export const ProviderAuthStateSchema = z
   .object({
     instanceId: ProviderInstanceIdSchema,
-    phase: z.enum([
-      'idle',
-      'starting',
-      'waiting',
-      'verifying',
-      'succeeded',
-      'failed',
-      'cancelled',
-    ]),
+    phase: z.enum(['idle', 'starting', 'waiting', 'verifying', 'succeeded', 'failed', 'cancelled']),
     flowId: SetupOperationIdSchema.nullable(),
     authorizationUrl: SignInUrlSchema.nullable(),
     expiresAt: IsoDateTimeSchema.nullable(),
@@ -133,9 +125,7 @@ export const ProviderAuthStateSchema = z
     methods: forwardCompatibleArraySchema(ProviderAuthMethodSchema)
       .refine((methods) => methods.length <= 32)
       .optional(),
-    interaction: forwardCompatibleOptionalSchema(
-      ProviderAuthInteractionSchema.nullable(),
-    ),
+    interaction: forwardCompatibleOptionalSchema(ProviderAuthInteractionSchema.nullable()),
     credentialOwner: forwardCompatibleOptionalSchema(z.enum(['provider', 't3'])),
   })
   .transform((value) => {

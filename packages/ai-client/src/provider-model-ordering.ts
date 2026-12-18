@@ -27,11 +27,7 @@ function toSet(
   return values instanceof Set ? values : new Set(values ?? []);
 }
 
-function compareOptionalRank<T>(
-  left: T,
-  right: T,
-  rank: (item: T) => number | undefined,
-): number {
+function compareOptionalRank<T>(left: T, right: T, rank: (item: T) => number | undefined): number {
   const leftRank = rank(left) ?? Number.POSITIVE_INFINITY;
   const rightRank = rank(right) ?? Number.POSITIVE_INFINITY;
   return leftRank === rightRank ? 0 : leftRank < rightRank ? -1 : 1;
@@ -83,7 +79,9 @@ export function sortProviderModelItems<T extends ProviderModelItem>(
         Number(favoriteModelKeys.has(providerModelKey(left.instanceId, left.slug)));
       if (favoriteDelta !== 0) return favoriteDelta;
     }
-    const byInstance = compareOptionalRank(left, right, (item) => instanceOrder.get(item.instanceId));
+    const byInstance = compareOptionalRank(left, right, (item) =>
+      instanceOrder.get(item.instanceId),
+    );
     if (byInstance !== 0) return byInstance;
     return compareOptionalRank(left, right, (item) =>
       originalOrder.get(providerModelKey(item.instanceId, item.slug)),

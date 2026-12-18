@@ -24,17 +24,15 @@ export const IsoDateTimeSchema = z.string();
 export function forwardCompatibleArraySchema<T extends z.ZodType>(
   element: T,
 ): z.ZodType<ReadonlyArray<z.infer<T>>> {
-  return z
-    .array(z.unknown())
-    .transform((values) => {
-      const decoded: Array<z.infer<T>> = [];
-      for (const value of values) {
-        if (value === undefined) continue;
-        const parsed = element.safeParse(value);
-        if (parsed.success) decoded.push(parsed.data);
-      }
-      return decoded;
-    }) as unknown as z.ZodType<ReadonlyArray<z.infer<T>>>;
+  return z.array(z.unknown()).transform((values) => {
+    const decoded: Array<z.infer<T>> = [];
+    for (const value of values) {
+      if (value === undefined) continue;
+      const parsed = element.safeParse(value);
+      if (parsed.success) decoded.push(parsed.data);
+    }
+    return decoded;
+  }) as unknown as z.ZodType<ReadonlyArray<z.infer<T>>>;
 }
 
 /** Missing or unreadable values drop the key instead of rejecting the payload. */
