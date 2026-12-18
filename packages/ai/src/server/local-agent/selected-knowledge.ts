@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AssistantRuntimeSelectedEntity } from '@memoflow/ai-contracts';
-import type { LocalAgentToolGrant } from './local-agent-runtime';
+import type { LocalAgentToolGrant } from './local-agent-runtime-types';
 import { LocalAgentError } from '../../shared/local-agent-error';
 
 const toolResponse = z.object({
