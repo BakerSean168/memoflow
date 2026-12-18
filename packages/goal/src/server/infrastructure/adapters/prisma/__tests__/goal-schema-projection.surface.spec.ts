@@ -1,5 +1,5 @@
 /** @vitest-environment node */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -7,10 +7,13 @@ const schema = readFileSync(
   resolve(__dirname, '../../../../../../../database/prisma/schema/goal.prisma'),
   'utf8',
 );
-const powerSyncSchema = readFileSync(
-  resolve(__dirname, '../../../../../../../powersync-schema/src/index.ts'),
-  'utf8',
-);
+// The PowerSync schema is split into per-domain modules; read the whole package
+// source so table assertions cover the module that owns each table.
+const powerSyncSchemaDir = resolve(__dirname, '../../../../../../../powersync-schema/src');
+const powerSyncSchema = readdirSync(powerSyncSchemaDir)
+  .filter((entry) => entry.endsWith('.ts') && !entry.endsWith('.spec.ts'))
+  .map((entry) => readFileSync(resolve(powerSyncSchemaDir, entry), 'utf8'))
+  .join('\n');
 
 describe('Goal schema projection ownership', () => {
   it('keeps retired GoalFolder/Focus persistence absent', () => {
