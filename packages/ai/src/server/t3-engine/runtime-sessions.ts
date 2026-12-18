@@ -28,7 +28,7 @@ import {
  * with handoff proofs, message listing, suspension queries and per-conversation
  * command serialization.
  *
- * Extracted from `local-agent-runtime.ts` for #1677 Phase 3. The class keeps
+ * Split from the former local-agent runtime for #1677 Phase 3. The class keeps
  * delegating methods so the public method surface and behavior are unchanged.
  */
 export interface RuntimeSessionContext {

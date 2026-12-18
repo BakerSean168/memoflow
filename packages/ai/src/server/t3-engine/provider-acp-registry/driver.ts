@@ -251,16 +251,9 @@ export class AcpRegistryDriver {
       });
       this.runtime = runtime;
       await runtime.connect();
-      let fingerprint: string;
-      if (this.connection.driver === 'antigravity') {
-        fingerprint = await nativeIdentity(this.connection.driver, this.connection.homePath);
-        if (input.accountFingerprint && input.accountFingerprint !== fingerprint)
-          throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
-      } else {
-        fingerprint = await nativeIdentity(this.connection.driver, this.connection.homePath);
-        if (input.accountFingerprint && input.accountFingerprint !== fingerprint)
-          throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
-      }
+      const fingerprint = await nativeIdentity(this.connection.driver, this.connection.homePath);
+      if (input.accountFingerprint && input.accountFingerprint !== fingerprint)
+        throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
       if (this.stopped) {
         yield { type: 'cancelled' };
         return;

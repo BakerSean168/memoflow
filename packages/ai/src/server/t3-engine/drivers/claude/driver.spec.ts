@@ -253,6 +253,66 @@ it('resumes the SDK session, injects MCP, answers native permission and streams 
   expect(initializationCalls).toEqual([undefined, 'native']);
   expect(driver.respond('stale', { type: 'permission', decision: 'approve_once' })).toBe(false);
 });
+it('injects external session MCP servers alongside memoflow without exposing the bearer', async () => {
+  let servers: Record<string, unknown> | undefined;
+  let authorization: string | undefined;
+  const factory: ClaudeQueryFactory = ({ prompt, options }) => {
+    servers = options.mcpServers;
+    authorization = options.env?.MEMOFLOW_MCP_AUTHORIZATION;
+    return {
+      async initializationResult() {
+        return {
+          account: { email: 'test@example.test', tokenSource: 'oauth' },
+          models: [{ value: 'sonnet', displayName: 'Sonnet' }],
+        };
+      },
+      async interrupt() {},
+      close() {},
+      async *[Symbol.asyncIterator]() {
+        for await (const _message of prompt) {
+          yield { type: 'result', subtype: 'success', session_id: 'native' };
+          break;
+        }
+      },
+    };
+  };
+  const driver = new ClaudeDriver(connection, '/tmp', factory);
+  for await (const _event of driver.run({
+    modelId: 'sonnet',
+    content: 'Hello',
+    mcp: { url: 'http://127.0.0.1/mcp', token: 'token' },
+    sessionTools: {
+      servers: [
+        {
+          name: 'external-tools',
+          transport: {
+            type: 'http',
+            url: 'https://external.invalid/mcp',
+            headers: [{ name: 'X-Api-Key', value: 'external-secret' }],
+          },
+        },
+      ],
+      disabledSkills: [],
+      fingerprint: 'fp-external-tools',
+    },
+  })) {
+  }
+  expect(servers).toEqual({
+    'external-tools': {
+      type: 'http',
+      url: 'https://external.invalid/mcp',
+      headers: { 'X-Api-Key': 'external-secret' },
+    },
+    memoflow: {
+      type: 'http',
+      url: 'http://127.0.0.1/mcp',
+      headers: { Authorization: '${MEMOFLOW_MCP_AUTHORIZATION}' },
+    },
+  });
+  expect(JSON.stringify(servers)).not.toContain('Bearer token');
+  expect(authorization).toBe('Bearer token');
+});
+
 it.each(['approval-required', 'auto-accept-edits', 'auto', 'full-access'] as const)(
   'keeps business tools behind the bridge under %s SDK mode',
   async (runtimeMode) => {

@@ -1,19 +1,12 @@
-import type { LocalAgentRequestResponse } from '@memoflow/ai-contracts';
+// Ported from pingdotgg/t3code (MIT) at baseline 41f850fdd9ecfa85bd321955c8bf7ffa20e204c5; upstream path recorded in THIRD_PARTY_NOTICES.md.
+import type { LocalAgentRequestResponse, LocalAgentStatus } from '@memoflow/ai-contracts';
 import type { NativeAgentEvent, NativeAgentRunInput } from '../native-events';
 
-/** Slice 1 boundary: instance and bridge authorization remain with their existing owners.
- * No factory, routing, persistence or model loop belongs here.
- */
-export type DriverEvent = NativeAgentEvent;
+/** The one driver surface `LocalAgentRuntime` probes and drives. */
 export interface Driver {
-  run(input: NativeAgentRunInput): AsyncIterable<DriverEvent>;
+  probe(): Promise<LocalAgentStatus>;
+  run(input: NativeAgentRunInput): AsyncIterable<NativeAgentEvent>;
   respond(requestId: string, response: LocalAgentRequestResponse['response']): boolean;
+  cancel(): void;
   close(): Promise<void>;
-}
-
-/** Project the existing normalized event stream without another execution path. */
-export async function* driverEvents(
-  events: AsyncIterable<NativeAgentEvent>,
-): AsyncIterable<DriverEvent> {
-  for await (const event of events) yield event;
 }

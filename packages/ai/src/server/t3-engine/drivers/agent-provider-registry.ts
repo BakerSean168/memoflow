@@ -1,12 +1,10 @@
+// Ported from pingdotgg/t3code (MIT) at baseline 41f850fdd9ecfa85bd321955c8bf7ffa20e204c5; upstream path recorded in THIRD_PARTY_NOTICES.md.
+import type { Driver } from '../provider-core/driver';
 import {
   AgentProviderRegistry,
+  type AgentProviderCreateInput,
   type AgentProviderDefinition,
 } from '../provider-core/provider-registry';
-import {
-  createAgentDriver,
-  type AgentDriverCreateInput,
-  type LocalAgentDriverRuntime,
-} from './built-in-drivers';
 import { AcpRegistryDriver } from '../provider-acp-registry/driver';
 import { acpRegistryAdapter } from '../provider-acp-registry/adapter';
 import { customAcpLaunch } from './custom-acp/launch';
@@ -99,7 +97,7 @@ function customAcpDefinition(): AgentProviderDefinition {
     kind: 'custom-acp',
     displayName: 'Custom ACP Agent',
     origin: 'built-in',
-    createDriver: (input: AgentDriverCreateInput) =>
+    createDriver: (input: AgentProviderCreateInput) =>
       new AcpRegistryDriver(
         input.connection,
         input.cwd,
@@ -132,17 +130,16 @@ export function createDefaultAgentProviderRegistry(): AgentProviderRegistry {
 }
 
 /**
- * Build a driver through the registry.
+ * Build a driver through the registry's registered definition.
  *
- * `agent-driver-catalog.ts` holds the per-kind implementations (T3's
- * `Drivers/`), and the registry is the authority on *which* kinds exist. A kind
- * absent from the registry is unavailable rather than silently built, so a
- * build that ships no driver for a kind cannot execute it.
+ * The per-kind implementations live in `drivers/` (T3's `Drivers/`), and each
+ * registry entry owns its own factory. A kind absent from the registry is
+ * unavailable rather than silently built, so a build that ships no driver for a
+ * kind cannot execute it and a restricted registry can replace any definition.
  */
 export function createRegisteredAgentDriver(
   registry: AgentProviderRegistry,
-  input: AgentDriverCreateInput,
-): LocalAgentDriverRuntime | undefined {
-  if (!registry.has(input.connection.driver)) return undefined;
-  return createAgentDriver(input);
+  input: AgentProviderCreateInput,
+): Driver | undefined {
+  return registry.get(input.connection.driver)?.createDriver(input);
 }

@@ -138,16 +138,6 @@ export default {
       unverified: 'Metadata could not be verified.',
       unavailable: 'Registry unavailable. Try again.',
     },
-    importTitle: 'Import an existing T3 agent',
-    importHint:
-      'On the T3 host, copy only one object under providerInstances in ~/.t3/userdata/settings.json (default path), without the ID key. Supports codex, claudeAgent, pi and opencode. Usage access is not imported. Never paste secrets or your full settings.',
-    importReview: 'Review import',
-    importNotice:
-      'Check the executable and home before enabling. This instance starts disabled without MemoFlow write scopes. A shared home can use the same account.',
-    importSave: 'Save disabled instance',
-    importInvalid: 'Invalid JSON or field value. Check the name, six-digit hex color and paths.',
-    importFields: 'Unsupported fields or managed setup. Remove environment, secrets and arguments.',
-    importDriver: 'Unsupported driver. Use codex, claudeAgent, pi or opencode.',
     configInvalid: 'Check the name, executable, home path and any ACP arguments or variable name.',
     managedProviderCli: {
       selectedUpdate:

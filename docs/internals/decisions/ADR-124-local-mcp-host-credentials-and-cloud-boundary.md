@@ -25,7 +25,7 @@ ADR-121 的本地 MCP 通道最初只服务内置本地 Agent 的 run：由宿�
 
 ### 1. Electron 主进程承载完整 Local Host
 
-本地 MCP 宿主由 `LocalAgentToolBridge`（`packages/ai/src/server/local-agent/local-tool-bridge.ts`）在 Desktop 主进程中实现，随活动 Profile 启停。它不新起守护进程、不开第二套运行时，也不把工具执行下沉到 renderer。
+本地 MCP 宿主由 `LocalAgentToolBridge`（`packages/ai/src/server/t3-engine/local-tool-bridge.ts`）在 Desktop 主进程中实现，随活动 Profile 启停。它不新起守护进程、不开第二套运行时，也不把工具执行下沉到 renderer。
 
 - 单个 loopback HTTP 服务，首次 `listen(0)` 分配端口，绑定成功后将 `{ version: 1, port }` 原子保存到 Profile 的 `storage/local-mcp/host.json`；后续严格复用该端口。只接受 `POST /mcp`；其他路径返回 405，`Origin` 存在即 403，`Host` 必须严格等于实际绑定地址与端口。
 - 无长连接会话：每个请求重新校验凭据、Profile 活跃状态和连接/客户端记录，用完即弃。

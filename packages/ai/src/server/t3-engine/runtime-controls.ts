@@ -28,7 +28,7 @@ const logger = createLogger('LocalAgentRuntime');
  * Bridge-level MCP controls, permission/approval responses, cancellation and
  * Profile disposal — the facade's inbound control surface.
  *
- * Extracted from `local-agent-runtime.ts` for #1677 Phase 3. State stays on
+ * Split from the former local-agent runtime for #1677 Phase 3. State stays on
  * the runtime class; every function receives the same context object.
  */
 export interface RuntimeControlContext {

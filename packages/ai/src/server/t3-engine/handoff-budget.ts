@@ -1,3 +1,4 @@
+// Retained from the earlier T3 port (e783df705) under consolidated baseline 41f850fdd9ecfa85bd321955c8bf7ffa20e204c5 (see THIRD_PARTY_NOTICES.md).
 // T3 Code e783df705 packages/provider-core/src/server/handoffBudget.ts, MIT.
 // Local history has no foreign provider run IDs. ES2020 lacks findLastIndex/toSorted.
 export interface OrchestrationV2HistoricalMessage {

@@ -23,7 +23,7 @@ import { LocalAgentDriverSchema, LocalAgentStatusSchema } from '@memoflow/ai-con
 import { z } from 'zod';
 import type { NativeAgentEvent, NativeAgentItem } from './native-events';
 import type { McpProviderSessionTools } from './mcp/mcp-session';
-import type { LocalAgentDriverRuntime } from './drivers/built-in-drivers';
+import type { Driver } from './provider-core/driver';
 import type { AgentProviderRegistry } from './provider-core/provider-registry';
 import type { HandoffItem } from './native-handoff';
 import { buildContextHandoff } from './native-handoff';
@@ -34,7 +34,7 @@ import { nativeIdentity } from './native-identity';
  * Local-agent runtime types, host options, policy constants and shared
  * admission/catalog primitives.
  *
- * Split from `local-agent-runtime.ts` for #1677 Phase 3. The facade
+ * Split from the former local-agent runtime for #1677 Phase 3. The facade
  * re-exports the public surface unchanged; lifecycle and catalog modules
  * import these declarations instead of the runtime class module.
  */
@@ -66,8 +66,8 @@ export async function* mergeRunEvents(
   }
 }
 
-/** Every driver the runtime hosts; see `agent-driver-catalog.ts`. */
-export type Driver = LocalAgentDriverRuntime;
+/** Every driver the runtime hosts; defined by the provider-core driver port. */
+export type { Driver };
 
 export const RUNTIME_ITEM_MAX = 256;
 export const RUNTIME_ITEM_TEXT_MAX = 200_000;

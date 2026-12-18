@@ -17,6 +17,8 @@ import {
 import { LocalAgentError } from '../../../shared/local-agent-error';
 import { resolveWslTarget, type WslTarget } from '../native-wsl';
 import { nativeIdentity } from '../native-identity';
+import { CODEX_APP_SERVER_METHODS } from './protocol';
+import { createCodexAppServerTransport } from './stdio';
 
 /**
  * Port of T3 `packages/effect-codex-app-server/src/client.ts`'s lifecycle
@@ -97,8 +99,7 @@ export class CodexAppServerClient {
   constructor(
     private readonly connection: LocalAgentConnection,
     private readonly cwd: string,
-    private readonly makeTransport: CodexTransportFactory = (options) =>
-      new NativeRpcTransport(options),
+    private readonly makeTransport: CodexTransportFactory = createCodexAppServerTransport,
   ) {}
 
   async connect(): Promise<string> {
@@ -118,14 +119,14 @@ export class CodexAppServerClient {
     this.transport = transport;
     this.account = undefined;
     this.version = codexVersion(
-      await transport.request('initialize', {
+      await transport.request(CODEX_APP_SERVER_METHODS.initialize, {
         clientInfo: { name: 'memoflow', title: 'MemoFlow', version: '1' },
         capabilities: { experimentalApi: true },
       }),
     );
-    transport.notify('initialized');
+    transport.notify(CODEX_APP_SERVER_METHODS.initialized);
     const account = accountSchema.parse(
-      await transport.request('account/read', { refreshToken: false }),
+      await transport.request(CODEX_APP_SERVER_METHODS.accountRead, { refreshToken: false }),
     );
     if (account.requiresOpenaiAuth && !account.account)
       throw new LocalAgentError('LOCAL_AGENT_LOGIN_REQUIRED');
@@ -164,7 +165,7 @@ export class CodexAppServerClient {
     const cursors = new Set<string>();
     do {
       const result = catalogSchema.parse(
-        await this.request('model/list', {
+        await this.request(CODEX_APP_SERVER_METHODS.modelList, {
           limit: 100,
           includeHidden: false,
           ...(cursor ? { cursor } : {}),

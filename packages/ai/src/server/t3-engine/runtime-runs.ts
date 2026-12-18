@@ -62,7 +62,7 @@ const logger = createLogger('LocalAgentRuntime');
  * Run/turn lifecycle: dispatch admission, streamed run events, memory context
  * verification and ask-user suspension continuation.
  *
- * Extracted from `local-agent-runtime.ts` for #1677 Phase 3. The runtime class
+ * Split from the former local-agent runtime for #1677 Phase 3. The runtime class
  * delegates every public method into this module and keeps the same state
  * fields, so run state machines and event contracts are unchanged.
  */

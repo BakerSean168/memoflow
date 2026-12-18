@@ -17,7 +17,7 @@ import { loadCatalogConnection } from './runtime-catalog';
  * Provider registry, driver factory, read-only titled execution and connection
  * CRUD hooks owned by the runtime facade.
  *
- * Extracted from `local-agent-runtime.ts` for #1677 Phase 3 without changing
+ * Split from the former local-agent runtime for #1677 Phase 3 without changing
  * resolution semantics: an injected driver still wins, credentials still
  * resolve at the spawn edge, and the registry is still built lazily once.
  */
