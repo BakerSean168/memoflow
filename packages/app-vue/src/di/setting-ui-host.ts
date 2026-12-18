@@ -1,4 +1,4 @@
-import { BookOpen } from '@lucide/vue';
+import { Bell, BookOpen } from '@lucide/vue';
 import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 /**
  * Setting UI host binding (renderer composition root, Issue #630 §4.9).
@@ -22,7 +22,7 @@ import {
   createSettingsSectionRegistry,
   type SettingsSectionDescriptor,
 } from '@memoflow/ui-host-contracts';
-import { useNotificationPreferences } from '@memoflow/notification-ui';
+import { NotificationSettings } from '@memoflow/notification-ui';
 import {
   SettingsDangerZone,
   SettingsDialogShell,
@@ -90,6 +90,16 @@ export function installSettingUiHost(): void {
   settingsSections.registerAll([
     ...createSettingHubSections(),
     {
+      id: 'notifications',
+      labelKey: 'setting.groups.notifications',
+      order: 30,
+      group: 'general',
+      groupLabelKey: 'setting.categories.general',
+      icon: Bell,
+      // The Notifications section is owned by `@memoflow/notification-ui`.
+      component: NotificationSettings,
+    } satisfies SettingsSectionDescriptor,
+    {
       id: 'knowledge',
       labelKey: 'repository.hub.title',
       order: 130,
@@ -136,7 +146,6 @@ export function installSettingUiHost(): void {
     getAIErrorMessage,
     getNativeAgentExecutionFailureMessage,
     sortAgentInstances,
-    useNotificationPreferences,
     useAppShellStore,
     returnFromSettingsScene,
     components: {

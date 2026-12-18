@@ -9,6 +9,7 @@ import { accountUiHost } from '@memoflow/account-ui/host';
 import { useAuthenticationStore } from '@memoflow/account-ui';
 import { provideSettingsCapabilities } from './settings-capabilities';
 import { settingUiHost } from '@memoflow/setting-ui/host';
+import { NOTIFICATION_SERVICE_KEY } from '../../di/keys';
 import { UserSettingsView } from '@memoflow/setting-ui';
 
 const now = Date.now();
@@ -175,6 +176,35 @@ export function renderSettingsPage(options: SettingsPageOptions = {}): {
         } as never,
       );
       provideSettingsCapabilities();
+      let notificationPreferences = {
+        globalChannels: { Desktop: true },
+        workflowOverrides: {
+          'task.general': { Desktop: false },
+          'goal.general': { Desktop: true },
+          'routine.general': { Desktop: true },
+          'account.general': { Desktop: true },
+          'system.general': { Desktop: true },
+        },
+      };
+      provide(
+        NOTIFICATION_SERVICE_KEY as symbol,
+        {
+          getPreferences: async () => ok(notificationPreferences),
+          updatePreferences: async (patch: Partial<typeof notificationPreferences>) => {
+            notificationPreferences = {
+              globalChannels: {
+                ...notificationPreferences.globalChannels,
+                ...patch.globalChannels,
+              },
+              workflowOverrides: {
+                ...notificationPreferences.workflowOverrides,
+                ...patch.workflowOverrides,
+              },
+            };
+            return ok(notificationPreferences);
+          },
+        } as never,
+      );
       const authStore = useAuthenticationStore();
       authStore.reset();
       if (!options.local)

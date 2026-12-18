@@ -21,7 +21,6 @@
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue';
 import {
   AppWindow,
-  Bell,
   Bot,
   Database,
   Download,
@@ -91,10 +90,6 @@ const AIActivitySettings = lazySection(
   'AIActivitySettings',
   () => import('./components/AIActivitySettings.vue'),
 );
-const NotificationSettings = lazySection(
-  'NotificationSettings',
-  () => import('./components/NotificationSettings.vue'),
-);
 const AccountSettingsSection = lazySection(
   'AccountSettingsSection',
   () => import('./components/AccountSettingsSection.vue'),
@@ -119,9 +114,10 @@ const PluginSettingsSection = lazySection(
 /**
  * The sections owned by the Settings hub, in their stable navigation order.
  *
- * `knowledge` is intentionally absent: the editable Knowledge section is owned
- * by `@memoflow/repository-ui` and is registered by the composition root, which
- * also supplies the read-only web fallback.
+ * `notifications` and `knowledge` are intentionally absent: the Notifications
+ * section is owned by `@memoflow/notification-ui`, and the editable Knowledge
+ * section is owned by `@memoflow/repository-ui`. Both are registered by the
+ * composition root, which also supplies the Knowledge read-only web fallback.
  */
 export function createSettingHubSections(): readonly SettingsSectionDescriptor[] {
   return [
@@ -142,15 +138,6 @@ export function createSettingHubSections(): readonly SettingsSectionDescriptor[]
       groupLabelKey: 'setting.categories.general',
       icon: Keyboard,
       component: KeyboardSettings,
-    },
-    {
-      id: 'notifications',
-      labelKey: 'setting.groups.notifications',
-      order: 30,
-      group: 'general',
-      groupLabelKey: 'setting.categories.general',
-      icon: Bell,
-      component: NotificationSettings,
     },
     {
       id: 'ai',

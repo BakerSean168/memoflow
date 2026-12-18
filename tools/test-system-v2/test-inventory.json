@@ -8756,6 +8756,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/notification-ui/src/components/NotificationSettings.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/notification-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/notification-ui/src/components/notificationSemanticControls.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -11033,14 +11041,6 @@
     },
     {
       "path": "packages/setting-ui/src/components/NewSessionDefaultSettings.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/setting-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/setting-ui/src/components/NotificationSettings.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/setting-ui/vitest.config.ts"
@@ -14430,7 +14430,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 13
+      "fileCount": 14
     },
     {
       "id": "packages/notification/vitest.config.ts",
@@ -14605,7 +14605,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 22
+      "fileCount": 21
     },
     {
       "id": "packages/setting/vitest.config.ts",

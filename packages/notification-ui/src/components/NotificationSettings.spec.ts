@@ -1,11 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestPinia } from '@memoflow/test-utils';
 import { fail, ok } from '@memoflow/transport-contracts/result';
-import { NOTIFICATION_SERVICE_KEY } from '@setting-ui-test-host/di/keys';
-import { installNotificationUiHost } from '@setting-ui-test-host/di/notification-ui-host';
-import enUS from '@setting-ui-test-host/locales/en-US';
+import { NOTIFICATION_SERVICE_KEY } from '@notification-ui-test-host/di/keys';
+import { installNotificationUiHost } from '@notification-ui-test-host/di/notification-ui-host';
+import enUS from '@notification-ui-test-host/locales/en-US';
 import NotificationSettings from './NotificationSettings.vue';
 
 installNotificationUiHost();
@@ -18,10 +17,7 @@ let preference = initial();
 function mountSettings() {
   return mount(NotificationSettings, {
     global: {
-      plugins: [
-        createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } }),
-        createTestPinia(),
-      ],
+      plugins: [createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } })],
       provide: { [NOTIFICATION_SERVICE_KEY as symbol]: service },
     },
   });

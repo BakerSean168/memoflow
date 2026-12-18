@@ -115,6 +115,12 @@ describe('cross-domain ownership governance', () => {
       '@memoflow/repository-contracts',
     );
     expect(settingUiOwner.forbiddenProductionImports).toContain('@memoflow/repository-ui');
+    expect(settingUiOwner.forbiddenProductionDependencies).toContain(
+      '@memoflow/notification-contracts',
+    );
+    expect(settingUiOwner.forbiddenProductionDependencies).toContain('@memoflow/notification-ui');
+    expect(settingUiOwner.forbiddenProductionImports).toContain('@memoflow/notification-contracts');
+    expect(settingUiOwner.forbiddenProductionImports).toContain('@memoflow/notification-ui');
     expect(validateCrossDomainOwnershipManifest(SHIPPED_MANIFEST)).toEqual([]);
 
     // Counter-example: re-introducing the mirror port must turn the audit red.
@@ -138,5 +144,39 @@ describe('cross-domain ownership governance', () => {
         .map((violation) => violation.kind)
         .sort(),
     ).toEqual(['production-dependency', 'production-import']);
+
+    // Counter-example: re-introducing the migrated Notification mirror port
+    // (contracts or owner UI) must also turn the audit red.
+    const notificationRoot = fixtureRoot();
+    mkdirSync(path.join(notificationRoot, 'packages/setting-ui/src'), { recursive: true });
+    writeFileSync(
+      path.join(notificationRoot, 'packages/setting-ui/package.json'),
+      JSON.stringify({
+        dependencies: {
+          '@memoflow/notification-contracts': 'workspace:*',
+          '@memoflow/notification-ui': 'workspace:*',
+        },
+      }),
+    );
+    writeFileSync(
+      path.join(notificationRoot, 'packages/setting-ui/src/setting-ui-host.ts'),
+      "import type { NotificationPreferenceClientDTO } from '@memoflow/notification-contracts';\nimport { NotificationSettings } from '@memoflow/notification-ui';",
+    );
+
+    const notificationViolations = findCrossDomainOwnershipViolations(
+      notificationRoot,
+      SHIPPED_MANIFEST,
+    );
+    expect(
+      notificationViolations
+        .filter((violation) => violation.owner === 'setting-ui')
+        .map((violation) => `${violation.kind}:${violation.value}`)
+        .sort(),
+    ).toEqual([
+      'production-dependency:@memoflow/notification-contracts',
+      'production-dependency:@memoflow/notification-ui',
+      'production-import:@memoflow/notification-contracts',
+      'production-import:@memoflow/notification-ui',
+    ]);
   });
 });
