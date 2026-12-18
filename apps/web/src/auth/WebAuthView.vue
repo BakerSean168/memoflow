@@ -685,7 +685,7 @@ watch([newPassword, confirmNewPassword], () => {
           {{ t(isLoading && action === 'login' ? 'auth.login.submitting' : 'auth.login.submit') }}
         </Button>
         <Button
-          v-if="githubLoginAvailable"
+          v-if="githubLoginAvailable && !isBundled"
           data-testid="login-github-button"
           type="button"
           variant="outline"
