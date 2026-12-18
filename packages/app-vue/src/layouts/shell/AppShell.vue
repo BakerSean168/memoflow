@@ -51,6 +51,7 @@ import { useDesktopWindowControls } from '../../shared/composables/useDesktopWin
 import { hasDesktopAuthApi } from '../../shared/utils/desktop-auth-recovery';
 import { useNotificationAttentionQuery } from '@memoflow/notification-ui';
 import { useCapsuleBadgeCounts } from './useCapsuleBadgeCounts';
+import { resolveCapsuleBadgeValue } from './capsule-badge-value';
 import {
   useAccountSignOut,
   useAccountStore,
@@ -146,22 +147,14 @@ const pluginNavEntries = inject(PLUGIN_NAV_ENTRIES_KEY, null);
 const { attentionCount: notificationAttentionCount } = useNotificationAttentionQuery();
 const capsuleBadgeCounts = useCapsuleBadgeCounts();
 function resolveCapsuleBadge(source: string | undefined): number | null {
-  switch (source) {
-    case 'notification.attention':
-      return notificationAttentionCount.value;
-    case 'goal.active':
-      return capsuleBadgeCounts.goal.value;
-    case 'task.incomplete':
-      return capsuleBadgeCounts.task.value;
-    case 'routine.pending':
-      return capsuleBadgeCounts.routine.value;
-    case 'schedule.today':
-      return capsuleBadgeCounts.schedule.value;
-    case 'note.pendingChanges':
-      return capsuleBadgeCounts.knowledge.value;
-    default:
-      return null;
-  }
+  return resolveCapsuleBadgeValue(source, {
+    goal: capsuleBadgeCounts.goal.value,
+    task: capsuleBadgeCounts.task.value,
+    routine: capsuleBadgeCounts.routine.value,
+    schedule: capsuleBadgeCounts.schedule.value,
+    knowledge: capsuleBadgeCounts.knowledge.value,
+    notification: notificationAttentionCount.value,
+  });
 }
 
 const headerCapsules = computed<WindowHeaderCapsule[]>(() => [

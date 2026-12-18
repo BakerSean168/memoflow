@@ -113,6 +113,11 @@
       "reason": "底部导航图标尺寸，规格 #1685 §2 明确 22px，无刻度等价值"
     },
     {
+      "file": "packages/app-vue/src/layouts/shell/MobileBusinessHome.vue",
+      "token": "size-[18px]",
+      "reason": "业务胶囊图标尺寸，规格 #1685 §4 明确 18px（54px 胶囊预算），无刻度等价值"
+    },
+    {
       "file": "packages/app-vue/src/layouts/shell/BusinessPanel.vue",
       "token": "max-w-[12rem]",
       "reason": "内容/浮层容器最大宽度，几何约束"

@@ -69,15 +69,20 @@ export function resolveMobileSection(path: string, query: LocationQuery): Mobile
 }
 
 /**
- * Whether a bottom-tab tap should navigate at all. Tapping the already
- * selected section is a no-op: "业务" is the Home root, and "我" / "AI 对话"
- * are root pages, so re-tapping never pushes a duplicate history entry.
+ * Whether a bottom-tab tap should navigate at all.
+ *
+ * - 切换到另一个入口：总是导航（一级切换用 replace，不堆历史）。
+ * - 重按当前入口：只有该入口不在自己的根页时才导航——「业务」在模块页上重按
+ *   回到业务 Home（规格 §2「重按业务回 Home」/ §4「模块根回 Home」）；已经在
+ *   根页时重按不动，避免重复压栈。
  */
 export function shouldNavigateMobileSection(
   current: MobileShellSection,
   next: MobileShellSection,
+  options: { atSectionRoot?: boolean } = {},
 ): boolean {
-  return current !== next;
+  if (current !== next) return true;
+  return options.atSectionRoot === false;
 }
 
 /**

@@ -22,11 +22,24 @@ import { getActivePinia } from 'pinia';
 import { toast } from 'vue-sonner';
 import { useConfirm } from '@memoflow/ui-vue-shadcn';
 import { getI18nGlobal } from '../../plugins/i18n';
-import { useAppShellStore } from './useAppShellStore';
+import { useAppShellStore, type PanelSurface } from './useAppShellStore';
 import { isStandaloneSettingsPath } from './shell-scene';
 
 type Translate = (key: string) => string;
 type ShellStore = ReturnType<typeof useAppShellStore>;
+
+/**
+ * 离开的业务 surface。
+ *
+ * 桌面壳用 store 的 `panelSurface`（右侧面板显示 Home 还是业务 Tab）。窄屏业务壳
+ * 没有右侧面板——模块页本身就是业务 surface——但 store 的 `panelSurface` 是持久化
+ * 的桌面状态，窄屏改它会污染桌面首屏。窄屏因此显式传入 surface，桌面不传，
+ * 行为完全不变。
+ */
+export interface BusinessSurfaceContext {
+  /** 离开的 surface；缺省时取 store 的 panelSurface。 */
+  surface?: PanelSurface;
+}
 
 // Approval belongs to one navigation, never to the draft's dirty/clean status.
 const approvedNavigations = new WeakMap<RouteLocationNormalized, ShellStore>();
@@ -42,6 +55,7 @@ let pendingDirtyConfirm: Promise<boolean> | null = null;
  * 检查当前业务 surface 是否允许离开。
  * 返回 true 表示可以离开；false 表示已拒绝（busy toast 或 dirty confirm 取消）。
  * Home / Workflow surface 与壳外（无 pinia 的测试环境）直接放行。
+ * `context.surface` 可显式声明离开的 surface（窄屏业务壳用），缺省取 store。
  *
  * 未显式传入 `t` 时使用全局 i18n 插件实例（场景守卫路径）；组件上下文
  * （useShellRouterSync）可传入 useI18n() 的 t，避免测试环境强制装插件。
@@ -49,10 +63,12 @@ let pendingDirtyConfirm: Promise<boolean> | null = null;
 export async function canLeaveBusinessSurface(
   t?: Translate,
   to?: RouteLocationNormalized,
+  context?: BusinessSurfaceContext,
 ): Promise<boolean> {
   const store = getActivePinia() ? useAppShellStore() : null;
   if (!store) return true;
-  if (store.panelSurface !== 'business') return true;
+  const surface = context?.surface ?? store.panelSurface;
+  if (surface !== 'business') return true;
 
   const translate: Translate = t ?? ((key: string) => getI18nGlobal().t(key));
 
@@ -95,8 +111,9 @@ export async function navigateBusinessSurface(
   target: RouteLocationRaw,
   t: Translate,
   replace = false,
+  context?: BusinessSurfaceContext,
 ): Promise<boolean> {
-  if (!(await canLeaveBusinessSurface(t))) return false;
+  if (!(await canLeaveBusinessSurface(t, undefined, context))) return false;
   const store = getActivePinia() ? useAppShellStore() : null;
   const navigation = { fullPath: router.resolve(target).fullPath };
   if (store) shellNavigations.set(store, navigation);
