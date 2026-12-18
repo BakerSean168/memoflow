@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import {
-  Check,
-  Pencil,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Trash2,
-} from '@lucide/vue';
+import { Check, Pencil, Plus, RefreshCw, ShieldCheck, Trash2 } from '@lucide/vue';
 import {
   isAgentMcpServerOff,
   suggestMcpServerName,
@@ -279,11 +272,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
 
 <template>
   <div class="space-y-6" data-testid="ai-tools-settings">
-    <SettingsStatusBlock
-      v-if="loadError"
-      tone="destructive"
-      :title="loadError"
-    />
+    <SettingsStatusBlock v-if="loadError" tone="destructive" :title="loadError" />
 
     <template v-else>
       <SettingsSection
@@ -453,18 +442,16 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
                 </SelectItem>
               </SelectContent>
             </Select>
-            <Button
-              size="sm"
-              variant="ghost"
-              :disabled="discovering"
-              @click="refreshDiscovered"
-            >
+            <Button size="sm" variant="ghost" :disabled="discovering" @click="refreshDiscovered">
               <RefreshCw class="size-3.5" :class="{ 'animate-spin': discovering }" />
             </Button>
           </div>
         </template>
 
-        <div v-if="discovering && discovered.length === 0" class="px-4 py-6 text-sm text-muted-foreground">
+        <div
+          v-if="discovering && discovered.length === 0"
+          class="px-4 py-6 text-sm text-muted-foreground"
+        >
           {{ t('setting.tools.discovering') }}
         </div>
 
@@ -472,7 +459,10 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
           {{ discoverError }}
         </div>
 
-        <div v-else-if="filteredDiscovered.length === 0" class="px-4 py-6 text-sm text-muted-foreground">
+        <div
+          v-else-if="filteredDiscovered.length === 0"
+          class="px-4 py-6 text-sm text-muted-foreground"
+        >
           {{ t('setting.tools.noDiscoveredServers') }}
         </div>
 

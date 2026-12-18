@@ -490,7 +490,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "71df62153b3aae2d922198d6981ef0a1b35e0880bea13525062e0e2b347dbb20"
+      "sourceSha256": "905d9d1b61eb6b1e030799542fcaf34c6b3f83c82e5fdb44d3cf6105d461cc5f"
     },
     {
       "path": "apps/desktop/src/main/modules/ai/stable-knowledge-note-ref-boundary.surface.spec.ts",
@@ -530,7 +530,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "203da4436459204f54a8fb0fe31486e842d427b1d1f567e06fd4d4d33927be6d"
+      "sourceSha256": "1d3c17799ded5f8e13fc76d4f5d5625dce4c1dae560779312a01ee1b8cde2a5e"
     },
     {
       "path": "packages/cloud-auth/src/index.spec.ts",
@@ -737,7 +737,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "58c2474bd9efe7e9058fa2a7649b9d5c972cf392931df7a50b1cf2d69badb2bf"
+      "sourceSha256": "1d7942c11c5bec2710e31b60db02f461fa1705d76eb779b9aedb9bca0423645a"
     },
     {
       "path": "packages/notification/src/server/transport/notification-usecases-export.surface.spec.ts",

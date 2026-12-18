@@ -1,22 +1,66 @@
 /** @vitest-environment happy-dom */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { createMemoryHistory, createRouter } from 'vue-router';
+import { createI18n } from 'vue-i18n';
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { defineComponent, h, nextTick } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { installShellTestCleanup } from '../../test/shell-cleanup';
 import ShellHost from './ShellHost.vue';
 import {
   MOBILE_SECTION_QUERY_KEY,
+  MOBILE_SHELL_SECTIONS,
+  isMobileKeyboardOpen,
+  isTextEntryElement,
   resolveMobileSection,
+  shouldNavigateMobileSection,
   withoutMobileSectionQuery,
 } from './shell-fork';
+import {
+  formatMobileCapsuleCount,
+  isMobileBusinessRoot,
+  resolveMobileCapsuleActiveId,
+  resolveMobileCapsuleNavigation,
+} from './mobile-business-home';
 import { MODULE_TITLE_KEYS, useAppShellStore } from './useAppShellStore';
 
 const hostState = vi.hoisted(() => ({ desktop: false }));
+const confirmState = vi.hoisted(() => ({
+  calls: [] as unknown[],
+  answer: false,
+  call(options: unknown): Promise<boolean> {
+    confirmState.calls.push(options);
+    return Promise.resolve(confirmState.answer);
+  },
+}));
+/** 胶囊计数的可编排来源（切片 3：0 / 9 / 99 / 99+ 形态）。 */
+const badgeState = vi.hoisted(() => ({
+  goal: 0,
+  task: 0,
+  routine: 0,
+  schedule: 0,
+  knowledge: 0,
+  notification: 0,
+}));
 
 vi.mock('../../shared/utils/desktop-auth-recovery', () => ({
   hasDesktopAuthApi: () => hostState.desktop,
+}));
+
+// The leave protocol asks for confirmation through the shared `useConfirm`
+// singleton; the refusal test drives that answer directly.
+vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@memoflow/ui-vue-shadcn')>();
+  return {
+    ...actual,
+    useConfirm: (options: unknown) => confirmState.call(options),
+  };
+});
+
+vi.mock('vue-sonner', () => ({
+  toast: { info: vi.fn() },
 }));
 
 // The fork decision is what this spec owns; the desktop shell has its own spec.
@@ -30,15 +74,77 @@ vi.mock('./AppShell.vue', async () => {
   };
 });
 
+// The business Home root renders the real TodayOverviewPanel; the shell spec
+// owns the capsule bar and the routing, not the overview widgets.
+vi.mock('./TodayOverviewPanel.vue', async () => {
+  const { defineComponent: define, h: render } = await import('vue');
+  return {
+    default: define({
+      name: 'TodayOverviewPanel',
+      props: { active: { type: Boolean, default: false } },
+      emits: ['open-route'],
+      render: () => render('div', { 'data-testid': 'today-overview-probe' }),
+    }),
+  };
+});
+
+// Capsule counts come from the module data sources; the shell spec drives them
+// explicitly so the 0 / 9 / 99 / 99+ shapes are deterministic.
+vi.mock('./useCapsuleBadgeCounts', async () => {
+  const { computed } = await import('vue');
+  return {
+    useCapsuleBadgeCounts: () => ({
+      goal: computed(() => badgeState.goal),
+      task: computed(() => badgeState.task),
+      routine: computed(() => badgeState.routine),
+      schedule: computed(() => badgeState.schedule),
+      knowledge: computed(() => badgeState.knowledge),
+    }),
+  };
+});
+
+vi.mock('@memoflow/notification-ui', async () => {
+  const { computed } = await import('vue');
+  return {
+    useNotificationAttentionQuery: () => ({
+      attentionCount: computed(() => badgeState.notification),
+    }),
+  };
+});
+
 installShellTestCleanup();
 
-const RootProbe = defineComponent({
-  name: 'RootProbe',
-  render: () => h('div', { 'data-testid': 'root-route-probe' }),
-});
 const GoalProbe = defineComponent({
   name: 'GoalProbe',
-  render: () => h('div', { 'data-testid': 'goal-route-probe' }),
+  render: () =>
+    h('div', [
+      h('div', { 'data-testid': 'goal-route-probe' }),
+      h('input', { 'data-testid': 'text-entry-probe', type: 'text' }),
+    ]),
+});
+
+/**
+ * A text-entry probe inside the business route: the keyboard-collapse test
+ * focuses its input and shrinks the visual viewport, mirroring a soft keyboard
+ * with `adjustResize`.
+ */
+const TextEntryProbe = defineComponent({
+  name: 'TextEntryProbe',
+  render: () =>
+    h('div', [
+      h('div', { 'data-testid': 'root-route-probe' }),
+      h('input', { 'data-testid': 'text-entry-probe', type: 'text' }),
+    ]),
+});
+
+const TaskProbe = defineComponent({
+  name: 'TaskProbe',
+  render: () => h('div', { 'data-testid': 'task-route-probe' }),
+});
+
+const TaskDetailProbe = defineComponent({
+  name: 'TaskDetailProbe',
+  render: () => h('div', { 'data-testid': 'task-detail-probe' }),
 });
 
 function setViewport(width: number): void {
@@ -46,26 +152,141 @@ function setViewport(width: number): void {
   window.dispatchEvent(new Event('resize'));
 }
 
-async function mountHost(initialPath = '/', seed?: () => void) {
+function installVisualViewport(initial: { height: number; offsetTop?: number }): {
+  set: (height: number, offsetTop?: number) => void;
+  restore: () => void;
+} {
+  const target = new EventTarget();
+  const state = { height: initial.height, offsetTop: initial.offsetTop ?? 0 };
+  const viewport = {
+    get height() {
+      return state.height;
+    },
+    get offsetTop() {
+      return state.offsetTop;
+    },
+    width: 360,
+    scale: 1,
+    addEventListener: target.addEventListener.bind(target),
+    removeEventListener: target.removeEventListener.bind(target),
+    dispatchEvent: target.dispatchEvent.bind(target),
+  };
+  const descriptor = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+  Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+  return {
+    set(height: number, offsetTop = 0) {
+      state.height = height;
+      state.offsetTop = offsetTop;
+      target.dispatchEvent(new Event('resize'));
+    },
+    restore() {
+      if (descriptor) Object.defineProperty(window, 'visualViewport', descriptor);
+      else Reflect.deleteProperty(window, 'visualViewport');
+    },
+  };
+}
+
+/** 窄屏壳用到的文案；其余键缺失时 vue-i18n 回退到键名，不影响断言。 */
+const i18n = createI18n({
+  legacy: false,
+  locale: 'zh-CN',
+  messages: {
+    'zh-CN': {
+      common: { confirm: '确认', cancel: '取消' },
+      nav: {
+        capsule: {
+          goal: '目标',
+          task: '任务',
+          routine: '例行',
+          note: '知识库',
+          notification: '通知',
+        },
+        schedule: '日程',
+      },
+      shell: {
+        moduleNav: '模块导航',
+        moduleWithCount: '{name}，{count} 项',
+        mobile: {
+          nav: { label: '主导航', me: '我', ai: 'AI 对话', business: '业务' },
+        },
+        panel: {
+          busyTransitionHint: '正在处理，请稍候',
+          dirtyTransitionConfirmTitle: '确认离开？',
+          dirtyTransitionConfirm: '当前有未保存的修改。',
+        },
+      },
+    },
+  },
+});
+
+async function mountHost(initialPath = '/', seed?: () => void, options?: { attachTo?: Element }) {
   const pinia = createPinia();
   setActivePinia(pinia);
   seed?.();
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/', component: RootProbe },
+      { path: '/', component: TextEntryProbe },
       { path: '/goals', component: GoalProbe },
+      { path: '/tasks', component: TaskProbe },
+      { path: '/tasks/:id', component: TaskDetailProbe },
     ],
   });
   await router.push(initialPath);
   await router.isReady();
-  const wrapper = mount(ShellHost, { global: { plugins: [pinia, router] } });
+  const wrapper = mount(ShellHost, {
+    attachTo: options?.attachTo,
+    global: { plugins: [pinia, router, i18n] },
+  });
+  await flushPromises();
+  return { wrapper, router, store: useAppShellStore() };
+}
+
+/**
+ * Mount the shell the way the app does: the root `<router-view>` renders the
+ * shell route, whose children are the module routes. This keeps the nested
+ * `<router-view>` depth identical to production (the business home renders the
+ * *child* route, never the shell route again).
+ */
+async function mountAppShaped(initialPath = '/') {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: '/',
+        component: ShellHost,
+        children: [
+          { path: '', component: TextEntryProbe },
+          { path: 'goals', component: GoalProbe },
+          { path: 'tasks', component: TaskProbe },
+          { path: 'tasks/:id', component: TaskDetailProbe },
+        ],
+      },
+    ],
+  });
+  await router.push(initialPath);
+  await router.isReady();
+  const wrapper = mount(
+    defineComponent({
+      name: 'AppRoot',
+      render: () => h(RouterView),
+    }),
+    { global: { plugins: [pinia, router, i18n] } },
+  );
   await flushPromises();
   return { wrapper, router, store: useAppShellStore() };
 }
 
 beforeEach(() => {
   hostState.desktop = false;
+  badgeState.goal = 0;
+  badgeState.task = 0;
+  badgeState.routine = 0;
+  badgeState.schedule = 0;
+  badgeState.knowledge = 0;
+  badgeState.notification = 0;
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
 });
 
@@ -116,6 +337,21 @@ describe('ShellHost narrow-screen fork', () => {
       'business',
     );
     expect(wrapper.find('[data-testid="goal-route-probe"]').exists()).toBe(true);
+
+    // Regression lock: no desktop chrome may leak into the mobile shell.
+    for (const testId of [
+      'window-header',
+      'window-header-drag-surface',
+      'shell-primary-capsules',
+      'shell-utility-capsules',
+      'shell-right-panel-toggle',
+      'shell-account-card',
+      'business-panel',
+      'business-panel-focus-toggle',
+    ]) {
+      expect(wrapper.find(`[data-testid="${testId}"]`).exists()).toBe(false);
+    }
+    expect(wrapper.find('[data-testid="mobile-bottom-nav"]').exists()).toBe(true);
   });
 
   it('derives the selected section from the committed URL', async () => {
@@ -171,6 +407,532 @@ describe('ShellHost narrow-screen fork', () => {
     store.setSurfaceStatus('clean');
     await nextTick();
     expect(wrapper.find('[data-testid="mobile-shell"]').exists()).toBe(true);
+  });
+});
+
+/** Wait for the shell's rAF-throttled keyboard sync to run. */
+async function settleKeyboard(): Promise<void> {
+  await flushPromises();
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  await nextTick();
+  await flushPromises();
+}
+
+describe('MobileShell slice 2 — three-entry bottom bar', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+  });
+
+  it('renders the fixed 我 / AI 对话 / 业务 order, equal thirds, with the selected tab marked', async () => {
+    const { wrapper } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
+    const nav = wrapper.get('[data-testid="mobile-bottom-nav"]');
+    expect(nav.classes()).toContain('grid');
+    expect(nav.classes()).toContain('grid-cols-3');
+    // 56px bar; the bottom safe-area inset is added to this element exactly once.
+    expect(nav.classes()).toContain('shrink-0');
+    expect(nav.classes()).toContain('bg-background');
+    // happy-dom drops `env()` declarations from inline styles, so the safe-area
+    // contract is asserted on the component source itself.
+    const shellSource = readFileSync(resolve(__dirname, '../shell/MobileShell.vue'), 'utf8');
+    expect(shellSource.match(/env\(safe-area-inset-top/g)).toHaveLength(1);
+    expect(shellSource.match(/env\(safe-area-inset-bottom/g)).toHaveLength(1);
+    expect(shellSource).toContain("paddingTop: 'env(safe-area-inset-top, 0px)'");
+    expect(shellSource).toContain("paddingBottom: 'env(safe-area-inset-bottom, 0px)'");
+    expect(shellSource).not.toContain('env(safe-area-inset-left');
+    expect(shellSource).not.toContain('env(safe-area-inset-right');
+
+    const tabs = nav.findAll('button');
+    expect(tabs).toHaveLength(3);
+    expect(MOBILE_SHELL_SECTIONS).toEqual(['me', 'ai', 'business']);
+    expect(tabs.map((tab) => tab.attributes('data-testid'))).toEqual([
+      'mobile-tab-me',
+      'mobile-tab-ai',
+      'mobile-tab-business',
+    ]);
+    for (const tab of tabs) {
+      // 120×56 cell at 360px, 22px icon above a 12px label.
+      expect(tab.classes()).toContain('h-14');
+      expect(tab.classes()).toContain('min-w-0');
+      expect(tab.classes()).toContain('text-xs');
+      expect(tab.classes()).toContain('flex-col');
+      expect(tab.find('svg').classes()).toContain('h-[22px]');
+      expect(tab.find('svg').classes()).toContain('w-[22px]');
+    }
+
+    // Only the committed section carries aria-current and the active styling.
+    expect(tabs[0]?.attributes('aria-current')).toBe('page');
+    expect(tabs[0]?.attributes('data-mobile-tab-active')).toBe('true');
+    expect(tabs[0]?.classes()).toContain('bg-accent');
+    expect(tabs[0]?.classes()).toContain('font-semibold');
+    expect(tabs[0]?.classes()).toContain('text-primary');
+    expect(tabs[1]?.attributes('aria-current')).toBeUndefined();
+    expect(tabs[2]?.attributes('aria-current')).toBeUndefined();
+  });
+
+  it('follows the committed URL for every section and falls back to business on module deep links', async () => {
+    const { wrapper, router } = await mountHost('/');
+    const selectedTestId = (): string | undefined =>
+      wrapper
+        .findAll('[data-testid^="mobile-tab-"]')
+        .find((tab) => tab.attributes('aria-current') === 'page')
+        ?.attributes('data-testid');
+
+    expect(selectedTestId()).toBe('mobile-tab-business');
+
+    await router.push(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
+    await flushPromises();
+    expect(selectedTestId()).toBe('mobile-tab-ai');
+    expect(wrapper.get('[data-testid="mobile-shell"]').attributes('data-mobile-section')).toBe(
+      'ai',
+    );
+
+    await router.push('/goals');
+    await flushPromises();
+    expect(selectedTestId()).toBe('mobile-tab-business');
+    expect(wrapper.find('[data-testid="goal-route-probe"]').exists()).toBe(true);
+  });
+
+  it('replaces history on a first-level switch so repeated taps never stack entries', async () => {
+    const { wrapper, router } = await mountHost('/');
+    const meTab = wrapper.get('[data-testid="mobile-tab-me"]');
+    const aiTab = wrapper.get('[data-testid="mobile-tab-ai"]');
+    const businessTab = wrapper.get('[data-testid="mobile-tab-business"]');
+
+    await meTab.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
+    expect(wrapper.get('[data-testid="mobile-shell"]').attributes('data-mobile-section')).toBe(
+      'me',
+    );
+
+    await aiTab.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
+
+    await meTab.trigger('click');
+    await aiTab.trigger('click');
+    await businessTab.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe('/');
+
+    // Re-tapping the selected root is a no-op and never adds a history entry.
+    const before = router.currentRoute.value.fullPath;
+    await businessTab.trigger('click');
+    await businessTab.trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe(before);
+  });
+
+  it('keeps one mounted page at a time — the previous route is swapped, not cached', async () => {
+    const { wrapper, router } = await mountHost('/');
+    // The business root mounts the Home root panel, not the route component.
+    expect(wrapper.find('[data-testid="mobile-business-home"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="today-overview-probe"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="text-entry-probe"]').exists()).toBe(false);
+
+    await router.push(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
+    await flushPromises();
+    // Same root route, different section: the placeholder page is still the
+    // single mounted content view, and no KeepAlive copies exist in the shell.
+    expect(wrapper.findAll('[data-testid="mobile-shell-content"]')).toHaveLength(1);
+    expect(wrapper.findAll('[data-testid="root-route-probe"]')).toHaveLength(1);
+    expect(wrapper.find('[data-testid="goal-route-probe"]').exists()).toBe(false);
+  });
+
+  it('does not change URL, selection or the in-progress edit when the leave check refuses', async () => {
+    confirmState.calls.length = 0;
+    confirmState.answer = false;
+    // The narrow business shell declares its own business surface, so the leave
+    // protocol gates a dirty module page even without a desktop BusinessTab.
+    const { wrapper, router, store } = await mountHost('/goals');
+    const input = wrapper.get('[data-testid="text-entry-probe"]');
+    (input.element as HTMLInputElement).value = 'draft in progress';
+    store.setSurfaceStatus('dirty');
+
+    // A dirty surface refuses to leave unless the user confirms; declining the
+    // confirmation must leave the committed URL, the selection and the draft
+    // exactly as they were.
+    const before = router.currentRoute.value.fullPath;
+    await wrapper.get('[data-testid="mobile-tab-me"]').trigger('click');
+    await flushPromises();
+
+    expect(confirmState.calls).toHaveLength(1);
+    expect(router.currentRoute.value.fullPath).toBe(before);
+    expect(wrapper.get('[data-testid="mobile-shell"]').attributes('data-mobile-section')).toBe(
+      'business',
+    );
+    expect(wrapper.get('[data-testid="mobile-tab-business"]').attributes('aria-current')).toBe(
+      'page',
+    );
+    expect(
+      (wrapper.get('[data-testid="text-entry-probe"]').element as HTMLInputElement).value,
+    ).toBe('draft in progress');
+    expect(store.surfaceStatus).toBe('dirty');
+    expect(store.businessControl).toBeNull();
+
+    // A busy surface is refused outright (no confirmation dialog), and the
+    // committed URL still does not move.
+    confirmState.calls.length = 0;
+    store.setSurfaceStatus('busy');
+    await wrapper.get('[data-testid="mobile-tab-ai"]').trigger('click');
+    await flushPromises();
+    expect(confirmState.calls).toHaveLength(0);
+    expect(router.currentRoute.value.fullPath).toBe(before);
+    expect(wrapper.get('[data-testid="mobile-tab-business"]').attributes('aria-current')).toBe(
+      'page',
+    );
+  });
+
+  it('collapses the bottom bar while a soft keyboard is open and restores it when it closes', async () => {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    const viewport = installVisualViewport({ height: 800 });
+    try {
+      const { wrapper } = await mountHost('/goals', undefined, { attachTo: document.body });
+      const nav = wrapper.get('[data-testid="mobile-bottom-nav"]');
+      const shell = wrapper.get('[data-testid="mobile-shell"]');
+      expect(shell.attributes('data-mobile-keyboard-open')).toBe('false');
+
+      const input = wrapper.get('[data-testid="text-entry-probe"]');
+      (input.element as HTMLInputElement).focus();
+      expect(document.activeElement).toBe(input.element);
+      viewport.set(480);
+      await settleKeyboard();
+      expect(shell.attributes('data-mobile-keyboard-open')).toBe('true');
+      // v-show hides the bar in place, restoring it on blur without remounting.
+      expect(nav.attributes('style')).toContain('display: none');
+
+      viewport.set(800);
+      await settleKeyboard();
+      expect(shell.attributes('data-mobile-keyboard-open')).toBe('false');
+      expect(nav.attributes('style') ?? '').not.toContain('display: none');
+
+      // Focusing a non-text control or a viewport that did not shrink never
+      // collapses the bar.
+      (input.element as HTMLInputElement).blur();
+      const button = document.createElement('button');
+      document.body.appendChild(button);
+      button.focus();
+      await settleKeyboard();
+      expect(shell.attributes('data-mobile-keyboard-open')).toBe('false');
+      button.remove();
+    } finally {
+      viewport.restore();
+    }
+  });
+});
+
+describe('MobileBusinessHome slice 3 — six capsules, counts and module routing', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+  });
+
+  it('renders the six registered capsules in navigation order with the shared count basis', async () => {
+    badgeState.goal = 0;
+    badgeState.task = 9;
+    badgeState.routine = 99;
+    badgeState.schedule = 100;
+    badgeState.knowledge = 3;
+    badgeState.notification = 7;
+    const { wrapper } = await mountHost('/');
+    const capsules = wrapper.findAll('[data-testid^="mobile-capsule-"]');
+    expect(capsules.map((entry) => entry.attributes('data-testid'))).toEqual([
+      'mobile-capsule-goal',
+      'mobile-capsule-task',
+      'mobile-capsule-routine',
+      'mobile-capsule-note',
+      'mobile-capsule-schedule',
+      'mobile-capsule-notification',
+    ]);
+
+    // Count shapes: 0 stays visible (weakened), 9 / 99 keep their digits and
+    // 100 overflows to 99+.
+    expect(capsules[0]?.find('span').text()).toBe('0');
+    expect(capsules[0]?.find('span').classes()).toContain('text-muted-foreground');
+    expect(capsules[1]?.find('span').text()).toBe('9');
+    expect(capsules[2]?.find('span').text()).toBe('99');
+    expect(capsules[3]?.find('span').text()).toBe('3');
+    expect(capsules[4]?.find('span').text()).toBe('99+');
+    expect(capsules[5]?.find('span').text()).toBe('7');
+
+    // The screen reader hears the module name and the real count.
+    expect(capsules[1]?.attributes('aria-label')).toBe('任务，9 项');
+    expect(capsules[0]?.attributes('aria-label')).toBe('目标，0 项');
+  });
+
+  it('keeps the 360px budget: 54×44 hit area, 18px icon, 24px count slot', async () => {
+    const { wrapper } = await mountHost('/');
+    const header = wrapper.get('[data-testid="mobile-business-header"]');
+    const nav = wrapper.get('[data-testid="mobile-business-capsules"]');
+    // Header row: horizontal padding 8 on each side, 4 between capsules.
+    expect(nav.classes()).toContain('overflow-x-auto');
+    expect(nav.classes()).toContain('px-2');
+    expect(nav.classes()).toContain('py-1');
+    expect(nav.classes()).toContain('gap-1');
+    expect(header.exists()).toBe(true);
+
+    for (const capsule of wrapper.findAll('[data-testid^="mobile-capsule-"]')) {
+      // 44px tall hit area that grows with its content instead of shrinking.
+      expect(capsule.classes()).toContain('h-11');
+      expect(capsule.classes()).toContain('flex-1');
+      expect(capsule.classes()).toContain('min-w-max');
+      expect(capsule.classes()).toContain('px-1');
+      expect(capsule.classes()).toContain('gap-1');
+      expect(capsule.find('svg').classes()).toContain('size-[18px]');
+      const slot = capsule.find('span');
+      expect(slot.classes()).toContain('min-w-6');
+      expect(slot.classes()).toContain('text-xs');
+      expect(slot.classes()).toContain('tabular-nums');
+    }
+  });
+
+  it('swaps the Home root for a single module router view in the same position', async () => {
+    const { wrapper, router } = await mountAppShaped('/');
+    // The business root shows the overview panel, not the route component.
+    expect(wrapper.find('[data-testid="today-overview-probe"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="root-route-probe"]').exists()).toBe(false);
+
+    await router.push('/goals');
+    await flushPromises();
+    // Inside a module the same position holds exactly one router view.
+    expect(wrapper.find('[data-testid="today-overview-probe"]').exists()).toBe(false);
+    expect(wrapper.findAll('[data-testid="goal-route-probe"]')).toHaveLength(1);
+  });
+
+  it('pushes from Home, replaces between modules and never stacks the same route twice', async () => {
+    const { wrapper, router } = await mountHost('/');
+    const push = vi.spyOn(router, 'push');
+    const replace = vi.spyOn(router, 'replace');
+
+    // Home → module is a push.
+    await wrapper.get('[data-testid="mobile-capsule-goal"]').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/goals');
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(replace).not.toHaveBeenCalled();
+
+    // Module → module is a replace: the previous module is not kept in history.
+    push.mockClear();
+    await wrapper.get('[data-testid="mobile-capsule-task"]').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/tasks');
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+
+    // The same route again never pushes a duplicate entry.
+    push.mockClear();
+    replace.mockClear();
+    await wrapper.get('[data-testid="mobile-capsule-task"]').trigger('click');
+    await flushPromises();
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.path).toBe('/tasks');
+  });
+
+  it('keeps the back path correct: 目标 → 任务 → 详情 → 返回', async () => {
+    const { wrapper, router } = await mountHost('/');
+    await wrapper.get('[data-testid="mobile-capsule-goal"]').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/goals');
+
+    await wrapper.get('[data-testid="mobile-capsule-task"]').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/tasks');
+
+    // A module detail is pushed by the module itself.
+    await router.push('/tasks/7');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="task-detail-probe"]').exists()).toBe(true);
+
+    router.back();
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/tasks');
+
+    router.back();
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/');
+    expect(wrapper.find('[data-testid="today-overview-probe"]').exists()).toBe(true);
+  });
+
+  it('highlights the current module including details and never mis-selects Home', async () => {
+    const { wrapper, router } = await mountHost('/');
+    const activeIds = (): string[] =>
+      wrapper
+        .findAll('[data-mobile-capsule-active="true"]')
+        .map((entry) => entry.attributes('data-testid'));
+    expect(activeIds()).toEqual([]);
+
+    await router.push('/goals');
+    await flushPromises();
+    expect(activeIds()).toEqual(['mobile-capsule-goal']);
+
+    await router.push('/goals/7');
+    await flushPromises();
+    expect(activeIds()).toEqual(['mobile-capsule-goal']);
+    expect(wrapper.get('[data-testid="mobile-capsule-goal"]').attributes('aria-current')).toBe(
+      'page',
+    );
+  });
+
+  it('returns to the business Home when 业务 is pressed again on a module page', async () => {
+    const { wrapper, router } = await mountHost('/goals');
+    const replace = vi.spyOn(router, 'replace');
+    await wrapper.get('[data-testid="mobile-tab-business"]').trigger('click');
+    await flushPromises();
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(router.currentRoute.value.path).toBe('/');
+    expect(wrapper.find('[data-testid="today-overview-probe"]').exists()).toBe(true);
+
+    // Already at the business root: pressing it again changes nothing.
+    replace.mockClear();
+    await wrapper.get('[data-testid="mobile-tab-business"]').trigger('click');
+    await flushPromises();
+    expect(replace).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.path).toBe('/');
+  });
+
+  it('keeps no tab state across leaving and re-entering the business section', async () => {
+    const { wrapper, router, store } = await mountHost('/');
+    await wrapper.get('[data-testid="mobile-capsule-goal"]').trigger('click');
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/goals');
+    expect(store.tabs).toHaveLength(0);
+    expect(store.activeTabId).toBeNull();
+
+    await wrapper.get('[data-testid="mobile-tab-me"]').trigger('click');
+    await flushPromises();
+    await wrapper.get('[data-testid="mobile-tab-business"]').trigger('click');
+    await flushPromises();
+
+    // Re-entering the business section starts from the Home root, with no
+    // restored tab and no restored module page.
+    expect(router.currentRoute.value.path).toBe('/');
+    expect(store.tabs).toHaveLength(0);
+    expect(wrapper.find('[data-testid="today-overview-probe"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="goal-route-probe"]').exists()).toBe(false);
+  });
+});
+
+describe('mobile business home logic', () => {
+  it('formats the count shapes: 0 weakened, 99+, unknown dash', () => {
+    expect(formatMobileCapsuleCount(0)).toEqual({
+      text: '0',
+      unknown: false,
+      zero: true,
+      overflow: false,
+    });
+    expect(formatMobileCapsuleCount(9)).toEqual({
+      text: '9',
+      unknown: false,
+      zero: false,
+      overflow: false,
+    });
+    expect(formatMobileCapsuleCount(99)).toEqual({
+      text: '99',
+      unknown: false,
+      zero: false,
+      overflow: false,
+    });
+    expect(formatMobileCapsuleCount(100)).toEqual({
+      text: '99+',
+      unknown: false,
+      zero: false,
+      overflow: true,
+    });
+    expect(formatMobileCapsuleCount(null)).toEqual({
+      text: '—',
+      unknown: true,
+      zero: false,
+      overflow: false,
+    });
+  });
+
+  it('selects the owning module for details and nothing on the Home root', () => {
+    const entries = [
+      { id: 'goal', label: '目标', route: '/goals', icon: (() => null) as never, count: 0 },
+      { id: 'task', label: '任务', route: '/tasks', icon: (() => null) as never, count: 0 },
+    ];
+    expect(resolveMobileCapsuleActiveId(entries, '/')).toBeNull();
+    expect(resolveMobileCapsuleActiveId(entries, '/goals')).toBe('goal');
+    expect(resolveMobileCapsuleActiveId(entries, '/goals/7')).toBe('goal');
+    expect(resolveMobileCapsuleActiveId(entries, '/tasks/7')).toBe('task');
+    expect(resolveMobileCapsuleActiveId(entries, '/settings')).toBeNull();
+  });
+
+  it('resolves the navigation kind for the capsule bar', () => {
+    expect(isMobileBusinessRoot('/')).toBe(true);
+    expect(isMobileBusinessRoot('/goals')).toBe(false);
+    expect(resolveMobileCapsuleNavigation('/', '/goals')).toBe('push');
+    expect(resolveMobileCapsuleNavigation('/goals', '/tasks')).toBe('replace');
+    expect(resolveMobileCapsuleNavigation('/goals/7', '/goals')).toBe('replace');
+    expect(resolveMobileCapsuleNavigation('/goals', '/goals')).toBe('none');
+  });
+
+  it('navigates a first-level tab only when the section is not at its root', () => {
+    expect(shouldNavigateMobileSection('business', 'me')).toBe(true);
+    expect(shouldNavigateMobileSection('business', 'business', { atSectionRoot: true })).toBe(
+      false,
+    );
+    expect(shouldNavigateMobileSection('business', 'business', { atSectionRoot: false })).toBe(
+      true,
+    );
+    expect(shouldNavigateMobileSection('me', 'me')).toBe(false);
+  });
+});
+
+describe('shell fork keyboard helpers', () => {
+  it('detects a soft keyboard only when the visual viewport is meaningfully inset', () => {
+    expect(isMobileKeyboardOpen({ layoutHeight: 800, visualHeight: 800, visualOffsetTop: 0 })).toBe(
+      false,
+    );
+    expect(isMobileKeyboardOpen({ layoutHeight: 800, visualHeight: 780, visualOffsetTop: 0 })).toBe(
+      false,
+    );
+    expect(isMobileKeyboardOpen({ layoutHeight: 800, visualHeight: 480, visualOffsetTop: 0 })).toBe(
+      true,
+    );
+    expect(isMobileKeyboardOpen({ layoutHeight: 800, visualHeight: 480, visualOffsetTop: 0 })).toBe(
+      true,
+    );
+    // Panned visual viewport: the offset counts toward the covered area.
+    expect(
+      isMobileKeyboardOpen({ layoutHeight: 800, visualHeight: 600, visualOffsetTop: 200 }),
+    ).toBe(false);
+    expect(
+      isMobileKeyboardOpen({ layoutHeight: 800, visualHeight: null, visualOffsetTop: 0 }),
+    ).toBe(false);
+  });
+
+  it('treats only editable text controls as text entry', () => {
+    const text = document.createElement('input');
+    text.type = 'text';
+    expect(isTextEntryElement(text)).toBe(true);
+
+    const search = document.createElement('input');
+    search.type = 'search';
+    expect(isTextEntryElement(search)).toBe(true);
+
+    const readOnly = document.createElement('input');
+    readOnly.type = 'text';
+    readOnly.readOnly = true;
+    expect(isTextEntryElement(readOnly)).toBe(false);
+
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    expect(isTextEntryElement(checkbox)).toBe(false);
+
+    const button = document.createElement('button');
+    expect(isTextEntryElement(button)).toBe(false);
+
+    const textarea = document.createElement('textarea');
+    expect(isTextEntryElement(textarea)).toBe(true);
+    textarea.readOnly = true;
+    expect(isTextEntryElement(textarea)).toBe(false);
+
+    const editable = document.createElement('div');
+    editable.contentEditable = 'true';
+    expect(isTextEntryElement(editable)).toBe(true);
+
+    expect(isTextEntryElement(null)).toBe(false);
   });
 });
 

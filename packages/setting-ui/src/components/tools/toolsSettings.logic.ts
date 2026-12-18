@@ -47,7 +47,7 @@ export function configOf(
   configs: Readonly<Record<string, McpServerConfig>>,
   name: string,
 ): McpServerConfig | undefined {
-  return Object.hasOwn(configs, name) ? configs[name] : undefined;
+  return Object.prototype.hasOwnProperty.call(configs, name) ? configs[name] : undefined;
 }
 
 export function classifyMcpServerGroup(server: McpGatewayServer): McpServerGroup {
@@ -168,9 +168,6 @@ const variablesOf = (transport: McpServerTransport) =>
 function sameAddress(found: McpServerTransport, saved: McpServerTransport): boolean {
   if (found.type === 'http' || saved.type === 'http') {
     return found.type === 'http' && saved.type === 'http' && found.url === saved.url;
-  }
-  if (found.type === 'sse' || saved.type === 'sse') {
-    return found.type === 'sse' && saved.type === 'sse' && found.url === saved.url;
   }
   return (
     found.command === saved.command &&

@@ -5,6 +5,11 @@
  * The root owns navigation/layout only. Each section owns its own capability client,
  * loading/error/mutation state. `settings-tab-{value}` remains the stable E2E contract.
  *
+ * Sections are not named here anymore: they come from the Settings Section registry
+ * (`SettingUiHost.settingsSections`, Issue #1677 PR-6) assembled by the renderer
+ * composition root. Ordering, labels and desktop availability live on the
+ * descriptors, so adding a section never edits this view.
+ *
  * The shell dialog always owns the surface: the initial section comes from the
  * `initialTab` prop (mapped from the settings deep link by the shell), the URL is
  * never read or written here, and the close action emits `close`.
@@ -14,39 +19,9 @@
  * (this X, the dialog's Esc, or its backdrop) emits `close`, which the shell routes
  * into `returnFromSettingsScene` so the pre-settings tab/surface/layout is restored.
  */
-import {
-  computed,
-  defineAsyncComponent,
-  inject,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  watch,
-} from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { toast } from 'vue-sonner';
-import {
-  AppWindow,
-  Bell,
-  BookOpen,
-  Bot,
-  Database,
-  Download,
-  History,
-  Keyboard,
-  KeyRound,
-  Laptop,
-  Palette,
-  PanelLeft,
-  Plug,
-  Power,
-  Puzzle,
-  RotateCcw,
-  ShieldCheck,
-  User,
-  Wrench,
-  X,
-} from '@lucide/vue';
+import { PanelLeft, RotateCcw, X } from '@lucide/vue';
 import {
   Button,
   Sheet,
@@ -55,8 +30,7 @@ import {
   SheetTitle,
   useConfirm,
 } from '@memoflow/ui-vue-shadcn';
-import UserPreferenceSettingsSection from '../components/UserPreferenceSettingsSection.vue';
-import KnowledgeDesktopOnlySection from '../components/KnowledgeDesktopOnlySection.vue';
+import type { SettingsSectionDescriptor, SettingsSectionId } from '@memoflow/ui-host-contracts';
 import SettingsNavigation from '../components/SettingsNavigation.vue';
 import {
   createSettingsSectionResetRegistry,
@@ -64,40 +38,6 @@ import {
 } from '../composables/useSettingsSectionReset';
 import { settingUiHost } from '../setting-ui-host';
 
-const KeyboardSettings = defineAsyncComponent(() => import('../components/KeyboardSettings.vue'));
-const AISettings = defineAsyncComponent(() => import('../components/AISettings.vue'));
-const ToolsSettingsSection = defineAsyncComponent(
-  () => import('../components/tools/ToolsSettingsSection.vue'),
-);
-const ExternalMcpClients = defineAsyncComponent(
-  () => import('../components/ExternalMcpClients.vue'),
-);
-const AIPermissionSettings = defineAsyncComponent(
-  () => import('../components/AIPermissionSettings.vue'),
-);
-const AIActivitySettings = defineAsyncComponent(
-  () => import('../components/AIActivitySettings.vue'),
-);
-const NotificationSettings = defineAsyncComponent(
-  () => import('../components/NotificationSettings.vue'),
-);
-const AccountSettingsSection = defineAsyncComponent(
-  () => import('../components/AccountSettingsSection.vue'),
-);
-const DataSettingsSection = defineAsyncComponent(
-  () => import('../components/DataSettingsSection.vue'),
-);
-const DesktopStartupSettingsSection = defineAsyncComponent(
-  () => import('../components/DesktopStartupSettingsSection.vue'),
-);
-const DesktopUpdateSettingsSection = defineAsyncComponent(
-  () => import('../components/DesktopUpdateSettingsSection.vue'),
-);
-const PluginSettingsSection = defineAsyncComponent(
-  () => import('../components/PluginSettingsSection.vue'),
-);
-
-const { KnowledgeSettingsSection } = settingUiHost.components;
 const { t } = useI18n();
 
 const props = withDefaults(
@@ -116,6 +56,17 @@ const desktopStartupService = inject(settingUiHost.DESKTOP_STARTUP_SERVICE_KEY, 
 const desktopUpdateService = inject(settingUiHost.DESKTOP_UPDATE_SERVICE_KEY, null);
 const aiLocalAgent = inject(settingUiHost.AI_LOCAL_AGENT_KEY, null);
 const externalAgents = inject(settingUiHost.EXTERNAL_AGENT_SERVICE_KEY, null);
+
+const availability = computed(() => ({
+  desktopStartup: desktopStartupService !== null,
+  desktopUpdate: desktopUpdateService !== null,
+  aiLocalAgent: aiLocalAgent !== null,
+  externalAgents: externalAgents !== null,
+}));
+// Registry-driven: entries, order and desktop availability are all owned by the
+// descriptors assembled in the composition root.
+const sections = computed(() => settingUiHost.settingsSections.list(availability.value));
+
 const SETTINGS_NARROW_VIEWPORT = 1024;
 const contentWidth = ref(
   typeof window !== 'undefined' ? window.innerWidth : SETTINGS_NARROW_VIEWPORT,
@@ -125,176 +76,102 @@ const settingsContentRef = ref<HTMLElement | null>(null);
 const settingsScrollRef = ref<HTMLElement | null>(null);
 let settingsResizeObserver: ResizeObserver | null = null;
 
-type SettingsCategory = 'general' | 'agents' | 'account' | 'workspace' | 'desktop';
-
-type SettingsGroup =
-  | 'shortcuts'
-  | 'appearance'
-  | 'ai'
-  | 'ai-tools'
-  | 'ai-mcp'
-  | 'ai-permissions'
-  | 'ai-activity'
-  | 'notifications'
-  | 'account'
-  | 'account-devices'
-  | 'account-applications'
-  | 'account-tokens'
-  | 'knowledge'
-  | 'data'
-  | 'plugins'
-  | 'startup'
-  | 'updates';
-
-const GROUP_DEFINITIONS: ReadonlyArray<{
-  value: SettingsGroup;
-  labelKey: string;
-  group: SettingsCategory;
-  groupLabelKey: string;
-  icon: typeof Palette;
-}> = [
-  {
-    value: 'appearance',
-    labelKey: 'setting.groups.appearance',
-    group: 'general',
-    groupLabelKey: 'setting.categories.general',
-    icon: Palette,
-  },
-  {
-    value: 'shortcuts',
-    labelKey: 'setting.groups.shortcuts',
-    group: 'general',
-    groupLabelKey: 'setting.categories.general',
-    icon: Keyboard,
-  },
-  {
-    value: 'notifications',
-    labelKey: 'setting.groups.notifications',
-    group: 'general',
-    groupLabelKey: 'setting.categories.general',
-    icon: Bell,
-  },
-  {
-    value: 'ai',
-    labelKey: 'setting.groups.aiProviders',
-    group: 'agents',
-    groupLabelKey: 'setting.categories.agents',
-    icon: Bot,
-  },
-  {
-    value: 'ai-tools',
-    labelKey: 'setting.groups.aiTools',
-    group: 'agents',
-    groupLabelKey: 'setting.categories.agents',
-    icon: Wrench,
-  },
-  {
-    value: 'ai-mcp',
-    labelKey: 'setting.groups.aiMcp',
-    group: 'agents',
-    groupLabelKey: 'setting.categories.agents',
-    icon: Plug,
-  },
-  {
-    value: 'ai-permissions',
-    labelKey: 'setting.groups.aiPermissions',
-    group: 'agents',
-    groupLabelKey: 'setting.categories.agents',
-    icon: ShieldCheck,
-  },
-  {
-    value: 'ai-activity',
-    labelKey: 'setting.groups.aiActivity',
-    group: 'agents',
-    groupLabelKey: 'setting.categories.agents',
-    icon: History,
-  },
-  {
-    value: 'account',
-    labelKey: 'setting.groups.accountProfile',
-    group: 'account',
-    groupLabelKey: 'setting.categories.account',
-    icon: User,
-  },
-  {
-    value: 'account-devices',
-    labelKey: 'setting.groups.accountDevices',
-    group: 'account',
-    groupLabelKey: 'setting.categories.account',
-    icon: Laptop,
-  },
-  {
-    value: 'account-applications',
-    labelKey: 'setting.groups.accountApplications',
-    group: 'account',
-    groupLabelKey: 'setting.categories.account',
-    icon: AppWindow,
-  },
-  {
-    value: 'account-tokens',
-    labelKey: 'setting.groups.accountTokens',
-    group: 'account',
-    groupLabelKey: 'setting.categories.account',
-    icon: KeyRound,
-  },
-  {
-    value: 'knowledge',
-    labelKey: 'repository.hub.title',
-    group: 'workspace',
-    groupLabelKey: 'setting.categories.workspace',
-    icon: BookOpen,
-  },
-  {
-    value: 'data',
-    labelKey: 'setting.groups.data',
-    group: 'workspace',
-    groupLabelKey: 'setting.categories.workspace',
-    icon: Database,
-  },
-  {
-    value: 'plugins',
-    labelKey: 'setting.groups.plugins',
-    group: 'desktop',
-    groupLabelKey: 'setting.categories.desktop',
-    icon: Puzzle,
-  },
-  {
-    value: 'startup',
-    labelKey: 'setting.groups.startup',
-    group: 'desktop',
-    groupLabelKey: 'setting.categories.desktop',
-    icon: Power,
-  },
-  {
-    value: 'updates',
-    labelKey: 'setting.groups.updates',
-    group: 'desktop',
-    groupLabelKey: 'setting.categories.desktop',
-    icon: Download,
-  },
-];
-const GROUP_VALUES: SettingsGroup[] = GROUP_DEFINITIONS.map((group) => group.value);
-
-function isGroupAvailable(group: SettingsGroup): boolean {
-  if (group === 'ai-mcp' || group === 'ai-permissions' || group === 'ai-activity') {
-    return aiLocalAgent !== null;
-  }
-  if (group === 'account-applications' || group === 'account-tokens') {
-    return externalAgents !== null;
-  }
-  if (group === 'startup' || group === 'plugins') return desktopStartupService !== null;
-  return group !== 'updates' || desktopUpdateService !== null;
-}
-
-function normalizeGroup(value: unknown): SettingsGroup {
-  if (value === 'ai-permissions' && !isGroupAvailable('ai-permissions')) return 'ai';
-  const candidate = value as SettingsGroup;
-  return GROUP_VALUES.includes(candidate) && isGroupAvailable(candidate) ? candidate : 'appearance';
-}
-
 const accountPage = ref<'overview' | 'devices' | 'applications' | 'tokens'>('overview');
 const aiPage = ref<'overview' | 'mcp-clients' | 'permissions' | 'activity'>('overview');
 const aiActivityTab = ref<'mcp' | 'permissions'>('mcp');
+
+const groups = computed(() =>
+  sections.value.map((section) => ({
+    value: section.id,
+    label: t(section.labelKey),
+    ...(section.group ? { group: section.group } : {}),
+    ...(section.groupLabelKey ? { groupLabel: t(section.groupLabelKey) } : {}),
+    ...(section.icon ? { icon: section.icon } : {}),
+  })),
+);
+
+function normalizeGroup(value: unknown): SettingsSectionId {
+  // Keep old Settings -> AI permissions deep links landing on the AI section when local agent is unavailable.
+  if (
+    value === 'ai-permissions' &&
+    !sections.value.some((section) => section.id === 'ai-permissions')
+  ) {
+    return 'ai';
+  }
+  const candidate = value as SettingsSectionId;
+  return sections.value.some((section) => section.id === candidate) ? candidate : 'appearance';
+}
+
+const activeTab = ref<SettingsSectionId>(normalizeGroup(props.initialTab));
+const activeSection = computed<SettingsSectionDescriptor | undefined>(
+  () => sections.value.find((section) => section.id === activeTab.value) ?? sections.value[0],
+);
+const activeComponent = computed(() => {
+  const section = activeSection.value;
+  if (!section) return null;
+  // A section may escalate to a richer desktop view (editable Knowledge vs. the
+  // read-only web fallback); the choice stays with the owning descriptor, so the
+  // hub never names a section.
+  const capability = section.desktopCapability;
+  if (section.desktopComponent && capability && availability.value[capability]) {
+    return section.desktopComponent;
+  }
+  return section.component;
+});
+const activeSectionProps = computed<Record<string, unknown>>(() => {
+  switch (activeTab.value) {
+    case 'ai':
+      return {
+        page: aiPage.value,
+        'onUpdate:page': (value: typeof aiPage.value) => {
+          aiPage.value = value;
+        },
+        activityTab: aiActivityTab.value,
+        'onUpdate:activityTab': (value: typeof aiActivityTab.value) => {
+          aiActivityTab.value = value;
+        },
+        mode: 'providers',
+      };
+    case 'ai-mcp':
+      return {
+        onOpenActivity: () => openAiActivity('mcp'),
+      };
+    case 'ai-permissions':
+      return {
+        onOpenActivity: () => openAiActivity('permissions'),
+      };
+    case 'ai-activity':
+      return {
+        tab: aiActivityTab.value,
+        'onUpdate:tab': (value: typeof aiActivityTab.value) => {
+          aiActivityTab.value = value;
+        },
+      };
+    case 'account':
+      return {
+        page: accountPage.value,
+        'onUpdate:page': onAccountSubpage,
+      };
+    case 'account-devices':
+      return {
+        page: 'devices',
+        'onUpdate:page': onAccountSubpage,
+      };
+    case 'account-applications':
+      return {
+        page: 'applications',
+        standalone: true,
+      };
+    case 'account-tokens':
+      return {
+        page: 'tokens',
+        standalone: true,
+      };
+    default:
+      return {};
+  }
+});
+
 const accountPageLabel = computed(() =>
   accountPage.value === 'devices'
     ? t('account.security.sessions')
@@ -308,16 +185,6 @@ const aiPageLabel = computed(() =>
     : aiPage.value === 'permissions'
       ? t('setting.permissions.title')
       : t('setting.ai.activity.title'),
-);
-const activeTab = ref<SettingsGroup>(normalizeGroup(props.initialTab));
-const groups = computed(() =>
-  GROUP_DEFINITIONS.filter((group) => isGroupAvailable(group.value)).map((group) => ({
-    value: group.value,
-    label: t(group.labelKey),
-    group: group.group,
-    groupLabel: t(group.groupLabelKey),
-    icon: group.icon,
-  })),
 );
 const activeLabel = computed(
   () => groups.value.find((group) => group.value === activeTab.value)?.label ?? t('setting.title'),
@@ -340,7 +207,7 @@ watch(
   { flush: 'post' },
 );
 
-function selectGroup(group: SettingsGroup | string): void {
+function selectGroup(group: SettingsSectionId | string): void {
   activeTab.value = normalizeGroup(group);
   accountPage.value = 'overview';
   aiPage.value = 'overview';
@@ -350,18 +217,20 @@ function selectGroup(group: SettingsGroup | string): void {
 
 function openAiActivity(tab: 'mcp' | 'permissions'): void {
   aiActivityTab.value = tab;
-  activeTab.value = 'ai-activity';
+  if (sections.value.some((section) => section.id === 'ai-activity')) {
+    activeTab.value = 'ai-activity';
+  }
 }
 
 function onAccountSubpage(next: 'overview' | 'devices' | 'applications' | 'tokens'): void {
-  const mapped: Record<'overview' | 'devices' | 'applications' | 'tokens', SettingsGroup> = {
+  const mapped: Record<'overview' | 'devices' | 'applications' | 'tokens', SettingsSectionId> = {
     overview: 'account',
     devices: 'account-devices',
     applications: 'account-applications',
     tokens: 'account-tokens',
   };
   const target = mapped[next];
-  if (isGroupAvailable(target)) {
+  if (sections.value.some((section) => section.id === target)) {
     activeTab.value = target;
   } else {
     accountPage.value = next;
@@ -518,66 +387,11 @@ onBeforeUnmount(() => {
       >
         <div
           class="mx-auto w-full px-5 py-8 sm:px-8 sm:py-10"
-          :class="
-            activeTab === 'ai' ||
-            activeTab === 'ai-tools' ||
-            activeTab === 'ai-mcp' ||
-            activeTab === 'ai-permissions' ||
-            activeTab === 'ai-activity'
-              ? 'max-w-[1064px]'
-              : 'max-w-4xl'
-          "
+          :class="activeSection?.wide ? 'max-w-[1064px]' : 'max-w-4xl'"
         >
           <Transition name="content-fade-slide">
             <div :key="activeTab" class="min-w-0 space-y-8">
-              <UserPreferenceSettingsSection v-if="activeTab === 'appearance'" />
-              <KeyboardSettings v-else-if="activeTab === 'shortcuts'" />
-              <AISettings
-                v-else-if="activeTab === 'ai'"
-                v-model:page="aiPage"
-                v-model:activity-tab="aiActivityTab"
-                mode="providers"
-              />
-              <ToolsSettingsSection v-else-if="activeTab === 'ai-tools'" />
-              <ExternalMcpClients
-                v-else-if="activeTab === 'ai-mcp'"
-                @open-activity="openAiActivity('mcp')"
-              />
-              <AIPermissionSettings
-                v-else-if="activeTab === 'ai-permissions'"
-                @open-activity="openAiActivity('permissions')"
-              />
-              <AIActivitySettings
-                v-else-if="activeTab === 'ai-activity'"
-                v-model:tab="aiActivityTab"
-              />
-              <NotificationSettings v-else-if="activeTab === 'notifications'" />
-              <AccountSettingsSection
-                v-else-if="activeTab === 'account'"
-                :page="accountPage"
-                @update:page="onAccountSubpage"
-              />
-              <AccountSettingsSection
-                v-else-if="activeTab === 'account-devices'"
-                page="devices"
-                @update:page="onAccountSubpage"
-              />
-              <AccountSettingsSection
-                v-else-if="activeTab === 'account-applications'"
-                page="applications"
-                standalone
-              />
-              <AccountSettingsSection
-                v-else-if="activeTab === 'account-tokens'"
-                page="tokens"
-                standalone
-              />
-              <KnowledgeSettingsSection v-if="activeTab === 'knowledge' && desktopStartupService" />
-              <KnowledgeDesktopOnlySection v-else-if="activeTab === 'knowledge'" />
-              <DataSettingsSection v-else-if="activeTab === 'data'" />
-              <DesktopStartupSettingsSection v-else-if="activeTab === 'startup'" />
-              <DesktopUpdateSettingsSection v-else-if="activeTab === 'updates'" />
-              <PluginSettingsSection v-else-if="activeTab === 'plugins'" />
+              <component :is="activeComponent" v-bind="activeSectionProps" />
             </div>
           </Transition>
         </div>

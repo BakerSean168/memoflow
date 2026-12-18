@@ -20,8 +20,7 @@ const signedInLocal = ref(false);
 
 const signedIn = computed(
   () =>
-    signedInLocal.value ||
-    (gatewayEnabled.value && gatewayServer.value?.signIn === 'signed-in'),
+    signedInLocal.value || (gatewayEnabled.value && gatewayServer.value?.signIn === 'signed-in'),
 );
 
 async function refresh() {
@@ -76,7 +75,7 @@ async function complete(callbackUrl: string): Promise<McpSignInStep<unknown>> {
           : t('setting.tools.signInTitle', { server })
       }}
     </span>
-    <Check v-if="signedIn" class="size-3.5 shrink-0 text-emerald-500" />
+    <Check v-if="signedIn" class="size-3.5 shrink-0 text-success" />
   </div>
 
   <div

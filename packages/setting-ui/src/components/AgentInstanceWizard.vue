@@ -82,14 +82,12 @@ watch(wslDistribution, async (distribution, previous) => {
   ) {
     return;
   }
-  const shouldTrigger = previous === undefined || (distribution.length > 0 && distribution !== previous);
+  const shouldTrigger =
+    previous === undefined || (distribution.length > 0 && distribution !== previous);
   if (!shouldTrigger) return;
   const token = ++wslDiscoveryToken;
   try {
-    const res = await local.discoverWsl(
-      driver.value,
-      distribution.trim() || undefined,
-    );
+    const res = await local.discoverWsl(driver.value, distribution.trim() || undefined);
     if (token !== wslDiscoveryToken || wslDistribution.value === undefined) return;
     wslDistributions.value = res.distributions;
     if (!wslDistribution.value && res.distribution) {

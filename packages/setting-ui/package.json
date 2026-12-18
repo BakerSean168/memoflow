@@ -16,6 +16,10 @@
     "./host": {
       "types": "./dist/setting-ui-host.d.ts",
       "import": "./dist/host.js"
+    },
+    "./sections": {
+      "types": "./dist/sections.d.ts",
+      "import": "./dist/sections.js"
     }
   },
   "dependencies": {
@@ -23,7 +27,6 @@
     "@memoflow/ui-host-contracts": "workspace:*",
     "@lucide/vue": "^1.48.0",
     "@memoflow/desktop-contracts": "workspace:*",
-    "@memoflow/repository-contracts": "workspace:*",
     "@memoflow/setting-client": "workspace:*",
     "@memoflow/setting-contracts": "workspace:*",
     "@memoflow/time": "workspace:*",

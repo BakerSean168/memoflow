@@ -20,6 +20,7 @@ const desktopTestWorkspaceEntries = [
   ['@memoflow/notification-ui/host', 'packages/notification-ui/src/notification-ui-host.ts'],
   ['@memoflow/notification-ui', 'packages/notification-ui/src/index.ts'],
   ['@memoflow/setting-ui/host', 'packages/setting-ui/src/setting-ui-host.ts'],
+  ['@memoflow/setting-ui/sections', 'packages/setting-ui/src/sections.ts'],
   ['@memoflow/setting-ui', 'packages/setting-ui/src/index.ts'],
   ['@memoflow/goal/electron', 'packages/goal/src/electron/index.ts'],
   ['@memoflow/goal/schedule-execution', 'packages/goal/src/schedule-execution/index.ts'],

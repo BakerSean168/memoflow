@@ -244,9 +244,7 @@ export class NativeRpcTransport {
               typeof (frame.error.data as { details?: unknown }).details === 'string'
                 ? (frame.error.data as { details: string }).details
                 : undefined;
-            const diagnostic = details
-              ? `${frame.error.message}: ${details}`
-              : frame.error.message;
+            const diagnostic = details ? `${frame.error.message}: ${details}` : frame.error.message;
             this.options.onErrorFrame?.({
               code: frame.error.code,
               message: frame.error.message,

@@ -68,8 +68,18 @@ export class AgentToolsService {
   async updateSettings(patch: AgentToolsSettingsPatch): Promise<AgentToolsSettingsSnapshot> {
     const run = this.writeChain.then(async () => {
       const prev = await this.getSettings();
+      const nextMcpServers = { ...prev.mcpServers };
+      if (patch.mcpServers) {
+        for (const [name, entry] of Object.entries(patch.mcpServers)) {
+          if (entry === null) {
+            delete nextMcpServers[name];
+          } else {
+            nextMcpServers[name] = entry;
+          }
+        }
+      }
       const merged: AgentToolsSettingsSnapshot = {
-        mcpServers: patch.mcpServers ?? prev.mcpServers,
+        mcpServers: nextMcpServers,
         disabledSkills: patch.disabledSkills ?? prev.disabledSkills,
         disabledAgentMcpServers: patch.disabledAgentMcpServers ?? prev.disabledAgentMcpServers,
         mcpGatewayEnabled: patch.mcpGatewayEnabled ?? prev.mcpGatewayEnabled,

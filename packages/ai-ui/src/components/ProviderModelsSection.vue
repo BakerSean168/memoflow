@@ -359,11 +359,9 @@ const list = computed(() => {
                 ><ArrowDown class="size-3.5"
               /></Button>
             </div>
-            <span
-              v-if="!reported"
-              class="shrink-0 text-[11px] text-muted-foreground"
-              >{{ t('setting.ai.unreportedFavorite') }}</span
-            >
+            <span v-if="!reported" class="shrink-0 text-[11px] text-muted-foreground">{{
+              t('setting.ai.unreportedFavorite')
+            }}</span>
             <Switch
               v-else-if="!model.isCustom"
               class="shrink-0 scale-90"

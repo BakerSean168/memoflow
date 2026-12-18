@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { settingUiHost } from '../setting-ui-host';
 import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
 import KnowledgeDesktopOnlySection from '../components/KnowledgeDesktopOnlySection.vue';
+import { createSettingHubSections } from '../sections';
 import UserSettingsView from './UserSettingsView.vue';
 import enSetting from '@setting-ui-test-host/locales/en-US/setting';
 
@@ -123,6 +124,70 @@ async function mountView(
 }
 
 describe('UserSettingsView embedded mode', () => {
+  it('keeps the section entries, their order and their labels unchanged', async () => {
+    // The hub-owned part of the catalog: ids, labels and the stable order the
+    // Settings navigation shows across grouped categories.
+    expect(
+      createSettingHubSections().map((section) => [section.id, section.labelKey, section.order]),
+    ).toEqual([
+      ['appearance', 'setting.groups.appearance', 10],
+      ['shortcuts', 'setting.groups.shortcuts', 20],
+      ['notifications', 'setting.groups.notifications', 30],
+      ['ai', 'setting.groups.aiProviders', 40],
+      ['ai-tools', 'setting.groups.aiTools', 50],
+      ['ai-mcp', 'setting.groups.aiMcp', 60],
+      ['ai-permissions', 'setting.groups.aiPermissions', 70],
+      ['ai-activity', 'setting.groups.aiActivity', 80],
+      ['account', 'setting.groups.accountProfile', 90],
+      ['account-devices', 'setting.groups.accountDevices', 100],
+      ['account-applications', 'setting.groups.accountApplications', 110],
+      ['account-tokens', 'setting.groups.accountTokens', 120],
+      ['data', 'setting.groups.data', 140],
+      ['plugins', 'setting.groups.plugins', 150],
+      ['startup', 'setting.groups.startup', 160],
+      ['updates', 'setting.groups.updates', 170],
+    ]);
+
+    // The rendered navigation is the whole registry: the hub sections plus the
+    // Knowledge section the composition root contributes, in the same order.
+    const { wrapper, storeSpy } = await mountView(
+      '/settings',
+      { initialTab: 'appearance' },
+      {},
+      {
+        [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+        [settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+        [settingUiHost.AI_LOCAL_AGENT_KEY as symbol]: {},
+        [settingUiHost.EXTERNAL_AGENT_SERVICE_KEY as symbol]: {},
+      },
+    );
+
+    expect(
+      wrapper.findAll('[data-testid^="settings-tab-"]').map((tab) => tab.attributes('data-testid')),
+    ).toEqual([
+      'settings-tab-appearance',
+      'settings-tab-shortcuts',
+      'settings-tab-notifications',
+      'settings-tab-ai',
+      'settings-tab-ai-tools',
+      'settings-tab-ai-mcp',
+      'settings-tab-ai-permissions',
+      'settings-tab-ai-activity',
+      'settings-tab-account',
+      'settings-tab-account-devices',
+      'settings-tab-account-applications',
+      'settings-tab-account-tokens',
+      'settings-tab-knowledge',
+      'settings-tab-data',
+      'settings-tab-plugins',
+      'settings-tab-startup',
+      'settings-tab-updates',
+    ]);
+
+    wrapper.unmount();
+    storeSpy.mockRestore();
+  });
+
   it('switches to the devices tab when opened from account and resets back to overview on account tab', async () => {
     const AccountSection = defineComponent({
       props: ['page'],

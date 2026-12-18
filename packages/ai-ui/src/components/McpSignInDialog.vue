@@ -73,8 +73,7 @@ async function begin() {
 }
 
 async function finish() {
-  const currentUrl =
-    signIn.value && signIn.value.phase !== 'starting' ? signIn.value.url : null;
+  const currentUrl = signIn.value && signIn.value.phase !== 'starting' ? signIn.value.url : null;
   if (!currentUrl || !callbackUrl.value.trim()) return;
   const current = attempt;
   signIn.value = { phase: 'finishing', url: currentUrl };

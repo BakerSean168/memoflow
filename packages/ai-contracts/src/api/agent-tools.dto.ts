@@ -270,8 +270,14 @@ export const AgentToolsSettingsSnapshotSchema = z.object({
 });
 export type AgentToolsSettingsSnapshot = z.infer<typeof AgentToolsSettingsSnapshotSchema>;
 
+export const McpServersPatchSchema = z.record(
+  McpServerNameSchema,
+  McpServerConfigSchema.nullable(),
+);
+export type McpServersPatch = z.infer<typeof McpServersPatchSchema>;
+
 export const AgentToolsSettingsPatchSchema = z.object({
-  mcpServers: McpServersSchema.optional(),
+  mcpServers: McpServersPatchSchema.optional(),
   disabledSkills: DisabledSkillsSchema.optional(),
   disabledAgentMcpServers: z.array(z.string()).optional(),
   mcpGatewayEnabled: z.boolean().optional(),
@@ -348,8 +354,7 @@ function switchesEqual(
   return (
     entries.length === Object.keys(other).length &&
     entries.every(
-      ([name, on]) =>
-        Object.prototype.hasOwnProperty.call(other, name) && other[name] === on,
+      ([name, on]) => Object.prototype.hasOwnProperty.call(other, name) && other[name] === on,
     )
   );
 }

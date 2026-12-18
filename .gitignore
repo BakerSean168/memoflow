@@ -51,6 +51,7 @@ coverage
 # Code quality reports
 jscpd-report
 reports/quality/
+reports/ci-tasks/
 
 # Affected-selector shadow artifacts are uploaded by CI, not committed
 reports/ci-cd-platform/affected-shadow-*.json

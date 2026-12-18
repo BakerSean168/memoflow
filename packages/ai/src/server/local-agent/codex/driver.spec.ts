@@ -229,7 +229,12 @@ describe('Codex native driver', () => {
       undefined,
     ],
     ['rpc', 'unavailable', 'The local Agent is unavailable. Check its native configuration.', 503],
-    ['rpc', 'unavailable', 'The local Agent is unavailable. Check its native configuration.', -32603],
+    [
+      'rpc',
+      'unavailable',
+      'The local Agent is unavailable. Check its native configuration.',
+      -32603,
+    ],
     [
       'rpc',
       'unavailable',

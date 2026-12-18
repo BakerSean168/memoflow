@@ -26,6 +26,7 @@
       "@memoflow/desktop-contracts/*": ["../../packages/desktop-contracts/dist/*.d.ts"],
       "@memoflow/setting-ui": ["../../packages/setting-ui/dist/index.d.ts"],
       "@memoflow/setting-ui/host": ["../../packages/setting-ui/dist/setting-ui-host.d.ts"],
+      "@memoflow/setting-ui/sections": ["../../packages/setting-ui/dist/sections.d.ts"],
       "@memoflow/task-ui/*": [
         "../../packages/task-ui/dist/*.d.ts",
         "../../packages/task-ui/dist/*"

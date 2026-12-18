@@ -128,9 +128,7 @@ function mapVariables(
 }
 
 /** Strip plaintext sensitive values and mark them redacted for persistence/wire. */
-export function redactMcpSecrets(
-  settings: AgentToolsSettingsSnapshot,
-): AgentToolsSettingsSnapshot {
+export function redactMcpSecrets(settings: AgentToolsSettingsSnapshot): AgentToolsSettingsSnapshot {
   return mapVariables(settings, ({ variable }) => {
     if (!variable.sensitive) {
       const { valueRedacted: _r, storedAs: _s, ...clean } = variable;

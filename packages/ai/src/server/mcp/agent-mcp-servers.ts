@@ -220,7 +220,10 @@ export function parseCodexToml(text: string): ReadonlyArray<FoundMcpServer> {
     if (!currentServer) continue;
     const eq = line.indexOf('=');
     if (eq < 0) continue;
-    const key = line.slice(0, eq).trim().replace(/^["']|["']$/gu, '');
+    const key = line
+      .slice(0, eq)
+      .trim()
+      .replace(/^["']|["']$/gu, '');
     const rawVal = line.slice(eq + 1).trim();
     let val: unknown = rawVal;
     if (rawVal === 'true') val = true;
@@ -390,9 +393,7 @@ export async function discoverAgentMcpServers(): Promise<AgentMcpServers> {
         ...(item.project ? { project: item.project } : {}),
         ...(item.disabled ? { disabled: true } : {}),
       };
-      const key = item.transport
-        ? JSON.stringify([item.name, item.transport])
-        : `sse:${item.name}`;
+      const key = item.transport ? JSON.stringify([item.name, item.transport]) : `sse:${item.name}`;
       const existing = merged.get(key);
       if (existing) {
         existing.sources.push(source);

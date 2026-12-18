@@ -1,3 +1,4 @@
+import { BookOpen } from '@lucide/vue';
 import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 /**
  * Setting UI host binding (renderer composition root, Issue #630 §4.9).
@@ -9,6 +10,18 @@ import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
  * owned here; this module is the single place where they are handed over.
  */
 import { bindSettingUiHost } from '@memoflow/setting-ui/host';
+// The Settings Section catalog is imported through its own subpath on purpose:
+// the package barrel re-exports `UserSettingsView`, and pulling it into the host
+// module graph would bind the Settings view (and its confirmation dialog) before
+// a host consumer can install its own seams.
+import {
+  createSettingHubSections,
+  KnowledgeDesktopOnlySection,
+} from '@memoflow/setting-ui/sections';
+import {
+  createSettingsSectionRegistry,
+  type SettingsSectionDescriptor,
+} from '@memoflow/ui-host-contracts';
 import { useNotificationPreferences } from '@memoflow/notification-ui';
 import {
   SettingsDangerZone,
@@ -62,7 +75,6 @@ import {
   DESKTOP_UPDATE_SERVICE_KEY,
   DESKTOP_STARTUP_SERVICE_KEY,
   EXTERNAL_AGENT_SERVICE_KEY,
-  REPOSITORY_SERVICE_KEY,
   SETTING_SERVICE_KEY,
 } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
@@ -70,8 +82,31 @@ import type { SettingUiHost } from '@memoflow/setting-ui/host';
 
 /** Bind the renderer capabilities the Settings surfaces rely on before mounting them. */
 export function installSettingUiHost(): void {
+  // Assemble the Settings Section registry once per install: the hub owns its own
+  // sections, and each business domain contributes its own (Knowledge here). The
+  // view renders whatever this registry lists, so no section is mirrored through
+  // SettingUiHost (#1677 PR-6).
+  const settingsSections = createSettingsSectionRegistry();
+  settingsSections.registerAll([
+    ...createSettingHubSections(),
+    {
+      id: 'knowledge',
+      labelKey: 'repository.hub.title',
+      order: 130,
+      group: 'workspace',
+      groupLabelKey: 'setting.categories.workspace',
+      icon: BookOpen,
+      // The Knowledge section is owned by `@memoflow/repository-ui`: the editable
+      // view needs the desktop capabilities, Web only gets the read-only page.
+      component: KnowledgeDesktopOnlySection,
+      desktopComponent: KnowledgeSettingsSection,
+      desktopCapability: 'desktopStartup',
+    } satisfies SettingsSectionDescriptor,
+  ]);
+
   bindSettingUiHost({
     ...installPlatformRendererHost(),
+    settingsSections,
     SETTING_SERVICE_KEY,
     DATA_PORTABILITY_SERVICE_KEY,
     DESKTOP_AUTH_API_KEY,
@@ -85,7 +120,6 @@ export function installSettingUiHost(): void {
     AI_LOCAL_AGENT_KEY,
     AUTH_SERVICE_KEY,
     EXTERNAL_AGENT_SERVICE_KEY,
-    REPOSITORY_SERVICE_KEY,
     getGlobalResultErrorT,
     normalizeSelectString,
     readDesktopAccessSnapshot,
@@ -106,7 +140,6 @@ export function installSettingUiHost(): void {
     useAppShellStore,
     returnFromSettingsScene,
     components: {
-      KnowledgeSettingsSection,
       SettingsPropertyRow,
       SettingsSection,
       SettingsStatusBlock,

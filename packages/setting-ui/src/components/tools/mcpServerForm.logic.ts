@@ -66,11 +66,11 @@ export function draftOf(name: string, transport?: McpServerTransport): McpServer
   }));
   return {
     name,
-    kind: transport?.type === 'http' || transport?.type === 'sse' ? 'http' : 'stdio',
+    kind: transport?.type === 'http' ? 'http' : 'stdio',
     command: transport?.type === 'stdio' ? transport.command : '',
     args: transport?.type === 'stdio' ? transport.args.join('\n') : '',
     ...(transport?.type === 'stdio' ? { savedArgs: transport.args } : {}),
-    url: transport?.type === 'http' || transport?.type === 'sse' ? transport.url : '',
+    url: transport?.type === 'http' ? transport.url : '',
     variables,
     oauth: oauthDraftOf(transport?.type === 'http' ? transport.oauth : undefined),
   };

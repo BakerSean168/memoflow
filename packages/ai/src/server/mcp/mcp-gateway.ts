@@ -214,7 +214,8 @@ export class McpGatewayService {
         if (!settings.mcpGatewayEnabled) unavailable = 'labs-off';
         else if (!config.enabled) unavailable = 'turned-off';
         else if (config.transport.type === 'stdio') unavailable = 'runs-locally';
-        else if (!parseCredentialDestination(config.transport.url)) unavailable = 'insecure-address';
+        else if (!parseCredentialDestination(config.transport.url))
+          unavailable = 'insecure-address';
 
         const signIn: McpGatewayServer['signIn'] =
           config.transport.type === 'stdio'
@@ -284,11 +285,7 @@ export class McpGatewayService {
       signInRequired: new Set(),
     });
 
-    return agentTools(
-      nextServers,
-      input.tools.disabledSkills,
-      input.tools.disabledAgentMcpServers,
-    );
+    return agentTools(nextServers, input.tools.disabledSkills, input.tools.disabledAgentMcpServers);
   }
 
   forgetConversation(conversationId: string): void {

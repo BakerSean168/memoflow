@@ -13,12 +13,22 @@
  *
  * Module deep links (`/goals`, `/tasks`, …) always belong to business. The
  * selection is derived from the committed URL; nothing stores a last section.
+ *
+ * Slice 2 adds the bottom three-tab bar (我 / AI 对话 / 业务), the single-page
+ * content area, safe-area padding (top/bottom applied exactly once by the
+ * mobile shell) and the bottom bar collapse while a text input is focused.
+ * A first-level tab switch replaces the URL, so repeatedly tapping the three
+ * entries never stacks history. The Home content, the "我" page body and the
+ * AI page remain minimal placeholders until their own slices land.
  */
 import type { LocationQuery, LocationQueryRaw } from 'vue-router';
 import { WORKSPACE_COMPACT_BREAKPOINT } from './panel-geometry';
 import { hasDesktopAuthApi } from '../../shared/utils/desktop-auth-recovery';
 
 export type MobileShellSection = 'business' | 'me' | 'ai';
+
+/** Bottom bar order, left to right (issue #1685 spec §2). */
+export const MOBILE_SHELL_SECTIONS: readonly MobileShellSection[] = ['me', 'ai', 'business'];
 
 /** Query key carrying the mobile first-level section; desktop never writes it. */
 export const MOBILE_SECTION_QUERY_KEY = 'section';
@@ -58,7 +68,81 @@ export function resolveMobileSection(path: string, query: LocationQuery): Mobile
   return value === 'me' || value === 'ai' ? value : 'business';
 }
 
-/** Route location for a first-level mobile section. */
+/**
+ * Whether a bottom-tab tap should navigate at all.
+ *
+ * - 切换到另一个入口：总是导航（一级切换用 replace，不堆历史）。
+ * - 重按当前入口：只有该入口不在自己的根页时才导航——「业务」在模块页上重按
+ *   回到业务 Home（规格 §2「重按业务回 Home」/ §4「模块根回 Home」）；已经在
+ *   根页时重按不动，避免重复压栈。
+ */
+export function shouldNavigateMobileSection(
+  current: MobileShellSection,
+  next: MobileShellSection,
+  options: { atSectionRoot?: boolean } = {},
+): boolean {
+  if (current !== next) return true;
+  return options.atSectionRoot === false;
+}
+
+/**
+ * Keyboard-open detection for the bottom bar (Web layer only).
+ *
+ * When a text input is focused and the visual viewport shrinks (mobile soft
+ * keyboard with `adjustResize` / `interactive-widget=resizes-content`), the
+ * shell collapses its bottom bar so the focused input stays visible. A
+ * non-text control (button, checkbox) or a viewport that did not shrink
+ * (desktop window, hardware keyboard) never collapses the bar.
+ */
+export interface MobileViewportMetrics {
+  layoutHeight: number;
+  visualHeight: number | null;
+  visualOffsetTop: number | null;
+}
+
+export function isMobileKeyboardOpen(metrics: MobileViewportMetrics): boolean {
+  if (metrics.visualHeight === null) return false;
+  if (!Number.isFinite(metrics.layoutHeight) || !Number.isFinite(metrics.visualHeight)) {
+    return false;
+  }
+  const top = Number.isFinite(metrics.visualOffsetTop)
+    ? Math.max(0, metrics.visualOffsetTop ?? 0)
+    : 0;
+  // The keyboard is inset from the bottom: visual viewport height + its pan
+  // offset no longer covers the layout viewport. A small tolerance absorbs
+  // fractional rounding and browser chrome so the bar does not flicker.
+  const covered = metrics.visualHeight + top - metrics.layoutHeight;
+  return covered < -MOBILE_KEYBOARD_HEIGHT_THRESHOLD;
+}
+
+/** Minimum height a soft keyboard covers before the bottom bar collapses. */
+export const MOBILE_KEYBOARD_HEIGHT_THRESHOLD = 120;
+
+/** Whether a DOM element is a text-entry control that summons a soft keyboard. */
+export function isTextEntryElement(element: Element | null): boolean {
+  if (!element) return false;
+  if (element.tagName === 'TEXTAREA') return !(element as HTMLTextAreaElement).readOnly;
+  if (element.tagName === 'INPUT') {
+    const input = element as HTMLInputElement;
+    if (input.readOnly || input.disabled) return false;
+    const type = (input.type || 'text').toLowerCase();
+    return (
+      type === 'text' ||
+      type === 'search' ||
+      type === 'url' ||
+      type === 'tel' ||
+      type === 'email' ||
+      type === 'password' ||
+      type === 'number'
+    );
+  }
+  return (element as HTMLElement).isContentEditable === true;
+}
+
+/**
+ * Route location for a first-level mobile section. `business` carries no
+ * query so it is exactly the Home URL; the other two use `?section=`.
+ */
 export function mobileSectionLocation(section: MobileShellSection): {
   path: string;
   query: LocationQueryRaw;

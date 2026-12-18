@@ -1161,6 +1161,15 @@ importers:
       '@capacitor/status-bar':
         specifier: 9.0.2
         version: 9.0.2(@capacitor/core@9.2.0)
+      '@capacitor-community/sqlite':
+        specifier: 9.0.0
+        version: 9.0.0(@capacitor/core@9.2.0)
+      '@powersync/capacitor':
+        specifier: 0.10.3
+        version: 0.10.3(@capacitor-community/sqlite@9.0.0(@capacitor/core@9.2.0))(@capacitor/core@9.2.0)(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))
+      '@powersync/web':
+        specifier: 2.7.2
+        version: 2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1)
       capacitor-secure-storage-plugin:
         specifier: 0.15.0
         version: 0.15.0(@capacitor/core@9.2.0)
@@ -3711,9 +3720,6 @@ importers:
       '@memoflow/plugin-contracts':
         specifier: workspace:*
         version: link:../plugin-contracts
-      '@memoflow/repository-contracts':
-        specifier: workspace:*
-        version: link:../repository-contracts
       '@memoflow/setting-client':
         specifier: workspace:*
         version: link:../setting-client
@@ -5194,6 +5200,10 @@ packages:
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
 
+  '@capacitor-community/sqlite@9.0.0':
+    resolution: {integrity: sha512-gIcT0tlaj2bXQg+SFUNlcSSdnSAbjfLoDN485ma1VPcMdGvs2KYTaZpQrKTiec1+SLOmM1KCDihKS16a2YALTg==}
+    engines: {node: '>=16.0.0'}
+
   '@capacitor/android@9.2.0':
     resolution: {integrity: sha512-vhBUIK8FPp2fMJdCUMoaEKw6Rc775360Jvyn8rUaY8HlB+sEdToPu1WHThWjivF4Xne7MkQigsMoQU+cZD+53w==}
     peerDependencies:
@@ -6397,6 +6407,9 @@ packages:
   '@jest/types@29.6.3':
     resolution: {integrity: sha512-u3UPsIilWKOM3F9CXtrG8LEJmNxwoCQC/XVj4IKYXvvpx7QIi/Kg1LI5uDmDpKlac62NUtX7eLjRh+jVZcLOzw==}
     engines: {node: ^14.15.0 || ^16.10.0 || >=18.0.0}
+
+  '@journeyapps/wa-sqlite@2.0.11':
+    resolution: {integrity: sha512-Q512rHgtqc9yjJW64T7gqmZc214lgAw9TdT6VrbeYn4MA2fmvKoyrLOZv7NT7NlJBPX2MDM+dF2pLnLLEaJW2w==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -7855,8 +7868,14 @@ packages:
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
 
+  '@powersync/capacitor@0.10.3':
+    resolution: {integrity: sha512-v17M9xrE43zDGn01HGOu/BlwG1bk9z3L7kJIW7ldJlm0dlkIAndx1BTCtPaGB2dPbkTUdVjOdWPOxqH1TpGAOQ==}
+
   '@powersync/common@2.3.0':
     resolution: {integrity: sha512-sGhd3UKwqRmzBtwAFi7DgWAAfVU7ZCBZx93eeat0gtHKfAhGN0t9X5MNJNu90RILGSPDUcLjqp6bH+Vj8HPApg==}
+
+  '@powersync/common@2.5.1':
+    resolution: {integrity: sha512-u9ZmcW3X1IIQz5OGGDViEXhDejbrWnepYkb0HWriLxravaAdookVizvVa7UrXDVChkyqztdwM13cCEHn+VD2BA==}
 
   '@powersync/node@1.1.0':
     resolution: {integrity: sha512-vnw3XxaDBDhTJbZIFOE6Uj4UggviW8zcJ0Gfjm0yX0UfADBZtFliacvrt3IiZid+Tq2Z1f1UKEhs9n8lRcTeuw==}
@@ -7870,6 +7889,14 @@ packages:
     resolution: {integrity: sha512-dEsyvUl8NVSOJhj/rPxRUZ9OcPG6DxNz487HdZZqCpd2ZSNvyVJJ1WQY5Icw6oO0AP9aSjtQniRZqoUIf9sGlw==}
     peerDependencies:
       '@powersync/common': ^2.3.0
+
+  '@powersync/shared-internals@1.6.1':
+    resolution: {integrity: sha512-ynrF6g9mrBSnYfcsNX54WL3vaSuAkm2jAvMbKnrZ82PlReU467xP4nyJ+TB4ikgJJztXSVmswS2UQtzU3FirLQ==}
+
+  '@powersync/web@2.7.2':
+    resolution: {integrity: sha512-5tjw1l7605WxqqboaNCDl+fmM8pchOEESALhCtKCfaea/xJy6sCwFnBv7hgsrUHNoHKAakMuhFZZORSGeOVhBQ==}
+    engines: {node: '>=16.0.0'}
+    hasBin: true
 
   '@prisma/adapter-pg@7.10.0':
     resolution: {integrity: sha512-N7nwSor0HO1Kz6xBv0TPAjAPysKK0fac6p4fVN3ensLOuzc/83Fgmln5k92eK/cvzqdkSR/2kkAqlbcdwVrwpw==}
@@ -8654,6 +8681,9 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@stencil/core@4.15.0':
+    resolution: {integrity: sha512-C5syM3chCyxX0Os5M+ZWrBujjqwUfrTb87YiLr8RC+kMTmIpnRvvtj8/s3QYDGdDENGRxGkBpeboVh82IGqk0w==}
 
   '@storybook/addon-docs@10.6.3':
     resolution: {integrity: sha512-365f712au4w/xvFqEKY6TIvTeGGAY7FKRB8zP4CFa3VSv9oyxHaq/ublFg4YDbCeRagppwl1PZ6k4+PoUor3+A==}
@@ -10832,6 +10862,9 @@ packages:
 
   brorand@1.1.0:
     resolution: {integrity: sha512-cKV8tMCEpQs4hK/ik71d6LrPOnpkpGBR0wzxqr68g2m/LB2GxVYQroAjMJZRVM1Y4BCjCKc3vAamxSzOY2RP+w==}
+
+  browser-fs-access@0.35.0:
+    resolution: {integrity: sha512-sLoadumpRfsjprP8XzVjpQc0jK8yqHBx0PtUTGYj2fftT+P/t+uyDAQdMgGAPKD011in/O+YYGh7fIs0oG/viw==}
 
   browserify-aes@1.2.0:
     resolution: {integrity: sha512-+7CHXqGuspUn/Sl5aO7Ea0xWGAtETPXNSAjHo48JfLdPWcMng33Xe4znFvQweqc/uzk5zSOI3H52CYnjCfb5hA==}
@@ -13582,6 +13615,9 @@ packages:
     resolution: {integrity: sha512-BAg6QkE8W+TuQLrrw0Ugr7HegXduRuuj8/ti2kSOc+jz1dmx8/WNcjr6XGnq5YpDWxFwwaavqD0+jIUOKelTsw==}
     engines: {node: '>= 4'}
 
+  immediate@3.0.6:
+    resolution: {integrity: sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ==}
+
   immutable@5.1.9:
     resolution: {integrity: sha512-m8nVez3rwrgmWxtLMt1ZYXB2Lv7OKYn/disyxAlSDYAlKSlFoPPfIAmAM/M5xqL4m4C/wAPw7S2/CNaUii1Hxg==}
 
@@ -13974,6 +14010,9 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
+  jeep-sqlite@2.7.2:
+    resolution: {integrity: sha512-S8l3+NBQV7gjmLgj7ak7B0thHLeFVJRUQqqADtT6uDFHKJoMm9+yoMntB8dRfPmT9cvPMl1AEiPYI2sJsWeCKA==}
+
   jest-get-type@29.6.3:
     resolution: {integrity: sha512-zrteXnqYxfQh7l5FHyL38jL39di8H8rHoecLH3JNxH3BwOrBsNeabdap5e0I23lD4HHI8W5VFBZqG4Eaq5LNcw==}
     engines: {node: ^14.15.0 || ^16.10.0 || >=18.0.0}
@@ -14204,6 +14243,9 @@ packages:
     resolution: {integrity: sha512-ZZow9HBI5O6EPgSJLUb8n2NKgmVWTwCvHGwFuJlMjvLFqlGG6pjirPhtdsseaLZjSibD8eegzmYpUZwoIlj2cQ==}
     engines: {node: '>=4.0'}
 
+  jszip@3.10.1:
+    resolution: {integrity: sha512-xXDvecyTpGLrqFrvkrUSoxxfJI5AH7U8zxxtVclpsUtMCq4JQ290LY8AW5c7Ggnr/Y/oK+bQMbqK2qmtk3pN4g==}
+
   jwa@2.0.1:
     resolution: {integrity: sha512-hRF04fqJIP8Abbkq5NKGN0Bbr3JxlQ+qhZufXVr0DvujKy93ZCbXZMHDL4EOtodSbCWxOqR8MS1tXA5hwqCXDg==}
 
@@ -14295,6 +14337,12 @@ packages:
     resolution: {integrity: sha512-8lMP8iMgiBzzoNbAPQ59qdVcj6UaE/Vnm+fiwX4doX4Narook0a4GPKWBEv+CR8a1OwbfkgL18uBfBjWdF0Fzg==}
     cpu: [x64, arm64, wasm32, arm]
     os: [darwin, linux, win32]
+
+  lie@3.1.1:
+    resolution: {integrity: sha512-RiNhHysUjhrDQntfYSfY4MU24coXXdEOgw9WGcKHNeEwffDYbF//u87M1EWaMGzuFoSbqW0C9C6lEEhDOAswfw==}
+
+  lie@3.3.0:
+    resolution: {integrity: sha512-UaiMJzeWRlEujzAuw5LokY1L5ecNQYZKfmyZ9L7wDHb/p5etKaxXhohBcrw0EYby+G/NA52vRSN4N39dxHAIwQ==}
 
   lighthouse-logger@1.4.2:
     resolution: {integrity: sha512-gPWxznF6TKmUHrOQjlVo2UbaL2EJ71mb2CCeRs/2qBpi4L/g4LUVc9+3lKQ6DTUZwJswfM7ainGrLO1+fOqa2g==}
@@ -14471,6 +14519,9 @@ packages:
   local-pkg@1.2.1:
     resolution: {integrity: sha512-++gUqRDEvcnN6Zhqrr+y/CkVEHhlrR96vZn3nZZPYzMcBUyBtTKzB9NadClFIsIVSsu+3i9tfk/erqy9kAmt7Q==}
     engines: {node: '>=14'}
+
+  localforage@1.10.0:
+    resolution: {integrity: sha512-14/H1aX7hzBBmmh7sGPd+AOMkkIrHM3Z1PAyGgZigA1H1p5O5ANnMyWzvpAETtG68/dC4pC0ncy3+PPGzXZHPg==}
 
   locate-path@5.0.0:
     resolution: {integrity: sha512-t7hw9pI+WvuwNJXwk5zVHpyhIqzg2qTlklJOf0mVxGSbe3Fp2VieZcduNYjaLDoy6p9uGpQEGWG87WpMKlNq8g==}
@@ -15634,6 +15685,9 @@ packages:
 
   pako@0.2.9:
     resolution: {integrity: sha512-NUcwaKxUxWrZLpDG+z/xZaCgQITkA/Dv4V/T6bw7VON6l1Xz/VnrBqrYjZQ12TamKHzITTfOEIYUj48y2KXImA==}
+
+  pako@1.0.11:
+    resolution: {integrity: sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw==}
 
   parent-module@1.0.1:
     resolution: {integrity: sha512-GQ2EWRpQV8/o+Aw8YqtfZZPfNRWZYkbidE9k5rpl/hC3vtHHBfGm2Ifi6qWV+coDGkrUKZAxE3Lot5kcsRlh+g==}
@@ -17214,6 +17268,9 @@ packages:
 
   sprintf-js@1.1.3:
     resolution: {integrity: sha512-Oo+0REFV59/rz3gfJNKQiBlwfHaSESl1pcGyABQsnnIfWOFt6JNj5gCog2U6MLZ//IGYD+nA8nI+mTShREReaA==}
+
+  sql.js@1.10.3:
+    resolution: {integrity: sha512-H46aWtQkdyjZwFQgraUruy5h/DyJBbAK3EA/WEMqiqF6PGPfKBSKBj/er3dVyYqVIoYfRf5TFM/loEjtQIrqJg==}
 
   sqlstring@2.3.3:
     resolution: {integrity: sha512-qC9iz2FlN7DQl3+wjwn3802RTyjCx7sDvfQEXchwa6CWOx07/WVfh91gBmQ9fahw8snwGEWU3xGzOt4tFyHLxg==}
@@ -19926,6 +19983,11 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
+  '@capacitor-community/sqlite@9.0.0(@capacitor/core@9.2.0)':
+    dependencies:
+      '@capacitor/core': 9.2.0
+      jeep-sqlite: 2.7.2
+
   '@capacitor/android@9.2.0(@capacitor/core@9.2.0)':
     dependencies:
       '@capacitor/core': 9.2.0
@@ -21783,6 +21845,8 @@ snapshots:
       '@types/yargs': 17.0.35
       chalk: 4.1.2
 
+  '@journeyapps/wa-sqlite@2.0.11': {}
+
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -23230,6 +23294,15 @@ snapshots:
 
   '@powersync/common@2.3.0': {}
 
+  '@powersync/capacitor@0.10.3(@capacitor-community/sqlite@9.0.0(@capacitor/core@9.2.0))(@capacitor/core@9.2.0)(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))':
+    dependencies:
+      '@capacitor-community/sqlite': 9.0.0(@capacitor/core@9.2.0)
+      '@capacitor/core': 9.2.0
+      '@powersync/shared-internals': 1.6.1
+      '@powersync/web': 2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1)
+
+  '@powersync/common@2.5.1': {}
+
   '@powersync/node@1.1.0(better-sqlite3@13.0.3)':
     dependencies:
       '@powersync/common': 2.3.0
@@ -23242,6 +23315,16 @@ snapshots:
   '@powersync/shared-internals@1.3.0(@powersync/common@2.3.0)':
     dependencies:
       '@powersync/common': 2.3.0
+
+  '@powersync/shared-internals@1.6.1': {}
+
+  '@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1)':
+    dependencies:
+      '@journeyapps/wa-sqlite': 2.0.11
+      '@powersync/common': 2.5.1
+      '@powersync/shared-internals': 1.6.1
+      comlink: 4.4.2
+      commander: 12.1.0
 
   '@prisma/adapter-pg@7.10.0':
     dependencies:
@@ -23981,6 +24064,8 @@ snapshots:
   '@stablelib/base64@1.0.1': {}
 
   '@standard-schema/spec@1.1.0': {}
+
+  '@stencil/core@4.15.0': {}
 
   '@storybook/addon-docs@10.6.3(@types/react@19.2.14)(storybook@10.6.3(@types/react@19.2.14)(prettier@3.9.9)(react@19.2.3))':
     dependencies:
@@ -26663,6 +26748,8 @@ snapshots:
       safe-timers: 1.1.0
 
   brorand@1.1.0: {}
+
+  browser-fs-access@0.35.0: {}
 
   browserify-aes@1.2.0:
     dependencies:
@@ -30132,6 +30219,8 @@ snapshots:
 
   immutable@5.1.9: {}
 
+  immediate@3.0.6: {}
+
   import-fresh@3.3.1:
     dependencies:
       parent-module: 1.0.1
@@ -30472,6 +30561,14 @@ snapshots:
 
   jest-get-type@29.6.3: {}
 
+  jeep-sqlite@2.7.2:
+    dependencies:
+      '@stencil/core': 4.15.0
+      browser-fs-access: 0.35.0
+      jszip: 3.10.1
+      localforage: 1.10.0
+      sql.js: 1.10.3
+
   jest-util@29.7.0:
     dependencies:
       '@jest/types': 29.6.3
@@ -30722,6 +30819,13 @@ snapshots:
       object.assign: 4.1.7
       object.values: 1.2.1
 
+  jszip@3.10.1:
+    dependencies:
+      lie: 3.3.0
+      pako: 1.0.11
+      readable-stream: 2.3.8
+      setimmediate: 1.0.5
+
   jwa@2.0.1:
     dependencies:
       buffer-equal-constant-time: 1.0.1
@@ -30808,6 +30912,14 @@ snapshots:
       '@libsql/linux-x64-gnu': 0.5.29
       '@libsql/linux-x64-musl': 0.5.29
       '@libsql/win32-x64-msvc': 0.5.29
+
+  lie@3.1.1:
+    dependencies:
+      immediate: 3.0.6
+
+  lie@3.3.0:
+    dependencies:
+      immediate: 3.0.6
 
   lighthouse-logger@1.4.2(supports-color@10.2.2):
     dependencies:
@@ -30933,6 +31045,10 @@ snapshots:
       mlly: 1.8.2
       pkg-types: 2.3.0
       quansync: 0.2.11
+
+  localforage@1.10.0:
+    dependencies:
+      lie: 3.1.1
 
   locate-path@5.0.0:
     dependencies:
@@ -32600,6 +32716,8 @@ snapshots:
   package-manager-detector@1.9.0: {}
 
   pako@0.2.9: {}
+
+  pako@1.0.11: {}
 
   parent-module@1.0.1:
     dependencies:
@@ -34471,6 +34589,8 @@ snapshots:
   sprintf-js@1.1.3: {}
 
   sqlstring@2.3.3: {}
+
+  sql.js@1.10.3: {}
 
   sshpk@1.18.0:
     dependencies:

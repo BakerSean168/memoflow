@@ -20,7 +20,11 @@ function update(index: number, field: 'slug' | 'name', value: string | number) {
 </script>
 
 <template>
-  <fieldset v-if="!hideHeader || models?.length" class="mt-3 min-w-0 space-y-2" :disabled="disabled">
+  <fieldset
+    v-if="!hideHeader || models?.length"
+    class="mt-3 min-w-0 space-y-2"
+    :disabled="disabled"
+  >
     <div v-if="!hideHeader" class="flex items-center justify-between gap-2">
       <span class="text-xs font-medium">{{ t('setting.agentInstances.customModel') }}</span>
       <Button

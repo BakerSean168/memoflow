@@ -343,4 +343,12 @@ export default {
       failed: 'Connection failed',
     },
   },
+  mobile: {
+    nav: {
+      label: 'Primary navigation',
+      me: 'Me',
+      ai: 'AI Chat',
+      business: 'Business',
+    },
+  },
 } as const;

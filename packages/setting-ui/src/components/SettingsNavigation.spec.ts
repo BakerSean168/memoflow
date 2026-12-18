@@ -112,7 +112,7 @@ describe('SettingsNavigation', () => {
     expect(wrapper.text()).toContain('General');
     expect(wrapper.text()).toContain('Agents');
 
-    await wrapper.get('[data-testid="settings-nav-search"]').setValue('memory');
+    await wrapper.get('[data-testid="settings-nav-search"]').setValue('tools');
     expect(wrapper.find('[data-testid="settings-nav-group-general"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="settings-nav-group-agents"]').exists()).toBe(true);
     expect(wrapper.findAll('[data-testid^="settings-tab-"]')).toHaveLength(1);

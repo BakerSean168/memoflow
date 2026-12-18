@@ -45,8 +45,7 @@ export function createAgentToolsIpcClient(ipc: IResultIpcClient): AgentToolsClie
     getSettings: () => invoke({ action: 'get_settings' }, AgentToolsSettingsSnapshotSchema),
     updateSettings: (patch) =>
       invoke({ action: 'update_settings', patch }, AgentToolsSettingsSnapshotSchema),
-    listAgentMcpServers: () =>
-      invoke({ action: 'list_agent_mcp_servers' }, AgentMcpServersSchema),
+    listAgentMcpServers: () => invoke({ action: 'list_agent_mcp_servers' }, AgentMcpServersSchema),
     listTools: (conversationId) =>
       invoke(
         { action: 'list_tools', ...(conversationId ? { conversationId } : {}) },

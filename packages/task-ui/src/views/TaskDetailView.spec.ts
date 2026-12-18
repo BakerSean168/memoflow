@@ -12,6 +12,18 @@ import zhTask from '@task-ui-test-host/locales/zh-CN/task';
 import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
 installTaskUiHost();
 
+// The detail surface renders through presentational sections; opt them out of
+// the shallow stub so the assertions keep inspecting the real section DOM.
+const SECTION_STUBS = {
+  TaskDetailHeader: false,
+  TaskDetailPropertyChips: false,
+  TaskDetailOverview: false,
+  TaskDetailDescription: false,
+  TaskDetailExecutionSummary: false,
+  TaskDetailLinkedNotes: false,
+  TaskDetailOccurrenceHistory: false,
+} as const;
+
 const actions = vi.hoisted(() => ({
   completeOccurrence: vi.fn(),
   uncompleteOccurrence: vi.fn(),
@@ -83,6 +95,7 @@ describe('Task Detail runtime completion parity', () => {
         global: {
           plugins: [createI18n({ legacy: false, locale: 'en', messages: {} })],
           renderStubDefaultSlot: true,
+          stubs: SECTION_STUBS,
         },
       });
       expect(w.find('[data-testid="task-detail-goal-link-only"]').exists()).toBe(
@@ -117,6 +130,7 @@ describe('Task Detail optional property grammar', () => {
       global: {
         plugins: [createI18n({ legacy: false, locale: 'en', messages: {} })],
         renderStubDefaultSlot: true,
+        stubs: SECTION_STUBS,
       },
     });
   }
@@ -202,6 +216,7 @@ describe('Task Detail bounded recent activity copy', () => {
         global: {
           plugins: [createI18n({ legacy: false, locale, messages: { [locale]: { task } } })],
           renderStubDefaultSlot: true,
+          stubs: SECTION_STUBS,
         },
       });
       const recent = wrapper.get('[data-testid="task-detail-occurrences"]');

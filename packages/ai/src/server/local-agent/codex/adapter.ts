@@ -351,7 +351,11 @@ export class CodexProtocolAdapter {
           status: z.string(),
         })
         .safeParse(params);
-      if (value.success && value.data.threadId === this.threadId && value.data.status === 'failed') {
+      if (
+        value.success &&
+        value.data.threadId === this.threadId &&
+        value.data.status === 'failed'
+      ) {
         const safeName = value.data.name.slice(0, 64);
         const toolCallId = `mcp-startup:${safeName}`;
         emit({
@@ -386,7 +390,9 @@ export class CodexProtocolAdapter {
     if (
       !scope.success ||
       scope.data.threadId !== this.threadId ||
-      (scope.data.turnId ? scope.data.turnId !== this.turnId : wire.method !== 'mcpServer/elicitation/request') ||
+      (scope.data.turnId
+        ? scope.data.turnId !== this.turnId
+        : wire.method !== 'mcpServer/elicitation/request') ||
       this.requests.size >= MAX_PENDING_REQUESTS ||
       this.cancelled
     ) {

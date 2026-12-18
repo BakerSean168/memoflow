@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -117,7 +117,9 @@ describe('Task vNext simplified domain surface', () => {
       readFileSync(resolve(taskContracts, 'api/task-plan.dto.ts'), 'utf8'),
       readFileSync(resolve(taskRoot, '../desktop-contracts/src/ipc-channels.ts'), 'utf8'),
       readFileSync(resolve(taskRoot, '../database/prisma/schema/task.prisma'), 'utf8'),
-      readFileSync(resolve(taskRoot, '../powersync-schema/src/index.ts'), 'utf8'),
+      ...readdirSync(resolve(taskRoot, '../powersync-schema/src'))
+        .filter((entry) => entry.endsWith('.ts') && !entry.endsWith('.spec.ts'))
+        .map((entry) => readFileSync(resolve(taskRoot, '../powersync-schema/src', entry), 'utf8')),
       integrationHelpers,
     ];
     const source = activeSources.join('\n');

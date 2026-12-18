@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -20,10 +20,11 @@ describe('ACC-1406 Account auth-email retirement surface', () => {
     resolve(repoRoot, 'packages/database/prisma/schema/account.prisma'),
     'utf8',
   );
-  const powerSyncSchema = readFileSync(
-    resolve(repoRoot, 'packages/powersync-schema/src/index.ts'),
-    'utf8',
-  );
+  const powerSyncSchemaDir = resolve(repoRoot, 'packages/powersync-schema/src');
+  const powerSyncSchema = readdirSync(powerSyncSchemaDir)
+    .filter((entry) => entry.endsWith('.ts') && !entry.endsWith('.spec.ts'))
+    .map((entry) => readFileSync(resolve(powerSyncSchemaDir, entry), 'utf8'))
+    .join('\n');
   const responseSchemas = readFileSync(
     resolve(repoRoot, 'packages/account-contracts/src/api/response-schemas.ts'),
     'utf8',

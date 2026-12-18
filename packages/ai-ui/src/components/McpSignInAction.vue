@@ -82,7 +82,7 @@ async function turnOffOwnServer() {
 
 <template>
   <template v-if="toolsClient">
-    <span v-if="signedIn" class="shrink-0 text-sm text-emerald-500">
+    <span v-if="signedIn" class="shrink-0 text-sm text-success">
       {{ t('setting.tools.groupSignedIn') }}
     </span>
     <span v-else-if="turnedOff" class="shrink-0 text-sm text-muted-foreground">

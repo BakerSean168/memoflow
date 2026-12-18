@@ -70,9 +70,7 @@ watch(
 
 const taken = computed(() => {
   const mode = props.mode;
-  return new Set(
-    [...props.names].filter((name) => mode?.kind !== 'edit' || name !== mode.name),
-  );
+  return new Set([...props.names].filter((name) => mode?.kind !== 'edit' || name !== mode.name));
 });
 
 const problem = computed(() =>
@@ -291,9 +289,7 @@ async function submit() {
             <Input
               :model-value="variable.value"
               :type="variable.sensitive ? 'password' : 'text'"
-              :placeholder="
-                variable.savedAs ? t('setting.tools.secretSavedPlaceholder') : 'Value'
-              "
+              :placeholder="variable.savedAs ? t('setting.tools.secretSavedPlaceholder') : 'Value'"
               autocomplete="off"
               spellcheck="false"
               @update:model-value="updateVariable(variable.id, { value: String($event) })"
@@ -305,12 +301,7 @@ async function submit() {
               />
               {{ t('setting.tools.secretFlag') }}
             </label>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              @click="removeVariable(variable.id)"
-            >
+            <Button type="button" size="icon" variant="ghost" @click="removeVariable(variable.id)">
               <X class="size-4" />
             </Button>
           </div>

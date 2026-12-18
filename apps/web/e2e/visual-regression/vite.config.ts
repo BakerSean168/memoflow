@@ -117,6 +117,7 @@ export default defineConfig(({ mode }) =>
           ],
           ['@memoflow/notification-ui', 'packages/notification-ui/src/index.ts'],
           ['@memoflow/setting-ui/host', 'packages/setting-ui/src/setting-ui-host.ts'],
+          ['@memoflow/setting-ui/sections', 'packages/setting-ui/src/sections.ts'],
           ['@memoflow/setting-ui', 'packages/setting-ui/src/index.ts'],
           ['@memoflow/task-ui/host', 'packages/task-ui/src/task-ui-host.ts'],
           ['@memoflow/task-ui', 'packages/task-ui/src'],

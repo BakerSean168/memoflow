@@ -33,6 +33,7 @@ const sharedConfig = createSharedConfig({
     '@memoflow/notification-ui/host': '../../packages/notification-ui/src/notification-ui-host.ts',
     '@memoflow/notification-ui': '../../packages/notification-ui/src/index.ts',
     '@memoflow/setting-ui/host': '../../packages/setting-ui/src/setting-ui-host.ts',
+    '@memoflow/setting-ui/sections': '../../packages/setting-ui/src/sections.ts',
     '@memoflow/setting-ui': '../../packages/setting-ui/src/index.ts',
     '@memoflow/repository/client': '../../packages/repository/src/client/index.ts',
     '@memoflow/task-ui/host': '../../packages/task-ui/src/task-ui-host.ts',

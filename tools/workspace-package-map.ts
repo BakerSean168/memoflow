@@ -172,7 +172,10 @@ const WORKSPACE_PACKAGE_DEFINITIONS: readonly WorkspacePackageDefinition[] = [
   {
     name: 'setting-ui',
     main: 'index.ts',
-    subpaths: [{ subpath: 'host', target: 'setting-ui-host.ts' }],
+    subpaths: [
+      { subpath: 'host', target: 'setting-ui-host.ts' },
+      { subpath: 'sections', target: 'sections.ts' },
+    ],
     bareAliasPattern: true,
   },
   { name: 'shared-primitives', main: 'index.ts', deepImport: '$1' },

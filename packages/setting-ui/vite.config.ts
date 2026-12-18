@@ -42,6 +42,7 @@ export default defineConfig({
       entry: {
         host: path.resolve(__dirname, 'src/setting-ui-host.ts'),
         index: path.resolve(__dirname, 'src/index.ts'),
+        sections: path.resolve(__dirname, 'src/sections.ts'),
       },
       formats: ['es'],
       fileName: (_format, entryName) => `${entryName}.js`,
