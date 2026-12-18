@@ -196,3 +196,22 @@ export {
   createAgentRegistryIpcClient,
   type AgentRegistryClient,
 } from './agent-instance';
+
+// ============ T3 Code client-runtime pure logic (baseline 41f850f) ============
+export * from './provider-model-search';
+export * from './provider-model-options';
+export * from './model-traits';
+export * from './provider-instance-ids';
+export * from './provider-sub-providers';
+export * from './provider-model-ordering';
+export * from './provider-instance-display';
+export * from './provider-skills';
+export * from './provider-update-required-models';
+export * from './provider-presets';
+export * from './model-short-name';
+export * from './semver';
+export * from './list-format';
+export * from './markdown-frontmatter';
+export * from './connection-presentation';
+export * from './connection-errors';
+export * from './shared-settings';

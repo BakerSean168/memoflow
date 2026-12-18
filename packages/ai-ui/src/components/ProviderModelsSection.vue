@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n';
 import { ArrowDown, ArrowUp, Star } from '@lucide/vue';
 import { Button, Input, Switch } from '@memoflow/ui-vue-shadcn';
 import type { LocalAgentModel } from '@memoflow/ai-contracts';
-import { sortModelsForProviderInstance } from '../t3-parity/model-ordering';
+import { sortModelsForProviderInstance } from '@memoflow/ai-client';
 import { useNativeModelVisibility } from '../composables/nativeModelVisibility';
 import { useModelFavorites } from '../composables/useModelFavorites';
 

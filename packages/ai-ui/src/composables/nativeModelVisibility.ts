@@ -1,7 +1,7 @@
 import { LocalAgentModelVisibilityContextSchema } from '@memoflow/ai-contracts';
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref } from 'vue';
 
-import { sortModelsForProviderInstance } from '../t3-parity/model-ordering';
+import { sortModelsForProviderInstance } from '@memoflow/ai-client';
 
 const STORAGE_PREFIX = 'ai:native-model-hidden:v2';
 const ORDER_PREFIX = 'ai:native-model-order:v1';

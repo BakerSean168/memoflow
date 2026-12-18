@@ -32,8 +32,8 @@ describe('AI vNext runtime contracts', () => {
         42,
       ]),
     ).toEqual([
-      { slug: 'bare', name: 'bare' },
-      { slug: 'named', name: 'Named' },
+      { slug: 'bare', name: 'bare', capabilities: null },
+      { slug: 'named', name: 'Named', capabilities: null },
     ]);
     const models = [{ id: 'named', name: 'Original', reasoningEfforts: ['high'] }];
     expect(

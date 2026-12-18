@@ -31,6 +31,20 @@ export * from './dtos';
 // ============ Invocation Context ============
 export * from './context';
 
+// ============ T3 Code Provider Contracts (baseline 41f850f) ============
+export * from './base-schemas';
+export * from './provider-instance';
+export * from './model';
+export * from './model-selection';
+export * from './provider-policy';
+export * from './provider-runtime';
+export * from './provider-setup';
+export * from './provider-usage-limits';
+export * from './acp-registry';
+export * from './agent-sessions';
+export * from './settings';
+export * from './provider';
+
 // ============ Owner-driven Data Portability V3 ============
 export * from './portable-v3';
 export * from './portable-v3-messages';
