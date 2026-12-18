@@ -62,6 +62,22 @@ describe('createAppRouter', () => {
     expect(name).toMatch(/AuthPlatformEntry/i);
   });
 
+  it('keeps the existing login entry reachable without a session and carries the AI intent back', async () => {
+    const router = createAppRouter({
+      history: createMemoryHistory(),
+      canAccessApp: () => false,
+    });
+
+    const auth = router.resolve('/auth?redirect=/?section=ai');
+    // The login entry is not auth-gated, so the narrow AI guide can always hand
+    // the user over to the existing flow (no second login, no address input).
+    expect(auth.matched.at(-1)?.meta.requiresAuth).toBe(false);
+
+    await router.push('/auth?redirect=/?section=ai');
+    expect(router.currentRoute.value.path).toBe('/auth');
+    expect(router.currentRoute.value.query.redirect).toBe('/?section=ai');
+  });
+
   it('renders the mobile settings page at /settings', () => {
     const router = createAppRouter({
       history: createMemoryHistory(),

@@ -341,5 +341,19 @@ export default {
       syncDetails: '同步详情',
       syncDetailsHint: '同步状态由当前设备的同步服务提供，可在设置中查看或重新同步。',
     },
+    ai: {
+      serverSection: '当前服务器',
+      serverLabel: '当前服务器',
+      serverUnknown: '尚未确认服务器',
+      connectTitle: '连接 MemoFlow 服务器',
+      connectDescription: '登录后，可使用服务器提供的 AI，或通过它使用你已开启共享的电脑。',
+      connectAction: '连接服务器',
+      connectedTitle: '已连接当前服务器',
+      notReadyDescription:
+        '服务器 AI 与电脑共享还没有接入这个版本，现在还不能对话；下面的步骤就绪后，再回来重新检查。',
+      prepareTitle: '准备步骤',
+      prepareSteps: '在服务器配置 AI，或在电脑登录同一账号并开启本机 AI 共享',
+      refreshAction: '重新检查',
+    },
   },
 } as const;

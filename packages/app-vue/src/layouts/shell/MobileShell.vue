@@ -23,6 +23,8 @@
  * Home / 单个模块 RouterView）；AI 引导页仍是最小占位。
  * 切片 4：「我」入口的内容区交给 MobileMePage（传统手机用户页面：真实身份 +
  * 服务器地址、资料 / 设置 / 退出登录入口；无同步/更新服务不显示对应行）。
+ * 切片 5：AI 入口的内容区交给 MobileAiGuidePage（整页连接引导：当前服务器 +
+ * 连接动作；未连接不展示假发送框，能力未就绪就明说）。
  */
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -43,6 +45,7 @@ import { canLeaveBusinessSurface, navigateBusinessSurface } from './surface-leav
 import { isMobileBusinessRoot } from './mobile-business-home';
 import MobileBusinessHome from './MobileBusinessHome.vue';
 import MobileMePage from './MobileMePage.vue';
+import MobileAiGuidePage from './MobileAiGuidePage.vue';
 import { useAppShellStore } from './useAppShellStore';
 
 const route = useRoute();
@@ -249,7 +252,9 @@ async function selectSection(next: MobileShellSection): Promise<void> {
     >
       <MobileBusinessHome v-if="section === 'business'" />
       <MobileMePage v-else-if="section === 'me'" />
-      <router-view v-else />
+      <!-- AI 段是整页连接引导（切片 5）：未连接自己的后端时说明当前服务器并
+           给出连接动作，不展示假发送框。 -->
+      <MobileAiGuidePage v-else />
     </div>
 
     <nav
