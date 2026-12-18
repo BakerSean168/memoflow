@@ -90,6 +90,12 @@
       "reason": "The module capsule navigation and preview affordance are a composite shell control."
     },
     {
+      "path": "packages/app-vue/src/layouts/shell/MobileShell.vue",
+      "native": ["button"],
+      "category": "custom-control",
+      "reason": "The bottom three-entry navigation cells (我 / AI 对话 / 业务) are the shell chrome interaction surface implemented by this component."
+    },
+    {
       "path": "packages/app-vue/src/layouts/shell/SyncStatusIndicator.vue",
       "native": ["button"],
       "category": "custom-control",

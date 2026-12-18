@@ -59,10 +59,6 @@ vi.mock('./AppShell.vue', async () => {
 
 installShellTestCleanup();
 
-const RootProbe = defineComponent({
-  name: 'RootProbe',
-  render: () => h('div', { 'data-testid': 'root-route-probe' }),
-});
 const GoalProbe = defineComponent({
   name: 'GoalProbe',
   render: () => h('div', { 'data-testid': 'goal-route-probe' }),
