@@ -17,3 +17,11 @@ export * from './time-zone-id';
 
 export type { IDomainEvent } from './domain-event.interface';
 export type { Equatable } from './equatable';
+
+// Issue #1677 Phase 2c: environment-agnostic pure helpers elevated from @memoflow/utils
+export * from './escape-html';
+export * from './presentation-preference';
+export * from './logger';
+export * from './cross-platform-event-bus';
+export * from './typed-event-port';
+export * from './event-bus';

@@ -1,5 +1,5 @@
 import type { StructuredResultError } from '@memoflow/transport-contracts/result';
-import type { ILogger } from '../logger/types';
+import type { ILogger } from '@memoflow/shared-primitives';
 
 /** Internal-only failure diagnostics. Never use this type in HTTP, IPC, SSE, or durable contracts. */
 export interface DiagnosticFailure {

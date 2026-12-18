@@ -8,11 +8,11 @@ import {
   normalizeTheme,
   resolvePresentationLocale,
   type PresentationThemeMode,
-} from '@memoflow/utils/shared';
+} from '@memoflow/shared-primitives';
 
 export type { PresentationThemeMode };
 
-// Residual 1005: detectBrowserLocale/normalizeLocale/normalizeTheme elevated to @memoflow/utils/shared.
+// Residual 1005: detectBrowserLocale/normalizeLocale/normalizeTheme elevated to @memoflow/shared-primitives (Phase 2c).
 
 export interface PresentationPreferenceState {
   /** Stored preference: a fixed locale or the follow-system marker. */

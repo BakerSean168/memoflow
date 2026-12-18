@@ -11,7 +11,7 @@
 
 import type { MarkdownIt, StateBlock, StateInline, Token } from 'markdown-it';
 import katex from 'katex';
-import { escapeHtml } from '@memoflow/utils/shared';
+import { escapeHtml } from '@memoflow/shared-primitives';
 import './katex.css';
 import './chat-markdown-math.css';
 

@@ -10,7 +10,7 @@ import type { Router } from 'vue-router';
 import { RendererEventChannels } from '@memoflow/desktop-contracts';
 import type { NotificationNavigationIntentDTO } from '@memoflow/notification-contracts';
 import type { ElectronBridge } from '@memoflow/desktop-contracts';
-import { createLogger } from '@memoflow/utils/logger';
+import { createLogger } from '@memoflow/shared-primitives';
 import { resolveNotificationDestination } from '../notification-destination';
 
 export {

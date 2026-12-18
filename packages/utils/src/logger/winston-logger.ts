@@ -27,7 +27,7 @@ import * as winston from 'winston';
 import 'winston-daily-rotate-file';
 import * as path from 'path';
 import * as fs from 'fs';
-import type { ILogger, LogLevelString } from './types';
+import type { ILogger, LogLevelString } from '@memoflow/shared-primitives';
 
 /**
  * Detects whether a constructor argument is a shared winston `Logger` instance

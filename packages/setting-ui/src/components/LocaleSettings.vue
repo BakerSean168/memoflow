@@ -158,7 +158,7 @@ import {
   detectBrowserLocale,
   normalizeLocalePreference,
   resolvePresentationLocale,
-} from '@memoflow/utils/shared';
+} from '@memoflow/shared-primitives';
 
 type DateStyle = RegionalPreferences['dateStyle'];
 type TimeStyle = RegionalPreferences['timeStyle'];

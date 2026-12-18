@@ -8,10 +8,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, afterEach, vi } from 'vitest';
 import { errorMessage } from './error-message';
-import { escapeHtml } from './escape-html';
+import { escapeHtml } from '@memoflow/shared-primitives';
 import { parseBoolean, parseNumber, parseString } from './parse-query-value';
 import { withCause, parseJson, parseJsonSafe } from './persistence';
-import { detectBrowserLocale, normalizeLocale, normalizeTheme } from './presentation-preference';
+import { detectBrowserLocale, normalizeLocale, normalizeTheme } from '@memoflow/shared-primitives';
 import {
   DEFAULT_REMINDER_TIME_OF_DAY,
   REMINDER_TIME_OF_DAY_PATTERN,
@@ -192,7 +192,7 @@ import {
 {
   /**
    * Residual 943: escapeHtml dual retired.
-   * Sole body in @memoflow/utils/shared/escape-html; desktop main + app-vue
+   * Sole body in @memoflow/shared-primitives/escape-html (Phase 2c move); desktop main + app-vue
    * safe-markdown import it (local function duals dropped).
    * Residual 945 (soft): formatZodErrors dual retired
    *   (result/format-zod-errors-dual.surface.spec.ts).
@@ -200,8 +200,10 @@ import {
    */
   describe('escapeHtml dual retired (residual 943)', () => {
     const sharedDir = __dirname;
-    const sole = readFileSync(resolve(sharedDir, 'escape-html.ts'), 'utf8');
-    const index = readFileSync(resolve(sharedDir, 'index.ts'), 'utf8');
+    // Issue #1677 Phase 2c: the sole escapeHtml body moved to @memoflow/shared-primitives.
+    const primitivesDir = resolve(sharedDir, '../../../shared-primitives/src');
+    const sole = readFileSync(resolve(primitivesDir, 'escape-html.ts'), 'utf8');
+    const index = readFileSync(resolve(primitivesDir, 'index.ts'), 'utf8');
     const safeMarkdown = readFileSync(
       resolve(sharedDir, '../../../app-vue/src/shared/utils/safe-markdown.ts'),
       'utf8',
@@ -224,11 +226,11 @@ import {
 
     it('desktop main and safe-markdown import sole helper without local dual bodies', () => {
       expect(desktopMain).toContain('Residual 943');
-      expect(desktopMain).toContain("import { escapeHtml } from '@memoflow/utils/shared'");
+      expect(desktopMain).toContain("import { escapeHtml } from '@memoflow/shared-primitives'");
       expect(desktopMain).not.toMatch(/function escapeHtml\b/);
 
       expect(safeMarkdown).toContain('Residual 943');
-      expect(safeMarkdown).toContain("import { escapeHtml } from '@memoflow/utils/shared'");
+      expect(safeMarkdown).toContain("import { escapeHtml } from '@memoflow/shared-primitives'");
       expect(safeMarkdown).not.toMatch(/function escapeHtml\b/);
     });
 
@@ -527,14 +529,16 @@ import {
   /**
    * Residual 1005: presentation preference duals retired
    * (detectBrowserLocale + normalizeLocale + normalizeTheme).
-   * Sole bodies in @memoflow/utils/shared/presentation-preference.
+   * Sole bodies in @memoflow/shared-primitives/presentation-preference (Phase 2c move).
    * Soft residual 1038: tip focused suite numbers track Residual 1038 evidence tip (309/1339).
    * Does not flip §13.2 checkboxes.
    */
   describe('presentation preference duals retired (residual 1005)', () => {
     const sharedDir = __dirname;
-    const sole = readFileSync(resolve(sharedDir, 'presentation-preference.ts'), 'utf8');
-    const index = readFileSync(resolve(sharedDir, 'index.ts'), 'utf8');
+    // Issue #1677 Phase 2c: the sole presentation helpers moved to @memoflow/shared-primitives.
+    const primitivesDir = resolve(sharedDir, '../../../shared-primitives/src');
+    const sole = readFileSync(resolve(primitivesDir, 'presentation-preference.ts'), 'utf8');
+    const index = readFileSync(resolve(primitivesDir, 'index.ts'), 'utf8');
     const webPresentation = readFileSync(
       resolve(sharedDir, '../../../../apps/web/src/auth/presentation.ts'),
       'utf8',
@@ -564,7 +568,7 @@ import {
         ['app-vue-store', appVueStore],
       ] as const) {
         expect(source, label).toContain('Residual 1005');
-        expect(source, label).toContain("from '@memoflow/utils/shared'");
+        expect(source, label).toContain("from '@memoflow/shared-primitives'");
         expect(source, label).toContain('detectBrowserLocale');
         expect(source, label).toContain('normalizeLocale');
         expect(source, label).toContain('normalizeTheme');

@@ -3,7 +3,7 @@
  * 用于将日志发送到远程服务器
  */
 
-import type { LogTransport, LogEntry, LogLevel } from '../types';
+import type { LogTransport, LogEntry, LogLevel } from '@memoflow/shared-primitives';
 
 export interface HttpTransportOptions {
   /** 最小日志级别 */

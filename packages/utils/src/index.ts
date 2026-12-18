@@ -30,8 +30,8 @@ export {
   createTypedEventPort,
   createTypedEventPublisher,
   createTypedEventSubscriber,
-} from './domain/typed-event-port';
-export type { Publisher, Subscriber, TypedEventPort } from './domain/typed-event-port';
+} from '@memoflow/shared-primitives';
+export type { Publisher, Subscriber, TypedEventPort } from '@memoflow/shared-primitives';
 
 // ── errors ──
 export { BusinessRuleViolationError } from './errors/business-rule-violation-error';
@@ -63,9 +63,7 @@ export {
   type LoadingProgress,
 } from './web-initialization-manager';
 
-// ── logger ──
-export { Logger } from './logger/logger';
-export { LoggerFactory, createLogger } from './logger/logger-factory';
-export { ConsoleTransport } from './logger/transports/console-transport';
+// ── logger ── (Issue #1677 Phase 2c: pure logger lives in @memoflow/shared-primitives/logger)
+export { Logger, LoggerFactory, createLogger, ConsoleTransport } from './logger';
 export { HttpTransport } from './logger/transports/http-transport';
-export type { ILogger, LogLevel, LogEntry } from './logger/types';
+export type { ILogger, LogLevel, LogEntry } from './logger';

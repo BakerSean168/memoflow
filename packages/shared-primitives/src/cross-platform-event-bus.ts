@@ -1,3 +1,11 @@
+/**
+ * Environment-agnostic runtime event bus (Issue #1677 Phase 2c).
+ *
+ * Moved here from `@memoflow/utils/domain` so the `layer:shared` layer owns the
+ * pure typed runtime-local event bus; `utils/domain` keeps the
+ * `AppEventRegistry`-typed `eventBus`/`GlobalEventBus` aliases for server code.
+ */
+
 /** 随事件 envelope 传递的投递元数据（at-least-once 幂等去重键等）。 */
 export interface EventDeliveryMetadata {
   aggregateId?: string;
@@ -6,7 +14,7 @@ export interface EventDeliveryMetadata {
 }
 
 import Emittery, { type UnsubscribeFunction } from 'emittery';
-import { createLogger } from '../logger';
+import { createLogger } from './logger';
 
 // 基础类型约束
 type EventMap = Record<string, any>;

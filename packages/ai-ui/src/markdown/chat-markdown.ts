@@ -24,7 +24,7 @@ import sql from 'highlight.js/lib/languages/sql';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
-import { escapeHtml } from '@memoflow/utils/shared';
+import { escapeHtml } from '@memoflow/shared-primitives';
 import { chatMarkdownMath, renderMathHtml } from './chat-markdown-math';
 
 export interface ChatMarkdownLabels {

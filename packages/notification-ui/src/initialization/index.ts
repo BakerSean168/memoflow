@@ -13,8 +13,7 @@ import type {
   NotificationDispatchInAppEvent,
   NotificationEventMap,
 } from '@memoflow/notification-contracts';
-import { createTypedEventSubscriber, eventBus } from '@memoflow/utils/domain';
-import { createLogger } from '@memoflow/utils/logger';
+import { createLogger, createTypedEventSubscriber, eventBus } from '@memoflow/shared-primitives';
 import type { NotificationInvalidationDispatcher } from '../notification-ui-host';
 
 const logger = createLogger('notification:init');

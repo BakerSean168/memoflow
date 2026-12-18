@@ -24,8 +24,8 @@ import sql from 'highlight.js/lib/languages/sql';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
-// Residual 943: escapeHtml dual retired — @memoflow/utils/shared sole helper.
-import { escapeHtml } from '@memoflow/utils/shared';
+// Residual 943: escapeHtml dual retired — @memoflow/shared-primitives sole helper (Phase 2c).
+import { escapeHtml } from '@memoflow/shared-primitives';
 
 const ALLOWED_CALLOUT_TYPES = new Set([
   'abstract',

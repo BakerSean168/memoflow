@@ -3,7 +3,7 @@
  * 仅支持 Node.js 环境
  */
 
-import type { LogTransport, LogEntry, LogLevel } from '../types';
+import type { LogTransport, LogEntry, LogLevel } from '@memoflow/shared-primitives';
 
 export interface FileTransportOptions {
   /** 最小日志级别 */

@@ -1,3 +1,9 @@
+/**
+ * Environment-agnostic typed event port helpers (Issue #1677 Phase 2c).
+ *
+ * Moved here from `@memoflow/utils/domain`.
+ */
+
 type TypedEventMap = Record<string, unknown>;
 
 export interface Publisher<TEvents extends TypedEventMap> {
