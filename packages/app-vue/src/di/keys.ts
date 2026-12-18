@@ -9,7 +9,7 @@ import type { GoalDraftCheckpointStore } from '@memoflow/goal-ui';
 
 import type { InjectionKey, Ref } from 'vue';
 import type { CloudAuthDesktopClientPort } from '@memoflow/cloud-auth-contracts';
-import type { ExternalAgentClientPort } from '@memoflow/agent-gateway';
+import type { ExternalAgentClientPort } from '@memoflow/cloud-auth-contracts';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { ElectronBridge } from '@memoflow/desktop-contracts';
 import type { LocalAgentClient, AgentRegistryClient } from '@memoflow/ai-client';

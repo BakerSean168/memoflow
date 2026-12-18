@@ -1161,9 +1161,6 @@ importers:
       '@memoflow/account-ui':
         specifier: workspace:*
         version: link:../../packages/account-ui
-      '@memoflow/agent-gateway':
-        specifier: workspace:*
-        version: link:../../packages/agent-gateway
       '@memoflow/ai-client':
         specifier: workspace:*
         version: link:../../packages/ai-client
@@ -1413,9 +1410,6 @@ importers:
       '@memoflow/account-contracts':
         specifier: workspace:*
         version: link:../account-contracts
-      '@memoflow/agent-gateway':
-        specifier: workspace:*
-        version: link:../agent-gateway
       '@memoflow/cloud-auth-contracts':
         specifier: workspace:*
         version: link:../cloud-auth-contracts
@@ -1468,6 +1462,9 @@ importers:
       '@memoflow/ai-contracts':
         specifier: workspace:*
         version: link:../ai-contracts
+      '@memoflow/cloud-auth-contracts':
+        specifier: workspace:*
+        version: link:../cloud-auth-contracts
       '@memoflow/goal-contracts':
         specifier: workspace:*
         version: link:../goal-contracts
@@ -1958,9 +1955,6 @@ importers:
       '@memoflow/account-ui':
         specifier: workspace:*
         version: link:../account-ui
-      '@memoflow/agent-gateway':
-        specifier: workspace:*
-        version: link:../agent-gateway
       '@memoflow/ai-client':
         specifier: workspace:*
         version: link:../ai-client
@@ -1973,9 +1967,9 @@ importers:
       '@memoflow/cloud-auth-contracts':
         specifier: workspace:*
         version: link:../cloud-auth-contracts
-      '@memoflow/data-portability':
+      '@memoflow/data-portability-contracts':
         specifier: workspace:*
-        version: link:../data-portability
+        version: link:../data-portability-contracts
       '@memoflow/desktop-contracts':
         specifier: workspace:*
         version: link:../desktop-contracts
@@ -1991,9 +1985,6 @@ importers:
       '@memoflow/ipc-client':
         specifier: workspace:*
         version: link:../ipc-client
-      '@memoflow/label':
-        specifier: workspace:*
-        version: link:../label
       '@memoflow/label-contracts':
         specifier: workspace:*
         version: link:../label-contracts
@@ -2003,9 +1994,9 @@ importers:
       '@memoflow/notification-ui':
         specifier: workspace:*
         version: link:../notification-ui
-      '@memoflow/relation':
+      '@memoflow/relation-contracts':
         specifier: workspace:*
-        version: link:../relation
+        version: link:../relation-contracts
       '@memoflow/repository-client':
         specifier: workspace:*
         version: link:../repository-client
@@ -2288,6 +2279,9 @@ importers:
 
   packages/data-portability-contracts:
     dependencies:
+      '@memoflow/transport-contracts':
+        specifier: workspace:*
+        version: link:../transport-contracts
       zod:
         specifier: ^4.6.5
         version: 4.6.5
@@ -2685,9 +2679,6 @@ importers:
       '@memoflow/time':
         specifier: workspace:*
         version: link:../time
-      '@memoflow/transport-contracts':
-        specifier: workspace:*
-        version: link:../transport-contracts
       '@memoflow/utils':
         specifier: workspace:*
         version: link:../utils
@@ -2698,6 +2689,9 @@ importers:
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils
+      '@memoflow/transport-contracts':
+        specifier: workspace:*
+        version: link:../transport-contracts
       '@powersync/node':
         specifier: 1.1.0
         version: 1.1.0(better-sqlite3@13.0.3)
@@ -2719,6 +2713,9 @@ importers:
       '@memoflow/shared-primitives':
         specifier: workspace:*
         version: link:../shared-primitives
+      '@memoflow/transport-contracts':
+        specifier: workspace:*
+        version: link:../transport-contracts
       zod:
         specifier: ^4.6.5
         version: 4.6.5

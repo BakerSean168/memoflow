@@ -5,7 +5,7 @@ import { createAccountHttpClient } from '@memoflow/account-client';
 import type { AIClientPort, AssistantRuntimeClient } from '@memoflow/ai-client';
 import { createAIHttpClient, createAssistantRuntimeHttpClient } from '@memoflow/ai-client';
 import type { GoalClientPort } from '@memoflow/goal-client';
-import type { LabelClientPort } from '@memoflow/label/client';
+import type { LabelClientPort } from '@memoflow/label-contracts';
 import { createLabelHttpClient } from '@memoflow/label/client';
 import { createGoalHttpClient } from '@memoflow/goal-client';
 import type { NotificationClientPort } from '@memoflow/notification-client';

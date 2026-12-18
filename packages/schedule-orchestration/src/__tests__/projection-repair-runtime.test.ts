@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SchedulingOwner, SchedulingReconcileReceipt } from '@memoflow/schedule-contracts';
 import { createCompositeRuntimeContribution } from '../runtime/composite-runtime';
-import { createScheduleOrchestrationModule } from '../infrastructure-server';
+import { createScheduleOrchestrationModule } from '../server/infrastructure';
 import {
   createProjectionRepairRuntime,
   defineProjectionRepairLane,

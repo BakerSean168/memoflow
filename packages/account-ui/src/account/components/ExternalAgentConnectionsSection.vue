@@ -5,7 +5,7 @@ import type {
   OAuthConnection,
   ScopedPatSummary,
   ExternalAgentFailureCode,
-} from '@memoflow/agent-gateway';
+} from '@memoflow/cloud-auth-contracts';
 import {
   AlertDialog,
   AlertDialogContent,

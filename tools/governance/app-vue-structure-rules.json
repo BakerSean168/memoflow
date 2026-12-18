@@ -272,13 +272,13 @@
           "from": "@memoflow/repository-client"
         },
         {
-          "from": "@memoflow/relation/client"
+          "from": "@memoflow/relation-contracts"
         },
         {
           "from": "@memoflow/routine-client"
         },
         {
-          "from": "@memoflow/label/client"
+          "from": "@memoflow/label-contracts"
         }
       ],
       "requireTypeAliases": [

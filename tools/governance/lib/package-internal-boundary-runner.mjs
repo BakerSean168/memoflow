@@ -10,7 +10,23 @@ const legacy = [
   'controllers',
   'electron-entry',
 ];
-const dbSpecifiers = ['@memoflow/database', '@prisma/client'];
+/**
+ * External implementation roots that `server/domain` and `server/application`
+ * must never import (Issue #1677 Phase 2).
+ *
+ * Database/ORM, HTTP framework, desktop shell runtime, the local sync schema and
+ * the two transport implementation packages. Domain and application code talk to
+ * ports; only `server/infrastructure` and the composition roots may reach these.
+ */
+const implementationSpecifiers = [
+  '@memoflow/database',
+  '@prisma/client',
+  'express',
+  'electron',
+  '@memoflow/powersync-schema',
+  '@memoflow/http-client',
+  '@memoflow/ipc-client',
+];
 const rules = [
   {
     layer: 'server/domain',
@@ -23,7 +39,7 @@ const rules = [
       'api',
       ...legacy,
     ],
-    forbiddenExternalSpecifiers: dbSpecifiers,
+    forbiddenExternalSpecifiers: implementationSpecifiers,
   },
   {
     layer: 'server/application',
@@ -35,7 +51,7 @@ const rules = [
       'api',
       ...legacy,
     ],
-    forbiddenExternalSpecifiers: dbSpecifiers,
+    forbiddenExternalSpecifiers: implementationSpecifiers,
   },
   {
     layer: 'server/transport',

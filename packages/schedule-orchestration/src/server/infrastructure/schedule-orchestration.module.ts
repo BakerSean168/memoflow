@@ -11,15 +11,15 @@ import {
 import type {
   CreateScheduleOrchestrationModuleOptions,
   ScheduleOrchestrationModule,
-} from '../ports/projection';
+} from '../../ports/projection';
 import {
   defineProjectionRepairLane,
   type ProjectionRepairLane,
-} from '../runtime/projection-repair-runtime';
-import { createCompositeRuntimeContribution } from '../runtime/composite-runtime';
-import { createGoalProjectionRuntime } from '../runtime/goal-projection-runtime';
-import { createProjectionRepairRuntime } from '../runtime/projection-repair-runtime';
-import { createTaskProjectionRuntime } from '../runtime/task-projection-runtime';
+} from '../../runtime/projection-repair-runtime';
+import { createCompositeRuntimeContribution } from '../../runtime/composite-runtime';
+import { createGoalProjectionRuntime } from '../../runtime/goal-projection-runtime';
+import { createProjectionRepairRuntime } from '../../runtime/projection-repair-runtime';
+import { createTaskProjectionRuntime } from '../../runtime/task-projection-runtime';
 
 /**
  * System scheduling composition after routine-local slice 6.

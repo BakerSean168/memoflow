@@ -13,4 +13,4 @@ export type { IResultHttpClient };
 export type { IResultIpcClient } from '@memoflow/ipc-client';
 
 // ============ Port Interface Re-exports ============
-export type { IDataPortabilityApiClient } from '../../application-client/ports/data-portability-api-client.port';
+export type { IDataPortabilityApiClient } from '@memoflow/data-portability-contracts';

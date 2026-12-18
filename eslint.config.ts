@@ -129,6 +129,51 @@ const tierUiPackageSourceGlobs = [
   'packages/ui-host-contracts/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
 ] as const;
 
+/**
+ * Server/domain implementation packages (Issue #1677 Phase 2).
+ *
+ * `tier:server` marks a feature's server tier; `platform:server` marks
+ * infrastructure that only the API/Migrator deployables may reach (database).
+ * Client shells must consume the `*-contracts` seam instead of either family.
+ *
+ * The ban is expressed here as a file-level import rule rather than an Nx
+ * `notDependOnLibsWithTags` entry: Nx evaluates tag bans over the transitive
+ * project graph, so a legitimate `app-vue -> ai-ui -> ai` path (and the
+ * test-utils -> database dev edge) would be rejected even though the shell
+ * never imports the server package itself.
+ */
+const serverImplementationSpecifiers = [
+  // Server/domain main barrels. Client shells must import the `*-contracts` port
+  // instead. These are exact specifiers, so the `./client` seam of the same
+  // package stays available to the composition roots (apps/web, apps/desktop,
+  // app-react registry) that wire the HTTP/IPC factories.
+  '@memoflow/account',
+  '@memoflow/ai',
+  '@memoflow/data-portability',
+  '@memoflow/goal',
+  '@memoflow/label',
+  '@memoflow/notification',
+  '@memoflow/relation',
+  '@memoflow/repository',
+  '@memoflow/routine',
+  '@memoflow/schedule',
+  '@memoflow/schedule-orchestration',
+  '@memoflow/setting',
+  '@memoflow/task',
+  // platform:server infrastructure has no client seam at all.
+  '@memoflow/database',
+] as const;
+
+/**
+ * Client shell source roots that must stay free of server implementation
+ * packages: the shared Vue/React app shells and the Web deployable.
+ */
+const clientShellSourceGlobs = [
+  'packages/app-vue/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+  'packages/app-react/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}',
+  'apps/web/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
+] as const;
+
 const moduleBoundaryDepConstraints = [
   {
     // Workspace compositions may consume domain leaves, never each other or implementations.
@@ -183,6 +228,14 @@ const moduleBoundaryDepConstraints = [
     // leaves layer:service source tags unconstrained (default allow-all).
     sourceTag: 'layer:service',
     onlyDependOnLibsWithTags: ['layer:shared'],
+  },
+  {
+    // Issue #1677 Phase 2: `platform:server` marks deployable-only infrastructure
+    // (database, migrator). Without an explicit entry Nx leaves the tag
+    // unconstrained; this pins the allowed direction so a client or UI package
+    // can never be reached from the server platform.
+    sourceTag: 'platform:server',
+    notDependOnLibsWithTags: ['tier:client', 'tier:ui', 'scope:app-vue', 'scope:app-react'],
   },
   {
     // Platform contracts (including cloud-auth-contracts) only depend on foundational
@@ -541,6 +594,54 @@ export default tseslint.config(
                 group: [...transportImplementationImportGroups],
                 message:
                   'Issue #1677 Phase 1: tier:ui packages must not import the transport implementation packages. Use @memoflow/transport-contracts/result for error presentation and @memoflow/desktop-contracts for the Preload bridge contract.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      // Issue #1677 Phase 2: client shells consume `*-contracts` seams, never the
+      // server/domain or platform:server implementation packages. This is the
+      // direct-import counterpart to the tier:ui transport ban above and keeps
+      // the Nx project graph free of shell -> server production edges.
+      files: [...clientShellSourceGlobs],
+      ignores: [
+        '**/__tests__/**',
+        '**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}',
+        '**/e2e/**',
+        '**/src/test/**',
+        '**/src/testing/**',
+      ],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: [
+              {
+                name: 'date-fns',
+                message:
+                  'ADR-037/TIME-1206: import time from @memoflow/time. Production date-fns is confined to packages/time/src/engine/**; legacy exemptions are retired.',
+              },
+              ...serverImplementationSpecifiers.map((name) => ({
+                name,
+                message:
+                  'Issue #1677 Phase 2: client shells must not import server/domain or platform:server packages. Import the corresponding *-contracts port instead (label-contracts, relation-contracts, data-portability-contracts, cloud-auth-contracts, ...).',
+              })),
+            ],
+            patterns: [
+              {
+                group: ['@memoflow/test-utils', '@memoflow/test-utils/*'],
+                message: 'Production code must not import test-only utilities.',
+              },
+              {
+                group: ['date-fns/*', 'date-fns/fp', 'date-fns/locale', 'date-fns/locale/*'],
+                message: 'ADR-037: date-fns subpaths are engine-only. Use @memoflow/time.',
+              },
+              {
+                group: ['@memoflow/database/*'],
+                message:
+                  'Issue #1677 Phase 2: client shells must not import platform:server infrastructure. Use the appropriate *-contracts seam instead.',
               },
             ],
           },
