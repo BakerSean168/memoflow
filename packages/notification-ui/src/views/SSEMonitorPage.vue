@@ -82,12 +82,13 @@ import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ArrowLeft, Radio } from '@lucide/vue';
 import { Button, Badge, ScrollArea } from '@memoflow/ui-vue-shadcn';
-import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationUiHost } from '../notification-ui-host';
 
-const ModuleHeader = notificationUiHost.components.ModuleHeader;
-const productTimeRevision = notificationUiHost.productTimeRevision;
-const getProductTime = (): ReturnType<typeof notificationUiHost.getProductTime> =>
-  notificationUiHost.getProductTime();
+const notificationHost = useNotificationUiHost();
+const ModuleHeader = notificationHost.components.ModuleHeader;
+const productTimeRevision = notificationHost.productTimeRevision;
+const getProductTime = (): ReturnType<typeof notificationHost.getProductTime> =>
+  notificationHost.getProductTime();
 
 interface SSEMessage {
   time: number;

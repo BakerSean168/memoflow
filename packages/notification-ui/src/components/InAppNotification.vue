@@ -60,15 +60,16 @@ import { Button } from '@memoflow/ui-vue-shadcn';
 import { X } from '@lucide/vue';
 import type { NotificationItem } from './types';
 import {
-  notificationUiHost,
+  useNotificationUiHost,
   type NotificationSemanticElevation,
   type NotificationSemanticTone,
 } from '../notification-ui-host';
 
+const notificationHost = useNotificationUiHost();
 const semanticElevationClass = (elevation: NotificationSemanticElevation): string =>
-  notificationUiHost.semanticElevationClass(elevation);
+  notificationHost.semanticElevationClass(elevation);
 const semanticToneBorderClass = (tone: NotificationSemanticTone): string =>
-  notificationUiHost.semanticToneBorderClass(tone);
+  notificationHost.semanticToneBorderClass(tone);
 
 const { t } = useI18n();
 

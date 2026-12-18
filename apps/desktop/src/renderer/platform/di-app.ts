@@ -116,7 +116,7 @@ export function installDesktopAppServices(
   installAccountUiHost();
   installGoalUiHost();
   installTaskUiHost();
-  installNotificationUiHost();
+  installNotificationUiHost(app);
   installRepositoryUiHost();
   installRoutineUiHost(app);
   const bridge = requireElectronBridge('installDesktopAppServices');

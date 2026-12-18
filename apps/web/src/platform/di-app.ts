@@ -163,7 +163,7 @@ export function installAppServices(app: App): void {
   installGoalUiHost();
   installAiUiHost();
   installTaskUiHost();
-  installNotificationUiHost();
+  installNotificationUiHost(app);
   installRepositoryUiHost();
   installRoutineUiHost(app);
   app.provide(ACCOUNT_SERVICE_KEY, accountService);

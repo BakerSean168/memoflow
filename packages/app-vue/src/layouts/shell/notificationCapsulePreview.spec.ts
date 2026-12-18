@@ -9,7 +9,8 @@ import { createI18n } from 'vue-i18n';
 import { expect, it, vi } from 'vitest';
 import { ok } from '@memoflow/transport-contracts/result';
 import { NOTIFICATION_SERVICE_KEY } from '../../di/keys';
-import { installNotificationUiHost } from '../../di/notification-ui-host';
+import { createNotificationUiHost } from '../../di/notification-ui-host';
+import { NOTIFICATION_UI_HOST_KEY } from '@memoflow/notification-ui/host';
 import { NotificationCapsulePreview } from '@memoflow/notification-ui';
 import {
   createServerStateRuntime,
@@ -18,7 +19,7 @@ import {
 } from '../../platform/server-state';
 import ModuleCapsule from './ModuleCapsule.vue';
 
-installNotificationUiHost();
+const notificationHost = createNotificationUiHost();
 
 it('reuses the notification owner queries through hover, pin and keyboard reopen', async () => {
   vi.useFakeTimers();
@@ -56,6 +57,7 @@ it('reuses the notification owner queries through hover, pin and keyboard reopen
         }),
       ],
       provide: {
+        [NOTIFICATION_UI_HOST_KEY as symbol]: notificationHost,
         [NOTIFICATION_SERVICE_KEY as symbol]: {
           findNotifications,
           getUnreadCount,

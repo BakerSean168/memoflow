@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide, ref } from 'vue';
-import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationUiHost } from '../notification-ui-host';
 import { SERVER_STATE_IDENTITY_SCOPE_KEY } from '@notification-ui-test-host/platform/server-state';
 import { NOTIFICATION_SERVICE_KEY } from '@notification-ui-test-host/di/keys';
 import type { NotificationClientPort } from '@memoflow/notification-client';
@@ -116,7 +116,8 @@ function renderScenario(scenario: Scenario) {
   return {
     components: { NotificationCapsulePreview },
     setup() {
-      const runtime = notificationUiHost.useServerStateRuntime();
+      const notificationHost = useNotificationUiHost();
+      const runtime = notificationHost.useServerStateRuntime();
       runtime.queryClient.clear();
       const identity = ref(scenario === 'NoIdentity' ? '' : 'storybook');
       provide(SERVER_STATE_IDENTITY_SCOPE_KEY, () => identity.value);
@@ -189,14 +190,14 @@ function renderScenario(scenario: Scenario) {
         };
       };
       if (scenario === 'Refreshing' || scenario === 'CachedRefreshError') {
-        const params = notificationUiHost.canonicalizeNotificationListQuery({
+        const params = notificationHost.canonicalizeNotificationListQuery({
           page: 1,
           limit: 8,
           needsAttention: true,
           archiveState: 'active',
         });
         runtime.queryClient.setQueryData(
-          notificationUiHost.notificationQueryKeys.list(identity.value, params),
+          notificationHost.notificationQueryKeys.list(identity.value, params),
           scenario === 'CachedRefreshError'
             ? { ...snapshot(params), notifications: [], total: 0, hasMore: false }
             : snapshot(params),

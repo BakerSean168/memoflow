@@ -18,7 +18,7 @@ export {
 } from './cloud-avatar-sync-store';
 export { installGoalUiHost } from './goal-ui-host';
 export { installTaskUiHost } from './task-ui-host';
-export { installNotificationUiHost } from './notification-ui-host';
+export { createNotificationUiHost, installNotificationUiHost } from './notification-ui-host';
 export { installSettingUiHost } from './setting-ui-host';
 export { installRepositoryUiHost } from './repository-ui-host';
 export { createRoutineUiHost, installRoutineUiHost } from './routine-ui-host';

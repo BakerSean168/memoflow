@@ -17,10 +17,11 @@ import { MAX_BUSINESS_TABS, MODULE_TITLE_KEYS, useAppShellStore } from './useApp
 import { useTabObjectTitle } from './useTabTitle';
 import { keyboard } from '../../shared/keyboard/runtime';
 import { installShellTestCleanup } from '../../test/shell-cleanup';
-import { installNotificationUiHost } from '../../di/notification-ui-host';
+import { createNotificationUiHost } from '../../di/notification-ui-host';
+import { NOTIFICATION_UI_HOST_KEY } from '@memoflow/notification-ui/host';
 
 installShellTestCleanup();
-installNotificationUiHost();
+const notificationHost = createNotificationUiHost();
 installAccountUiHost();
 
 vi.mock('@memoflow/notification-ui', async (importOriginal) => {
@@ -407,6 +408,7 @@ async function mountShell(
       plugins: [pinia, router, i18n],
       provide: {
         'memoflow.aiControlsAvailable': aiControlsAvailable,
+        [NOTIFICATION_UI_HOST_KEY as symbol]: notificationHost,
         ...(updateService ? { [DESKTOP_UPDATE_SERVICE_KEY as symbol]: updateService } : {}),
         // The shell owns the profile editor dialog; its account seam lives at the
         // app root in production, so the shell spec supplies the same slot.

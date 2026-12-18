@@ -48,9 +48,10 @@ import { useI18n } from 'vue-i18n';
 import { DEFAULT_LIST_AUTO_ANIMATE_OPTIONS, vAutoAnimate } from '@memoflow/ui-vue-shadcn';
 import NotificationItem from './NotificationItem.vue';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
-import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationUiHost } from '../notification-ui-host';
 
-const vKeyboardList = notificationUiHost.vKeyboardList;
+const notificationHost = useNotificationUiHost();
+const vKeyboardList = notificationHost.vKeyboardList;
 
 interface Props {
   notifications: NotificationClientDTO[];

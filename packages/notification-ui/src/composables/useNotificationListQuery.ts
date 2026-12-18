@@ -13,7 +13,7 @@ import { useQuery } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import type { NotificationClientDTO } from '@memoflow/notification-contracts';
 import { translateResultErrorMessage } from '@memoflow/transport-contracts/result';
-import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationUiHost } from '../notification-ui-host';
 import { nextAttentionRefresh } from './notificationAttentionRefresh';
 import { useNotificationStore, type NotificationFilter } from '../stores/notification-store';
 
@@ -41,16 +41,17 @@ export interface UseNotificationListQueryOptions {
  * 创建基于 query cache 的 identity-scoped 通知列表查询。
  */
 export function useNotificationListQuery(options: UseNotificationListQueryOptions = {}) {
-  const service = notificationUiHost.useStrictInject(
-    notificationUiHost.NOTIFICATION_SERVICE_KEY,
+  const notificationHost = useNotificationUiHost();
+  const service = notificationHost.useStrictInject(
+    notificationHost.NOTIFICATION_SERVICE_KEY,
     'NotificationService',
   );
-  const resolveIdentityScope = notificationUiHost.useServerStateIdentityScope();
+  const resolveIdentityScope = notificationHost.useServerStateIdentityScope();
   const store = useNotificationStore();
   const { t } = useI18n();
 
   const canonical = computed(() =>
-    notificationUiHost.canonicalizeNotificationListQuery({
+    notificationHost.canonicalizeNotificationListQuery({
       page: options.page ?? store.pagination.page,
       limit: options.limit ?? store.pagination.pageSize,
       isRead: options.isRead,
@@ -66,9 +67,9 @@ export function useNotificationListQuery(options: UseNotificationListQueryOption
     const identityScope = resolveIdentityScope();
     const params = canonical.value;
     return {
-      queryKey: notificationUiHost.notificationQueryKeys.list(identityScope, params),
+      queryKey: notificationHost.notificationQueryKeys.list(identityScope, params),
       queryFn: () =>
-        notificationUiHost.resultQueryFn(() =>
+        notificationHost.resultQueryFn(() =>
           service.findNotifications(params as Parameters<typeof service.findNotifications>[0]),
         )(),
       enabled: !!resolveIdentityScope(),
@@ -83,7 +84,7 @@ export function useNotificationListQuery(options: UseNotificationListQueryOption
           'CONFLICT',
           'VALIDATION_ERROR',
         ].includes(String((error as { code?: string }).code)) && count < 3,
-      staleTime: notificationUiHost.NOTIFICATION_STALE_TIME_MS,
+      staleTime: notificationHost.NOTIFICATION_STALE_TIME_MS,
       refetchInterval: (state) => nextAttentionRefresh(state.state.data?.nextAttentionAt),
       refetchIntervalInBackground: true,
     };
