@@ -12,8 +12,9 @@ import { installScheduleUiHost } from '../di/schedule-ui-host';
 
 installScheduleUiHost();
 
-import AppShell from '../layouts/shell/AppShell.vue';
+import ShellHost from '../layouts/shell/ShellHost.vue';
 import ShellHomeRoute from '../layouts/shell/shell-home-route';
+import { isMobileShellWindow, mobileSectionLocation } from '../layouts/shell/shell-fork';
 
 // Module routes
 import { accountRoutes } from '@memoflow/account-ui';
@@ -42,6 +43,22 @@ function withComponentOverrides(
       );
     }
     return next;
+  });
+}
+
+/**
+ * `/ai/chat` redirects to the root workspace. The narrow shell keeps its three
+ * first-level pages in the root URL, so the redirect has to carry the AI intent
+ * (`/?section=ai`) there. Wide viewports keep the historical redirect to `/`.
+ */
+function withNarrowAiIntent(routes: RouteRecordRaw[]): RouteRecordRaw[] {
+  return routes.map((route): RouteRecordRaw => {
+    if (route.name !== 'ai-chat') return route;
+    return {
+      path: route.path,
+      name: route.name,
+      redirect: () => (isMobileShellWindow() ? mobileSectionLocation('ai') : '/'),
+    };
   });
 }
 
@@ -79,7 +96,7 @@ export function createAppRouter(options?: {
     },
     {
       path: '/',
-      component: AppShell,
+      component: ShellHost,
       meta: { requiresAuth: true },
       children: [
         {
@@ -97,7 +114,7 @@ export function createAppRouter(options?: {
         ...scheduleRoutes,
         ...repositoryRoutes,
         ...notificationRoutes,
-        ...aiRoutes,
+        ...withNarrowAiIntent(aiRoutes),
         ...settingRoutes,
         // Host-provided additional routes
         ...additionalRoutes,

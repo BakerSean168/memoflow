@@ -16,6 +16,7 @@ describe('createAppRouter', () => {
   });
 
   it('redirects the legacy /ai/chat entry to the AI workspace root', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
     const router = createAppRouter({
       history: createMemoryHistory(),
       canAccessApp: () => true,
@@ -25,6 +26,21 @@ describe('createAppRouter', () => {
 
     expect(router.currentRoute.value.name).toBe('ai-workspace');
     expect(router.currentRoute.value.path).toBe('/');
+    expect(router.currentRoute.value.query.section).toBeUndefined();
+  });
+
+  it('keeps the AI intent when the narrow shell redirects the legacy /ai/chat entry', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    const router = createAppRouter({
+      history: createMemoryHistory(),
+      canAccessApp: () => true,
+    });
+
+    await router.push('/ai/chat');
+
+    expect(router.currentRoute.value.name).toBe('ai-workspace');
+    expect(router.currentRoute.value.path).toBe('/');
+    expect(router.currentRoute.value.query.section).toBe('ai');
   });
 
   it('defaults the /auth route to the platform AuthApp entry (not in-shell guest AuthView)', async () => {
