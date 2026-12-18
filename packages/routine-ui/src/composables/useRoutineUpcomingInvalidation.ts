@@ -1,5 +1,5 @@
 import { onScopeDispose } from 'vue';
-import { routineUiHost } from '../routine-ui-host';
+import { useRoutineUiHost } from '../routine-ui-host';
 
 /**
  * Re-run a Routine owner read when the renderer server-state authority invalidates this
@@ -12,8 +12,9 @@ import { routineUiHost } from '../routine-ui-host';
  * Web/API mutation、PowerSync 同步与重连。消费方只订阅此入口，不在单个保存回调打补丁。
  */
 export function useRoutineUpcomingInvalidation(refresh: () => void): void {
-  const runtime = routineUiHost.useServerStateRuntime();
-  const resolveIdentityScope = routineUiHost.useServerStateIdentityScope();
+  const routineHost = useRoutineUiHost();
+  const runtime = routineHost.useServerStateRuntime();
+  const resolveIdentityScope = routineHost.useServerStateIdentityScope();
   const stop = runtime.dispatcher.subscribe((event) => {
     if (event.target !== 'routine-upcoming') return;
     if (event.identityScope !== resolveIdentityScope()) return;

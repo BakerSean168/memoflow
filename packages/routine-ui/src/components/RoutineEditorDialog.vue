@@ -174,11 +174,12 @@
 </template>
 
 <script setup lang="ts">
-import { routineUiHost } from '../routine-ui-host';
+import { useRoutineUiHost } from '../routine-ui-host';
+const routineHost = useRoutineUiHost();
 const { getProductTime, getProductTodayYmd, useDialogCloseGuard, useTransientFeedback } =
-  routineUiHost;
+  routineHost;
 const { ProductAutoTextarea, ProductEditorFrame, ProductInlineValidation, ProductPropertyChip } =
-  routineUiHost.components;
+  routineHost.components;
 
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';

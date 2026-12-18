@@ -1,4 +1,4 @@
-import type { Component, InjectionKey, Ref } from 'vue';
+import { inject, type Component, type InjectionKey, type Ref } from 'vue';
 import type { RoutineClientPort } from '@memoflow/routine-client';
 import type { Ymd } from '@memoflow/shared-primitives';
 import type { PlatformRendererHost } from '@memoflow/ui-host-contracts';
@@ -41,7 +41,23 @@ export interface RoutineUiHost extends PlatformRendererHost {
   endOfDayMs(value: number): number;
 }
 
-export let routineUiHost: RoutineUiHost;
-export function bindRoutineUiHost(host: RoutineUiHost): void {
-  routineUiHost = host;
+/**
+ * Scoped injection key for the Routine renderer host (#1677 决策 2).
+ *
+ * The host is provided once by the renderer composition root (`app-vue`) and
+ * resolved through Vue's provide/inject tree. No module-level mutable singleton
+ * is bound any more, so multiple renderer instances and unit tests each own an
+ * isolated host.
+ */
+export const ROUTINE_UI_HOST_KEY: InjectionKey<RoutineUiHost> = Symbol('RoutineUiHost');
+
+/** Resolve the provided Routine host; throws when mounted outside the composition root. */
+export function useRoutineUiHost(): RoutineUiHost {
+  const host = inject(ROUTINE_UI_HOST_KEY, null);
+  if (!host) {
+    throw new Error(
+      'RoutineUiHost is not provided. Provide it via ROUTINE_UI_HOST_KEY in the renderer composition root.',
+    );
+  }
+  return host;
 }

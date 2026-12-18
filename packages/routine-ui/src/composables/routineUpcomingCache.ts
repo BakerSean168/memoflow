@@ -1,7 +1,7 @@
-import { routineUiHost } from '../routine-ui-host';
 import type { QueryClient } from '@tanstack/vue-query';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 import type { RoutineClientPort } from '@memoflow/routine-client';
+import type { RoutineUiHost } from '../routine-ui-host';
 
 export interface FetchRoutineUpcomingCachedInput {
   queryClient: QueryClient;
@@ -15,22 +15,28 @@ export interface FetchRoutineUpcomingCachedInput {
 }
 
 /**
+ * Host capabilities the shared Routine occurrence read needs. Passed explicitly
+ * instead of read from a module singleton so the read stays pure and each
+ * renderer instance supplies its own scoped host (#1677 决策 2).
+ */
+export type RoutineUpcomingCacheHost = Pick<
+  RoutineUiHost,
+  'routineUpcomingQueryKeys' | 'ROUTINE_UPCOMING_STALE_TIME_MS'
+>;
+
+/**
  * Identity/range-scoped Routine occurrence read shared by the header capsule and Planner.
  * QueryClient owns freshness/in-flight dedupe so Popover unmounts never reset the cache.
  */
 export async function fetchRoutineUpcomingCached(
   input: FetchRoutineUpcomingCachedInput,
+  host: RoutineUpcomingCacheHost,
 ): Promise<RoutineUpcomingOccurrence[]> {
   const limit = input.limit ?? 500;
   const now = Date.now();
   return input.queryClient.fetchQuery<RoutineUpcomingOccurrence[]>({
     queryKey: [
-      ...routineUiHost.routineUpcomingQueryKeys.range(
-        input.identityScope,
-        input.start,
-        input.end,
-        limit,
-      ),
+      ...host.routineUpcomingQueryKeys.range(input.identityScope, input.start, input.end, limit),
       ...(input.includeElapsed ? ['elapsed'] : []),
     ],
     staleTime: input.force
@@ -45,7 +51,7 @@ export async function fetchRoutineUpcomingCached(
             Infinity,
           );
           return Math.min(
-            routineUiHost.ROUTINE_UPCOMING_STALE_TIME_MS,
+            host.ROUTINE_UPCOMING_STALE_TIME_MS,
             Math.max(0, (nextDue ?? Infinity) - now),
           );
         },

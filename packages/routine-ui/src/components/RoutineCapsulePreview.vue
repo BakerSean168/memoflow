@@ -139,7 +139,8 @@ import {
   SnoozeMenu,
   vAutoAnimate,
 } from '@memoflow/ui-vue-shadcn';
-import { routineUiHost } from '../routine-ui-host';
+import { useRoutineUiHost } from '../routine-ui-host';
+const routineHost = useRoutineUiHost();
 const {
   ROUTINE_SERVICE_KEY,
   endOfDayMs,
@@ -149,8 +150,8 @@ const {
   useServerStateIdentityScope,
   useServerStateRuntime,
   useStrictInject,
-} = routineUiHost;
-const { CapsulePreviewHeader, CapsulePreviewShell, CapsulePreviewState } = routineUiHost.components;
+} = routineHost;
+const { CapsulePreviewHeader, CapsulePreviewShell, CapsulePreviewState } = routineHost.components;
 
 import { computed, onMounted, onScopeDispose, ref, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -302,13 +303,16 @@ async function load(force = false): Promise<void> {
   const now = Date.now();
   const range = todayRange(now);
   try {
-    const next = await fetchRoutineUpcomingCached({
-      queryClient: runtime.queryClient,
-      identityScope: resolveIdentityScope(),
-      service,
-      ...range,
-      force,
-    });
+    const next = await fetchRoutineUpcomingCached(
+      {
+        queryClient: runtime.queryClient,
+        identityScope: resolveIdentityScope(),
+        service,
+        ...range,
+        force,
+      },
+      routineHost,
+    );
     if (version !== request) return;
     applyUpcoming(next, now);
   } catch {

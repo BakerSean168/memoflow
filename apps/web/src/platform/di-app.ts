@@ -165,7 +165,7 @@ export function installAppServices(app: App): void {
   installTaskUiHost();
   installNotificationUiHost();
   installRepositoryUiHost();
-  installRoutineUiHost();
+  installRoutineUiHost(app);
   app.provide(ACCOUNT_SERVICE_KEY, accountService);
   app.provide(AUTH_SERVICE_KEY, authService);
   app.provide(CLOUD_ACCOUNT_SECURITY_KEY, authService);

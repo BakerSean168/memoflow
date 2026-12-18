@@ -3,7 +3,7 @@ import { provide } from 'vue';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 import type { RoutineClientPort } from '@memoflow/routine-client';
-import { routineUiHost } from '../routine-ui-host';
+import { useRoutineUiHost } from '../routine-ui-host';
 import RoutineCapsulePreview from './RoutineCapsulePreview.vue';
 
 type CapsuleStoryParameters = {
@@ -56,6 +56,7 @@ const occurrences: RoutineUpcomingOccurrence[] = [
 ];
 
 function installCapsulePort(parameters: CapsuleStoryParameters) {
+  const routineHost = useRoutineUiHost();
   const mode = parameters.mode ?? 'ready';
   let reads = 0;
   let actions = 0;
@@ -63,20 +64,20 @@ function installCapsulePort(parameters: CapsuleStoryParameters) {
     ...occurrences,
     { ...occurrences[1], occurrenceKey: 'local', timingStatus: 'local-runtime' as const },
   ];
-  const runtime = routineUiHost.useServerStateRuntime();
-  const scope = routineUiHost.useServerStateIdentityScope();
+  const runtime = routineHost.useServerStateRuntime();
+  const scope = routineHost.useServerStateIdentityScope();
   if (mode === 'cached')
     runtime.queryClient.setQueryData(
-      routineUiHost.routineUpcomingQueryKeys.range(
+      routineHost.routineUpcomingQueryKeys.range(
         scope(),
-        routineUiHost.startOfDayMs(now),
-        routineUiHost.endOfDayMs(now),
+        routineHost.startOfDayMs(now),
+        routineHost.endOfDayMs(now),
         500,
       ),
       rows,
     );
 
-  provide(routineUiHost.ROUTINE_SERVICE_KEY, {
+  provide(routineHost.ROUTINE_SERVICE_KEY, {
     getUpcomingOccurrences: async () => {
       if (mode === 'loading') return new Promise(() => {});
       if ((mode === 'error' && reads++ === 0) || mode === 'cached')

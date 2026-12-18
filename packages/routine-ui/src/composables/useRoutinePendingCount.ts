@@ -1,6 +1,6 @@
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
-import { routineUiHost } from '../routine-ui-host';
+import { useRoutineUiHost } from '../routine-ui-host';
 import { fetchRoutineUpcomingCached } from './routineUpcomingCache';
 import { isRoutinePending } from './routinePending';
 import { useRoutineUpcomingInvalidation } from './useRoutineUpcomingInvalidation';
@@ -14,12 +14,10 @@ import { useRoutineUpcomingInvalidation } from './useRoutineUpcomingInvalidation
  * routine invalidation channel, like every other Routine surface.
  */
 export function useRoutinePendingCount() {
-  const service = routineUiHost.useStrictInject(
-    routineUiHost.ROUTINE_SERVICE_KEY,
-    'RoutineService',
-  );
-  const runtime = routineUiHost.useServerStateRuntime();
-  const resolveIdentityScope = routineUiHost.useServerStateIdentityScope();
+  const routineHost = useRoutineUiHost();
+  const service = routineHost.useStrictInject(routineHost.ROUTINE_SERVICE_KEY, 'RoutineService');
+  const runtime = routineHost.useServerStateRuntime();
+  const resolveIdentityScope = routineHost.useServerStateIdentityScope();
   const occurrences = ref<RoutineUpcomingOccurrence[]>([]);
   let request = 0;
 
@@ -34,16 +32,19 @@ export function useRoutinePendingCount() {
     const version = ++request;
     const now = Date.now();
     try {
-      const next = await fetchRoutineUpcomingCached({
-        queryClient: runtime.queryClient,
-        identityScope,
-        service,
-        start: routineUiHost.startOfDayMs(now),
-        end: routineUiHost.endOfDayMs(now),
-        limit: 500,
-        includeElapsed: true,
-        force,
-      });
+      const next = await fetchRoutineUpcomingCached(
+        {
+          queryClient: runtime.queryClient,
+          identityScope,
+          service,
+          start: routineHost.startOfDayMs(now),
+          end: routineHost.endOfDayMs(now),
+          limit: 500,
+          includeElapsed: true,
+          force,
+        },
+        routineHost,
+      );
       if (version !== request) return;
       occurrences.value = next;
     } catch {

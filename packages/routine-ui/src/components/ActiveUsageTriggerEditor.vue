@@ -99,8 +99,9 @@
 </template>
 
 <script setup lang="ts">
-import { routineUiHost } from '../routine-ui-host';
-const { ProductPopoverSurface, ProductPropertyChip } = routineUiHost.components;
+import { useRoutineUiHost } from '../routine-ui-host';
+const routineHost = useRoutineUiHost();
+const { ProductPopoverSurface, ProductPropertyChip } = routineHost.components;
 
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';

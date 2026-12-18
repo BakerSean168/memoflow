@@ -1,4 +1,4 @@
-import { routineUiHost } from '../routine-ui-host';
+import { useRoutineUiHost } from '../routine-ui-host';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type {
@@ -32,13 +32,14 @@ function unwrapResult<T>(result: Result<T>): T {
 }
 
 export function useRoutineConfiguration() {
+  const routineHost = useRoutineUiHost();
   const { t } = useI18n();
-  const service = routineUiHost.useStrictInject(
-    routineUiHost.ROUTINE_SERVICE_KEY,
-    'routineUiHost.ROUTINE_SERVICE_KEY',
+  const service = routineHost.useStrictInject(
+    routineHost.ROUTINE_SERVICE_KEY,
+    'routineHost.ROUTINE_SERVICE_KEY',
   );
-  const runtime = routineUiHost.useServerStateRuntime();
-  const resolveIdentityScope = routineUiHost.useServerStateIdentityScope();
+  const runtime = routineHost.useServerStateRuntime();
+  const resolveIdentityScope = routineHost.useServerStateIdentityScope();
   const snapshot = ref<RoutineConfigurationSnapshot>(EMPTY_SNAPSHOT);
   const loading = ref(false);
   const mutating = ref(false);
@@ -57,7 +58,7 @@ export function useRoutineConfiguration() {
     try {
       snapshot.value = unwrapResult(await service.getConfigurationSnapshot());
     } catch (cause) {
-      error.value = routineUiHost.translateResultError(cause, t, {
+      error.value = routineHost.translateResultError(cause, t, {
         fallbackKey: 'routine.toast.operationFailed',
       });
     } finally {
@@ -84,7 +85,7 @@ export function useRoutineConfiguration() {
       }
       await load();
     } catch (cause) {
-      error.value = routineUiHost.translateResultError(cause, t, {
+      error.value = routineHost.translateResultError(cause, t, {
         fallbackKey: 'routine.toast.operationFailed',
       });
       throw cause;
