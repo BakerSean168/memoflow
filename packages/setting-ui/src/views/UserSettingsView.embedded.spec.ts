@@ -132,7 +132,6 @@ describe('UserSettingsView embedded mode', () => {
     ).toEqual([
       ['appearance', 'setting.groups.appearance', 10],
       ['shortcuts', 'setting.groups.shortcuts', 20],
-      ['notifications', 'setting.groups.notifications', 30],
       ['ai', 'setting.groups.aiProviders', 40],
       ['ai-tools', 'setting.groups.aiTools', 50],
       ['ai-mcp', 'setting.groups.aiMcp', 60],
@@ -149,7 +148,8 @@ describe('UserSettingsView embedded mode', () => {
     ]);
 
     // The rendered navigation is the whole registry: the hub sections plus the
-    // Knowledge section the composition root contributes, in the same order.
+    // Notification and Knowledge sections the composition root contributes, in
+    // the same order as before the Notification section moved to its owner.
     const { wrapper, storeSpy } = await mountView(
       '/settings',
       { initialTab: 'appearance' },

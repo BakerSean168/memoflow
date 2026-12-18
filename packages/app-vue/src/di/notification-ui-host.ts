@@ -8,6 +8,9 @@ import CapsulePreviewShell from '../shared/components/CapsulePreviewShell.vue';
 import CapsulePreviewState from '../shared/components/CapsulePreviewState.vue';
 import ProductSurfaceState from '../shared/components/ProductSurfaceState.vue';
 import ResponsiveSegmentedFilter from '../shared/components/ResponsiveSegmentedFilter.vue';
+import SettingsPropertyRow from '../components/shared/settings/SettingsPropertyRow.vue';
+import SettingsSection from '../components/shared/settings/SettingsSection.vue';
+import SettingsStatusBlock from '../components/shared/settings/SettingsStatusBlock.vue';
 import { semanticElevationClass } from '../shared/constants/semantic-elevation';
 import {
   semanticToneBorderClass,
@@ -38,6 +41,9 @@ export function installNotificationUiHost(): void {
       ModuleHeader,
       ProductSurfaceState,
       ResponsiveSegmentedFilter,
+      SettingsPropertyRow,
+      SettingsSection,
+      SettingsStatusBlock,
     },
     menuLabel,
     useServerStateRuntime,

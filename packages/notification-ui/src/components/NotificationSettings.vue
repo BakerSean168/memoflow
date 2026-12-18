@@ -2,9 +2,10 @@
 import { computed, onMounted, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Switch } from '@memoflow/ui-vue-shadcn';
-import { settingUiHost } from '../setting-ui-host';
+import { notificationUiHost } from '../notification-ui-host';
+import { useNotificationPreferences } from '../composables/useNotificationPreferences';
 
-const { SettingsPropertyRow, SettingsSection, SettingsStatusBlock } = settingUiHost.components;
+const { SettingsPropertyRow, SettingsSection, SettingsStatusBlock } = notificationUiHost.components;
 const { t } = useI18n();
 const switchId = useId();
 const {
@@ -18,7 +19,7 @@ const {
   loadPreferences,
   setModuleChannel,
   setGlobalChannel,
-} = settingUiHost.useNotificationPreferences();
+} = useNotificationPreferences();
 const busy = computed(() => isLoading.value || isSaving.value);
 const desktopEnabled = computed(() => hasGlobalChannel('desktop'));
 

@@ -270,33 +270,6 @@ export interface SettingDataPortabilityPort {
   >;
 }
 
-/** Notification preference surface owned by `@memoflow/notification-ui`. */
-export interface SettingNotificationPreferenceFacade {
-  modules: readonly SettingNotificationPreferenceModule[];
-  isLoaded: Readonly<Ref<boolean>>;
-  isLoading: Readonly<Ref<boolean>>;
-  isSaving: Readonly<Ref<boolean>>;
-  error: Readonly<Ref<string | null>>;
-  hasChannel(moduleName: string, flag: SettingPreferenceChannelFlag): boolean;
-  hasGlobalChannel(flag: SettingPreferenceChannelFlag): boolean;
-  loadPreferences(): Promise<void>;
-  setModuleChannel(
-    moduleName: SettingNotificationPreferenceModule,
-    flag: SettingPreferenceChannelFlag,
-    enabled: boolean,
-  ): Promise<boolean>;
-  setGlobalChannel(flag: SettingPreferenceChannelFlag, enabled: boolean): Promise<boolean>;
-}
-
-export type SettingNotificationPreferenceModule =
-  | 'task'
-  | 'goal'
-  | 'routine'
-  | 'account'
-  | 'system';
-
-export type SettingPreferenceChannelFlag = 'desktop';
-
 /** Shell scene controls the settings view drives. */
 export interface SettingShellStore {
   settingsNavigationOpen: boolean;
@@ -360,7 +333,6 @@ export interface SettingUiHost extends PlatformRendererHost {
     t: (key: string, params?: Record<string, unknown>) => string,
   ): string;
   sortAgentInstances(instances: readonly AgentInstance[]): AgentInstance[];
-  useNotificationPreferences(): SettingNotificationPreferenceFacade;
 
   useAppShellStore(): SettingShellStore;
   returnFromSettingsScene(

@@ -572,10 +572,10 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/NotificationSettings.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/notification-ui/src/components/NotificationSettings.vue",
+      "package": "@memoflow/notification-ui",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/NotificationSettings.stories.ts",
+      "storyPath": "packages/notification-ui/src/components/NotificationSettings.stories.ts",
       "status": "present"
     },
     {

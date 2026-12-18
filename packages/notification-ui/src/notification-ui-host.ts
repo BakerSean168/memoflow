@@ -89,7 +89,10 @@ export interface NotificationUiHost extends PlatformRendererHost {
     | 'CapsulePreviewShell'
     | 'CapsulePreviewHeader'
     | 'CapsulePreviewFooter'
-    | 'CapsulePreviewState',
+    | 'CapsulePreviewState'
+    | 'SettingsPropertyRow'
+    | 'SettingsSection'
+    | 'SettingsStatusBlock',
     Component
   >;
   menuLabel(key: string): string;

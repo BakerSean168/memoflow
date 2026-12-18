@@ -9,16 +9,11 @@ import type {
   PermissionSnapshot,
 } from '@memoflow/ai-contracts';
 import type { DesktopStartupSnapshot, DesktopUpdateSnapshotDTO } from '@memoflow/desktop-contracts';
-import {
-  settingUiHost,
-  type SettingNotificationPreferenceFacade,
-  type SettingComposerDefaultsPort,
-} from '@memoflow/setting-ui/host';
+import { settingUiHost, type SettingComposerDefaultsPort } from '@memoflow/setting-ui/host';
 
 /** In-memory capabilities for the full settings stories. No live service is contacted. */
 export function provideSettingsCapabilities(): void {
   const originalAi = settingUiHost.useAiFacade;
-  const originalNotifications = settingUiHost.useNotificationPreferences;
   const providers = ref<AIProviderConfigClientDTO[]>([]);
   let composerDefault: ReturnType<SettingComposerDefaultsPort['readNewSessionDefault']> = {
     enabled: false,
@@ -63,36 +58,8 @@ export function provideSettingsCapabilities(): void {
     },
   });
 
-  const desktopNotifications = ref(true);
-  const channels = ref<Record<string, boolean>>({
-    task: true,
-    goal: true,
-    routine: false,
-    account: true,
-    system: true,
-  });
-  const notificationFacade: SettingNotificationPreferenceFacade = {
-    modules: ['task', 'goal', 'routine', 'account', 'system'],
-    isLoaded: ref(true),
-    isLoading: ref(false),
-    isSaving: ref(false),
-    error: ref(null),
-    loadPreferences: async () => undefined,
-    hasGlobalChannel: () => desktopNotifications.value,
-    hasChannel: (module) => channels.value[module] ?? false,
-    setGlobalChannel: async (_channel, enabled) => {
-      desktopNotifications.value = enabled;
-      return true;
-    },
-    setModuleChannel: async (module, _channel, enabled) => {
-      channels.value[module] = enabled;
-      return true;
-    },
-  };
-  settingUiHost.useNotificationPreferences = () => notificationFacade;
   onBeforeUnmount(() => {
     settingUiHost.useAiFacade = originalAi;
-    settingUiHost.useNotificationPreferences = originalNotifications;
   });
 
   let startup: DesktopStartupSnapshot = {
