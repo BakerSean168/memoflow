@@ -3,17 +3,16 @@
  * apps/web/src/modelOrdering.ts (replaces the effect/Order dependency with a
  * plain comparator; sorting behavior stays identical).
  */
-import type { ProviderInstanceId } from '@memoflow/ai-contracts';
-
 export interface ModelSlugItem {
   readonly slug: string;
 }
 
 export interface ProviderModelItem extends ModelSlugItem {
-  readonly instanceId: ProviderInstanceId;
+  /** MemoFlow agent keys are plain strings; upstream's brand adds no runtime behavior. */
+  readonly instanceId: string;
 }
 
-export function providerModelKey(instanceId: ProviderInstanceId, slug: string): string {
+export function providerModelKey(instanceId: string, slug: string): string {
   return `${instanceId}:${slug}`;
 }
 
@@ -62,7 +61,7 @@ export function sortProviderModelItems<T extends ProviderModelItem>(
   options?: {
     readonly favoriteModelKeys?: ReadonlySet<string> | ReadonlyArray<string>;
     readonly groupFavorites?: boolean;
-    readonly instanceOrder?: ReadonlyArray<ProviderInstanceId>;
+    readonly instanceOrder?: ReadonlyArray<string>;
   },
 ): T[] {
   const favoriteModelKeys = toSet(options?.favoriteModelKeys);
