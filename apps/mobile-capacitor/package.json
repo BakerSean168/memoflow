@@ -1,0 +1,24 @@
+{
+  "name": "mobile-capacitor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Capacitor Android shell wrapping the MemoFlow Vue Web UI (apps/web)",
+  "scripts": {
+    "sync": "node ./scripts/cap-sync.mjs remote",
+    "sync:bundled": "node ./scripts/cap-sync.mjs bundled",
+    "sync:remote": "node ./scripts/cap-sync.mjs remote",
+    "open:android": "node ./scripts/android-gradle.mjs open",
+    "check:release-config": "node ./scripts/check-release-config.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/core": "9.2.0",
+    "@capacitor/status-bar": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.0",
+    "@types/node": "24.13.3",
+    "typescript": "5.9.3"
+  }
+}

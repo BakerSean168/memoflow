@@ -1,0 +1,162 @@
+# Building the Capacitor Android app
+
+Minimal toolchain, build steps, device install and local signing for
+`apps/mobile-capacitor`.
+
+This document is the source of truth for the manual Android workflow. CI does **not**
+install the Android toolchain and never runs Android targets; those targets are explicit
+Nx targets listed below.
+
+## Toolchain
+
+| Tool                  | Version                 | Notes                                                     |
+| --------------------- | ----------------------- | --------------------------------------------------------- |
+| JDK                   | 21 (Eclipse Temurin 21) | `JAVA_HOME` must point to it; `java -version` must say 21 |
+| Android SDK Platform  | 37                      | `sdkmanager "platforms;android-37"`                       |
+| Android Build-Tools   | 36 or 37                | `sdkmanager "build-tools;36.0.0"` (or 37)                 |
+| Gradle                | 9.8.2 (wrapper)         | supplied by `android/gradle/wrapper`, no separate install |
+| Android Gradle Plugin | 9.4.1                   | `android/build.gradle` classpath                          |
+
+Install JDK 21 (Temurin) and put `JAVA_HOME` + `java` on `PATH`. Install the Android
+command-line tools, accept licenses, then install Platform 37 and Build-Tools 36/37. Set
+`ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to the SDK root:
+
+PowerShell:
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Eclipse Adoptium\jdk-21.0.5.11-hotspot"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+$env:PATH = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:PATH"
+java -version   # must report 21
+```
+
+Git Bash / WSL:
+
+```bash
+export ANDROID_HOME="$HOME/Android/Sdk"   # or your SDK root
+export JAVA_HOME=/path/to/jdk-21
+export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+```
+
+The build scripts fail with a readable message when `ANDROID_HOME` is missing or the JDK
+is not 21.
+
+## Installing JS dependencies
+
+`@capacitor/*` are declared in `apps/mobile-capacitor/package.json` and installed by the
+root `pnpm install` (single lockfile at the repository root). Run it once before the
+first `cap sync`.
+
+## Build the web bundle first
+
+The web UI is built from `apps/web` (the Nx target `web:build` produces `apps/web/dist`,
+which is the `webDir` in `capacitor.config.ts`):
+
+```bash
+pnpm nx run web:build --configuration=production
+```
+
+`build-android-debug` / `build-android-release` declare `dependsOn: ["web:build"]`, so Nx
+builds the web bundle for you before Android.
+
+## Mode switch: `remote` vs `bundled`
+
+`capacitor.config.ts` reads `CAPACITOR_MODE`:
+
+- `remote` (default): WebView points at `https://memoflow.bakersean.top`
+  (`CAPACITOR_SERVER_URL` overrides). The APK stays small and same-origin cookies, SSE and
+  EventSource work against production.
+- `bundled`: WebView loads the local `apps/web/dist` copy packaged into the APK
+  (`https://localhost`, `androidScheme: https`).
+
+Sync explicitly with one of the two modes:
+
+```bash
+# remote (hosted web)
+pnpm nx run mobile-capacitor:sync
+
+# bundled (local web dist inside the APK)
+pnpm nx run mobile-capacitor:sync:bundled
+```
+
+`build-android-debug` / `build-android-release` default to `CAPACITOR_MODE=bundled`; set
+`CAPACITOR_MODE=remote` in the environment to build the hosted-web variant instead.
+
+## Build APKs
+
+```bash
+# Debug (debuggable=true, chrome://inspect enabled via src/debug/AndroidManifest.xml)
+pnpm nx run mobile-capacitor:build-android-debug
+
+# Release (debugging disabled, minified, needs local keystore — see below)
+pnpm nx run mobile-capacitor:build-android-release
+```
+
+Outputs:
+
+- Debug: `apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk`
+- Release: `apps/mobile-capacitor/android/app/build/outputs/apk/release/app-release.apk`
+
+Run the release gate independently any time:
+
+```bash
+pnpm nx run mobile-capacitor:check-release-config
+```
+
+## Install on a real device
+
+Enable USB debugging on the phone and connect it via USB:
+
+```bash
+adb devices
+adb install -r apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+For a release APK:
+
+```bash
+adb install -r apps/mobile-capacitor/android/app/build/outputs/apk/release/app-release.apk
+```
+
+Debug WebView inspection: open `chrome://inspect` in Chrome/Edge on the development
+machine while the Debug APK is running — the WebView target appears because the Debug
+manifest sets `android:debuggable="true"`. Release builds never expose it; the shared
+`capacitor.config.ts` pins `webContentsDebuggingEnabled: false` and
+`check-release-config.mjs` fails CI when that regresses.
+
+## Release signing (local only)
+
+Signing keys **never** enter the repository. Keep the keystore on the Windows machine
+outside tracked paths, e.g. `apps/mobile-capacitor/android/keystore/memoflow-release.jks`,
+and create `apps/mobile-capacitor/android/keystore.properties` locally (both are in
+`android/.gitignore`; the release gate also fails if signing files are ever tracked):
+
+```properties
+storeFile=keystore/memoflow-release.jks
+storePassword=****
+keyAlias=memoflow-release
+keyPassword=****
+```
+
+`android/app/build.gradle` loads `keystore.properties` (or the equivalent environment
+variables `MEMOFLOW_ANDROID_RELEASE_STORE_FILE`, `MEMOFLOW_ANDROID_RELEASE_STORE_PASSWORD`,
+`MEMOFLOW_ANDROID_RELEASE_KEY_ALIAS`, `MEMOFLOW_ANDROID_RELEASE_KEY_PASSWORD`) and signs
+`buildTypes.release` with it. Without those values the release build still assembles but
+is unsigned, so the gate and the local docs keep secrets out of git.
+
+Create the Java keystore once (example — run locally and protect the passwords):
+
+```bash
+keytool -genkeypair -v -keystore apps/mobile-capacitor/android/keystore/memoflow-release.jks \
+  -alias memoflow-release -keyalg RSA -keysize 2048 -validity 10000
+```
+
+## Version numbers
+
+`android/variables.gradle` holds `memoflowVersionCode` and `memoflowVersionName` (used by
+`android/app/build.gradle`). Bump both for every GitHub Release.
+
+## GitHub Release
+
+Release APKs are attached to GitHub Releases. Sign locally as above, assemble the release
+APK, then publish it as a release asset — no CI signing key exists.
