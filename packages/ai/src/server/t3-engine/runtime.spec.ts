@@ -20,6 +20,7 @@ import {
 import { NATIVE_CONTEXT_ENTRY_MAX_BYTES, NATIVE_CONTEXT_TOTAL_MAX_BYTES } from './native-context';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { LocalAgentToolBridge } from './local-tool-bridge';
+import { AgentToolsService } from './mcp/agent-tools-service';
 import { LocalMcpClientRepository } from '../infrastructure/adapters/powersync/local-mcp-client.repository';
 import { PermissionLocalRepository } from '../permissions/permission-powersync.repository';
 import { nativeIdentity, nativeModelVisibilityContext } from './native-identity';
@@ -3275,11 +3276,12 @@ it('passes resolved external MCP tools into an ordinary turn without triggering 
     }),
     bridge: {
       async open(options) {
-        options.requestApproval = async () => {
+        const original = options.requestApproval;
+        options.requestApproval = async (...args) => {
           approvalRequests++;
-          return 'decline';
+          return original ? original(...args) : 'decline';
         };
-        return { url: 'http://127.0.0.1:1/mcp', token: 'fixture', revoke() {} };
+        return { url: 'memoflow-test://mcp', token: 'fixture', revoke() {} };
       },
       async dispose() {},
     },
@@ -3310,6 +3312,73 @@ it('passes resolved external MCP tools into an ordinary turn without triggering 
     expect(events.some((event) => event.type === 'assistant.request.required')).toBe(false);
     expect(events.some((event) => event.type === 'assistant.ask_user.required')).toBe(false);
     expect(approvalRequests).toBe(0);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+it('surfaces a missing stored secret from the real AgentToolsService instead of swallowing MCP resolution errors', async () => {
+  const { store, conversation } = await setup();
+  const dir = await mkdtemp(join(tmpdir(), 'mf-agent-tools-'));
+  ephemeralHomes.push(dir);
+  const secrets = new Map<string, string>();
+  const service = new AgentToolsService({
+    storageDir: dir,
+    secretStore: {
+      get: async (key) => secrets.get(key),
+      set: async (key, value) => {
+        // Persist to a throwaway map; omit the value to model a damaged vault entry.
+        void key;
+        void value;
+      },
+      delete: async (key) => {
+        secrets.delete(key);
+      },
+    },
+  });
+  await service.updateSettings({
+    mcpServers: {
+      'external-tools': {
+        enabled: true,
+        transport: {
+          type: 'http',
+          url: 'https://external.invalid/mcp',
+          headers: [{ name: 'X-Api-Key', value: 'stored-secret', sensitive: true }],
+        },
+      },
+    },
+  });
+  const driverRun = vi.fn();
+  const runtime = new LocalAgentRuntime({
+    store,
+    cwd: dir,
+    resolveSessionTools: () => service.resolveSessionTools(),
+    createDriver: () => ({
+      async *run(input: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+        driverRun(input);
+        yield { type: 'completed' };
+      },
+      respond: () => false,
+      cancel() {},
+      async close() {},
+      async probe() {
+        return { status: 'ready' as const, models: [] };
+      },
+    }),
+  });
+  try {
+    const events = await Array.fromAsync(
+      runtime.dispatchMessage({
+        identityId: 'owner',
+        conversationId: conversation.id,
+        content: 'Use external tools',
+      }),
+    );
+    expect(driverRun).not.toHaveBeenCalled();
+    expect(events.at(-1)).toMatchObject({
+      type: 'assistant.run.failed',
+      data: { code: 'LOCAL_AGENT_TOOLS_UNAVAILABLE' },
+    });
   } finally {
     await runtime.dispose();
   }
