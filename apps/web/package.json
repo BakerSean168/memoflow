@@ -54,7 +54,9 @@
     "@memoflow/account-client": "workspace:*",
     "@memoflow/account-contracts": "workspace:*",
     "@memoflow/account-ui": "workspace:*",
-    "@memoflow/transport-contracts": "workspace:*"
+    "@memoflow/transport-contracts": "workspace:*",
+    "@capacitor/core": "9.2.0",
+    "capacitor-secure-storage-plugin": "0.15.0"
   },
   "name": "@memoflow/web"
 }
