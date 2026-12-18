@@ -15,7 +15,6 @@ import {
   Input,
 } from '@memoflow/ui-vue-shadcn';
 import {
-  AcpRegistrySettingsSchema,
   AgentInstanceSlugSchema,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
   LocalAgentConnectionInputSchema,
@@ -24,12 +23,15 @@ import {
   type LiveAcpRegistryAgent,
   type LocalAgentConnectionInput,
 } from '@memoflow/ai-contracts';
-import { providerClients } from '@memoflow/ai-client';
 import { useSettingIdentityScope } from '../composables/useSettingIdentityScope';
 import { settingUiHost } from '../setting-ui-host';
 import AddProviderInstanceWizardSteps from './AddProviderInstanceWizardSteps.vue';
 import ProviderWizardAuthenticationStep from './ProviderWizardAuthenticationStep.vue';
 import ProviderSettingsForm from './ProviderSettingsForm.vue';
+import {
+  providerSettingsDefinitionFor,
+  type SettingsFormDefinition,
+} from './provider-settings-form.logic';
 import AgentWslLaunchField from './AgentWslLaunchField.vue';
 import AcpCatalogPicker from './AcpCatalogPicker.vue';
 import AnimatedHeight from './AnimatedHeight.vue';
@@ -84,18 +86,13 @@ const DEFAULT_WRITE_SCOPES: LocalAgentConnectionInput['writeScopes'] = [
   'relations:write',
   'knowledge:write',
 ];
-const ACP_DEFINITION = {
-  driverKind: 'acpRegistry' as const,
-  label: 'ACP Registry',
-  settingsSchema: AcpRegistrySettingsSchema,
-  hasDefaultInstance: false,
-};
+const ACP_DEFINITION = providerSettingsDefinitionFor('acpRegistry') as SettingsFormDefinition;
 
 function providerDefinitionFor(driver: AgentDriverKind) {
   if (driver === 'custom-acp') return ACP_DEFINITION;
   const kind = driver === 'claude' ? 'claudeAgent' : driver;
   if (kind === 'codex' || kind === 'claudeAgent' || kind === 'pi' || kind === 'opencode') {
-    return providerClients.get(kind as never);
+    return providerSettingsDefinitionFor(kind);
   }
   return undefined;
 }
@@ -274,7 +271,6 @@ function selectDriver(value: AgentDriverKind) {
 const showWsl = computed(
   () => isWslAgentDriver(driver.value) && /Windows/iu.test(globalThis.navigator?.userAgent ?? ''),
 );
-const isCustomAcp = computed(() => driver.value === 'custom-acp');
 const managedCliDriver = computed<'codex' | 'opencode' | undefined>(() => {
   if (!local || wslDistribution.value !== undefined) return undefined;
   return driver.value === 'codex' || driver.value === 'opencode' ? driver.value : undefined;

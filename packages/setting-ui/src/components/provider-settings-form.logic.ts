@@ -7,7 +7,12 @@
  */
 import {
   acceptsSecretReference,
+  AcpRegistrySettingsSchema,
+  ClaudeSettingsSchema,
+  CodexSettingsSchema,
   isSecretSetting,
+  OpenCodeSettingsSchema,
+  PiSettingsSchema,
   providerSettingFieldAnnotations,
   providerSettingsFormSchema,
   type ProviderSettingsFormAnnotation,
@@ -16,11 +21,34 @@ import {
   type ProviderSettingsFormSchemaAnnotation,
   type ProviderInstanceConfig,
 } from '@memoflow/ai-contracts';
-import type { ProviderClientDefinition } from '@memoflow/ai-client';
 
-export type SettingsFormDefinition = Pick<ProviderClientDefinition, 'settingsSchema'> & {
+export interface SettingsFormDefinition {
+  readonly settingsSchema: unknown;
   readonly driverKind?: string | undefined;
+  readonly label?: string | undefined;
+}
+
+const PROVIDER_SETTINGS_DEFINITIONS: Readonly<Record<string, SettingsFormDefinition>> = {
+  codex: { driverKind: 'codex', label: 'Codex', settingsSchema: CodexSettingsSchema },
+  claudeAgent: {
+    driverKind: 'claudeAgent',
+    label: 'Claude',
+    settingsSchema: ClaudeSettingsSchema,
+  },
+  pi: { driverKind: 'pi', label: 'Pi', settingsSchema: PiSettingsSchema },
+  opencode: { driverKind: 'opencode', label: 'OpenCode', settingsSchema: OpenCodeSettingsSchema },
+  acpRegistry: {
+    driverKind: 'acpRegistry',
+    label: 'ACP Registry',
+    settingsSchema: AcpRegistrySettingsSchema,
+  },
 };
+
+export function providerSettingsDefinitionFor(
+  driverKind: string | undefined,
+): SettingsFormDefinition | undefined {
+  return driverKind ? PROVIDER_SETTINGS_DEFINITIONS[driverKind] : undefined;
+}
 
 export interface ProviderSettingsFieldModel {
   readonly key: string;

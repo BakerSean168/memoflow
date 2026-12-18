@@ -364,10 +364,6 @@
       "native": ["input"]
     },
     {
-      "path": "packages/setting-ui/src/components/LocalAgentSettings.vue",
-      "native": ["button", "input"]
-    },
-    {
       "path": "packages/setting-ui/src/components/SettingsNavigation.vue",
       "native": ["button", "input"]
     },

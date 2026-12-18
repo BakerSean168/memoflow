@@ -38,8 +38,7 @@
     "@memoflow/ai-contracts": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",
-    "vue-sonner": "^2.0.8",
-    "@memoflow/ai-client": "workspace:*"
+    "vue-sonner": "^2.0.8"
   },
   "devDependencies": {
     "@memoflow/test-utils": "workspace:*",
@@ -47,6 +46,7 @@
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "vite": "8.3.1",
     "vite-plugin-dts": "5.1.1",
-    "@memoflow/ai": "workspace:*"
+    "@memoflow/ai": "workspace:*",
+    "@memoflow/ai-client": "workspace:*"
   }
 }

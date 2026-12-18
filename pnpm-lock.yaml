@@ -3711,9 +3711,6 @@ importers:
       '@memoflow/ai-contracts':
         specifier: workspace:*
         version: link:../ai-contracts
-      '@memoflow/ai-client':
-        specifier: workspace:*
-        version: link:../ai-client
       '@memoflow/desktop-contracts':
         specifier: workspace:*
         version: link:../desktop-contracts
@@ -3760,6 +3757,9 @@ importers:
       '@memoflow/ai':
         specifier: workspace:*
         version: link:../ai
+      '@memoflow/ai-client':
+        specifier: workspace:*
+        version: link:../ai-client
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils

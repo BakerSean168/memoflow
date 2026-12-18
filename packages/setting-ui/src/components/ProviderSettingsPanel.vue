@@ -19,17 +19,19 @@ import {
   supportsCustomModels,
   LOCAL_AGENT_DEFAULT_EXECUTABLES,
   isWslAgentDriver,
-  AcpRegistrySettingsSchema,
   type LocalAgentConnection,
   type LocalAgentConnectionInput,
   type CustomModelDefinition,
   type LocalAgentDriver,
   type LocalAgentStatus,
 } from '@memoflow/ai-contracts';
-import { providerClients, type ProviderClientDefinition } from '@memoflow/ai-client';
 import { settingUiHost } from '../setting-ui-host';
 import AgentWslLaunchField from './AgentWslLaunchField.vue';
 import ProviderSettingsForm from './ProviderSettingsForm.vue';
+import {
+  providerSettingsDefinitionFor,
+  type SettingsFormDefinition,
+} from './provider-settings-form.logic';
 import ProviderSetupSection from './ProviderSetupSection.vue';
 import ProviderAuthenticationSection from './ProviderAuthenticationSection.vue';
 
@@ -234,23 +236,12 @@ const statusLabel = computed(() => {
 function driverKindForDefinition(driver: LocalAgentDriver): string | undefined {
   if (driver === 'claude') return 'claudeAgent';
   if (driver === 'custom-acp') return 'acpRegistry';
-  if (driver === 'codex' || driver === 'pi' || driver === 'opencode' || driver === 'antigravity') {
-    return driver;
-  }
+  if (driver === 'codex' || driver === 'pi' || driver === 'opencode') return driver;
   return undefined;
 }
-const providerDefinition = computed<ProviderClientDefinition | undefined>(() => {
-  const kind = driverKindForDefinition(props.driver);
-  if (kind === 'acpRegistry') {
-    return {
-      driverKind: 'acpRegistry',
-      label: 'ACP Registry',
-      settingsSchema: AcpRegistrySettingsSchema,
-      hasDefaultInstance: false,
-    } as unknown as ProviderClientDefinition;
-  }
-  return kind ? providerClients.get(kind as never) : undefined;
-});
+const providerDefinition = computed<SettingsFormDefinition | undefined>(() =>
+  providerSettingsDefinitionFor(driverKindForDefinition(props.driver)),
+);
 const providerConfig = computed<Record<string, unknown>>(() => {
   if (isCustomAcp.value) {
     return {
