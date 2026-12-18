@@ -47,8 +47,7 @@ import {
  * Catalog and discovery module.
  *
  * Holds persisted model-catalog snapshots, fingerprint validation, probe
- * flights/backoff and refresh scheduling. Extracted from `local-agent-runtime.ts`
- * for #1677 Phase 3; the runtime class keeps thin delegating methods for its
+ * flights/backoff and refresh scheduling. Split from the former local-agent runtime for #1677 Phase 3; the runtime class keeps thin delegating methods for its
  * public API.
  */
 export interface RuntimeCatalogContext {

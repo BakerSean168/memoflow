@@ -190,7 +190,7 @@
       "path": "packages/contracts/src/settings.ts",
       "symbol": "ProviderInstanceConfig",
       "blob": "9592fedc0e920d21688d4d81116b3d4cf405f61c",
-      "local": "packages/setting-ui/src/components/import-agent-instance.ts",
+      "local": "packages/setting-ui/src/components/AddProviderInstanceDialog.vue",
       "test": "packages/setting-ui/src/components/AISettings.spec.ts"
     },
     {

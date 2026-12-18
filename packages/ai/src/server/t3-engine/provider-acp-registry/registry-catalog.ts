@@ -1,3 +1,4 @@
+// Consolidated under pingdotgg/t3code baseline 41f850fdd9ecfa85bd321955c8bf7ffa20e204c5; originally adapted from T3 b17391f (see THIRD_PARTY_NOTICES.md).
 import { searchAcpRegistry } from '@memoflow/ai-contracts';
 import { z } from 'zod';
 import { acpProviderMetadata } from './registry-support';

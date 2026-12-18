@@ -11072,14 +11072,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/setting-ui/src/components/ai-provider-default-policy.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/setting-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/setting-ui/src/components/desktop-update-settings.presentation.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14613,7 +14605,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 23
+      "fileCount": 22
     },
     {
       "id": "packages/setting/vitest.config.ts",
@@ -15361,7 +15353,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1274,
+    "unit": 1273,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,

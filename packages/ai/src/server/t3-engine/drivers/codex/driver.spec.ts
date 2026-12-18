@@ -1,4 +1,3 @@
-import { driverEvents } from '../../provider-core/driver';
 import { describe, expect, it, vi } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -860,11 +859,9 @@ describe('public driver differential replay', () => {
         }
         return events;
       };
-      const legacy = await collect(replay());
-      const port = await collect(driverEvents(replay()));
-      expect(port.length).toBeGreaterThan(1);
-      expect(port).toEqual(legacy);
-      expect(JSON.stringify(port)).not.toContain('raw thought');
+      const events = await collect(replay());
+      expect(events.length).toBeGreaterThan(1);
+      expect(JSON.stringify(events)).not.toContain('raw thought');
     });
   }
 });

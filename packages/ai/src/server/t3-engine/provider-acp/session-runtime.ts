@@ -9,6 +9,7 @@ import { nativeVersion, resolveNativeExecutable } from '../native-executable';
 import { nativeFailure } from '../native-failure';
 import { acpStdioStream } from '../effect-acp/stdio';
 import { acpFailureDetail } from '../effect-acp/errors';
+import { ACP_PROTOCOL_VERSION_V1 } from '../effect-acp/protocol';
 import { resolveWslTarget, wslLaunch } from '../native-wsl';
 import { acpClientCapabilities, unsupportedClientRequest } from './client-policy';
 import { AcpTurnAdapter } from './adapter';
@@ -212,7 +213,7 @@ export class AcpSessionRuntime {
       .onRequest('fs/write_text_file', () => unsupportedClientRequest());
     this.connection = app.connect(stream);
     this.closed = false;
-    const expectedVersion = this.options.protocolVersion ?? 1;
+    const expectedVersion = this.options.protocolVersion ?? ACP_PROTOCOL_VERSION_V1;
     let init: schema.InitializeResponse;
     try {
       init = await timeout(

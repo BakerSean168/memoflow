@@ -115,7 +115,7 @@ rg -n '^export function deriveMessagesTimelineRows\(' apps packages
 
 ## A01–A18 当前证据矩阵
 
-各行按 Issue §6 原定义评估，而非按单个 PR 的交付范围评估。路径未写目录时，组件在 `packages/ai-ui/src/components/`，驱动在 `packages/ai/src/server/local-agent/`，port-map 为 `docs/internals/ai-chat-t3-port-map.md`。
+各行按 Issue §6 原定义评估，而非按单个 PR 的交付范围评估。路径未写目录时，组件在 `packages/ai-ui/src/components/`，驱动在 `packages/ai/src/server/t3-engine/`，port-map 为 `docs/internals/ai-chat-t3-port-map.md`。
 
 | ID  | 状态 | 当前最强证据（文件 / PR / 提交）                                                                                                           | 尚缺证据 / 后续动作                                                                                                        |
 | --- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |

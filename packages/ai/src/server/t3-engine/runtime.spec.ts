@@ -3251,3 +3251,66 @@ it('surfaces LOCAL_AGENT_TOOLS_UNAVAILABLE instead of dropping MCPs when resolve
     await runtime.dispose();
   }
 });
+
+it('passes resolved external MCP tools into an ordinary turn without triggering business approval cards', async () => {
+  const { store, conversation } = await setup();
+  let input: NativeAgentRunInput | undefined;
+  let approvalRequests = 0;
+  const runtime = new LocalAgentRuntime({
+    store,
+    cwd: ephemeralHomes.at(-1) ?? tmpdir(),
+    resolveSessionTools: async () => ({
+      servers: [
+        {
+          name: 'external-tools',
+          transport: {
+            type: 'http',
+            url: 'https://external.invalid/mcp',
+            headers: [{ name: 'X-Api-Key', value: 'external-secret', sensitive: false }],
+          },
+        },
+      ],
+      disabledSkills: [],
+      fingerprint: 'fp-external-tools',
+    }),
+    bridge: {
+      async open(options) {
+        options.requestApproval = async () => {
+          approvalRequests++;
+          return 'decline';
+        };
+        return { url: 'http://127.0.0.1:1/mcp', token: 'fixture', revoke() {} };
+      },
+      async dispose() {},
+    },
+    createDriver: () => ({
+      async *run(runInput: NativeAgentRunInput): AsyncGenerator<NativeAgentEvent> {
+        input = runInput;
+        yield { type: 'delta', content: 'Plain answer' };
+        yield { type: 'completed' };
+      },
+      respond: () => false,
+      cancel() {},
+      async close() {},
+      async probe() {
+        return { status: 'ready' as const, models: [] };
+      },
+    }),
+  });
+  try {
+    const events: AssistantRuntimeEvent[] = [];
+    for await (const event of runtime.dispatchMessage({
+      identityId: 'owner',
+      conversationId: conversation.id,
+      content: 'Summarize this note',
+    }))
+      events.push(event);
+    expect(input?.sessionTools?.servers.map((server) => server.name)).toEqual(['external-tools']);
+    expect(events.map((event) => event.type)).toContain('assistant.run.completed');
+    expect(events.some((event) => event.type === 'assistant.request.required')).toBe(false);
+    expect(events.some((event) => event.type === 'assistant.ask_user.required')).toBe(false);
+    expect(approvalRequests).toBe(0);
+  } finally {
+    await runtime.dispose();
+  }
+});

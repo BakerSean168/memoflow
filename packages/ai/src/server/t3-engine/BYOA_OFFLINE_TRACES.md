@@ -4,7 +4,7 @@
 >
 > 本文档盘点的全部材料都是仓库内**既有离线文件/夹具**。本次没有运行任何真实 CLI，没有连接真实账号或凭证，也没有采集新 trace。文中"A 驱动 trace"均指该 spec 通过子进程回放或内联脚本合成的协议帧，**不是实采**。
 >
-> 三份 `t3-*.ndjson` 的实际位置是 `packages/ai/src/server/local-agent/__fixtures__/`（任务词所说的"工作树根附近"不准确）。其中 `t3-original-web-search.ndjson` 的元数据自称 upstream replay 的 byte-identical 副本；`codex-native-research-run.ndjson` 明确标注 `deterministic-construction`，即手写构造、**不得当成录制调用**。本文不做真伪升级，只按文件现状记录。
+> 三份 `t3-*.ndjson` 的实际位置是 `packages/ai/src/server/t3-engine/__fixtures__/`（任务词所说的"工作树根附近"不准确）。其中 `t3-original-web-search.ndjson` 的元数据自称 upstream replay 的 byte-identical 副本；`codex-native-research-run.ndjson` 明确标注 `deterministic-construction`，即手写构造、**不得当成录制调用**。本文不做真伪升级，只按文件现状记录。
 >
 > 本次只写盘点，不改驱动逻辑、不写脱敏函数、不搭差分 harness。唯一例外是仓库 `fmt --write` 对 `provider-core/driver.ts` 产生的纯换行格式化（无行为变化）：`--check --changed` 的基线包含该文件，保留格式化才能满足 0 different 终检。差分覆盖以本表为准，缺口在下文列出，不补造、不冒充。
 
@@ -12,13 +12,13 @@
 
 盘点对象为提交 `3e2b0a557` 上的五个驱动：
 
-| 驱动   | 主 spec                                  | 其他相关 spec                                                    |
-| ------ | ---------------------------------------- | ---------------------------------------------------------------- |
-| Codex  | `codex-driver.spec.ts`                   | `codex-app-server-transport.spec.ts`                             |
-| Claude | `claude-driver.spec.ts`                  | —                                                                |
-| Pi     | `pi-driver.spec.ts`                      | —                                                                |
-| DSH    | `dsh-driver.spec.ts`（复用 `AcpDriver`） | `acp-driver.spec.ts`、`native-rpc-transport-acp.spec.ts`         |
-| AGY    | `antigravity-driver.spec.ts`             | `antigravity-login.spec.ts`、`antigravity-login-process.spec.ts` |
+| 驱动   | 主 spec                                                     | 其他相关 spec                                                       |
+| ------ | ----------------------------------------------------------- | ------------------------------------------------------------------- |
+| Codex  | `codex-driver.spec.ts`                                      | `codex-app-server-transport.spec.ts`                                |
+| Claude | `claude-driver.spec.ts`                                     | —                                                                   |
+| Pi     | `pi-driver.spec.ts`                                         | —                                                                   |
+| DSH    | `dsh-driver.spec.ts`（经统一 `provider-acp-registry` 驱动） | `provider-differential.spec.ts`、`native-rpc-transport-acp.spec.ts` |
+| AGY    | `antigravity-driver.spec.ts`                                | `antigravity-login.spec.ts`、`antigravity-login-process.spec.ts`    |
 
 判定口径：
 
@@ -40,17 +40,17 @@
 
 ## 2. 文件级语料清单
 
-目录：`packages/ai/src/server/local-agent/__fixtures__/`
+目录：`packages/ai/src/server/t3-engine/__fixtures__/`
 
-| 编号 | 文件                               | 驱动  | 来源标注                                                      | 规模   | 事件种类与会话形态                                                                                                                                                                                                                                                                   | 被谁使用                                                                                                                      |
-| ---- | ---------------------------------- | ----- | ------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| F1   | `t3-original-web-search.ndjson`    | Codex | `record-codex-app-server-replay-fixture`，自称 byte-identical | 61 行  | `initialize`/`config/read`/`thread/start`/`turn/start`；userMessage → commentary `agentMessage` → 单个 `webSearch`（带 27 条 text_result）→ `final_answer`；tokenUsage；`runtime_exit` success。单轮、无审批、无 reasoning。                                                         | `codex-driver.spec.ts:117`、`:736`                                                                                            |
-| F2   | `codex-native-research-run.ndjson` | Codex | `deterministic-construction`，明确声明**非录制**              | 49 行  | 单线程单轮：2 条 commentary → 1 个 reasoning（仅 `summaryIndex:0`）→ 3 个 `webSearch` → `partial_answer` → `final_answer`（Markdown 链接 + 中文表格）；tokenUsage；`runtime_exit` code 0。`metadata.phaseNote` 说明 `partial_answer` 未在 T3 夹具中观测到。                          | `codex-driver.spec.ts:74,552`、`local-agent-runtime.spec.ts:73`、`packages/ai-ui/src/t3-parity/baseline-trace.parity.spec.ts` |
-| F3   | `t3-reasoning-completed.ndjson`    | Codex | T3 回放夹具（仓库既有）                                       | 8 行   | `turn/started`；item `thought` 的 `summaryTextDelta`，`summaryIndex` 0 与 1；一个 `commandExecution` completed；`reasoning` completed（summary 为 `["Final summary one","Summary two"]`，与 delta 文本不同，构成完成快照纠正）；另一个仅 completion 的 reasoning；`turn/completed`。 | `codex-driver.spec.ts:139,734`                                                                                                |
-| F4   | `reasoning-completed.json`         | Codex | F3 的独立期望投影（`upstreamSha 59c38681`）                   | 32 行  | 三条期望 turn-item：`Final summary one`、`Summary two`、`Completion without deltas`，ordinal 101/102/105。不是 trace，是期望序列。                                                                                                                                                   | `codex-driver.spec.ts:137`                                                                                                    |
-| F5   | `t3-reasoning-interrupted.ndjson`  | Codex | T3 回放夹具（仓库既有）                                       | 6 行   | `turn/started`；`summaryIndex` 0/1 的 reasoning delta；一个 `commandExecution` completed；`turn/completed` 状态 `interrupted`。没有最终 reasoning completed。                                                                                                                        | `codex-driver.spec.ts:139,735`                                                                                                |
-| F6   | `reasoning-interrupted.json`       | Codex | F5 的独立期望投影（`upstreamSha 59c38681`）                   | 23 行  | 两条期望 turn-item：`Summary one`、`Summary two`，status `interrupted`。                                                                                                                                                                                                             | `codex-driver.spec.ts:137`                                                                                                    |
-| F7   | `agy-acp-server.cjs`               | AGY   | 测试自有的官方 ACP server 假件                                | 202 行 | JSON-RPC over stdio + 本机 loopback OAuth listener；支持 `initialize`/`authenticate`/`session/new`/`session/close`/`logout`；`session/new` 返回单一 `fixture-google-model` 的 `configOptions`。**只用于登录握手与目录探测，不产生 turn 流。**                                        | `antigravity-login-process.spec.ts:16`（真实子进程登录流程）                                                                  |
+| 编号 | 文件                               | 驱动  | 来源标注                                                      | 规模   | 事件种类与会话形态                                                                                                                                                                                                                                                                   | 被谁使用                                                                                                                 |
+| ---- | ---------------------------------- | ----- | ------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| F1   | `t3-original-web-search.ndjson`    | Codex | `record-codex-app-server-replay-fixture`，自称 byte-identical | 61 行  | `initialize`/`config/read`/`thread/start`/`turn/start`；userMessage → commentary `agentMessage` → 单个 `webSearch`（带 27 条 text_result）→ `final_answer`；tokenUsage；`runtime_exit` success。单轮、无审批、无 reasoning。                                                         | `codex-driver.spec.ts:117`、`:736`                                                                                       |
+| F2   | `codex-native-research-run.ndjson` | Codex | `deterministic-construction`，明确声明**非录制**              | 49 行  | 单线程单轮：2 条 commentary → 1 个 reasoning（仅 `summaryIndex:0`）→ 3 个 `webSearch` → `partial_answer` → `final_answer`（Markdown 链接 + 中文表格）；tokenUsage；`runtime_exit` code 0。`metadata.phaseNote` 说明 `partial_answer` 未在 T3 夹具中观测到。                          | `codex-driver.spec.ts:74,552`、`t3-engine/runtime.spec.ts`、`packages/ai-ui/src/t3-parity/baseline-trace.parity.spec.ts` |
+| F3   | `t3-reasoning-completed.ndjson`    | Codex | T3 回放夹具（仓库既有）                                       | 8 行   | `turn/started`；item `thought` 的 `summaryTextDelta`，`summaryIndex` 0 与 1；一个 `commandExecution` completed；`reasoning` completed（summary 为 `["Final summary one","Summary two"]`，与 delta 文本不同，构成完成快照纠正）；另一个仅 completion 的 reasoning；`turn/completed`。 | `codex-driver.spec.ts:139,734`                                                                                           |
+| F4   | `reasoning-completed.json`         | Codex | F3 的独立期望投影（`upstreamSha 59c38681`）                   | 32 行  | 三条期望 turn-item：`Final summary one`、`Summary two`、`Completion without deltas`，ordinal 101/102/105。不是 trace，是期望序列。                                                                                                                                                   | `codex-driver.spec.ts:137`                                                                                               |
+| F5   | `t3-reasoning-interrupted.ndjson`  | Codex | T3 回放夹具（仓库既有）                                       | 6 行   | `turn/started`；`summaryIndex` 0/1 的 reasoning delta；一个 `commandExecution` completed；`turn/completed` 状态 `interrupted`。没有最终 reasoning completed。                                                                                                                        | `codex-driver.spec.ts:139,735`                                                                                           |
+| F6   | `reasoning-interrupted.json`       | Codex | F5 的独立期望投影（`upstreamSha 59c38681`）                   | 23 行  | 两条期望 turn-item：`Summary one`、`Summary two`，status `interrupted`。                                                                                                                                                                                                             | `codex-driver.spec.ts:137`                                                                                               |
+| F7   | `agy-acp-server.cjs`               | AGY   | 测试自有的官方 ACP server 假件                                | 202 行 | JSON-RPC over stdio + 本机 loopback OAuth listener；支持 `initialize`/`authenticate`/`session/new`/`session/close`/`logout`；`session/new` 返回单一 `fixture-google-model` 的 `configOptions`。**只用于登录握手与目录探测，不产生 turn 流。**                                        | `antigravity-login-process.spec.ts:16`（真实子进程登录流程）                                                             |
 
 补充：F4/F6 是 F3/F5 的期望投影，不单独构成 trace；F2 也被 runtime 与 UI parity 复用，但 UI 侧属于 `packages/ai-ui`，不在本次五驱动范围内。
 
@@ -89,7 +89,7 @@
   - 拒绝写权限（`:402-424`）：`reject_once`，并拒绝迟到 approve。
   - 模型路由（`:321-400`）：未在目录中的模型、以及 ACP 未实际选中的模型都应在 prompt 前失败。
   - 分类失败（`:257-296`）、脱敏（`:298-319`、`:443-487`）、工具 operation 映射（`:489-507`）。
-- `acp-driver.spec.ts`：断言 `agent_thought_chunk` 不进入公开 summary（`:3-28`）；失败时先结算排队文本/工具（`:30-47`）。
+- `provider-differential.spec.ts`：断言 `agent_thought_chunk` 不进入公开 summary；统一 ACP 引擎覆盖 DSH/AGY 离线回放（旧 `acp-driver.spec.ts` 已随 `acp-driver.ts` 在 Slice 3 退场）。
 
 ### 3.5 AGY（Antigravity）
 
@@ -139,8 +139,8 @@
 | I-Codex  | △（completed 文本覆盖 delta，`:639`）    | △（重复 delta 去重；无乱序） | ✗（只有 approve_once） | ✓（`:501`） | ✗                             | ✓（差分断言不含 `raw thought`，`:766`） |
 | I-Claude | ✗                                        | ✗                            | ✗                      | ✓（`:134`） | ✗                             | ✗                                       |
 | I-Pi     | ✗                                        | ✗                            | ✗                      | ✓（`:28`）  | ✗                             | ✗                                       |
-| I-DSH    | ✗                                        | ✗                            | ✗                      | ✓（`:171`） | ✗                             | ✓（`acp-driver.spec.ts:3`）             |
-| I-AGY    | ✗                                        | ✗                            | ✗                      | ✓（`:411`） | ✓（cancel/close，`:489-562`） | ✓（`acp-driver.spec.ts:3`）             |
+| I-DSH    | ✗                                        | ✗                            | ✗                      | ✓（`:171`） | ✗                             | ✓（`provider-differential.spec.ts`）    |
+| I-AGY    | ✗                                        | ✗                            | ✗                      | ✓（`:411`） | ✓（cancel/close，`:489-562`） | ✓（`provider-differential.spec.ts`）    |
 
 ## 6. 缺口清单（不补造）
 
@@ -162,7 +162,7 @@
 
 本节是切片 1 第二片新增的实现说明，对应确定性脱敏函数；上一节与第 1 节关于"本次只写盘点"的表述仍指盘点当时的状态。
 
-**落点**：`packages/ai/src/server/local-agent/provider-core/sanitize-trace.ts`，导出纯函数 `sanitizeTrace(text: string): string`。输入与输出均为 NDJSON 文本；测试在同目录 `sanitize-trace.spec.ts`，用 F1、F2、F3、F5 四份既有 fixture 验证。本函数只做脱敏，不做归一化差分、不搭 harness、不改任何驱动。
+**落点**：`packages/ai/src/server/t3-engine/provider-core/sanitize-trace.ts`，导出纯函数 `sanitizeTrace(text: string): string`。输入与输出均为 NDJSON 文本；测试在同目录 `sanitize-trace.spec.ts`，用 F1、F2、F3、F5 四份既有 fixture 验证。本函数只做脱敏，不做归一化差分、不搭 harness、不改任何驱动。
 
 规则（与实现逐条对应）：
 

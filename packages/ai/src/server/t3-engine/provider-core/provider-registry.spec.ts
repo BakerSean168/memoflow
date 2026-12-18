@@ -14,8 +14,12 @@ import {
 } from './provider-registry';
 
 const stubDriver: Driver = {
+  async probe() {
+    return { status: 'ready', models: [] };
+  },
   async *run() {},
   respond: () => false,
+  cancel() {},
   close: async () => {},
 };
 
@@ -160,5 +164,26 @@ describe('built-in Agent providers', () => {
     expect(createRegisteredAgentDriver(registry, { connection, cwd: '/tmp' })).toBeUndefined();
     registry.register(createDefaultAgentProviderRegistry().get('codex')!);
     expect(createRegisteredAgentDriver(registry, { connection, cwd: '/tmp' })).toBeDefined();
+  });
+
+  it('creates the driver from the registered definition instead of a hard-coded kind switch', () => {
+    const registry = registryWith(definition({ kind: 'my-agent', createDriver: () => stubDriver }));
+    const connection = {
+      id: 'c1',
+      driver: 'my-agent' as const,
+      name: 'My Agent',
+      executablePath: 'my-agent',
+      enabled: true,
+      writeScopes: [],
+      revision: 1,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    expect(
+      createRegisteredAgentDriver(registry, {
+        connection: connection as never,
+        cwd: '/tmp',
+      }),
+    ).toBe(stubDriver);
   });
 });

@@ -91,7 +91,7 @@ updated: 2026-10-29T00:00:00+08:00
 
 ### AI-APPROVAL
 
-- 断言位置：`packages/ai/src/server/mastra/runtime/mastra-workflow.runtime.spec.ts`、`local-agent/*-driver.spec.ts`、`assistant-history.service.spec.ts`
+- 断言位置：`packages/ai/src/server/mastra/runtime/mastra-workflow.runtime.spec.ts`、`packages/ai/src/server/t3-engine/drivers/*/*.spec.ts`、`assistant-history.service.spec.ts`
 - 门禁：`ci.yml` `Test Server (Unit)` / `Test Server (1-3/3)`
 - 收据：run 40804738576 @ `9a97c9130`，上述 job 全部 success
 

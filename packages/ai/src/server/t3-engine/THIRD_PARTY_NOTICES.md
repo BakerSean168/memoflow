@@ -25,7 +25,7 @@ License: MIT, Copyright (c) 2026 T3 Tools Inc. (full license text below).
   `apps/server/src/orchestration-v2/Adapters/{CodexAdapterV2,ClaudeAdapterV2}.ts`,
   `packages/provider-pi/src/server/{driver,adapter,rpc,mcpInjection,mcpExtensionSource,modelCapabilities}.ts`,
   and `apps/server/src/provider/builtInDrivers.ts`.
-- `mcp/` — `apps/server/src/mcp/{AgentMcpServers,McpGateway,McpGatewayHttp,McpClientOAuth,mcpServerSecrets,mcpGatewayPolicy,mcpUpstreamDestination,mcpEnvironmentReferences,resolveAgentTools,AcpMcpStdioBridge}.ts`
+- `mcp/` — `apps/server/src/mcp/{AgentMcpServers,McpGateway,McpGatewayHttp,McpClientOAuth,mcpServerSecrets,mcpGatewayPolicy,mcpUpstreamDestination,resolveAgentTools,AcpMcpStdioBridge}.ts`
   (originally ported for #1701 and consolidated here).
 
 ## Preserved and replaced

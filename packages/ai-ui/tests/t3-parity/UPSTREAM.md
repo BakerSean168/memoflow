@@ -11,12 +11,12 @@ From the MemoFlow repository root, after installing upstream dependencies:
 ```sh
 flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock" node packages/ai-ui/tests/t3-parity/adapters/export-reference.mjs /home/baker/projects/t3code
 pnpm exec vitest run --config packages/ai-ui/vitest.config.ts packages/ai-ui/tests/t3-parity/adapters/compare.test.mjs --maxWorkers=1
-flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock" pnpm exec vitest run --project ai packages/ai/src/server/local-agent/codex-driver.spec.ts -t 'retains Codex reasoning parts' --maxWorkers=1
+flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock" pnpm exec vitest run --project ai packages/ai/src/server/t3-engine/drivers/codex/driver.spec.ts -t 'retains Codex reasoning parts' --maxWorkers=1
 ```
 
 The exporter verifies upstream HEAD, obtains test source with `git show` at the pinned SHA, instruments temporary sibling test files, runs the original assertions and removes those files. It never edits upstream tracked files. No MemoFlow output supplies expected values. A nonzero upstream exit invalidates exports from that invocation.
 
-`expected/` holds all captured projection invocations from four original test cases, including expanded/collapsed inputs. Sets use `{ "$set": [...] }`. These are original projection results, **not yet consumed by a MemoFlow projection test**. The empty `fixtures/` directory reserves UI input assets; adapter input and expected files have one authority under `packages/ai/src/server/local-agent/__fixtures__/`.
+`expected/` holds all captured projection invocations from four original test cases, including expanded/collapsed inputs. Sets use `{ "$set": [...] }`. These are original projection results, **not yet consumed by a MemoFlow projection test**. The empty `fixtures/` directory reserves UI input assets; adapter input and expected files have one authority under `packages/ai/src/server/t3-engine/__fixtures__/`.
 
 ## Privacy and normalization
 
