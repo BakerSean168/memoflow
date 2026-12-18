@@ -271,4 +271,81 @@ describe('Codex protocol adapter user input (D5)', () => {
     ).toBe(false);
     expect(port.responses).toHaveLength(0);
   });
+
+  it('maps mcpServer/elicitation/request to permission and replies with elicitation action', () => {
+    const { port, adapter } = boundAdapter();
+    const events: NativeAgentEvent[] = [];
+    adapter.handleRequest(
+      {
+        id: 912,
+        method: 'mcpServer/elicitation/request',
+        params: {
+          threadId: 'thread-1',
+          turnId: 'turn-1',
+          serverName: 'magpie-memory',
+          mode: 'form',
+          message: 'Allow magpie-memory to run recall?',
+          requestedSchema: { type: 'object', properties: {}, required: [] },
+          _meta: { codex_approval_kind: 'mcp_tool_call', tool_name: 'recall' },
+        },
+      } as never,
+      (event) => events.push(event),
+    );
+    const request = events[0];
+    expect(request).toMatchObject({
+      type: 'request',
+      request: {
+        type: 'permission',
+        operation: 'other',
+        title: 'Allow magpie-memory to run recall?',
+        scope: 'mcp:magpie-memory:recall',
+      },
+    });
+    if (request?.type !== 'request' || request.request.type !== 'permission')
+      throw new Error('expected permission request');
+    expect(
+      adapter.respond(request.request.requestId, {
+        type: 'permission',
+        decision: 'approve_conversation',
+      }),
+    ).toBe(true);
+    expect(port.responses).toEqual([
+      {
+        id: 912,
+        value: { action: 'accept', content: {}, _meta: { persist: 'session' } },
+      },
+    ]);
+  });
+
+  it('surfaces failed mcpServer/startupStatus/updated as a failed mcp activity', () => {
+    const { adapter } = boundAdapter();
+    const events: NativeAgentEvent[] = [];
+    adapter.handleNotification(
+      'mcpServer/startupStatus/updated',
+      { threadId: 'thread-1', name: 'magpie-memory', status: 'starting', error: null },
+      (event) => events.push(event),
+    );
+    expect(events).toHaveLength(0);
+    adapter.handleNotification(
+      'mcpServer/startupStatus/updated',
+      {
+        threadId: 'thread-1',
+        name: 'magpie-memory',
+        status: 'failed',
+        error: 'HTTP 401 unauthorized',
+      },
+      (event) => events.push(event),
+    );
+    expect(events).toEqual([
+      {
+        type: 'activity',
+        toolCallId: 'mcp-startup:magpie-memory',
+        label: 'mcp:magpie-memory',
+        state: 'failed',
+        kind: 'mcp_tool',
+        phase: 'unknown',
+        ordinal: 0,
+      },
+    ]);
+  });
 });

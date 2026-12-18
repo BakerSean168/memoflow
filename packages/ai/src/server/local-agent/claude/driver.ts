@@ -9,6 +9,7 @@ import type {
 } from '@memoflow/ai-contracts';
 import { LocalAgentModelOptionValueSchema } from '@memoflow/ai-contracts';
 import type { NativeAgentEvent, NativeAgentRunInput } from '../native-events';
+import { claudeMcpServersFromSessionTools } from '../mcp-session-injection';
 import { formatNativeAdditionalContext } from '../native-context';
 import { LocalAgentError } from '../../../shared/local-agent-error';
 import { probeNativeVersion, resolveNativeExecutable } from '../native-executable';
@@ -160,15 +161,18 @@ export class ClaudeDriver {
           ...(input?.mcp ? { MEMOFLOW_MCP_AUTHORIZATION: `Bearer ${input.mcp.token}` } : {}),
         },
         strictMcpConfig: true,
-        mcpServers: input?.mcp
-          ? {
-              memoflow: {
-                type: 'http',
-                url: input.mcp.url,
-                headers: { Authorization: '${MEMOFLOW_MCP_AUTHORIZATION}' },
-              },
-            }
-          : {},
+        mcpServers: {
+          ...claudeMcpServersFromSessionTools(input?.sessionTools),
+          ...(input?.mcp
+            ? {
+                memoflow: {
+                  type: 'http',
+                  url: input.mcp.url,
+                  headers: { Authorization: '${MEMOFLOW_MCP_AUTHORIZATION}' },
+                },
+              }
+            : {}),
+        },
         // The SDK treats bare allowedTools rules as unconditional grants and
         // skips canUseTool. Gate our MCP tools before native allow rules instead.
         allowedTools: [],

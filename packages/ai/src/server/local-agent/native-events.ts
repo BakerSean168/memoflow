@@ -5,6 +5,7 @@ import type {
 } from '@memoflow/ai-contracts';
 import type { NativeAgentAttachment } from './native-attachments';
 import type { NativeAgentAdditionalContext } from './native-context';
+import type { McpProviderSessionTools } from '../mcp/mcp-session';
 
 /**
  * Public contract boundary for normalized native Agent events.
@@ -93,5 +94,6 @@ export interface NativeAgentRunInput {
   beforePrompt?: () => Promise<void>;
   attachments?: readonly NativeAgentAttachment[];
   mcp?: { url: string; token: string; toolNames?: readonly string[] };
+  sessionTools?: McpProviderSessionTools;
   signal?: AbortSignal;
 }

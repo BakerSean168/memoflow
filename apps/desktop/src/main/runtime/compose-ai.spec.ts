@@ -185,88 +185,20 @@ describe('Desktop composeAI BYOA-only ownership', () => {
     );
   });
 
-  it('wires the Profile memory composition into IPC, the BYOA turn port and destroy', async () => {
-    vi.mocked(createAIPowerSyncRepositories).mockReturnValueOnce({
-      ...repositorySet,
-      agentInstanceRepository: {
-        list: async () => ({
-          instances: [
-            {
-              instanceId: 'work',
-              driver: 'codex',
-              name: 'Work',
-              accentColor: '#112233',
-              enabled: true,
-              revision: 0,
-              createdAt: 0,
-              updatedAt: 0,
-            },
-            {
-              instanceId: 'other',
-              driver: 'codex',
-              name: 'Other',
-              accentColor: '#445566',
-              enabled: true,
-              legacyConnectionId: 'conn-1',
-              revision: 0,
-              createdAt: 0,
-              updatedAt: 0,
-            },
-          ],
-          bindings: [{ instanceId: 'work', connectionId: 'conn-2', modelId: 'model' }],
-        }),
-      },
-    } as ReturnType<typeof createAIPowerSyncRepositories>);
-    const memoryService = { tag: 'memory-service' };
-    const memory = {
-      profileId: 'p_profile',
-      identityId: 'owner',
-      service: memoryService,
-      attachSupervisor: vi.fn(),
-      discoverPluginSources: vi.fn(() => []),
-      dispose: vi.fn(async () => undefined),
+  it('wires the optional Agent tools into the local Agent runtime and IPC module', async () => {
+    const sessionTools = { mcpServers: [] as never[] };
+    const agentTools = {
+      resolveSessionTools: vi.fn(async () => sessionTools),
     };
-    const composed = composeAI({ ...dependencies, memory: memory as never });
+    composeAI({ ...dependencies, agentTools: agentTools as never });
 
     const instance = vi.mocked(createAIModule).mock.results[0].value;
-    expect(createAIElectronModule).toHaveBeenCalledWith({
-      instance,
-      memory: { service: memoryService, profileId: expect.any(Function) },
-    });
-    const electronOptions = vi.mocked(createAIElectronModule).mock.calls[0][0] as {
-      memory: { profileId: () => string | null };
-    };
-    expect(electronOptions.memory.profileId()).toBe('p_profile');
-
+    expect(createAIElectronModule).toHaveBeenCalledWith({ instance, agentTools });
     const runtime = vi.mocked(createAIModule).mock.calls[0][0].localAgentRuntime as unknown as {
-      options: {
-        memoryTurn?: unknown;
-        resolveMemoryScope?: (
-          identityId: string,
-          connectionId: string,
-        ) => Promise<{ profileId: string; agentInstanceId: string; agentKey: string } | undefined>;
-      };
+      options: { resolveSessionTools?: () => Promise<unknown> };
     };
-    expect(runtime.options.memoryTurn).toBe(memoryService);
-    // Unique enabled instance for the connection resolves; foreign identity
-    // and unknown connections fail closed.
-    await expect(runtime.options.resolveMemoryScope?.('owner', 'conn-2')).resolves.toEqual({
-      profileId: 'p_profile',
-      agentInstanceId: 'work',
-      agentKey: 'codex:0',
-    });
-    await expect(runtime.options.resolveMemoryScope?.('owner', 'conn-1')).resolves.toEqual({
-      profileId: 'p_profile',
-      agentInstanceId: 'other',
-      agentKey: 'conn-1',
-    });
-    await expect(
-      runtime.options.resolveMemoryScope?.('someone-else', 'conn-2'),
-    ).resolves.toBeUndefined();
-    await expect(runtime.options.resolveMemoryScope?.('owner', 'missing')).resolves.toBeUndefined();
-
-    await composed.module.destroy?.();
-    expect(memory.dispose).toHaveBeenCalledTimes(1);
+    await expect(runtime.options.resolveSessionTools?.()).resolves.toBe(sessionTools);
+    expect(agentTools.resolveSessionTools).toHaveBeenCalledTimes(1);
   });
 
   it('passes the renderer catalog broadcast into the local Agent runtime', () => {

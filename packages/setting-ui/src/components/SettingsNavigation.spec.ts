@@ -85,4 +85,36 @@ describe('SettingsNavigation', () => {
     await wrapper.get('[data-testid="settings-tab-ai"]').trigger('click');
     expect(wrapper.emitted('select')?.[1]).toEqual(['ai']);
   });
+
+  it('renders grouped sections and hides empty groups when filtering', async () => {
+    const wrapper = mount(SettingsNavigation, {
+      props: {
+        items: [
+          { value: 'appearance', label: 'Appearance', group: 'general', groupLabel: 'General' },
+          { value: 'ai', label: 'Providers', group: 'agents', groupLabel: 'Agents' },
+          { value: 'ai-tools', label: 'Tools', group: 'agents', groupLabel: 'Agents' },
+        ],
+        active: 'ai',
+      },
+      global: {
+        plugins: [
+          createI18n({
+            legacy: false,
+            locale: 'en-US',
+            messages: { 'en-US': { setting: enSetting } },
+          }),
+        ],
+      },
+    });
+
+    expect(wrapper.find('[data-testid="settings-nav-group-general"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="settings-nav-group-agents"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('General');
+    expect(wrapper.text()).toContain('Agents');
+
+    await wrapper.get('[data-testid="settings-nav-search"]').setValue('tools');
+    expect(wrapper.find('[data-testid="settings-nav-group-general"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="settings-nav-group-agents"]').exists()).toBe(true);
+    expect(wrapper.findAll('[data-testid^="settings-tab-"]')).toHaveLength(1);
+  });
 });

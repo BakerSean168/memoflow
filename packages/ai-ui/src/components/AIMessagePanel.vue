@@ -254,10 +254,6 @@
                     "
                     :generating="assistantRowItem(row).status === 'generating'"
                   />
-                  <AIMemoryReceipt
-                    v-if="assistantRowItem(row).memoryReceipt && terminalRow(row)"
-                    :receipt="assistantRowItem(row).memoryReceipt!"
-                  />
                   <p
                     v-if="assistantRowItem(row).status === 'error'"
                     class="mt-2 break-words text-xs text-destructive"
@@ -314,7 +310,6 @@
                       <Check v-if="copiedMessageId === row.id" class="h-3.5 w-3.5" />
                       <Copy v-else class="h-3.5 w-3.5" />
                     </Button>
-                    <AIMemorySave v-if="row.message.text.trim()" :content="row.message.text" />
                     <span
                       v-if="assistantRowItem(row).createdAt !== undefined"
                       class="whitespace-nowrap text-muted-foreground"
@@ -554,8 +549,6 @@ import type { LocalAgentRequestResponse } from '@memoflow/ai-contracts';
 import AIComposerPendingUserInput from './AIComposerPendingUserInput.vue';
 import AINativeUserInput from './AINativeUserInput.vue';
 import AILocalRequestCard from './AILocalRequestCard.vue';
-import AIMemoryReceipt from './AIMemoryReceipt.vue';
-import AIMemorySave from './AIMemorySave.vue';
 import AIMessageContent from './AIMessageContent.vue';
 import AIUserMessageActions from './AIUserMessageActions.vue';
 import AIUserMessageContent from './AIUserMessageContent.vue';

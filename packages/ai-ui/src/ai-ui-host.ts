@@ -32,6 +32,7 @@ import type {
   WorkflowRuntimeClient,
   RuntimeUsageClient,
   AgentRegistryClient,
+  AgentToolsClient,
   LocalAgentClient,
   WorkspaceEventStreamOptions,
 } from '@memoflow/ai-client';
@@ -69,7 +70,6 @@ export type ComposerDensity = 'comfortable' | 'compact' | 'icon';
  * declares the AI slots.
  */
 export interface AiUiHost extends PlatformRendererHost {
-  memoryClient?: import('@memoflow/ai-client').MemoryClient;
   AddProviderInstanceDialog: Component;
   useGoalNativeSurface: () => GoalAIEditSurface;
   useKnowledgeContextNotes: () => {
@@ -125,6 +125,7 @@ export interface AiUiHost extends PlatformRendererHost {
   AI_WORKFLOW_RUNTIME_KEY: InjectionKey<WorkflowRuntimeClient>;
   AI_RUNTIME_USAGE_KEY: InjectionKey<RuntimeUsageClient>;
   AI_AGENT_REGISTRY_KEY: InjectionKey<AgentRegistryClient>;
+  AI_AGENT_TOOLS_KEY?: InjectionKey<AgentToolsClient>;
   AI_LOCAL_AGENT_KEY: InjectionKey<LocalAgentClient>;
   AI_CONFIGURATION_REVISION_KEY: InjectionKey<Ref<number>>;
   ASSISTANT_SURFACE_KEY: InjectionKey<AIRuntimeSurface>;
@@ -175,6 +176,7 @@ export interface AiUiHost extends PlatformRendererHost {
 export let aiUiHost: AiUiHost;
 
 export let AI_AGENT_REGISTRY_KEY: AiUiHost['AI_AGENT_REGISTRY_KEY'];
+export let AI_AGENT_TOOLS_KEY: AiUiHost['AI_AGENT_TOOLS_KEY'];
 export let AI_ASSISTANT_RUNTIME_KEY: AiUiHost['AI_ASSISTANT_RUNTIME_KEY'];
 export let AI_CLIENT_KEY: AiUiHost['AI_CLIENT_KEY'];
 export let AI_CONFIGURATION_REVISION_KEY: AiUiHost['AI_CONFIGURATION_REVISION_KEY'];
@@ -189,6 +191,7 @@ export let TASK_SERVICE_KEY: AiUiHost['TASK_SERVICE_KEY'];
 export function bindAiUiHost(host: AiUiHost): void {
   aiUiHost = host;
   AI_AGENT_REGISTRY_KEY = host.AI_AGENT_REGISTRY_KEY;
+  AI_AGENT_TOOLS_KEY = host.AI_AGENT_TOOLS_KEY;
   AI_ASSISTANT_RUNTIME_KEY = host.AI_ASSISTANT_RUNTIME_KEY;
   AI_CLIENT_KEY = host.AI_CLIENT_KEY;
   AI_CONFIGURATION_REVISION_KEY = host.AI_CONFIGURATION_REVISION_KEY;

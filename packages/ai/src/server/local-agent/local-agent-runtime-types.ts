@@ -1,8 +1,4 @@
 import type {
-  MemoryContextSection,
-  MemoryDeliveryReceipt,
-  MemoryFailure,
-  MemoryRef,
   BusinessApproval,
   BusinessApprovalDecision,
   PermissionCommand,
@@ -22,22 +18,11 @@ import type {
   AssistantRuntimeSelectedEntity,
   AssistantRuntimeAttachment,
 } from '@memoflow/ai-contracts';
-import type {
-  MemoryTurnContext,
-  MemoryTurnItem,
-  MemoryTurnPort,
-} from '../application/ports/memory.port';
 import type { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
-import {
-  MemoryContextSectionSchema,
-  MemoryFailureSchema,
-  MemorySourceDescriptorSchema,
-  LocalAgentDriverSchema,
-  LocalAgentStatusSchema,
-} from '@memoflow/ai-contracts';
+import { LocalAgentDriverSchema, LocalAgentStatusSchema } from '@memoflow/ai-contracts';
 import { z } from 'zod';
 import type { NativeAgentEvent, NativeAgentItem } from './native-events';
-import { omittedMemoryReceipt } from './native-context';
+import type { McpProviderSessionTools } from '../mcp/mcp-session';
 import type { LocalAgentDriverRuntime } from './agent-driver-catalog';
 import type { AgentProviderRegistry } from './provider-core/provider-registry';
 import type { HandoffItem } from './native-handoff';
@@ -229,12 +214,6 @@ export interface LocalAgentRuntimeOptions {
   cwd: string;
   isActive?: () => boolean;
   bridge?: LocalAgentToolBridgePort;
-  memoryTurn?: MemoryTurnPort;
-  /** Resolve the active Profile and registered instance for this owner and native connection. */
-  resolveMemoryScope?: (
-    identityId: string,
-    connectionId: string,
-  ) => Promise<Pick<MemoryTurnContext, 'profileId' | 'agentInstanceId' | 'agentKey'> | undefined>;
   createDriver?: (connection: LocalAgentConnection, cwd: string) => Driver;
   /**
    * Resolve a host-vault credential handle for a user-added ACP Agent.
@@ -252,6 +231,8 @@ export interface LocalAgentRuntimeOptions {
   providers?: AgentProviderRegistry;
   /** Directory change push; only content changes are emitted, never timestamp-only updates. */
   onSnapshotChange?: (change: LocalAgentSnapshotChange) => void;
+  /** Resolve enabled user-configured MCP servers & skills for the current turn. */
+  resolveSessionTools?: () => Promise<McpProviderSessionTools>;
 }
 
 export type MessageInput = {
@@ -261,59 +242,10 @@ export type MessageInput = {
   modelId?: string;
   permissionMode?: AIChatPermissionMode;
   modelOptions?: LocalAgentModelOptions;
-  memoryRefs?: readonly MemoryRef[];
   selectedEntities?: readonly AssistantRuntimeSelectedEntity[];
   attachments?: readonly AssistantRuntimeAttachment[];
   signal?: AbortSignal;
 };
-
-export function omittedMemory(
-  refs: readonly MemoryRef[],
-  reason: MemoryFailure['status'] | 'send_failed' | 'budget',
-): MemoryDeliveryReceipt {
-  return omittedMemoryReceipt(refs.length, reason);
-}
-
-export class MemorySelectionError extends LocalAgentError {
-  constructor(readonly receipt: MemoryDeliveryReceipt) {
-    super('LOCAL_AGENT_REQUEST_EXPIRED');
-    this.message =
-      'Selected memory could not be verified. Select it again or remove it before sending.';
-  }
-}
-
-/** Pin a copy of the exact preview. Never accept replacement content, reordered refs or private source labels. */
-export function checkedPreviews(
-  refs: readonly MemoryRef[],
-  items: readonly MemoryTurnItem[],
-  pinned?: readonly MemoryContextSection[],
-): MemoryContextSection[] {
-  const previews: MemoryContextSection[] = [];
-  const receipt = omittedMemory(refs, 'send_failed');
-  for (const [index, ref] of refs.entries()) {
-    const item = items[index];
-    if (items.length !== refs.length || item?.ref !== ref) {
-      receipt.items[index] = { status: 'omitted', reason: 'conflict' };
-    } else if (item.status !== 'resolved') {
-      const reason = MemoryFailureSchema.shape.status.safeParse(item.status);
-      receipt.items[index] = { status: 'omitted', reason: reason.success ? reason.data : 'failed' };
-    } else {
-      const section = MemoryContextSectionSchema.safeParse(item.section);
-      if (
-        !section.success ||
-        !MemorySourceDescriptorSchema.shape.sourceId.safeParse(section.data.source).success ||
-        (pinned && JSON.stringify(section.data) !== JSON.stringify(pinned[index]))
-      ) {
-        receipt.items[index] = { status: 'omitted', reason: 'conflict' };
-      } else {
-        previews.push(section.data);
-      }
-    }
-  }
-  // No implicit consent to proceed with a stale or revoked selection.
-  if (previews.length !== refs.length) throw new MemorySelectionError(receipt);
-  return previews;
-}
 
 export type ConversationInput = { identityId: string; conversationId: string };
 

@@ -168,3 +168,9 @@ SOFTWARE.
 - Source: https://github.com/pingdotgg/t3code/tree/59c38681cac474c9e627559c501ee8d7d59e6ed5
 - License: MIT, Copyright (c) 2026 T3 Tools Inc.; complete license retained in `packages/ai-ui/tests/t3-parity/LICENSE`.
 - Use: original test execution exports from `MessagesTimeline.logic.test.ts` and public-summary replay inputs adapted from `CodexAdapterV2.test.ts`; source hashes and changes are recorded in the parity assets and canonical port ledger. No React or Effect runtime is embedded in MemoFlow.
+
+## T3 Code Tools & MCP subsystem (#1701)
+
+- Source: https://github.com/pingdotgg/t3code/tree/41f850fdd9ecfa85bd321955c8bf7ffa20e204c5
+- License: MIT, Copyright (c) 2026 T3 Tools Inc.
+- Use: Tools settings logic (`toolsSettings.logic.ts`, `mcpServerForm.logic.ts`), Tools UI components (`ToolsSettingsPanel.tsx`, `McpServerDialog.tsx`, `McpSignInAction.tsx`, `McpSignInDialog.tsx`, `McpSignInCard.tsx` translated to Vue 3 SFCs), contracts (`agentTools.ts`, `provider.ts`), MCP discovery/secrets/gateway/OAuth (`AgentMcpServers.ts`, `mcpServerSecrets.ts`, `McpGateway.ts`, `McpGatewayHttp.ts`, `McpClientOAuth.ts`, `mcpGatewayPolicy.ts`, `mcpUpstreamDestination.ts`, `McpServerIcons.ts`, `mcpEnvironmentReferences.ts`, `resolveAgentTools.ts`), and MCP session injection ported and adapted to MemoFlow's Electron/PowerSync/Vue host boundaries.

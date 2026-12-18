@@ -10,7 +10,10 @@ const rpcId = z.union([z.string().max(512), z.number().int()]);
 const frameSchema = z.union([
   z.object({ id: rpcId, method: z.string().min(1), params: z.unknown().optional() }),
   z.object({ method: z.string().min(1), params: z.unknown().optional() }),
-  z.object({ id: rpcId, error: z.object({ code: z.number(), message: z.string() }) }),
+  z.object({
+    id: rpcId,
+    error: z.object({ code: z.number(), message: z.string(), data: z.unknown().optional() }),
+  }),
   z
     .object({ id: rpcId, result: z.unknown() })
     .refine((frame) => Object.prototype.hasOwnProperty.call(frame, 'result')),
@@ -24,6 +27,8 @@ export interface NativeProcessOptions {
   captureStderrLines?: boolean;
   /** Explicit login only: classify a native error diagnostic instead of the default map. */
   failureClassifier?: (diagnostic: string) => LocalAgentError;
+  /** Internal diagnostic hook for drivers to handle specific RPC error codes/details cleanly. */
+  onErrorFrame?: (error: { code: number; message: string; details?: string }) => void;
   executable: string;
   args: readonly string[];
   cwd: string;
@@ -231,15 +236,30 @@ export class NativeRpcTransport {
           if (!pending) continue;
           this.pending.delete(frame.id);
           clearTimeout(pending.timer);
-          if ('error' in frame)
+          if ('error' in frame) {
+            const details =
+              typeof frame.error.data === 'object' &&
+              frame.error.data !== null &&
+              'details' in frame.error.data &&
+              typeof (frame.error.data as { details?: unknown }).details === 'string'
+                ? (frame.error.data as { details: string }).details
+                : undefined;
+            const diagnostic = details ? `${frame.error.message}: ${details}` : frame.error.message;
+            this.options.onErrorFrame?.({
+              code: frame.error.code,
+              message: frame.error.message,
+              ...(details ? { details } : {}),
+            });
             pending.reject(
-              frame.error.code >= -32700 && frame.error.code <= -32600
+              frame.error.code >= -32700 &&
+                frame.error.code <= -32600 &&
+                frame.error.code !== -32603
                 ? new LocalAgentError('LOCAL_AGENT_PROTOCOL_ERROR')
                 : (this.options.failureClassifier ?? nativeFailure)(
-                    frame.error.code === 429 ? `429 ${frame.error.message}` : frame.error.message,
+                    frame.error.code === 429 ? `429 ${diagnostic}` : diagnostic,
                   ),
             );
-          else pending.resolve(frame.result);
+          } else pending.resolve(frame.result);
         }
       }
       if (Buffer.byteLength(this.buffer) > MAX_FRAME_BYTES) throw new Error('Frame limit');

@@ -35,9 +35,9 @@ import {
   createAssistantRuntimeIpcClient,
   createLocalAgentIpcClient,
   createAgentRegistryIpcClient,
+  createAgentToolsIpcClient,
   createRuntimeUsageIpcClient,
   createWorkflowRuntimeIpcClient,
-  createMemoryIpcClient,
 } from '@memoflow/ai-client';
 import { createDataPortabilityIpcClient } from '@memoflow/data-portability/client';
 import {
@@ -58,6 +58,7 @@ import {
   SETTING_SERVICE_KEY,
   AI_CLIENT_KEY,
   AI_AGENT_REGISTRY_KEY,
+  AI_AGENT_TOOLS_KEY,
   AI_CONFIGURATION_REVISION_KEY,
   AI_LOCAL_AGENT_KEY,
   AI_ASSISTANT_RUNTIME_KEY,
@@ -122,9 +123,8 @@ export function installDesktopAppServices(
 
   const resultIpcClient = createResultIpcClient({ bridge });
 
-  const memoryClient = createMemoryIpcClient(resultIpcClient);
-  installAiUiHost(memoryClient);
-  installSettingUiHost(memoryClient);
+  installAiUiHost();
+  installSettingUiHost();
 
   app.provide(ACCOUNT_SERVICE_KEY, createAccountIpcClient(resultIpcClient));
   app.provide(ACCOUNT_AVATAR_STORE_KEY, createDesktopAccountAvatarStore(resultIpcClient));
@@ -172,6 +172,7 @@ export function installDesktopAppServices(
   app.provide(AI_LOCAL_AGENT_KEY, createLocalAgentIpcClient(resultIpcClient));
   app.provide(AI_CLIENT_KEY, createAIIpcClient(resultIpcClient));
   app.provide(AI_AGENT_REGISTRY_KEY, createAgentRegistryIpcClient(resultIpcClient));
+  app.provide(AI_AGENT_TOOLS_KEY, createAgentToolsIpcClient(resultIpcClient));
   app.provide(AI_CONFIGURATION_REVISION_KEY, ref(0));
   app.provide(AI_ASSISTANT_RUNTIME_KEY, createAssistantRuntimeIpcClient(resultIpcClient));
   app.provide(AI_RUNTIME_USAGE_KEY, createRuntimeUsageIpcClient(resultIpcClient));

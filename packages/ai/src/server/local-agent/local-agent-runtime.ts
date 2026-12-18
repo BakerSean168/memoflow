@@ -10,7 +10,6 @@ import type {
   LocalAgentConnectionInput,
   LocalAgentContextHandoff,
   LocalAgentExecutionFailure,
-  MemoryRef,
   LocalAgentConversationCreate,
   LocalAgentDriver,
   LocalAgentRequestResponse,
@@ -25,6 +24,7 @@ import type {
   PermissionSnapshot,
 } from '@memoflow/ai-contracts';
 import { AntigravityLoginManager } from './antigravity-login';
+import { discoverWslEnvironment } from './native-wsl';
 import type { HandoffItem } from './native-handoff';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { callLocalAgentOwnerDraftTool } from './local-tool-bridge';
@@ -97,7 +97,6 @@ import {
   admitRun,
   answerToolSuspension,
   dispatchMessage,
-  memoryForTurn,
   streamAdmittedRun,
 } from './local-agent-runtime-runs';
 import {
@@ -277,6 +276,10 @@ export class LocalAgentRuntime {
     return deleteConnection(this.providerContext, identityId, id);
   }
 
+  async discoverWsl(driver: 'codex' | 'dsh', distribution?: string) {
+    return discoverWslEnvironment(driver, distribution);
+  }
+
   async probeConnection(identityId: string, id: string): Promise<LocalAgentStatus> {
     return probeConnection(this.catalogContext, identityId, id);
   }
@@ -454,14 +457,6 @@ export class LocalAgentRuntime {
     | undefined
   > {
     return handoffForTurn(this.sessionContext, identityId, modelId, conversation);
-  }
-
-  private async memoryForTurn(
-    run: ActiveRun,
-    connection: LocalAgentConnection,
-    refs: readonly MemoryRef[],
-  ) {
-    return memoryForTurn(this.runContext, run, connection, refs);
   }
 
   async *dispatchMessage(input: MessageInput): AsyncGenerator<AssistantRuntimeEvent> {

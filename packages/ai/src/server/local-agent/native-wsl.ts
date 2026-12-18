@@ -1,6 +1,10 @@
 import { execFile } from 'node:child_process';
 import { win32 } from 'node:path';
-import { isWslAgentDriver, type LocalAgentConnection } from '@memoflow/ai-contracts';
+import {
+  isWslAgentDriver,
+  LocalAgentWslDistributionSchema,
+  type LocalAgentConnection,
+} from '@memoflow/ai-contracts';
 import { promisify } from 'node:util';
 import { LocalAgentError } from '../../shared/local-agent-error';
 
@@ -155,4 +159,79 @@ export function wslLaunch(
     ],
     env: wslEnvironment(),
   };
+}
+
+function runWslCommand(args: string[], timeoutMs = 4000): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      wslExecutable('win32'),
+      args,
+      { encoding: 'buffer', windowsHide: true, timeout: timeoutMs, maxBuffer: 64 * 1024 },
+      (error, stdout) => {
+        if (error) reject(error);
+        else resolve(stdout);
+      },
+    );
+  });
+}
+
+function decodeWslUtf16List(raw: Buffer): string[] {
+  const hasNulls = raw.includes(0);
+  const text = hasNulls ? raw.toString('utf16le') : raw.toString('utf8');
+  return text
+    .replace(/\uFEFF/gu, '')
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && LocalAgentWslDistributionSchema.safeParse(line).success);
+}
+
+export async function discoverWslEnvironment(
+  driver: 'codex' | 'dsh',
+  requestedDistribution?: string,
+  platform = process.platform,
+): Promise<{
+  distributions: string[];
+  distribution?: string;
+  executablePath?: string;
+  homePath?: string;
+}> {
+  if (platform !== 'win32') return { distributions: [] };
+  let distributions: string[] = [];
+  try {
+    distributions = decodeWslUtf16List(await runWslCommand(['-l', '-q']));
+  } catch {
+    return { distributions: [] };
+  }
+  const distribution =
+    requestedDistribution && distributions.includes(requestedDistribution)
+      ? requestedDistribution
+      : distributions[0];
+  if (!distribution) return { distributions };
+
+  const folder = driver === 'codex' ? '.codex' : '.dsh';
+  try {
+    const out = await runWslCommand([
+      '--distribution',
+      distribution,
+      '--exec',
+      '/bin/bash',
+      '-lc',
+      `command -v ${driver} 2>/dev/null || true; printf '\\n%s\\n' "$HOME"`,
+    ]);
+    const lines = out
+      .toString('utf8')
+      .split(/\r?\n/u)
+      .map((l) => l.trim());
+    const bin = lines.find((l) => l.startsWith('/'));
+    const home = [...lines].reverse().find((l) => l.startsWith('/'));
+    const homePath = home && home !== bin ? `${home.replace(/\/+$/u, '')}/${folder}` : undefined;
+    return {
+      distributions,
+      distribution,
+      ...(bin ? { executablePath: bin } : {}),
+      ...(homePath ? { homePath } : {}),
+    };
+  } catch {
+    return { distributions, distribution };
+  }
 }

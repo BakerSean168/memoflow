@@ -10,6 +10,7 @@ import type {
   LocalAgentStatus,
 } from '@memoflow/ai-contracts';
 import type { NativeAgentEvent, NativeAgentRunInput } from './native-events';
+import { acpMcpServersFromSessionTools } from './mcp-session-injection';
 import { formatNativeAdditionalContext } from './native-context';
 import { NativeRpcTransport, type NativeProcessOptions } from './native-rpc-transport';
 import { NativeItemStream } from './native-item-stream';
@@ -272,6 +273,11 @@ export class AcpDriver {
         throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
       }
     }
+    let lastErrorFrame: { code: number; message: string; details?: string } | undefined;
+    const clearErrorFrame = () => {
+      lastErrorFrame = undefined;
+    };
+    const currentErrorDetail = () => lastErrorFrame?.details ?? lastErrorFrame?.message ?? '';
     const transport = this.makeTransport({
       protocol: 'acp',
       driver: this.connection.driver,
@@ -289,6 +295,9 @@ export class AcpDriver {
       // T3 uses a bounded 90s ceiling for this large PyInstaller runtime.
       // Warm cached metadata avoids the process entirely on normal UI reads.
       requestTimeoutMs: antigravity ? 90_000 : 30_000,
+      onErrorFrame: (frameError) => {
+        lastErrorFrame = frameError;
+      },
     });
     this.transport = transport;
     // close() may run while connect() is still resolving its preflight. A
@@ -325,23 +334,67 @@ export class AcpDriver {
       if (input?.accountFingerprint && input.accountFingerprint !== fingerprint)
         throw new LocalAgentError('LOCAL_AGENT_SESSION_UNAVAILABLE');
     }
-    const mcpServers = input?.mcp
+    const hostMcp = input?.mcp
       ? [
           {
-            type: 'http',
+            type: 'http' as const,
             name: 'memoflow',
             url: input.mcp.url,
             headers: [{ name: 'Authorization', value: `Bearer ${input.mcp.token}` }],
           },
         ]
       : [];
-    const session = input?.nativeSessionId
-      ? await transport.request('session/resume', {
-          sessionId: input.nativeSessionId,
-          cwd,
-          mcpServers,
-        })
-      : await transport.request('session/new', { cwd, mcpServers });
+    let remainingSessionTools = input?.sessionTools
+      ? { ...input.sessionTools, servers: [...input.sessionTools.servers] }
+      : undefined;
+    const failedExternalMcps: string[] = [];
+    let session: unknown;
+    for (;;) {
+      const mcpServers = [
+        ...hostMcp,
+        ...acpMcpServersFromSessionTools(
+          remainingSessionTools,
+          init.agentCapabilities.mcpCapabilities,
+        ),
+      ];
+      clearErrorFrame();
+      try {
+        session = input?.nativeSessionId
+          ? await transport.request('session/resume', {
+              sessionId: input.nativeSessionId,
+              cwd,
+              mcpServers,
+            })
+          : await transport.request('session/new', { cwd, mcpServers });
+        break;
+      } catch (error) {
+        const detailText = currentErrorDetail();
+        const match = /mcp-client\(([^)]+)\):/i.exec(detailText);
+        const failedName = match?.[1]?.trim();
+        if (
+          failedName &&
+          failedName !== 'memoflow' &&
+          remainingSessionTools?.servers.some((server) => server.name === failedName)
+        ) {
+          failedExternalMcps.push(failedName);
+          remainingSessionTools = {
+            ...remainingSessionTools,
+            servers: remainingSessionTools.servers.filter((server) => server.name !== failedName),
+          };
+          continue;
+        }
+        throw error;
+      }
+    }
+    for (const failedName of failedExternalMcps) {
+      const safeName = failedName.slice(0, 64);
+      this.queue.push({
+        type: 'activity',
+        toolCallId: `mcp-startup:${safeName}`,
+        label: `mcp:${safeName}`,
+        state: 'failed',
+      });
+    }
     const sessionId = input?.nativeSessionId ?? sessionResponse.parse(session).sessionId;
     this.sessionId = sessionId;
     const state = modelsFromOptions(session);
@@ -549,7 +602,7 @@ export class AcpDriver {
       update.sessionUpdate === 'agent_thought_chunk'
     ) {
       const content = z
-        .object({ type: z.string(), text: z.string().max(200_000).optional() })
+        .object({ type: z.string(), text: z.string().max(200_000).nullish() })
         .parse(update.content);
       if (content.type === 'text' && content.text)
         this.queue.append(content.text, update.sessionUpdate === 'agent_thought_chunk');
@@ -560,7 +613,7 @@ export class AcpDriver {
       const frame = z
         .object({
           toolCallId: z.string().min(1),
-          title: z.string().optional(),
+          title: z.string().nullish(),
           kind: z
             .enum([
               'read',
@@ -574,14 +627,14 @@ export class AcpDriver {
               'switch_mode',
               'other',
             ])
-            .optional()
+            .nullish()
             .catch(undefined),
-          status: z.string().optional(),
+          status: z.string().nullish(),
         })
         .parse(update);
       // ACP titles can contain raw shell arguments/secrets. Persist the safe kind, or a
       // title only when it is a bare tool identifier such as an MCP tool name.
-      const safeLabel = frame.kind ?? safeToolIdentifier(frame.title);
+      const safeLabel = frame.kind ?? safeToolIdentifier(frame.title ?? undefined);
       if (safeLabel) this.toolNames.set(frame.toolCallId, safeLabel);
       const label = safeLabel ?? this.toolNames.get(frame.toolCallId) ?? 'ACP tool';
       if (['completed', 'failed', 'denied'].includes(frame.status ?? ''))

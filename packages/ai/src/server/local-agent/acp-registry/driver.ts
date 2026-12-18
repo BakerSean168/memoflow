@@ -147,6 +147,7 @@ export class AcpRegistryDriver {
         ...(input.additionalContext ? { additionalContext: input.additionalContext } : {}),
         ...(input.attachments ? { attachments: input.attachments } : {}),
         ...(input.mcp ? { mcp: input.mcp } : {}),
+        ...(input.sessionTools ? { sessionTools: input.sessionTools } : {}),
         ...(input.nativeSessionId ? { nativeSessionId: input.nativeSessionId } : {}),
         ...(input.modelOptions ? { modelOptions: input.modelOptions } : {}),
         ...(input.runtimeMode ? { runtimeMode: input.runtimeMode } : {}),

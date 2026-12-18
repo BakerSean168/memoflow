@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, reactive, ref, useId, watch } from 'vue';
-import { RefreshCw, Trash2 } from '@lucide/vue';
+import { Plus, RefreshCw, Trash2 } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import {
   Button,
@@ -948,19 +948,38 @@ onBeforeUnmount(stopPolling);
           ><RefreshCw class="mr-1.5 size-3" />{{ t('setting.ai.refreshModels') }}</Button
         >
       </div>
-      <CustomModelEditor
-        v-if="supportsCustomModels(driver)"
-        v-model="form.customModels"
-        :disabled="busy"
-      />
       <ProviderModelsSection
         :identity="resolveIdentity()"
         :instance-id="visibilityInstanceId"
         :connection-id="connection?.id"
         :context="status?.status === 'ready' ? status.modelVisibilityContext : undefined"
         :models="models"
+        :has-custom-models="Boolean(form.customModels?.length)"
         :disabled="busy || enabled === false || launchChanged"
-      />
+      >
+        <template #toolbar-actions>
+          <Button
+            v-if="supportsCustomModels(driver)"
+            type="button"
+            variant="ghost"
+            size="sm"
+            class="h-7 px-2 text-xs text-muted-foreground"
+            data-testid="ai-custom-model-add"
+            :disabled="busy || (form.customModels?.length ?? 0) >= 100"
+            @click="form.customModels = [...(form.customModels ?? []), { slug: '' }]"
+          >
+            <Plus class="mr-1 size-3" />{{ t('setting.agentInstances.addCustomModel') }}
+          </Button>
+        </template>
+        <template #custom-models>
+          <CustomModelEditor
+            v-if="supportsCustomModels(driver)"
+            v-model="form.customModels"
+            hide-header
+            :disabled="busy"
+          />
+        </template>
+      </ProviderModelsSection>
     </section>
     <p v-if="!validated.success" role="alert" class="px-3 text-xs text-destructive">
       {{ t('setting.agentInstances.configInvalid') }}
@@ -973,7 +992,9 @@ onBeforeUnmount(stopPolling);
     >
       {{ typeof error === 'string' ? error : t('aiAssistant.local.actionFailed') }}
     </p>
-    <footer class="flex items-center justify-end gap-3 px-3">
+    <footer
+      class="sticky bottom-0 z-10 flex items-center justify-end gap-3 border-t border-border/60 bg-background/95 px-3 py-3 backdrop-blur"
+    >
       <div class="flex gap-2">
         <Button
           type="submit"

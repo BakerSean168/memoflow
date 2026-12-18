@@ -54,10 +54,14 @@ const emit = defineEmits<{ close: [] }>();
 const shellStore = settingUiHost.useAppShellStore();
 const desktopStartupService = inject(settingUiHost.DESKTOP_STARTUP_SERVICE_KEY, null);
 const desktopUpdateService = inject(settingUiHost.DESKTOP_UPDATE_SERVICE_KEY, null);
+const aiLocalAgent = inject(settingUiHost.AI_LOCAL_AGENT_KEY, null);
+const externalAgents = inject(settingUiHost.EXTERNAL_AGENT_SERVICE_KEY, null);
 
 const availability = computed(() => ({
   desktopStartup: desktopStartupService !== null,
   desktopUpdate: desktopUpdateService !== null,
+  aiLocalAgent: aiLocalAgent !== null,
+  externalAgents: externalAgents !== null,
 }));
 // Registry-driven: entries, order and desktop availability are all owned by the
 // descriptors assembled in the composition root.
@@ -73,18 +77,27 @@ const settingsScrollRef = ref<HTMLElement | null>(null);
 let settingsResizeObserver: ResizeObserver | null = null;
 
 const accountPage = ref<'overview' | 'devices' | 'applications' | 'tokens'>('overview');
-const aiPage = ref<'overview' | 'mcp-clients' | 'permissions' | 'activity'>(
-  props.initialTab === 'ai-permissions' ? 'permissions' : 'overview',
-);
+const aiPage = ref<'overview' | 'mcp-clients' | 'permissions' | 'activity'>('overview');
 const aiActivityTab = ref<'mcp' | 'permissions'>('mcp');
 
 const groups = computed(() =>
-  sections.value.map((section) => ({ value: section.id, label: t(section.labelKey) })),
+  sections.value.map((section) => ({
+    value: section.id,
+    label: t(section.labelKey),
+    ...(section.group ? { group: section.group } : {}),
+    ...(section.groupLabelKey ? { groupLabel: t(section.groupLabelKey) } : {}),
+    ...(section.icon ? { icon: section.icon } : {}),
+  })),
 );
 
 function normalizeGroup(value: unknown): SettingsSectionId {
-  // Keep old Settings -> AI permissions deep links landing on the merged section.
-  if (value === 'ai-permissions') return 'ai';
+  // Keep old Settings -> AI permissions deep links landing on the AI section when local agent is unavailable.
+  if (
+    value === 'ai-permissions' &&
+    !sections.value.some((section) => section.id === 'ai-permissions')
+  ) {
+    return 'ai';
+  }
   const candidate = value as SettingsSectionId;
   return sections.value.some((section) => section.id === candidate) ? candidate : 'appearance';
 }
@@ -117,13 +130,42 @@ const activeSectionProps = computed<Record<string, unknown>>(() => {
         'onUpdate:activityTab': (value: typeof aiActivityTab.value) => {
           aiActivityTab.value = value;
         },
+        mode: 'providers',
+      };
+    case 'ai-mcp':
+      return {
+        onOpenActivity: () => openAiActivity('mcp'),
+      };
+    case 'ai-permissions':
+      return {
+        onOpenActivity: () => openAiActivity('permissions'),
+      };
+    case 'ai-activity':
+      return {
+        tab: aiActivityTab.value,
+        'onUpdate:tab': (value: typeof aiActivityTab.value) => {
+          aiActivityTab.value = value;
+        },
       };
     case 'account':
       return {
         page: accountPage.value,
-        'onUpdate:page': (value: typeof accountPage.value) => {
-          accountPage.value = value;
-        },
+        'onUpdate:page': onAccountSubpage,
+      };
+    case 'account-devices':
+      return {
+        page: 'devices',
+        'onUpdate:page': onAccountSubpage,
+      };
+    case 'account-applications':
+      return {
+        page: 'applications',
+        standalone: true,
+      };
+    case 'account-tokens':
+      return {
+        page: 'tokens',
+        standalone: true,
       };
     default:
       return {};
@@ -168,9 +210,31 @@ watch(
 function selectGroup(group: SettingsSectionId | string): void {
   activeTab.value = normalizeGroup(group);
   accountPage.value = 'overview';
-  aiPage.value = group === 'ai-permissions' ? 'permissions' : 'overview';
+  aiPage.value = 'overview';
   aiActivityTab.value = 'mcp';
   if (isNarrow.value) shellStore.setSettingsNavigationOpen(false);
+}
+
+function openAiActivity(tab: 'mcp' | 'permissions'): void {
+  aiActivityTab.value = tab;
+  if (sections.value.some((section) => section.id === 'ai-activity')) {
+    activeTab.value = 'ai-activity';
+  }
+}
+
+function onAccountSubpage(next: 'overview' | 'devices' | 'applications' | 'tokens'): void {
+  const mapped: Record<'overview' | 'devices' | 'applications' | 'tokens', SettingsSectionId> = {
+    overview: 'account',
+    devices: 'account-devices',
+    applications: 'account-applications',
+    tokens: 'account-tokens',
+  };
+  const target = mapped[next];
+  if (sections.value.some((section) => section.id === target)) {
+    activeTab.value = target;
+  } else {
+    accountPage.value = next;
+  }
 }
 
 function openNavigation(): void {
@@ -323,7 +387,7 @@ onBeforeUnmount(() => {
       >
         <div
           class="mx-auto w-full px-5 py-8 sm:px-8 sm:py-10"
-          :class="activeTab === 'ai' ? 'max-w-[1064px]' : 'max-w-4xl'"
+          :class="activeSection?.wide ? 'max-w-[1064px]' : 'max-w-4xl'"
         >
           <Transition name="content-fade-slide">
             <div :key="activeTab" class="min-w-0 space-y-8">

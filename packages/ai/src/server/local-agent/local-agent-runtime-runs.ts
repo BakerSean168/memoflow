@@ -8,32 +8,23 @@ import type {
   BusinessApprovalDecision,
   LocalAgentConnection,
   LocalAgentExecutionFailure,
-  MemoryRef,
 } from '@memoflow/ai-contracts';
 import {
   AGENT_SUPPORTED_RUNTIME_MODES,
   AIChatPermissionModeSchema,
   LocalAgentActivitySchema,
-  MemoryRefsSchema,
   inspectGoalIntent,
   resolveCompatibleRuntimeMode,
   resolveGoalIntent,
 } from '@memoflow/ai-contracts';
-import type { MemoryTurnContext } from '../application/ports/memory.port';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { createLogger } from '@memoflow/utils/logger';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { NativeEventQueue } from './native-event-queue';
 import type { NativeAgentEvent } from './native-events';
-import {
-  allocateNativeContext,
-  memoryReceiptFromAllocation,
-  nativeMemorySections,
-  settleMemoryReceipt,
-  type NativeContextSection,
-  type NativeMemoryPlanNode,
-} from './native-context';
+import type { McpProviderSessionTools } from '../mcp/mcp-session';
+import { allocateNativeContext, type NativeContextSection } from './native-context';
 import {
   buildContextHandoff,
   markerOnlyHandoff,
@@ -46,9 +37,6 @@ import { wslPath } from './native-wsl';
 import { nativeAttachmentPrompt, stageNativeAttachments } from './native-attachments';
 import { readSelectedLocalAgentKnowledge } from './selected-knowledge';
 import {
-  MemorySelectionError,
-  omittedMemory,
-  checkedPreviews,
   mergeRunEvents,
   nativeItemView,
   upsertRuntimeItem,
@@ -136,58 +124,6 @@ export interface RuntimeRunContext {
 }
 
 import { verifyLocalAgentMcpConnectivity } from './local-tool-bridge';
-export async function memoryForTurn(
-  ctx: RuntimeRunContext,
-  run: ActiveRun,
-  connection: LocalAgentConnection,
-  refs: readonly MemoryRef[],
-) {
-  const { memoryTurn, resolveMemoryScope } = ctx.options;
-  const {
-    identityId,
-    conversationId,
-    runId,
-    abort: { signal },
-  } = run;
-  const scope = await resolveMemoryScope?.(identityId, connection.id);
-  if (!memoryTurn || !scope?.profileId || !scope.agentInstanceId)
-    throw new MemorySelectionError(omittedMemory(refs, 'unavailable'));
-  const context: MemoryTurnContext = {
-    profileId: scope.profileId,
-    agentInstanceId: scope.agentInstanceId,
-    agentKey: scope.agentKey,
-    identityId,
-    conversationId,
-    runId,
-    signal,
-  };
-  ctx.assertActive();
-  signal.throwIfAborted();
-  const items = await memoryTurn.resolve(context, refs);
-  const previews = checkedPreviews(refs, items);
-  return {
-    previews,
-    revalidate: async () => {
-      const { connection: current } = await ctx.persist(() =>
-        ctx.options.store.resolveConversation(identityId, conversationId),
-      );
-      const latest = await resolveMemoryScope!(identityId, current.id);
-      if (
-        current.id !== connection.id ||
-        current.revision !== connection.revision ||
-        latest?.profileId !== context.profileId ||
-        latest.agentInstanceId !== context.agentInstanceId ||
-        latest.agentKey !== context.agentKey
-      )
-        throw new MemorySelectionError(omittedMemory(refs, 'conflict'));
-      ctx.assertActive();
-      signal.throwIfAborted();
-      checkedPreviews(refs, await memoryTurn.revalidate(context, items), previews);
-      ctx.assertActive();
-      signal.throwIfAborted();
-    },
-  };
-}
 
 export async function* dispatchMessage(
   ctx: RuntimeRunContext,
@@ -197,14 +133,9 @@ export async function* dispatchMessage(
   if ((await ctx.listAskUserSuspensions(input)).length) throw new LocalAgentError('CONFLICT');
   if (input.permissionMode && !AIChatPermissionModeSchema.safeParse(input.permissionMode).success)
     throw new LocalAgentError('LOCAL_AGENT_PERMISSION_DENIED');
-  if (input.memoryRefs !== undefined) {
-    const refs = MemoryRefsSchema.safeParse(input.memoryRefs);
-    if (!refs.success) throw new LocalAgentError('LOCAL_AGENT_UNSUPPORTED_INPUT');
-    input = { ...input, memoryRefs: refs.data };
-  }
   // The durable goal-intent continuation currently stores only the text.
   // Reject rather than silently discard the selected files on clarification.
-  if ((input.attachments?.length || input.memoryRefs) && inspectGoalIntent(input.content))
+  if (input.attachments?.length && inspectGoalIntent(input.content))
     throw new LocalAgentError('LOCAL_AGENT_UNSUPPORTED_INPUT');
   // Snapshots decide admission, never spawn: a fresh deterministic failure is
   // reported early, while missing/stale/unavailable states pass through to the
@@ -296,14 +227,6 @@ export async function* streamAdmittedRun(
     createdAt: Date.now(),
   });
   let assistant: AssistantRuntimeMessageView | undefined;
-  const receiptData = (outcome: 'cancelled' | 'send_failed' | 'delivered') => {
-    if (!input.memoryRefs) return {};
-    const memoryReceipt = assistant?.memoryReceipt
-      ? settleMemoryReceipt(assistant.memoryReceipt, outcome)
-      : omittedMemory(input.memoryRefs, outcome === 'cancelled' ? 'cancelled' : 'send_failed');
-    if (assistant) assistant.memoryReceipt = memoryReceipt;
-    return { memoryReceipt };
-  };
   let executionPending = false;
   let pendingHandoff:
     | {
@@ -339,14 +262,14 @@ export async function* streamAdmittedRun(
     ctx.assertActive();
     run.driver = ctx.driver(connection, input.identityId);
     if (run.abort.signal.aborted) {
-      yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+      yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
       return;
     }
     staged = await stageNativeAttachments(ctx.options.cwd, input.attachments ?? []);
     run.cleanupAttachments = staged.cleanup;
     if (run.abort.signal.aborted || ctx.stopped || ctx.options.isActive?.() === false) {
       await staged.cleanup();
-      yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+      yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
       return;
     }
     const now = Date.now();
@@ -511,20 +434,17 @@ export async function* streamAdmittedRun(
       // Persist the terminal outcome like every other cancel path, or the
       // incomplete reply reloads without one.
       if (!ctx.stopped && ctx.options.isActive?.() !== false) {
-        receiptData('cancelled');
         assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
         syncAssistantContent(assistant);
         await ctx
           .persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false))
           .catch(() => undefined);
       }
-      yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+      yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
       return;
     }
     const driver = run.driver;
-    const memory = input.memoryRefs
-      ? await memoryForTurn(ctx, run, connection, input.memoryRefs)
-      : undefined;
+    const resolveSessionTools = ctx.options.resolveSessionTools;
     const active = () =>
       !ctx.stopped && ctx.options.isActive?.() !== false && !run.abort.signal.aborted;
     // Start hydration inside the event iterator so permission prompts remain live.
@@ -595,19 +515,6 @@ export async function* streamAdmittedRun(
           )}`,
         });
       }
-      if (memory) sections.push(...nativeMemorySections(memory.previews));
-      const memoryNodes: NativeMemoryPlanNode[] = memory
-        ? memory.previews.map((preview, index) => ({
-            preview,
-            ref: input.memoryRefs![index]!,
-            sectionIndex: sections.length - memory.previews.length + index,
-          }))
-        : [];
-      // A pending Agent switch hands this new session what ran before the switch
-      // (T3 provider-switch handoff). It is host-authored history, not user input,
-      // so it stays application-scoped and never alters the user's turn text.
-      // It is the lowest-priority section: the shared allocator sizes it to the
-      // budget left after policy and this turn's selections.
       let handoffPlan: HandoffPlan | undefined;
       if (pendingHandoff) {
         handoffPlan = await pendingHandoff.plan(
@@ -688,17 +595,18 @@ export async function* streamAdmittedRun(
               })),
             )
           : staged?.attachments;
-      if (memory) {
-        if (!active()) {
-          yield { type: 'cancelled' as const };
-          return;
+      let sessionTools: McpProviderSessionTools | undefined;
+      if (resolveSessionTools) {
+        try {
+          sessionTools = await resolveSessionTools();
+        } catch (error) {
+          logger.error('Failed to resolve session MCP tools', {
+            connectionId: connection.id,
+            driver: connection.driver,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          throw new LocalAgentError('LOCAL_AGENT_TOOLS_UNAVAILABLE');
         }
-        await memory.revalidate();
-        if (!active()) {
-          yield { type: 'cancelled' as const };
-          return;
-        }
-        assistant!.memoryReceipt = memoryReceiptFromAllocation(memoryNodes, allocation);
       }
       yield* driver.run({
         runtimeMode,
@@ -714,9 +622,9 @@ export async function* streamAdmittedRun(
         ...(input.modelOptions ? { modelOptions: input.modelOptions } : {}),
         content: nativeAttachmentPrompt(input.content, attachments ?? []),
         ...(Object.keys(additionalContext).length ? { additionalContext } : {}),
-        ...(memory ? { beforePrompt: memory.revalidate } : {}),
         attachments,
         mcp: run.grant,
+        ...(sessionTools?.servers.length ? { sessionTools } : {}),
         signal: run.abort.signal,
       });
     })();
@@ -724,14 +632,13 @@ export async function* streamAdmittedRun(
     for await (const event of mergeRunEvents(nativeEvents, events)) {
       if (run.abort.signal.aborted || ctx.stopped || ctx.options.isActive?.() === false) {
         if (!ctx.stopped && ctx.options.isActive?.() !== false) {
-          receiptData('cancelled');
           assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
           syncAssistantContent(assistant);
           await ctx
             .persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false))
             .catch(() => undefined);
         }
-        yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+        yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
         return;
       }
       if (event.type === 'session') {
@@ -880,7 +787,6 @@ export async function* streamAdmittedRun(
         if (ctx.executionFailures.get(key)?.context === run.accountContext)
           ctx.executionFailures.delete(key);
         syncAssistantContent(assistant);
-        const receipt = receiptData('delivered');
         // A completed execution is never a pending retry, even on a local persistence failure.
         const assembly =
           pendingHandoff && assembled
@@ -897,17 +803,15 @@ export async function* streamAdmittedRun(
           data: {
             content: assistant.content,
             assistantMessageId: assistant.id,
-            ...receipt,
             ...(assistant.items?.length ? { items: assistant.items } : {}),
           },
         };
         return;
       } else {
-        receiptData('cancelled');
         assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
         syncAssistantContent(assistant);
         await ctx.persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false));
-        yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+        yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
         return;
       }
     }
@@ -915,19 +819,16 @@ export async function* streamAdmittedRun(
   } catch (error) {
     if (run.abort.signal.aborted || ctx.stopped || ctx.options.isActive?.() === false) {
       if (assistant && !ctx.stopped && ctx.options.isActive?.() !== false) {
-        receiptData('cancelled');
         assistant.runOutcome = { runId: run.runId, status: 'cancelled' };
         syncAssistantContent(assistant);
         await ctx
           .persist(() => ctx.options.store.saveMessage(input.identityId, assistant!, false))
           .catch(() => undefined);
       }
-      yield { ...envelope(), type: 'assistant.run.cancelled', data: receiptData('cancelled') };
+      yield { ...envelope(), type: 'assistant.run.cancelled', data: {} };
       return;
     }
     if (!executionPending) throw error;
-    if (assistant && error instanceof MemorySelectionError) assistant.memoryReceipt = error.receipt;
-    const receipt = receiptData('send_failed');
     if (assistant && !ctx.stopped && ctx.options.isActive?.() !== false) {
       assistant.runOutcome = { runId: run.runId, status: 'failed' };
       syncAssistantContent(assistant);
@@ -970,7 +871,7 @@ export async function* streamAdmittedRun(
     yield {
       ...envelope(),
       type: 'assistant.run.failed',
-      data: { code: failure.code, message: failure.message, ...receipt },
+      data: { code: failure.code, message: failure.message },
     };
   } finally {
     input.signal?.removeEventListener('abort', onAbort);

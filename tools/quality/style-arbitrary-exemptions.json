@@ -474,11 +474,6 @@
     },
     {
       "file": "packages/setting-ui/src/components/AgentInstanceWizard.vue",
-      "token": "min-h-[16rem]",
-      "reason": "组件几何高度（画布/列表/控件）"
-    },
-    {
-      "file": "packages/setting-ui/src/components/AgentInstanceWizard.vue",
       "token": "w-[calc(100%-2rem)]",
       "reason": "相对容器比例尺寸，无刻度等价值"
     },
@@ -494,8 +489,18 @@
     },
     {
       "file": "packages/setting-ui/src/components/AISettings.vue",
-      "token": "min-h-[34rem]",
+      "token": "h-[min(44rem,calc(100dvh-13rem))]",
+      "reason": "视口高度约束，随窗口变化，无刻度等价值"
+    },
+    {
+      "file": "packages/setting-ui/src/components/AISettings.vue",
+      "token": "min-h-[32rem]",
       "reason": "组件几何高度（画布/列表/控件）"
+    },
+    {
+      "file": "packages/setting-ui/src/components/tools/McpServerDialog.vue",
+      "token": "max-h-[85vh]",
+      "reason": "视口高度约束，随窗口变化，无刻度等价值"
     },
     {
       "file": "packages/setting-ui/src/components/NewSessionDefaultSettings.vue",

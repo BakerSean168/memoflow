@@ -398,7 +398,6 @@ export function useAIChatSession(options: UseAIChatSessionOptions) {
     answerAskUser: stream.answerAskUser,
     cancelAskUser: stream.cancelAskUser,
     chatMessage,
-    memorySelection: composer.memory,
     queuedTurn: stream.queuedTurn,
     chatLoading,
     chatConversationId,

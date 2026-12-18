@@ -221,17 +221,9 @@ export const AIChannels = {
   KNOWLEDGE_REINDEX: 'ai:knowledge:reindex',
   ANALYTICS_QUERY: 'ai:analytics:query',
   EVALUATION_OVERVIEW_GET: 'ai:evaluations:overview:get',
-  /** Host-validated scoped memory management operation envelope. */
-  MEMORY_OPERATION: 'ai:memory:operation',
-  /** Abort one in-flight memory operation owned by the same authenticated window. */
-  MEMORY_ABORT: 'ai:memory:abort',
-  /**
-   * External MCP memory service settings (#1673, M19): list descriptions and
-   * configured services, save/remove a service, verify connection (handshake +
-   * tools/list only) and bind/unbind one Agent. The credential is write-only
-   * over this channel and is never echoed back.
-   */
-  MEMORY_SERVICE_SETTINGS: 'ai:memory:service:settings',
+  /** T3 Tools & MCP settings, discovery, and OAuth/Gateway control (#1701). */
+  AGENT_TOOLS: 'ai:agent-tools',
+  MCP_OAUTH: 'ai:mcp:oauth',
 } as const;
 
 export const AIStreamChannels = {

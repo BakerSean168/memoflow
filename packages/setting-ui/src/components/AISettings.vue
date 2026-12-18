@@ -34,10 +34,14 @@ import LocalAgentSettings from './LocalAgentSettings.vue';
 import AIActivitySettings from './AIActivitySettings.vue';
 import AIPermissionSettings from './AIPermissionSettings.vue';
 import ExternalMcpClients from './ExternalMcpClients.vue';
-import AIMemorySettings from './AIMemorySettings.vue';
 import NewSessionDefaultSettings from './NewSessionDefaultSettings.vue';
-import ProviderSettingsSection from './ProviderSettingsSection.vue';
 
+const props = withDefaults(
+  defineProps<{
+    mode?: 'full' | 'providers';
+  }>(),
+  { mode: 'full' },
+);
 const page = defineModel<AISettingsPage>('page', { default: 'overview' });
 const activityTab = defineModel<AIActivityTab>('activityTab', { default: 'mcp' });
 
@@ -282,9 +286,13 @@ async function toggle(instance: AgentInstance, enabled: boolean) {
     }),
   );
 }
-function onProviderCreated(instanceId: string) {
+async function onProviderCreated(instanceId: string) {
   selectedId.value = instanceId;
-  void refresh();
+  await refresh();
+  const created = instances.value.find((item) => item.instanceId === instanceId);
+  if (created && created.enabled) {
+    void probe(created, true);
+  }
 }
 async function saveNative(input: LocalAgentConnectionInput, credential?: string) {
   const current = selected.value;
@@ -499,11 +507,11 @@ onBeforeUnmount(() => {
         />
         <div
           v-if="instances.length"
-          class="grid min-h-[34rem] overflow-hidden border-b border-[hsl(var(--border-subtle))] lg:grid-cols-[15.5rem_minmax(0,1fr)]"
+          class="grid overflow-hidden rounded-xl border border-[hsl(var(--border-subtle))] lg:h-[min(44rem,calc(100dvh-13rem))] lg:min-h-[32rem] lg:grid-cols-[16rem_minmax(0,1fr)]"
         >
           <TooltipProvider :delay-duration="300">
             <div
-              class="max-h-[18rem] overflow-y-auto border-b border-[hsl(var(--border-subtle))] bg-muted/10 lg:max-h-none lg:border-b-0 lg:border-r"
+              class="max-h-[18rem] overflow-y-auto border-b border-[hsl(var(--border-subtle))] bg-muted/10 lg:h-full lg:max-h-none lg:border-b-0 lg:border-r"
               role="list"
               :aria-label="t('setting.ai.providerList')"
               data-testid="ai-provider-list"
@@ -574,9 +582,21 @@ onBeforeUnmount(() => {
                   @update:model-value="toggle(instance, $event)"
                 />
               </div>
+              <button
+                type="button"
+                class="flex w-full cursor-pointer items-center gap-2.5 border-t border-[hsl(var(--border-subtle))] px-3.5 py-3 text-left text-xs text-muted-foreground transition-colors hover:bg-muted/25 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="busy || !snapshot || !local"
+                @click="
+                  failure = '';
+                  wizardOpen = true;
+                "
+              >
+                <Plus class="size-3.5 shrink-0" />
+                <span>{{ t('setting.ai.addProvider') }}</span>
+              </button>
             </div>
           </TooltipProvider>
-          <div class="min-w-0 py-4 lg:pl-6">
+          <div class="min-w-0 px-4 py-4 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:px-6">
             <LocalAgentSettings
               v-if="selected"
               :key="selected.instanceId"
@@ -608,20 +628,13 @@ onBeforeUnmount(() => {
           :title="t('aiAssistant.local.checking')"
           test-id="ai-provider-loading"
         />
-        <ProviderSettingsSection />
-        <NewSessionDefaultSettings :instances="instances" :bindings="snapshot?.bindings ?? []" />
+        <NewSessionDefaultSettings
+          v-if="props.mode === 'full'"
+          :instances="instances"
+          :bindings="snapshot?.bindings ?? []"
+        />
         <SettingsSection
-          :title="t('aiAssistant.memory.title')"
-          :description="t('aiAssistant.memory.description')"
-        >
-          <AIMemorySettings
-            :key="JSON.stringify([identityScope, selectedId])"
-            :agent="selected"
-            @changed="ai.invalidateConfiguration()"
-          />
-        </SettingsSection>
-        <SettingsSection
-          v-if="local"
+          v-if="props.mode === 'full' && local"
           :title="t('setting.ai.moreSectionTitle')"
           :description="t('setting.ai.moreSectionDescription')"
           test-id="ai-governance-navigation"

@@ -23,7 +23,6 @@
         <Check v-if="copiedMessage" class="h-3.5 w-3.5" />
         <Copy v-else class="h-3.5 w-3.5" />
       </Button>
-      <AIMemorySave v-if="content.trim()" :content="content" />
       <Button
         v-if="promptLink"
         type="button"
@@ -47,7 +46,6 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Check, Copy, Link } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
-import AIMemorySave from './AIMemorySave.vue';
 import { useAIFormatters } from '../composables/useAIFormatters';
 import { promptLinkFor } from '../composables/promptLink';
 

@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   AcpCatalogSnapshotSchema,
   type AcpCatalogSnapshot,
+  LiveAcpRegistrySearchResultSchema,
+  type LiveAcpRegistrySearchResult,
   LocalAgentClientCommandSchema,
   NativeSessionListingSchema,
   type NativeSessionListing,
@@ -31,6 +33,8 @@ import {
   LocalMcpClientCredentialSchema,
   LocalMcpEndpointSchema,
   LocalGatewayAuditRecordSchema,
+  WslDiscoveryResultSchema,
+  type WslDiscoveryResult,
   type LocalMcpClient,
   type LocalMcpClientCreate,
   type LocalMcpClientCredential,
@@ -58,6 +62,7 @@ export interface LocalAgentClient {
   getDefaultChoice(): Promise<AssistantRuntimeChoice>;
   setDefaultChoice(choice: AssistantRuntimeChoice): Promise<void>;
   readAcpCatalog?(): Promise<AcpCatalogSnapshot>;
+  searchAcpRegistry?(query?: string): Promise<LiveAcpRegistrySearchResult>;
   listNativeSessions(selection: NativeSessionSelection): Promise<NativeSessionListing>;
   listConnections(): Promise<LocalAgentConnection[]>;
   saveConnection(
@@ -73,6 +78,7 @@ export interface LocalAgentClient {
   subscribeCatalog(listener: (change: LocalAgentCatalogChange) => void): () => void;
   /** Read-only, unsaved default driver check; available only on Desktop. */
   probeDefaultDriver(driver: LocalAgentDriver): Promise<LocalAgentStatus>;
+  discoverWsl?(driver: 'codex' | 'dsh', distribution?: string): Promise<WslDiscoveryResult>;
   listConversations(search?: {
     title: string;
     limit: number;
@@ -134,6 +140,11 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
       await invoke({ action: 'set_default', choice }, z.null());
     },
     readAcpCatalog: () => invoke({ action: 'acp_catalog' }, AcpCatalogSnapshotSchema),
+    searchAcpRegistry: (query) =>
+      invoke(
+        { action: 'search_acp_registry', ...(query ? { query } : {}) },
+        LiveAcpRegistrySearchResultSchema,
+      ),
     listNativeSessions: (selection) =>
       invoke({ action: 'list_native_sessions', selection }, NativeSessionListingSchema),
     listConnections: () =>
@@ -166,6 +177,11 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
     },
     probeDefaultDriver: (driver) =>
       invoke({ action: 'probe_default', driver }, LocalAgentStatusSchema),
+    discoverWsl: (driver, distribution) =>
+      invoke(
+        { action: 'wsl_discover', driver, ...(distribution ? { distribution } : {}) },
+        WslDiscoveryResultSchema,
+      ),
     listConversations: (search) =>
       invoke(
         { action: 'list_conversations', ...(search ? { search } : {}) },

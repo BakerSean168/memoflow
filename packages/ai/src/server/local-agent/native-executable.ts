@@ -60,23 +60,58 @@ export function resolveNativeExecutable(
             win32.join(directory.replace(/^"|"$/g, ''), `${input}${suffix}`),
           ),
         );
-  let executable = candidates.find(isFile);
-  if (!executable) throw new LocalAgentError('LOCAL_AGENT_NOT_INSTALLED');
-  const extension = win32.extname(executable).toLowerCase();
-  if (['.cmd', '.bat', '.ps1'].includes(extension)) {
-    if (win32.basename(executable, extension).toLowerCase() !== driver)
-      throw new LocalAgentError('LOCAL_AGENT_NOT_INSTALLED');
-    const directory = win32.dirname(executable);
-    executable = npmEntries[driver].map((path) => win32.join(directory, path)).find(isFile);
-    if (!executable) throw new LocalAgentError('LOCAL_AGENT_NOT_INSTALLED');
+  let executable: string | undefined;
+  let launcherDirectory: string | undefined;
+  for (const candidate of candidates) {
+    if (!isFile(candidate)) continue;
+    const extension = win32.extname(candidate).toLowerCase();
+    if (['.cmd', '.bat', '.ps1'].includes(extension)) {
+      if (win32.basename(candidate, extension).toLowerCase() !== driver) continue;
+      const directory = win32.dirname(candidate);
+      const resolved = npmEntries[driver].map((path) => win32.join(directory, path)).find(isFile);
+      if (resolved) {
+        executable = resolved;
+        launcherDirectory = directory;
+        break;
+      }
+      continue;
+    }
+    executable = candidate;
+    break;
   }
-  if (/\.[cm]?js$/i.test(executable))
+  if (!executable) throw new LocalAgentError('LOCAL_AGENT_NOT_INSTALLED');
+  if (/\.[cm]?js$/i.test(executable)) {
+    if (options.nodeExecutable) {
+      return {
+        executable: options.nodeExecutable,
+        args: [executable],
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+        sdkPath: executable,
+      };
+    }
+    const nodeCandidates = [
+      ...(launcherDirectory ? [win32.join(launcherDirectory, 'node.exe')] : []),
+      ...path
+        .split(';')
+        .filter(Boolean)
+        .map((directory) => win32.join(directory.replace(/^"|"$/g, ''), 'node.exe')),
+    ];
+    const systemNode = nodeCandidates.find(isFile);
+    if (systemNode) {
+      return {
+        executable: systemNode,
+        args: [executable],
+        env: {},
+        sdkPath: executable,
+      };
+    }
     return {
-      executable: options.nodeExecutable ?? process.execPath,
+      executable: process.execPath,
       args: [executable],
       env: { ELECTRON_RUN_AS_NODE: '1' },
       sdkPath: executable,
     };
+  }
   return { executable, args: [], env: {}, sdkPath: executable };
 }
 

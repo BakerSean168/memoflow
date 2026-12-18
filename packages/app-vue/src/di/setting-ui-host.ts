@@ -1,3 +1,4 @@
+import { BookOpen } from '@lucide/vue';
 import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 /**
  * Setting UI host binding (renderer composition root, Issue #630 §4.9).
@@ -64,6 +65,7 @@ import { getGlobalResultErrorT } from '../shared/utils/translate-result-error';
 import { setI18nLocale } from '../plugins/i18n';
 import {
   AI_AGENT_REGISTRY_KEY,
+  AI_AGENT_TOOLS_KEY,
   AI_LOCAL_AGENT_KEY,
   AUTH_SERVICE_KEY,
   DATA_PORTABILITY_SERVICE_KEY,
@@ -79,7 +81,7 @@ import { installPlatformRendererHost } from './platform-ui-host';
 import type { SettingUiHost } from '@memoflow/setting-ui/host';
 
 /** Bind the renderer capabilities the Settings surfaces rely on before mounting them. */
-export function installSettingUiHost(memoryClient?: SettingUiHost['memoryClient']): void {
+export function installSettingUiHost(): void {
   // Assemble the Settings Section registry once per install: the hub owns its own
   // sections, and each business domain contributes its own (Knowledge here). The
   // view renders whatever this registry lists, so no section is mirrored through
@@ -90,7 +92,10 @@ export function installSettingUiHost(memoryClient?: SettingUiHost['memoryClient'
     {
       id: 'knowledge',
       labelKey: 'repository.hub.title',
-      order: 60,
+      order: 130,
+      group: 'workspace',
+      groupLabelKey: 'setting.categories.workspace',
+      icon: BookOpen,
       // The Knowledge section is owned by `@memoflow/repository-ui`: the editable
       // view needs the desktop capabilities, Web only gets the read-only page.
       component: KnowledgeDesktopOnlySection,
@@ -101,7 +106,6 @@ export function installSettingUiHost(memoryClient?: SettingUiHost['memoryClient'
 
   bindSettingUiHost({
     ...installPlatformRendererHost(),
-    ...(memoryClient ? { memoryClient } : {}),
     settingsSections,
     SETTING_SERVICE_KEY,
     DATA_PORTABILITY_SERVICE_KEY,
@@ -112,6 +116,7 @@ export function installSettingUiHost(memoryClient?: SettingUiHost['memoryClient'
     DESKTOP_UPDATE_SERVICE_KEY,
     DESKTOP_STARTUP_SERVICE_KEY,
     AI_AGENT_REGISTRY_KEY,
+    AI_AGENT_TOOLS_KEY,
     AI_LOCAL_AGENT_KEY,
     AUTH_SERVICE_KEY,
     EXTERNAL_AGENT_SERVICE_KEY,

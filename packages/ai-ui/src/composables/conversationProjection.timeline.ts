@@ -47,9 +47,6 @@ export function normalizeChatItem(
         ];
       })
     : [];
-  const memoryReceipt = AssistantRuntimeMessageViewSchema.shape.memoryReceipt.safeParse(
-    item.memoryReceipt,
-  ).data;
   const approvalReceipt = AssistantRuntimeMessageViewSchema.shape.approvalReceipt.safeParse(
     item.approvalReceipt,
   ).data;
@@ -93,7 +90,6 @@ export function normalizeChatItem(
           items: [...items].sort((left, right) => left.ordinal - right.ordinal),
         }
       : {}),
-    ...(memoryReceipt ? { memoryReceipt } : {}),
     ...(approvalReceipt
       ? {
           approvals: [

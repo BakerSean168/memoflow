@@ -48,7 +48,7 @@ export function registerOwnerDraftTools(options: OwnerDraftToolsOptions): void {
       description: 'List Task owner drafts for this connection.',
     },
     () =>
-      writeCall('task_plan_create', 'tasks:write', async () => ({
+      writeCall('task_plan_get', 'tasks:write', async () => ({
         drafts: await taskWrites.listDrafts(taskRequest(), mutationAuthority('tasks:write')),
       })),
   );
@@ -98,7 +98,7 @@ export function registerOwnerDraftTools(options: OwnerDraftToolsOptions): void {
       description: 'List Goal owner drafts for this connection.',
     },
     () =>
-      writeCall('goal_create', 'goals:write', async () => ({
+      writeCall('goal_get', 'goals:write', async () => ({
         drafts: await goalWrites.listDrafts(taskRequest(), mutationAuthority('goals:write')),
       })),
   );

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { Input } from '@memoflow/ui-vue-shadcn';
 import { settingUiHost } from '../setting-ui-host';
 
-defineProps<{ busy: boolean }>();
+defineProps<{ busy: boolean; distributions?: readonly string[] }>();
 const distribution = defineModel<string>();
 const { t } = useI18n();
 const { SettingsPropertyRow } = settingUiHost.components;
@@ -35,7 +35,20 @@ function changeMode(event: Event) {
     :description="t('setting.agentInstances.wslHint')"
     :html-for="uid + '-distribution'"
   >
+    <select
+      v-if="distributions && distributions.length > 0"
+      :id="uid + '-distribution'"
+      v-model="distribution"
+      data-testid="ai-agent-wsl-distribution"
+      :disabled="busy"
+      class="h-8 w-full rounded-lg border border-input bg-background px-2 text-sm"
+    >
+      <option v-for="item in distributions" :key="item" :value="item">
+        {{ item }}
+      </option>
+    </select>
     <Input
+      v-else
       :id="uid + '-distribution'"
       v-model="distribution"
       data-testid="ai-agent-wsl-distribution"

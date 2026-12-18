@@ -6,7 +6,7 @@
  * it does not search inside a section. Sections keep their existing order and
  * labels from the shell; `settings-tab-{value}` remains the stable E2E contract.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Search, X } from '@lucide/vue';
 import {
@@ -21,6 +21,15 @@ import { Input } from '@memoflow/ui-vue-shadcn/components/ui/input';
 export interface SettingsNavigationItem {
   value: string;
   label: string;
+  group?: string;
+  groupLabel?: string;
+  icon?: Component;
+}
+
+interface SettingsNavigationSection {
+  key: string;
+  label?: string;
+  items: SettingsNavigationItem[];
 }
 
 const props = defineProps<{
@@ -39,6 +48,24 @@ const visibleItems = computed(() =>
     ? props.items.filter((item) => item.label.toLowerCase().includes(normalizedQuery.value))
     : props.items,
 );
+
+const groupedSections = computed<SettingsNavigationSection[]>(() => {
+  const sections: SettingsNavigationSection[] = [];
+  for (const item of visibleItems.value) {
+    const key = item.group ?? '__default__';
+    const current = sections[sections.length - 1];
+    if (current && current.key === key) {
+      current.items.push(item);
+    } else {
+      sections.push({
+        key,
+        label: item.groupLabel,
+        items: [item],
+      });
+    }
+  }
+  return sections;
+});
 
 function clearQuery(): void {
   query.value = '';
@@ -84,25 +111,51 @@ function select(value: string): void {
 
     <nav
       v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
-      class="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-2"
+      class="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-2"
       :aria-label="t('setting.title')"
     >
-      <div v-for="item in visibleItems" :key="item.value" class="relative">
-        <Motion
-          v-if="props.active === item.value"
-          layout-id="settings-nav-active-indicator"
-          :transition="{ type: 'spring', stiffness: 380, damping: 30 }"
-          class="pointer-events-none absolute top-1.5 bottom-1.5 left-0 z-10 w-0.5 rounded-full bg-primary"
-          aria-hidden="true"
-        />
-        <LinearSidebarItem
-          :label="item.label"
-          :active="props.active === item.value"
-          :data-testid="`settings-tab-${item.value}`"
-          :aria-current="props.active === item.value ? 'page' : undefined"
-          class="h-8"
-          @click="select(item.value)"
-        />
+      <div
+        v-for="section in groupedSections"
+        :key="section.key"
+        class="space-y-0.5"
+        :data-testid="
+          section.key !== '__default__' ? `settings-nav-group-${section.key}` : undefined
+        "
+      >
+        <div
+          v-if="section.label"
+          class="px-2.5 pb-1 pt-1 text-[11px] font-medium tracking-wide text-muted-foreground/75 select-none"
+        >
+          {{ section.label }}
+        </div>
+        <div v-for="item in section.items" :key="item.value" class="relative">
+          <Motion
+            v-if="props.active === item.value"
+            layout-id="settings-nav-active-indicator"
+            :transition="{ type: 'spring', stiffness: 380, damping: 30 }"
+            class="pointer-events-none absolute top-1.5 bottom-1.5 left-0 z-10 w-0.5 rounded-full bg-primary"
+            aria-hidden="true"
+          />
+          <LinearSidebarItem
+            :label="item.label"
+            :active="props.active === item.value"
+            :data-testid="`settings-tab-${item.value}`"
+            :aria-current="props.active === item.value ? 'page' : undefined"
+            class="h-8"
+            @click="select(item.value)"
+          >
+            <template v-if="item.icon" #icon>
+              <component
+                :is="item.icon"
+                class="size-4 shrink-0 transition-colors"
+                :class="
+                  props.active === item.value ? 'text-foreground' : 'text-muted-foreground/80'
+                "
+                aria-hidden="true"
+              />
+            </template>
+          </LinearSidebarItem>
+        </div>
       </div>
       <p
         v-if="visibleItems.length === 0"

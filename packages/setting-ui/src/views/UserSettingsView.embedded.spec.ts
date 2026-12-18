@@ -126,33 +126,57 @@ async function mountView(
 describe('UserSettingsView embedded mode', () => {
   it('keeps the section entries, their order and their labels unchanged', async () => {
     // The hub-owned part of the catalog: ids, labels and the stable order the
-    // Settings navigation has always shown.
+    // Settings navigation shows across grouped categories.
     expect(
       createSettingHubSections().map((section) => [section.id, section.labelKey, section.order]),
     ).toEqual([
-      ['shortcuts', 'setting.groups.shortcuts', 10],
-      ['appearance', 'setting.groups.appearance', 20],
-      ['ai', 'setting.groups.ai', 30],
-      ['notifications', 'setting.groups.notifications', 40],
-      ['account', 'setting.groups.account', 50],
-      ['data', 'setting.groups.data', 70],
-      ['plugins', 'setting.groups.plugins', 80],
-      ['startup', 'setting.groups.startup', 90],
-      ['updates', 'setting.groups.updates', 100],
+      ['appearance', 'setting.groups.appearance', 10],
+      ['shortcuts', 'setting.groups.shortcuts', 20],
+      ['notifications', 'setting.groups.notifications', 30],
+      ['ai', 'setting.groups.aiProviders', 40],
+      ['ai-tools', 'setting.groups.aiTools', 50],
+      ['ai-mcp', 'setting.groups.aiMcp', 60],
+      ['ai-permissions', 'setting.groups.aiPermissions', 70],
+      ['ai-activity', 'setting.groups.aiActivity', 80],
+      ['account', 'setting.groups.accountProfile', 90],
+      ['account-devices', 'setting.groups.accountDevices', 100],
+      ['account-applications', 'setting.groups.accountApplications', 110],
+      ['account-tokens', 'setting.groups.accountTokens', 120],
+      ['data', 'setting.groups.data', 140],
+      ['plugins', 'setting.groups.plugins', 150],
+      ['startup', 'setting.groups.startup', 160],
+      ['updates', 'setting.groups.updates', 170],
     ]);
 
     // The rendered navigation is the whole registry: the hub sections plus the
     // Knowledge section the composition root contributes, in the same order.
-    const { wrapper, storeSpy } = await mountView('/settings', { initialTab: 'appearance' });
+    const { wrapper, storeSpy } = await mountView(
+      '/settings',
+      { initialTab: 'appearance' },
+      {},
+      {
+        [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+        [settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+        [settingUiHost.AI_LOCAL_AGENT_KEY as symbol]: {},
+        [settingUiHost.EXTERNAL_AGENT_SERVICE_KEY as symbol]: {},
+      },
+    );
 
     expect(
       wrapper.findAll('[data-testid^="settings-tab-"]').map((tab) => tab.attributes('data-testid')),
     ).toEqual([
-      'settings-tab-shortcuts',
       'settings-tab-appearance',
-      'settings-tab-ai',
+      'settings-tab-shortcuts',
       'settings-tab-notifications',
+      'settings-tab-ai',
+      'settings-tab-ai-tools',
+      'settings-tab-ai-mcp',
+      'settings-tab-ai-permissions',
+      'settings-tab-ai-activity',
       'settings-tab-account',
+      'settings-tab-account-devices',
+      'settings-tab-account-applications',
+      'settings-tab-account-tokens',
       'settings-tab-knowledge',
       'settings-tab-data',
       'settings-tab-plugins',
@@ -164,7 +188,7 @@ describe('UserSettingsView embedded mode', () => {
     storeSpy.mockRestore();
   });
 
-  it('shows the account subpage breadcrumb and resets it when switching sections', async () => {
+  it('switches to the devices tab when opened from account and resets back to overview on account tab', async () => {
     const AccountSection = defineComponent({
       props: ['page'],
       emits: ['update:page'],
@@ -172,7 +196,10 @@ describe('UserSettingsView embedded mode', () => {
         return () =>
           h(
             'button',
-            { 'data-testid': 'open-devices', onClick: () => emit('update:page', 'devices') },
+            {
+              'data-testid': 'open-devices',
+              onClick: () => emit('update:page', 'devices'),
+            },
             'Devices',
           );
       },
@@ -183,9 +210,12 @@ describe('UserSettingsView embedded mode', () => {
       { AccountSettingsSection: AccountSection },
     );
     await wrapper.get('[data-testid="open-devices"]').trigger('click');
-    expect(wrapper.get('[data-testid="settings-breadcrumb-subpage"]').exists()).toBe(true);
+    expect(wrapper.get('nav').attributes('data-active')).toBe('account-devices');
+    expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe('Devices');
     await wrapper.get('[data-testid="settings-tab-shortcuts"]').trigger('click');
-    expect(wrapper.find('[data-testid="settings-breadcrumb-subpage"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe(
+      'Keyboard shortcuts',
+    );
     await wrapper.get('[data-testid="settings-tab-account"]').trigger('click');
     await flushPromises();
     expect(wrapper.findComponent(AccountSection).props('page')).toBe('overview');
@@ -239,7 +269,9 @@ describe('UserSettingsView embedded mode', () => {
   });
 
   it('keeps the breadcrumb on the active section and hides reset without a section action', async () => {
-    const { wrapper, storeSpy } = await mountView('/settings', { initialTab: 'updates' });
+    const { wrapper, storeSpy } = await mountView('/settings', {
+      initialTab: 'updates',
+    });
 
     expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe(
       'About & Updates',
@@ -257,53 +289,52 @@ describe('UserSettingsView embedded mode', () => {
     storeSpy.mockRestore();
   });
 
-  it('shows the AI subpage breadcrumb, honors ai-permissions deep link, and resets subpage and scroll on switch', async () => {
-    const AISection = defineComponent({
-      props: ['page', 'activityTab'],
-      emits: ['update:page', 'update:activityTab'],
-      setup(props, { emit }) {
-        return () =>
-          h('div', [
-            h('span', { 'data-testid': 'ai-page-prop' }, props.page),
-            h(
-              'button',
-              { 'data-testid': 'open-ai-mcp', onClick: () => emit('update:page', 'mcp-clients') },
-              'MCP',
-            ),
-          ]);
+  it('honors ai-permissions deep link as a top-level tab when local agent is available and resets scroll on switch', async () => {
+    const AIPermissionStub = defineComponent({
+      name: 'AIPermissionSettings',
+      setup() {
+        return () => h('div', { 'data-testid': 'ai-permissions-stub' }, 'Permissions');
+      },
+    });
+    const ToolsStub = defineComponent({
+      name: 'ToolsSettingsSection',
+      setup() {
+        return () => h('div', { 'data-testid': 'ai-tools-stub' }, 'Tools');
       },
     });
     const { wrapper, storeSpy } = await mountView(
       '/settings',
       { initialTab: 'ai-permissions' },
-      { AISettings: AISection },
+      {
+        AIPermissionSettings: AIPermissionStub,
+        ToolsSettingsSection: ToolsStub,
+      },
+      {
+        [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+        [settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+        [settingUiHost.AI_LOCAL_AGENT_KEY as symbol]: {},
+      },
     );
 
-    expect(wrapper.get('nav').attributes('data-active')).toBe('ai');
-    expect(wrapper.get('[data-testid="ai-page-prop"]').text()).toBe('permissions');
-    expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe('AI');
-    expect(wrapper.get('[data-testid="settings-breadcrumb-subpage"]').text()).toBe(
-      'AI permissions',
-    );
+    expect(wrapper.get('nav').attributes('data-active')).toBe('ai-permissions');
+    expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe('Permissions');
+    expect(wrapper.find('[data-testid="ai-permissions-stub"]').exists()).toBe(true);
 
     const scrollEl = wrapper.get('[data-testid="settings-content-scroll"]').element as HTMLElement;
     scrollEl.scrollTop = 180;
 
-    await wrapper.get('[data-testid="open-ai-mcp"]').trigger('click');
+    await wrapper.get('[data-testid="settings-tab-ai-tools"]').trigger('click');
     await flushPromises();
-    expect(wrapper.get('[data-testid="settings-breadcrumb-subpage"]').text()).toBe(
-      'External MCP clients',
-    );
+    expect(wrapper.get('nav').attributes('data-active')).toBe('ai-tools');
+    expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe('Tools');
+    expect(wrapper.find('[data-testid="ai-tools-stub"]').exists()).toBe(true);
     expect(scrollEl.scrollTop).toBe(0);
 
     await wrapper.get('[data-testid="settings-tab-shortcuts"]').trigger('click');
     await flushPromises();
-    expect(wrapper.find('[data-testid="settings-breadcrumb-subpage"]').exists()).toBe(false);
-
-    await wrapper.get('[data-testid="settings-tab-ai"]').trigger('click');
-    await flushPromises();
-    expect(wrapper.get('[data-testid="ai-page-prop"]').text()).toBe('overview');
-    expect(wrapper.find('[data-testid="settings-breadcrumb-subpage"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe(
+      'Keyboard shortcuts',
+    );
 
     wrapper.unmount();
     storeSpy.mockRestore();

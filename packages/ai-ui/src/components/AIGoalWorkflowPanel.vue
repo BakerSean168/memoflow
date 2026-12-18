@@ -1,6 +1,6 @@
 <template>
   <section
-    v-if="ownerDraftTools"
+    v-if="toolMode === 'goal-create' && ownerDraftTools"
     data-testid="goal-owner-drafts"
     class="space-y-4 rounded-3xl border bg-card p-5"
   >
@@ -559,13 +559,13 @@ async function mutateOwnerDraft(
   if (tools === props.ownerDraftTools) await refreshOwnerDrafts();
 }
 watch(
-  () => props.ownerDraftTools,
+  [() => props.toolMode, () => props.ownerDraftTools],
   () => {
     ownerBusy.value = false;
     ownerError.value = '';
     ownerDrafts.value = [];
     ownerReceipt.value = null;
-    void refreshOwnerDrafts();
+    if (props.toolMode === 'goal-create' && props.ownerDraftTools) void refreshOwnerDrafts();
   },
   { immediate: true },
 );

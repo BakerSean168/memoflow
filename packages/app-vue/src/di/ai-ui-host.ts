@@ -12,6 +12,7 @@ import {
 import { canLeaveBusinessSurface } from '../layouts/shell/surface-leave-protocol';
 import {
   AI_AGENT_REGISTRY_KEY,
+  AI_AGENT_TOOLS_KEY,
   AI_ASSISTANT_RUNTIME_KEY,
   AI_CLIENT_KEY,
   AI_CONFIGURATION_REVISION_KEY,
@@ -32,7 +33,7 @@ import { renderSafeMarkdown } from '../shared/utils/safe-markdown';
 import { isPluginTabModule, useAppShellStore } from '../layouts/shell/useAppShellStore';
 import { installPlatformRendererHost } from './platform-ui-host';
 
-export function installAiUiHost(memoryClient?: import('@memoflow/ai-client').MemoryClient): void {
+export function installAiUiHost(): void {
   // The AI surfaces take narrow `Pick` seams of the Goal/Task/Repository
   // clients (#1677). The host keys still carry the full services at runtime;
   // binding each key to the seam it exposes is a pure type-level alignment
@@ -42,9 +43,6 @@ export function installAiUiHost(memoryClient?: import('@memoflow/ai-client').Mem
   const repositoryServiceKey: AiUiHost['REPOSITORY_SERVICE_KEY'] = REPOSITORY_SERVICE_KEY;
   bindAiUiHost({
     ...installPlatformRendererHost(),
-    // Desktop passes the IPC memory client; Web omits it and the memory
-    // surfaces stay explicitly unsupported instead of faking availability.
-    ...(memoryClient ? { memoryClient } : {}),
     AddProviderInstanceDialog,
     useGoalNativeSurface: (...args) => useGoalNativeSurface(...args),
     useKnowledgeContextNotes,
@@ -53,6 +51,7 @@ export function installAiUiHost(memoryClient?: import('@memoflow/ai-client').Mem
     useTask: (...args) => useTask(...args),
     useGoal: (...args) => useGoal(...args),
     AI_AGENT_REGISTRY_KEY,
+    AI_AGENT_TOOLS_KEY,
     AI_ASSISTANT_RUNTIME_KEY,
     AI_CLIENT_KEY,
     AI_CONFIGURATION_REVISION_KEY,

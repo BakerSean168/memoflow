@@ -50,3 +50,25 @@ export function searchAcpRegistry<T extends Entry>(entries: readonly T[], query:
     .sort((a, b) => a.score - b.score)
     .map(({ entry }) => ({ ...entry }));
 }
+
+export const LiveAcpRegistryAgentSchema = z
+  .object({
+    id: z.string().min(1).max(128),
+    name: z.string().min(1).max(160),
+    description: z.string().max(1024).default(''),
+    version: z.string().max(128).default(''),
+    repository: z.string().max(512).optional(),
+    icon: z.string().max(512).optional(),
+    command: z.string().max(512).optional(),
+    args: z.array(z.string().max(256)).max(16).optional(),
+  })
+  .strict();
+export type LiveAcpRegistryAgent = z.infer<typeof LiveAcpRegistryAgentSchema>;
+
+export const LiveAcpRegistrySearchResultSchema = z
+  .object({
+    agents: z.array(LiveAcpRegistryAgentSchema).max(200),
+    fetchedAt: z.number().int().nonnegative(),
+  })
+  .strict();
+export type LiveAcpRegistrySearchResult = z.infer<typeof LiveAcpRegistrySearchResultSchema>;

@@ -24,11 +24,18 @@ import type { Component } from 'vue';
  * `settings-tab-{id}` E2E selector contract.
  */
 export type SettingsSectionId =
-  | 'shortcuts'
   | 'appearance'
-  | 'ai'
+  | 'shortcuts'
   | 'notifications'
+  | 'ai'
+  | 'ai-tools'
+  | 'ai-mcp'
+  | 'ai-permissions'
+  | 'ai-activity'
   | 'account'
+  | 'account-devices'
+  | 'account-applications'
+  | 'account-tokens'
   | 'knowledge'
   | 'data'
   | 'plugins'
@@ -41,6 +48,10 @@ export interface SettingsSectionAvailability {
   readonly desktopStartup: boolean;
   /** True when the renderer exposes the desktop update capability. */
   readonly desktopUpdate: boolean;
+  /** True when the host exposes the local-agent port. */
+  readonly aiLocalAgent?: boolean;
+  /** True when the host exposes the external-agent port. */
+  readonly externalAgents?: boolean;
 }
 
 /**
@@ -59,6 +70,14 @@ export interface SettingsSectionDescriptor {
   readonly labelKey: string;
   /** Ascending navigation order; ties are broken by `id`. */
   readonly order: number;
+  /** Optional navigation group key. */
+  readonly group?: string;
+  /** Optional i18n key for the navigation group label. */
+  readonly groupLabelKey?: string;
+  /** Optional icon component rendered next to the navigation item. */
+  readonly icon?: Component;
+  /** Whether the section uses the wider content layout. */
+  readonly wide?: boolean;
   /** Surface rendered for this section by default. */
   readonly component: Component;
   /** Preferred surface when the host exposes the desktop capability. */

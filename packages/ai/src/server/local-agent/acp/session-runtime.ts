@@ -10,6 +10,7 @@ import { nativeVersion, resolveNativeExecutable } from '../native-executable';
 import { acpClientCapabilities, unsupportedClientRequest } from './client-policy';
 import { AcpTurnAdapter } from './adapter';
 import { acpMcpServers } from '../acp-registry/mcp-transport';
+import type { McpProviderSessionTools } from '../../mcp/mcp-session';
 import {
   readAcpConfigValue,
   readAcpSessionConfig,
@@ -54,6 +55,7 @@ export interface AcpPromptInput {
   additionalContext?: unknown;
   attachments?: readonly { image?: { data: string; mediaType: string } }[];
   mcp?: { url: string; token: string };
+  sessionTools?: McpProviderSessionTools;
   nativeSessionId?: string | null;
   modelId: string;
   modelOptions?: { reasoningEffort?: string; serviceTier?: string };
@@ -171,7 +173,7 @@ export class AcpSessionRuntime {
   }
 
   private mcpServers(input: AcpPromptInput) {
-    return acpMcpServers(input.mcp, this.capabilities?.mcpCapabilities);
+    return acpMcpServers(input.mcp, this.capabilities?.mcpCapabilities, input.sessionTools);
   }
 
   /** Open a new or resumed session, then start a turn-bound adapter. */

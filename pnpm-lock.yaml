@@ -651,9 +651,6 @@ importers:
       '@memoflow/label-contracts':
         specifier: workspace:*
         version: link:../../packages/label-contracts
-      '@memoflow/markdown':
-        specifier: workspace:*
-        version: link:../../packages/markdown
       '@memoflow/notification':
         specifier: workspace:*
         version: link:../../packages/notification

@@ -5,3 +5,6 @@ export { default as AIGoalWorkflowPanel } from './AIGoalWorkflowPanel.vue';
 export { default as AIMessagePanel } from './AIMessagePanel.vue';
 export { default as AIKnowledgeCapturePanel } from './AIKnowledgeCapturePanel.vue';
 export { default as MemoFlowAiIcon } from './MemoFlowAiIcon.vue';
+export { default as McpSignInDialog } from './McpSignInDialog.vue';
+export { default as McpSignInAction } from './McpSignInAction.vue';
+export { default as McpSignInCard } from './McpSignInCard.vue';
