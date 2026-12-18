@@ -30,12 +30,8 @@ export {
   createTypedEventPort,
   createTypedEventPublisher,
   createTypedEventSubscriber,
-} from '@memoflow/shared-primitives/typed-event-port';
-export type {
-  Publisher,
-  Subscriber,
-  TypedEventPort,
-} from '@memoflow/shared-primitives/typed-event-port';
+} from '@memoflow/shared-primitives';
+export type { Publisher, Subscriber, TypedEventPort } from '@memoflow/shared-primitives';
 
 // ── errors ──
 export { BusinessRuleViolationError } from './errors/business-rule-violation-error';

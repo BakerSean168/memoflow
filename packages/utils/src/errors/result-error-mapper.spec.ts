@@ -7,7 +7,7 @@ import {
   defineFailureRegistry,
   toLegacyResultError,
 } from '@memoflow/transport-contracts/result';
-import type { ILogger } from '@memoflow/shared-primitives/logger';
+import type { ILogger } from '@memoflow/shared-primitives';
 import { recordDiagnosticFailure } from './diagnostic-failure';
 import { mapInfraErrorToFailure, mapInfraErrorToResultError } from './result-error-mapper';
 

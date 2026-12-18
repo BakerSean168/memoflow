@@ -1,5 +1,5 @@
 import type { IDomainEvent } from '@memoflow/shared-primitives';
-import type { Publisher } from '@memoflow/shared-primitives/typed-event-port';
+import type { Publisher } from '@memoflow/shared-primitives';
 
 type TypedEventMap = Record<string, unknown>;
 

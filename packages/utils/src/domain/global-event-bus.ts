@@ -1,5 +1,4 @@
-import { CrossPlatformEventBus } from '@memoflow/shared-primitives/cross-platform-event-bus';
-import { eventBus as sharedEventBus } from '@memoflow/shared-primitives/event-bus';
+import { CrossPlatformEventBus, eventBus as sharedEventBus } from '@memoflow/shared-primitives';
 import type { AppEventRegistry } from '@memoflow/host-runtime';
 
 // ===================== Runtime-local 事件总线 =====================

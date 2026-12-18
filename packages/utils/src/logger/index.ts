@@ -24,10 +24,10 @@ export {
   type LoggerConfig,
   type LoggerProvider,
   type ConsoleTransportOptions,
-} from '@memoflow/shared-primitives/logger';
+} from '@memoflow/shared-primitives';
 
 // Node/server 专属传输器留在此处
 export { HttpTransport } from './transports/http-transport';
 
 // 便捷导出
-export { createLogger as default } from '@memoflow/shared-primitives/logger';
+export { createLogger as default } from '@memoflow/shared-primitives';
