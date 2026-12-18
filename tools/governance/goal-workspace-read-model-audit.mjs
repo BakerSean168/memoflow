@@ -159,7 +159,7 @@ requireTokens('apps/api/src/server.ts', [
   'goalReadPort: {',
   'getGoalReference: async (goalId, keyResultId, identityId) => {',
 ]);
-requireTokens('apps/desktop/src/main/main.ts', [
+requireTokens('apps/desktop/src/main/runtime/profile-composition.ts', [
   'const taskGoalContextReadPort = new PowerSyncTaskBindingReadPort(',
   'taskBindingReadPort: taskGoalContextReadPort',
   'taskContextReadPort: taskGoalContextReadPort',
