@@ -31,10 +31,22 @@ describe('controlled note-write boundary surface', () => {
     ),
     'utf8',
   );
-  const localVaultRuntime = readFileSync(
-    resolve(repoRoot, 'packages/repository/src/electron/local-vault-runtime.ts'),
-    'utf8',
-  );
+  // Local Vault write implementation now lives in split runtime modules; read the facade
+  // plus the module that owns the write fence and the shared exclusive-create helper.
+  const localVaultRuntime = [
+    readFileSync(
+      resolve(repoRoot, 'packages/repository/src/electron/local-vault-runtime.ts'),
+      'utf8',
+    ),
+    readFileSync(
+      resolve(repoRoot, 'packages/repository/src/electron/local-vault-runtime-note-writer.ts'),
+      'utf8',
+    ),
+    readFileSync(
+      resolve(repoRoot, 'packages/repository/src/electron/local-vault-runtime-writes.ts'),
+      'utf8',
+    ),
+  ].join('\n');
   const electronIndex = readFileSync(
     resolve(repoRoot, 'packages/repository/src/electron/index.ts'),
     'utf8',
