@@ -5066,316 +5066,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/local-agent/acp-driver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/acp-registry/provider-differential.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/acp/adapter.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/acp/antigravity-v2-verification.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/acp/elicitation-form.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/acp/session-config.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/antigravity-driver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/antigravity-login-process.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/antigravity-login.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/claude/driver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/codex-app-server-transport.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/codex/adapter.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/codex/driver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/conversation-switch.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/custom-acp-agent.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/dsh-driver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/local-agent-runtime.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/local-agent-snapshot.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/local-tool-bridge-audit.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/local-tool-bridge.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/native-executable.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/native-failure.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/native-identity.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/native-model-catalog.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/native-rpc-transport-acp.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/pi/driver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/provider-core/provider-registry.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/provider-core/sanitize-trace.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/provider-core/trace-differential.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/selected-knowledge.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/local-agent/snapshot-cheap-check.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/permissions/authorize.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5457,6 +5147,306 @@
     },
     {
       "path": "packages/ai/src/server/shared/deterministic-entity-id.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/codex-app-server-transport.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/conversation-switch.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/custom-acp-agent.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/drivers/antigravity-driver.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/drivers/antigravity-login-process.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/drivers/antigravity-login.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/drivers/claude/driver.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/drivers/codex/adapter.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/drivers/codex/driver.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/drivers/pi/driver.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/dsh-driver.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/local-agent-snapshot.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/local-tool-bridge-audit.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/local-tool-bridge.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/native-executable.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/native-failure.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/native-identity.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/native-model-catalog.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/native-rpc-transport-acp.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/provider-acp-registry/provider-differential.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/provider-acp/adapter.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/provider-acp/antigravity-v2-verification.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/provider-acp/elicitation-form.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/provider-acp/session-config.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/provider-core/provider-registry.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/provider-core/sanitize-trace.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/provider-core/trace-differential.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/runtime.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/selected-knowledge.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/ai/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/ai/vitest.config.ts"
+      ]
+    },
+    {
+      "path": "packages/ai/src/server/t3-engine/snapshot-cheap-check.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -13744,7 +13734,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 121
+      "fileCount": 120
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14294,7 +14284,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 121
+      "fileCount": 120
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14901,37 +14891,6 @@
       "packages/ai/src/server/infrastructure/security/ai-secret-cipher.spec.ts",
       "packages/ai/src/server/infrastructure/security/provider-endpoint-policy.spec.ts",
       "packages/ai/src/server/infrastructure/security/provider-safe-fetch.spec.ts",
-      "packages/ai/src/server/local-agent/acp-driver.spec.ts",
-      "packages/ai/src/server/local-agent/acp-registry/provider-differential.spec.ts",
-      "packages/ai/src/server/local-agent/acp/adapter.spec.ts",
-      "packages/ai/src/server/local-agent/acp/antigravity-v2-verification.spec.ts",
-      "packages/ai/src/server/local-agent/acp/elicitation-form.spec.ts",
-      "packages/ai/src/server/local-agent/acp/session-config.spec.ts",
-      "packages/ai/src/server/local-agent/antigravity-driver.spec.ts",
-      "packages/ai/src/server/local-agent/antigravity-login-process.spec.ts",
-      "packages/ai/src/server/local-agent/antigravity-login.spec.ts",
-      "packages/ai/src/server/local-agent/claude/driver.spec.ts",
-      "packages/ai/src/server/local-agent/codex-app-server-transport.spec.ts",
-      "packages/ai/src/server/local-agent/codex/adapter.spec.ts",
-      "packages/ai/src/server/local-agent/codex/driver.spec.ts",
-      "packages/ai/src/server/local-agent/conversation-switch.spec.ts",
-      "packages/ai/src/server/local-agent/custom-acp-agent.spec.ts",
-      "packages/ai/src/server/local-agent/dsh-driver.spec.ts",
-      "packages/ai/src/server/local-agent/local-agent-runtime.spec.ts",
-      "packages/ai/src/server/local-agent/local-agent-snapshot.spec.ts",
-      "packages/ai/src/server/local-agent/local-tool-bridge-audit.spec.ts",
-      "packages/ai/src/server/local-agent/local-tool-bridge.spec.ts",
-      "packages/ai/src/server/local-agent/native-executable.spec.ts",
-      "packages/ai/src/server/local-agent/native-failure.spec.ts",
-      "packages/ai/src/server/local-agent/native-identity.spec.ts",
-      "packages/ai/src/server/local-agent/native-model-catalog.spec.ts",
-      "packages/ai/src/server/local-agent/native-rpc-transport-acp.spec.ts",
-      "packages/ai/src/server/local-agent/pi/driver.spec.ts",
-      "packages/ai/src/server/local-agent/provider-core/provider-registry.spec.ts",
-      "packages/ai/src/server/local-agent/provider-core/sanitize-trace.spec.ts",
-      "packages/ai/src/server/local-agent/provider-core/trace-differential.spec.ts",
-      "packages/ai/src/server/local-agent/selected-knowledge.spec.ts",
-      "packages/ai/src/server/local-agent/snapshot-cheap-check.spec.ts",
       "packages/ai/src/server/permissions/authorize.spec.ts",
       "packages/ai/src/server/permissions/gateway-permission-checkpoint.spec.ts",
       "packages/ai/src/server/permissions/permission-grants.spec.ts",
@@ -14941,6 +14900,36 @@
       "packages/ai/src/server/permissions/permission-prisma.repository.spec.ts",
       "packages/ai/src/server/shared/__tests__/assemble-capabilities.spec.ts",
       "packages/ai/src/server/shared/deterministic-entity-id.spec.ts",
+      "packages/ai/src/server/t3-engine/codex-app-server-transport.spec.ts",
+      "packages/ai/src/server/t3-engine/conversation-switch.spec.ts",
+      "packages/ai/src/server/t3-engine/custom-acp-agent.spec.ts",
+      "packages/ai/src/server/t3-engine/drivers/antigravity-driver.spec.ts",
+      "packages/ai/src/server/t3-engine/drivers/antigravity-login-process.spec.ts",
+      "packages/ai/src/server/t3-engine/drivers/antigravity-login.spec.ts",
+      "packages/ai/src/server/t3-engine/drivers/claude/driver.spec.ts",
+      "packages/ai/src/server/t3-engine/drivers/codex/adapter.spec.ts",
+      "packages/ai/src/server/t3-engine/drivers/codex/driver.spec.ts",
+      "packages/ai/src/server/t3-engine/drivers/pi/driver.spec.ts",
+      "packages/ai/src/server/t3-engine/dsh-driver.spec.ts",
+      "packages/ai/src/server/t3-engine/local-agent-snapshot.spec.ts",
+      "packages/ai/src/server/t3-engine/local-tool-bridge-audit.spec.ts",
+      "packages/ai/src/server/t3-engine/local-tool-bridge.spec.ts",
+      "packages/ai/src/server/t3-engine/native-executable.spec.ts",
+      "packages/ai/src/server/t3-engine/native-failure.spec.ts",
+      "packages/ai/src/server/t3-engine/native-identity.spec.ts",
+      "packages/ai/src/server/t3-engine/native-model-catalog.spec.ts",
+      "packages/ai/src/server/t3-engine/native-rpc-transport-acp.spec.ts",
+      "packages/ai/src/server/t3-engine/provider-acp-registry/provider-differential.spec.ts",
+      "packages/ai/src/server/t3-engine/provider-acp/adapter.spec.ts",
+      "packages/ai/src/server/t3-engine/provider-acp/antigravity-v2-verification.spec.ts",
+      "packages/ai/src/server/t3-engine/provider-acp/elicitation-form.spec.ts",
+      "packages/ai/src/server/t3-engine/provider-acp/session-config.spec.ts",
+      "packages/ai/src/server/t3-engine/provider-core/provider-registry.spec.ts",
+      "packages/ai/src/server/t3-engine/provider-core/sanitize-trace.spec.ts",
+      "packages/ai/src/server/t3-engine/provider-core/trace-differential.spec.ts",
+      "packages/ai/src/server/t3-engine/runtime.spec.ts",
+      "packages/ai/src/server/t3-engine/selected-knowledge.spec.ts",
+      "packages/ai/src/server/t3-engine/snapshot-cheap-check.spec.ts",
       "packages/ai/src/server/transport/ai-controller-errors.spec.ts",
       "packages/ai/src/server/transport/ai-provider-config.controller.onboarding-v2.spec.ts",
       "packages/app-vue/src/components/shared/ActionableWrapper.spec.ts",
@@ -15372,7 +15361,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1275,
+    "unit": 1274,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 8,

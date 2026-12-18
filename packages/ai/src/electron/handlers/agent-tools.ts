@@ -3,7 +3,7 @@ import { AIChannels, type IElectronModuleContext } from '@memoflow/desktop-contr
 import { AgentToolsCommandSchema } from '@memoflow/ai-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import { withAuthenticatedValue, type AIElectronHandlerDeps } from './context';
-import type { AgentToolsService } from '../../server/mcp/agent-tools-service';
+import type { AgentToolsService } from '../../server/t3-engine/mcp/agent-tools-service';
 
 export function registerAgentToolsHandlers(
   ctx: IElectronModuleContext,

@@ -11,9 +11,9 @@ import { createLocalAgentSqlite } from './local-agent-sqlite';
 import { AgentInstanceRegistry } from '../server/application/agent-instance/agent-instance.registry';
 import { AgentInstancePowerSyncRepository } from '../server/infrastructure/adapters/powersync/agent-instance.repository';
 import { LocalAgentRepository } from '../server/infrastructure/adapters/powersync/local-agent.repository';
-import { LocalAgentRuntime } from '../server/local-agent/local-agent-runtime';
-import { CodexDriver } from '../server/local-agent/codex/driver';
-import { NativeRpcTransport } from '../server/local-agent/native-rpc-transport';
+import { LocalAgentRuntime } from '../server/t3-engine/runtime';
+import { CodexDriver } from '../server/t3-engine/drivers/codex/driver';
+import { NativeRpcTransport } from '../server/t3-engine/native-rpc-transport';
 
 /**
  * Minimal result-mode IPC port shape the synthetic host implements. Mirrors

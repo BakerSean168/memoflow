@@ -43,10 +43,7 @@ export type {
   GoalSurfaceLeaseGrant,
 } from './server/application/ports/goal-surface-lease.port';
 export { AIEvaluationReportFileAdapter } from './server/infrastructure';
-export {
-  LocalAgentRuntime,
-  type LocalAgentSnapshotChange,
-} from './server/local-agent/local-agent-runtime';
+export { LocalAgentRuntime, type LocalAgentSnapshotChange } from './server/t3-engine/runtime';
 export { AgentInstanceRegistry } from './server/application/agent-instance/agent-instance.registry';
 export {
   AgentInstanceReadService,
@@ -64,7 +61,7 @@ export { LocalConversationExternalReadSource } from './server/infrastructure/ada
 export {
   LOCAL_CONVERSATION_EXTERNAL_FIELD_WHITELIST,
   registerLocalConversationReadTools,
-} from './server/local-agent/local-conversation-tools';
+} from './server/t3-engine/local-conversation-tools';
 export {
   projectAIOwnerActivity,
   mergeAIActivityItems,
@@ -168,10 +165,7 @@ export type {
 export type { GoalPlanMutationPort } from './server/application/ports/goal-plan-mutation.port';
 export type { TaskPlanMutationPort } from './server/application/ports/task-plan-mutation.port';
 
-export {
-  LocalAgentToolBridge,
-  type LocalToolContext,
-} from './server/local-agent/local-tool-bridge';
+export { LocalAgentToolBridge, type LocalToolContext } from './server/t3-engine/local-tool-bridge';
 export {
   PermissionLocalRepository,
   PermissionPrismaRepository,
@@ -202,6 +196,9 @@ export type {
 } from './server/context/application/platform-context-service';
 export { ContextServiceError } from './server/context/application/platform-context-service';
 export { MarkdownContextService } from './server/context/infrastructure/markdown-context-service';
-export { AgentToolsService, type AgentToolsServiceOptions } from './server/mcp/agent-tools-service';
-export type { McpSecretStorePort } from './server/mcp/mcp-server-secrets';
-export type { McpProviderSessionTools } from './server/mcp/mcp-session';
+export {
+  AgentToolsService,
+  type AgentToolsServiceOptions,
+} from './server/t3-engine/mcp/agent-tools-service';
+export type { McpSecretStorePort } from './server/t3-engine/mcp/mcp-server-secrets';
+export type { McpProviderSessionTools } from './server/t3-engine/mcp/mcp-session';

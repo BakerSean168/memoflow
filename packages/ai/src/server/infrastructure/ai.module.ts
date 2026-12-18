@@ -60,7 +60,7 @@ import { createLogger } from '@memoflow/utils/logger';
 import { normalizeContribution } from '@memoflow/utils/shared';
 import { AI_PROVIDER_CATALOG } from '@memoflow/ai-contracts';
 import type { AIWorkflowRuntimePort } from '../application/ports/workflow-runtime.port';
-import type { LocalAgentRuntime } from '../local-agent/local-agent-runtime';
+import type { LocalAgentRuntime } from '../t3-engine/runtime';
 import { AgentInstanceRegistry } from '../application/agent-instance/agent-instance.registry';
 import type { IAgentInstanceRepository } from '../application/agent-instance/agent-instance.repository';
 import { assembleCapabilities } from '../shared/assemble-capabilities';
