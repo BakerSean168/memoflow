@@ -156,10 +156,16 @@
       "reason": "Goal rows in the widget are the navigation control."
     },
     {
-      "path": "packages/goal-ui/src/views/GoalDetailView.vue",
+      "path": "packages/goal-ui/src/components/GoalDetailHeader.vue",
       "native": ["button"],
       "category": "custom-control",
       "reason": "Status badges, task/note chips and the review chip are composite chip triggers."
+    },
+    {
+      "path": "packages/goal-ui/src/components/GoalDetailKeyResults.vue",
+      "native": ["button"],
+      "category": "custom-control",
+      "reason": "The KR expand/collapse control is the row's own disclosure trigger."
     },
     {
       "path": "packages/notification-ui/src/components/InAppNotification.vue",
