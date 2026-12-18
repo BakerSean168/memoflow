@@ -42,6 +42,23 @@ import type { RepositoryClientPort } from '@memoflow/repository-client';
 import type { LabelClientDTO } from '@memoflow/label-contracts';
 import type { TaskNativeEditSession } from './host-ports/task-session';
 
+/**
+ * Narrow Goal command seam consumed by the AI review coordinators (#1677).
+ *
+ * `Pick` from the Goal client port keeps ai-ui off the full cross-domain client
+ * surface while the runtime object stays the host's single Goal service.
+ */
+export type AiGoalServicePort = Pick<GoalClientPort, 'getGoalAggregateView'>;
+
+/** Narrow Task command seam consumed by the AI review coordinators (#1677). */
+export type AiTaskServicePort = Pick<TaskClientPort, 'getPlan'>;
+
+/** Narrow local Vault seam consumed when AI saves a chat message as a note (#1677). */
+export type AiRepositoryServicePort = Pick<
+  RepositoryClientPort,
+  'getLocalVaultBinding' | 'writeLocalVaultNote'
+>;
+
 export type IAIClient = AIClientPort;
 export type IWorkflowRuntimeService = WorkflowRuntimeClient;
 export type ComposerDensity = 'comfortable' | 'compact' | 'icon';
@@ -111,9 +128,9 @@ export interface AiUiHost extends PlatformRendererHost {
   AI_LOCAL_AGENT_KEY: InjectionKey<LocalAgentClient>;
   AI_CONFIGURATION_REVISION_KEY: InjectionKey<Ref<number>>;
   ASSISTANT_SURFACE_KEY: InjectionKey<AIRuntimeSurface>;
-  GOAL_SERVICE_KEY: InjectionKey<GoalClientPort>;
-  TASK_SERVICE_KEY: InjectionKey<TaskClientPort>;
-  REPOSITORY_SERVICE_KEY: InjectionKey<RepositoryClientPort>;
+  GOAL_SERVICE_KEY: InjectionKey<AiGoalServicePort>;
+  TASK_SERVICE_KEY: InjectionKey<AiTaskServicePort>;
+  REPOSITORY_SERVICE_KEY: InjectionKey<AiRepositoryServicePort>;
   COMPOSER_TEXTAREA_MAX_PX: number;
   useLabelCatalog(): PlatformLabelCatalog & {
     labels: Ref<LabelClientDTO[]>;
