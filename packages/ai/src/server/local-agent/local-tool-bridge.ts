@@ -31,7 +31,7 @@ import type {
   LocalMcpClientRepository,
   McpClientCredentialRef,
 } from '../infrastructure/adapters/powersync/local-mcp-client.repository';
-import type { LocalAgentToolBridgePort, LocalAgentToolGrant } from './local-agent-runtime';
+import type { LocalAgentToolBridgePort, LocalAgentToolGrant } from './local-agent-runtime-types';
 import type { LocalGatewayAuditRepository } from '../infrastructure/adapters/powersync/local-gateway-audit.repository';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import type { PermissionRepository } from '../permissions/permission.repository';
