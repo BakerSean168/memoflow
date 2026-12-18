@@ -21,7 +21,7 @@ export function handleWebSessionInvalid(): void {
   }
   // A rejected Bearer token must not be reused: clear it so the bundled client
   // returns to the login surface instead of looping on a dead session.
-  getWebRuntime().persistToken(null);
+  void getWebRuntime().persistToken(null);
   window.location.href = '/auth';
 }
 

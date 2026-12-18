@@ -30,7 +30,8 @@ export interface WebRuntime {
   readonly withCredentials: boolean;
   readonly tokenProvider?: RuntimeTokenProvider;
   getToken(): string | null;
-  persistToken(token: string | null): void;
+  /** Persist (or clear) the token; awaited so navigation cannot race the write. */
+  persistToken(token: string | null): Promise<void>;
   readonly selection: ServerSelection;
   readonly serverInfo: ServerInfo | null;
   configureServer(selection: ServerSelection, info: ServerInfo | null): Promise<void>;
@@ -51,7 +52,9 @@ function createWebRuntime(): WebRuntime {
     authBaseUrl: browserOrigin(),
     withCredentials: true,
     getToken: () => null,
-    persistToken: () => undefined,
+    async persistToken() {
+      // Browser lane keeps cookies; no token persistence.
+    },
     selection: { kind: 'official', baseUrl: browserOrigin() || OFFICIAL_SERVER_URL },
     serverInfo: null,
     async configureServer() {
@@ -104,10 +107,10 @@ class BundledRuntime implements WebRuntime {
     return this.tokenValue;
   }
 
-  persistToken(token: string | null): void {
+  async persistToken(token: string | null): Promise<void> {
     this.tokenValue = token;
-    if (token) void this.tokenStore.save(token).catch(() => undefined);
-    else void this.tokenStore.clear().catch(() => undefined);
+    if (token) await this.tokenStore.save(token).catch(() => undefined);
+    else await this.tokenStore.clear().catch(() => undefined);
   }
 
   private async resolveTokenStore(baseUrl: string): Promise<TokenStore> {

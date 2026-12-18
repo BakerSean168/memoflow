@@ -61,7 +61,7 @@ export interface CloudAuthHttpClientOptions {
   /** Bearer token source for the cookie-less bundled mobile lane. */
   readonly tokenProvider?: { getAccessToken(): string | null };
   /** Persist the session token on sign-in and clear it on sign-out. */
-  readonly onTokenReceived?: (token: string | null) => void;
+  readonly onTokenReceived?: (token: string | null) => void | Promise<void>;
   /** fetch credentials mode; bundled mobile uses 'omit' (Bearer only, no cookie). */
   readonly credentials?: RequestCredentials;
 }
@@ -119,7 +119,7 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
   async signIn(request: CloudSignInRequest): Promise<Result<CloudAuthResponse>> {
     const result = await this.request<BetterAuthSignInResponse>('/sign-in/email', request);
     if (!result.ok) return result;
-    if (result.data.token) this.options.onTokenReceived?.(result.data.token);
+    if (result.data.token) await this.options.onTokenReceived?.(result.data.token);
     const session = result.data.token ? await this.getSession() : null;
     if (session && !session.ok) return session;
     return ok({
@@ -136,7 +136,7 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
       callbackURL: this.webCallbackUrl('/auth'),
     });
     if (!result.ok) return result;
-    if (result.data.token) this.options.onTokenReceived?.(result.data.token);
+    if (result.data.token) await this.options.onTokenReceived?.(result.data.token);
     const session = result.data.token ? await this.getSession() : null;
     if (session && !session.ok) return session;
     return ok({
@@ -148,7 +148,7 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
 
   async signOut() {
     const result = await this.request<void>('/sign-out', {});
-    if (result.ok) this.options.onTokenReceived?.(null);
+    if (result.ok) await this.options.onTokenReceived?.(null);
     return result;
   }
 
