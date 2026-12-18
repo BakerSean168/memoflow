@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide } from 'vue';
 import type { ProfileAutoEnterSnapshot } from '@memoflow/desktop-contracts';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 import AccountAutoEnterSection from './AccountAutoEnterSection.vue';
 
 const candidates = [
@@ -23,8 +23,9 @@ function renderWithBridge(result: unknown) {
   return {
     components: { AccountAutoEnterSection },
     setup() {
+      const accountHost = useAccountUiHost();
       provide(
-        accountUiHost.DESKTOP_BRIDGE_KEY as symbol,
+        accountHost.DESKTOP_BRIDGE_KEY as symbol,
         {
           invoke: async () => result,
         } as never,

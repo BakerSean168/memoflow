@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import type { CloudAuthClientPort, CloudAuthResponse } from '@memoflow/cloud-auth-contracts';
 import type { ResultError } from '@memoflow/transport-contracts/result';
 import { useAuthenticationStore } from '../stores/authentication-store';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 // Residual 909: desktop detect via hasDesktopAuthApi (DesktopAuthApi sole body; no inline dual).
 // Residual 923: isDesktopEnvironment name dual fully retired — callers use hasDesktopAuthApi(window).
 
@@ -19,9 +19,10 @@ export interface AuthContext {
 }
 
 export function createAuthContext(): AuthContext {
+  const accountHost = useAccountUiHost();
   const store = useAuthenticationStore();
   const router = useRouter();
-  const service = accountUiHost.useStrictInject(accountUiHost.AUTH_SERVICE_KEY, 'AuthService');
+  const service = accountHost.useStrictInject(accountHost.AUTH_SERVICE_KEY, 'AuthService');
   const { t } = useI18n();
   const lastResultError = ref<ResultError | null>(null);
 
@@ -44,7 +45,7 @@ export function createAuthContext(): AuthContext {
   }
 
   function getLocalizedAuthError(errorLike: unknown, fallbackKey: string): string {
-    return accountUiHost.translateResultError(errorLike, t, {
+    return accountHost.translateResultError(errorLike, t, {
       scope: 'auth',
       fallbackKey,
     });

@@ -1,4 +1,5 @@
-import { bindAccountUiHost } from '@memoflow/account-ui/host';
+import { ACCOUNT_UI_HOST_KEY, type AccountUiHost } from '@memoflow/account-ui/host';
+import type { App } from 'vue';
 import SettingsDangerZone from '../components/shared/settings/SettingsDangerZone.vue';
 import SettingsSection from '../components/shared/settings/SettingsSection.vue';
 import ProductDialogShell from '../shared/components/ProductDialogShell.vue';
@@ -18,9 +19,9 @@ import {
 } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
 
-/** Bind the renderer capabilities the Account surfaces rely on before mounting them. */
-export function installAccountUiHost(): void {
-  bindAccountUiHost({
+/** Build the Account renderer host from the composition-root capabilities. */
+export function createAccountUiHost(): AccountUiHost {
+  return {
     ...installPlatformRendererHost(),
     ACCOUNT_SERVICE_KEY,
     AUTH_SERVICE_KEY,
@@ -39,5 +40,16 @@ export function installAccountUiHost(): void {
       SettingsDangerZone,
       SettingsSection,
     },
-  });
+  };
+}
+
+/**
+ * Provide the Account host into the renderer's Vue provide/inject tree (#1677
+ * 决策 2). Returns the created host so callers/tests can provide the same
+ * instance without re-installing a module-level singleton.
+ */
+export function installAccountUiHost(app: App): AccountUiHost {
+  const host = createAccountUiHost();
+  app.provide(ACCOUNT_UI_HOST_KEY, host);
+  return host;
 }

@@ -4,8 +4,7 @@ import { _getConfirmState, _resolveConfirm } from '@memoflow/ui-vue-shadcn';
 import GlobalConfirmDialog from '../../shared/components/GlobalConfirmDialog.vue';
 import { ok } from '@memoflow/transport-contracts/result';
 import { ProfileAccessChannels } from '@memoflow/desktop-contracts';
-import { CLOUD_ACCOUNT_SECURITY_KEY } from '@memoflow/account-ui/host';
-import { accountUiHost } from '@memoflow/account-ui/host';
+import { CLOUD_ACCOUNT_SECURITY_KEY, useAccountUiHost } from '@memoflow/account-ui/host';
 import { useAuthenticationStore } from '@memoflow/account-ui';
 import { provideSettingsCapabilities } from './settings-capabilities';
 import { settingUiHost } from '@memoflow/setting-ui/host';
@@ -123,10 +122,11 @@ export function renderSettingsPage(options: SettingsPageOptions = {}): {
   return {
     components: { UserSettingsView, GlobalConfirmDialog, Toaster },
     setup() {
+      const accountHost = useAccountUiHost();
       onUnmounted(() => {
         if (_getConfirmState().open) _resolveConfirm(false);
       });
-      provide(accountUiHost.LOGOUT_HANDLER_KEY as symbol, async () => undefined);
+      provide(accountHost.LOGOUT_HANDLER_KEY as symbol, async () => undefined);
       const demoAccount = structuredClone(account);
       const preferences = {
         presentation: {
@@ -213,7 +213,7 @@ export function renderSettingsPage(options: SettingsPageOptions = {}): {
           session: { id: 'session-demo', expiresAt: '2030-01-01T00:00:00.000Z' },
         });
       provide(
-        accountUiHost.ACCOUNT_SERVICE_KEY as symbol,
+        accountHost.ACCOUNT_SERVICE_KEY as symbol,
         {
           ...accountService,
           getMyProfile: async () =>
@@ -226,14 +226,14 @@ export function renderSettingsPage(options: SettingsPageOptions = {}): {
       );
       if (options.local) {
         provide(
-          accountUiHost.DESKTOP_ACCESS_SNAPSHOT_KEY as symbol,
+          accountHost.DESKTOP_ACCESS_SNAPSHOT_KEY as symbol,
           ref({
             profile: { profileId: 'local-demo', profileKind: 'local', displayName: 'Demo Builder' },
           }) as never,
         );
         let profileId: string | null = 'local-demo';
         provide(
-          accountUiHost.DESKTOP_BRIDGE_KEY as symbol,
+          accountHost.DESKTOP_BRIDGE_KEY as symbol,
           {
             invoke: async (channel: string, payload?: { profileId: string | null }) => {
               if (channel === ProfileAccessChannels.PASSWORD_SET) return ok(undefined);
@@ -279,12 +279,12 @@ export function renderSettingsPage(options: SettingsPageOptions = {}): {
         } as never);
       }
       if (options.auth !== false) {
-        provide(accountUiHost.AUTH_SERVICE_KEY as symbol, authService as never);
+        provide(accountHost.AUTH_SERVICE_KEY as symbol, authService as never);
         provide(settingUiHost.AUTH_SERVICE_KEY as symbol, authService as never);
       }
       if (options.external !== false) {
         const service = options.external ?? externalAgents();
-        provide(accountUiHost.EXTERNAL_AGENT_SERVICE_KEY as symbol, service as never);
+        provide(accountHost.EXTERNAL_AGENT_SERVICE_KEY as symbol, service as never);
         provide(settingUiHost.EXTERNAL_AGENT_SERVICE_KEY as symbol, service as never);
       }
       return { initialTab: options.initialTab ?? 'account' };

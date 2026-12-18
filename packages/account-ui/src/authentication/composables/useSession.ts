@@ -13,11 +13,12 @@ import { computed } from 'vue';
 import { toast } from 'vue-sonner';
 import { useI18n } from 'vue-i18n';
 import { useAuthenticationStore } from '../stores/authentication-store';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 
 export function useSession() {
+  const accountHost = useAccountUiHost();
   const store = useAuthenticationStore();
-  const service = accountUiHost.useStrictInject(accountUiHost.AUTH_SERVICE_KEY, 'AuthService');
+  const service = accountHost.useStrictInject(accountHost.AUTH_SERVICE_KEY, 'AuthService');
   const { t } = useI18n();
 
   // ========== Computed State ==========
@@ -25,12 +26,12 @@ export function useSession() {
   const currentSession = computed(() => store.currentSession);
   const sessionCount = computed(() => store.getActiveSessionCount);
 
-  const handleLoadError = accountUiHost.createComposableHandleError({
+  const handleLoadError = accountHost.createComposableHandleError({
     t,
     setError: (message) => store.setError(message),
     report: (message) => toast.error(t('auth.toast.loadFailed'), { description: message }),
   });
-  const handleOperationError = accountUiHost.createComposableHandleError({
+  const handleOperationError = accountHost.createComposableHandleError({
     t,
     setError: (message) => store.setError(message),
     report: (message) => toast.error(t('auth.toast.operationFailed'), { description: message }),

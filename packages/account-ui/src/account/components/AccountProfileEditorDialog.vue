@@ -7,11 +7,11 @@ import { CircleAlert, CircleCheck, LoaderCircle, X } from '@lucide/vue';
 import { useAccount } from '../composables/useAccount';
 import { useAccountAvatar } from '../avatar/useAccountAvatar';
 import AccountAvatarUploader from './AccountAvatarUploader.vue';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 
-const { ProductDialogShell, ProductAutoTextarea, ProductInlineValidation } =
-  accountUiHost.components;
-const bioLimitFeedback = accountUiHost.useTransientFeedback();
+const accountHost = useAccountUiHost();
+const { ProductDialogShell, ProductAutoTextarea, ProductInlineValidation } = accountHost.components;
+const bioLimitFeedback = accountHost.useTransientFeedback();
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ (event: 'update:open', value: boolean): void }>();

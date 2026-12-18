@@ -113,7 +113,7 @@ export function installDesktopAppServices(
   app: App,
   initialSnapshot: DesktopAccessSnapshot | null = null,
 ): void {
-  installAccountUiHost();
+  installAccountUiHost(app);
   installGoalUiHost();
   installTaskUiHost();
   installNotificationUiHost(app);

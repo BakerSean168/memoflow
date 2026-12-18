@@ -7,7 +7,7 @@ export * from './keys';
 export type * from './types';
 export { defaultModuleCapsules } from './navigation';
 
-export { installAccountUiHost } from './account-ui-host';
+export { createAccountUiHost, installAccountUiHost } from './account-ui-host';
 export {
   createDesktopAccountAvatarStore,
   createWebAccountAvatarStore,

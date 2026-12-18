@@ -13,7 +13,7 @@ import {
   useConfirm,
 } from '@memoflow/ui-vue-shadcn';
 import { ArrowLeft, ChevronRight, Monitor } from '@lucide/vue';
-import { CLOUD_ACCOUNT_SECURITY_KEY, accountUiHost } from '../../account-ui-host';
+import { CLOUD_ACCOUNT_SECURITY_KEY, useAccountUiHost } from '../../account-ui-host';
 import { parseSessionUserAgent } from '../lib/session-device';
 import { useAccountSignOut } from '../composables/useAccountSignOut';
 import AccountEmailVerificationDialog from './AccountEmailVerificationDialog.vue';
@@ -22,7 +22,8 @@ const page = defineModel<'overview' | 'devices'>('page', { default: 'overview' }
 const props = defineProps<{ email: string | null }>();
 const { t } = useI18n();
 const service = inject(CLOUD_ACCOUNT_SECURITY_KEY, null);
-const { SettingsSection } = accountUiHost.components;
+const accountHost = useAccountUiHost();
+const { SettingsSection } = accountHost.components;
 const { isDesktopSignOut, executeSignOut } = useAccountSignOut();
 const maskedEmail = computed(() => props.email?.replace(/^(.).*(@.*)$/, '$1***$2') ?? '—');
 const emailOpen = ref(false);
@@ -282,7 +283,7 @@ onMounted(() => {
                 </p>
                 <p class="break-words text-muted-foreground">
                   {{ session.ipAddress || '—' }} ·
-                  {{ accountUiHost.formatProductDateTime(session.createdAt) }}
+                  {{ accountHost.formatProductDateTime(session.createdAt) }}
                 </p>
               </div>
               <Button

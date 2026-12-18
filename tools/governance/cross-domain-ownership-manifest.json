@@ -279,6 +279,16 @@
       "id": "repository-ui-host-binder",
       "token": "bindRepositoryUiHost",
       "roots": ["apps", "packages"]
+    },
+    {
+      "id": "account-ui-host-module-singleton",
+      "token": "accountUiHost",
+      "roots": ["apps", "packages"]
+    },
+    {
+      "id": "account-ui-host-binder",
+      "token": "bindAccountUiHost",
+      "roots": ["apps", "packages"]
     }
   ],
   "exceptions": [

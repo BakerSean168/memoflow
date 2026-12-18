@@ -3,12 +3,13 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fail } from '@memoflow/transport-contracts/result';
-import { AUTH_SERVICE_KEY, installAccountUiHost } from '@memoflow/app-vue/di';
+import { AUTH_SERVICE_KEY, createAccountUiHost } from '@memoflow/app-vue/di';
+import { ACCOUNT_UI_HOST_KEY } from '@memoflow/account-ui/host';
 import WebAuthView from './WebAuthView.vue';
 import { createAuthI18n } from './i18n';
 
 // The view renders account-ui password surfaces, which reach the host facade.
-installAccountUiHost();
+const accountHost = createAccountUiHost();
 
 vi.mock('vue-sonner', () => ({
   toast: {
@@ -129,6 +130,7 @@ function mountView(service = createService(), pinia = createPinia()) {
     global: {
       plugins: [pinia, createAuthI18n('en-US')],
       provide: {
+        [ACCOUNT_UI_HOST_KEY as symbol]: accountHost,
         [AUTH_SERVICE_KEY as symbol]: service,
       },
       stubs: {
