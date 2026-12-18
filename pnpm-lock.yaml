@@ -1240,6 +1240,9 @@ importers:
       '@memoflow/setting-contracts':
         specifier: workspace:*
         version: link:../../packages/setting-contracts
+      '@memoflow/shared-primitives':
+        specifier: workspace:*
+        version: link:../../packages/shared-primitives
       '@memoflow/task-client':
         specifier: workspace:*
         version: link:../../packages/task-client
@@ -1252,9 +1255,6 @@ importers:
       '@memoflow/ui-vue-shadcn':
         specifier: workspace:*
         version: link:../../packages/ui-vue-shadcn
-      '@memoflow/utils':
-        specifier: workspace:*
-        version: link:../../packages/utils
       '@vueuse/core':
         specifier: 15.0.0
         version: 15.0.0(vue@3.5.43(@typescript/typescript6@6.0.2))
@@ -1307,6 +1307,9 @@ importers:
       '@memoflow/time':
         specifier: workspace:*
         version: link:../../packages/time
+      '@memoflow/utils':
+        specifier: workspace:*
+        version: link:../../packages/utils
       msw:
         specifier: 2.15.0
         version: 2.15.0(@types/node@24.13.3)(@typescript/typescript6@6.0.2)
@@ -1702,6 +1705,9 @@ importers:
       '@memoflow/repository-contracts':
         specifier: workspace:*
         version: link:../repository-contracts
+      '@memoflow/shared-primitives':
+        specifier: workspace:*
+        version: link:../shared-primitives
       '@memoflow/task-client':
         specifier: workspace:*
         version: link:../task-client
@@ -1717,9 +1723,6 @@ importers:
       '@memoflow/ui-vue-shadcn':
         specifier: workspace:*
         version: link:../ui-vue-shadcn
-      '@memoflow/utils':
-        specifier: workspace:*
-        version: link:../utils
       '@tanstack/vue-query':
         specifier: 5.103.2
         version: 5.103.2(vue@3.5.43(@typescript/typescript6@6.0.2))
@@ -2520,9 +2523,6 @@ importers:
       '@memoflow/ui-vue-shadcn':
         specifier: workspace:*
         version: link:../ui-vue-shadcn
-      '@memoflow/utils':
-        specifier: workspace:*
-        version: link:../utils
       '@tanstack/vue-query':
         specifier: 5.103.2
         version: 5.103.2(vue@3.5.43(@typescript/typescript6@6.0.2))
@@ -2903,9 +2903,6 @@ importers:
       '@memoflow/ui-vue-shadcn':
         specifier: workspace:*
         version: link:../ui-vue-shadcn
-      '@memoflow/utils':
-        specifier: workspace:*
-        version: link:../utils
       '@tanstack/vue-query':
         specifier: 5.103.2
         version: 5.103.2(vue@3.5.43(@typescript/typescript6@6.0.2))
@@ -3729,9 +3726,6 @@ importers:
       '@memoflow/ui-vue-shadcn':
         specifier: workspace:*
         version: link:../ui-vue-shadcn
-      '@memoflow/utils':
-        specifier: workspace:*
-        version: link:../utils
       pinia:
         specifier: ^4.0.3
         version: 4.0.3(@typescript/typescript6@6.0.2)(@vue/devtools-api@8.1.5)(vue@3.5.43(@typescript/typescript6@6.0.2))
