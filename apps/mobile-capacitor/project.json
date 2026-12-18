@@ -1,0 +1,61 @@
+{
+  "name": "mobile-capacitor",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/mobile-capacitor",
+  "tags": ["scope:mobile", "type:app", "type:capacitor", "platform:mobile", "layer:app"],
+  "targets": {
+    "check-release-config": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node ./scripts/check-release-config.mjs",
+        "cwd": "apps/mobile-capacitor"
+      }
+    },
+    "sync": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["check-release-config"],
+      "options": {
+        "command": "node ./scripts/cap-sync.mjs remote",
+        "cwd": "apps/mobile-capacitor"
+      }
+    },
+    "sync:bundled": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["check-release-config"],
+      "options": {
+        "command": "node ./scripts/cap-sync.mjs bundled",
+        "cwd": "apps/mobile-capacitor"
+      }
+    },
+    "build-android-debug": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["web:build"],
+      "options": {
+        "command": "node ./scripts/android-gradle.mjs debug",
+        "cwd": "apps/mobile-capacitor"
+      }
+    },
+    "build-android-release": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["web:build"],
+      "options": {
+        "command": "node ./scripts/android-gradle.mjs release",
+        "cwd": "apps/mobile-capacitor"
+      }
+    },
+    "open-android": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node ./scripts/android-gradle.mjs open",
+        "cwd": "apps/mobile-capacitor"
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug-only manifest overlay (applied on top of src/main/AndroidManifest.xml).
+  `android:debuggable="true"` lets chrome://inspect attach to the WebView for
+  debug builds without enabling webContentsDebuggingEnabled in the shared
+  capacitor.config.json / Release build. Release builds never include this file.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:debuggable="true" />
+</manifest>

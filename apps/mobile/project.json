@@ -4,6 +4,12 @@
   "projectType": "application",
   "sourceRoot": "apps/mobile/src",
   "tags": ["scope:mobile", "type:app", "type:react-native", "platform:mobile", "layer:app"],
+  "deprecated": true,
+  "deprecation": {
+    "reason": "Paused React Native client; the Capacitor shell in apps/mobile-capacitor is the replacement target (issue #1686, decision ⑤).",
+    "criteria": "Archive/remove only after Capacitor M1 real-device acceptance and explicit owner confirmation on the tracking issue; until then this project is marked deprecated but is not deleted.",
+    "reference": "apps/mobile-capacitor/docs/mobile-retirement.md"
+  },
   "targets": {
     "start": {
       "executor": "nx:run-commands",

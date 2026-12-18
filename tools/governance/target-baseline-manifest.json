@@ -31,6 +31,7 @@
     "web": "app",
     "desktop": "app",
     "mobile": "app",
+    "mobile-capacitor": "app",
     "api": "app",
     "migrator": "app",
     "account": "runtime-lib",
@@ -125,6 +126,30 @@
       "target": "test",
       "type": "permanent",
       "reason": "React Native app in apps/: test infrastructure requires Expo test runner integration; not a standard package"
+    },
+    {
+      "project": "mobile-capacitor",
+      "target": "build",
+      "type": "permanent",
+      "reason": "Capacitor Android shell: APK builds require JDK 21 + Android SDK and run only through explicit manual Nx targets (build-android-debug/release); default CI/check lanes must not invoke them"
+    },
+    {
+      "project": "mobile-capacitor",
+      "target": "lint",
+      "type": "permanent",
+      "reason": "Capacitor Android shell: the root ESLint boundary governs the JS web surface; the Android Java/Gradle shell is checked by check-release-config and Android conventions instead"
+    },
+    {
+      "project": "mobile-capacitor",
+      "target": "typecheck",
+      "type": "permanent",
+      "reason": "Capacitor Android shell: capacitor.config.ts is a thin CapacitorConfig literal validated by @capacitor/cli at sync time; no workspace TypeScript project to typecheck"
+    },
+    {
+      "project": "mobile-capacitor",
+      "target": "test",
+      "type": "permanent",
+      "reason": "Capacitor Android shell: no JS test suite; release safety is enforced by the check-release-config Nx target / governance-check script and Android verification runs on a real device"
     },
     {
       "project": "app-react",
