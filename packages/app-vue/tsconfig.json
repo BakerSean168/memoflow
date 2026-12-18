@@ -27,6 +27,7 @@
       "@memoflow/account-ui/host": ["../account-ui/dist/account-ui-host.d.ts"],
       "@memoflow/account-ui": ["../account-ui/dist/index.d.ts"],
       "@memoflow/setting-ui/host": ["../setting-ui/dist/setting-ui-host.d.ts"],
+      "@memoflow/setting-ui/sections": ["../setting-ui/dist/sections.d.ts"],
       "@memoflow/setting-ui": ["../setting-ui/dist/index.d.ts"],
       "@memoflow/task-ui/host": ["../task-ui/dist/task-ui-host.d.ts"],
       "@memoflow/task-ui/*": ["../task-ui/dist/*.d.ts", "../task-ui/dist/*"],

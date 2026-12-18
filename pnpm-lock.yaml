@@ -3711,9 +3711,6 @@ importers:
       '@memoflow/plugin-contracts':
         specifier: workspace:*
         version: link:../plugin-contracts
-      '@memoflow/repository-contracts':
-        specifier: workspace:*
-        version: link:../repository-contracts
       '@memoflow/setting-client':
         specifier: workspace:*
         version: link:../setting-client

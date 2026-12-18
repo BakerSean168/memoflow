@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { settingUiHost } from '../setting-ui-host';
 import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
 import KnowledgeDesktopOnlySection from '../components/KnowledgeDesktopOnlySection.vue';
+import { createSettingHubSections } from '../sections';
 import UserSettingsView from './UserSettingsView.vue';
 import enSetting from '@setting-ui-test-host/locales/en-US/setting';
 
@@ -123,6 +124,46 @@ async function mountView(
 }
 
 describe('UserSettingsView embedded mode', () => {
+  it('keeps the section entries, their order and their labels unchanged', async () => {
+    // The hub-owned part of the catalog: ids, labels and the stable order the
+    // Settings navigation has always shown.
+    expect(
+      createSettingHubSections().map((section) => [section.id, section.labelKey, section.order]),
+    ).toEqual([
+      ['shortcuts', 'setting.groups.shortcuts', 10],
+      ['appearance', 'setting.groups.appearance', 20],
+      ['ai', 'setting.groups.ai', 30],
+      ['notifications', 'setting.groups.notifications', 40],
+      ['account', 'setting.groups.account', 50],
+      ['data', 'setting.groups.data', 70],
+      ['plugins', 'setting.groups.plugins', 80],
+      ['startup', 'setting.groups.startup', 90],
+      ['updates', 'setting.groups.updates', 100],
+    ]);
+
+    // The rendered navigation is the whole registry: the hub sections plus the
+    // Knowledge section the composition root contributes, in the same order.
+    const { wrapper, storeSpy } = await mountView('/settings', { initialTab: 'appearance' });
+
+    expect(
+      wrapper.findAll('[data-testid^="settings-tab-"]').map((tab) => tab.attributes('data-testid')),
+    ).toEqual([
+      'settings-tab-shortcuts',
+      'settings-tab-appearance',
+      'settings-tab-ai',
+      'settings-tab-notifications',
+      'settings-tab-account',
+      'settings-tab-knowledge',
+      'settings-tab-data',
+      'settings-tab-plugins',
+      'settings-tab-startup',
+      'settings-tab-updates',
+    ]);
+
+    wrapper.unmount();
+    storeSpy.mockRestore();
+  });
+
   it('shows the account subpage breadcrumb and resets it when switching sections', async () => {
     const AccountSection = defineComponent({
       props: ['page'],

@@ -50,7 +50,7 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
   'routine-contracts': ['./method-library'],
   'notification-ui': ['./host', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   'account-ui': ['./host'],
-  'setting-ui': ['./host'],
+  'setting-ui': ['./host', './sections'],
   'routine-ui': [
     './host',
     './components/RoutineCapsulePreview',

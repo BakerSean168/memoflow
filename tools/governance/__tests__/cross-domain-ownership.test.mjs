@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -6,6 +6,13 @@ import {
   findCrossDomainOwnershipViolations,
   validateCrossDomainOwnershipManifest,
 } from '../lib/cross-domain-ownership.mjs';
+
+const SHIPPED_MANIFEST = JSON.parse(
+  readFileSync(
+    path.join(import.meta.dirname, '..', 'cross-domain-ownership-manifest.json'),
+    'utf8',
+  ),
+);
 
 const roots = [];
 
@@ -95,5 +102,41 @@ describe('cross-domain ownership governance', () => {
     expect(errors).toContain(
       'exceptions[0].architectureJustification is required for permanent exceptions',
     );
+  });
+
+  it('locks setting-ui against cross-domain mirror ports and proves the lock fires', () => {
+    // The shipped lock: a Settings section contributed by another domain arrives
+    // through the Settings Section registry, so setting-ui may not take a
+    // hand-written mirror port on another domain's contracts (#1677 PR-6).
+    const settingUiOwner = SHIPPED_MANIFEST.owners.find((owner) => owner.id === 'setting-ui');
+    expect(settingUiOwner).toBeDefined();
+    expect(settingUiOwner.packagePath).toBe('packages/setting-ui');
+    expect(settingUiOwner.forbiddenProductionDependencies).toContain(
+      '@memoflow/repository-contracts',
+    );
+    expect(settingUiOwner.forbiddenProductionImports).toContain('@memoflow/repository-ui');
+    expect(validateCrossDomainOwnershipManifest(SHIPPED_MANIFEST)).toEqual([]);
+
+    // Counter-example: re-introducing the mirror port must turn the audit red.
+    const root = fixtureRoot();
+    mkdirSync(path.join(root, 'packages/setting-ui/src'), { recursive: true });
+    writeFileSync(
+      path.join(root, 'packages/setting-ui/package.json'),
+      JSON.stringify({
+        dependencies: { '@memoflow/repository-contracts': 'workspace:*' },
+      }),
+    );
+    writeFileSync(
+      path.join(root, 'packages/setting-ui/src/setting-ui-host.ts'),
+      "import type { ListKnowledgeRepositoryConnectionsRes } from '@memoflow/repository-contracts';",
+    );
+
+    const violations = findCrossDomainOwnershipViolations(root, SHIPPED_MANIFEST);
+    expect(
+      violations
+        .filter((violation) => violation.owner === 'setting-ui')
+        .map((violation) => violation.kind)
+        .sort(),
+    ).toEqual(['production-dependency', 'production-import']);
   });
 });
