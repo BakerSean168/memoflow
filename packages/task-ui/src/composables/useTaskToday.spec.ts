@@ -10,12 +10,12 @@ import {
 } from '@task-ui-test-host/platform/server-state/query-keys';
 import { startOfDayMs, endOfDayMs } from '@task-ui-test-host/shared/utils/product-time';
 import { mountTaskComposable } from './taskQueryTestUtils';
-import { taskUiHost } from '../task-ui-host';
+import { createTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
 import { useTaskCapsuleCount } from './useTaskCapsuleCount';
 import { useTaskOccurrences } from './useTaskOccurrences';
 import { useTaskToday } from './useTaskToday';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
+
+const taskHost = createTaskUiHost();
 
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -79,7 +79,7 @@ describe('canonical Task Today projection', () => {
       ...occurrence('same-id', 'active', at),
       occurrenceKey: 'stable-key',
       scheduleSnapshot: {
-        date: taskUiHost.getProductTime().calendar.toYmd(at),
+        date: taskHost.getProductTime().calendar.toYmd(at),
         timing: { kind: 'AllDay' },
       },
     });

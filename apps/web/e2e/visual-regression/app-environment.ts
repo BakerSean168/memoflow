@@ -3,15 +3,13 @@ import {
   DEFAULT_USER_PREFERENCE_PROFILE,
   type UserPreferenceProfile,
 } from '@memoflow/setting-contracts';
-import { installTaskUiHost } from '@memoflow/app-vue/di';
 import { setProductTimePreferences } from '@memoflow/app-vue/shared/utils/product-time';
 
 /** Shared isolated-app bootstrap; Goal retains its cross-day timezone contract. */
 export function bootstrapVisualApp(params: URLSearchParams, timeZone = 'UTC') {
   // Production app wiring lives in installAppServices(); the harness mounts
-  // goal-ui surfaces without it, so the extracted task host is bound up front.
-  // Setting and Goal hosts are provided explicitly once the app exists.
-  installTaskUiHost();
+  // goal-ui surfaces without it, so every host is provided explicitly once the
+  // app exists (#1677 决策 2).
   const locale = params.get('locale') === 'zh-CN' ? 'zh-CN' : 'en-US';
   const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
   document.documentElement.lang = locale;

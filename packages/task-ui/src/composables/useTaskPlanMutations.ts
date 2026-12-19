@@ -7,7 +7,7 @@
  *   snapshot 全部匹配 list/detail/graph entries、按 id patch；任一 failure exact restore
  *   快照；onSettled 一律经 dispatcher invalidate（组件不再手动 refresh）。
  *
- * 所有 service 调用继续走 `taskUiHost.executeDesktopAuthenticatedResult`（Desktop auth recovery），
+ * 所有 service 调用继续走 `taskHost.executeDesktopAuthenticatedResult`（Desktop auth recovery），
  * 网络失败经 runtime `networkMode: 'always'` + `retry:0` 立即进入 onError/rollback。
  */
 import { computed, inject } from 'vue';
@@ -28,7 +28,7 @@ import {
   restoreTaskPlanSnapshot,
   snapshotTaskPlanCache,
 } from './taskPlanCache';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 
 /** Feedback intent for create (plan §2.2: preserve occurrenceCount/todayOccurrenceCreated feedback). */
 export type CreatePlanFeedbackIntent = 'plan' | 'quick';
@@ -38,13 +38,14 @@ export type CreatePlanFeedbackIntent = 'plan' | 'quick';
  * 创建任务计划 mutation 集合。
  */
 export function useTaskPlanMutations() {
-  const service = taskUiHost.useStrictInject(taskUiHost.TASK_SERVICE_KEY, 'TaskService');
-  const desktopApi = inject(taskUiHost.DESKTOP_AUTH_API_KEY, undefined);
-  const runtime = taskUiHost.useServerStateRuntime();
-  const resolveIdentityScope = taskUiHost.useServerStateIdentityScope();
+  const taskHost = useTaskUiHost();
+  const service = taskHost.useStrictInject(taskHost.TASK_SERVICE_KEY, 'TaskService');
+  const desktopApi = inject(taskHost.DESKTOP_AUTH_API_KEY, undefined);
+  const runtime = taskHost.useServerStateRuntime();
+  const resolveIdentityScope = taskHost.useServerStateIdentityScope();
   const { t } = useI18n();
 
-  const handleError = taskUiHost.createComposableHandleError({
+  const handleError = taskHost.createComposableHandleError({
     t,
     setError: () => {},
     report: (message) => {
@@ -56,7 +57,7 @@ export function useTaskPlanMutations() {
     operation: () => Promise<Result<T>>,
     fallbackKey: string,
   ): Promise<Result<T>> {
-    return taskUiHost.executeDesktopAuthenticatedResult({
+    return taskHost.executeDesktopAuthenticatedResult({
       operation,
       logScope: 'Task',
       t,
@@ -90,7 +91,7 @@ export function useTaskPlanMutations() {
       feedbackIntent?: CreatePlanFeedbackIntent;
     }) => {
       const result = await executeTaskOperation(
-        () => service.createPlan(taskUiHost.sanitizeForIpc(req)),
+        () => service.createPlan(taskHost.sanitizeForIpc(req)),
         'task.error.createFailed',
       );
       return unwrap(result);
@@ -99,7 +100,12 @@ export function useTaskPlanMutations() {
     onSuccess: (data, _vars, context) => {
       // Seed the detail key from the server response (plan §3.4).
       // 用 server 返回的 plan seed detail key（§3.4）。
-      patchTaskPlanEverywhere(runtime.queryClient, context!.identityScope, data.plan);
+      patchTaskPlanEverywhere(
+        runtime.queryClient,
+        context!.identityScope,
+        data.plan,
+        taskHost.taskPlanQueryKeys,
+      );
       toast.success(
         t(createFeedbackKey(_vars.feedbackIntent ?? 'plan', data.todayOccurrenceCreated), {
           count: data.occurrenceCount,
@@ -118,7 +124,7 @@ export function useTaskPlanMutations() {
   const updatePlan = useMutation({
     mutationFn: async ({ id, req }: { id: string; req: UpdateTaskPlanReq }) => {
       const result = await executeTaskOperation(
-        () => service.updatePlan(id, taskUiHost.sanitizeForIpc(req)),
+        () => service.updatePlan(id, taskHost.sanitizeForIpc(req)),
         'task.error.updateFailed',
       );
       return unwrap(result);
@@ -128,20 +134,45 @@ export function useTaskPlanMutations() {
       await runtime.queryClient.cancelQueries({
         queryKey: ['server-state', 'task-plan', identityScope],
       });
-      const snapshot = snapshotTaskPlanCache(runtime.queryClient, identityScope);
-      const optimistic = mergeTaskPlanUpdate(runtime.queryClient, identityScope, id, req);
+      const snapshot = snapshotTaskPlanCache(
+        runtime.queryClient,
+        identityScope,
+        taskHost.taskPlanQueryKeys,
+      );
+      const optimistic = mergeTaskPlanUpdate(
+        runtime.queryClient,
+        identityScope,
+        id,
+        req,
+        taskHost.taskPlanQueryKeys,
+      );
       if (optimistic) {
-        patchTaskPlanEverywhere(runtime.queryClient, identityScope, optimistic);
+        patchTaskPlanEverywhere(
+          runtime.queryClient,
+          identityScope,
+          optimistic,
+          taskHost.taskPlanQueryKeys,
+        );
       }
       return { snapshot, identityScope };
     },
     onError: (_error, _vars, context) => {
       if (context?.snapshot) {
-        restoreTaskPlanSnapshot(runtime.queryClient, context!.identityScope, context.snapshot);
+        restoreTaskPlanSnapshot(
+          runtime.queryClient,
+          context!.identityScope,
+          context.snapshot,
+          taskHost.taskPlanQueryKeys,
+        );
       }
     },
     onSuccess: (dto, _vars, context) => {
-      patchTaskPlanEverywhere(runtime.queryClient, context!.identityScope, dto);
+      patchTaskPlanEverywhere(
+        runtime.queryClient,
+        context!.identityScope,
+        dto,
+        taskHost.taskPlanQueryKeys,
+      );
       toast.success(t('task.error.updateSuccess'));
     },
     onSettled: (_data, _error, vars, context) => {
@@ -165,7 +196,12 @@ export function useTaskPlanMutations() {
     },
     onMutate: () => ({ identityScope: resolveIdentityScope() }),
     onSuccess: (id, _vars, context) => {
-      removeTaskPlanFromCache(runtime.queryClient, context!.identityScope, id);
+      removeTaskPlanFromCache(
+        runtime.queryClient,
+        context!.identityScope,
+        id,
+        taskHost.taskPlanQueryKeys,
+      );
       toast.success(t('task.error.deleteSuccess'));
     },
     onSettled: (_data, _error, id, context) => {
@@ -197,7 +233,7 @@ export function useTaskPlanMutations() {
           'task.error.deleteFailed',
         );
         unwrap(result); // first failure stops the batch (partial success preserved)
-        removeTaskPlanFromCache(runtime.queryClient, identityScope, id);
+        removeTaskPlanFromCache(runtime.queryClient, identityScope, id, taskHost.taskPlanQueryKeys);
         deleted++;
       }
       return deleted;
@@ -226,28 +262,52 @@ export function useTaskPlanMutations() {
       onMutate: async (id) => {
         const identityScope = resolveIdentityScope();
         await runtime.queryClient.cancelQueries({
-          queryKey: taskUiHost.taskPlanQueryKeys.identity(identityScope),
+          queryKey: taskHost.taskPlanQueryKeys.identity(identityScope),
         });
-        const snapshot = snapshotTaskPlanCache(runtime.queryClient, identityScope);
+        const snapshot = snapshotTaskPlanCache(
+          runtime.queryClient,
+          identityScope,
+          taskHost.taskPlanQueryKeys,
+        );
         // Derive the status patch from a complete cached projection; never a bare {id,status}.
         // 用完整缓存投影派生 status patch，绝不用残缺的 {id,status} DTO（P1-1）。
-        const cached = getTaskPlanFromCache(runtime.queryClient, identityScope, id);
+        const cached = getTaskPlanFromCache(
+          runtime.queryClient,
+          identityScope,
+          id,
+          taskHost.taskPlanQueryKeys,
+        );
         if (cached) {
-          patchTaskPlanEverywhere(runtime.queryClient, identityScope, {
-            ...cached,
-            status: optimisticStatus,
-            updatedAt: Date.now(),
-          });
+          patchTaskPlanEverywhere(
+            runtime.queryClient,
+            identityScope,
+            {
+              ...cached,
+              status: optimisticStatus,
+              updatedAt: Date.now(),
+            },
+            taskHost.taskPlanQueryKeys,
+          );
         }
         return { snapshot, identityScope };
       },
       onError: (_error, _id, context) => {
         if (context?.snapshot) {
-          restoreTaskPlanSnapshot(runtime.queryClient, context!.identityScope, context.snapshot);
+          restoreTaskPlanSnapshot(
+            runtime.queryClient,
+            context!.identityScope,
+            context.snapshot,
+            taskHost.taskPlanQueryKeys,
+          );
         }
       },
       onSuccess: (dto, _id, context) => {
-        patchTaskPlanEverywhere(runtime.queryClient, context!.identityScope, dto);
+        patchTaskPlanEverywhere(
+          runtime.queryClient,
+          context!.identityScope,
+          dto,
+          taskHost.taskPlanQueryKeys,
+        );
         toast.success(t(successKey));
       },
       onSettled: (_data, _error, id, context) => {
@@ -285,7 +345,12 @@ export function useTaskPlanMutations() {
       },
       onMutate: () => ({ identityScope: resolveIdentityScope() }),
       onSuccess: (dto, _id, context) => {
-        patchTaskPlanEverywhere(runtime.queryClient, context!.identityScope, dto);
+        patchTaskPlanEverywhere(
+          runtime.queryClient,
+          context!.identityScope,
+          dto,
+          taskHost.taskPlanQueryKeys,
+        );
         toast.success(t(successKey));
       },
       onSettled: (_data, _error, id, context) => {

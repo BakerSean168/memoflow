@@ -4,8 +4,6 @@ import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import { taskPlanQueryKeys } from '@task-ui-test-host/platform/server-state/query-keys';
 import { mountTaskComposable } from './taskQueryTestUtils';
 import { useTaskPlanMutations } from './useTaskPlanMutations';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 const SCOPE = 'identity-1';
 

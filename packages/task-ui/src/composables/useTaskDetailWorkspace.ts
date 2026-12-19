@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import { useTaskGoalBindingOptions } from './useTaskGoalBindingOptions';
 import { useTaskPlanWorkspaceQuery } from './useTaskPlanWorkspaceQuery';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 import {
   isGoalBindingLinkOnly,
   isGoalContextAvailable,
@@ -27,6 +27,7 @@ import { mapTaskPlanDtoToViewModel } from '../utils/task-plan-presentation';
 import { sortTaskOccurrences } from '../utils/task-occurrence-presentation';
 
 export function useTaskDetailWorkspace() {
+  const taskHost = useTaskUiHost();
   const route = useRoute();
   const { t } = useI18n();
   const id = computed(() => String(route.params.id ?? ''));
@@ -38,14 +39,14 @@ export function useTaskDetailWorkspace() {
   } = useTaskPlanWorkspaceQuery(id);
 
   const currentTemplate = computed(() => workspace.value?.plan ?? null);
-  taskUiHost.useTabObjectTitle(
+  taskHost.useTabObjectTitle(
     computed(() => {
       const plan = currentTemplate.value;
       return plan && String(plan.id) === id.value ? plan.name : null;
     }),
   );
   const viewModel = computed(() =>
-    currentTemplate.value ? mapTaskPlanDtoToViewModel(currentTemplate.value, t) : null,
+    currentTemplate.value ? mapTaskPlanDtoToViewModel(currentTemplate.value, t, taskHost) : null,
   );
   const isLoading = computed(() => workspaceQuery.isPending.value);
   const loadError = computed(() => workspaceQuery.isError.value);
@@ -95,7 +96,7 @@ export function useTaskDetailWorkspace() {
     options: labelOptions,
     isLoading: labelsLoading,
     createLabel,
-  } = taskUiHost.useLabelCatalog();
+  } = taskHost.useLabelCatalog();
 
   watch(
     viewModel,

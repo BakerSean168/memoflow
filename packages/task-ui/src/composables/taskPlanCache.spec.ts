@@ -8,8 +8,6 @@ import {
   snapshotTaskPlanCache,
   waitForTaskPlanQuery,
 } from './taskPlanCache';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 const SCOPE = 'identity-1';
 
@@ -58,12 +56,17 @@ describe('taskPlanCache — snapshot/restore residue-free rollback (P1-1)', () =
     expect(runtime.queryClient.getQueryData(detailKey)).toBeUndefined();
 
     // The optimistic mutation snapshots, then patches everywhere (which creates detail).
-    const snapshot = snapshotTaskPlanCache(runtime.queryClient, SCOPE);
-    patchTaskPlanEverywhere(runtime.queryClient, SCOPE, { ...tpl, name: 'Optimistic' });
+    const snapshot = snapshotTaskPlanCache(runtime.queryClient, SCOPE, taskPlanQueryKeys);
+    patchTaskPlanEverywhere(
+      runtime.queryClient,
+      SCOPE,
+      { ...tpl, name: 'Optimistic' },
+      taskPlanQueryKeys,
+    );
     expect(runtime.queryClient.getQueryData(detailKey)?.name).toBe('Optimistic');
 
     // Rollback restores the snapshot and drops the newly-created detail key.
-    restoreTaskPlanSnapshot(runtime.queryClient, SCOPE, snapshot);
+    restoreTaskPlanSnapshot(runtime.queryClient, SCOPE, snapshot, taskPlanQueryKeys);
     expect(runtime.queryClient.getQueryData(detailKey)).toBeUndefined();
     const listData = runtime.queryClient.getQueryData(listKey) as {
       templates: TaskPlanClientDTO[];
@@ -79,9 +82,14 @@ describe('taskPlanCache — snapshot/restore residue-free rollback (P1-1)', () =
     runtime.queryClient.setQueryData(listKey, { templates: [tpl], total: 1 });
     runtime.queryClient.setQueryData(otherKey, { templates: [], total: 0 });
 
-    const snapshot = snapshotTaskPlanCache(runtime.queryClient, SCOPE);
-    patchTaskPlanEverywhere(runtime.queryClient, SCOPE, { ...tpl, name: 'Optimistic' });
-    restoreTaskPlanSnapshot(runtime.queryClient, SCOPE, snapshot);
+    const snapshot = snapshotTaskPlanCache(runtime.queryClient, SCOPE, taskPlanQueryKeys);
+    patchTaskPlanEverywhere(
+      runtime.queryClient,
+      SCOPE,
+      { ...tpl, name: 'Optimistic' },
+      taskPlanQueryKeys,
+    );
+    restoreTaskPlanSnapshot(runtime.queryClient, SCOPE, snapshot, taskPlanQueryKeys);
 
     // The untouched page-2 list key survives the rollback.
     expect(runtime.queryClient.getQueryData(otherKey)).toEqual({ templates: [], total: 0 });

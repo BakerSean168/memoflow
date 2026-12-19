@@ -234,6 +234,9 @@ import {
   getTaskOccurrenceStatusLabel,
   isTaskOccurrenceOverdue,
 } from '../utils/task-occurrence-presentation';
+import { useTaskUiHost } from '../task-ui-host';
+
+const taskHost = useTaskUiHost();
 
 const props = withDefaults(
   defineProps<{
@@ -277,7 +280,7 @@ const isOverdue = computed(() => isTaskOccurrenceOverdue(props.occurrence, effec
 const statusLabel = computed(() =>
   getTaskOccurrenceStatusLabel(t, props.occurrence, effectiveNow.value),
 );
-const scheduleLabel = computed(() => getTaskOccurrenceScheduleLabel(t, props.occurrence));
+const scheduleLabel = computed(() => getTaskOccurrenceScheduleLabel(t, props.occurrence, taskHost));
 const statusVariant = computed(() => {
   if (props.occurrence.status === 'Completed') return 'default';
   if (props.occurrence.status === 'Missed') return 'destructive';

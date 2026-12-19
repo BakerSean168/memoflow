@@ -10,7 +10,7 @@
 
 import { hashKey, type QueryClient, type QueryKey } from '@tanstack/vue-query';
 import type { TaskPlanClientDTO, UpdateTaskPlanReq } from '@memoflow/task-contracts';
-import { taskUiHost } from '../task-ui-host';
+import type { TaskUiTaskPlanQueryKeys } from '../task-ui-host';
 
 /** Shape of a list data payload stored under a task-plan list key. */
 interface TemplateCollectionData {
@@ -41,18 +41,20 @@ function isDetailFor(data: unknown, id: string): data is TemplateDetailData {
 /**
  * Read a task template from the detail cache, falling back to any cached list.
  * 从 detail cache 读取模板；缺失时回退到任意已缓存的 list。
+ *
+ * The query-key factories belong to the host, so the caller passes them in: this
+ * helper runs outside any component setup scope (#1677 决策 2).
  */
 export function getTaskPlanFromCache(
   queryClient: QueryClient,
   identityScope: string,
   id: string,
+  queryKeys: TaskUiTaskPlanQueryKeys,
 ): TaskPlanClientDTO | undefined {
-  const detail = queryClient.getQueryData<TaskPlanClientDTO>(
-    taskUiHost.taskPlanQueryKeys.detail(identityScope, id),
-  );
+  const detail = queryClient.getQueryData<TaskPlanClientDTO>(queryKeys.detail(identityScope, id));
   if (detail) return detail;
   const entries = queryClient.getQueriesData<unknown>({
-    queryKey: taskUiHost.taskPlanQueryKeys.identity(identityScope),
+    queryKey: queryKeys.identity(identityScope),
   });
   for (const [, data] of entries) {
     if (!isCollectionData(data)) continue;
@@ -70,9 +72,10 @@ export function patchTaskPlanEverywhere(
   queryClient: QueryClient,
   identityScope: string,
   template: TaskPlanClientDTO,
+  queryKeys: TaskUiTaskPlanQueryKeys,
 ): void {
   const entries = queryClient.getQueriesData<unknown>({
-    queryKey: taskUiHost.taskPlanQueryKeys.identity(identityScope),
+    queryKey: queryKeys.identity(identityScope),
   });
   for (const [queryKey, data] of entries) {
     if (!data) continue;
@@ -88,7 +91,7 @@ export function patchTaskPlanEverywhere(
     }
   }
   queryClient.setQueryData<TaskPlanClientDTO>(
-    taskUiHost.taskPlanQueryKeys.detail(identityScope, template.id),
+    queryKeys.detail(identityScope, template.id),
     template,
   );
 }
@@ -101,9 +104,10 @@ export function removeTaskPlanFromCache(
   queryClient: QueryClient,
   identityScope: string,
   id: string,
+  queryKeys: TaskUiTaskPlanQueryKeys,
 ): void {
   const entries = queryClient.getQueriesData<unknown>({
-    queryKey: taskUiHost.taskPlanQueryKeys.identity(identityScope),
+    queryKey: queryKeys.identity(identityScope),
   });
   for (const [queryKey, data] of entries) {
     if (!data) continue;
@@ -116,7 +120,7 @@ export function removeTaskPlanFromCache(
       queryClient.removeQueries({ queryKey });
     }
   }
-  queryClient.removeQueries({ queryKey: taskUiHost.taskPlanQueryKeys.detail(identityScope, id) });
+  queryClient.removeQueries({ queryKey: queryKeys.detail(identityScope, id) });
 }
 
 /**
@@ -138,9 +142,10 @@ export interface TaskPlanCacheSnapshot {
 export function snapshotTaskPlanCache(
   queryClient: QueryClient,
   identityScope: string,
+  queryKeys: TaskUiTaskPlanQueryKeys,
 ): TaskPlanCacheSnapshot {
   const entries = queryClient.getQueriesData<unknown>({
-    queryKey: taskUiHost.taskPlanQueryKeys.identity(identityScope),
+    queryKey: queryKeys.identity(identityScope),
   });
   return {
     entries,
@@ -158,6 +163,7 @@ export function restoreTaskPlanSnapshot(
   queryClient: QueryClient,
   identityScope: string,
   snapshot: TaskPlanCacheSnapshot,
+  queryKeys: TaskUiTaskPlanQueryKeys,
 ): void {
   for (const [queryKey, data] of snapshot.entries) {
     if (data === undefined) {
@@ -169,7 +175,7 @@ export function restoreTaskPlanSnapshot(
   // Remove newly-created keys (e.g. a detail key the optimistic patch introduced).
   // 移除快照中不存在的、由 optimistic patch 新建的 key。
   const current = queryClient.getQueriesData<unknown>({
-    queryKey: taskUiHost.taskPlanQueryKeys.identity(identityScope),
+    queryKey: queryKeys.identity(identityScope),
   });
   for (const [queryKey] of current) {
     if (!snapshot.existingKeys.has(hashKey(queryKey))) {
@@ -203,8 +209,9 @@ export function mergeTaskPlanUpdate(
   identityScope: string,
   id: string,
   req: UpdateTaskPlanReq,
+  queryKeys: TaskUiTaskPlanQueryKeys,
 ): TaskPlanClientDTO | undefined {
-  const cached = getTaskPlanFromCache(queryClient, identityScope, id);
+  const cached = getTaskPlanFromCache(queryClient, identityScope, id, queryKeys);
   if (!cached) return undefined;
   return {
     ...cached,

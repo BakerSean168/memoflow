@@ -214,14 +214,16 @@ import ReminderSection from '../TaskPlanForm/sections/ReminderSection.vue';
 import type { TaskDetailPropertyEditor } from '../../composables/useTaskDetailEditors';
 import type { TaskDetailOverviewState } from './types';
 import type { TaskPlanViewModel } from '../types';
-import { taskUiHost } from '../../task-ui-host';
+import { useTaskUiHost } from '../../task-ui-host';
 import { formatReminderTriggerLabel } from '../../utils/task-detail-presentation';
 
-const ProductEntityIdentity = taskUiHost.components['ProductEntityIdentity'];
-const ProductAutoTextarea = taskUiHost.components['ProductAutoTextarea'];
-const ProductMetadataRow = taskUiHost.components['ProductMetadataRow'];
-const ProductPropertyChip = taskUiHost.components['ProductPropertyChip'];
-const LabelCommandPanel = taskUiHost.components['LabelCommandPanel'];
+const taskHost = useTaskUiHost();
+
+const ProductEntityIdentity = taskHost.components['ProductEntityIdentity'];
+const ProductAutoTextarea = taskHost.components['ProductAutoTextarea'];
+const ProductMetadataRow = taskHost.components['ProductMetadataRow'];
+const ProductPropertyChip = taskHost.components['ProductPropertyChip'];
+const LabelCommandPanel = taskHost.components['LabelCommandPanel'];
 
 const props = defineProps<{ state: TaskDetailOverviewState }>();
 const titleDraftModel = defineModel<string>('titleDraft', { required: true });
@@ -254,7 +256,7 @@ const { t } = useI18n();
 const reminderChipLabel = computed(
   () =>
     props.state.reminderTriggers
-      .map((trigger) => formatReminderTriggerLabel(t, trigger))
+      .map((trigger) => formatReminderTriggerLabel(t, trigger, taskHost))
       .join(', ') || t('task.detail.reminders'),
 );
 </script>

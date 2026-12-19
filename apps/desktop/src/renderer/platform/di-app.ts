@@ -115,7 +115,7 @@ export function installDesktopAppServices(
 ): void {
   installAccountUiHost(app);
   installGoalUiHost(app);
-  installTaskUiHost();
+  installTaskUiHost(app);
   installNotificationUiHost(app);
   installRepositoryUiHost(app);
   installRoutineUiHost(app);

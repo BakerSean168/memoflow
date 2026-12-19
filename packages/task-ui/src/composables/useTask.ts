@@ -13,13 +13,14 @@ import { useTaskStore } from '../stores/task-store';
 import { useTaskOccurrences } from './useTaskOccurrences';
 import { useTaskPlanListQuery } from './useTaskPlanListQuery';
 import { waitForTaskPlanQuery } from './taskPlanCache';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 import type { TaskPlanListQueryInput } from '../task-ui-host';
 
 export function useTask() {
+  const taskHost = useTaskUiHost();
   const store = useTaskStore();
-  const runtime = taskUiHost.useServerStateRuntime();
-  const resolveIdentityScope = taskUiHost.useServerStateIdentityScope();
+  const runtime = taskHost.useServerStateRuntime();
+  const resolveIdentityScope = taskHost.useServerStateIdentityScope();
   const listParams = ref<TaskPlanListQueryInput>({});
   // P2-4: keep the default list query disabled until `fetchTemplates` requests it, so no
   // avoidable default `limit:20` fetch fires before a consumer supplies its own params.
@@ -41,9 +42,9 @@ export function useTask() {
       labelIdsAll: query?.labelIdsAll,
     };
     listRequested.value = true;
-    const queryKey = taskUiHost.taskPlanQueryKeys.list(
+    const queryKey = taskHost.taskPlanQueryKeys.list(
       resolveIdentityScope(),
-      taskUiHost.canonicalizeTaskPlanListQuery(listParams.value),
+      taskHost.canonicalizeTaskPlanListQuery(listParams.value),
     );
     // An errored query makes the waiter settle instantly without re-requesting; force a
     // refetch so a consumer's retry actually retries (P2-2). Fresh/pending keys still wait.

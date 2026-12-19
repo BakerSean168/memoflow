@@ -1,18 +1,19 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue';
 import { useQuery } from '@tanstack/vue-query';
 import type { GetTaskWorkspaceReq } from '@memoflow/task-workspace-contracts';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 
 export function useTaskPlanWorkspaceQuery(
   id: MaybeRefOrGetter<string | undefined | null>,
   request?: GetTaskWorkspaceReq,
 ) {
-  const service = taskUiHost.useStrictInject(taskUiHost.TASK_SERVICE_KEY, 'TaskService');
-  const identityScope = taskUiHost.useServerStateIdentityScope();
+  const taskHost = useTaskUiHost();
+  const service = taskHost.useStrictInject(taskHost.TASK_SERVICE_KEY, 'TaskService');
+  const identityScope = taskHost.useServerStateIdentityScope();
   const query = useQuery(() => {
     const planId = toValue(id);
     return {
-      queryKey: taskUiHost.taskPlanQueryKeys.workspace(
+      queryKey: taskHost.taskPlanQueryKeys.workspace(
         identityScope(),
         planId ?? '',
         Number(request?.recentLimit ?? 5),

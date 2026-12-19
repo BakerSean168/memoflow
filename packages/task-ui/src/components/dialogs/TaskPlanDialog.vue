@@ -95,13 +95,16 @@ import type {
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import { TaskPlanScheduleSchema } from '@memoflow/task-contracts';
 import { useTaskGoalBindingOptions } from '../../composables/useTaskGoalBindingOptions';
-import { taskUiHost } from '../../task-ui-host';
-const ProductEditorFrame = taskUiHost.components['ProductEditorFrame'];
-const ProductInlineValidation = taskUiHost.components['ProductInlineValidation'];
+import { useTaskUiHost } from '../../task-ui-host';
+
+const taskHost = useTaskUiHost();
+
+const ProductEditorFrame = taskHost.components['ProductEditorFrame'];
+const ProductInlineValidation = taskHost.components['ProductInlineValidation'];
 
 const { t } = useI18n();
 const submitError = ref('');
-const dialogDraftStore = taskUiHost.useDialogDraftStore();
+const dialogDraftStore = taskHost.useDialogDraftStore();
 const {
   goals: goalOptions,
   keyResultsByGoal,
@@ -131,7 +134,7 @@ function createBlankTemplate(): TaskPlanViewModel {
     checklist: [],
     schedule: TaskPlanScheduleSchema.parse({
       kind: 'OneTime',
-      date: taskUiHost.getProductTime().input.dateValue(Date.now()),
+      date: taskHost.getProductTime().input.dateValue(Date.now()),
       timing: { kind: 'AllDay' },
     }),
     reminderConfig: null,
@@ -230,7 +233,7 @@ const isDirty = computed(
     draftBaseline.value !== null &&
     JSON.stringify(localTemplate.value) !== draftBaseline.value,
 );
-const { resolveNames } = taskUiHost.useLabelCatalog();
+const { resolveNames } = taskHost.useLabelCatalog();
 let submitCoordinator: (() => Promise<void>) | null = null;
 let cancelCoordinator: (() => Promise<void>) | null = null;
 let invalidateSession: (() => void) | null = null;
@@ -338,7 +341,7 @@ async function closeNow(): Promise<void> {
   cancelOwner();
 }
 
-const { requestClose } = taskUiHost.useDialogCloseGuard({
+const { requestClose } = taskHost.useDialogCloseGuard({
   dirty: isDirty,
   busy: saving,
   onClose: closeNow,

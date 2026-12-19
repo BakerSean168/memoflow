@@ -24,7 +24,7 @@ setup((app) => {
   installGoalUiHost(app);
   installNotificationUiHost(app);
   installSettingUiHost(app);
-  installTaskUiHost();
+  installTaskUiHost(app);
   installRepositoryUiHost(app);
   installRoutineUiHost(app);
   installScheduleUiHost(app);

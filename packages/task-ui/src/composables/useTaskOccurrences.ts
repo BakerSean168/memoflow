@@ -1,5 +1,5 @@
 /**
- * Residual 975: taskUiHost.createComposableHandleError toast report path.
+ * Residual 975: taskHost.createComposableHandleError toast report path.
  */
 import { hashKey, isCancelledError, QueryObserver } from '@tanstack/vue-query';
 import { computed, inject, onScopeDispose, shallowRef, watch } from 'vue';
@@ -13,16 +13,17 @@ import type {
 } from '@memoflow/task-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { patchTaskPlanEverywhere } from './taskPlanCache';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 
 type TaskOccurrenceDTO = ReturnType<typeof useTaskStore>['instances'][number];
 
 export function useTaskOccurrences() {
-  const service = taskUiHost.useStrictInject(taskUiHost.TASK_SERVICE_KEY, 'TaskService');
-  const desktopApi = inject(taskUiHost.DESKTOP_AUTH_API_KEY, undefined);
+  const taskHost = useTaskUiHost();
+  const service = taskHost.useStrictInject(taskHost.TASK_SERVICE_KEY, 'TaskService');
+  const desktopApi = inject(taskHost.DESKTOP_AUTH_API_KEY, undefined);
   const store = useTaskStore();
-  const runtime = taskUiHost.useServerStateRuntime();
-  const resolveIdentityScope = taskUiHost.useServerStateIdentityScope();
+  const runtime = taskHost.useServerStateRuntime();
+  const resolveIdentityScope = taskHost.useServerStateIdentityScope();
   const { t } = useI18n();
 
   // Each surface owns just its selected range. A calendar week must never
@@ -59,7 +60,7 @@ export function useTaskOccurrences() {
   }
 
   function createErrorHandler(setError: (message: string) => void) {
-    return taskUiHost.createComposableHandleError({
+    return taskHost.createComposableHandleError({
       t,
       setError,
       report: (message) => {
@@ -79,7 +80,7 @@ export function useTaskOccurrences() {
     fallbackKey: string,
     options: { suppressErrorReport?: boolean } = {},
   ): Promise<Result<T>> {
-    return taskUiHost.executeDesktopAuthenticatedResult({
+    return taskHost.executeDesktopAuthenticatedResult({
       operation,
       logScope: 'Task',
       t,
@@ -103,14 +104,19 @@ export function useTaskOccurrences() {
     );
     if (result.ok && resolveIdentityScope() === identityScope) {
       // 模板投影现在属于 Query Cache authority；instance mutation 仍以本地 patch 收敛。
-      patchTaskPlanEverywhere(runtime.queryClient, identityScope, result.data);
+      patchTaskPlanEverywhere(
+        runtime.queryClient,
+        identityScope,
+        result.data,
+        taskHost.taskPlanQueryKeys,
+      );
     }
   }
 
   function patchRanges(dto: TaskOccurrenceDTO, identityScope: string) {
     const client = runtime.queryClient;
-    const prefix = taskUiHost.taskOccurrenceQueryKeys.ranges(identityScope);
-    const calendar = taskUiHost.getProductTime().calendar;
+    const prefix = taskHost.taskOccurrenceQueryKeys.ranges(identityScope);
+    const calendar = taskHost.getProductTime().calendar;
     const date = dto.scheduleSnapshot.date;
     const open = dto.status === 'Pending' || dto.status === 'InProgress';
     let reading = false;
@@ -164,7 +170,7 @@ export function useTaskOccurrences() {
     if (identityScope !== resolveIdentityScope()) return dto;
     store.updateInstance(dto);
     runtime.queryClient.setQueryData(
-      taskUiHost.taskOccurrenceQueryKeys.detail(identityScope, String(dto.id)),
+      taskHost.taskOccurrenceQueryKeys.detail(identityScope, String(dto.id)),
       dto,
     );
     patchRanges(dto, identityScope);
@@ -178,7 +184,7 @@ export function useTaskOccurrences() {
     store.setLoading(true);
     store.setError(null);
     try {
-      const payload = taskUiHost.sanitizeForIpc(query) as Parameters<
+      const payload = taskHost.sanitizeForIpc(query) as Parameters<
         typeof service.listOccurrences
       >[0];
       const result = await executeTaskOperation(
@@ -201,7 +207,7 @@ export function useTaskOccurrences() {
   ) {
     const identityScope = resolveIdentityScope();
     const includeOverdueOpen = options.includeOverdueOpen ?? false;
-    const queryKey = taskUiHost.taskOccurrenceQueryKeys.range(
+    const queryKey = taskHost.taskOccurrenceQueryKeys.range(
       identityScope,
       startDate,
       endDate,
@@ -217,7 +223,7 @@ export function useTaskOccurrences() {
     try {
       const instances = await runtime.queryClient.fetchQuery<TaskOccurrenceDTO[]>({
         queryKey,
-        staleTime: options.force ? 0 : taskUiHost.TASK_OCCURRENCE_STALE_TIME_MS,
+        staleTime: options.force ? 0 : taskHost.TASK_OCCURRENCE_STALE_TIME_MS,
         queryFn: async () => {
           const result = await executeTaskOperation(
             () =>
@@ -264,7 +270,7 @@ export function useTaskOccurrences() {
   async function completeOccurrence(id: string, request?: CompleteTaskOccurrenceReq) {
     const identityScope = resolveIdentityScope();
     const result = await executeTaskOperation(
-      () => service.completeOccurrence(id, taskUiHost.sanitizeForIpc(request)),
+      () => service.completeOccurrence(id, taskHost.sanitizeForIpc(request)),
       'task.error.completeFailed',
     );
     if (result.ok) {
@@ -311,7 +317,7 @@ export function useTaskOccurrences() {
     const identityScope = resolveIdentityScope();
     const result = await executeTaskOperation(
       () =>
-        service.rescheduleOccurrence(id, taskUiHost.sanitizeForIpc(request) as RescheduleTaskInput),
+        service.rescheduleOccurrence(id, taskHost.sanitizeForIpc(request) as RescheduleTaskInput),
       'task.error.operationFailed',
       options,
     );
@@ -330,7 +336,7 @@ export function useTaskOccurrences() {
       () =>
         service.setOccurrenceChecklistItem(
           id,
-          taskUiHost.sanitizeForIpc(request) as SetTaskOccurrenceChecklistItemReq,
+          taskHost.sanitizeForIpc(request) as SetTaskOccurrenceChecklistItemReq,
         ),
       'task.error.operationFailed',
     );

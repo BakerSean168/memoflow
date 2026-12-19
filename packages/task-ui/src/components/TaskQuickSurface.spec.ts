@@ -7,8 +7,9 @@ import TaskCompletionMeasurementDialog from './dialogs/TaskCompletionMeasurement
 import TaskOccurrenceCompactList from './TaskOccurrenceCompactList.vue';
 import { instance, template } from './task-quick-test-fixtures';
 import { buildQuickTaskRequest } from '../utils/quick-task-request';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
+import { createTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
+
+const taskHost = createTaskUiHost();
 
 const { createPlanSafe } = vi.hoisted(() => ({ createPlanSafe: vi.fn() }));
 vi.mock('../composables/useTaskPlanMutations', () => ({
@@ -183,7 +184,7 @@ it('uses canonical quick capture, retains failed drafts and announces success', 
   createPlanSafe.mockResolvedValueOnce(null);
   await w.get('form').trigger('submit');
   await flushPromises();
-  expect(createPlanSafe).toHaveBeenCalledWith(buildQuickTaskRequest('Review'), 'quick');
+  expect(createPlanSafe).toHaveBeenCalledWith(buildQuickTaskRequest('Review', taskHost), 'quick');
   expect(w.get('input').element.value).toBe('  Review  ');
   expect(w.emitted('created')).toBeUndefined();
   createPlanSafe.mockResolvedValueOnce({});

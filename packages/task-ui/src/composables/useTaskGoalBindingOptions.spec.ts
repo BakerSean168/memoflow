@@ -3,14 +3,14 @@ import { createI18n } from 'vue-i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ok } from '@memoflow/transport-contracts/result';
 import { DESKTOP_AUTH_API_KEY, GOAL_SERVICE_KEY } from '@task-ui-test-host/di/keys';
+import { createTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
+import { TASK_UI_HOST_KEY } from '../task-ui-host';
 import { useTaskGoalBindingOptions } from './useTaskGoalBindingOptions';
-import { taskUiHost } from '../task-ui-host';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 // The canonical Key Result calculation vocabulary is Goal-owned and reaches Task
 // only through the host slot, so the table is driven off that slot.
-const KEY_RESULT_CALCULATION_METHODS = Object.keys(taskUiHost.KEY_RESULT_CALCULATION_PRESENTATION);
+const taskHost = createTaskUiHost();
+const KEY_RESULT_CALCULATION_METHODS = Object.keys(taskHost.KEY_RESULT_CALCULATION_PRESENTATION);
 
 const i18n = createI18n({
   legacy: false,
@@ -47,6 +47,7 @@ function mountComposable(goalService: { getGoalAggregateView: ReturnType<typeof 
     }),
   );
   app.use(i18n);
+  app.provide(TASK_UI_HOST_KEY, taskHost);
   app.provide(GOAL_SERVICE_KEY, goalService as never);
   app.provide(DESKTOP_AUTH_API_KEY, undefined as never);
   const host = document.createElement('div');
@@ -145,8 +146,8 @@ describe('useTaskGoalBindingOptions', () => {
       expect(options[0]).toMatchObject({
         title: 'Temperature',
         calculationMethod: method,
-        methodLabel: taskUiHost.getKeyResultCalculationLabel(method, i18n.global.t),
-        recordInputKind: taskUiHost.KEY_RESULT_CALCULATION_PRESENTATION[method].recordInputKind,
+        methodLabel: taskHost.getKeyResultCalculationLabel(method, i18n.global.t),
+        recordInputKind: taskHost.KEY_RESULT_CALCULATION_PRESENTATION[method].recordInputKind,
         unit: '°C',
         currentValue: -2,
         targetValue: 10,

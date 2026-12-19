@@ -2,8 +2,9 @@ import { isReactive, reactive } from 'vue';
 import { describe, expect, it } from 'vitest';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import { mapTaskPlanDtoToViewModel } from './task-plan-presentation';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
+import { createTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
+
+const taskHost = createTaskUiHost();
 
 function taskPlan(overrides: Partial<TaskPlanClientDTO> = {}): TaskPlanClientDTO {
   return {
@@ -50,7 +51,7 @@ describe('mapTaskPlanDtoToViewModel', () => {
     const dto = reactive(taskPlan());
     expect(isReactive(dto.schedule)).toBe(true);
 
-    const vm = mapTaskPlanDtoToViewModel(dto, ((key: string) => key) as never);
+    const vm = mapTaskPlanDtoToViewModel(dto, ((key: string) => key) as never, taskHost);
 
     expect(vm.schedule).toEqual({
       kind: 'OneTime',
@@ -69,6 +70,7 @@ describe('mapTaskPlanDtoToViewModel', () => {
     const vm = mapTaskPlanDtoToViewModel(
       taskPlan({ status: 'Closed', outcome, closedAt: 2 }),
       ((value: string) => value) as never,
+      taskHost,
     );
 
     expect(vm.statusText).toBe('task.templateCard.statusClosed');
@@ -82,6 +84,7 @@ describe('mapTaskPlanDtoToViewModel', () => {
     const vm = mapTaskPlanDtoToViewModel(
       taskPlan({ status: 'Active', outcome: 'Open', archivedAt: 3 }),
       ((value: string) => value) as never,
+      taskHost,
     );
 
     expect(vm.stateText).toBe('task.templateCard.statusActive');

@@ -16,10 +16,10 @@
           }}</Badge>
         </dd>
         <dt class="text-muted-foreground">{{ t('task.inspect.scheduled') }}</dt>
-        <dd>{{ getTaskOccurrenceScheduleLabel(t, occurrence) }}</dd>
+        <dd>{{ getTaskOccurrenceScheduleLabel(t, occurrence, taskHost) }}</dd>
         <template v-if="occurrence.actualStartAt !== null">
           <dt class="text-muted-foreground">{{ t('task.inspect.actualStart') }}</dt>
-          <dd>{{ taskUiHost.formatProductDateTime(occurrence.actualStartAt) }}</dd>
+          <dd>{{ taskHost.formatProductDateTime(occurrence.actualStartAt) }}</dd>
         </template>
       </dl>
       <section v-if="occurrence.checklistState.length" class="mt-4 space-y-2">
@@ -55,7 +55,7 @@
         class="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm"
       >
         <dt class="text-muted-foreground">{{ t('task.inspect.recordedAt') }}</dt>
-        <dd>{{ taskUiHost.formatProductDateTime(occurrence.result.recordedAt) }}</dd>
+        <dd>{{ taskHost.formatProductDateTime(occurrence.result.recordedAt) }}</dd>
         <template v-if="occurrence.result.kind === 'Completed'">
           <template v-if="occurrence.result.actualDurationMinutes !== null">
             <dt class="text-muted-foreground">{{ t('task.inspect.duration') }}</dt>
@@ -151,8 +151,11 @@ import { Badge, Button, Checkbox, Dialog } from '@memoflow/ui-vue-shadcn';
 import type { TaskOccurrenceClientDTO } from '@memoflow/task-contracts';
 import { useTaskPlanWorkspaceQuery } from '../../composables/useTaskPlanWorkspaceQuery';
 import { getTaskOccurrenceScheduleLabel } from '../../utils/task-occurrence-presentation';
-import { taskUiHost } from '../../task-ui-host';
-const ProductDialogShell = taskUiHost.components['ProductDialogShell'];
+import { useTaskUiHost } from '../../task-ui-host';
+
+const taskHost = useTaskUiHost();
+
+const ProductDialogShell = taskHost.components['ProductDialogShell'];
 
 const props = defineProps<{
   modelValue: boolean;

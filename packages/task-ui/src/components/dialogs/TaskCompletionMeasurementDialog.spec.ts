@@ -7,9 +7,8 @@ import { useTaskOccurrenceActionCoordinator } from '../../composables/useTaskOcc
 import { instance } from '../task-quick-test-fixtures';
 import enUS from '@task-ui-test-host/locales/en-US';
 import type { TaskGoalBindingDTO } from '@memoflow/task-contracts';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-import { taskUiHost } from '../../task-ui-host';
-installTaskUiHost();
+import { createTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
+import { TASK_UI_HOST_KEY } from '../../task-ui-host';
 
 // 裁决二 boundary: the Goal composer reaches this dialog only as a host slot, so
 // the Task-side contract is exercised against a slot double that reproduces the
@@ -88,7 +87,8 @@ const GoalComposerDouble = defineComponent({
       ]);
   },
 });
-taskUiHost.components.GoalRecordComposerSurface = GoalComposerDouble;
+const taskHost = createTaskUiHost();
+taskHost.components.GoalRecordComposerSurface = GoalComposerDouble;
 
 beforeEach(() => {
   composerState.available = true;
@@ -117,6 +117,9 @@ async function dialog() {
     props: { coordinator },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': enUS } })],
+      provide: {
+        [TASK_UI_HOST_KEY as symbol]: taskHost,
+      },
       stubs: {
         Dialog: defineComponent({
           setup(_, { slots }) {

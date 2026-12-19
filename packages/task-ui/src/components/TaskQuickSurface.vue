@@ -30,11 +30,14 @@ import { useTaskPlanMutations } from '../composables/useTaskPlanMutations';
 import { buildQuickTaskRequest } from '../utils/quick-task-request';
 import TaskCompletionMeasurementDialog from './dialogs/TaskCompletionMeasurementDialog.vue';
 import TaskOccurrenceCompactList from './TaskOccurrenceCompactList.vue';
-import { taskUiHost } from '../task-ui-host';
-const CapsulePreviewFooter = taskUiHost.components['CapsulePreviewFooter'];
-const CapsulePreviewHeader = taskUiHost.components['CapsulePreviewHeader'];
-const CapsulePreviewShell = taskUiHost.components['CapsulePreviewShell'];
-const CapsulePreviewState = taskUiHost.components['CapsulePreviewState'];
+import { useTaskUiHost } from '../task-ui-host';
+
+const taskHost = useTaskUiHost();
+
+const CapsulePreviewFooter = taskHost.components['CapsulePreviewFooter'];
+const CapsulePreviewHeader = taskHost.components['CapsulePreviewHeader'];
+const CapsulePreviewShell = taskHost.components['CapsulePreviewShell'];
+const CapsulePreviewState = taskHost.components['CapsulePreviewState'];
 
 const props = withDefaults(
   defineProps<{
@@ -193,7 +196,7 @@ async function completeOccurrence(id: string) {
 async function createQuickTask() {
   const title = quickTaskTitle.value.trim();
   if (!title || isCreatingQuickTask.value) return;
-  if (!(await createPlanSafe(buildQuickTaskRequest(title), 'quick'))) return;
+  if (!(await createPlanSafe(buildQuickTaskRequest(title, taskHost), 'quick'))) return;
   quickTaskTitle.value = '';
   quickTaskOpen.value = false;
   emit('created');

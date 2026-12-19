@@ -1,4 +1,4 @@
-import type { Component, InjectionKey, Ref, ShallowRef } from 'vue';
+import { inject, type Component, type InjectionKey, type Ref, type ShallowRef } from 'vue';
 import type { QueryClient } from '@tanstack/vue-query';
 import type { Ymd } from '@memoflow/shared-primitives';
 import type {
@@ -252,9 +252,39 @@ export interface TaskUiHost extends PlatformRendererHost {
   >;
 }
 
-// Bind capabilities once in the renderer's composition root. This holds no user
-// state: the functions still consult the host's existing DI, cache, i18n and time owners.
-export let taskUiHost: TaskUiHost;
-export function bindTaskUiHost(host: TaskUiHost): void {
-  taskUiHost = host;
+/**
+ * Narrow host port consumed by the pure presentation helpers.
+ *
+ * These helpers run outside any component setup scope (plain module functions),
+ * so the resolved host is handed to them explicitly instead of read from a
+ * module-level mutable singleton (#1677 决策 2).
+ */
+export type TaskUiProductTimePort = Pick<
+  TaskUiHost,
+  | 'getProductTodayYmd'
+  | 'formatProductDate'
+  | 'formatProductDateTime'
+  | 'formatProductYmd'
+  | 'isSameDayMs'
+>;
+
+/**
+ * Scoped injection key for the Task renderer host (#1677 决策 2).
+ *
+ * The host is provided once by the renderer composition root (`app-vue`) and
+ * resolved through Vue's provide/inject tree. No module-level mutable singleton
+ * is bound any more, so multiple renderer instances and unit tests each own an
+ * isolated host.
+ */
+export const TASK_UI_HOST_KEY: InjectionKey<TaskUiHost> = Symbol('TaskUiHost');
+
+/** Resolve the provided Task host; throws when mounted outside the composition root. */
+export function useTaskUiHost(): TaskUiHost {
+  const host = inject(TASK_UI_HOST_KEY, null);
+  if (!host) {
+    throw new Error(
+      'TaskUiHost is not provided. Provide it via TASK_UI_HOST_KEY in the renderer composition root.',
+    );
+  }
+  return host;
 }

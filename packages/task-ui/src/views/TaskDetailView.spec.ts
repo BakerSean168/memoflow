@@ -9,8 +9,6 @@ import { ProductMoreProperties } from '@task-ui-test-host/shared/components';
 import TaskDetailView from './TaskDetailView.vue';
 import enTask from '@task-ui-test-host/locales/en-US/task';
 import zhTask from '@task-ui-test-host/locales/zh-CN/task';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 // The detail surface renders through presentational sections; opt them out of
 // the shallow stub so the assertions keep inspecting the real section DOM.

@@ -6,8 +6,6 @@ import task from '@task-ui-test-host/locales/zh-CN/task';
 import type { TaskPlanViewModel } from '../../types';
 import BasicInfoSection from './BasicInfoSection.vue';
 import TaskPlanForm from '../TaskPlanForm.vue';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 vi.mock('@task-ui-test-host/shared/composables/useLabelCatalog', () => ({
   useLabelCatalog: () => ({

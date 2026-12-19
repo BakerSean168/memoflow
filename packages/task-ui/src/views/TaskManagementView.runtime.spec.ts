@@ -102,10 +102,16 @@ vi.mock('../utils/task-occurrence-presentation', async (importOriginal) => {
             filter as Parameters<typeof actual.matchesTaskOccurrenceStatusFilter>[1],
           )
         : true,
-    groupTaskOccurrencesForToday: (rows: unknown[]) =>
+    groupTaskOccurrencesForToday: (
+      rows: unknown[],
+      host: Parameters<typeof actual.groupTaskOccurrencesForToday>[1],
+      now?: Parameters<typeof actual.groupTaskOccurrencesForToday>[2],
+    ) =>
       presentation.real
         ? actual.groupTaskOccurrencesForToday(
             rows as Parameters<typeof actual.groupTaskOccurrencesForToday>[0],
+            host,
+            now,
           )
         : { overdue: [], today: rows },
     sortTaskOccurrences: (rows: unknown[]) => rows,
@@ -136,8 +142,6 @@ vi.mock('../components/dialogs/TaskPlanDialog.vue', () => ({
   }),
 }));
 import TaskManagementView from './TaskManagementView.vue';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 const toolbar = defineComponent({
   name: 'TaskPageToolbar',

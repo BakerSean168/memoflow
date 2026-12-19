@@ -60,8 +60,11 @@ import { useI18n } from 'vue-i18n';
 import { Dialog, Card, CardContent, Button } from '@memoflow/ui-vue-shadcn';
 import { FileText, FolderOpen, LayoutGrid, Loader2 } from '@lucide/vue';
 import type { TaskPlanViewModel } from '../types';
-import { taskUiHost } from '../../task-ui-host';
-const ProductDialogShell = taskUiHost.components['ProductDialogShell'];
+import { useTaskUiHost } from '../../task-ui-host';
+
+const taskHost = useTaskUiHost();
+
+const ProductDialogShell = taskHost.components['ProductDialogShell'];
 
 const { t } = useI18n();
 

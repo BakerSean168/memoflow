@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { installTaskUiHost } from '../../../di/task-ui-host';
+import { createTaskUiHost, TASK_UI_HOST_KEY } from '../../../di/task-ui-host';
 import { computed, ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
@@ -42,7 +42,7 @@ vi.mock('@memoflow/task-ui/composables/useTaskPlanMutations', () => ({
   }),
 }));
 
-installTaskUiHost();
+const taskHost = createTaskUiHost();
 
 const i18n = createI18n({
   legacy: false,
@@ -90,7 +90,12 @@ function occurrence(overrides: Record<string, unknown> = {}) {
 }
 
 function mountPreview() {
-  return mount(TaskCapsulePreview, { global: { plugins: [i18n] } });
+  return mount(TaskCapsulePreview, {
+    global: {
+      plugins: [i18n],
+      provide: { [TASK_UI_HOST_KEY as symbol]: taskHost },
+    },
+  });
 }
 
 describe('TaskCapsulePreview quick workspace', () => {

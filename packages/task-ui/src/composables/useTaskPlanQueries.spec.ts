@@ -7,8 +7,6 @@ import { createServerStateRuntime } from '@task-ui-test-host/platform/server-sta
 import { mountTaskComposable } from './taskQueryTestUtils';
 import { useTaskPlanListQuery } from './useTaskPlanListQuery';
 import { useTaskPlanDetailQuery } from './useTaskPlanDetailQuery';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 function template(overrides: Partial<TaskPlanClientDTO> = {}): TaskPlanClientDTO {
   return {

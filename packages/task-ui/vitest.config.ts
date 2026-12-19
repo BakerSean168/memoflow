@@ -10,6 +10,10 @@ export default mergeConfig(
     name: 'task-ui',
     environment: 'happy-dom',
     aliasEntries: [
+      // Test-only seam: the package's specs exercise the real app-vue host
+      // binding (`createTaskUiHost`) and the renderer fixtures it owns.
+      // Production sources inside packages/task-ui/src hold zero app-vue
+      // imports.
       {
         find: /^@task-ui-test-host\/(.+)$/,
         replacement: path.resolve(import.meta.dirname, '../app-vue/src/$1'),
@@ -24,7 +28,7 @@ export default mergeConfig(
       '@memoflow/task-client': '../../packages/task-client/src/index.ts',
       '@memoflow/repository-client': '../../packages/repository-client/src/index.ts',
     },
-    setupFiles: ['../app-vue/src/test/setup.ts'],
+    setupFiles: ['../app-vue/src/test/setup.ts', './vitest.setup.ts'],
   }),
   { plugins: [vue()], test: { include: ['src/**/*.{test,spec}.{ts,tsx}'] } },
 );

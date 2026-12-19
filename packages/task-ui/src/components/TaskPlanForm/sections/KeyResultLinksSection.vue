@@ -294,7 +294,9 @@ import {
 } from '@memoflow/ui-vue-shadcn';
 import { Target, Flag, PlusCircle, Link2, LoaderCircle, RotateCw } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
-import { taskUiHost } from '../../../task-ui-host';
+import { useTaskUiHost } from '../../../task-ui-host';
+
+const taskHost = useTaskUiHost();
 
 const { t } = useI18n();
 
@@ -357,7 +359,7 @@ const selectedKeyResult = computed(() =>
 const fixedAllowed = computed(() => selectedKeyResult.value?.calculationMethod === 'Sum');
 const recordPromptLabel = computed(() =>
   selectedKeyResult.value
-    ? taskUiHost.getKeyResultRecordPromptLabel(selectedKeyResult.value.calculationMethod, t)
+    ? taskHost.getKeyResultRecordPromptLabel(selectedKeyResult.value.calculationMethod, t)
     : '',
 );
 
@@ -459,7 +461,7 @@ const handleLinkToggle = (enabled: boolean | null) => {
 };
 
 const handleGoalChange = async (value: unknown) => {
-  const goalId = taskUiHost.normalizeSelectString(value);
+  const goalId = taskHost.normalizeSelectString(value);
   selectedGoalId.value = goalId ?? null;
   selectedKeyResultId.value = null;
   mode.value = 'LinkOnly';
@@ -474,7 +476,7 @@ const handleGoalChange = async (value: unknown) => {
 };
 
 const handleKeyResultChange = (value: unknown) => {
-  selectedKeyResultId.value = taskUiHost.normalizeSelectString(value);
+  selectedKeyResultId.value = taskHost.normalizeSelectString(value);
   reconcileMode();
   updateBinding();
   validateAndEmit();
@@ -493,7 +495,7 @@ const reconcileMode = () => {
   }
 };
 const handleModeChange = (rawValue: unknown) => {
-  const next = taskUiHost.normalizeSelectString(rawValue);
+  const next = taskHost.normalizeSelectString(rawValue);
   if (next !== 'LinkOnly' && next !== 'FixedAutomatic' && next !== 'PromptedMeasurement') return;
   if (!selectedKeyResultId.value || (next === 'FixedAutomatic' && !fixedAllowed.value)) return;
   mode.value = next;
@@ -522,7 +524,7 @@ const handleSuggestionChange = (rawValue: string | number) => {
 };
 
 const handleTriggerChange = (rawValue: unknown) => {
-  const value = taskUiHost.normalizeSelectString(rawValue);
+  const value = taskHost.normalizeSelectString(rawValue);
   if (value === TaskGoalBindingTrigger.PlanCompletion && !wholePlanTriggerAllowed.value) {
     return;
   }

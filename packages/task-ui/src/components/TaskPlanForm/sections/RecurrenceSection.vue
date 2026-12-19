@@ -229,8 +229,11 @@ import {
 } from '@lucide/vue';
 import { addYmdDays } from '@memoflow/time';
 import { formatDisplayDate } from '@memoflow/time';
-import { taskUiHost } from '../../../task-ui-host';
-const ProductInlineValidation = taskUiHost.components['ProductInlineValidation'];
+import { useTaskUiHost } from '../../../task-ui-host';
+
+const taskHost = useTaskUiHost();
+
+const ProductInlineValidation = taskHost.components['ProductInlineValidation'];
 
 const { t, locale } = useI18n();
 const props = defineProps<{ modelValue: TaskPlanViewModel }>();
@@ -349,14 +352,14 @@ const endDateAsDate = computed(() =>
   endDate.value ? new Date(`${endDate.value}T00:00:00`) : undefined,
 );
 function handleEndDateCalendarSelect(date: unknown): void {
-  taskUiHost.handleCalendarSelect(date, (value) => {
+  taskHost.handleCalendarSelect(date, (value) => {
     endDate.value = value;
   });
 }
 function getDefaultEndDate(): string {
   return String(
     addYmdDays(
-      taskUiHost.getProductTime().calendar.toYmd(Date.now()),
+      taskHost.getProductTime().calendar.toYmd(Date.now()),
       RECURRENCE_RULE_DEFAULTS.DEFAULT_END_DATE_DAYS,
     ),
   );
