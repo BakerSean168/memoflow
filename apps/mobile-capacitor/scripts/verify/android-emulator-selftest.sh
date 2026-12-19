@@ -43,45 +43,47 @@ if ! install_apk; then
   exit 1
 fi
 
-"${ADB[@]}" logcat -c
-"${ADB[@]}" shell am start -n top.bakersean.memoflow/.MainActivity
-
-wait_for_self_test() {
+# Stream logcat to a local file once per launch (pulling the whole TCG buffer in
+# a polling loop can take ~15s per call). Returns 0 when the expected log lands.
+launch_and_wait() {
   local log_file="$1"
   local require_persisted="$2"
+  "${ADB[@]}" logcat -c >/dev/null 2>&1 || true
+  "${ADB[@]}" logcat -v brief > "$log_file" 2>&1 &
+  local logcat_pid=$!
+  "${ADB[@]}" shell am start -n top.bakersean.memoflow/.MainActivity >/dev/null
   local ok=0
   for _ in $(seq 1 180); do
-    "${ADB[@]}" logcat -d -v brief > "$log_file" || true
-    if grep -q 'mobile-selftest] done passed=true' "$log_file"; then
+    if grep -q 'mobile-selftest] done passed=true' "$log_file" 2>/dev/null; then
       if [ "$require_persisted" != "true" ] || grep -q 'persistedMarkerBeforeWrite=true' "$log_file"; then
         ok=1
         break
       fi
     fi
-    sleep 3
+    sleep 2
   done
-  echo "$ok"
+  kill "$logcat_pid" 2>/dev/null || true
+  wait "$logcat_pid" 2>/dev/null || true
+  return $((1 - ok))
 }
 
-FIRST_OK="$(wait_for_self_test "$OUT/logcat-first.txt" false)"
-"${ADB[@]}" exec-out screencap -p > "$OUT/screenshot-first.png" || true
-if [ "$FIRST_OK" != "1" ]; then
+if ! launch_and_wait "$OUT/logcat-first.txt" false; then
   echo "first launch self-test did not pass"
   grep -E 'mobile-selftest|Capacitor/Console|AndroidRuntime' "$OUT/logcat-first.txt" | tail -80 || true
+  "${ADB[@]}" exec-out screencap -p > "$OUT/screenshot-first.png" || true
   exit 1
 fi
+"${ADB[@]}" exec-out screencap -p > "$OUT/screenshot-first.png" || true
 
 "${ADB[@]}" shell am force-stop top.bakersean.memoflow
 sleep 2
-"${ADB[@]}" logcat -c
-"${ADB[@]}" shell am start -n top.bakersean.memoflow/.MainActivity
 
-SECOND_OK="$(wait_for_self_test "$OUT/logcat-second.txt" true)"
-"${ADB[@]}" exec-out screencap -p > "$OUT/screenshot-second.png" || true
-if [ "$SECOND_OK" != "1" ]; then
+if ! launch_and_wait "$OUT/logcat-second.txt" true; then
   echo "relaunch self-test did not pass with persisted marker"
   grep -E 'mobile-selftest|Capacitor/Console|AndroidRuntime' "$OUT/logcat-second.txt" | tail -80 || true
+  "${ADB[@]}" exec-out screencap -p > "$OUT/screenshot-second.png" || true
   exit 1
 fi
+"${ADB[@]}" exec-out screencap -p > "$OUT/screenshot-second.png" || true
 
 echo "[android-selftest] first launch + force-stop relaunch passed (persisted marker verified)"

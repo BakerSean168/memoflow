@@ -83,7 +83,9 @@ async function buildPageDir(pageDir) {
     outfile: path.join(pageDir, 'bootstrap.js'),
     bundle: true,
     format: 'esm',
-    target: ['es2022', 'chrome110', 'safari16'],
+    // Lower target so the API 30 emulator WebView (older Chromium) can parse the
+    // self-test bundle; modern devices are unaffected.
+    target: ['es2020', 'chrome83'],
     minify: true,
     sourcemap: true,
     logLevel: 'warning',
