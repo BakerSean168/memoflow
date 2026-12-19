@@ -1,4 +1,4 @@
-import { Bell, BookOpen } from '@lucide/vue';
+import { AppWindow, Bell, BookOpen, KeyRound, Laptop, User } from '@lucide/vue';
 import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 /**
  * Setting UI host binding (renderer composition root, Issue #630 §4.9).
@@ -31,6 +31,12 @@ import {
 } from '@memoflow/ui-host-contracts';
 import { NotificationSettings } from '@memoflow/notification-ui';
 import {
+  AccountApplicationsSettingsSection,
+  AccountDevicesSettingsSection,
+  AccountProfileSettingsSection,
+  AccountTokensSettingsSection,
+} from '@memoflow/account-ui';
+import {
   SettingsDangerZone,
   SettingsDialogShell,
   SettingsObjectCard,
@@ -39,11 +45,6 @@ import {
   SettingsStatusBlock,
 } from '../components/shared/settings';
 import AgentDriverIcon from '@memoflow/ai-ui/components/AgentDriverIcon.vue';
-import {
-  AccountSettingsComposition,
-  CloudPasswordSection,
-  ExternalAgentConnectionsSection,
-} from '@memoflow/account-ui';
 import {
   getAIErrorMessage,
   getNativeAgentExecutionFailureMessage,
@@ -74,7 +75,6 @@ import {
   AI_AGENT_REGISTRY_KEY,
   AI_AGENT_TOOLS_KEY,
   AI_LOCAL_AGENT_KEY,
-  AUTH_SERVICE_KEY,
   DATA_PORTABILITY_SERVICE_KEY,
   DESKTOP_ACCESS_SNAPSHOT_KEY,
   DESKTOP_AUTH_API_KEY,
@@ -118,6 +118,45 @@ export function createSettingUiHost(): SettingUiHost {
       desktopComponent: KnowledgeSettingsSection,
       desktopCapability: 'desktopStartup',
     } satisfies SettingsSectionDescriptor,
+    {
+      id: 'account',
+      labelKey: 'setting.groups.accountProfile',
+      order: 90,
+      group: 'account',
+      groupLabelKey: 'setting.categories.account',
+      icon: User,
+      // The Account group is owned by `@memoflow/account-ui`.
+      component: AccountProfileSettingsSection,
+    } satisfies SettingsSectionDescriptor,
+    {
+      id: 'account-devices',
+      labelKey: 'setting.groups.accountDevices',
+      order: 100,
+      group: 'account',
+      groupLabelKey: 'setting.categories.account',
+      icon: Laptop,
+      component: AccountDevicesSettingsSection,
+    } satisfies SettingsSectionDescriptor,
+    {
+      id: 'account-applications',
+      labelKey: 'setting.groups.accountApplications',
+      order: 110,
+      group: 'account',
+      groupLabelKey: 'setting.categories.account',
+      icon: AppWindow,
+      component: AccountApplicationsSettingsSection,
+      isAvailable: (availability) => Boolean(availability.externalAgents),
+    } satisfies SettingsSectionDescriptor,
+    {
+      id: 'account-tokens',
+      labelKey: 'setting.groups.accountTokens',
+      order: 120,
+      group: 'account',
+      groupLabelKey: 'setting.categories.account',
+      icon: KeyRound,
+      component: AccountTokensSettingsSection,
+      isAvailable: (availability) => Boolean(availability.externalAgents),
+    } satisfies SettingsSectionDescriptor,
   ]);
 
   return {
@@ -134,7 +173,6 @@ export function createSettingUiHost(): SettingUiHost {
     AI_AGENT_REGISTRY_KEY,
     AI_AGENT_TOOLS_KEY,
     AI_LOCAL_AGENT_KEY,
-    AUTH_SERVICE_KEY,
     EXTERNAL_AGENT_SERVICE_KEY,
     getGlobalResultErrorT,
     normalizeSelectString,
@@ -166,9 +204,6 @@ export function createSettingUiHost(): SettingUiHost {
       AgentDriverIcon,
       ProviderInstanceIcon,
       ProviderModelsSection,
-      AccountSettingsComposition,
-      CloudPasswordSection,
-      ExternalAgentConnectionsSection,
     },
   } satisfies SettingUiHost;
 }

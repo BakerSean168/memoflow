@@ -20,20 +20,16 @@
  */
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue';
 import {
-  AppWindow,
   Bot,
   Database,
   Download,
   History,
   Keyboard,
-  KeyRound,
-  Laptop,
   Palette,
   Plug,
   Power,
   Puzzle,
   ShieldCheck,
-  User,
   Wrench,
 } from '@lucide/vue';
 import type { SettingsSectionDescriptor } from '@memoflow/ui-host-contracts';
@@ -90,10 +86,6 @@ const AIActivitySettings = lazySection(
   'AIActivitySettings',
   () => import('./components/AIActivitySettings.vue'),
 );
-const AccountSettingsSection = lazySection(
-  'AccountSettingsSection',
-  () => import('./components/AccountSettingsSection.vue'),
-);
 const DataSettingsSection = lazySection(
   'DataSettingsSection',
   () => import('./components/DataSettingsSection.vue'),
@@ -114,10 +106,12 @@ const PluginSettingsSection = lazySection(
 /**
  * The sections owned by the Settings hub, in their stable navigation order.
  *
- * `notifications` and `knowledge` are intentionally absent: the Notifications
- * section is owned by `@memoflow/notification-ui`, and the editable Knowledge
- * section is owned by `@memoflow/repository-ui`. Both are registered by the
- * composition root, which also supplies the Knowledge read-only web fallback.
+ * `notifications`, `account`/`account-devices`/`account-applications`/
+ * `account-tokens` and `knowledge` are intentionally absent: the Notifications
+ * section is owned by `@memoflow/notification-ui`, the Account group by
+ * `@memoflow/account-ui`, and the editable Knowledge section by
+ * `@memoflow/repository-ui`. All are registered by the composition root, which
+ * also supplies the Knowledge read-only web fallback.
  */
 export function createSettingHubSections(): readonly SettingsSectionDescriptor[] {
   return [
@@ -191,44 +185,6 @@ export function createSettingHubSections(): readonly SettingsSectionDescriptor[]
       wide: true,
       component: AIActivitySettings,
       isAvailable: (availability) => Boolean(availability.aiLocalAgent),
-    },
-    {
-      id: 'account',
-      labelKey: 'setting.groups.accountProfile',
-      order: 90,
-      group: 'account',
-      groupLabelKey: 'setting.categories.account',
-      icon: User,
-      component: AccountSettingsSection,
-    },
-    {
-      id: 'account-devices',
-      labelKey: 'setting.groups.accountDevices',
-      order: 100,
-      group: 'account',
-      groupLabelKey: 'setting.categories.account',
-      icon: Laptop,
-      component: AccountSettingsSection,
-    },
-    {
-      id: 'account-applications',
-      labelKey: 'setting.groups.accountApplications',
-      order: 110,
-      group: 'account',
-      groupLabelKey: 'setting.categories.account',
-      icon: AppWindow,
-      component: AccountSettingsSection,
-      isAvailable: (availability) => Boolean(availability.externalAgents),
-    },
-    {
-      id: 'account-tokens',
-      labelKey: 'setting.groups.accountTokens',
-      order: 120,
-      group: 'account',
-      groupLabelKey: 'setting.categories.account',
-      icon: KeyRound,
-      component: AccountSettingsSection,
-      isAvailable: (availability) => Boolean(availability.externalAgents),
     },
     {
       id: 'data',

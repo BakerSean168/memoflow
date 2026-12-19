@@ -296,7 +296,12 @@ export interface SettingUiHost extends PlatformRendererHost {
   AI_AGENT_REGISTRY_KEY: InjectionKey<SettingAgentRegistryPort>;
   AI_AGENT_TOOLS_KEY?: InjectionKey<SettingAgentToolsPort>;
   AI_LOCAL_AGENT_KEY: InjectionKey<SettingLocalAgentPort>;
-  AUTH_SERVICE_KEY: InjectionKey<SettingCloudAuthService>;
+  /**
+   * Capability probe for the Account applications/tokens sections (#1677).
+   * The account views own their real service injection; the hub only checks
+   * whether the optional external-agent transport is present when it filters
+   * the Settings Section registry.
+   */
   EXTERNAL_AGENT_SERVICE_KEY: InjectionKey<SettingExternalAgentService>;
 
   /**
@@ -352,10 +357,7 @@ export interface SettingUiHost extends PlatformRendererHost {
     | 'ProductSurfaceHeader'
     | 'AgentDriverIcon'
     | 'ProviderInstanceIcon'
-    | 'ProviderModelsSection'
-    | 'AccountSettingsComposition'
-    | 'CloudPasswordSection'
-    | 'ExternalAgentConnectionsSection',
+    | 'ProviderModelsSection',
     Component
   >;
 }
@@ -373,12 +375,7 @@ export interface SettingAgentToolsPort {
   serverIcons(): Promise<McpServerIcons>;
 }
 
-/** Cloud auth service projection used by the account section. */
-export interface SettingCloudAuthService {
-  [key: string]: unknown;
-}
-
-/** External agent service projection used by the account section. */
+/** External agent transport presence probe used for Account section availability. */
 export interface SettingExternalAgentService {
   [key: string]: unknown;
 }

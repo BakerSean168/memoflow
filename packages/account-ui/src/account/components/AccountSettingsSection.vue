@@ -4,11 +4,12 @@ import { inject, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ArrowLeft } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
-import { useSettingUiHost } from '../setting-ui-host';
-const settingHost = useSettingUiHost();
+import { useAccountUiHost } from '../../account-ui-host';
+import AccountSettingsComposition from './AccountSettingsComposition.vue';
+import CloudPasswordSection from './CloudPasswordSection.vue';
+import ExternalAgentConnectionsSection from './ExternalAgentConnectionsSection.vue';
+const accountHost = useAccountUiHost();
 
-const { AccountSettingsComposition, CloudPasswordSection, ExternalAgentConnectionsSection } =
-  settingHost.components;
 const { t } = useI18n();
 const connectionsHeading = ref<HTMLElement | null>(null);
 const connectionsTrigger = ref<{ focus(): void } | null>(null);
@@ -22,8 +23,8 @@ const props = withDefaults(
 const page = defineModel<'overview' | 'devices' | 'applications' | 'tokens'>('page', {
   default: 'overview',
 });
-const cloudPasswordService = inject(settingHost.AUTH_SERVICE_KEY, null);
-const externalAgents = inject(settingHost.EXTERNAL_AGENT_SERVICE_KEY, null);
+const cloudPasswordService = inject(accountHost.AUTH_SERVICE_KEY, null);
+const externalAgents = inject(accountHost.EXTERNAL_AGENT_SERVICE_KEY, null);
 watch(page, async (value, previous) => {
   await nextTick();
   if (value === 'applications' || value === 'tokens') connectionsHeading.value?.focus();

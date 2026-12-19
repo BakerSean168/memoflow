@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { screen, userEvent, waitFor } from 'storybook/test';
-import { AccountSettingsSection } from '@memoflow/setting-ui';
+import { AccountSettingsSection } from '@memoflow/account-ui';
 import {
   connection,
   externalAgents,

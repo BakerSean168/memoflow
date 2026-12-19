@@ -1,4 +1,8 @@
 import { ACCOUNT_UI_HOST_KEY, type AccountUiHost } from '@memoflow/account-ui/host';
+// Re-export the injection key so downstream test seams (e.g. setting-ui) can
+// provide the Account host through this composition-root module instead of
+// importing the account-ui package directly across a tier:ui boundary.
+export { ACCOUNT_UI_HOST_KEY };
 import type { App } from 'vue';
 import SettingsDangerZone from '../components/shared/settings/SettingsDangerZone.vue';
 import SettingsSection from '../components/shared/settings/SettingsSection.vue';

@@ -23,8 +23,10 @@ export {
 } from './platform-renderer-host';
 export {
   createSettingsSectionRegistry,
+  SETTINGS_SECTION_NAVIGATION_KEY,
   type SettingsSectionAvailability,
   type SettingsSectionDescriptor,
   type SettingsSectionId,
+  type SettingsSectionNavigation,
   type SettingsSectionRegistry,
 } from './settings-section-registry';

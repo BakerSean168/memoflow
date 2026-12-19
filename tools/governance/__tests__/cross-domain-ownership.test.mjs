@@ -121,6 +121,11 @@ describe('cross-domain ownership governance', () => {
     expect(settingUiOwner.forbiddenProductionDependencies).toContain('@memoflow/notification-ui');
     expect(settingUiOwner.forbiddenProductionImports).toContain('@memoflow/notification-contracts');
     expect(settingUiOwner.forbiddenProductionImports).toContain('@memoflow/notification-ui');
+    expect(settingUiOwner.forbiddenProductionDependencies).toContain('@memoflow/account-contracts');
+    expect(settingUiOwner.forbiddenProductionDependencies).toContain('@memoflow/account-client');
+    expect(settingUiOwner.forbiddenProductionDependencies).toContain('@memoflow/account-ui');
+    expect(settingUiOwner.forbiddenProductionImports).toContain('@memoflow/account-contracts');
+    expect(settingUiOwner.forbiddenProductionImports).toContain('@memoflow/account-ui');
     expect(validateCrossDomainOwnershipManifest(SHIPPED_MANIFEST)).toEqual([]);
 
     // Counter-example: re-introducing the mirror port must turn the audit red.
@@ -177,6 +182,37 @@ describe('cross-domain ownership governance', () => {
       'production-dependency:@memoflow/notification-ui',
       'production-import:@memoflow/notification-contracts',
       'production-import:@memoflow/notification-ui',
+    ]);
+
+    // Counter-example: re-introducing the migrated Account mirror port (contracts
+    // or owner UI) must also turn the audit red.
+    const accountRoot = fixtureRoot();
+    mkdirSync(path.join(accountRoot, 'packages/setting-ui/src'), { recursive: true });
+    writeFileSync(
+      path.join(accountRoot, 'packages/setting-ui/package.json'),
+      JSON.stringify({
+        dependencies: {
+          '@memoflow/account-contracts': 'workspace:*',
+          '@memoflow/account-ui': 'workspace:*',
+        },
+      }),
+    );
+    writeFileSync(
+      path.join(accountRoot, 'packages/setting-ui/src/setting-ui-host.ts'),
+      "import type { AccountClientPort } from '@memoflow/account-contracts';\nimport { AccountSettingsSection } from '@memoflow/account-ui';",
+    );
+
+    const accountViolations = findCrossDomainOwnershipViolations(accountRoot, SHIPPED_MANIFEST);
+    expect(
+      accountViolations
+        .filter((violation) => violation.owner === 'setting-ui')
+        .map((violation) => `${violation.kind}:${violation.value}`)
+        .sort(),
+    ).toEqual([
+      'production-dependency:@memoflow/account-contracts',
+      'production-dependency:@memoflow/account-ui',
+      'production-import:@memoflow/account-contracts',
+      'production-import:@memoflow/account-ui',
     ]);
   });
 });
