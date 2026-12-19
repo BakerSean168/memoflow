@@ -31,7 +31,7 @@
           <span class="min-w-0 flex-1">
             <span class="block truncate text-sm font-medium">{{ event.title }}</span>
             <span class="block text-xs text-muted-foreground">
-              {{ formatPlannerProjectionTimeRange(event, t('schedule.calendar.allDay')) }}
+              {{ projectionTimeRange(event) }}
             </span>
             <span
               class="mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium"
@@ -103,9 +103,10 @@
 </template>
 
 <script setup lang="ts">
-import { scheduleUiHost } from '../schedule-ui-host';
+import { useScheduleUiHost } from '../schedule-ui-host';
 
-const vKeyboardList = scheduleUiHost.vKeyboardList;
+const scheduleHost = useScheduleUiHost();
+const vKeyboardList = scheduleHost.vKeyboardList;
 import { computed } from 'vue';
 import { createReusableTemplate } from '@vueuse/core';
 
@@ -128,7 +129,7 @@ import {
   SheetFooter,
   vAutoAnimate,
 } from '@memoflow/ui-vue-shadcn';
-const { ProductDialogShell } = scheduleUiHost.components;
+const { ProductDialogShell } = scheduleHost.components;
 
 import {
   formatPlannerProjectionTimeRange,
@@ -154,15 +155,19 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const { isNarrow } = scheduleUiHost.usePanelWidth();
+const { isNarrow } = scheduleHost.usePanelWidth();
 const [DefineBody, ReuseBody] = createReusableTemplate();
 const [DefineFooter, ReuseFooter] = createReusableTemplate();
 const conflictKeys = computed(() => plannerConflictSourceKeys(props.conflicts));
 
+function projectionTimeRange(event: CalendarEventProjection): string {
+  return formatPlannerProjectionTimeRange(event, t('schedule.calendar.allDay'), scheduleHost);
+}
+
 const dateTitle = computed(() => {
-  void scheduleUiHost.productTimeRevision.value;
+  void scheduleHost.productTimeRevision.value;
   if (!props.date) return '';
-  return scheduleUiHost.getProductTime().format.slot('periodDay', props.date.getTime());
+  return scheduleHost.getProductTime().format.slot('periodDay', props.date.getTime());
 });
 
 function hasConflict(event: CalendarEventProjection): boolean {

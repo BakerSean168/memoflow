@@ -149,7 +149,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { createReusableTemplate } from '@vueuse/core';
-import { scheduleUiHost } from '../schedule-ui-host';
+import { useScheduleUiHost } from '../schedule-ui-host';
 import { useI18n } from 'vue-i18n';
 import type { CalendarEventProjection } from '@memoflow/schedule-contracts';
 import {
@@ -165,7 +165,8 @@ import {
   SheetFooter,
 } from '@memoflow/ui-vue-shadcn';
 import { AlertTriangle, CalendarClock, Pencil, Trash2 } from '@lucide/vue';
-const { ProductDialogShell } = scheduleUiHost.components;
+const scheduleHost = useScheduleUiHost();
+const { ProductDialogShell } = scheduleHost.components;
 import {
   formatPlannerProjectionTimeRange,
   plannerProjectionSourcePresentation,
@@ -196,13 +197,13 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const { isNarrow } = scheduleUiHost.usePanelWidth();
+const { isNarrow } = scheduleHost.usePanelWidth();
 const [DefineBody, ReuseBody] = createReusableTemplate();
 const [DefineFooter, ReuseFooter] = createReusableTemplate();
 
 const timeRange = computed(() =>
   props.event
-    ? formatPlannerProjectionTimeRange(props.event, t('schedule.eventDetail.allDay'))
+    ? formatPlannerProjectionTimeRange(props.event, t('schedule.eventDetail.allDay'), scheduleHost)
     : '',
 );
 

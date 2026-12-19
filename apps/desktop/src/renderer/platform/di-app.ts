@@ -7,6 +7,7 @@ import {
   installNotificationUiHost,
   installRepositoryUiHost,
   installRoutineUiHost,
+  installScheduleUiHost,
   installTaskUiHost,
   createDesktopAccountAvatarStore,
   createDesktopCloudAvatarSyncStore,
@@ -119,6 +120,7 @@ export function installDesktopAppServices(
   installNotificationUiHost(app);
   installRepositoryUiHost(app);
   installRoutineUiHost(app);
+  installScheduleUiHost(app);
   const bridge = requireElectronBridge('installDesktopAppServices');
 
   const resultIpcClient = createResultIpcClient({ bridge });

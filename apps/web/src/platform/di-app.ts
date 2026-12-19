@@ -6,6 +6,7 @@ import {
   installNotificationUiHost,
   installRepositoryUiHost,
   installRoutineUiHost,
+  installScheduleUiHost,
   installTaskUiHost,
 } from '@memoflow/app-vue/di';
 /**
@@ -166,6 +167,7 @@ export function installAppServices(app: App): void {
   installNotificationUiHost(app);
   installRepositoryUiHost(app);
   installRoutineUiHost(app);
+  installScheduleUiHost(app);
   app.provide(ACCOUNT_SERVICE_KEY, accountService);
   app.provide(AUTH_SERVICE_KEY, authService);
   app.provide(CLOUD_ACCOUNT_SECURITY_KEY, authService);

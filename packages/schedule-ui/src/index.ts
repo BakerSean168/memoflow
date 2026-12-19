@@ -28,7 +28,7 @@ export {
 
 // Canonical owner-aware Planner read projection (PLAN-4302)
 export {
-  defaultPlannerProductTimePort,
+  createPlannerProductTimePort,
   projectCalendarEntry,
   projectGoalDates,
   projectPlannerReadModel,
@@ -38,7 +38,7 @@ export {
   type PlannerReadProjectionInput,
   type RoutineWallClockPlannerOccurrence,
   createPlannerOwnerCommandRouter,
-  defaultPlannerMutationTimePort,
+  createPlannerMutationTimePort,
   type PlannerMutationConflictReason,
   type PlannerMutationKind,
   type PlannerMutationOutcome,
@@ -85,11 +85,12 @@ export { scheduleRoutes } from './router';
 // Components
 export * from './components';
 
-// Host composition lives on the `./host` subpath only (`ScheduleUiHost` and
-// `bindScheduleUiHost` are not part of the root surface).
+// Host composition lives on the `./host` subpath only (`ScheduleUiHost`,
+// `ScheduleTimePort` and `useScheduleUiHost` are not part of the root surface).
 export type {
   FetchRoutineUpcomingCachedOptions,
   PanelSurfaceStatus,
   ScheduleGoalPort,
   ScheduleTaskPlannerPort,
+  ScheduleTimePort,
 } from './schedule-ui-host';

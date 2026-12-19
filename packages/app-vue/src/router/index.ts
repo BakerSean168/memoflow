@@ -7,10 +7,6 @@ import {
 import type { Component } from 'vue';
 import { createAppAccessGuard } from './guards';
 import { createSettingsSceneGuard } from '../layouts/shell/surface-leave-protocol';
-// The Schedule surfaces consume a host port bound by this composition root.
-import { installScheduleUiHost } from '../di/schedule-ui-host';
-
-installScheduleUiHost();
 
 import ShellHost from '../layouts/shell/ShellHost.vue';
 import ShellHomeRoute from '../layouts/shell/shell-home-route';

@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createDefaultUserPreferenceProfile } from '@memoflow/setting-contracts';
 import type { CalendarEventProjection } from '@memoflow/schedule-contracts';
 import { asInstant, asYmd } from '@memoflow/time';
-import { setProductTimePreferences } from '@schedule-ui-test-host/shared/utils/product-time';
+import {
+  getProductTime,
+  productTimeRevision,
+  setProductTimePreferences,
+} from '@schedule-ui-test-host/shared/utils/product-time';
+import type { ScheduleTimePort } from '../schedule-ui-host';
 import {
   formatPlannerProjectionTimeRange,
   plannerGoalStatusI18nKey,
@@ -31,6 +36,7 @@ function timedProjection(start: number, end: number | null): CalendarEventProjec
 }
 
 describe('planner projection presentation', () => {
+  const scheduleTime: ScheduleTimePort = { getProductTime, productTimeRevision };
   afterEach(() => setProductTimePreferences(createDefaultUserPreferenceProfile()));
 
   it('owns one source label and visual identity for every Planner owner', () => {
@@ -98,8 +104,8 @@ describe('planner projection presentation', () => {
       Date.parse('2026-03-08T14:30:00.000Z'),
     );
 
-    expect(formatPlannerProjectionTimeRange(event, 'All day')).toContain('09:05');
-    expect(formatPlannerProjectionTimeRange(event, 'All day')).toContain('10:30');
+    expect(formatPlannerProjectionTimeRange(event, 'All day', scheduleTime)).toContain('09:05');
+    expect(formatPlannerProjectionTimeRange(event, 'All day', scheduleTime)).toContain('10:30');
   });
 
   it('keeps all-day Ymd values calendar-native instead of round-tripping through host Date', () => {
@@ -118,8 +124,8 @@ describe('planner projection presentation', () => {
       revision: 1,
     };
 
-    expect(plannerProjectionDateKey(event)).toBe('2026-09-28');
-    expect(formatPlannerProjectionTimeRange(event, 'All day')).toContain('All day');
+    expect(plannerProjectionDateKey(event, scheduleTime)).toBe('2026-09-28');
+    expect(formatPlannerProjectionTimeRange(event, 'All day', scheduleTime)).toContain('All day');
   });
 
   it('derives timed date keys through Product Time', () => {
@@ -130,7 +136,7 @@ describe('planner projection presentation', () => {
     });
 
     const event = timedProjection(Date.parse('2026-03-08T04:30:00.000Z'), null);
-    expect(plannerProjectionDateKey(event)).toBe('2026-03-07');
+    expect(plannerProjectionDateKey(event, scheduleTime)).toBe('2026-03-07');
   });
 
   it('translates goal lifecycle statuses instead of exposing raw enum values', () => {

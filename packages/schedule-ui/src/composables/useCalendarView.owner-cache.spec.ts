@@ -29,8 +29,10 @@ vi.mock('./useSchedule', () => ({
 }));
 
 import { useCalendarView } from './useCalendarView';
-import { bindScheduleUiHost } from '../schedule-ui-host';
+import { SCHEDULE_UI_HOST_KEY, type ScheduleUiHost } from '../schedule-ui-host';
 import { createScheduleUiTestHost } from '../test/test-host';
+
+let scheduleHost!: ScheduleUiHost;
 
 function mountCalendar(
   runtime: ServerStateRuntime,
@@ -48,6 +50,7 @@ function mountCalendar(
   const wrapper = mount(Host, {
     global: {
       provide: {
+        [SCHEDULE_UI_HOST_KEY as symbol]: scheduleHost,
         [GOAL_SERVICE_KEY as symbol]: goalService,
         [ROUTINE_SERVICE_KEY as symbol]: routineService,
         [SERVER_STATE_RUNTIME_KEY as symbol]: runtime,
@@ -84,18 +87,16 @@ describe('useCalendarView Planner owner cache', () => {
     calendarEntries.value = [];
     taskInstances.value = [];
     taskTemplates.value = [];
-    bindScheduleUiHost(
-      createScheduleUiTestHost({
-        useTask: () =>
-          ({
-            instances: taskInstances,
-            templates: taskTemplates,
-            isLoading: ref(false),
-            fetchInstancesByDateRange,
-            fetchTemplates,
-          }) as never,
-      }),
-    );
+    scheduleHost = createScheduleUiTestHost({
+      useTask: () =>
+        ({
+          instances: taskInstances,
+          templates: taskTemplates,
+          isLoading: ref(false),
+          fetchInstancesByDateRange,
+          fetchTemplates,
+        }) as never,
+    });
   });
 
   it('does not re-request Goal/Routine owner reads when the shell consumer remounts', async () => {

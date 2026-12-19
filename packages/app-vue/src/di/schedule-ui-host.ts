@@ -4,12 +4,10 @@
  * `@memoflow/schedule-ui` owns the Schedule surfaces but must not import
  * `@memoflow/app-vue`: DI keys, server-state runtime, product time, shared
  * presentation components and cross-domain facades stay owned here. This module
- * is the single place where those implementations are handed to the package.
- *
- * Unlike the other domain binders this one has no module-load side effect: the
- * composition root calls {@link installScheduleUiHost} explicitly.
+ * is the single place where those implementations are provided to the package.
  */
-import { bindScheduleUiHost } from '@memoflow/schedule-ui/host';
+import { SCHEDULE_UI_HOST_KEY, type ScheduleUiHost } from '@memoflow/schedule-ui/host';
+import type { App } from 'vue';
 import {
   ProductDatePicker,
   ProductDateTimePicker,
@@ -37,9 +35,9 @@ import { TaskOccurrenceQuickSurface } from '@memoflow/task-ui';
 import { GOAL_SERVICE_KEY, ROUTINE_SERVICE_KEY, SCHEDULE_SERVICE_KEY } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
 
-/** Bind the renderer capabilities the Schedule surfaces rely on before mounting them. */
-export function installScheduleUiHost(): void {
-  bindScheduleUiHost({
+/** Build the Schedule renderer host from the composition-root capabilities. */
+export function createScheduleUiHost(): ScheduleUiHost {
+  return {
     ...installPlatformRendererHost(),
     SCHEDULE_SERVICE_KEY,
     GOAL_SERVICE_KEY,
@@ -67,5 +65,16 @@ export function installScheduleUiHost(): void {
       ProductPropertyChip,
       TaskOccurrenceQuickSurface,
     },
-  });
+  };
+}
+
+/**
+ * Provide the Schedule host into the renderer's Vue provide/inject tree (#1677
+ * 决策 2). Returns the created host so callers/tests can provide the same
+ * instance without re-installing a module-level singleton.
+ */
+export function installScheduleUiHost(app: App): ScheduleUiHost {
+  const host = createScheduleUiHost();
+  app.provide(SCHEDULE_UI_HOST_KEY, host);
+  return host;
 }

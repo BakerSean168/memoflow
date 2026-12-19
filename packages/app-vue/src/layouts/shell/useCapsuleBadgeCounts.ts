@@ -3,6 +3,7 @@ import { useGoalHomeSummary } from '@memoflow/goal-ui';
 import { useTaskCapsuleCount } from '@memoflow/task-ui';
 import { useRoutinePendingCount } from '@memoflow/routine-ui';
 import { deriveScheduleCapsuleGroups, useCalendarView } from '@memoflow/schedule-ui';
+import { useScheduleUiHost } from '@memoflow/schedule-ui/host';
 import { useKnowledgeChangeCount } from '@memoflow/repository-ui';
 import { useScheduleCapsuleClock } from './useScheduleCapsuleClock';
 
@@ -20,6 +21,7 @@ export function useCapsuleBadgeCounts() {
   const routine = useRoutinePendingCount();
 
   // Schedule badge: same Planner projection + grouping the Schedule capsule renders.
+  const scheduleHost = useScheduleUiHost();
   const calendar = useCalendarView();
   const nowMs = useScheduleCapsuleClock();
   const schedule = computed(() =>
@@ -27,6 +29,7 @@ export function useCapsuleBadgeCounts() {
       calendar.projections.value,
       calendar.capsuleEvents.value,
       nowMs.value,
+      scheduleHost,
     ).reduce((total, group) => total + group.rows.length, 0),
   );
   function loadSchedule(): void {

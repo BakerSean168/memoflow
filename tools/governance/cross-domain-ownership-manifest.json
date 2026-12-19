@@ -299,6 +299,16 @@
       "id": "ai-ui-host-binder",
       "token": "bindAiUiHost",
       "roots": ["apps", "packages"]
+    },
+    {
+      "id": "schedule-ui-host-module-singleton",
+      "token": "scheduleUiHost",
+      "roots": ["apps", "packages"]
+    },
+    {
+      "id": "schedule-ui-host-binder",
+      "token": "bindScheduleUiHost",
+      "roots": ["apps", "packages"]
     }
   ],
   "exceptions": [

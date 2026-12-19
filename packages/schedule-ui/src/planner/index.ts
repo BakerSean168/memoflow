@@ -1,5 +1,5 @@
 export {
-  defaultPlannerProductTimePort,
+  createPlannerProductTimePort,
   projectCalendarEntry,
   projectGoalDates,
   projectPlannerReadModel,
@@ -12,7 +12,7 @@ export {
 
 export {
   createPlannerOwnerCommandRouter,
-  defaultPlannerMutationTimePort,
+  createPlannerMutationTimePort,
   type PlannerMutationConflictReason,
   type PlannerMutationKind,
   type PlannerMutationOutcome,

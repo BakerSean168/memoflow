@@ -61,10 +61,10 @@ import type {
 import { plannerConflictSourceKeys, plannerProjectionKey } from '@memoflow/schedule-client';
 import { Loader2, TriangleAlert } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
-import { scheduleUiHost } from '../schedule-ui-host';
+import { useScheduleUiHost } from '../schedule-ui-host';
 import {
   applyFullCalendarPlannerMutation,
-  defaultPlannerMutationTimePort,
+  createPlannerMutationTimePort,
   type PlannerMutationOutcome,
   type PlannerOwnerCommandRouter,
 } from './index';
@@ -72,6 +72,9 @@ import {
   plannerProjectionSourcePresentation,
   plannerProjectionToneClass,
 } from './planner-presentation';
+
+const scheduleHost = useScheduleUiHost();
+const mutationTimePort = createPlannerMutationTimePort(scheduleHost);
 
 export type PlannerCalendarView = 'day' | 'week' | 'month';
 
@@ -136,7 +139,7 @@ function projectionToEvent(projection: CalendarEventProjection): EventInput {
     !projection.allDay && projection.end == null && projection.occupancy === 'marker'
       ? Math.min(
           Number(projection.start) + 30 * 60_000,
-          Number(scheduleUiHost.getProductTime().calendar.endOfDay(Number(projection.start))) + 1,
+          Number(scheduleHost.getProductTime().calendar.endOfDay(Number(projection.start))) + 1,
         )
       : undefined;
   return {
@@ -185,14 +188,14 @@ async function applyMutation(
     kind,
     info,
     props.ownerCommands,
-    defaultPlannerMutationTimePort,
+    mutationTimePort,
   );
   emit('mutation', outcome);
 }
 
 const calendarOptions = computed<CalendarOptions>(() => {
-  void scheduleUiHost.productTimeRevision.value;
-  const productTime = scheduleUiHost.getProductTime();
+  void scheduleHost.productTimeRevision.value;
+  const productTime = scheduleHost.getProductTime();
   return {
     plugins: [interactionPlugin, dayGridPlugin, timeGridPlugin, classicThemePlugin],
     initialView: fullCalendarView[props.view],
