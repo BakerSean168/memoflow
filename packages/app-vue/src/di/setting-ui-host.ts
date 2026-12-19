@@ -1,4 +1,14 @@
-import { AppWindow, Bell, BookOpen, Keyboard, KeyRound, Laptop, User } from '@lucide/vue';
+import {
+  AppWindow,
+  Bell,
+  BookOpen,
+  Download,
+  Keyboard,
+  KeyRound,
+  Laptop,
+  Power,
+  User,
+} from '@lucide/vue';
 import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 /**
  * Setting UI host binding (renderer composition root, Issue #630 §4.9).
@@ -55,7 +65,6 @@ import ProviderInstanceIcon from '@memoflow/ai-ui/components/ProviderInstanceIco
 import ProviderModelsSection from '@memoflow/ai-ui/components/ProviderModelsSection.vue';
 import { sortAgentInstances } from '@memoflow/ai-ui/agent-instance-order';
 import ProductSurfaceHeader from '../shared/components/ProductSurfaceHeader.vue';
-import ReleaseNotes from '../shared/components/ReleaseNotes.vue';
 import { useAppShellStore } from '../layouts/shell/useAppShellStore';
 import { returnFromSettingsScene } from '../layouts/shell/useShellRouterSync';
 import { readDesktopAccessSnapshot } from '../shared/utils/desktop-profile-access';
@@ -79,6 +88,14 @@ import {
 } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
 
+const DesktopStartupSettingsSection = lazySection(
+  'DesktopStartupSettingsSection',
+  () => import('../shared/components/DesktopStartupSettingsSection.vue'),
+);
+const DesktopUpdateSettingsSection = lazySection(
+  'DesktopUpdateSettingsSection',
+  () => import('../shared/components/DesktopUpdateSettingsSection.vue'),
+);
 const KeyboardSettings = lazySection(
   'KeyboardSettings',
   () => import('../shared/components/KeyboardSettings.vue'),
@@ -164,6 +181,26 @@ export function createSettingUiHost(): SettingUiHost {
       component: AccountTokensSettingsSection,
       isAvailable: (availability) => Boolean(availability.externalAgents),
     } satisfies SettingsSectionDescriptor,
+    {
+      id: 'startup',
+      labelKey: 'setting.groups.startup',
+      order: 160,
+      group: 'desktop',
+      groupLabelKey: 'setting.categories.desktop',
+      icon: Power,
+      component: DesktopStartupSettingsSection,
+      isAvailable: (availability) => availability.desktopStartup,
+    } satisfies SettingsSectionDescriptor,
+    {
+      id: 'updates',
+      labelKey: 'setting.groups.updates',
+      order: 170,
+      group: 'desktop',
+      groupLabelKey: 'setting.categories.desktop',
+      icon: Download,
+      component: DesktopUpdateSettingsSection,
+      isAvailable: (availability) => availability.desktopUpdate,
+    } satisfies SettingsSectionDescriptor,
   ]);
 
   return {
@@ -200,7 +237,6 @@ export function createSettingUiHost(): SettingUiHost {
       SettingsDangerZone,
       SettingsDialogShell,
       SettingsObjectCard,
-      ReleaseNotes,
       ProductSurfaceHeader,
       AgentDriverIcon,
       ProviderInstanceIcon,

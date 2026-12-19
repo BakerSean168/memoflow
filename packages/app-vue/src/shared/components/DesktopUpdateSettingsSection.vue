@@ -16,16 +16,13 @@ import type {
   DesktopUpdateSnapshotDTO,
 } from '@memoflow/desktop-contracts';
 import { formatLocaleMediumDateTime } from '@memoflow/time';
-import { useSettingUiHost } from '../setting-ui-host';
+import { DESKTOP_UPDATE_SERVICE_KEY } from '../../di/keys';
+import { useStrictInject } from '../utils/useStrictInject';
+import ReleaseNotes from './ReleaseNotes.vue';
 import { presentDesktopUpdateSettings } from './desktop-update-settings.presentation';
-const settingHost = useSettingUiHost();
 
 const { t, locale } = useI18n();
-const updateService = settingHost.useStrictInject(
-  settingHost.DESKTOP_UPDATE_SERVICE_KEY,
-  'DesktopUpdateService',
-);
-const { ReleaseNotes } = settingHost.components;
+const updateService = useStrictInject(DESKTOP_UPDATE_SERVICE_KEY, 'DesktopUpdateService');
 
 const snapshot = ref<DesktopUpdateSnapshotDTO | null>(null);
 const diagnostics = ref<DesktopUpdateDiagnosticsDTO | null>(null);

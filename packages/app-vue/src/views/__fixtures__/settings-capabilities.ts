@@ -8,7 +8,11 @@ import type {
   PermissionCommand,
   PermissionSnapshot,
 } from '@memoflow/ai-contracts';
-import type { DesktopStartupSnapshot, DesktopUpdateSnapshotDTO } from '@memoflow/desktop-contracts';
+import type {
+  DesktopStartupPatch,
+  DesktopStartupSnapshot,
+  DesktopUpdateSnapshotDTO,
+} from '@memoflow/desktop-contracts';
 import { useSettingUiHost, type SettingComposerDefaultsPort } from '@memoflow/setting-ui/host';
 
 /** In-memory capabilities for the full settings stories. No live service is contacted. */
@@ -70,7 +74,7 @@ export function provideSettingsCapabilities(): void {
   };
   provide(settingHost.DESKTOP_STARTUP_SERVICE_KEY, {
     get: async () => ok(structuredClone(startup)),
-    update: async (patch) => {
+    update: async (patch: DesktopStartupPatch) => {
       startup = {
         ...startup,
         ...patch,

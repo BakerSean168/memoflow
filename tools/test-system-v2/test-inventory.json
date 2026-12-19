@@ -5984,6 +5984,26 @@
       ]
     },
     {
+      "path": "packages/app-vue/src/shared/components/DesktopStartupSettingsSection.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
+      "path": "packages/app-vue/src/shared/components/DesktopUpdateSettingsSection.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
       "path": "packages/app-vue/src/shared/components/KeyboardHelp.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -6205,6 +6225,16 @@
     },
     {
       "path": "packages/app-vue/src/shared/components/ResponsiveSegmentedFilter.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
+      "path": "packages/app-vue/src/shared/components/desktop-update-settings.presentation.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -11018,22 +11048,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/setting-ui/src/components/DesktopStartupSettingsSection.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/setting-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/setting-ui/src/components/DesktopUpdateSettingsSection.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/setting-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/setting-ui/src/components/ExternalMcpClients.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -11067,14 +11081,6 @@
     },
     {
       "path": "packages/setting-ui/src/components/UserPreferenceSettingsSection.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/setting-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/setting-ui/src/components/desktop-update-settings.presentation.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/setting-ui/vitest.config.ts"
@@ -13735,7 +13741,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 98
+      "fileCount": 101
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -14285,7 +14291,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 98
+      "fileCount": 101
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14607,7 +14613,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 19
+      "fileCount": 16
     },
     {
       "id": "packages/setting/vitest.config.ts",
@@ -14976,6 +14982,8 @@
       "packages/app-vue/src/router/index.spec.ts",
       "packages/app-vue/src/shared/components/CapsulePreviewShell.spec.ts",
       "packages/app-vue/src/shared/components/DesktopProfileList.spec.ts",
+      "packages/app-vue/src/shared/components/DesktopStartupSettingsSection.spec.ts",
+      "packages/app-vue/src/shared/components/DesktopUpdateSettingsSection.spec.ts",
       "packages/app-vue/src/shared/components/KeyboardHelp.spec.ts",
       "packages/app-vue/src/shared/components/KeyboardSettings.spec.ts",
       "packages/app-vue/src/shared/components/LabelCommandPanel.spec.ts",
@@ -14999,6 +15007,7 @@
       "packages/app-vue/src/shared/components/ReleaseNotes.spec.ts",
       "packages/app-vue/src/shared/components/ResponsivePrimaryAction.spec.ts",
       "packages/app-vue/src/shared/components/ResponsiveSegmentedFilter.spec.ts",
+      "packages/app-vue/src/shared/components/desktop-update-settings.presentation.spec.ts",
       "packages/app-vue/src/shared/composables/useDesktopProfiles.spec.ts",
       "packages/app-vue/src/shared/composables/useLabelCatalog.spec.ts",
       "packages/app-vue/src/shared/composables/useRouteDialogState.spec.ts",
