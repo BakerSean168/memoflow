@@ -10,36 +10,32 @@ APK="apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk"
 SERIAL="${ANDROID_SERIAL:-emulator-5554}"
 ADB=(adb -s "$SERIAL")
 
-wait_for_package_manager() {
-  for _ in $(seq 1 120); do
-    if "${ADB[@]}" shell pm path android 2>/dev/null | grep -q '^package:'; then
-      return 0
-    fi
-    sleep 3
-  done
-  return 1
-}
-
+# On slow software-TCG runners the emulator reports boot_completed before the
+# system_server's package/activity/settings services finish registering, and a
+# streamed install can die mid-transfer with a broken pipe. `adb shell pm` is
+# answered host-side, so it is not a readiness signal: retry the install for a
+# bounded window instead.
 install_apk() {
-  for attempt in 1 2 3 4 5; do
+  local start now attempt=0
+  start=$(date +%s)
+  while :; do
+    attempt=$((attempt + 1))
     echo "[android-selftest] install attempt ${attempt}"
     if "${ADB[@]}" install -r "$APK"; then
       return 0
     fi
-    sleep 10
+    now=$(date +%s)
+    if [ $((now - start)) -ge 600 ]; then
+      return 1
+    fi
+    sleep 15
     "${ADB[@]}" wait-for-device || true
   done
-  return 1
 }
 
-if ! wait_for_package_manager; then
-  echo "Android package manager did not become ready"
-  "${ADB[@]}" logcat -d -v brief | grep -E 'AndroidRuntime|SystemServer|Watchdog' | tail -80 || true
-  exit 1
-fi
 if ! install_apk; then
-  echo "APK installation failed"
-  "${ADB[@]}" logcat -d -v brief | grep -E 'AndroidRuntime|PackageManager|Broken pipe' | tail -80 || true
+  echo "APK installation failed after retry window"
+  "${ADB[@]}" logcat -d -v brief | grep -E "AndroidRuntime|PackageManager|Broken pipe" | tail -80 || true
   exit 1
 fi
 
@@ -53,7 +49,7 @@ launch_and_wait() {
   local logcat_pid=$!
   "${ADB[@]}" shell am start -n top.bakersean.memoflow/.MainActivity >/dev/null
   local ok=0
-  for _ in $(seq 1 180); do
+  for _ in $(seq 1 150); do
     if grep -q 'mobile-selftest] done passed=true' "$log_file" 2>/dev/null; then
       if [ "$require_persisted" != "true" ] || grep -q 'persistedMarkerBeforeWrite=true' "$log_file"; then
         ok=1
