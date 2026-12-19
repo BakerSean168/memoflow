@@ -316,10 +316,6 @@
       "native": ["button"]
     },
     {
-      "path": "packages/app-vue/src/layouts/shell/AppShell.vue",
-      "native": ["button"]
-    },
-    {
       "path": "packages/app-vue/src/layouts/shell/PanelErrorBoundary.vue",
       "native": ["button"]
     },
