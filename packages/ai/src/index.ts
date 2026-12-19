@@ -15,7 +15,9 @@
  */
 
 export {
+  createAIBusinessModule,
   createAIModule,
+  createAIBusinessRepositories,
   createAIPowerSyncRepositories,
   createAIPrismaRepositories,
   ProviderWebResearchAdapter,

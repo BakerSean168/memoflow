@@ -42,6 +42,7 @@ function fixture(
   targetChanges = false,
   hanging = false,
   blockerReason = 'unsupported_user_data',
+  blockerField = 'attachments',
 ) {
   let current: DesktopProfileImportView | null = null;
   const invoke = vi.fn(async (channel: string, input: Record<string, unknown>) => {
@@ -74,7 +75,7 @@ function fixture(
           },
         },
         blockers: blocked
-          ? [{ capability: 'local-source', reason: blockerReason, field: 'attachments' }]
+          ? [{ capability: 'local-source', reason: blockerReason, field: blockerField }]
           : [],
         deleteSource: false,
         serverVerified: false,
@@ -214,5 +215,27 @@ it('disables the footer close action while an import step is running', async () 
   await preview!.trigger('click');
   expect(preview!.attributes('disabled')).toBeDefined();
   expect(close!.attributes('disabled')).toBeDefined();
+  wrapper.unmount();
+});
+
+it('allows copying business data while keeping T3 in the source Profile', async () => {
+  const { wrapper, click, invoke } = fixture(
+    true,
+    [source, target],
+    false,
+    false,
+    'preserved_target',
+    't3code',
+  );
+  await flushPromises();
+  await click('Preview import');
+  expect(wrapper.text()).toContain(shell.profileImport.t3Kept);
+  expect(
+    wrapper.get('[data-testid="profile-import-delete-source"]').attributes('disabled'),
+  ).toBeDefined();
+  await click('Confirm copy');
+  expect(invoke.mock.calls.find(([channel]) => channel === Channels.COMMIT)?.[1]).toMatchObject({
+    deleteSource: false,
+  });
   wrapper.unmount();
 });

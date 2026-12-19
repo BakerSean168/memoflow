@@ -23,7 +23,7 @@ import { describe, expect, it } from 'vitest';
       'utf8',
     );
     const runtimeHandlers = readFileSync(
-      resolve(apiDir, '../../../ai/src/electron/handlers/assistant-runtime.ts'),
+      resolve(apiDir, '../../../ai/src/electron/index.ts'),
       'utf8',
     );
 
@@ -39,12 +39,14 @@ import { describe, expect, it } from 'vitest';
       expect(dto).not.toContain('MessageListRes');
     });
 
-    it('keeps runtime message history behind AssistantRuntimeHistoryView', () => {
+    it('keeps legacy history unavailable over HTTP and Desktop IPC', () => {
       expect(chatRoutes).toContain('ConversationListResSchema');
       expect(chatRoutes).not.toContain('MessageListResSchema');
-      // The BYOA cutover moved HTTP history to fail closed; Desktop IPC still owns the view.
       expect(streamRoutes).toContain("'/assistant/history'");
-      expect(runtimeHandlers).toContain('AssistantRuntimeHistoryViewSchema');
+      expect(streamRoutes.slice(streamRoutes.indexOf("'/assistant/history'"))).toContain(
+        'res.status(503)',
+      );
+      expect(runtimeHandlers).not.toContain('registerAssistantRuntimeHandlers');
     });
   });
 }
@@ -238,14 +240,7 @@ import { describe, expect, it } from 'vitest';
         resolve(apiDir, '../../../ai/src/api/routes/ai-knowledge-query.routes.ts'),
         'utf8',
       );
-      const runtimeHandlers = readFileSync(
-        resolve(apiDir, '../../../ai/src/electron/handlers/assistant-runtime.ts'),
-        'utf8',
-      );
-
       expect(chatRoutes).not.toContain('SendMessageResSchema');
-      // Desktop IPC is the remaining consumer of the runtime history view schema.
-      expect(runtimeHandlers).toContain('AssistantRuntimeHistoryViewSchema');
       expect(providerRoutes).toContain('ListAIProviderConfigsResSchema');
       expect(analyticsRoutes).toContain('QueryAnalyticsResSchema');
       expect(knowledgeRoutes).toContain('QueryKnowledgeResSchema');

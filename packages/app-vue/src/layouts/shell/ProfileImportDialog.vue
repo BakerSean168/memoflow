@@ -225,8 +225,19 @@ watch(
           <p>{{ t('shell.profileImport.keepSource') }}</p>
           <ul class="space-y-1">
             <li v-for="(blocker, index) in blockers" :key="index">
-              {{ t(`shell.profileImport.blockers["${blocker.reason}"]`) }} ·
-              {{ t(`shell.profileImport.owners.${names[blocker.capability] ?? 'other'}`) }}
+              <template
+                v-if="
+                  blocker.capability === 'local-source' &&
+                  blocker.field === 't3code' &&
+                  blocker.reason === 'preserved_target'
+                "
+              >
+                {{ t('shell.profileImport.t3Kept') }}
+              </template>
+              <template v-else>
+                {{ t(`shell.profileImport.blockers["${blocker.reason}"]`) }} ·
+                {{ t(`shell.profileImport.owners.${names[blocker.capability] ?? 'other'}`) }}
+              </template>
             </li>
           </ul>
         </div>

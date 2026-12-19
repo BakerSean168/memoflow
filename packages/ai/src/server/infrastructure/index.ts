@@ -15,6 +15,7 @@
 // 组合根（规范入口）
 // ---------------------------------------------------------------------------
 export {
+  createAIBusinessModule,
   createAIModule,
   createAIUseCases,
   createAIRuntimeContributions,
@@ -37,7 +38,11 @@ export type {
 // PowerSync convenience factory
 // PowerSync 便捷工厂
 // ---------------------------------------------------------------------------
-export { createAIPowerSyncRepositories, type AIPowerSyncRepositorySet } from './powersync';
+export {
+  createAIBusinessRepositories,
+  createAIPowerSyncRepositories,
+  type AIPowerSyncRepositorySet,
+} from './powersync';
 
 // ---------------------------------------------------------------------------
 // Prisma convenience factory

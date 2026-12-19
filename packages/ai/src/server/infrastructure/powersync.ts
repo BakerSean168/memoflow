@@ -67,3 +67,12 @@ export function createAIPowerSyncRepositories(db: IElectronDatabase): AIPowerSyn
     providerSecretVault,
   };
 }
+
+export function createAIBusinessRepositories(db: IElectronDatabase) {
+  return {
+    providerConfigRepository: new PowerSyncAIProviderConfigRepository(db),
+    providerSecretVault: new PowerSyncAIProviderSecretVault(db),
+    knowledgeIndexRepository: new AIKnowledgeIndexPowerSyncRepository(db),
+    executionRecordPort: new AIExecutionRecordPowerSyncAdapter(db),
+  };
+}

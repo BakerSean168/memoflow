@@ -832,7 +832,6 @@ export async function registerBusinessModules(
   const aiComposed = composeAI({
     db,
     contextRoot: path.join(profilePaths.storageDir, 'context'),
-    knowledgeNotePersistence: knowledgeNoteAdapter,
     knowledgeSourcePort: knowledge,
     analyticsReadPort: analyticsReadAdapter,
   });
@@ -937,7 +936,6 @@ export async function registerBusinessModules(
       createLabelPortableCapability(labelService),
       goalComposed.portableCapability,
       taskComposed.portableCapability,
-      aiComposed.portableCapability,
     ],
   });
 

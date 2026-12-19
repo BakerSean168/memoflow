@@ -72,7 +72,7 @@ async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'profile-copy-'));
   const roots = {
     ...resolveDesktopStorageRoots({
-      platform: 'linux',
+      platform: process.platform === 'win32' ? 'win32' : 'linux',
       channel: 'test',
       home: root,
       env: { MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: root },
@@ -648,6 +648,36 @@ it('completes an epoch-and-cache-only local profile import to a registered targe
   } finally {
     journalSpy.mockRestore();
     if (mastra.open) mastra.close();
+    await f.dispose();
+  }
+});
+
+it('copies business data while preserving the T3 home only in the source Profile', async () => {
+  const f = await fixture();
+  const input = { requestId, sourceProfileId: sourceId, targetProfileId: targetId };
+  try {
+    const home = path.join(f.source.profileDir, 't3code', 'userdata');
+    await mkdir(home, { recursive: true });
+    const state = path.join(home, 'statev2.sqlite');
+    await writeFile(state, 'isolated T3 data');
+    const prepared = await f.service().prepare(input);
+    expect(prepared.blockers).toEqual([
+      { capability: 'local-source', field: 't3code', reason: 'preserved_target' },
+    ]);
+    await expect(
+      f.service().commit({ requestId, targetProfileId: targetId, deleteSource: true }),
+    ).rejects.toMatchObject({ code: 'IMPORT_UNSUPPORTED_CAPABILITY' });
+    await f.service().commit({ requestId, targetProfileId: targetId, deleteSource: false });
+    await f.sync();
+    expect(await f.service().recover({ requestId, targetProfileId: targetId })).toMatchObject({
+      phase: 'verified',
+    });
+    expect(await readFile(state, 'utf8')).toBe('isolated T3 data');
+    await expect(
+      access(path.join(f.target.profileDir, 't3code', 'userdata', 'statev2.sqlite')),
+    ).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(f.remove).not.toHaveBeenCalled();
+  } finally {
     await f.dispose();
   }
 });

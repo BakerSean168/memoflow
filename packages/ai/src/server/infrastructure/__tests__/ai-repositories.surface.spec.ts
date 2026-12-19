@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { PrismaClient } from '@memoflow/database';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
+  createAIBusinessRepositories,
+  createAIBusinessModule,
   createAIPowerSyncRepositories,
   createAIModule,
   createAIPrismaRepositories,
@@ -28,6 +30,25 @@ describe('ai repository factories surface', () => {
     'providerOnboardingSessionRepository',
     'providerSecretVault',
   ];
+
+  it('starts Desktop business services without opening legacy history or Agent subscriptions', async () => {
+    const repositories = createAIBusinessRepositories(fakeElectronDb);
+    expect(Object.keys(repositories).sort()).toEqual([
+      'executionRecordPort',
+      'knowledgeIndexRepository',
+      'providerConfigRepository',
+      'providerSecretVault',
+    ]);
+    const business = createAIBusinessModule(repositories);
+    expect(Object.keys(business).sort()).toEqual([
+      'dispose',
+      'evaluationOperations',
+      'knowledge',
+      'start',
+    ]);
+    await business.start();
+    await business.dispose();
+  });
 
   it('PowerSync returns the product persistence ports', () => {
     const set = createAIPowerSyncRepositories(fakeElectronDb);

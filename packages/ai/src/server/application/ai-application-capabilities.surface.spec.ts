@@ -44,16 +44,13 @@ function between(source: string, start: string, end: string): string {
 }
 
 describe('AI application capability boundaries', () => {
-  it('returns the same BYOA capability result through API and the IPC provider boundary', async () => {
+  it('returns the provider capability result through the API', async () => {
     const instance = createAIModuleForTests();
-    const ipcResult = await instance.providerManagement.getCapabilities();
+    const providerResult = await instance.providerManagement.getCapabilities();
     const apiResult = await new AICapabilitiesController(instance.providerManagement).get();
-    expect(apiResult).toEqual(ipcResult);
+    expect(apiResult).toEqual(providerResult);
     expect(JSON.stringify(apiResult)).toContain('"runtimeMode":"byoa"');
     expect(JSON.stringify(apiResult)).not.toContain('mastra');
-    const ipc = read('packages/ai/src/electron/handlers/provider.ts');
-    expect(ipc).toContain('AIChannels.CAPABILITIES_GET');
-    expect(ipc).toContain('providerManagement.getCapabilities()');
   });
 
   it('publishes the exact proven consumer-to-capability inventory and no broad facade', () => {
@@ -65,7 +62,7 @@ describe('AI application capability boundaries', () => {
     expect(instance).not.toHaveProperty('api');
   });
 
-  it('keeps API and Desktop composition on the same four capability properties', () => {
+  it('keeps API and Desktop composition separate from business IPC', () => {
     const moduleSource = read('packages/ai/src/server/infrastructure/ai.module.ts');
     const apiComposition = read('apps/api/src/runtime/compose-ai.ts');
     const desktopComposition = read('apps/desktop/src/main/runtime/compose-ai.ts');
@@ -75,7 +72,7 @@ describe('AI application capability boundaries', () => {
     }
     expect(apiComposition).toContain('const instance = createAIModule({');
     expect(apiComposition).toContain('module: createAIApiModule({ instance }),');
-    expect(desktopComposition).toContain('const instance = createAIModule({');
+    expect(desktopComposition).toContain('const instance = createAIBusinessModule({');
     expect(desktopComposition).toContain('const module = createAIElectronModule({');
   });
 
@@ -116,19 +113,10 @@ describe('AI application capability boundaries', () => {
 
   it('locks Electron handlers to the matching capability owner', () => {
     const electron = [
-      read('packages/ai/src/electron/handlers/provider.ts'),
-      read('packages/ai/src/electron/handlers/conversation.ts'),
-      read('packages/ai/src/electron/handlers/assistant-runtime.ts'),
-      read('packages/ai/src/electron/handlers/workflow.ts'),
       read('packages/ai/src/electron/handlers/knowledge-analytics.ts'),
       read('packages/ai/src/electron/index.ts'),
     ].join('\n');
-    const provider = between(electron, '// -- Provider Config --', '// -- Conversations --');
-    const assistant = between(
-      electron,
-      '// -- Conversations --',
-      '// AI vNext canonical BYOA Assistant transport.',
-    );
+    expect(electron).not.toMatch(/providerManagement|assistantConversation|localAgentRuntime/);
     const knowledge = between(
       electron,
       '// -- Knowledge Notes --',
@@ -140,12 +128,6 @@ describe('AI application capability boundaries', () => {
       'await aiModule.start();',
     );
 
-    expect(provider).toContain('providerManagement.');
-    expect(provider).not.toMatch(/assistantConversation\.|knowledge\.|evaluationOperations\./);
-    expect(assistant).toContain('assistantConversation.');
-    expect(assistant).not.toMatch(
-      /providerManagement\.|providerSecretVault|providerConfigRepository|knowledge\.|evaluationOperations\./,
-    );
     expect(knowledge).toContain('knowledge.');
     expect(knowledge).not.toMatch(
       /providerSecretVault|providerConfigRepository|assistantConversation\.|evaluationOperations\./,

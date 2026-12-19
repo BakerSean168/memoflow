@@ -28,7 +28,6 @@ import { provideTaskNativeSurface } from './useTaskNativeSurface';
 import { provideGoalNativeSurface } from './useGoalNativeSurface';
 import { canLeaveBusinessSurface } from './surface-leave-protocol';
 import { GoalSurfaceLeaveGuardKey, GoalSurfaceStatusSinkKey } from '@memoflow/goal-ui';
-import { useNativeBusinessPanelBridge } from './useNativeBusinessPanelBridge';
 import { useShellRouterSync, moduleForPath, returnFromSettingsScene } from './useShellRouterSync';
 import { isStandaloneSettingsPath } from './shell-scene';
 import { useDesktopWindowControls } from '../../shared/composables/useDesktopWindowControls';
@@ -107,15 +106,12 @@ const rightPanelOpen = computed(() => !hasT3Host || storedPanelOpen.value);
 provide(DialogDraftScopeKey, activeTabId);
 
 const sync = useShellRouterSync();
-// Vue's inject() cannot read a provide() created in the same component.
-// Pass the shell-owned native surface directly to its IPC bridge.
-const goalNativeSurface = provideGoalNativeSurface();
+provideGoalNativeSurface();
 provide(GoalSurfaceStatusSinkKey, {
   setSurfaceStatus: (status) => store.setSurfaceStatus(status),
 });
 provide(GoalSurfaceLeaveGuardKey, (t, to) => canLeaveBusinessSurface(t, to));
 provideTaskNativeSurface();
-useNativeBusinessPanelBridge(goalNativeSurface);
 
 // ── 宿主环境（沿 isDesktopEnvironment 分支模式，V2 决策 #6） ──
 // Residual 913: detect via hasDesktopAuthApi (no electronAPI unknown cast dual).

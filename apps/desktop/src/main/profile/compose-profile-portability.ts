@@ -9,10 +9,6 @@ import {
   createSchedulePowerSyncRepositories,
 } from '@memoflow/schedule';
 import {
-  createAIConversationPortableCapability,
-  createAIPowerSyncRepositories,
-} from '@memoflow/ai';
-import {
   createRoutinePortableCapability,
   createRoutinePowerSyncRepositories,
 } from '@memoflow/routine';
@@ -50,9 +46,6 @@ export function composeProfilePortability(
         preserveTargetPreference: options?.conditionalImport === true,
       }),
       notification.portableFactCapability,
-      createAIConversationPortableCapability(
-        createAIPowerSyncRepositories(db).conversationRepository,
-      ),
     ],
   }).portableCapabilityCoordinator;
 }

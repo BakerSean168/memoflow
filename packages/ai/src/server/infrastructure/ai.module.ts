@@ -550,6 +550,36 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
     ),
   };
 
+  const {
+    services: business,
+    agentRegistry,
+    hasKnowledgeIndexStack,
+  } = createBusinessServices(dependencies, openAICompatibleGateway);
+  const services: AIModuleServices = { providerServices, conversationServices, ...business };
+  return { services, agentRegistry, hasKnowledgeIndexStack, providerSafeFetch };
+}
+
+type BusinessDependencies = Pick<
+  AIModuleDependencies,
+  | 'providerConfigRepository'
+  | 'providerSecretVault'
+  | 'knowledgeIndexRepository'
+  | 'knowledgeIngestionPort'
+  | 'knowledgeQueryPort'
+  | 'knowledgeSourcePort'
+  | 'analyticsReadPort'
+  | 'analyticsQueryPort'
+  | 'executionRecordPort'
+  | 'evaluationReportPort'
+  | 'agentInstanceRepository'
+  | 'localAgentRuntime'
+>;
+
+function createBusinessServices(
+  dependencies: BusinessDependencies,
+  openAICompatibleGateway: OpenAICompatibleGateway,
+) {
+  const { providerConfigRepository } = dependencies;
   const knowledgeIngestionPort =
     dependencies.knowledgeIngestionPort ?? new DeterministicKnowledgeIngestionAdapter();
   const knowledgeQueryPort =
@@ -703,16 +733,52 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
         getOverview: () => unavailable<GetAIEvaluationOverviewRes>(),
       };
 
-  const services: AIModuleServices = {
-    providerServices,
-    conversationServices,
-    knowledgeIndexServices,
-    knowledgeQueryServices,
-    analyticsQueryService,
-    evaluationReportService,
+  return {
+    services: {
+      knowledgeIndexServices,
+      knowledgeQueryServices,
+      analyticsQueryService,
+      evaluationReportService,
+    },
+    agentRegistry,
+    hasKnowledgeIndexStack,
+  };
+}
+
+function businessPorts(
+  services: Pick<
+    AIModuleServices,
+    'knowledgeQueryServices' | 'analyticsQueryService' | 'evaluationReportService'
+  >,
+) {
+  const knowledge: AIKnowledgePort = {
+    expandKnowledge: (req, cx) => services.knowledgeQueryServices.expand.execute(req, cx),
+    queryKnowledge: (req, cx) => services.knowledgeQueryServices.query.execute(req, cx),
+    reindexKnowledge: (req, cx) => services.knowledgeQueryServices.reindex.execute(req, cx),
   };
 
-  return { services, agentRegistry, hasKnowledgeIndexStack, providerSafeFetch };
+  const evaluationOperations: AIEvaluationOperationsPort = {
+    queryAnalytics: (req, cx) => services.analyticsQueryService.queryAnalytics(req, cx),
+    getEvaluationOverview: (req = {}) => services.evaluationReportService.getOverview(req),
+  };
+
+  return { knowledge, evaluationOperations };
+}
+
+/** Desktop needs knowledge and analytics without a conversation store or Agent registry. */
+export function createAIBusinessModule(
+  dependencies: Omit<BusinessDependencies, 'agentInstanceRepository' | 'localAgentRuntime'>,
+): Pick<AIModuleInstance, 'knowledge' | 'evaluationOperations' | 'start' | 'dispose'> {
+  const transport = new ProviderSafeFetch({ policy: new ProviderEndpointPolicy() });
+  const { services } = createBusinessServices(
+    dependencies,
+    new OpenAICompatibleGateway(transport.fetch),
+  );
+  return {
+    ...businessPorts(services),
+    start() {},
+    dispose: () => transport.close(),
+  };
 }
 
 /**
@@ -845,16 +911,7 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
       services.conversationServices.deleteConversation.execute(cx.identityId, id),
   };
 
-  const knowledge: AIKnowledgePort = {
-    expandKnowledge: (req, cx) => services.knowledgeQueryServices.expand.execute(req, cx),
-    queryKnowledge: (req, cx) => services.knowledgeQueryServices.query.execute(req, cx),
-    reindexKnowledge: (req, cx) => services.knowledgeQueryServices.reindex.execute(req, cx),
-  };
-
-  const evaluationOperations: AIEvaluationOperationsPort = {
-    queryAnalytics: (req, cx) => services.analyticsQueryService.queryAnalytics(req, cx),
-    getEvaluationOverview: (req = {}) => services.evaluationReportService.getOverview(req),
-  };
+  const { knowledge, evaluationOperations } = businessPorts(services);
 
   return {
     conversationRepository,

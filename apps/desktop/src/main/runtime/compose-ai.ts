@@ -1,16 +1,14 @@
-/** Profile-owned knowledge, analytics, portability and plugin context. T3 owns Agent execution. */
+/** Profile-owned knowledge, analytics and plugin context. T3 owns Agent execution. */
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
   AIEvaluationReportFileAdapter,
-  createAIModule,
-  createAIPowerSyncRepositories,
+  createAIBusinessModule,
+  createAIBusinessRepositories,
   MarkdownContextService,
   type IAnalyticsReadPort,
-  type IKnowledgeNotePersistencePort,
   type IKnowledgeSourcePort,
-  type AIModuleInstance,
   type PlatformContextService,
 } from '@memoflow/ai';
 import { createAIElectronModule, type AIElectronModuleDef } from '@memoflow/ai/electron';
@@ -18,7 +16,6 @@ import { createAIElectronModule, type AIElectronModuleDef } from '@memoflow/ai/e
 export interface ComposeAIElectronDependencies {
   readonly contextRoot?: string;
   readonly db: IElectronDatabase;
-  readonly knowledgeNotePersistence: IKnowledgeNotePersistencePort;
   readonly knowledgeSourcePort: IKnowledgeSourcePort;
   readonly analyticsReadPort: IAnalyticsReadPort;
 }
@@ -26,26 +23,22 @@ export interface ComposeAIElectronDependencies {
 export interface ComposedAIElectron {
   readonly module: AIElectronModuleDef;
   readonly releaseVaultIndex: (owner: string, bindingId: string) => Promise<void>;
-  readonly portableCapability: AIModuleInstance['portableCapability'];
   readonly contextService?: PlatformContextService;
 }
 
 export function composeAI(dependencies: ComposeAIElectronDependencies): ComposedAIElectron {
   const {
-    conversationRepository,
     providerConfigRepository,
     providerSecretVault,
     knowledgeIndexRepository,
     executionRecordPort,
-  } = createAIPowerSyncRepositories(dependencies.db);
-  const instance = createAIModule({
-    conversationRepository,
+  } = createAIBusinessRepositories(dependencies.db);
+  const instance = createAIBusinessModule({
     providerConfigRepository,
     providerSecretVault,
     knowledgeIndexRepository,
     executionRecordPort,
     evaluationReportPort: new AIEvaluationReportFileAdapter(),
-    knowledgeNotePersistence: dependencies.knowledgeNotePersistence,
     knowledgeSourcePort: dependencies.knowledgeSourcePort,
     analyticsReadPort: dependencies.analyticsReadPort,
   });
@@ -73,7 +66,6 @@ export function composeAI(dependencies: ComposeAIElectronDependencies): Composed
   });
   return {
     module,
-    portableCapability: instance.portableCapability,
     releaseVaultIndex: (owner, bindingId) =>
       knowledgeIndexRepository.removeByBinding(owner, bindingId),
     ...(contextService ? { contextService } : {}),
