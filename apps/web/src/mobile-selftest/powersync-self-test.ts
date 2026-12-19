@@ -493,6 +493,9 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
         const second = createDb(isolationDbFilename);
         isolationDb = second;
         await second.init();
+        // A strong-kill relaunch reuses the same app data directory, so the probe row
+        // written by an earlier launch must not leak into this run's isolation check.
+        await second.execute('DELETE FROM self_test_rows WHERE id = ?', ['row-b']);
         const bRowsBefore = await readRows(second);
         await second.execute(
           'INSERT OR REPLACE INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)',

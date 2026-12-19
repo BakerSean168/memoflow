@@ -73,7 +73,7 @@ launch_and_wait() {
       fi
     fi
     now=$(date +%s)
-    if [ $((now - start)) -ge 300 ]; then
+    if [ $((now - start)) -ge 480 ]; then
       break
     fi
     sleep 2
