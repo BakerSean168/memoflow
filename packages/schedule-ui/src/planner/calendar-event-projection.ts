@@ -13,15 +13,18 @@ import type {
 } from '@memoflow/schedule-contracts';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { Instant, Ymd } from '@memoflow/time';
-import { scheduleUiHost } from '../schedule-ui-host';
+import type { ScheduleTimePort } from '../schedule-ui-host';
 
 export interface PlannerProductTimePort {
   combine(date: Ymd, hm: string): Instant | null;
 }
 
-export const defaultPlannerProductTimePort: PlannerProductTimePort = {
-  combine: (date, hm) => scheduleUiHost.getProductTime().input.combine(date, hm) as Instant | null,
-};
+/** Build the Planner Product Time port from the provided renderer host. */
+export function createPlannerProductTimePort(host: ScheduleTimePort): PlannerProductTimePort {
+  return {
+    combine: (date, hm) => host.getProductTime().input.combine(date, hm) as Instant | null,
+  };
+}
 
 export interface RoutineWallClockPlannerOccurrence {
   readonly identityId: string;
@@ -42,7 +45,7 @@ export interface PlannerReadProjectionInput {
   readonly taskPlans: readonly TaskPlanClientDTO[];
   readonly goals: readonly GoalClientDTO[];
   readonly routineOccurrences: readonly RoutineWallClockPlannerOccurrence[];
-  readonly time?: PlannerProductTimePort;
+  readonly time: PlannerProductTimePort;
 }
 
 export function projectCalendarEntry(
@@ -95,7 +98,7 @@ function requireTaskWallClockInstant(
 export function projectTaskOccurrence(
   occurrence: TaskOccurrenceClientDTO,
   template: TaskPlanClientDTO | undefined,
-  time: PlannerProductTimePort = defaultPlannerProductTimePort,
+  time: PlannerProductTimePort,
 ): TaskCalendarEventProjection | null {
   if (occurrence.deletedAt != null) return null;
 
@@ -154,7 +157,7 @@ export function projectTaskOccurrence(
 
 export function projectGoalDates(
   goal: GoalClientDTO,
-  _time: PlannerProductTimePort = defaultPlannerProductTimePort,
+  _time?: PlannerProductTimePort,
 ): GoalCalendarEventProjection[] {
   if (goal.deletedAt != null) return [];
 
@@ -243,7 +246,7 @@ export function projectRoutineWallClockOccurrence(
 export function projectPlannerReadModel(
   input: PlannerReadProjectionInput,
 ): CalendarEventProjection[] {
-  const time = input.time ?? defaultPlannerProductTimePort;
+  const time = input.time;
   const templateById = new Map(input.taskPlans.map((template) => [String(template.id), template]));
   const projected: CalendarEventProjection[] = [
     ...input.calendarEntries.map(projectCalendarEntry),

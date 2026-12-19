@@ -4,16 +4,16 @@ import { createI18n } from 'vue-i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultUserPreferenceProfile } from '@memoflow/setting-contracts';
 import { setProductTimePreferences } from '../../../shared/utils/product-time';
-// The preview consumes @memoflow/schedule-ui helpers that read the bound host.
-import { installScheduleUiHost } from '../../../di/schedule-ui-host';
-
-installScheduleUiHost();
+import { createScheduleUiHost } from '../../../di/schedule-ui-host';
+import { SCHEDULE_UI_HOST_KEY } from '@memoflow/schedule-ui/host';
 import type {
   CalendarEventItem,
   CalendarEventProjection,
   PlannerSourceType,
 } from '@memoflow/schedule-ui';
 import ScheduleCapsulePreview from './ScheduleCapsulePreview.vue';
+
+const scheduleHost = createScheduleUiHost();
 
 const projections = ref<CalendarEventProjection[]>([]);
 const capsuleEvents = ref<CalendarEventItem[]>([]);
@@ -176,7 +176,12 @@ function setRows(rows: Array<{ projection: CalendarEventProjection; event: Calen
 }
 
 function mountPreview() {
-  return mount(ScheduleCapsulePreview, { global: { plugins: [i18n] } });
+  return mount(ScheduleCapsulePreview, {
+    global: {
+      plugins: [i18n],
+      provide: { [SCHEDULE_UI_HOST_KEY as symbol]: scheduleHost },
+    },
+  });
 }
 
 describe('ScheduleCapsulePreview grouped schedule', () => {

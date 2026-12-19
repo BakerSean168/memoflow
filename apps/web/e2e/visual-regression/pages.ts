@@ -1,17 +1,13 @@
 import { bootstrapVisualApp } from './app-environment';
-// The harness mounts App-vue surfaces directly, so it must also run the
-// renderer composition root that binds the @memoflow/schedule-ui host; the real
-// app gets this from packages/app-vue/src/index.ts.
-import { installScheduleUiHost } from '@memoflow/app-vue/di/schedule-ui-host';
 import {
   installAccountUiHost,
   installAiUiHost,
   installNotificationUiHost,
   installRepositoryUiHost,
   installRoutineUiHost,
+  installScheduleUiHost,
 } from '@memoflow/app-vue/di';
 
-installScheduleUiHost();
 import { createApp, defineComponent, h } from 'vue';
 import { createPinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
@@ -381,6 +377,7 @@ installAiUiHost(app);
 installRoutineUiHost(app);
 installNotificationUiHost(app);
 installRepositoryUiHost(app);
+installScheduleUiHost(app);
 // Fixture doubles expose supported reads and explicitly gated #459 writes; unexpected writes fail closed.
 app.provide(keys.ROUTINE_SERVICE_KEY, {
   getConfigurationSnapshot: async () => ok(routineSnapshot),

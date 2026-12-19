@@ -23,6 +23,7 @@ import {
   type ScheduleCapsuleGroupRow,
   useCalendarView,
 } from '@memoflow/schedule-ui';
+import { useScheduleUiHost } from '@memoflow/schedule-ui/host';
 import {
   CapsulePreviewHeader,
   CapsulePreviewShell,
@@ -35,6 +36,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const scheduleHost = useScheduleUiHost();
 const calendar = useCalendarView();
 const {
   accessDenied,
@@ -72,12 +74,13 @@ const groups = computed(() =>
     calendar.projections.value,
     calendar.capsuleEvents.value,
     nowMs.value,
+    scheduleHost,
   ),
 );
 const loadedCount = computed(() =>
   groups.value.reduce((count, group) => count + group.rows.length, 0),
 );
-const todayKey = computed(() => toLocalDateKey(nowMs.value));
+const todayKey = computed(() => toLocalDateKey(nowMs.value, scheduleHost));
 const initialLoading = computed(
   () => !hasLoaded.value && (!requested.value || calendar.isLoading.value),
 );
@@ -98,19 +101,19 @@ function timeDigits(row: ScheduleCapsuleGroupRow): string[] {
   if (projection.allDay) return [];
 
   const start = Number(projection.start);
-  const startKey = toLocalDateKey(start);
+  const startKey = toLocalDateKey(start, scheduleHost);
   const startLabel =
     startKey < todayKey.value
-      ? `${dateDigits(startKey)} ${formatCapsuleTime(start)}`
-      : formatCapsuleTime(start);
+      ? `${dateDigits(startKey)} ${formatCapsuleTime(start, scheduleHost)}`
+      : formatCapsuleTime(start, scheduleHost);
   if (projection.end == null) return [startLabel];
 
   const end = Number(projection.end);
-  const endKey = toLocalDateKey(end);
+  const endKey = toLocalDateKey(end, scheduleHost);
   const endLabel =
     endKey > todayKey.value
-      ? `${dateDigits(endKey)} ${formatCapsuleTime(end)}`
-      : formatCapsuleTime(end);
+      ? `${dateDigits(endKey)} ${formatCapsuleTime(end, scheduleHost)}`
+      : formatCapsuleTime(end, scheduleHost);
 
   // Cross-day intervals keep the day marker on its own line so the 80 px column fits.
   if (startKey !== todayKey.value || endKey !== todayKey.value) {
@@ -125,19 +128,19 @@ function timeAria(row: ScheduleCapsuleGroupRow): string {
 
   const { projection } = row;
   const start = Number(projection.start);
-  const startKey = toLocalDateKey(start);
+  const startKey = toLocalDateKey(start, scheduleHost);
   const startLabel =
     startKey < todayKey.value
-      ? `${t('shell.schedule.yesterday')} ${formatCapsuleTime(start)}`
-      : formatCapsuleTime(start);
+      ? `${t('shell.schedule.yesterday')} ${formatCapsuleTime(start, scheduleHost)}`
+      : formatCapsuleTime(start, scheduleHost);
   if (projection.end == null) return startLabel;
 
   const end = Number(projection.end);
-  const endKey = toLocalDateKey(end);
+  const endKey = toLocalDateKey(end, scheduleHost);
   const endLabel =
     endKey > todayKey.value
-      ? `${t('shell.schedule.tomorrow')} ${formatCapsuleTime(end)}`
-      : formatCapsuleTime(end);
+      ? `${t('shell.schedule.tomorrow')} ${formatCapsuleTime(end, scheduleHost)}`
+      : formatCapsuleTime(end, scheduleHost);
   return startKey === todayKey.value && endKey === todayKey.value
     ? `${startLabel}–${endLabel}`
     : `${startLabel} ${endLabel}`;

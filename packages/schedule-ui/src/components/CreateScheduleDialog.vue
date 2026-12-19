@@ -366,15 +366,16 @@ import { Badge, Button, Input, Label, Switch, Textarea } from '@memoflow/ui-vue-
 import type { CalendarEntryClientDTO, CreateScheduleRequest } from '@memoflow/schedule-contracts';
 import { requireYmd, type Instant, type Ymd } from '@memoflow/shared-primitives';
 import { formatDisplayDate } from '@memoflow/time';
-import { scheduleUiHost } from '../schedule-ui-host';
+import { useScheduleUiHost } from '../schedule-ui-host';
 
+const scheduleHost = useScheduleUiHost();
 const {
   ProductDatePicker,
   ProductDateTimePicker,
   ProductEditorFrame,
   ProductInlineValidation,
   ProductPropertyChip,
-} = scheduleUiHost.components;
+} = scheduleHost.components;
 
 type ScheduleProperty = 'location' | 'attendees';
 
@@ -430,7 +431,7 @@ function defaultTimedRangeFields(): {
   endDate: string;
   endTime: string;
 } {
-  const time = scheduleUiHost.getProductTime();
+  const time = scheduleHost.getProductTime();
   const start = time.now();
   const end = start + DEFAULT_TIMED_DURATION_MS;
   return {
@@ -481,7 +482,7 @@ const endDateModel = computed<Ymd | null>({
 });
 
 function combineTimed(dateValue: string, hm: string): Instant | null {
-  const time = scheduleUiHost.getProductTime();
+  const time = scheduleHost.getProductTime();
   const date = time.input.parseDateValue(dateValue);
   if (date == null) return null;
   const instant = time.input.combine(date, hm);
@@ -498,10 +499,10 @@ const timedEndInstant = computed<Instant | null>(() =>
 const timedStartLabel = computed(() =>
   timedStartInstant.value == null
     ? '—'
-    : scheduleUiHost.formatProductDateTime(timedStartInstant.value),
+    : scheduleHost.formatProductDateTime(timedStartInstant.value),
 );
 const timedEndLabel = computed(() =>
-  timedEndInstant.value == null ? '—' : scheduleUiHost.formatProductDateTime(timedEndInstant.value),
+  timedEndInstant.value == null ? '—' : scheduleHost.formatProductDateTime(timedEndInstant.value),
 );
 
 const durationLabel = computed(() => {
@@ -542,7 +543,7 @@ const attendeesChipLabel = computed(() =>
 );
 
 function setInstantFields(target: 'start' | 'end', value: number): void {
-  const time = scheduleUiHost.getProductTime();
+  const time = scheduleHost.getProductTime();
   const date = String(time.input.dateValue(value));
   const hm = String(time.input.timeValue(value));
 
@@ -588,7 +589,7 @@ function setAllDay(value: boolean): void {
     timedEndInstant.value == null ||
     timedEndInstant.value <= timedStartInstant.value
   ) {
-    const time = scheduleUiHost.getProductTime();
+    const time = scheduleHost.getProductTime();
     const startDate = time.input.parseDateValue(formData.startDate);
     if (startDate == null) return;
     const start = time.input.combine(startDate, formData.startTime || '09:00');
@@ -611,7 +612,7 @@ function seedDefaultRange(): void {
 }
 
 function seedInitialRange(range: InitialScheduleRange): void {
-  const time = scheduleUiHost.getProductTime();
+  const time = scheduleHost.getProductTime();
 
   if (range.allDay) {
     formData.allDay = true;
@@ -661,7 +662,7 @@ function closeNow(): void {
   submitError.value = '';
 }
 
-const { requestClose } = scheduleUiHost.useDialogCloseGuard({
+const { requestClose } = scheduleHost.useDialogCloseGuard({
   dirty: isDirty,
   busy,
   onClose: closeNow,
@@ -686,7 +687,7 @@ async function handleSubmit(): Promise<void> {
   if (!props.modelValue || busy.value) return;
   titleTouched.value = true;
   if (!formData.title.trim()) return;
-  const time = scheduleUiHost.getProductTime();
+  const time = scheduleHost.getProductTime();
   const startDate = time.input.parseDateValue(formData.startDate);
   const endDate = time.input.parseDateValue(formData.endDate);
 
@@ -753,7 +754,7 @@ watch(
     formData.location = schedule.location || '';
     formData.attendees = schedule.attendees ? [...schedule.attendees] : [];
 
-    const time = scheduleUiHost.getProductTime();
+    const time = scheduleHost.getProductTime();
     if (schedule.range.kind === 'AllDay') {
       formData.allDay = true;
       formData.startDate = schedule.range.start;

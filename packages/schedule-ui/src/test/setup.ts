@@ -1,12 +1,15 @@
-import '@schedule-ui-test-host/test/setup';
+import { config } from '@vue/test-utils';
 import { beforeAll } from 'vitest';
+import '@schedule-ui-test-host/test/setup';
 
-// The host implementation lives in app-vue and is shared through the
-// @schedule-ui-test-host alias. Bind it lazily: a static import here would
-// evaluate that module (and its `useConfirm` import from
-// @memoflow/ui-vue-shadcn) before a spec's hoisted vi.mock runs, so specs that
-// intercept the confirm dialog would silently get the real one.
+// Resolve the real host after each spec's hoisted mocks have been registered,
+// then provide it through the same Vue provide/inject seam production uses.
 beforeAll(async () => {
-  const { bindDefaultScheduleUiHost } = await import('./test-host');
-  bindDefaultScheduleUiHost();
-});
+  const { SCHEDULE_UI_HOST_KEY } = await import('../schedule-ui-host');
+  const { createScheduleUiTestHost } = await import('./test-host');
+  const host = createScheduleUiTestHost();
+  config.global.provide = {
+    ...(config.global.provide ?? {}),
+    [SCHEDULE_UI_HOST_KEY as symbol]: host,
+  };
+}, 60_000);

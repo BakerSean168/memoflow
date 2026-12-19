@@ -7,18 +7,19 @@ import type {
 import type { Result } from '@memoflow/transport-contracts/result';
 import { fail } from '@memoflow/transport-contracts/result';
 import type { ScheduleContext } from './useScheduleContext';
-import { scheduleUiHost } from '../schedule-ui-host';
+import { useScheduleUiHost, type ScheduleTimePort } from '../schedule-ui-host';
 
 function overlapsPlannerWindow(
   entry: CalendarEntryClientDTO,
   startTime: number,
   endTime: number,
+  host: ScheduleTimePort,
 ): boolean {
   if (entry.range.kind === 'Timed') {
     return entry.range.start < endTime && entry.range.end > startTime;
   }
 
-  const time = scheduleUiHost.getProductTime();
+  const time = host.getProductTime();
   const startDate = String(time.calendar.toYmd(startTime));
   const endDate = String(time.calendar.toYmd(Math.max(startTime, endTime - 1)));
   const entryEnd = entry.range.end ?? entry.range.start;
@@ -26,15 +27,16 @@ function overlapsPlannerWindow(
 }
 
 export function useScheduleCalendar(ctx: ScheduleContext) {
+  const scheduleHost = useScheduleUiHost();
   const { store, service, handleError } = ctx;
-  const runtime = scheduleUiHost.useServerStateRuntime();
-  const resolveIdentityScope = scheduleUiHost.useServerStateIdentityScope();
+  const runtime = scheduleHost.useServerStateRuntime();
+  const resolveIdentityScope = scheduleHost.useServerStateIdentityScope();
 
   function patchCachedEntries(
     update: (current: CalendarEntryClientDTO[]) => CalendarEntryClientDTO[],
   ): void {
     runtime.queryClient.setQueryData<CalendarEntryClientDTO[]>(
-      scheduleUiHost.scheduleCalendarQueryKeys.entries(resolveIdentityScope()),
+      scheduleHost.scheduleCalendarQueryKeys.entries(resolveIdentityScope()),
       (current) => update(current ?? []),
     );
   }
@@ -45,7 +47,7 @@ export function useScheduleCalendar(ctx: ScheduleContext) {
     options: { force?: boolean } = {},
   ): Promise<CalendarEntryClientDTO[]> {
     const identityScope = resolveIdentityScope();
-    const queryKey = scheduleUiHost.scheduleCalendarQueryKeys.entries(identityScope);
+    const queryKey = scheduleHost.scheduleCalendarQueryKeys.entries(identityScope);
     const cachedEntries = runtime.queryClient.getQueryData<CalendarEntryClientDTO[]>(queryKey);
     if (cachedEntries) {
       // The shared store mirrors the full owner facts, not the requested window:
@@ -64,7 +66,7 @@ export function useScheduleCalendar(ctx: ScheduleContext) {
       // shared store to its own window when deriving projections.
       const allEntries = await runtime.queryClient.fetchQuery<CalendarEntryClientDTO[]>({
         queryKey,
-        staleTime: options.force ? 0 : scheduleUiHost.SCHEDULE_CALENDAR_STALE_TIME_MS,
+        staleTime: options.force ? 0 : scheduleHost.SCHEDULE_CALENDAR_STALE_TIME_MS,
         queryFn: async () => {
           const result = await service.getSchedulesByAccount();
           if (!result.ok) throw result.error;
@@ -74,7 +76,7 @@ export function useScheduleCalendar(ctx: ScheduleContext) {
       // A response for the previous identity must not repaint the next identity's store.
       if (identityScope !== resolveIdentityScope()) return [];
       const entries = allEntries.filter((entry) =>
-        overlapsPlannerWindow(entry, startTime, endTime),
+        overlapsPlannerWindow(entry, startTime, endTime, scheduleHost),
       );
       store.setCalendarEntries(allEntries);
       return entries;
@@ -90,7 +92,7 @@ export function useScheduleCalendar(ctx: ScheduleContext) {
   async function createCalendarEntry(data: CreateScheduleRequest) {
     store.setError(null);
     try {
-      const request = scheduleUiHost.sanitizeForIpc(data) as unknown as CreateScheduleRequest;
+      const request = scheduleHost.sanitizeForIpc(data) as unknown as CreateScheduleRequest;
       const result = data.autoDetectConflicts
         ? await service.createScheduleWithConflictDetection(request)
         : await service.createSchedule(request);
@@ -117,7 +119,7 @@ export function useScheduleCalendar(ctx: ScheduleContext) {
     try {
       const result = await service.updateSchedule(
         id,
-        scheduleUiHost.sanitizeForIpc(data) as unknown as UpdateScheduleRequest,
+        scheduleHost.sanitizeForIpc(data) as unknown as UpdateScheduleRequest,
       );
       if (result.ok) {
         const nextEntries = store.calendarEntries.map((entry) =>

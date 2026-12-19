@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDefaultUserPreferenceProfile } from '@memoflow/setting-contracts';
-import { setProductTimePreferences } from '@schedule-ui-test-host/shared/utils/product-time';
+import {
+  getProductTime,
+  productTimeRevision,
+  setProductTimePreferences,
+} from '@schedule-ui-test-host/shared/utils/product-time';
+import type { ScheduleTimePort } from '../schedule-ui-host';
 import {
   calendarEventSourceLabel,
   formatCapsuleTime,
@@ -22,6 +27,7 @@ function event(
 }
 
 describe('schedule capsule helpers (V2 §2 / §6.3)', () => {
+  const scheduleTime: ScheduleTimePort = { getProductTime, productTimeRevision };
   beforeEach(() => {
     const profile = createDefaultUserPreferenceProfile();
     setProductTimePreferences({
@@ -45,7 +51,7 @@ describe('schedule capsule helpers (V2 §2 / §6.3)', () => {
       startTime: now + 60 * 60_000,
       endTime: now + 90 * 60_000,
     });
-    const snap = resolveScheduleCapsule([next, current], now);
+    const snap = resolveScheduleCapsule([next, current], now, scheduleTime);
     expect(snap.kind).toBe('current');
     expect(snap.event?.id).toBe('c1');
   });
@@ -57,7 +63,7 @@ describe('schedule capsule helpers (V2 §2 / §6.3)', () => {
       startTime: now + 25 * 60_000,
       endTime: now + 55 * 60_000,
     });
-    const snap = resolveScheduleCapsule([next], now);
+    const snap = resolveScheduleCapsule([next], now, scheduleTime);
     expect(snap.kind).toBe('upcoming');
     expect(snap.minutesUntilStart).toBe(25);
   });
@@ -84,8 +90,9 @@ describe('schedule capsule helpers (V2 §2 / §6.3)', () => {
         }),
       ],
       now,
+      scheduleTime,
     );
-    const currentLabel = formatScheduleCapsuleLabel(currentSnap, t);
+    const currentLabel = formatScheduleCapsuleLabel(currentSnap, t, scheduleTime);
     expect(currentLabel).toContain('shell.schedule.current');
     expect(currentLabel).toContain('Deep Work');
 
@@ -99,8 +106,9 @@ describe('schedule capsule helpers (V2 §2 / §6.3)', () => {
         }),
       ],
       now,
+      scheduleTime,
     );
-    const upcomingLabel = formatScheduleCapsuleLabel(upcomingSnap, t);
+    const upcomingLabel = formatScheduleCapsuleLabel(upcomingSnap, t, scheduleTime);
     expect(upcomingLabel).toContain('shell.schedule.upcoming');
     expect(upcomingLabel).toContain('30');
   });
@@ -112,11 +120,11 @@ describe('schedule capsule helpers (V2 §2 / §6.3)', () => {
       regional: { ...profile.regional, timeZone: 'America/New_York' },
     });
 
-    expect(formatCapsuleTime(Date.parse('2026-03-08T13:05:00.000Z'))).toBe('09:05');
+    expect(formatCapsuleTime(Date.parse('2026-03-08T13:05:00.000Z'), scheduleTime)).toBe('09:05');
   });
 
   it('formats session HH:mm without host timezone drift', () => {
     const ms = Date.UTC(2026, 6, 13, 9, 5, 0, 0);
-    expect(formatCapsuleTime(ms)).toBe('09:05');
+    expect(formatCapsuleTime(ms, scheduleTime)).toBe('09:05');
   });
 });

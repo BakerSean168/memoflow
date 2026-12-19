@@ -26,7 +26,7 @@ import {
   type PlannerProductTimePort,
 } from '../planner';
 import { plannerProjectionSourceLabel } from '../planner/planner-presentation';
-import { scheduleUiHost } from '../schedule-ui-host';
+import { useScheduleUiHost, type ScheduleTimePort } from '../schedule-ui-host';
 
 const PLANNER_GOAL_PAGE_SIZE = 100;
 const PLANNER_TASK_PLAN_LIMIT = 200;
@@ -58,10 +58,10 @@ export interface CalendarEventItem {
  * Residual 1321: padStart dual retired onto padTwoDigits sole (Date|number key contract stays local).
  * TIME-1206: date keys are canonical session-calendar Ymd values, not Date-derived storage encodings.
  */
-export function toLocalDateKey(value: Date | number): string {
-  void scheduleUiHost.productTimeRevision.value;
+export function toLocalDateKey(value: Date | number, host: ScheduleTimePort): string {
+  void host.productTimeRevision.value;
   const instant = typeof value === 'number' ? value : value.getTime();
-  return String(scheduleUiHost.getProductTime().calendar.toYmd(instant));
+  return String(host.getProductTime().calendar.toYmd(instant));
 }
 
 /**
@@ -79,6 +79,7 @@ function projectionOverlapsWindow(
   projection: CalendarEventProjection,
   windowStart: number,
   windowEnd: number,
+  host: ScheduleTimePort,
 ): boolean {
   if (!projection.allDay) {
     const start = Number(projection.start);
@@ -86,7 +87,7 @@ function projectionOverlapsWindow(
     if (end == null) return start >= windowStart && start < windowEnd;
     return start < windowEnd && end > windowStart;
   }
-  const time = scheduleUiHost.getProductTime();
+  const time = host.getProductTime();
   const startKey = String(time.calendar.toYmd(windowStart));
   const endKey = String(time.calendar.toYmd(Math.max(windowStart, windowEnd - 1)));
   const projectionEnd = projection.end == null ? projection.start : projection.end;
@@ -108,9 +109,9 @@ export function calendarEventSourceLabel(
  * TIME-1206: formatCapsuleTime is a thin session Product Time presentation helper.
  * Thin schedule alias for shell capsule consumers (same HH:mm local padStart contract).
  */
-export function formatCapsuleTime(ms: number): string {
-  void scheduleUiHost.productTimeRevision.value;
-  return scheduleUiHost.getProductTime().format.hm(ms);
+export function formatCapsuleTime(ms: number, host: ScheduleTimePort): string {
+  void host.productTimeRevision.value;
+  return host.getProductTime().format.hm(ms);
 }
 
 export type ScheduleCapsuleSnapshot = {
@@ -126,13 +127,15 @@ export type ScheduleCapsuleSnapshot = {
  */
 export function resolveScheduleCapsule(
   events: CalendarEventItem[],
-  nowMs: number = Date.now(),
+  nowMs: number,
+  host: ScheduleTimePort,
 ): ScheduleCapsuleSnapshot {
-  const todayKey = toLocalDateKey(nowMs);
+  const todayKey = toLocalDateKey(nowMs, host);
   const todays = events
     .filter(
       (event) =>
-        toLocalDateKey(event.startTime) === todayKey || toLocalDateKey(event.endTime) === todayKey,
+        toLocalDateKey(event.startTime, host) === todayKey ||
+        toLocalDateKey(event.endTime, host) === todayKey,
     )
     .sort((a, b) => a.startTime - b.startTime);
 
@@ -189,9 +192,10 @@ const TERMINAL_TASK_STATUSES = new Set(['Completed', 'Skipped', 'Missed']);
 export function deriveScheduleCapsuleGroups(
   projections: readonly CalendarEventProjection[],
   capsuleEvents: readonly CalendarEventItem[],
-  nowMs: number = Date.now(),
+  nowMs: number,
+  host: ScheduleTimePort,
 ): ScheduleCapsuleGroup[] {
-  const today = toLocalDateKey(nowMs);
+  const today = toLocalDateKey(nowMs, host);
   const eventByKey = new Map(
     capsuleEvents.map((event) => [`${event.source}:${event.sourceId ?? ''}`, event]),
   );
@@ -227,11 +231,12 @@ export function deriveScheduleCapsuleGroups(
       const start = Number(projection.start);
       if (projection.end == null) {
         // Point-like marker: only a future occurrence today is still relevant.
-        if (start > nowMs && toLocalDateKey(start) === today) kind = 'upcoming';
+        if (start > nowMs && toLocalDateKey(start, host) === today) kind = 'upcoming';
       } else {
         const end = Number(projection.end);
         const intersectsToday =
-          toLocalDateKey(start) <= today && toLocalDateKey(Math.max(start, end - 1)) >= today;
+          toLocalDateKey(start, host) <= today &&
+          toLocalDateKey(Math.max(start, end - 1), host) >= today;
         if (intersectsToday && end > nowMs) {
           kind = start <= nowMs ? 'in-progress' : 'upcoming';
         }
@@ -258,6 +263,7 @@ export function deriveScheduleCapsuleGroups(
 export function formatScheduleCapsuleLabel(
   snapshot: ScheduleCapsuleSnapshot,
   t: (key: string, params?: Record<string, unknown>) => string,
+  host: ScheduleTimePort,
 ): string | null {
   if (snapshot.kind === 'empty' || !snapshot.event) return null;
   const event = snapshot.event;
@@ -266,13 +272,13 @@ export function formatScheduleCapsuleLabel(
       return t('shell.schedule.currentAllDay', { title: event.title });
     }
     return t('shell.schedule.current', {
-      start: formatCapsuleTime(event.startTime),
-      end: formatCapsuleTime(event.endTime),
+      start: formatCapsuleTime(event.startTime, host),
+      end: formatCapsuleTime(event.endTime, host),
       title: event.title,
     });
   }
   return t('shell.schedule.upcoming', {
-    start: formatCapsuleTime(event.startTime),
+    start: formatCapsuleTime(event.startTime, host),
     title: event.title,
     minutes: snapshot.minutesUntilStart ?? 0,
   });
@@ -281,8 +287,8 @@ export function formatScheduleCapsuleLabel(
 // ============ 转换工具函数 ============
 
 /** Product-time seam shared by the canonical Planner projection and the legacy renderer adapter. */
-function plannerProductTimePort(): PlannerProductTimePort {
-  const time = scheduleUiHost.getProductTime();
+function plannerProductTimePort(host: ScheduleTimePort): PlannerProductTimePort {
+  const time = host.getProductTime();
   return {
     combine: (date, hm) => time.input.combine(date, hm),
   };
@@ -295,10 +301,11 @@ function plannerProductTimePort(): PlannerProductTimePort {
  */
 function projectionToCalendarEventItem(
   projection: CalendarEventProjection,
+  host: ScheduleTimePort,
   conflictingSourceKeys: ReadonlySet<string> = new Set(),
   taskPlanId?: string,
 ): CalendarEventItem {
-  const time = scheduleUiHost.getProductTime();
+  const time = host.getProductTime();
   const startTime = projection.allDay
     ? Number(time.codec.startOfYmd(projection.start))
     : Number(projection.start);
@@ -329,16 +336,17 @@ function projectionToCalendarEventItem(
 export function taskOccurrencesToEvents(
   instances: TaskOccurrenceClientDTO[],
   templates: TaskPlanClientDTO[],
+  host: ScheduleTimePort,
 ): CalendarEventItem[] {
   const templateMap = new Map(templates.map((template) => [String(template.id), template]));
-  const time = plannerProductTimePort();
+  const time = plannerProductTimePort(host);
   return instances.flatMap((instance) => {
     const projection = projectTaskOccurrence(
       instance,
       templateMap.get(String(instance.planId)),
       time,
     );
-    return projection ? [projectionToCalendarEventItem(projection)] : [];
+    return projection ? [projectionToCalendarEventItem(projection, host)] : [];
   });
 }
 
@@ -374,18 +382,16 @@ function isAccessDeniedError(error: unknown): boolean {
 }
 
 export function useCalendarView() {
+  const scheduleHost = useScheduleUiHost();
   const schedule = useSchedule();
-  const task = scheduleUiHost.useTask();
-  const goalService = scheduleUiHost.useStrictInject(
-    scheduleUiHost.GOAL_SERVICE_KEY,
-    'GoalService',
-  );
-  const routineService = scheduleUiHost.useStrictInject(
-    scheduleUiHost.ROUTINE_SERVICE_KEY,
+  const task = scheduleHost.useTask();
+  const goalService = scheduleHost.useStrictInject(scheduleHost.GOAL_SERVICE_KEY, 'GoalService');
+  const routineService = scheduleHost.useStrictInject(
+    scheduleHost.ROUTINE_SERVICE_KEY,
     'RoutineService',
   );
-  const runtime = scheduleUiHost.useServerStateRuntime();
-  const resolveIdentityScope = scheduleUiHost.useServerStateIdentityScope();
+  const runtime = scheduleHost.useServerStateRuntime();
+  const resolveIdentityScope = scheduleHost.useServerStateIdentityScope();
   const plannerGoals = ref<Parameters<typeof projectPlannerReadModel>[0]['goals']>([]);
   const plannerRoutineOccurrences = ref<
     Parameters<typeof projectPlannerReadModel>[0]['routineOccurrences']
@@ -437,7 +443,7 @@ export function useCalendarView() {
       taskPlans: Array.isArray(templatesRaw) ? templatesRaw : [],
       goals: plannerGoals.value,
       routineOccurrences: plannerRoutineOccurrences.value,
-      time: plannerProductTimePort(),
+      time: plannerProductTimePort(scheduleHost),
     });
     // The shared stores hold every fetched window's facts; this instance only
     // renders its own window, so a narrow fetch elsewhere can neither wipe nor
@@ -446,8 +452,10 @@ export function useCalendarView() {
     const start = windowStart.value;
     const end = windowEnd.value;
     if (start <= 0 || end <= start) return projected;
-    void scheduleUiHost.productTimeRevision.value;
-    return projected.filter((projection) => projectionOverlapsWindow(projection, start, end));
+    void scheduleHost.productTimeRevision.value;
+    return projected.filter((projection) =>
+      projectionOverlapsWindow(projection, start, end, scheduleHost),
+    );
   });
 
   /** Pure cross-owner conflict read model. No owner projection stores conflict truth. */
@@ -472,6 +480,7 @@ export function useCalendarView() {
       .map((projection) =>
         projectionToCalendarEventItem(
           projection,
+          scheduleHost,
           conflictingSourceKeys.value,
           projection.sourceType === 'task'
             ? taskPlanIdByOccurrenceId.value.get(projection.sourceId)
@@ -491,6 +500,7 @@ export function useCalendarView() {
       .map((projection) =>
         projectionToCalendarEventItem(
           projection,
+          scheduleHost,
           conflictingSourceKeys.value,
           projection.sourceType === 'task'
             ? taskPlanIdByOccurrenceId.value.get(projection.sourceId)
@@ -529,7 +539,7 @@ export function useCalendarView() {
   }
 
   function toPlannerRoutineOccurrences(
-    occurrences: Awaited<ReturnType<typeof scheduleUiHost.fetchRoutineUpcomingCached>>,
+    occurrences: Awaited<ReturnType<typeof scheduleHost.fetchRoutineUpcomingCached>>,
   ) {
     return occurrences.map((occurrence) => ({
       identityId: occurrence.identityId,
@@ -546,8 +556,8 @@ export function useCalendarView() {
 
   function fetchPlannerGoals(force: boolean, identityScope: string) {
     return runtime.queryClient.fetchQuery<GoalClientDTO[]>({
-      queryKey: scheduleUiHost.plannerOwnerQueryKeys.goals(identityScope),
-      staleTime: force ? 0 : scheduleUiHost.PLANNER_OWNER_STALE_TIME_MS,
+      queryKey: scheduleHost.plannerOwnerQueryKeys.goals(identityScope),
+      staleTime: force ? 0 : scheduleHost.PLANNER_OWNER_STALE_TIME_MS,
       queryFn: async () => {
         const collectedGoals: GoalClientDTO[] = [];
         let page = 1;
@@ -588,7 +598,7 @@ export function useCalendarView() {
     try {
       const [goalsResult, routinesResult] = await Promise.allSettled([
         fetchPlannerGoals(force, identityScopeAtRead),
-        scheduleUiHost.fetchRoutineUpcomingCached({
+        scheduleHost.fetchRoutineUpcomingCached({
           queryClient: runtime.queryClient,
           identityScope: identityScopeAtRead,
           service: routineService,
@@ -646,7 +656,7 @@ export function useCalendarView() {
     const generation = ++ownerReadGeneration;
     beginOwnerRead();
     try {
-      const occurrences = await scheduleUiHost.fetchRoutineUpcomingCached({
+      const occurrences = await scheduleHost.fetchRoutineUpcomingCached({
         queryClient: runtime.queryClient,
         identityScope: resolveIdentityScope(),
         service: routineService,
@@ -700,9 +710,9 @@ export function useCalendarView() {
 
   function hasCachedRead(scope: string): boolean {
     return (
-      runtime.queryClient.getQueryData(scheduleUiHost.scheduleCalendarQueryKeys.entries(scope)) !==
+      runtime.queryClient.getQueryData(scheduleHost.scheduleCalendarQueryKeys.entries(scope)) !==
         undefined ||
-      runtime.queryClient.getQueryData(scheduleUiHost.plannerOwnerQueryKeys.goals(scope)) !==
+      runtime.queryClient.getQueryData(scheduleHost.plannerOwnerQueryKeys.goals(scope)) !==
         undefined
     );
   }
@@ -736,8 +746,8 @@ export function useCalendarView() {
     windowStart.value = startTime;
     windowEnd.value = endTime;
     wholeDayWindow.value =
-      startTime === scheduleUiHost.startOfDayMs(startTime) &&
-      endTime === scheduleUiHost.endOfDayMs(startTime);
+      startTime === scheduleHost.startOfDayMs(startTime) &&
+      endTime === scheduleHost.endOfDayMs(startTime);
 
     // Fail closed without an identity: no cache is read or written for the empty scope.
     if (!scopeAtRead) {
@@ -761,9 +771,8 @@ export function useCalendarView() {
     if (generation !== readGeneration || scopeAtRead !== identityScope.value) return;
 
     const scheduleQueryError =
-      runtime.queryClient.getQueryState(
-        scheduleUiHost.scheduleCalendarQueryKeys.entries(scopeAtRead),
-      )?.error ?? null;
+      runtime.queryClient.getQueryState(scheduleHost.scheduleCalendarQueryKeys.entries(scopeAtRead))
+        ?.error ?? null;
     const scheduleStoreError = (schedule as { error?: { value: string | null } }).error?.value;
     const taskError = (task as { error?: { value: unknown } }).error?.value ?? null;
     const scheduleFailed = scheduleQueryError != null || scheduleStoreError != null;
@@ -801,15 +810,15 @@ export function useCalendarView() {
 
   /** Retry the currently displayed range (or today) through a forced owner read. */
   async function retryCurrentRange(nowMs: number = Date.now()): Promise<void> {
-    const start = windowStart.value > 0 ? windowStart.value : scheduleUiHost.startOfDayMs(nowMs);
-    const end = windowEnd.value > 0 ? windowEnd.value : scheduleUiHost.endOfDayMs(nowMs);
+    const start = windowStart.value > 0 ? windowStart.value : scheduleHost.startOfDayMs(nowMs);
+    const end = windowEnd.value > 0 ? windowEnd.value : scheduleHost.endOfDayMs(nowMs);
     await fetchForRange(start, end, { force: true });
   }
 
   /** Ensure today's events are loaded (shell capsule). */
   async function ensureTodayLoaded(nowMs: number = Date.now()) {
-    const start = scheduleUiHost.startOfDayMs(nowMs);
-    const end = scheduleUiHost.endOfDayMs(nowMs);
+    const start = scheduleHost.startOfDayMs(nowMs);
+    const end = scheduleHost.endOfDayMs(nowMs);
     // Avoid refetch thrash if window already covers today.
     if (windowStart.value <= start && windowEnd.value >= end && windowEnd.value > 0) {
       return;
@@ -818,7 +827,7 @@ export function useCalendarView() {
   }
 
   function getScheduleCapsuleSnapshot(nowMs: number = Date.now()): ScheduleCapsuleSnapshot {
-    return resolveScheduleCapsule(capsuleEvents.value, nowMs);
+    return resolveScheduleCapsule(capsuleEvents.value, nowMs, scheduleHost);
   }
 
   // Mounted Planner/capsule consumers re-read the current range through the same authority
@@ -843,20 +852,17 @@ export function useCalendarView() {
     if (previous === undefined) return;
     resetScopeState();
     if (!next) return;
-    void fetchForRange(
-      scheduleUiHost.startOfDayMs(Date.now()),
-      scheduleUiHost.endOfDayMs(Date.now()),
-    );
+    void fetchForRange(scheduleHost.startOfDayMs(Date.now()), scheduleHost.endOfDayMs(Date.now()));
   });
 
   // Session date/time-zone change: rebuild a whole-day window instead of reusing
   // yesterday's cached range as today's.
   watch(
-    () => scheduleUiHost.productTimeRevision.value,
+    () => scheduleHost.productTimeRevision.value,
     () => {
       if (!hasLoaded.value || !wholeDayWindow.value) return;
-      const start = scheduleUiHost.startOfDayMs(Date.now());
-      const end = scheduleUiHost.endOfDayMs(Date.now());
+      const start = scheduleHost.startOfDayMs(Date.now());
+      const end = scheduleHost.endOfDayMs(Date.now());
       if (start === windowStart.value && end === windowEnd.value) return;
       dataScope.value = null;
       void fetchForRange(start, end, { force: true });

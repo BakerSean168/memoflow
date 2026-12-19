@@ -53,7 +53,7 @@
       "forbidElements": ["DevScheduleDebugPanel"],
       "forbidIdentifiers": ["scheduleTasks"],
       "requireExpressions": [
-        "scheduleUiHost.useStrictInject(scheduleUiHost.GOAL_SERVICE_KEY, 'GoalService')"
+        "scheduleHost.useStrictInject(scheduleHost.GOAL_SERVICE_KEY, 'GoalService')"
       ],
       "requireExpressionPatterns": [
         {
@@ -84,7 +84,7 @@
       "requireExpressions": [],
       "requireExpressionPatterns": [
         {
-          "pattern": "scheduleUiHost\\.useStrictInject\\(\\s*scheduleUiHost\\.ROUTINE_SERVICE_KEY,\\s*'RoutineService',?\\s*\\)"
+          "pattern": "scheduleHost\\.useStrictInject\\(\\s*scheduleHost\\.ROUTINE_SERVICE_KEY,\\s*'RoutineService',?\\s*\\)"
         }
       ],
       "requireObjectProperties": [

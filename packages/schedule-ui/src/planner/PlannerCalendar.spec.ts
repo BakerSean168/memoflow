@@ -9,8 +9,10 @@ import type {
   PlannerConflictProjection,
 } from '@memoflow/schedule-contracts';
 import PlannerCalendar from './PlannerCalendar.vue';
-import { scheduleUiHost } from '../schedule-ui-host';
-import { setProductTimePreferences } from '@schedule-ui-test-host/shared/utils/product-time';
+import {
+  getProductTime,
+  setProductTimePreferences,
+} from '@schedule-ui-test-host/shared/utils/product-time';
 
 const scheduleProjection: Extract<CalendarEventProjection, { sourceType: 'schedule' }> = {
   identityId: 'identity-1',
@@ -374,9 +376,7 @@ describe('PlannerCalendar production renderer (PLAN-4304)', () => {
     expect(emitted).toHaveLength(1);
     const [date] = emitted![0] as [Date];
     expect(date).toBeInstanceOf(Date);
-    expect(String(scheduleUiHost.getProductTime().calendar.toYmd(date.getTime()))).toBe(
-      '2026-08-27',
-    );
+    expect(String(getProductTime().calendar.toYmd(date.getTime()))).toBe('2026-08-27');
 
     wrapper.unmount();
   });

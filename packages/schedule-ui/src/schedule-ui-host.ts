@@ -1,4 +1,4 @@
-import type { Component, InjectionKey, Ref } from 'vue';
+import { inject, type Component, type InjectionKey, type Ref } from 'vue';
 import type { QueryClient } from '@tanstack/vue-query';
 import type { Result } from '@memoflow/transport-contracts/result';
 import type { GoalClientDTO } from '@memoflow/goal-contracts';
@@ -106,9 +106,31 @@ export interface ScheduleUiHost extends PlatformRendererHost {
   >;
 }
 
-// Bound once in the renderer composition root. The host retains DI, cache,
-// locale and platform ownership; Schedule surfaces only consume this port.
-export let scheduleUiHost: ScheduleUiHost;
-export function bindScheduleUiHost(host: ScheduleUiHost): void {
-  scheduleUiHost = host;
+/**
+ * Narrow Product Time host port consumed by pure Schedule/Planner helpers.
+ *
+ * They receive the resolved host explicitly instead of reading a module-level
+ * mutable singleton (#1677 决策 2).
+ */
+export type ScheduleTimePort = Pick<ScheduleUiHost, 'getProductTime' | 'productTimeRevision'>;
+
+/**
+ * Scoped injection key for the Schedule renderer host (#1677 决策 2).
+ *
+ * The host is provided once by the renderer composition root (`app-vue`) and
+ * resolved through Vue's provide/inject tree. No module-level mutable singleton
+ * is bound any more, so multiple renderer instances and unit tests each own
+ * an isolated host.
+ */
+export const SCHEDULE_UI_HOST_KEY: InjectionKey<ScheduleUiHost> = Symbol('ScheduleUiHost');
+
+/** Resolve the provided Schedule host; throws when mounted outside the composition root. */
+export function useScheduleUiHost(): ScheduleUiHost {
+  const host = inject(SCHEDULE_UI_HOST_KEY, null);
+  if (!host) {
+    throw new Error(
+      'ScheduleUiHost is not provided. Provide it via SCHEDULE_UI_HOST_KEY in the renderer composition root.',
+    );
+  }
+  return host;
 }

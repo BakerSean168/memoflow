@@ -6,7 +6,7 @@ import type { GoalClientDTO } from '@memoflow/goal-contracts';
 import type { RoutineUpcomingOccurrence } from '@memoflow/routine-contracts';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import { useScheduleStore } from '@memoflow/schedule-ui';
-import { scheduleUiHost } from '@memoflow/schedule-ui/host';
+import { useScheduleUiHost, type ScheduleUiHost } from '@memoflow/schedule-ui/host';
 import { useTaskStore } from '@memoflow/task-ui';
 import {
   GOAL_SERVICE_KEY,
@@ -84,9 +84,10 @@ function atOccurrence(
   id: string,
   planId: string,
   targetMs: number,
+  scheduleHost: ScheduleUiHost,
   status = 'Pending',
 ): TaskOccurrenceClientDTO {
-  const time = scheduleUiHost.getProductTime();
+  const time = scheduleHost.getProductTime();
   return {
     id,
     planId,
@@ -169,11 +170,11 @@ interface ScenarioData {
   seed?: CalendarEntryClientDTO[];
 }
 
-function scenarioData(scenario: Scenario, now: number): ScenarioData {
-  const time = scheduleUiHost.getProductTime();
+function scenarioData(scenario: Scenario, now: number, scheduleHost: ScheduleUiHost): ScenarioData {
+  const time = scheduleHost.getProductTime();
   const today = String(time.calendar.toYmd(now));
-  const dayStart = scheduleUiHost.startOfDayMs(now);
-  const dayEnd = scheduleUiHost.endOfDayMs(now);
+  const dayStart = scheduleHost.startOfDayMs(now);
+  const dayEnd = scheduleHost.endOfDayMs(now);
   const data: ScenarioData = {
     entries: [],
     occurrences: [],
@@ -193,7 +194,9 @@ function scenarioData(scenario: Scenario, now: number): ScenarioData {
         timed('schedule-client', '客户沟通', now + 70 * MINUTE, now + 110 * MINUTE),
       );
       data.plans.push(plan('plan-review', '提交评审材料'));
-      data.occurrences.push(atOccurrence('task-review', 'plan-review', now + 2 * HOUR));
+      data.occurrences.push(
+        atOccurrence('task-review', 'plan-review', now + 2 * HOUR, scheduleHost),
+      );
       data.routines.push(routineFact('routine-stand', '站立活动', now + 3 * HOUR));
       break;
     case 'same-start':
@@ -211,7 +214,9 @@ function scenarioData(scenario: Scenario, now: number): ScenarioData {
       data.entries.push(timed('schedule-overnight', '跨夜部署', dayStart - HOUR, now + HOUR));
       data.entries.push(timed('schedule-late', '深夜评审', dayEnd - HOUR, dayEnd + 3 * HOUR));
       data.plans.push(plan('plan-deploy', '提交部署记录'));
-      data.occurrences.push(atOccurrence('task-deploy', 'plan-deploy', now + 3 * HOUR));
+      data.occurrences.push(
+        atOccurrence('task-deploy', 'plan-deploy', now + 3 * HOUR, scheduleHost),
+      );
       data.routines.push(routineFact('routine-wind', '收尾检查', now + 4 * HOUR));
       break;
     case 'empty':
@@ -289,9 +294,10 @@ const meta = {
     return {
       components: { ScheduleCapsulePreview },
       setup() {
+        const scheduleHost = useScheduleUiHost();
         const now = Date.now();
-        const data = scenarioData(scenario, now);
-        const runtime = scheduleUiHost.useServerStateRuntime();
+        const data = scenarioData(scenario, now, scheduleHost);
+        const runtime = scheduleHost.useServerStateRuntime();
         const identity = ref('identity-a');
         const identitySwitch = scenario === 'identity-change';
 
@@ -305,11 +311,11 @@ const meta = {
         }
 
         // The preview reads the renderer-provided scope; seed the cache under that key.
-        const scope = scheduleUiHost.useServerStateIdentityScope()();
+        const scope = scheduleHost.useServerStateIdentityScope()();
         if (data.seed !== undefined) {
           // Stale timestamp forces the refresh to hit the injected port instead of the seed.
           runtime.queryClient.setQueryData(
-            scheduleUiHost.scheduleCalendarQueryKeys.entries(scope),
+            scheduleHost.scheduleCalendarQueryKeys.entries(scope),
             data.seed,
             { updatedAt: 1 },
           );

@@ -173,24 +173,29 @@ import PlannerCalendar, {
   type PlannerCalendarView,
   type PlannerVisibleRange,
 } from '../planner/PlannerCalendar.vue';
-import { createPlannerOwnerCommandRouter, type PlannerMutationOutcome } from '../planner';
+import {
+  createPlannerOwnerCommandRouter,
+  createPlannerMutationTimePort,
+  type PlannerMutationOutcome,
+} from '../planner';
 import {
   plannerProjectionDateKey,
   plannerProjectionKeyForUi,
 } from '../planner/planner-presentation';
 import { plannerConflictSourceKeys } from '@memoflow/schedule-client';
-import { scheduleUiHost, type PanelSurfaceStatus } from '../schedule-ui-host';
+import { useScheduleUiHost, type PanelSurfaceStatus } from '../schedule-ui-host';
 
+const scheduleHost = useScheduleUiHost();
 const { ProductSurfaceHeader, ResponsivePrimaryAction, TaskOccurrenceQuickSurface } =
-  scheduleUiHost.components;
+  scheduleHost.components;
 
 const { t, locale } = useI18n();
 const router = useRouter();
 const { projections, conflicts, isLoading, fetchForRange, windowStart, windowEnd, ownerReadError } =
   useCalendarView();
 const schedule = useSchedule();
-const task = scheduleUiHost.useTask();
-const goal = scheduleUiHost.useStrictInject(scheduleUiHost.GOAL_SERVICE_KEY, 'GoalService');
+const task = scheduleHost.useTask();
+const goal = scheduleHost.useStrictInject(scheduleHost.GOAL_SERVICE_KEY, 'GoalService');
 
 // A failed owner-read refresh keeps the current projections; tell the user it is stale.
 watch(ownerReadError, (message) => {
@@ -198,6 +203,7 @@ watch(ownerReadError, (message) => {
 });
 
 const ownerCommands = createPlannerOwnerCommandRouter({
+  time: createPlannerMutationTimePort(scheduleHost),
   schedule: { updateSchedule: schedule.updateCalendarEntry },
   task: {
     rescheduleOccurrence: (id, request) =>
@@ -216,7 +222,7 @@ const dayDetailOpen = ref(false);
 const selectedDate = ref<Date | null>(null);
 const eventDetailOpen = ref(false);
 const selectedDetailEvent = ref<CalendarEventProjection | null>(null);
-scheduleUiHost.useTabObjectTitle(
+scheduleHost.useTabObjectTitle(
   computed(() => {
     const selected = selectedDetailEvent.value;
     if (eventDetailOpen.value && selected) {
@@ -239,12 +245,14 @@ scheduleUiHost.useTabObjectTitle(
 const surfaceStatus = computed<PanelSurfaceStatus>(() =>
   showCreateDialog.value ? 'dirty' : 'clean',
 );
-scheduleUiHost.usePanelSurfaceStatus(surfaceStatus);
+scheduleHost.usePanelSurfaceStatus(surfaceStatus);
 
 const selectedDayEvents = computed<CalendarEventProjection[]>(() => {
   if (!selectedDate.value) return [];
-  const dateStr = toLocalDateKey(selectedDate.value);
-  return projections.value.filter((event) => plannerProjectionDateKey(event) === dateStr);
+  const dateStr = toLocalDateKey(selectedDate.value, scheduleHost);
+  return projections.value.filter(
+    (event) => plannerProjectionDateKey(event, scheduleHost) === dateStr,
+  );
 });
 
 const conflictKeys = computed(() => plannerConflictSourceKeys(conflicts.value));
@@ -265,8 +273,8 @@ function changeView(view: PlannerCalendarView): void {
 }
 
 function formatPeriodTitle(range: PlannerVisibleRange): string {
-  void scheduleUiHost.productTimeRevision.value;
-  const time = scheduleUiHost.getProductTime();
+  void scheduleHost.productTimeRevision.value;
+  const time = scheduleHost.getProductTime();
   const presentation = { locale: locale.value };
 
   if (range.view === 'day') {

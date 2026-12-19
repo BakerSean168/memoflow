@@ -22,7 +22,7 @@ export { createNotificationUiHost, installNotificationUiHost } from './notificat
 export { installSettingUiHost } from './setting-ui-host';
 export { createRepositoryUiHost, installRepositoryUiHost } from './repository-ui-host';
 export { createRoutineUiHost, installRoutineUiHost } from './routine-ui-host';
-export { installScheduleUiHost } from './schedule-ui-host';
+export { createScheduleUiHost, installScheduleUiHost } from './schedule-ui-host';
 export { installPlatformRendererHost } from './platform-ui-host';
 
 export { createAiUiHost, installAiUiHost } from './ai-ui-host';

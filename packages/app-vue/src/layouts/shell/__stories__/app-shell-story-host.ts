@@ -114,7 +114,6 @@ const STAND_IN_PATHS = [
 
 function installRendererHosts(): void {
   installGoalUiHost();
-  installScheduleUiHost();
   installSettingUiHost();
   installTaskUiHost();
 }
@@ -406,6 +405,7 @@ export async function mountPanoramaShell(options: PanoramaMountOptions): Promise
   installRoutineUiHost(app);
   installNotificationUiHost(app);
   installRepositoryUiHost(app);
+  installScheduleUiHost(app);
   const pinia = createPinia();
   const i18n = createI18n({
     legacy: false,

@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createDefaultUserPreferenceProfile } from '@memoflow/setting-contracts';
 import {
   getProductTime,
+  productTimeRevision,
   setProductTimePreferences,
 } from '@schedule-ui-test-host/shared/utils/product-time';
+import type { ScheduleTimePort } from '../schedule-ui-host';
 import { taskOccurrencesToEvents, toLocalDateKey } from './useCalendarView';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { IdentityId } from '@memoflow/shared-primitives';
@@ -78,6 +80,7 @@ function makeInstance(overrides: Partial<TaskOccurrenceClientDTO> = {}): TaskOcc
 }
 
 describe('useCalendarView helpers', () => {
+  const scheduleTime: ScheduleTimePort = { getProductTime, productTimeRevision };
   beforeEach(() => {
     const profile = createDefaultUserPreferenceProfile();
     setProductTimePreferences({
@@ -87,7 +90,7 @@ describe('useCalendarView helpers', () => {
   });
   afterEach(() => setProductTimePreferences(createDefaultUserPreferenceProfile()));
   it('maps all-day task instances to all-day calendar events', () => {
-    const [event] = taskOccurrencesToEvents([makeInstance()], [makeTemplate()]);
+    const [event] = taskOccurrencesToEvents([makeInstance()], [makeTemplate()], scheduleTime);
 
     expect(event).toMatchObject({
       id: 'task-inst-1',
@@ -98,8 +101,8 @@ describe('useCalendarView helpers', () => {
       instanceStatus: 'Pending',
     });
 
-    expect(toLocalDateKey(event.startTime)).toBe('2026-03-18');
-    expect(toLocalDateKey(event.endTime)).toBe('2026-03-18');
+    expect(toLocalDateKey(event.startTime, scheduleTime)).toBe('2026-03-18');
+    expect(toLocalDateKey(event.endTime, scheduleTime)).toBe('2026-03-18');
     expect(event.endTime).toBeGreaterThan(event.startTime);
   });
 
@@ -115,6 +118,7 @@ describe('useCalendarView helpers', () => {
         }),
       ],
       [makeTemplate()],
+      scheduleTime,
     );
 
     expect(event.displayMode).toBe('timed');
@@ -130,12 +134,12 @@ describe('useCalendarView helpers', () => {
     });
 
     const instant = Date.parse('2026-03-08T04:30:00.000Z'); // Mar 7 23:30 in New York
-    expect(toLocalDateKey(instant)).toBe('2026-03-07');
+    expect(toLocalDateKey(instant, scheduleTime)).toBe('2026-03-07');
   });
 
   it('formats session-calendar date keys without host timezone drift', () => {
     const sessionMidnight = Date.UTC(2026, 2, 18, 0, 0, 0, 0);
-    expect(toLocalDateKey(new Date(sessionMidnight))).toBe('2026-03-18');
-    expect(toLocalDateKey(sessionMidnight)).toBe('2026-03-18');
+    expect(toLocalDateKey(new Date(sessionMidnight), scheduleTime)).toBe('2026-03-18');
+    expect(toLocalDateKey(sessionMidnight, scheduleTime)).toBe('2026-03-18');
   });
 });

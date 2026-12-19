@@ -4,7 +4,7 @@ import type { Result } from '@memoflow/transport-contracts/result';
 import type { CalendarEventProjection, PlannerEventRange } from '@memoflow/schedule-contracts';
 import type { RescheduleTaskInput } from '@memoflow/task-contracts';
 import { asHm, type Hm, type Instant, type Ymd } from '@memoflow/time';
-import { scheduleUiHost } from '../schedule-ui-host';
+import type { ScheduleTimePort } from '../schedule-ui-host';
 
 const MINUTE_MS = 60_000;
 
@@ -45,10 +45,13 @@ export interface PlannerMutationTimePort {
   readonly startOfDay: (instant: Instant) => Instant;
 }
 
-export const defaultPlannerMutationTimePort: PlannerMutationTimePort = {
-  toYmd: (instant) => scheduleUiHost.getProductTime().calendar.toYmd(instant),
-  startOfDay: (instant) => scheduleUiHost.getProductTime().calendar.startOfDay(instant),
-};
+/** Build the Planner mutation time port from the provided renderer host. */
+export function createPlannerMutationTimePort(host: ScheduleTimePort): PlannerMutationTimePort {
+  return {
+    toYmd: (instant) => host.getProductTime().calendar.toYmd(instant),
+    startOfDay: (instant) => host.getProductTime().calendar.startOfDay(instant),
+  };
+}
 
 export interface RoutinePlannerOwnerCommandPort {
   rescheduleOccurrence(input: {
@@ -68,11 +71,11 @@ export interface PlannerTaskCommandPort {
 }
 
 export interface PlannerOwnerCommandDependencies {
+  readonly time: PlannerMutationTimePort;
   readonly schedule?: Pick<ScheduleClientPort, 'updateSchedule'>;
   readonly task?: PlannerTaskCommandPort;
   readonly goal?: PlannerGoalCommandPort;
   readonly routine?: RoutinePlannerOwnerCommandPort;
-  readonly time?: PlannerMutationTimePort;
 }
 
 export interface PlannerOwnerCommandRouter {
@@ -190,7 +193,7 @@ function taskRescheduleInput(
 export function createPlannerOwnerCommandRouter(
   dependencies: PlannerOwnerCommandDependencies,
 ): PlannerOwnerCommandRouter {
-  const time = dependencies.time ?? defaultPlannerMutationTimePort;
+  const time = dependencies.time;
 
   return {
     async route(request) {

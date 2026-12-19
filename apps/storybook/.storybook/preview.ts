@@ -27,7 +27,7 @@ setup((app) => {
   installTaskUiHost();
   installRepositoryUiHost(app);
   installRoutineUiHost(app);
-  installScheduleUiHost();
+  installScheduleUiHost(app);
   app.use(createPinia());
   app.use(createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }));
   app.use(

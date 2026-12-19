@@ -11,7 +11,7 @@ import {
 } from '@memoflow/task-contracts/test-support/task.mock';
 import type { ScheduleClientPort } from '@memoflow/schedule-client';
 import {
-  scheduleUiHost,
+  useScheduleUiHost,
   type RoutineUpcomingSourcePort,
   type ScheduleGoalPort,
 } from '../schedule-ui-host';
@@ -136,9 +136,10 @@ const taskOccurrence: TaskOccurrenceClientDTO = createMockTaskOccurrence({
 });
 
 function installCalendarPorts(parameters: CalendarStoryParameters) {
+  const scheduleHost = useScheduleUiHost();
   const entries =
     parameters.mode === 'empty' ? [] : parameters.overlapping ? overlapEntries : baseEntries;
-  provide(scheduleUiHost.SCHEDULE_SERVICE_KEY, {
+  provide(scheduleHost.SCHEDULE_SERVICE_KEY, {
     getSchedulesByAccount: async () => ({ ok: true, data: entries }),
   } as unknown as ScheduleClientPort);
   provide(taskUiHost.TASK_SERVICE_KEY, {
@@ -148,14 +149,14 @@ function installCalendarPorts(parameters: CalendarStoryParameters) {
     }),
     listPlans: async () => ({ ok: true, data: { plans: [taskPlan], total: 1 } }),
   } as unknown as InjectionValue<typeof taskUiHost.TASK_SERVICE_KEY>);
-  provide(scheduleUiHost.GOAL_SERVICE_KEY, {
+  provide(scheduleHost.GOAL_SERVICE_KEY, {
     listGoals: async () => ({
       ok: true,
       data: { goals: parameters.mode === 'empty' ? [] : [goal], pagination: { hasMore: false } },
     }),
     updateGoal: async () => ({ ok: true, data: {} }),
   } as unknown as ScheduleGoalPort);
-  provide(scheduleUiHost.ROUTINE_SERVICE_KEY, {
+  provide(scheduleHost.ROUTINE_SERVICE_KEY, {
     getUpcomingOccurrences: async () => ({ ok: true, data: { occurrences: [] } }),
   } as unknown as RoutineUpcomingSourcePort);
 }

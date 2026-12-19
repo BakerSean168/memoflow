@@ -1,10 +1,22 @@
 import { computed, ref } from 'vue';
-import { projectCalendarEntry, projectTaskOccurrence, useSchedule } from '@memoflow/schedule-ui';
+import {
+  projectCalendarEntry,
+  projectTaskOccurrence,
+  useSchedule,
+  type PlannerProductTimePort,
+} from '@memoflow/schedule-ui';
+import { useScheduleUiHost } from '@memoflow/schedule-ui/host';
+import type { Instant } from '@memoflow/time';
 import { useTask } from '@memoflow/task-ui';
 export { toLocalDateKey } from './useCalendarView.fixture';
 
 // Only owner aggregation is doubled; Schedule and Task reads/actions use production composables.
 export function useCalendarView() {
+  const scheduleHost = useScheduleUiHost();
+  const time: PlannerProductTimePort = {
+    combine: (date, hm) =>
+      scheduleHost.getProductTime().input.combine(date, hm) as unknown as Instant | null,
+  };
   const schedule = useSchedule();
   const task = ['task-quick', 'collision'].includes(
     new URLSearchParams(location.search).get('surface') ?? '',
@@ -21,6 +33,7 @@ export function useCalendarView() {
         const projection = projectTaskOccurrence(
           occurrence,
           task?.templates.value.find((plan) => plan.id === occurrence.planId),
+          time,
         );
         return projection ? [projection] : [];
       }),

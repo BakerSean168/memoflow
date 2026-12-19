@@ -17,8 +17,10 @@ import PlannerDayDialog from '../components/PlannerDayDialog.vue';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { toast } from 'vue-sonner';
 import PlannerEventDialog from '../components/PlannerEventDialog.vue';
-import { bindScheduleUiHost } from '../schedule-ui-host';
+import { SCHEDULE_UI_HOST_KEY, type ScheduleUiHost } from '../schedule-ui-host';
 import { createScheduleUiTestHost, TaskOccurrenceQuickSurface } from '../test/test-host';
+
+let scheduleHost!: ScheduleUiHost;
 
 const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
@@ -168,7 +170,10 @@ async function mountView() {
         createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }),
         router,
       ],
-      provide: { [GOAL_SERVICE_KEY as symbol]: { updateGoal: mocks.updateGoal } },
+      provide: {
+        [SCHEDULE_UI_HOST_KEY as symbol]: scheduleHost,
+        [GOAL_SERVICE_KEY as symbol]: { updateGoal: mocks.updateGoal },
+      },
       stubs: {
         PlannerCalendar: planner,
         PlannerDayDialog: true,
@@ -202,18 +207,16 @@ describe('Schedule CalendarEntry inspect — SCHED-4201', () => {
     mocks.deleteCalendarEntry.mockResolvedValue(true);
     mocks.updateCalendarEntry.mockResolvedValue({ ok: true, data: { ...entry, version: 4 } });
     mocks.createCalendarEntry.mockResolvedValue(entry);
-    bindScheduleUiHost(
-      createScheduleUiTestHost({
-        useTask: () =>
-          ({
-            error: mocks.taskError,
-            rescheduleOccurrence: mocks.rescheduleOccurrence,
-            completeOccurrence: mocks.completeOccurrence,
-          }) as never,
-        usePanelWidth: () => ({ isNarrow: ref(mocks.narrow) }),
-        usePanelSurfaceStatus: () => undefined,
-      }),
-    );
+    scheduleHost = createScheduleUiTestHost({
+      useTask: () =>
+        ({
+          error: mocks.taskError,
+          rescheduleOccurrence: mocks.rescheduleOccurrence,
+          completeOccurrence: mocks.completeOccurrence,
+        }) as never,
+      usePanelWidth: () => ({ isNarrow: ref(mocks.narrow) }),
+      usePanelSurfaceStatus: () => undefined,
+    });
     const profile = createDefaultUserPreferenceProfile();
     setProductTimePreferences({ ...profile, regional: { ...profile.regional, timeZone: 'UTC' } });
   });
@@ -495,6 +498,7 @@ describe('Schedule CalendarEntry inspect — SCHED-4201', () => {
         plugins: [
           createI18n({ legacy: false, locale: 'zh-CN', messages: productionLocaleMessages }),
         ],
+        provide: { [SCHEDULE_UI_HOST_KEY as symbol]: scheduleHost },
         stubs: { Dialog: dialog, ProductDialogShell: shell },
       },
     });
@@ -513,6 +517,7 @@ describe('Schedule CalendarEntry inspect — SCHED-4201', () => {
         plugins: [
           createI18n({ legacy: false, locale: 'zh-CN', messages: productionLocaleMessages }),
         ],
+        provide: { [SCHEDULE_UI_HOST_KEY as symbol]: scheduleHost },
       };
       const wrapper =
         surface === 'day'
@@ -547,6 +552,7 @@ describe('Schedule CalendarEntry inspect — SCHED-4201', () => {
         plugins: [
           createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }),
         ],
+        provide: { [SCHEDULE_UI_HOST_KEY as symbol]: scheduleHost },
         stubs: {
           Dialog: dialog,
           Sheet: dialog,

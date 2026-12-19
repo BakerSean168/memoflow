@@ -1,6 +1,6 @@
 import type { CalendarEventProjection, PlannerDisplaySemantic } from '@memoflow/schedule-contracts';
 import type { GoalStatus } from '@memoflow/goal-contracts';
-import { scheduleUiHost } from '../schedule-ui-host';
+import type { ScheduleTimePort } from '../schedule-ui-host';
 
 export type PlannerProjectionSource = CalendarEventProjection['sourceType'];
 
@@ -80,9 +80,10 @@ export function plannerProjectionKeyForUi(projection: CalendarEventProjection): 
 export function formatPlannerProjectionTimeRange(
   projection: CalendarEventProjection,
   allDayLabel: string,
+  host: ScheduleTimePort,
 ): string {
-  void scheduleUiHost.productTimeRevision.value;
-  const time = scheduleUiHost.getProductTime();
+  void host.productTimeRevision.value;
+  const time = host.getProductTime();
 
   if (projection.allDay) {
     const start = time.format.ymdDisplay(projection.start);
@@ -98,10 +99,13 @@ export function formatPlannerProjectionTimeRange(
   return `${start} – ${end}`;
 }
 
-export function plannerProjectionDateKey(projection: CalendarEventProjection): string {
-  void scheduleUiHost.productTimeRevision.value;
+export function plannerProjectionDateKey(
+  projection: CalendarEventProjection,
+  host: ScheduleTimePort,
+): string {
+  void host.productTimeRevision.value;
   if (projection.allDay) return String(projection.start);
-  return String(scheduleUiHost.getProductTime().calendar.toYmd(Number(projection.start)));
+  return String(host.getProductTime().calendar.toYmd(Number(projection.start)));
 }
 
 export const plannerSemanticI18nKey: Record<PlannerDisplaySemantic, string> = {

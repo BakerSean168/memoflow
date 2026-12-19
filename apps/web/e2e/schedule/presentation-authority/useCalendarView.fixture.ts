@@ -20,13 +20,13 @@ export interface ScheduleCapsuleSnapshot {
   minutesUntilStart: number | null;
 }
 
-export function toLocalDateKey(value: Date | number): string {
+export function toLocalDateKey(value: Date | number, _host?: unknown): string {
   void productTimeRevision.value;
   const instant = typeof value === 'number' ? value : value.getTime();
   return String(getProductTime().calendar.toYmd(instant));
 }
 
-export function formatCapsuleTime(ms: number): string {
+export function formatCapsuleTime(ms: number, _host?: unknown): string {
   void productTimeRevision.value;
   return getProductTime().format.hm(ms);
 }
@@ -144,6 +144,7 @@ export function deriveScheduleCapsuleGroups(
   projections: readonly CalendarEventProjection[],
   capsuleEvents: readonly CalendarEventItem[],
   nowMs: number = Date.now(),
+  _host?: unknown,
 ): ScheduleCapsuleGroup[] {
   const today = toLocalDateKey(nowMs);
   const eventByKey = new Map(

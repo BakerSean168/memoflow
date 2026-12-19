@@ -1,10 +1,12 @@
 /**
  * Schedule UI test host.
  *
- * The renderer composition root binds this port in production
+ * The renderer composition root provides this port in production
  * (`packages/app-vue/src/di/schedule-ui-host.ts`). Unit tests reuse the same
  * app-vue implementations through the `@schedule-ui-test-host/*` alias so the
- * package still imports no host internals from production code.
+ * package still imports no host internals from production code. The returned
+ * host is injected through the shared Vue provide/inject test seam; no module
+ * singleton is bound any more.
  *
  * The production binder supplies `fetchRoutineUpcomingCached` from
  * `@memoflow/routine-ui`, a sibling tier:ui package the Schedule UI tier rules
@@ -13,7 +15,7 @@
  * package source.
  */
 import { defineComponent, h, ref } from 'vue';
-import { bindScheduleUiHost, type ScheduleUiHost } from '../schedule-ui-host';
+import type { ScheduleUiHost } from '../schedule-ui-host';
 import {
   GOAL_SERVICE_KEY,
   ROUTINE_SERVICE_KEY,
@@ -183,12 +185,6 @@ export function createScheduleUiTestHost(overrides: Partial<ScheduleUiHost> = {}
     vKeyboardList,
     ...overrides,
   } as ScheduleUiHost;
-}
-
-export function bindDefaultScheduleUiHost(): ScheduleUiHost {
-  const host = createScheduleUiTestHost();
-  bindScheduleUiHost(host);
-  return host;
 }
 
 /** Convenience override for specs that only need a narrow panel / no shell store. */

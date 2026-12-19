@@ -5,7 +5,7 @@ import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ScheduleClientPort } from '@memoflow/schedule-client';
 import { useScheduleStore } from '../stores/schedule-store';
-import { scheduleUiHost } from '../schedule-ui-host';
+import { useScheduleUiHost } from '../schedule-ui-host';
 
 export interface ScheduleContext {
   store: ReturnType<typeof useScheduleStore>;
@@ -16,15 +16,16 @@ export interface ScheduleContext {
 }
 
 export function createScheduleContext(): ScheduleContext {
-  const service = scheduleUiHost.useStrictInject(
-    scheduleUiHost.SCHEDULE_SERVICE_KEY,
+  const scheduleHost = useScheduleUiHost();
+  const service = scheduleHost.useStrictInject(
+    scheduleHost.SCHEDULE_SERVICE_KEY,
     'ScheduleService',
   );
   const { t } = useI18n();
   const store = useScheduleStore();
   const savingId = ref<string | null>(null);
 
-  const handleError = scheduleUiHost.createComposableHandleError({
+  const handleError = scheduleHost.createComposableHandleError({
     t,
     setError: (message) => store.setError(message),
   });

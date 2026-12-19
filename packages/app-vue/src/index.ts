@@ -1,16 +1,10 @@
-// Schedule and Setting surfaces are hosted by this composition root
-// (Issue #630 §4.4 / §4.9).
 // Repository surfaces are hosted by this composition root (Issue #630 §4.7).
 import './di/repository-ui-host';
 
-// Schedule surfaces are hosted by this composition root (Issue #630 §4.4).
-// The binder is explicit: importing the DI module no longer has side effects.
-import { installScheduleUiHost } from './di/schedule-ui-host';
-
-installScheduleUiHost();
-
 // Setting surfaces are hosted by this composition root (Issue #630 §4.9).
-// Same explicit-install contract as Schedule: the DI module only declares the
+// Schedule surfaces are provided explicitly by each composition root
+// (web/desktop installAppServices, storybook preview and e2e harnesses).
+// Same explicit-install contract: the DI module only declares the
 // binder, so a bare side-effect import never assigns `settingUiHost`. Without
 // this call `useThemeSync` -> `applyThemeMode` dereferences `undefined` while
 // the renderer root is still in setup, which aborts the mount before AppShell
