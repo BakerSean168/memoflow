@@ -127,7 +127,7 @@ export async function callOwnerDraftTool(
     !run.grant
   )
     throw new LocalAgentError('LOCAL_AGENT_PERMISSION_DENIED');
-  if (!ctx.options.bridge) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+  if (!ctx.options.bridge?.callOwnerDraftTool) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
   return ctx.options.bridge.callOwnerDraftTool(run.grant, name, args, run.abort.signal);
 }
 

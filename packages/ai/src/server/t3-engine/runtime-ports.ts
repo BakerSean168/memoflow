@@ -182,13 +182,13 @@ export interface LocalAgentToolBridgePort {
   createMcpClient?(owner: string, input: LocalMcpClientCreate): Promise<LocalMcpClientCredential>;
   revokeMcpClient?(owner: string, id: string): Promise<LocalMcpClient>;
   listGatewayAudit?(owner: string, limit?: number): Promise<LocalGatewayAuditRecord[]>;
-  callOwnerDraftTool(
+  callOwnerDraftTool?(
     grant: LocalAgentToolGrant,
     name: LocalAgentOwnerDraftToolName,
     args: Record<string, unknown>,
     signal?: AbortSignal,
   ): Promise<unknown>;
-  verifyMcpConnectivity(
+  verifyMcpConnectivity?(
     grant: LocalAgentToolGrant,
     options?: { requiredWriteScopes?: readonly string[] },
   ): Promise<{ ok: boolean; tools: string[]; error?: string }>;
