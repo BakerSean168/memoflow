@@ -132,7 +132,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { createTimeFacade } from '@memoflow/time';
+import { createRegionalFormatPreview } from '@memoflow/setting-ui/sections';
 import { useI18n } from 'vue-i18n';
 import {
   Select,
@@ -152,12 +152,8 @@ import {
   type RegionalPreferences,
   type TimeZonePreference,
 } from '@memoflow/setting-contracts';
-import { TimeZoneIdSchema, parseTimeZoneId, requireTimeZoneId } from '@memoflow/shared-primitives';
-import {
-  detectBrowserLocale,
-  normalizeLocalePreference,
-  resolvePresentationLocale,
-} from '@memoflow/shared-primitives';
+import { TimeZoneIdSchema, parseTimeZoneId } from '@memoflow/shared-primitives';
+import { detectBrowserLocale, normalizeLocalePreference } from '@memoflow/shared-primitives';
 
 type DateStyle = RegionalPreferences['dateStyle'];
 type TimeStyle = RegionalPreferences['timeStyle'];
@@ -223,46 +219,19 @@ const timezoneOpts = computed<Array<{ label: string; value: TimeZonePreference }
   return options;
 });
 
-// The formats preview shows what the resolved zone/locale will render like:
-// a stored follow-system marker is resolved against the device first.
-const previewTimeZone = computed(() =>
-  props.modelValue.timeZone === 'system' ? resolvedSystemTimeZone.value : props.modelValue.timeZone,
-);
-const previewLocale = computed(() => resolvePresentationLocale(props.modelValue.language));
-
-// The preview resolves the stored marker against the device first, then falls
-// back to UTC only when the host reports a zone the IANA boundary rejects.
-const previewZoneId = computed(() =>
-  parseTimeZoneId(previewTimeZone.value)
-    ? requireTimeZoneId(previewTimeZone.value)
-    : requireTimeZoneId('UTC'),
-);
-
-// One stable instant makes the formats comparable; use the same facade as product dates.
-const sampleInstant = Date.UTC(2026, 8, 23, 13, 45);
-const previewTime = computed(() =>
-  createTimeFacade({
-    context: {
-      timeZone: previewZoneId.value,
-      weekStartsOn: props.modelValue.weekStartsOn,
-    },
-    presentation: {
-      locale: previewLocale.value,
-      dateStyle: props.modelValue.dateStyle,
-      timeStyle: props.modelValue.timeStyle,
-    },
-  }),
+const preview = computed(() =>
+  createRegionalFormatPreview(props.modelValue, resolvedSystemTimeZone.value),
 );
 const dateStyleOpts = computed<Array<{ label: string; value: DateStyle }>>(() =>
   (['short', 'medium', 'long'] as const).map((value) => ({
     value,
-    label: `${previewTime.value.format.date(sampleInstant, { dateStyle: value })} · ${t(`setting.locale.dateStyles.${value}`)}`,
+    label: `${preview.value.date(value)} · ${t(`setting.locale.dateStyles.${value}`)}`,
   })),
 );
 const timeStyleOpts = computed<Array<{ label: string; value: TimeStyle }>>(() =>
   (['24h', '12h'] as const).map((value) => ({
     value,
-    label: `${previewTime.value.format.hm(sampleInstant, { timeStyle: value })} · ${t(`setting.locale.time${value}`)}`,
+    label: `${preview.value.time(value)} · ${t(`setting.locale.time${value}`)}`,
   })),
 );
 

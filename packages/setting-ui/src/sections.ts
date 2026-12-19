@@ -22,6 +22,7 @@ import { defineAsyncComponent, defineComponent, h, type Component } from 'vue';
 import { Bot, Database, History, Plug, Puzzle, ShieldCheck, Wrench } from '@lucide/vue';
 import type { SettingsSectionDescriptor } from '@memoflow/ui-host-contracts';
 
+export { createRegionalFormatPreview } from './composables/regionalFormatPreview';
 export { useUserPreferences } from './composables/useUserPreferences';
 export { isPreferenceTablesChanged } from './composables/preferenceChangeEvent';
 export { applyAccent, applyThemeMode } from './composables/useThemeSync';
