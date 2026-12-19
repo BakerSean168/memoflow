@@ -265,6 +265,21 @@ for (const asarPath of packagedAsars) {
   verifiedEntry(appPackage.main);
   verifiedEntry('dist-renderer/index.html');
   const resourcesRoot = path.dirname(asarPath);
+  const t3 = path.join(resourcesRoot, 't3');
+  const expectedRevision = fs.readFileSync(path.join(workspaceRoot, 'dist/t3/revision'), 'utf8');
+  if (fs.readFileSync(path.join(t3, 'revision'), 'utf8') !== expectedRevision)
+    throw new Error('Packaged T3 revision differs from the staged runtime');
+  for (const entry of [
+    process.platform === 'win32' ? 'node.exe' : 'node',
+    'adapter.mjs',
+    'server/bin.mjs',
+    'node_modules/node-pty/package.json',
+    'LICENSE',
+  ]) {
+    const file = path.join(t3, entry);
+    if (!fs.statSync(file).isFile() || !fs.statSync(file).size)
+      throw new Error('Invalid packaged T3 resource: ' + file);
+  }
   const missingIconResources = requiredIconResources.filter(
     (relativePath) => !fs.existsSync(path.join(resourcesRoot, ...relativePath.split('/'))),
   );

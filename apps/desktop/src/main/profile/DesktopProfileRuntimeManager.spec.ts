@@ -1,3 +1,4 @@
+import { openDesktopT3 } from '../runtime/t3-profile';
 import { ProfileAutoEnterPreference } from './profile-auto-enter-preference';
 import Database from 'better-sqlite3';
 import {
@@ -21,6 +22,8 @@ import { ensurePowerSyncSyncMode, openPowerSyncLocalOnly } from '../database/pow
 vi.mock('../utils/api-config', () => ({
   getApiBaseUrl: () => 'https://profiles.example.test/api/v1',
 }));
+
+vi.mock('../runtime/t3-profile', () => ({ openDesktopT3: vi.fn() }));
 
 const mocks = vi.hoisted(() => ({
   shutdownPowerSync: vi.fn(),
@@ -66,7 +69,7 @@ vi.mock('../bootstrap', () => ({
 function sharedResolver(rootDir: string): SharedPathResolver {
   return createSharedPathResolver(
     resolveDesktopStorageRoots({
-      platform: 'linux',
+      platform: process.platform === 'win32' ? 'win32' : 'linux',
       channel: 'test',
       home: rootDir,
       env: { MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: rootDir },
@@ -154,6 +157,56 @@ describe('DesktopProfileRuntimeManager', () => {
   });
 
   afterEach(async () => fs.promises.rm(rootDir, { recursive: true, force: true }));
+
+  it('owns one T3 session per unlocked Profile and drains it before switching', async () => {
+    const first = await openSeeded();
+    const id = first.descriptor.profileId;
+    const close = vi.fn(async () => {});
+    const connection = { close, closed: new Promise<void>(() => {}) };
+    vi.mocked(openDesktopT3).mockResolvedValueOnce(
+      connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+    );
+    await expect(runtime.openT3Session('wrong-profile')).rejects.toThrow();
+    const sessions = await Promise.all([runtime.openT3Session(id), runtime.openT3Session(id)]);
+    expect(sessions[0]).toBe(sessions[1]);
+    expect(openDesktopT3).toHaveBeenCalledTimes(1);
+    const [dir, signal] = vi.mocked(openDesktopT3).mock.calls[0]!;
+    expect(dir).toBe(runtime.getActiveProfileResolver()?.profileDir);
+    await openSeeded('next');
+    expect(signal.aborted).toBe(true);
+    expect(close).toHaveBeenCalledOnce();
+    await expect(runtime.openT3Session(id)).rejects.toThrow();
+  });
+
+  it('completes Profile teardown even if closing T3 fails', async () => {
+    const { descriptor } = await openSeeded();
+    vi.mocked(openDesktopT3).mockResolvedValueOnce({
+      closed: new Promise<void>(() => {}),
+      close: vi.fn().mockRejectedValue(new Error('shutdown failure')),
+    } as unknown as Awaited<ReturnType<typeof openDesktopT3>>);
+    await runtime.openT3Session(descriptor.profileId);
+    mocks.shutdownPowerSync.mockClear();
+    await runtime.deactivateProfile();
+    expect(mocks.shutdownPowerSync).toHaveBeenCalledOnce();
+    expect(runtime.getActiveProfileId()).toBeNull();
+  });
+
+  it('aborts a pending T3 launch on lock and permits retry after a startup failure', async () => {
+    const { descriptor } = await openSeeded();
+    vi.mocked(openDesktopT3).mockRejectedValueOnce(new Error('offline'));
+    await expect(runtime.openT3Session(descriptor.profileId)).rejects.toThrow('offline');
+    vi.mocked(openDesktopT3).mockImplementationOnce(
+      (_dir, signal) =>
+        new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(new Error('cancelled')), { once: true });
+        }),
+    );
+    const launch = expect(runtime.openT3Session(descriptor.profileId)).rejects.toThrow('cancelled');
+    await runtime.deactivateProfile();
+    await launch;
+    await expect(runtime.openT3Session(descriptor.profileId)).rejects.toThrow();
+    expect(openDesktopT3).toHaveBeenCalledTimes(2);
+  });
 
   it('seeds only pending Profiles, never ready Profiles with an empty provider list', async () => {
     const first = await createLocal('Fresh');
@@ -797,12 +850,7 @@ describe('DesktopProfileRuntimeManager', () => {
     const staging = path.join(rootDir, 'cache', 'snapshot-staging', descriptor.profileId);
     await fs.promises.mkdir(staging, { recursive: true });
     await fs.promises.writeFile(path.join(staging, 'old-snapshot'), 'old account');
-    const roots = resolveDesktopStorageRoots({
-      platform: 'linux',
-      channel: 'test',
-      home: rootDir,
-      env: { MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: rootDir },
-    });
+    const roots = sharedResolver(rootDir).roots;
     const partitionDir = path.join(
       roots.electronSessionData,
       'Partitions',
@@ -848,12 +896,7 @@ describe('DesktopProfileRuntimeManager', () => {
     const second = await createLocal('Second');
     const current = await createLocal('Current');
     await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
-    const roots = resolveDesktopStorageRoots({
-      platform: 'linux',
-      channel: 'test',
-      home: rootDir,
-      env: { MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: rootDir },
-    });
+    const roots = sharedResolver(rootDir).roots;
     const partitions = new Map(
       [first, second, current].map((profile) => {
         const dir = path.join(
@@ -902,12 +945,7 @@ describe('DesktopProfileRuntimeManager', () => {
     const doomed = await createLocal('Doomed');
     const current = await createLocal('Current');
     await runtime.openProfile(current.profileId, LOCAL_PASSWORD);
-    const roots = resolveDesktopStorageRoots({
-      platform: 'linux',
-      channel: 'test',
-      home: rootDir,
-      env: { MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: rootDir },
-    });
+    const roots = sharedResolver(rootDir).roots;
     await fs.promises.mkdir(
       path.join(roots.electronSessionData, 'Partitions', `profile-${doomed.profileId}`),
       { recursive: true },

@@ -1,3 +1,4 @@
+import { T3_CLIENT_KEY } from '@memoflow/ai-ui/host';
 import { CLOUD_ACCOUNT_SECURITY_KEY } from '@memoflow/account-ui/host';
 import {
   installAccountUiHost,
@@ -16,7 +17,7 @@ import {
  * Desktop Platform DI — IPC Adapter Injection
  */
 import type { App } from 'vue';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { createResultIpcClient } from '@memoflow/ipc-client';
 import { getI18nGlobal } from '@memoflow/app-vue/plugins/i18n';
 import { createAccountIpcClient } from '@memoflow/account-client';
@@ -33,6 +34,7 @@ import { createRoutineIpcClient } from '@memoflow/routine-client';
 import { createSettingIpcClient } from '@memoflow/setting-client';
 import {
   createAIIpcClient,
+  createT3Client,
   createAssistantRuntimeIpcClient,
   createLocalAgentIpcClient,
   createAgentRegistryIpcClient,
@@ -126,7 +128,7 @@ export function installDesktopAppServices(
   const resultIpcClient = createResultIpcClient({ bridge });
 
   installAiUiHost(app);
-  installSettingUiHost();
+  installSettingUiHost(true);
 
   app.provide(ACCOUNT_SERVICE_KEY, createAccountIpcClient(resultIpcClient));
   app.provide(ACCOUNT_AVATAR_STORE_KEY, createDesktopAccountAvatarStore(resultIpcClient));
@@ -203,6 +205,19 @@ export function installDesktopAppServices(
     snapshotGeneration++;
   });
   app.provide(DESKTOP_ACCESS_SNAPSHOT_KEY, desktopAccessSnapshot);
+  const unlockedProfileId = computed(() => {
+    const snapshot = desktopAccessSnapshot.value;
+    return snapshot?.unlockState === 'UNLOCKED' ? (snapshot.profile?.profileId ?? null) : null;
+  });
+  app.provide(
+    T3_CLIENT_KEY,
+    computed(() => {
+      const profileId = unlockedProfileId.value;
+      return profileId
+        ? createT3Client(createResultIpcClient({ bridge, timeout: 90000 }), profileId)
+        : null;
+    }),
+  );
   app.provide(
     GOAL_DRAFT_CHECKPOINT_KEY,
     createGoalDraftCheckpointStore(() => {

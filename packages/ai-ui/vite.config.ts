@@ -59,6 +59,8 @@ export default defineConfig({
           'src/components/ProviderModelsSection.vue',
         ),
         'views/AIChatView.vue': path.resolve(__dirname, 'src/views/AIChatView.vue'),
+        'views/T3Providers.vue': path.resolve(__dirname, 'src/views/T3Providers.vue'),
+        'views/T3ChatView.vue': path.resolve(__dirname, 'src/views/T3ChatView.vue'),
         'composables/chatViewHelpers': path.resolve(
           __dirname,
           'src/composables/chatViewHelpers.ts',

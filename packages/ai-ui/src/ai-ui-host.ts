@@ -1,3 +1,4 @@
+import type { T3Client } from '@memoflow/ai-client';
 import type { KnowledgeContextSource } from '@memoflow/ai-contracts';
 import type { GoalNativeDraftState } from '@memoflow/goal-client';
 export interface GoalAIEditSurface {
@@ -194,3 +195,5 @@ export function useAiUiHost(): AiUiHost {
   }
   return host;
 }
+
+export const T3_CLIENT_KEY: InjectionKey<Readonly<Ref<T3Client | null>>> = Symbol('T3Client');

@@ -1,3 +1,4 @@
+import { defineAsyncComponent } from 'vue';
 import { Bell, BookOpen } from '@lucide/vue';
 import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 /**
@@ -81,14 +82,21 @@ import { installPlatformRendererHost } from './platform-ui-host';
 import type { SettingUiHost } from '@memoflow/setting-ui/host';
 
 /** Bind the renderer capabilities the Settings surfaces rely on before mounting them. */
-export function installSettingUiHost(): void {
+export function installSettingUiHost(useT3 = false): void {
   // Assemble the Settings Section registry once per install: the hub owns its own
   // sections, and each business domain contributes its own (Knowledge here). The
   // view renders whatever this registry lists, so no section is mirrored through
   // SettingUiHost (#1677 PR-6).
   const settingsSections = createSettingsSectionRegistry();
   settingsSections.registerAll([
-    ...createSettingHubSections(),
+    ...createSettingHubSections().map((section) =>
+      useT3 && section.id === 'ai'
+        ? {
+            ...section,
+            component: defineAsyncComponent(() => import('@memoflow/ai-ui/views/T3Providers.vue')),
+          }
+        : section,
+    ),
     {
       id: 'notifications',
       labelKey: 'setting.groups.notifications',

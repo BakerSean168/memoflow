@@ -108,6 +108,10 @@ jobs:
           RUST_BACKTRACE: 'full'
         run: pnpm nx run desktop:build:production --outputStyle=static
 
+      - name: Prepare pinned T3 runtime
+        if: hashFiles('tools/runtime/t3/prepare.mjs') != ''
+        run: pnpm nx run desktop:t3-smoke --outputStyle=static
+
       - name: Rebuild native dependencies for Electron
         shell: pwsh
         run: >-
@@ -508,6 +512,10 @@ jobs:
           npm_config_python: ${{ env.pythonLocation }}/python
           RUST_BACKTRACE: 'full'
         run: pnpm nx run desktop:build:production --outputStyle=static
+
+      - name: Prepare pinned T3 runtime
+        if: hashFiles('tools/runtime/t3/prepare.mjs') != ''
+        run: pnpm nx run desktop:t3-smoke --outputStyle=static
 
       - name: Rebuild native dependencies for Electron
         run: >-

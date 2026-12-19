@@ -32,6 +32,7 @@ import { registerProfileAccessIpc } from '../profile/profile-access-ipc';
 import { ProfileAutoEnterPreference } from '../profile/profile-auto-enter-preference';
 import { registerProfileAvatarIpc } from '../profile/profile-avatar-ipc';
 import { registerCloudAuthIpc } from '../profile/cloud-auth-ipc';
+import { registerT3ProfileIpc } from '../ipc/t3-profile-ipc';
 import { registerExternalAgentIpc } from '../profile/external-agent-ipc';
 import { CloudSessionStore } from '../profile/cloud-session-store';
 import { DesktopCloudConnectionManager } from '../profile/desktop-cloud-connection-manager';
@@ -291,6 +292,9 @@ export async function initializeShellRuntime(
     cloudSignInService,
     githubSignInCoordinator,
     windowManager,
+  );
+  registerT3ProfileIpc(profileRuntimeManager, () =>
+    windowManager.canNavigateToMainWindow() ? windowManager.getMainWindow() : null,
   );
   registerExternalAgentIpc({
     runtime: profileRuntimeManager,

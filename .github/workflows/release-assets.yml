@@ -255,6 +255,11 @@ jobs:
           RUST_BACKTRACE: 'full'
         run: pnpm nx run desktop:build:production --outputStyle=static
 
+      - name: Prepare pinned T3 runtime
+        if: hashFiles('release-source/tools/runtime/t3/prepare.mjs') != ''
+        working-directory: release-source
+        run: pnpm nx run desktop:t3-build --outputStyle=static
+
       - name: Rebuild native dependencies for Electron
         working-directory: release-source
         shell: bash

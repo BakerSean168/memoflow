@@ -47,6 +47,7 @@ import {
 } from './lib/architecture-surface.mjs';
 
 const ROOT = process.env.ARCHITECTURE_SURFACE_ROOT ?? path.join(import.meta.dirname, '..', '..');
+const T3_SUBMODULE = path.join(ROOT, 'vendor', 't3code');
 const MANIFEST = JSON.parse(
   readFileSync(
     process.env.ARCHITECTURE_SURFACE_MANIFEST ??
@@ -82,6 +83,7 @@ function walkFiles(dir, predicate, out = []) {
 
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
+      if (full === T3_SUBMODULE) continue;
       walkFiles(full, predicate, out);
     } else if (entry.isFile() && predicate(full)) {
       out.push(full);

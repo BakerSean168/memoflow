@@ -171,6 +171,13 @@ export const ExternalAgentChannels = {
 } as const;
 
 export const AIChannels = {
+  T3_COMMAND: 'ai:t3:command',
+  T3_SCRATCH: 'ai:t3:scratch',
+  T3_SETUP: 'ai:t3:setup',
+  T3_PROVIDERS: 'ai:t3:providers',
+  T3_SUBSCRIBE: 'ai:t3:subscribe',
+  T3_UNSUBSCRIBE: 'ai:t3:unsubscribe',
+  T3_PROJECTION: 'ai:t3:projection',
   CAPABILITIES_GET: 'ai:capabilities:get',
   PROVIDER_CATALOG_GET: 'ai:provider:catalog:get',
   PROVIDER_ONBOARDING_PROBE: 'ai:provider:onboarding:probe',
@@ -227,6 +234,7 @@ export const AIChannels = {
 } as const;
 
 export const AIStreamChannels = {
+  T3_UPDATE: 'ai:t3:update',
   /** AI vNext canonical runtime events plus transport-only fatal framing. */
   RUNTIME_ASSISTANT_EVENT: 'ai:runtime:assistant:event',
   RUNTIME_WORKSPACE_EVENT: 'ai:runtime:workspace:event',

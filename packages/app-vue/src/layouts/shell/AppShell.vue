@@ -64,6 +64,10 @@ import {
   ConversationSelectionKey,
   createConversationSelectionStore,
 } from './conversation-selection';
+import T3ChatView from '@memoflow/ai-ui/views/T3ChatView.vue';
+import { T3_CLIENT_KEY } from '@memoflow/ai-ui/host';
+const t3Client = injectAIAvailability(T3_CLIENT_KEY, null);
+const hasT3Host = t3Client !== null;
 import AIChatView from '@memoflow/ai-ui/views/AIChatView.vue';
 import type { ConversationSummary } from '@memoflow/ai-ui/composables/types';
 import { PanelLeft, SquarePen, Settings, X } from '@lucide/vue';
@@ -320,7 +324,7 @@ async function handleBulkConversationAction(
   return view.restoreConversations(ids);
 }
 function handleChangeArchivePage(direction: number) {
-  void aiRef.value?.changeArchivePage(direction);
+  void aiRef.value?.changeArchivePage?.(direction);
 }
 function handleDeleteConversation(id: string) {
   void aiRef.value?.deleteConversation(id);
@@ -974,7 +978,10 @@ onBeforeUnmount(() => {
                 </ConversationSidebar>
               </template>
               <template #default="{ docked }">
-                <AIChatView
+                <component
+                  v-if="!hasT3Host || t3Client"
+                  :is="hasT3Host ? T3ChatView : AIChatView"
+                  :key="t3Client?.profileId"
                   ref="aiRef"
                   class="min-h-0 w-full flex-1"
                   hide-conversation-sidebar
@@ -1008,7 +1015,7 @@ onBeforeUnmount(() => {
                       aria-hidden="true"
                     />
                   </template>
-                </AIChatView>
+                </component>
               </template>
             </AIWorkspacePane>
             <AIChatView v-else />

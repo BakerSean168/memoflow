@@ -1,0 +1,137 @@
+import { execFile, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { promisify } from 'node:util';
+import { once } from 'node:events';
+import { lstat, mkdir } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import path from 'node:path';
+
+import { bootstrapToken, connect, verifyLaunch } from './adapter.mjs';
+
+const host = '127.0.0.1';
+async function selectPort() {
+  const listener = createServer();
+  listener.listen(0, host);
+  await once(listener, 'listening');
+  const { port } = listener.address();
+  await new Promise((resolve) => listener.close(resolve));
+  return port;
+}
+
+export async function openProfile({
+  profileDir,
+  executable,
+  entry,
+  env,
+  signal,
+  shellEnvironmentPrepared = false,
+}) {
+  signal.throwIfAborted();
+  const t3Home = path.join(profileDir, 't3code');
+  await mkdir(t3Home, { recursive: true, mode: 0o700 });
+  if ((await lstat(t3Home)).isSymbolicLink()) throw new Error('Invalid T3 home');
+  const port = await selectPort();
+  const httpBaseUrl = 'http://' + host + ':' + port;
+  const desktopReadinessSecret = randomBytes(32).toString('hex');
+  const desktopBootstrapSecret = randomBytes(32).toString('hex');
+  const desktopBootstrapToken = await bootstrapToken(desktopBootstrapSecret);
+  const childEnv = Object.fromEntries(
+    Object.entries(env).filter(
+      ([key]) => !/^(T3CODE_|OTEL_|ELECTRON_|NODE_OPTIONS$|VITE_|MEMOFLOW_)/i.test(key),
+    ),
+  );
+  signal.throwIfAborted();
+  const child = spawn(executable, [entry, '--bootstrap-fd', '3'], {
+    cwd: t3Home,
+    windowsHide: true,
+    detached: process.platform !== 'win32',
+    stdio: ['ignore', 'ignore', 'ignore', 'pipe'],
+    env: {
+      ...childEnv,
+      T3CODE_HOME: t3Home,
+      T3CODE_TELEMETRY_ENABLED: 'false',
+      T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: 'false',
+    },
+  });
+  const controller = new AbortController();
+  const exited = new Promise((resolve) =>
+    child.once('close', (code) => {
+      controller.abort(new Error('T3 server exited (' + code + ')'));
+      resolve();
+    }),
+  );
+  child.once('error', (error) => controller.abort(error));
+  const lifetime = AbortSignal.any([signal, controller.signal]);
+  let stopping;
+  const stop = () => (stopping ??= terminate());
+  async function terminate() {
+    controller.abort();
+    if (child.pid && child.exitCode === null && !child.signalCode) {
+      if (process.platform === 'win32') {
+        // Terminate the tree before the parent exits, while Windows can still identify it.
+        const taskkill = path.join(process.env.SystemRoot, 'System32', 'taskkill.exe');
+        await promisify(execFile)(taskkill, ['/pid', String(child.pid), '/t', '/f'], {
+          windowsHide: true,
+          timeout: 5000,
+        }).catch(() => child.kill());
+      } else {
+        try {
+          process.kill(-child.pid, 'SIGTERM');
+        } catch (error) {
+          if (error.code !== 'ESRCH') throw error;
+        }
+      }
+    }
+    const timer = setTimeout(() => child.kill('SIGKILL'), 5000);
+    try {
+      await exited;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const startup = AbortSignal.any([lifetime, AbortSignal.timeout(60000)]);
+  try {
+    const pipe = child.stdio[3];
+    pipe.on('error', (error) => controller.abort(error));
+    pipe.end(
+      JSON.stringify({
+        mode: 'desktop',
+        shellEnvironmentPrepared,
+        noBrowser: true,
+        port,
+        t3Home,
+        host,
+        desktopBootstrapToken,
+        desktopBootstrapSecret,
+        desktopReadinessSecret,
+        tailscaleServeEnabled: false,
+        tailscaleServePort: 443,
+      }) + '\n',
+    );
+    await verifyLaunch(httpBaseUrl, desktopReadinessSecret, startup);
+    startup.throwIfAborted();
+    const ready = Promise.withResolvers();
+    const closed = connect(httpBaseUrl, desktopBootstrapToken, lifetime, ready.resolve)
+      .catch((error) => {
+        ready.reject(error);
+      })
+      .finally(stop);
+    const connection = await Promise.race([
+      ready.promise,
+      new Promise((_, reject) =>
+        startup.addEventListener('abort', () => reject(startup.reason), { once: true }),
+      ),
+    ]);
+    return {
+      ...connection,
+      closed,
+      close: async () => {
+        controller.abort();
+        await closed;
+      },
+    };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+}

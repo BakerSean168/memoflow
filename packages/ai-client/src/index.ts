@@ -215,3 +215,5 @@ export * from './markdown-frontmatter';
 export * from './connection-presentation';
 export * from './connection-errors';
 export * from './shared-settings';
+
+export * from './t3';

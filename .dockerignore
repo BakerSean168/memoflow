@@ -1,4 +1,6 @@
 **/node_modules
+# The upstream checkout is not part of the API or Web image.
+vendor/t3code
 # Residual 1335: do not ignore tools/build (tsup.base.config.ts is required by package builds in Docker).
 # Only drop package/app `build` output dirs, not the tools/build sources.
 packages/**/build
