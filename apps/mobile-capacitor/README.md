@@ -75,3 +75,19 @@ apps/mobile-capacitor/
 `node ./apps/mobile-capacitor/scripts/check-release-config.mjs` fails the build/CI when a
 change tries to turn it back on for Release. Debug builds still allow
 `chrome://inspect` through the debug-only manifest overlay, not through the shared config.
+
+## Plugin registration
+
+`cap sync android` must register all five Capacitor plugins (`@capacitor/app`,
+`@capacitor/status-bar`, `@capacitor-community/sqlite`, `@powersync/capacitor`,
+`capacitor-secure-storage-plugin`) into `capacitor.plugins.json`,
+`capacitor.settings.gradle` and `app/capacitor.build.gradle`.
+`node ./apps/mobile-capacitor/scripts/check-plugin-registration.mjs` is the CI gate
+(`memoflow:governance-check`) for that list and fails when any plugin is silently skipped.
+
+`@powersync/capacitor@0.10.3` is applied through the repository pnpm patch
+`patches/@powersync__capacitor@0.10.3.patch` (registered under
+`patchedDependencies` in `pnpm-workspace.yaml` / `pnpm-lock.yaml`): the upstream package
+did not export `./package.json`, so the Capacitor CLI package resolver could not read
+its `package.json#capacitor` metadata and skipped the plugin. Remove the patch once the
+upstream release exports `./package.json`.

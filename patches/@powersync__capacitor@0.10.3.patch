@@ -1,0 +1,14 @@
+diff --git a/package.json b/package.json
+index f8e49233102806d3d175ae2b0c8ced5605dd6ca2..590fbef6a475cbeddeaa6c13f2a4ff4b2f7360cf 100644
+--- a/package.json
++++ b/package.json
+@@ -32,7 +32,8 @@
+         "types": "./dist/plugin.d.cts",
+         "default": "./dist/plugin.cjs"
+       }
+-    }
++    },
++    "./package.json": "./package.json"
+   },
+   "author": "POWERSYNC",
+   "license": "Apache-2.0",

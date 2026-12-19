@@ -52,3 +52,6 @@ allowBuilds:
   protobufjs: false
   unrs-resolver: false
   vue-demi: false
+
+patchedDependencies:
+  '@powersync/capacitor@0.10.3': patches/@powersync__capacitor@0.10.3.patch
