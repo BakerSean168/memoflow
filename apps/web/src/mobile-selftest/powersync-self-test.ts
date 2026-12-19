@@ -272,6 +272,21 @@ function createDb(dbFilename: string): PowerSyncDatabase {
   });
 }
 
+/**
+ * SDK name reported by the PowerSync database, when the installed SDK exposes it.
+ * `@powersync/web` declares `sdkName` on its class but omits it from the `PowerSyncDatabase`
+ * interface, so we read it structurally instead of depending on SDK internals.
+ */
+function sdkNameOf(db: PowerSyncDatabase): string {
+  const value = (db as unknown as { sdkName?: unknown }).sdkName;
+  return typeof value === 'string' ? value : '';
+}
+
+function releaseResource(resource: { close?: () => Promise<void> } | null): void {
+  const closing = resource?.close?.();
+  if (closing) void closing.catch(() => {});
+}
+
 async function readRows(db: PowerSyncDatabase): Promise<SelfTestRow[]> {
   return db.getAll<SelfTestRow>('SELECT id, label, value FROM self_test_rows ORDER BY id');
 }
@@ -305,9 +320,14 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
   let isolationDb: PowerSyncDatabase | null = null;
   let watch: WatchProbe | null = null;
 
-  const finalize = (): SelfTestResult => {
-    watch?.stop();
+  const releaseWatchProbe = (): void => {
+    if (watch === null) return;
+    watch.stop();
     watch = null;
+  };
+
+  const finalize = (): SelfTestResult => {
+    releaseWatchProbe();
     const closingIsolation = isolationDb;
     isolationDb = null;
     const closingDb = db;
@@ -362,11 +382,11 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
     //    update hooks through the Capacitor SQLite driver (native) or WASQLite (web).
     const openResult = await runPhase('open', async () => {
       await openDb.init();
-      runtime.sdkName = openDb.sdkName;
+      runtime.sdkName = sdkNameOf(openDb);
       const { sqlite_version } = await openDb.get<{ sqlite_version: string }>(
         'SELECT sqlite_version() AS sqlite_version',
       );
-      return `dbFilename=${dbFilename} sdkName=${openDb.sdkName} sqlite_version=${sqlite_version}`;
+      return `dbFilename=${dbFilename} sdkName=${runtime.sdkName} sqlite_version=${sqlite_version}`;
     });
     phases.push(openResult);
 
@@ -485,12 +505,8 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
         return `${isolationDbFilename}: before=${bRowsBefore.length} after=${bRowsAfter.length}; ${dbFilename}: rows=${aRowsAfter.length}, b row visible in a=${bVisibleInA}`;
       }),
     );
-    if (isolationDb) {
-      await isolationDb
-        .close()
-        .catch((error: unknown) => console.error('[mobile-selftest] close isolation db', error));
-      isolationDb = null;
-    }
+    releaseResource(isolationDb);
+    isolationDb = null;
 
     // 6. Close -> reopen the same filename and check the marker row is still there. On a real
     //    device this is the launch after a force-kill; on web Chromium it is close/reopen.
@@ -522,14 +538,11 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
   } finally {
     failRemaining('未执行');
     running = false;
-    watch?.stop();
-    watch = null;
+    releaseWatchProbe();
   }
-  const closingIsolation = isolationDb;
+  releaseResource(isolationDb);
   isolationDb = null;
-  const closingDb = db;
+  releaseResource(db);
   db = null;
-  await closingIsolation?.close().catch(() => {});
-  await closingDb?.close().catch(() => {});
   return finalize();
 }
