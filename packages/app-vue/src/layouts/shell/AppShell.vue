@@ -21,31 +21,19 @@ import { inject as injectAIAvailability } from 'vue';
 const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable', true);
 import { WindowChannels, DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_BRIDGE_KEY, DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
-import {
-  cloneVNode,
-  computed,
-  defineComponent,
-  type Component,
-  type PropType,
-  type VNode,
-  inject,
-  onBeforeUnmount,
-  onMounted,
-  provide,
-  ref,
-  watch,
-} from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
-import { Button, Dialog, MotionConfig } from '@memoflow/ui-vue-shadcn';
-import { useAppShellStore, MAX_BUSINESS_TABS } from './useAppShellStore';
+import { Button } from '@memoflow/ui-vue-shadcn';
+import { useAppShellStore } from './useAppShellStore';
 import { provideTaskNativeSurface } from './useTaskNativeSurface';
 import { provideGoalNativeSurface } from './useGoalNativeSurface';
 import { canLeaveBusinessSurface } from './surface-leave-protocol';
 import { GoalSurfaceLeaveGuardKey, GoalSurfaceStatusSinkKey } from '@memoflow/goal-ui';
 import { useNativeBusinessPanelBridge } from './useNativeBusinessPanelBridge';
 import { useShellRouterSync, moduleForPath, returnFromSettingsScene } from './useShellRouterSync';
+import type { ShellModule } from './useAppShellStore';
 import { isStandaloneSettingsPath } from './shell-scene';
 import { useDesktopWindowControls } from '../../shared/composables/useDesktopWindowControls';
 import { hasDesktopAuthApi } from '../../shared/utils/desktop-auth-recovery';
@@ -66,34 +54,15 @@ import {
 } from './conversation-selection';
 import AIChatView from '@memoflow/ai-ui/views/AIChatView.vue';
 import type { ConversationSummary } from '@memoflow/ai-ui/composables/types';
-import { PanelLeft, SquarePen, Settings, X } from '@lucide/vue';
+import { PanelLeft, SquarePen, X } from '@lucide/vue';
 import AIWorkspacePane from './AIWorkspacePane.vue';
-import ShellAccountMenu from './ShellAccountMenu.vue';
-import WindowHeader from './WindowHeader.vue';
+import ShellWorkspace from './ShellWorkspace.vue';
 import type { WindowHeaderCapsule } from './window-header-capsule';
-import DesktopUpdateShellIndicator from './DesktopUpdateShellIndicator.vue';
-import SyncStatusIndicator from './SyncStatusIndicator.vue';
-import GoalCapsulePreview from './previews/GoalCapsulePreview.vue';
-import TaskCapsulePreview from './previews/TaskCapsulePreview.vue';
-import RoutineCapsulePreview from '@memoflow/routine-ui/components/RoutineCapsulePreview';
-import NoteCapsulePreview from './previews/NoteCapsulePreview.vue';
-import ScheduleCapsulePreview from './previews/ScheduleCapsulePreview.vue';
 import type { CalendarEventItem } from '@memoflow/schedule-ui';
-import { NotificationCapsulePreview } from '@memoflow/notification-ui';
 import ConversationSidebar, { type ArchivedConversationEntry } from './ConversationSidebar.vue';
-import BusinessPanel from './BusinessPanel.vue';
-import TodayOverviewPanel from './TodayOverviewPanel.vue';
-import PanelErrorBoundary from './PanelErrorBoundary.vue';
-import { resolvePanelRouteIdentity } from './panel-cache-key';
-import { BusinessTabIdKey } from './useTabTitle';
 import { DialogDraftScopeKey } from './dialog-draft-store';
-import CloudConnectionDialog from './CloudConnectionDialog.vue';
-import ProfileImportDialog from './ProfileImportDialog.vue';
-import ProductDialogShell from '../../shared/components/ProductDialogShell.vue';
-import { UserSettingsView } from '@memoflow/setting-ui';
 import { useDesktopProfiles } from '../../shared/composables/useDesktopProfiles';
 import { z } from 'zod';
-import { BUSINESS_HARD_MIN } from './panel-geometry';
 import { useShellScene } from './useShellScene';
 import { useShellPanelResize } from './useShellPanelResize';
 import {
@@ -595,7 +564,7 @@ function openHeaderNotificationDestination(
   void router.push(destination).catch(() => {});
 }
 
-function openPanelRoute(_module: 'goal' | 'task' | 'routine', path: string) {
+function openPanelRoute(_module: ShellModule, path: string) {
   void router.push(path).catch(() => {});
 }
 
@@ -685,31 +654,8 @@ async function handleLogout() {
 
 // One KeepAlive entry per open tab. The child route identity still separates
 // incompatible leaves inside a tab (e.g. Task list vs. Task detail).
-const tabScopes = new Map<string, Component>();
+// Tab scope components live in ShellWorkspace (same watch over keepAliveInclude).
 const renderedTabId = computed(() => tabs.value.find((tab) => tab.route === route.fullPath)?.id);
-watch(keepAliveInclude, (ids) => {
-  for (const id of tabScopes.keys()) if (!ids.includes(id)) tabScopes.delete(id);
-});
-function tabScope(id: string) {
-  let scope = tabScopes.get(id);
-  if (!scope) {
-    scope = defineComponent({
-      name: id,
-      props: {
-        view: { type: Object as PropType<VNode>, required: true },
-        viewKey: { type: String, required: true },
-      },
-      setup(props) {
-        provide(BusinessTabIdKey, id);
-        // Cached views keep the last rendered route VNode and its key. Do not
-        // close over the global route in a slot invoked by an inactive scope.
-        return () => cloneVNode(props.view, { key: props.viewKey });
-      },
-    });
-    tabScopes.set(id, scope);
-  }
-  return scope;
-}
 const keyboardDisposers: Array<() => void> = [];
 for (const module of keyboardModules) {
   const enabled = () => headerCapsules.value.some((entry) => entry.id === module.id);
@@ -792,526 +738,172 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <MotionConfig reduced-motion="user">
-    <div
-      class="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background text-foreground"
-      data-testid="app-shell"
-      :data-shell-state="shellState"
-    >
-      <div
-        v-if="needsEmailVerification"
-        data-testid="unverified-email-banner"
-        class="flex items-center justify-between gap-3 border-b border-warning/40 bg-warning/10 px-4 py-2 text-sm text-warning"
-        role="status"
+  <ShellWorkspace
+    :shell-state="shellState"
+    :workspace-chrome-style="workspaceChromeStyle"
+    :ai-controls-available="aiControlsAvailable"
+    :right-panel-open="rightPanelOpen"
+    :is-desktop="isDesktop"
+    :is-mac="isMac"
+    :window-controls="windowControls"
+    :header-capsules="headerCapsules"
+    :desktop-access="desktopAccess"
+    :sync-indicator-visible="syncIndicatorVisible"
+    :cloud-sync-pending="cloudSyncPending"
+    :cloud-aligned-at="cloudAlignedAt"
+    :desktop-profiles="desktopProfiles"
+    :user-name="userName"
+    :account-email="accountEmail"
+    :shell-identity-kind="shellIdentityKind"
+    :shell-cloud-connected="shellCloudConnected"
+    :needs-email-verification="needsEmailVerification"
+    :on-go-verify-email="goVerifyEmail"
+    :on-toggle-sidebar="handleShellSidebarToggle"
+    :on-toggle-right-panel="() => void sync.togglePanel()"
+    :on-go-back="() => router.back()"
+    :on-go-forward="() => router.forward()"
+    :on-open-module="openHeaderModule"
+    :on-open-goal-preview="openHeaderGoalPreview"
+    :on-open-task-preview="openHeaderTaskPreview"
+    :on-open-routine-preview="openHeaderRoutinePreview"
+    :on-open-note-preview="openHeaderNotePreview"
+    :on-open-schedule-item="openHeaderScheduleItem"
+    :on-open-notification-destination="openHeaderNotificationDestination"
+    :on-open-update-settings="openUpdateSettings"
+    :on-request-avatar-refresh="() => void refreshAccountAvatar()"
+    :on-dismiss-avatar-alignment="dismissCloudAlignment"
+    :on-open-cloud-connection="openCloudConnection"
+    :on-open-settings="() => openSettings()"
+    :on-add-account="addMenuAccount"
+    :on-switch-profile="switchProfile"
+    :on-refresh-profiles="refreshProfiles"
+    :on-logout="() => void handleLogout()"
+    :tabs="tabs"
+    :rendered-tab-id="renderedTabId ?? null"
+    :active-tab-id="activeTabId"
+    :keep-alive-include="keepAliveInclude"
+    :layout="layout"
+    :panel-surface="panelSurface"
+    :viewport-focus-forced="viewportFocusForced"
+    :show-panel="showPanel"
+    :is-panel-resizing="isPanelResizing"
+    :effective-panel-width="effectivePanelWidth()"
+    :on-activate-tab="(id: string) => void sync.activateTab(id)"
+    :on-close-tab="(id: string) => void sync.closeTab(id)"
+    :on-close-all-tabs="() => void sync.closeAllTabs()"
+    :on-close-other-tabs="(id: string) => void sync.closeOtherTabs(id)"
+    :on-go-home="() => void sync.goHome()"
+    :on-toggle-focus="handleToggleWorkspaceFocus"
+    :on-collapse-panel="() => void sync.closePanel()"
+    :on-open-panel-route="openPanelRoute"
+    :on-start-panel-resize="startPanelResize"
+    :on-reset-panel-width="resetPanelWidth"
+    :on-resize-panel-by="resizePanelBy"
+    :settings-dialog-open="settingsDialogOpen"
+    :settings-dialog-tab="settingsDialogTab"
+    :settings-dialog-session="settingsDialogSession"
+    :on-close-settings-dialog="closeSettingsDialog"
+    :profile-import-open="profileImportOpen"
+    :profile-import-source="profileImportSource"
+    :on-update-profile-import-open="(open: boolean) => (profileImportOpen = open)"
+    :cloud-connection-open="cloudConnectionOpen"
+    :cloud-connection-intent="cloudConnectionIntent"
+    :on-update-cloud-connection-open="(open: boolean) => (cloudConnectionOpen = open)"
+  >
+    <template #ai-column>
+      <AIWorkspacePane
+        v-if="aiControlsAvailable"
+        class="min-w-80"
+        ref="aiWorkspaceRef"
+        v-model:open="overlaySidebarOpen"
       >
-        <span>{{ t('shell.auth.unverifiedBanner') }}</span>
-        <Button
-          type="button"
-          size="sm"
-          class="h-auto rounded-md bg-warning/10 px-3 py-1 text-xs font-medium text-warning hover:bg-warning/20"
-          data-testid="unverified-email-banner-action"
-          @click="goVerifyEmail"
-        >
-          {{ t('shell.auth.unverifiedAction') }}
-        </Button>
-      </div>
-
-      <!-- 顶部窗口栏：工作区 launcher + 日程入口 + 窗控 -->
-      <WindowHeader
-        mode="workspace"
-        :right-panel-open="rightPanelOpen"
-        :is-desktop="isDesktop"
-        :is-mac="isMac"
-        :window-controls="windowControls.windowControlsState"
-        :capsules="headerCapsules"
-        @toggle-sidebar="handleShellSidebarToggle"
-        @toggle-right-panel="() => void sync.togglePanel()"
-        @go-back="router.back()"
-        @go-forward="router.forward()"
-        @open-module="openHeaderModule"
-        @window-minimize="windowControls.minimizeWindow()"
-        @window-toggle-maximize="windowControls.toggleMaximize()"
-        @window-close="windowControls.closeWindow()"
-      >
-        <template #status-actions>
-          <DesktopUpdateShellIndicator @open-updates="openUpdateSettings" />
-          <SyncStatusIndicator
-            :cloud-account-bound="syncIndicatorVisible"
-            :cloud-state="desktopAccess?.cloudState"
-            :avatar-pending="cloudSyncPending"
-            :avatar-aligned-at="cloudAlignedAt"
-            @request-avatar-refresh="() => void refreshAccountAvatar()"
-            @dismiss-avatar-alignment="dismissCloudAlignment"
-            @connect-cloud="openCloudConnection"
-          />
-          <Button
-            variant="ghost"
-            size="icon"
-            class="flex h-8 w-8 items-center justify-center rounded-md text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
-            :aria-label="t('shell.account.settings')"
-            :title="t('shell.account.settings')"
-            data-testid="shell-open-settings"
-            @click="openSettings()"
-          >
-            <Settings class="h-4 w-4" />
-          </Button>
-          <ShellAccountMenu
-            :is-desktop="isDesktop"
-            :profiles="desktopProfiles"
+        <template #navigation="{ overlay, close }">
+          <ConversationSidebar
+            v-if="aiControlsAvailable"
+            class="h-full w-full"
+            :groups="conversationGroups"
+            :archived-conversations="archivedConversations"
+            :archive-page="aiRef?.archivePage"
+            :archive-search-title="aiRef?.archiveSearch?.archiveSearchTitle.value"
+            :archive-search-loading="aiRef?.archiveSearch?.archiveSearchLoading.value"
+            :archive-search-failed="aiRef?.archiveSearch?.archiveSearchFailed.value"
+            :archive-search-has-more="aiRef?.archiveSearch?.archiveSearchHasMore.value"
+            @archive-search="(value) => aiRef?.archiveSearch?.setArchiveSearchTitle(value)"
+            :archive-search-page="aiRef?.archiveSearch?.archiveSearchPage.value"
+            @change-archive-search-page="
+              (direction) => aiRef?.archiveSearch?.changeArchiveSearchPage(direction)
+            "
+            @retry-archive-search="() => aiRef?.archiveSearch?.loadArchiveSearch()"
+            :archive-has-more="aiRef?.archiveHasMore"
+            @restore-conversation="handleRestoreConversation"
+            @change-archive-page="handleChangeArchivePage"
+            @rename-conversation="(id, name) => aiRef?.renameConversation(id, name)"
+            @regenerate-title="(id) => aiRef?.regenerateConversationTitle(id)"
+            :title-busy="aiRef?.titleBusy"
+            :bulk-action="handleBulkConversationAction"
+            @archive-conversation="handleArchiveConversation"
+            @refresh-conversations="aiRef?.loadConversationList()"
+            :conversation-statuses="conversationStatuses"
             :active-profile-id="desktopAccess?.profile?.profileId"
-            :user-name="userName"
-            :account-email="accountEmail"
-            :identity-kind="shellIdentityKind"
-            :cloud-connected="shellCloudConnected"
-            :cloud-state="desktopAccess?.cloudState"
-            @open-cloud-connection="openCloudConnection"
-            @add-account="addMenuAccount"
-            @switch-profile="switchProfile"
-            @refresh-profiles="refreshProfiles"
-            @logout="() => void handleLogout()"
-          />
-        </template>
-        <template #capsule-preview-goal="{ closePreview }">
-          <GoalCapsulePreview @select="openHeaderGoalPreview(closePreview, $event)" />
-        </template>
-        <template #capsule-preview-task="{ closePreview }">
-          <TaskCapsulePreview @select="openHeaderTaskPreview(closePreview, $event)" />
-        </template>
-        <template #capsule-preview-routine="{ closePreview }">
-          <RoutineCapsulePreview @select="openHeaderRoutinePreview(closePreview, $event)" />
-        </template>
-        <template #capsule-preview-note="{ closePreview }">
-          <NoteCapsulePreview @select="openHeaderNotePreview(closePreview, $event)" />
-        </template>
-        <template #capsule-preview-schedule="{ closePreview }">
-          <ScheduleCapsulePreview @select="openHeaderScheduleItem(closePreview, $event)" />
-        </template>
-        <template #capsule-preview-notification="{ closePreview }">
-          <NotificationCapsulePreview
-            @navigate="openHeaderNotificationDestination(closePreview, $event)"
-          />
-        </template>
-      </WindowHeader>
-
-      <!-- 主工作区（STATE A/B/C）：Hybrid Workspace。
-         Sidebar 属于 Shell；Chat + Business 共享一个圆角 content well，
-         圆角只表达主工作台层级，内部面板用 divider 分区。 -->
-      <div
-        class="workspace-stage relative flex min-h-0 flex-1 overflow-hidden"
-        :style="workspaceChromeStyle"
-        data-testid="shell-workspace-stage"
-      >
-        <!-- 中央区：AI 常驻层 + 业务面板。
-           三态只换 flex / 显隐，AI 实例永不卸载（流式不中断）；专注布局隐藏
-           整个对话列，composer 随对话页一起离开（Issue #951）。 -->
-        <div
-          data-testid="shell-workspace-main"
-          class="workspace-content-well relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
-          :class="!aiControlsAvailable && shellState === 'focus' ? 'flex-col' : 'flex-row'"
-        >
-          <!-- AI 工作区（A/B 满列；C 隐藏对话但实例保活，Web 不可用提示仍可见） -->
-          <div
-            data-testid="shell-ai-column"
-            class="workspace-primary-surface order-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
-            :aria-hidden="aiControlsAvailable && shellState === 'focus' ? true : undefined"
-            :data-shell-hidden="aiControlsAvailable && shellState === 'focus' ? 'true' : undefined"
-            :inert="aiControlsAvailable && shellState === 'focus'"
-            :class="!aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1'"
+            :active-conversation-id="activeConversationId"
+            :loading="Boolean(aiRef?.conversationListLoading)"
+            :is-desktop="isDesktop"
+            @new-conversation="handleNewConversation"
+            @select-conversation="handleSelectConversation"
+            @delete-conversation="handleDeleteConversation"
           >
-            <AIWorkspacePane
-              v-if="aiControlsAvailable"
-              class="min-w-80"
-              ref="aiWorkspaceRef"
-              v-model:open="overlaySidebarOpen"
-            >
-              <template #navigation="{ overlay, close }">
-                <ConversationSidebar
-                  v-if="aiControlsAvailable"
-                  class="h-full w-full"
-                  :groups="conversationGroups"
-                  :archived-conversations="archivedConversations"
-                  :archive-page="aiRef?.archivePage"
-                  :archive-search-title="aiRef?.archiveSearch?.archiveSearchTitle.value"
-                  :archive-search-loading="aiRef?.archiveSearch?.archiveSearchLoading.value"
-                  :archive-search-failed="aiRef?.archiveSearch?.archiveSearchFailed.value"
-                  :archive-search-has-more="aiRef?.archiveSearch?.archiveSearchHasMore.value"
-                  @archive-search="(value) => aiRef?.archiveSearch?.setArchiveSearchTitle(value)"
-                  :archive-search-page="aiRef?.archiveSearch?.archiveSearchPage.value"
-                  @change-archive-search-page="
-                    (direction) => aiRef?.archiveSearch?.changeArchiveSearchPage(direction)
-                  "
-                  @retry-archive-search="() => aiRef?.archiveSearch?.loadArchiveSearch()"
-                  :archive-has-more="aiRef?.archiveHasMore"
-                  @restore-conversation="handleRestoreConversation"
-                  @change-archive-page="handleChangeArchivePage"
-                  @rename-conversation="(id, name) => aiRef?.renameConversation(id, name)"
-                  @regenerate-title="(id) => aiRef?.regenerateConversationTitle(id)"
-                  :title-busy="aiRef?.titleBusy"
-                  :bulk-action="handleBulkConversationAction"
-                  @archive-conversation="handleArchiveConversation"
-                  @refresh-conversations="aiRef?.loadConversationList()"
-                  :conversation-statuses="conversationStatuses"
-                  :active-profile-id="desktopAccess?.profile?.profileId"
-                  :active-conversation-id="activeConversationId"
-                  :loading="Boolean(aiRef?.conversationListLoading)"
-                  :is-desktop="isDesktop"
-                  @new-conversation="handleNewConversation"
-                  @select-conversation="handleSelectConversation"
-                  @delete-conversation="handleDeleteConversation"
-                >
-                  <template v-if="overlay" #toolbar-end>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      type="button"
-                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
-                      :aria-label="t('common.close')"
-                      @click="close"
-                    >
-                      <X class="h-4 w-4" />
-                    </Button>
-                  </template>
-                </ConversationSidebar>
-              </template>
-              <template #default="{ docked }">
-                <AIChatView
-                  ref="aiRef"
-                  class="min-h-0 w-full flex-1"
-                  hide-conversation-sidebar
-                  :composer-visible="shellState !== 'focus'"
-                >
-                  <template #header-start>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
-                      :aria-label="t('shell.conversation.navigation')"
-                      data-testid="shell-sidebar-toggle"
-                      @click="handleShellSidebarToggle"
-                    >
-                      <PanelLeft class="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      v-if="!docked"
-                      data-testid="chat-new-conversation"
-                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
-                      :aria-label="t('aiAssistant.dialogs.chat.newConversation')"
-                      @click="handleNewConversation"
-                    >
-                      <SquarePen class="h-4 w-4" />
-                    </Button>
-                    <span
-                      v-if="!docked"
-                      class="mx-1 h-4 w-px shrink-0 bg-border"
-                      aria-hidden="true"
-                    />
-                  </template>
-                </AIChatView>
-              </template>
-            </AIWorkspacePane>
-            <AIChatView v-else />
-          </div>
-
-          <!-- 右侧面板 DOM 常驻；Toggle 只显隐，Tab、草稿和工作流上下文继续保活。 -->
-          <div
-            class="workspace-business-host relative order-2 flex min-h-0 min-w-0 shrink-0 flex-col"
-            :inert="!showPanel"
-            data-testid="shell-business-pane-host"
-            :aria-hidden="showPanel ? undefined : 'true'"
-            :data-shell-hidden="showPanel ? undefined : 'true'"
-            :class="{
-              'workspace-business-host--resizing': isPanelResizing,
-              'flex-1': !aiControlsAvailable && shellState === 'focus',
-            }"
-            :style="{
-              width:
-                shellState === 'focus' ? '100%' : showPanel ? effectivePanelWidth() + 'px' : '0px',
-            }"
-          >
-            <div
-              class="workspace-business-surface h-full min-h-0 w-full overflow-hidden"
-              data-testid="shell-business-pane"
-            >
-              <BusinessPanel
-                :tabs="tabs"
-                :active-tab-id="renderedTabId ?? null"
-                :layout="layout"
-                :panel-surface="panelSurface"
-                :focus-exit-collapses-panel="viewportFocusForced"
-                @activate-tab="(id: string) => void sync.activateTab(id)"
-                @close-tab="(id: string) => void sync.closeTab(id)"
-                @close-all-tabs="() => void sync.closeAllTabs()"
-                @close-other-tabs="(id: string) => void sync.closeOtherTabs(id)"
-                @show-home="() => void sync.goHome()"
-                @toggle-focus="handleToggleWorkspaceFocus"
-                @collapse-panel="() => void sync.closePanel()"
+            <template v-if="overlay" #toolbar-end>
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
+                :aria-label="t('common.close')"
+                @click="close"
               >
-                <template #home>
-                  <TodayOverviewPanel
-                    :active="showPanel && panelSurface === 'home'"
-                    @open-route="openPanelRoute"
-                  />
-                </template>
-
-                <PanelErrorBoundary :reset-key="activeTabId">
-                  <router-view v-slot="{ Component }">
-                    <KeepAlive :max="MAX_BUSINESS_TABS" :include="keepAliveInclude">
-                      <component
-                        :is="tabScope(renderedTabId)"
-                        v-if="Component && renderedTabId"
-                        :key="renderedTabId"
-                        :view="Component"
-                        :view-key="resolvePanelRouteIdentity($route.matched, $route.fullPath)"
-                      />
-                    </KeepAlive>
-                    <component
-                      :is="Component"
-                      v-if="Component && !renderedTabId && !isStandaloneSettingsPath($route.path)"
-                      :key="$route.fullPath"
-                    />
-                  </router-view>
-                </PanelErrorBoundary>
-              </BusinessPanel>
-            </div>
-
-            <div
-              v-if="shellState === 'split' && showPanel"
-              data-testid="business-panel-resizer"
-              role="separator"
-              tabindex="0"
-              aria-orientation="vertical"
-              :aria-label="t('shell.panel.resize')"
-              :aria-valuemin="BUSINESS_HARD_MIN"
-              :aria-valuenow="Math.round(effectivePanelWidth())"
-              class="workspace-resizer workspace-resizer--left"
-              :title="t('shell.panel.resize')"
-              @pointerdown="startPanelResize"
-              @dblclick.stop="resetPanelWidth"
-              @keydown.left.prevent="resizePanelBy(24)"
-              @keydown.right.prevent="resizePanelBy(-24)"
-            />
-          </div>
-        </div>
-      </div>
-
-      <!-- 设置大弹窗：所有入口（齿轮 / 更新指示器 / 快捷键命令 / `/settings` 深链）
-         都打开这里。应用内入口不改路由，关闭即回到打开前的视图与状态；深链入口
-         由上面的路由 watch 打开，关闭时把地址 replace 回下层视图。
-
-         层级（Issue #887 C）：本弹窗和设置分区里再打开的对话框（快捷键录制、
-         Agent 向导、知识库断开确认等）都经 ProductDialogShell → DialogContent →
-         DialogPortal 挂到 body，同为 z-50。Reka 的 portal 在挂载时追加到 body 末尾，
-         因此后打开的嵌套对话框 content 在 DOM 中晚于本弹窗 content 出现、绘制在
-         其上方——不需要额外 z-index 令牌；AppShell.spec.ts 断言了该 DOM 顺序。 -->
-      <Dialog :open="settingsDialogOpen" @update:open="!$event && closeSettingsDialog()">
-        <!-- workspace recipe 自带 sm:h-* 与 max-h 上限；contentClass 连同基础 h-* 一起覆写，
-           否则 sm 断点会回落到 recipe 的高度。 -->
-        <ProductDialogShell
-          :open="settingsDialogOpen"
-          test-id="shell-settings-dialog"
-          recipe="workspace"
-          size="lg"
-          headerless
-          :content-class="'h-[85vh] max-h-none sm:h-[85vh] sm:max-w-6xl'"
-          body-class="overflow-hidden p-0"
-          :close-label="t('common.close')"
-          @request-close="closeSettingsDialog"
-        >
-          <template #title>{{ t('setting.title') }}</template>
-          <!-- UserSettingsView 根节点是 h-full，外层补齐高度链；视图自带内部滚动。
-             Issue #927：视图自己渲染唯一的头部行（面包屑 / 恢复默认 / 关闭），
-             所以弹窗壳不带标题栏；关闭仍统一走 closeSettingsDialog。 -->
-          <div class="h-full min-h-0">
-            <UserSettingsView
-              :key="settingsDialogSession"
-              :initial-tab="settingsDialogTab"
-              @close="closeSettingsDialog"
-            />
-          </div>
-        </ProductDialogShell>
-      </Dialog>
-    </div>
-    <ProfileImportDialog
-      v-if="desktopAccess?.profile?.profileKind === 'registered'"
-      v-model:open="profileImportOpen"
-      :target="desktopAccess.profile"
-      :profiles="desktopProfiles"
-      :initial-source-id="profileImportSource"
-    />
-    <CloudConnectionDialog
-      v-if="isDesktop"
-      v-model:open="cloudConnectionOpen"
-      :profile-name="desktopAccess?.profile?.displayName"
-      :intent="cloudConnectionIntent"
-    />
-    <AccountProfileEditorDialog v-model:open="profileEditorOpen" />
-  </MotionConfig>
+                <X class="h-4 w-4" />
+              </Button>
+            </template>
+          </ConversationSidebar>
+        </template>
+        <template #default="{ docked }">
+          <AIChatView
+            ref="aiRef"
+            class="min-h-0 w-full flex-1"
+            hide-conversation-sidebar
+            :composer-visible="shellState !== 'focus'"
+          >
+            <template #header-start>
+              <Button
+                variant="ghost"
+                size="icon"
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+                :aria-label="t('shell.conversation.navigation')"
+                data-testid="shell-sidebar-toggle"
+                @click="handleShellSidebarToggle"
+              >
+                <PanelLeft class="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                v-if="!docked"
+                data-testid="chat-new-conversation"
+                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
+                :aria-label="t('aiAssistant.dialogs.chat.newConversation')"
+                @click="handleNewConversation"
+              >
+                <SquarePen class="h-4 w-4" />
+              </Button>
+              <span v-if="!docked" class="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+            </template>
+          </AIChatView>
+        </template>
+      </AIWorkspacePane>
+      <AIChatView v-else />
+    </template>
+    <template #profile-editor-dialog>
+      <AccountProfileEditorDialog v-model:open="profileEditorOpen" />
+    </template>
+  </ShellWorkspace>
 </template>
-
-<style scoped>
-.workspace-stage {
-  --workspace-well-radius: var(--radius-workspace);
-  background: hsl(var(--workspace-shell));
-}
-
-.workspace-sidebar-shell {
-  --background: var(--workspace-navigation);
-  background: hsl(var(--workspace-navigation));
-  box-shadow: inset -1px 0 0 hsl(var(--border-subtle) / 0.7);
-}
-
-.workspace-content-well {
-  --background: var(--workspace-primary);
-  margin: 4px var(--workspace-edge-inset) 6px var(--workspace-sidebar-gap);
-  border-radius: var(--workspace-well-radius);
-  background: hsl(var(--workspace-primary));
-  box-shadow:
-    0 0 0 1px hsl(var(--border-strong) / 0.58),
-    0 6px 22px -18px hsl(var(--workspace-shadow) / 0.72),
-    inset 0 1px 0 hsl(var(--foreground) / 0.025);
-}
-
-.workspace-primary-surface {
-  --background: var(--workspace-primary);
-  background: hsl(var(--workspace-primary));
-}
-
-.workspace-business-host {
-  position: relative;
-  transition:
-    width 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms ease,
-    visibility 0s;
-}
-
-.workspace-business-host[data-shell-hidden='true'] {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition-delay: 0s, 0s, 280ms;
-}
-
-.workspace-business-host--resizing {
-  transition: none;
-}
-
-.workspace-primary-surface {
-  transition: opacity 180ms ease;
-}
-
-.workspace-primary-surface[data-shell-hidden='true'] {
-  opacity: 0;
-  pointer-events: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .workspace-business-host,
-  .workspace-primary-surface {
-    transition: none;
-  }
-}
-
-.workspace-content-well.flex-row .workspace-business-host:not([data-shell-hidden='true']) {
-  box-shadow: -1px 0 0 hsl(var(--border-subtle));
-}
-
-.workspace-business-surface {
-  --background: var(--workspace-business);
-  background: hsl(var(--workspace-business));
-}
-
-.workspace-resizer {
-  position: absolute;
-  top: 0;
-  z-index: 40;
-  height: 100%;
-  width: 12px;
-  cursor: col-resize;
-  touch-action: none;
-  background: transparent;
-  outline: none;
-}
-
-.workspace-resizer::after {
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  left: 50%;
-  width: 1px;
-  border-radius: 999px;
-  background: hsl(var(--border-strong) / 0.46);
-  content: '';
-  opacity: 0.62;
-  transform: translateX(-50%);
-  transition:
-    width 120ms ease-out,
-    opacity 120ms ease-out,
-    background-color 120ms ease-out;
-}
-
-.workspace-resizer:hover,
-.workspace-resizer:focus-visible {
-  background: hsl(var(--primary) / 0.045);
-}
-
-.workspace-resizer:hover::after,
-.workspace-resizer:focus-visible::after {
-  width: 2px;
-  background: hsl(var(--primary) / 0.92);
-  opacity: 1;
-}
-
-.workspace-resizer--right {
-  right: calc((var(--workspace-sidebar-gap) / -2) - 6px);
-}
-
-.workspace-resizer--left {
-  left: -6px;
-}
-
-@media (max-width: 1199px) {
-  .workspace-stage {
-    --workspace-well-radius: var(--radius-surface);
-  }
-
-  .workspace-content-well {
-    margin-top: 3px;
-    margin-bottom: 4px;
-  }
-}
-
-@media (max-width: 767px) {
-  .workspace-stage {
-    --workspace-well-radius: 0px;
-  }
-
-  .workspace-content-well {
-    margin: 0;
-    border-radius: 0;
-    box-shadow: none;
-  }
-}
-
-.shell-sidebar-enter-active,
-.shell-sidebar-leave-active {
-  overflow: hidden;
-  transition:
-    width 180ms ease-out,
-    opacity 180ms ease-out;
-}
-
-.shell-sidebar-enter-from,
-.shell-sidebar-leave-to {
-  width: 0 !important;
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shell-sidebar-enter-active,
-  .shell-sidebar-leave-active {
-    transition: none;
-  }
-}
-</style>

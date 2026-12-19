@@ -43,7 +43,10 @@
       "origin": "packages/app-vue/src/layouts/shell/unverified-email-banner.spec.ts",
       "locks": [
         {
-          "file": "packages/app-vue/src/layouts/shell/AppShell.vue",
+          "files": [
+            "packages/app-vue/src/layouts/shell/AppShell.vue",
+            "packages/app-vue/src/layouts/shell/ShellWorkspace.vue"
+          ],
           "forbid": [
             {
               "pattern": "t\\(\\s*['\"]shell\\.auth\\.unverifiedBanner['\"]\\s*,\\s*['\"]Verify"
@@ -59,10 +62,10 @@
               "pattern": "text-warning"
             }
           ],
-          "reason": "unverified-email-banner: retained in full; no AST structural rule applies."
+          "reason": "unverified-email-banner: retained in full; no AST structural rule applies. #1677 AppShell-1: workspace frame (template + banner) moved to ShellWorkspace.vue, files joined as one surface."
         },
         {
-          "file": "packages/app-vue/src/layouts/shell/AppShell.vue",
+          "file": "packages/app-vue/src/layouts/shell/ShellWorkspace.vue",
           "region": {
             "pattern": "data-testid=\"unverified-email-banner\"[\\s\\S]{0,350}?role=\"status\""
           },
@@ -74,7 +77,7 @@
               "pattern": "text-warning"
             }
           ],
-          "reason": "unverified-email-banner: retained in full; no AST structural rule applies."
+          "reason": "unverified-email-banner: retained in full; no AST structural rule applies. #1677 AppShell-1: banner lives in ShellWorkspace.vue."
         }
       ]
     },
