@@ -153,6 +153,11 @@ export function connect(httpBaseUrl, credential, signal, onReady) {
         },
       };
     };
+    const withArchive = (snapshot) =>
+      Effect.map(
+        session.client[commands.getArchivedShellSnapshot]({ compactIds: true, compactShell: true }),
+        ({ threads }) => ({ ...snapshot, archivedThreads: threads }),
+      );
     const encodeShell = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ShellSnapshot));
     onReady({
       async setupProvider(input) {
@@ -261,7 +266,7 @@ export function connect(httpBaseUrl, credential, signal, onReady) {
         try {
           const live = Effect.runPromise(
             Stream.runForEach(stream, (item) =>
-              Effect.sync(() => {
+              Effect.gen(function* () {
                 if (threadId) {
                   const next = applyThreadStreamItem(state, item);
                   if (next === state || !next.projection) return;
@@ -271,6 +276,9 @@ export function connect(httpBaseUrl, credential, signal, onReady) {
                 else if (!snapshot || item.kind === 'snapshot-required')
                   throw new Error('Missing T3 shell snapshot');
                 else snapshot = applyShellStreamEvent(snapshot, item);
+                // T3 reports changes to archived rows as removals from the active shell.
+                if (!threadId && (item.kind === 'snapshot' || item.kind === 'thread.removed'))
+                  snapshot = yield* withArchive(snapshot);
                 if (!timer) timer = setTimeout(flush, 40);
               }),
             ),
@@ -291,7 +299,7 @@ export function connect(httpBaseUrl, credential, signal, onReady) {
         const head = await run(Stream.runHead(session.client[commands.subscribeShell]({})));
         if (head._tag !== 'Some' || head.value.kind !== 'snapshot')
           throw new Error('Missing T3 shell snapshot');
-        return encodeShell(head.value.snapshot);
+        return encodeShell(await run(withArchive(head.value.snapshot)));
       },
       updateSettings: (input) => run(session.client[WS_METHODS.serverUpdateSettings](input)),
       ensureScratch: () => run(session.client[WS_METHODS.projectsEnsureScratch]({})),

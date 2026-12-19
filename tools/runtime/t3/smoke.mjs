@@ -164,6 +164,47 @@ async function visit(name, create = false) {
         subscription.abort();
         await live.catch(() => {});
       }
+      const archiveStop = new AbortController();
+      const archiveSignal = AbortSignal.any([archiveStop.signal, AbortSignal.timeout(30000)]);
+      const opened = Promise.withResolvers();
+      const archived = Promise.withResolvers();
+      const restored = Promise.withResolvers();
+      let sawArchive = false;
+      const watchArchive = runtime.subscribeProjection(
+        undefined,
+        (shell) => {
+          const active = shell.threads.some((row) => row.id === threadId);
+          const hidden = shell.archivedThreads.some((row) => row.id === threadId);
+          assert.ok(!(active && hidden));
+          if (hidden) {
+            sawArchive = true;
+            archived.resolve();
+          }
+          if (active) (sawArchive ? restored : opened).resolve();
+        },
+        archiveSignal,
+      );
+      try {
+        await Promise.race([opened.promise, watchArchive]);
+        await runtime.dispatch({
+          type: 'thread.archive',
+          commandId: crypto.randomUUID(),
+          threadId,
+        });
+        await Promise.race([archived.promise, watchArchive]);
+        assert.ok(
+          (await runtime.wireProjection()).archivedThreads.some((row) => row.id === threadId),
+        );
+        await runtime.dispatch({
+          type: 'thread.unarchive',
+          commandId: crypto.randomUUID(),
+          threadId,
+        });
+        await Promise.race([restored.promise, watchArchive]);
+      } finally {
+        archiveStop.abort();
+        await watchArchive.catch(() => {});
+      }
     } else if (name === 'b') assert.equal(existing, undefined);
     else assert.equal(existing?.title, 'MemoFlow smoke');
     if (name === 'a') {
