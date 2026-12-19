@@ -516,7 +516,7 @@
       "id": "rule-use-data-portability-171",
       "contract": "use-data-portability",
       "reason": "use-data-portability: AST/type structural rules replacing source-text locks (#502).",
-      "file": "packages/setting-ui/src/composables/useDataPortability.ts",
+      "file": "packages/app-vue/src/shared/composables/useDataPortability.ts",
       "requireIdentifiers": ["DATA_PORTABILITY_SERVICE_KEY", "DESKTOP_AUTH_API_KEY"],
       "requireStatements": [
         "const isServerDisclosureAvailable = ref(service !== undefined && desktopApi === undefined);"
@@ -548,7 +548,7 @@
       "id": "rule-use-data-portability-173",
       "contract": "use-data-portability",
       "reason": "use-data-portability: AST/type structural rules replacing source-text locks (#502).",
-      "file": "packages/setting-ui/src/components/DataSettingsSection.vue",
+      "file": "packages/app-vue/src/shared/components/DataSettingsSection.vue",
       "requireClassTokens": ["isServerDisclosureAvailable", "exportServerHeldDataDisclosure"],
       "requireAttributes": [
         {

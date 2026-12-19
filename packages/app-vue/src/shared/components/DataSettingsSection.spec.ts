@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'vue-sonner';
 import { SystemChannels } from '@memoflow/desktop-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
-import { DESKTOP_AUTH_API_KEY, SETTING_SERVICE_KEY } from '@setting-ui-test-host/di/keys';
+import { DESKTOP_AUTH_API_KEY, SETTING_SERVICE_KEY } from '../../di/keys';
+import { createSettingUiHost, SETTING_UI_HOST_KEY } from '../../di/setting-ui-host';
 import DataSettingsSection from './DataSettingsSection.vue';
 import SettingAdvancedActions from './SettingAdvancedActions.vue';
 
@@ -44,6 +45,7 @@ function mountSection(invoke: (channel: string) => Promise<unknown>) {
     global: {
       plugins: [i18n],
       provide: {
+        [SETTING_UI_HOST_KEY as symbol]: createSettingUiHost(),
         [SETTING_SERVICE_KEY as symbol]: service,
         [DESKTOP_AUTH_API_KEY as symbol]: { invoke },
       },

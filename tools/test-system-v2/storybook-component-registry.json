@@ -579,10 +579,10 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/SettingAdvancedActions.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/SettingAdvancedActions.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/SettingAdvancedActions.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/SettingAdvancedActions.stories.ts",
       "status": "present"
     },
     {
@@ -950,10 +950,10 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/DataSettingsSection.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/DataSettingsSection.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/DataSettingsSection.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/DataSettingsSection.stories.ts",
       "status": "present"
     },
     {

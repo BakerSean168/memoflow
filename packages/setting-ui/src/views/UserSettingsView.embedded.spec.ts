@@ -146,11 +146,10 @@ describe('UserSettingsView embedded mode', () => {
       ['ai-mcp', 'setting.groups.aiMcp', 60],
       ['ai-permissions', 'setting.groups.aiPermissions', 70],
       ['ai-activity', 'setting.groups.aiActivity', 80],
-      ['data', 'setting.groups.data', 140],
       ['plugins', 'setting.groups.plugins', 150],
     ]);
 
-    // The composition root adds appearance, shortcuts, desktop services and the domain sections in navigation order.
+    // The composition root adds appearance, shortcuts, data, desktop services and the domain sections in navigation order.
     const { wrapper, storeSpy } = await mountView(
       '/settings',
       { initialTab: 'appearance' },

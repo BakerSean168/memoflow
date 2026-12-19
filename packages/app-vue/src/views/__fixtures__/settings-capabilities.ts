@@ -14,6 +14,7 @@ import type {
   DesktopUpdateSnapshotDTO,
 } from '@memoflow/desktop-contracts';
 import { useSettingUiHost, type SettingComposerDefaultsPort } from '@memoflow/setting-ui/host';
+import { DATA_PORTABILITY_SERVICE_KEY } from '../../di/keys';
 
 /** In-memory capabilities for the full settings stories. No live service is contacted. */
 export function provideSettingsCapabilities(): void {
@@ -120,7 +121,7 @@ export function provideSettingsCapabilities(): void {
     restartAndInstall: async () => ok(updates),
     subscribe: () => () => undefined,
   });
-  provide(settingHost.DATA_PORTABILITY_SERVICE_KEY, {
+  provide(DATA_PORTABILITY_SERVICE_KEY, {
     exportPortableDataV3: async () =>
       ok({
         fileName: 'memoflow-backup.json',
