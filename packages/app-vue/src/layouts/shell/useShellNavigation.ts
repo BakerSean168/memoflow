@@ -19,8 +19,8 @@
  * 不引起布局位移」语义（`useShellRouterSync` 的 busy/dirty 协议原样保留）。
  * 状态与持久化仍归 `useAppShellStore` / `useShellRouterSync`，DOM 呈现仍在
  * `ShellWorkspace` 与 `WindowHeader` / `ModuleCapsule`。设置对话框
- * （AppShell-5）仍由 AppShell 持有，经调用方注入的 `openSettings` 承接
- * 既有「先关 overlay 侧栏再打开」时序。
+ * （AppShell-5）由 `useShellSettingsSurface` 持有，经调用方注入的
+ * `openSettings` 承接既有「先关 overlay 侧栏再打开」时序。
  */
 import { computed, inject, nextTick, watch, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -62,8 +62,8 @@ export interface UseShellNavigationOptions {
   /** 会话面动作：键盘 `conversation.new` 走同一入口。 */
   conversation: Pick<ShellConversationSurface, 'newConversation'>;
   /**
-   * 打开设置对话框（AppShell-5 持有）；`'/settings?tab=...'` 走既有入口，
-   * 由 AppShell 先关 overlay 侧栏再写对话框状态。
+   * 打开设置对话框（AppShell-5 `useShellSettingsSurface` 持有）；
+   * `'/settings?tab=...'` 走既有入口，由该组合式先关 overlay 侧栏再写对话框状态。
    */
   openSettings: (path?: string) => void;
 }

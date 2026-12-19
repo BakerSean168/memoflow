@@ -22,7 +22,6 @@ const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable',
 import { DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { Button } from '@memoflow/ui-vue-shadcn';
@@ -32,8 +31,7 @@ import { provideGoalNativeSurface } from './useGoalNativeSurface';
 import { canLeaveBusinessSurface } from './surface-leave-protocol';
 import { GoalSurfaceLeaveGuardKey, GoalSurfaceStatusSinkKey } from '@memoflow/goal-ui';
 import { useNativeBusinessPanelBridge } from './useNativeBusinessPanelBridge';
-import { useShellRouterSync, returnFromSettingsScene } from './useShellRouterSync';
-import { isStandaloneSettingsPath } from './shell-scene';
+import { useShellRouterSync } from './useShellRouterSync';
 import { useDesktopWindowControls } from '../../shared/composables/useDesktopWindowControls';
 import { hasDesktopAuthApi } from '../../shared/utils/desktop-auth-recovery';
 import { AccountProfileEditorDialog } from '@memoflow/account-ui';
@@ -52,14 +50,13 @@ import {
 } from './useShellConversationSurface';
 import { useShellAccountSurface } from './useShellAccountSurface';
 import { useShellNavigation } from './useShellNavigation';
+import { useShellSettingsSurface } from './useShellSettingsSurface';
 import { DialogDraftScopeKey } from './dialog-draft-store';
 import { z } from 'zod';
 import { useShellScene } from './useShellScene';
 import { useShellPanelResize } from './useShellPanelResize';
 import { DESKTOP_BRIDGE_KEY, PROFILE_EDITOR_INTENT_KEY } from '../../di/keys';
 const { t } = useI18n();
-const router = useRouter();
-const route = useRoute();
 const store = useAppShellStore();
 const { tabs, activeTabId, keepAliveInclude, layout, panelWidth, rightPanelOpen, panelSurface } =
   storeToRefs(store);
@@ -280,69 +277,15 @@ watch(rightPanelOpen, (open) => {
 });
 
 // ── 业务工作区入口 / 面板动作（导航细节在 useShellRouterSync） ──
-/**
- * Settings entry points open the shell dialog instead of navigating to `/settings`.
- * In-app entry points leave the route untouched, so closing the dialog returns to
- * the exact workspace state (tabs, drafts, chat streaming) that was visible before.
- * A `/settings` deep link (typed URL, reload, or an in-app link) renders the same
- * workspace and opens the same dialog: the URL stays on the deep link while the
- * dialog is open, and closing it replaces the address with the underlying view.
- */
-const settingsDialogOpen = ref(false);
-const settingsDialogTab = ref<string>();
-/** Bumped on every open so the dialog always mounts a fresh settings view. */
-const settingsDialogSession = ref(0);
-
-/** Read `?tab=` from an in-app settings path (`/settings?tab=updates`). */
-function parseSettingsTab(path: string): string | undefined {
-  const query = path.split('?')[1]?.split('#')[0] ?? '';
-  return new URLSearchParams(query).get('tab') ?? undefined;
-}
-
-function openSettings(path = '/settings') {
-  closeOverlaySidebar();
-  settingsDialogTab.value = parseSettingsTab(path);
-  settingsDialogSession.value += 1;
-  settingsDialogOpen.value = true;
-}
-
-/**
- * Route-driven entry: a settings URL never owns a full-page scene. It opens the
- * dialog on top of the workspace and keeps the URL for reload/deep-link fidelity;
- * the tab comes from the same `?tab=` contract the embedded settings view consumes.
- */
-watch(
-  () => route.fullPath,
-  (fullPath, previousFullPath) => {
-    if (isStandaloneSettingsPath(route.path)) {
-      closeOverlaySidebar();
-      settingsDialogTab.value = parseSettingsTab(fullPath);
-      settingsDialogSession.value += 1;
-      settingsDialogOpen.value = true;
-      return;
-    }
-    if (previousFullPath && isStandaloneSettingsPath(previousFullPath)) {
-      settingsDialogOpen.value = false;
-    }
-  },
-  { immediate: true },
-);
-
-/**
- * Closing the dialog is local state for in-app entries. When the address is still
- * a settings deep link, the same close also replaces it with the workspace view
- * captured on entry (active tab or Home), so no dead settings route is left behind.
- */
-function closeSettingsDialog(): void {
-  if (!settingsDialogOpen.value) return;
-  settingsDialogOpen.value = false;
-  if (!isStandaloneSettingsPath(route.path)) return;
-  void returnFromSettingsScene(router, store, route.fullPath);
-}
-
-function openUpdateSettings() {
-  openSettings('/settings?tab=updates');
-}
+// ── Settings 面（弹窗/深链/关闭回焦协调在 useShellSettingsSurface） ──
+const {
+  settingsDialogOpen,
+  settingsDialogTab,
+  settingsDialogSession,
+  openSettings,
+  openUpdateSettings,
+  closeSettingsDialog,
+} = useShellSettingsSurface({ store, closeOverlaySidebar });
 
 // ── 导航面（胶囊投影 / 模块与预览跳转 / Tab 动作 / 快捷入口在 useShellNavigation） ──
 const {
