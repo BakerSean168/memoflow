@@ -171,6 +171,7 @@
                     class=""
                     :model-value="isGranted(plugin, 'imports', capability)"
                     :disabled="isGrantSaving(plugin) || isBusy(plugin)"
+                    :aria-label="capability"
                     @update:model-value="onGrantChecked(plugin, 'imports', capability, $event)"
                   />
                   <span class="break-all">{{ capability }}</span>
@@ -193,6 +194,7 @@
                     class=""
                     :model-value="isGranted(plugin, 'exports', capability)"
                     :disabled="isGrantSaving(plugin) || isBusy(plugin)"
+                    :aria-label="capability"
                     @update:model-value="onGrantChecked(plugin, 'exports', capability, $event)"
                   />
                   <span class="break-all">{{ capability }}</span>
