@@ -141,7 +141,7 @@
                 "
                 class="relative max-w-4/5 min-w-0 rounded-2xl bg-[hsl(var(--surface-raised))] px-3 py-2 text-[13.5px] leading-6 text-foreground"
                 :class="[
-                  aiUiHost.semanticElevationClass('raised'),
+                  aiHost.semanticElevationClass('raised'),
                   row.groupedWithPrevious ? 'rounded-tr-md' : '',
                   row.groupedWithNext ? 'rounded-br-md' : '',
                 ]"
@@ -279,7 +279,7 @@
                       v-if="assistantStatus(assistantRowItem(row))"
                       class="rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-4"
                       :class="
-                        aiUiHost.semanticToneStatusClass(
+                        aiHost.semanticToneStatusClass(
                           assistantStatus(assistantRowItem(row))?.tone ?? 'muted',
                         )
                       "
@@ -358,7 +358,7 @@
           <div
             v-if="toolMode !== 'chat'"
             class="mx-auto flex h-10 w-10 items-center justify-center rounded-xl bg-[hsl(var(--surface-raised)/0.72)] text-[hsl(var(--foreground-muted))]"
-            :class="aiUiHost.semanticElevationClass('raised')"
+            :class="aiHost.semanticElevationClass('raised')"
           >
             <component
               :is="
@@ -400,7 +400,7 @@
           >
             <div
               class="mx-auto flex max-w-md items-center gap-2 rounded-xl bg-[hsl(var(--surface-raised)/0.5)] px-3 py-2 text-left"
-              :class="aiUiHost.semanticElevationClass('inset')"
+              :class="aiHost.semanticElevationClass('inset')"
             >
               <Settings2 class="h-4 w-4 shrink-0 text-muted-foreground" />
               <span class="min-w-0 flex-1 text-xs leading-5 text-muted-foreground">
@@ -572,7 +572,7 @@ import {
   type ChatAskUserAnswer,
   type WorkflowMode,
 } from '../composables/types';
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import { useAIFormatters } from '../composables/useAIFormatters';
 import { getGoalWorkflowInterruptionMessage } from '../composables/error';
 
@@ -652,6 +652,7 @@ onBeforeUnmount(() => {
 defineExpose({ viewport, openFind, closeFind });
 
 const { t, te, locale } = useI18n();
+const aiHost = useAiUiHost();
 
 const firstPendingQuestion = computed(() =>
   props.timeline

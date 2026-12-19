@@ -1,4 +1,4 @@
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import { computed, provide, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -28,16 +28,6 @@ import {
   bindChatViewLifecycle,
   initializeChatView,
 } from './chatViewHelpers';
-import {
-  AI_ASSISTANT_RUNTIME_KEY,
-  AI_AGENT_REGISTRY_KEY,
-  AI_CONFIGURATION_REVISION_KEY,
-  AI_LOCAL_AGENT_KEY,
-  REPOSITORY_SERVICE_KEY,
-  AI_RUNTIME_USAGE_KEY,
-  AI_WORKFLOW_RUNTIME_KEY,
-  ASSISTANT_SURFACE_KEY,
-} from '../ai-ui-host';
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import type {
   AIWorkspaceRecentGoal,
@@ -58,17 +48,24 @@ export interface UseAIChatViewOptions {
  * The UI owns presentation state only; runtime lifecycle stays server-owned.
  */
 export function useAIChatView(options: UseAIChatViewOptions) {
+  const aiHost = useAiUiHost();
   const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
   const { service, providers, loadProviders, refreshProviderModels } = useAI();
-  const assistantRuntime = aiUiHost.useStrictInject(AI_ASSISTANT_RUNTIME_KEY, 'AIAssistantRuntime');
-  const runtimeUsage = aiUiHost.useStrictInject(AI_RUNTIME_USAGE_KEY, 'AIRuntimeUsage');
-  const workflowRuntime = aiUiHost.useStrictInject(AI_WORKFLOW_RUNTIME_KEY, 'AIWorkflowRuntime');
-  const assistantSurface = aiUiHost.useStrictInject(ASSISTANT_SURFACE_KEY, 'AIRuntimeSurface');
-  const localAgent = inject(AI_LOCAL_AGENT_KEY, undefined);
-  const agentRegistryClient = inject(AI_AGENT_REGISTRY_KEY, undefined);
-  const resolveIdentity = aiUiHost.useServerStateIdentityScope();
+  const assistantRuntime = aiHost.useStrictInject(
+    aiHost.AI_ASSISTANT_RUNTIME_KEY,
+    'AIAssistantRuntime',
+  );
+  const runtimeUsage = aiHost.useStrictInject(aiHost.AI_RUNTIME_USAGE_KEY, 'AIRuntimeUsage');
+  const workflowRuntime = aiHost.useStrictInject(
+    aiHost.AI_WORKFLOW_RUNTIME_KEY,
+    'AIWorkflowRuntime',
+  );
+  const assistantSurface = aiHost.useStrictInject(aiHost.ASSISTANT_SURFACE_KEY, 'AIRuntimeSurface');
+  const localAgent = inject(aiHost.AI_LOCAL_AGENT_KEY, undefined);
+  const agentRegistryClient = inject(aiHost.AI_AGENT_REGISTRY_KEY, undefined);
+  const resolveIdentity = aiHost.useServerStateIdentityScope();
   const catalog = useAIModelCatalog(
     {
       resolveIdentity,
@@ -81,8 +78,8 @@ export function useAIChatView(options: UseAIChatViewOptions) {
     // verified catalog instead of losing it and re-probing every native driver.
     sharedAIModelCatalogState(agentRegistryClient ?? localAgent),
   );
-  const configurationRevision = inject(AI_CONFIGURATION_REVISION_KEY, undefined);
-  const repository = inject(REPOSITORY_SERVICE_KEY, undefined);
+  const configurationRevision = inject(aiHost.AI_CONFIGURATION_REVISION_KEY, undefined);
+  const repository = inject(aiHost.REPOSITORY_SERVICE_KEY, undefined);
   /**
    * Saving a chat message as a note is an explicit user action, so it writes
    * straight into the selected Vault without an intermediate review dialog.
@@ -109,10 +106,10 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       toast.error(t('aiAssistant.local.noteSaveFailed'));
     }
   }
-  const { goals, fetchGoals } = aiUiHost.useGoal();
-  const task = aiUiHost.useTask();
-  const recentKnowledgeNotes = aiUiHost.useRecentKnowledgeNotes();
-  const contextNotes = aiUiHost.useKnowledgeContextNotes();
+  const { goals, fetchGoals } = aiHost.useGoal();
+  const task = aiHost.useTask();
+  const recentKnowledgeNotes = aiHost.useRecentKnowledgeNotes();
+  const contextNotes = aiHost.useKnowledgeContextNotes();
   const formatters = useAIFormatters();
 
   async function requestOpenKnowledgeNote(note: string | KnowledgeDocumentRef): Promise<void> {
@@ -244,7 +241,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
   const localChoices = useLocalAssistantChoices(
     localAgent,
     chatSession.runtimeChoice,
-    aiUiHost.useServerStateIdentityScope(),
+    aiHost.useServerStateIdentityScope(),
   );
 
   const composerModel = useComposerModelSelection({
@@ -524,7 +521,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       () =>
         toolMode.value === 'chat' ||
         toolMode.value === 'knowledge-qa' ||
-        aiUiHost.canLeaveBusinessSurface(t),
+        aiHost.canLeaveBusinessSurface(t),
       () => toast.info(t('shell.panel.busyTransitionHint')),
     );
   }

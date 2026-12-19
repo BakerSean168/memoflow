@@ -25,7 +25,7 @@ export default mergeConfig(
       '@memoflow/task-client': '../../packages/task-client/src/index.ts',
       '@memoflow/repository-client': '../../packages/repository-client/src/index.ts',
     },
-    setupFiles: ['../app-vue/src/test/setup.ts'],
+    setupFiles: ['../app-vue/src/test/setup.ts', './vitest.setup.ts'],
   }),
   {
     plugins: [vue()],

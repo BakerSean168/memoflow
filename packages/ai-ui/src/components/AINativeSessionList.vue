@@ -3,18 +3,14 @@ import { inject, onBeforeUnmount, ref, watch } from 'vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import { useI18n } from 'vue-i18n';
 import type { NativeSessionListing, NativeSessionSelection } from '@memoflow/ai-contracts';
-import {
-  aiUiHost,
-  AI_CONFIGURATION_REVISION_KEY,
-  AI_LOCAL_AGENT_KEY,
-  ASSISTANT_SURFACE_KEY,
-} from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 
 const { t, locale } = useI18n();
-const client = inject(AI_LOCAL_AGENT_KEY, undefined);
-const desktop = inject(ASSISTANT_SURFACE_KEY, undefined) === 'desktop';
-const revision = inject(AI_CONFIGURATION_REVISION_KEY, undefined);
-const identity = desktop && client ? aiUiHost.useServerStateIdentityScope() : () => '';
+const aiHost = useAiUiHost();
+const client = inject(aiHost.AI_LOCAL_AGENT_KEY, undefined);
+const desktop = inject(aiHost.ASSISTANT_SURFACE_KEY, undefined) === 'desktop';
+const revision = inject(aiHost.AI_CONFIGURATION_REVISION_KEY, undefined);
+const identity = desktop && client ? aiHost.useServerStateIdentityScope() : () => '';
 const open = ref(false);
 const instances = ref<Array<{ name: string; selection: NativeSessionSelection }>>([]);
 const result = ref<NativeSessionListing>();

@@ -1,5 +1,3 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
 import { ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
 import { useAIKnowledgeQaWorkflow } from './useAIKnowledgeQaWorkflow';

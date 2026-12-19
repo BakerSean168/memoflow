@@ -8,7 +8,7 @@ export * from './components/index';
 export { aiRoutes } from './router/index';
 
 export {
-  bindAiUiHost,
+  useAiUiHost,
   type AiGoalServicePort,
   type AiRepositoryServicePort,
   type AiTaskServicePort,

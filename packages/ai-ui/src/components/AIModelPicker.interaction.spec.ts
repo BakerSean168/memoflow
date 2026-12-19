@@ -1,5 +1,3 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
 /** @vitest-environment jsdom */
 import { nextTick } from 'vue';
 import { mount } from '@vue/test-utils';

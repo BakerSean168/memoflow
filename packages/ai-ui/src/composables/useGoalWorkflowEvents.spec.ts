@@ -1,7 +1,5 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
-import { effectScope, ref } from 'vue';
-import { flushPromises } from '@vue/test-utils';
+import { defineComponent, effectScope, h, ref } from 'vue';
+import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AIWorkflowRunView, WorkspaceEvent } from '@memoflow/ai-contracts';
 import type { WorkspaceEventStreamOptions, WorkflowRuntimeClient } from '@memoflow/ai-client';
@@ -59,9 +57,17 @@ function harness(initial = run()) {
   const project = vi.fn(async (value: GoalRun | null) => {
     current.value = value;
   });
-  const scope = effectScope();
-  scope.run(() => useGoalWorkflowEvents({ current: () => current.value, runtime, project }));
-  return { current, streams, ends, runtime, project, scope };
+  let scope!: ReturnType<typeof effectScope>;
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        scope = effectScope();
+        scope.run(() => useGoalWorkflowEvents({ current: () => current.value, runtime, project }));
+        return () => h('div');
+      },
+    }),
+  );
+  return { current, streams, ends, runtime, project, scope, wrapper };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -81,6 +87,7 @@ describe('Goal event subscription', () => {
       expect(h.runtime.streamWorkspaceEvents).toHaveBeenCalledOnce();
     } finally {
       h.scope.stop();
+      h.wrapper.unmount();
     }
   });
 
@@ -101,6 +108,7 @@ describe('Goal event subscription', () => {
       expect(h.project).toHaveBeenCalledTimes(2);
     } finally {
       h.scope.stop();
+      h.wrapper.unmount();
     }
   });
 
@@ -122,6 +130,7 @@ describe('Goal event subscription', () => {
       expect(h.runtime.get).toHaveBeenCalledTimes(2);
     } finally {
       h.scope.stop();
+      h.wrapper.unmount();
     }
   });
 
@@ -147,6 +156,7 @@ describe('Goal event subscription', () => {
       });
     } finally {
       h.scope.stop();
+      h.wrapper.unmount();
     }
   });
 
@@ -176,6 +186,7 @@ describe('Goal event subscription', () => {
       expect(h.runtime.streamWorkspaceEvents).toHaveBeenCalledOnce();
     } finally {
       h.scope.stop();
+      h.wrapper.unmount();
     }
   });
 });

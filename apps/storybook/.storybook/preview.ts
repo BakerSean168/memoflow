@@ -20,7 +20,7 @@ import '../../../packages/app-vue/src/styles/index.css';
 
 setup((app) => {
   installAccountUiHost(app);
-  installAiUiHost();
+  installAiUiHost(app);
   installGoalUiHost();
   installNotificationUiHost(app);
   installSettingUiHost();

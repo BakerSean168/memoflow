@@ -1,5 +1,3 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
 import { assert, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { threadFindDocuments } from '../composables/threadFind';

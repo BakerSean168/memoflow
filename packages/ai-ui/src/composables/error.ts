@@ -3,13 +3,15 @@ import {
   type AIWorkflowExecutionFailure,
   type AIWorkflowTerminalFailure,
 } from '@memoflow/ai-contracts';
-import { extractStructuredResultError } from '@memoflow/transport-contracts/result';
-import { aiUiHost } from '../ai-ui-host';
+import {
+  extractStructuredResultError,
+  translateResultErrorMessage,
+} from '@memoflow/transport-contracts/result';
 import type { LocalAgentExecutionFailure } from '@memoflow/ai-contracts';
 import type { ChatItem } from './types';
 
 export function getAIErrorMessage(error: unknown, t: (key: string) => string, fallbackKey: string) {
-  return aiUiHost.translateResultError(error, t, { fallbackKey });
+  return translateResultErrorMessage(error, t, { fallbackKey });
 }
 
 export function workflowInterruptionFailure(error: unknown): AIWorkflowTerminalFailure {

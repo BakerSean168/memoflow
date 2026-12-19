@@ -1,7 +1,7 @@
 import { watch } from 'vue';
 import { toast } from 'vue-sonner';
 import { unwrap } from '@memoflow/transport-contracts/result';
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import { getAIErrorMessage } from './error';
 import type { AIChatService, ConversationSummary } from './types';
 import {
@@ -23,6 +23,7 @@ import {
  * `mutationRevision`, `listRequest`).
  */
 export function createConversationListProjection(state: ConversationProjectionState) {
+  const aiHost = useAiUiHost();
   function sortConversations(items: ConversationSummary[]): ConversationSummary[] {
     const sorted = items.sort((a, b) => Number(b.updatedAt ?? 0) - Number(a.updatedAt ?? 0));
     return [
@@ -227,7 +228,7 @@ export function createConversationListProjection(state: ConversationProjectionSt
   };
   function mountWorkspaceEvents(): void {
     if (!state.options.workspaceRuntime?.streamWorkspaceEvents) return;
-    void aiUiHost
+    void aiHost
       .subscribeWorkspaceEvents(state.options.workspaceRuntime, {
         signal: state.streamController.signal,
         onEvent: async (event) => {
@@ -269,7 +270,7 @@ export function createConversationListProjection(state: ConversationProjectionSt
           } else if (event.type === 'conversation.updated') {
             const id = event.data.conversationId;
             if (!state.versions.has(id) && state.versions.size >= MAX_TRACKED_CONVERSATIONS) {
-              aiUiHost.resetWorkspaceEvents(state.options.workspaceRuntime!);
+              aiHost.resetWorkspaceEvents(state.options.workspaceRuntime!);
               return;
             }
             if (event.resourceVersion <= (state.versions.get(id) ?? 0)) return;

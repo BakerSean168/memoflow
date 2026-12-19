@@ -12,8 +12,7 @@ import {
 import { computed, onScopeDispose, ref, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
-import { TASK_SERVICE_KEY } from '../ai-ui-host';
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import type { TaskNativeEditSession } from '../host-ports/task-session';
 import { getAIErrorMessage } from './error';
 import type { UseAITaskWorkflowOptions } from './types';
@@ -30,10 +29,11 @@ export function useTaskNativeReviewCoordinator(input: {
   ) => Promise<void>;
 }) {
   const { options, taskWorkflowRun, taskAgentResuming, reviewDraft, projectRun, resume } = input;
+  const aiHost = useAiUiHost();
   const { t } = useI18n();
-  const nativeSurface = aiUiHost.useTaskNativeSurface();
-  const taskService = aiUiHost.useStrictInject(TASK_SERVICE_KEY, 'TaskService');
-  const labelCatalog = aiUiHost.useLabelCatalog();
+  const nativeSurface = aiHost.useTaskNativeSurface();
+  const taskService = aiHost.useStrictInject(aiHost.TASK_SERVICE_KEY, 'TaskService');
+  const labelCatalog = aiHost.useLabelCatalog();
   let nativeSession: TaskNativeEditSession | null = null;
   let projectedRunId: string | null = null;
   let projectedRevision: number | null = null;

@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, ref, watch, type Ref } from 'vue';
 import type { AssistantAttentionView, AssistantAttentionRuntimeKind } from '@memoflow/ai-contracts';
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import type { WorkflowRuntimeClient, AssistantRuntimeClient } from '@memoflow/ai-client';
 import type {
   ConversationAttentionMap,
@@ -72,6 +72,7 @@ export function useDurableConversationAttention(input: {
   loading: Ref<boolean>;
   isVisible?: () => boolean;
 }) {
+  const aiHost = useAiUiHost();
   const snapshots = ref<Record<string, AttentionItem>>({});
   const acknowledged = new Map<string, number>();
   const inFlightAcknowledgements = new Set<string>();
@@ -223,7 +224,7 @@ export function useDurableConversationAttention(input: {
   onMounted(() => {
     alive = true;
     if (input.workspaceRuntime?.streamWorkspaceEvents) {
-      void aiUiHost
+      void aiHost
         .subscribeWorkspaceEvents(input.workspaceRuntime, {
           signal: streamController.signal,
           onEvent: async (event) => {

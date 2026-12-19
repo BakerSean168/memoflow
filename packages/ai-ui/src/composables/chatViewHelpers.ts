@@ -7,8 +7,7 @@
 import type { AIChatService } from './types';
 import type { AIWorkflowRunView, AIConversationClientDTO } from '@memoflow/ai-contracts';
 import { type IWorkflowRuntimeService } from '../ai-ui-host';
-import { unwrap } from '@memoflow/transport-contracts/result';
-import { aiUiHost } from '../ai-ui-host';
+import { translateResultErrorMessage, unwrap } from '@memoflow/transport-contracts/result';
 
 /** In-flight owner work blocks departure before consulting the native dirty guard. */
 export async function canLeaveAIWorkflowReview(
@@ -222,7 +221,7 @@ export async function initializeChatView(ctx: ChatViewInitContext): Promise<void
     }
   } catch (error) {
     ctx.toastError(
-      aiUiHost.translateResultError(error, ctx.translate, {
+      translateResultErrorMessage(error, ctx.translate, {
         fallbackKey: 'common.operationFailed',
       }),
     );

@@ -1,5 +1,3 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
 import { describe, expect, it } from 'vitest';
 import { createI18n } from 'vue-i18n';
 import enErrors from '@ai-ui-test-host/locales/en-US/errors';

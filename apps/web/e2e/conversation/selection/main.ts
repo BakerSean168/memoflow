@@ -16,7 +16,6 @@ import { useKeyboardRuntime } from '@memoflow/app-vue/shared/keyboard/runtime';
 import '../../../../../apps/web/src/styles/index.css';
 
 // The production sidebar and Owner run against in-memory service doubles only.
-installAiUiHost();
 const params = new URLSearchParams(location.search);
 const fail = params.has('fail');
 const calls = ref<string[]>([]);
@@ -136,7 +135,7 @@ const Session = defineComponent({
       });
   },
 });
-createApp(
+const app = createApp(
   defineComponent({
     setup() {
       useKeyboardRuntime();
@@ -171,6 +170,8 @@ createApp(
         ]);
     },
   }),
-)
+);
+installAiUiHost(app);
+app
   .use(createI18n({ legacy: false, locale: 'en-US', messages: productionLocaleMessages }))
   .mount('#app');

@@ -31,7 +31,7 @@ import type {
 } from '@memoflow/ai-contracts';
 import type { ComposerModel, ModelCatalog } from '../composables/useAIModelCatalog';
 import { modelIdentity, useModelFavorites } from '../composables/useModelFavorites';
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import AgentDriverIcon from './AgentDriverIcon.vue';
 import ProviderInstanceIcon from './ProviderInstanceIcon.vue';
 import AIModelTraitsPanel from './AIModelTraitsPanel.vue';
@@ -80,7 +80,8 @@ const emit = defineEmits<{
   permission: [mode: AIChatPermissionMode];
 }>();
 const { t } = useI18n();
-const resolveIdentityScope = aiUiHost.useServerStateIdentityScope();
+const aiHost = useAiUiHost();
+const resolveIdentityScope = aiHost.useServerStateIdentityScope();
 const { isFavorite, toggleFavorite } = useModelFavorites(resolveIdentityScope);
 const openMenu = ref<'models' | null>(null);
 const permissionMenuOpen = ref(false);

@@ -1,5 +1,3 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
 import { expect, it, vi } from 'vitest';
 import type { WorkflowRuntimeClient, WorkspaceEventStreamOptions } from '@memoflow/ai-client';
 import { subscribeWorkspaceEvents } from '@ai-ui-test-host/shared/services/workspace-event-subscription';

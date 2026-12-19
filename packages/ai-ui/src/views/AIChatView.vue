@@ -2,7 +2,7 @@
   <p v-if="!aiControlsAvailable" role="status">Web AI 不可用，请使用桌面端 BYOA。</p>
   <template v-else>
     <component
-      :is="aiUiHost.AddProviderInstanceDialog"
+      :is="aiHost.AddProviderInstanceDialog"
       v-if="addProviderOpen && existingProviderSlugs"
       :existing-slugs="existingProviderSlugs"
       @close="addProviderOpen = false"
@@ -583,7 +583,7 @@ import AIGoalWorkflowPanel from '../components/AIGoalWorkflowPanel.vue';
 import AITaskWorkflowPanel from '../components/AITaskWorkflowPanel.vue';
 import AIKnowledgeCapturePanel from '../components/AIKnowledgeCapturePanel.vue';
 import AIRuntimeUsageBadge from '../components/AIRuntimeUsageBadge.vue';
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import { hasVisibleHandoff } from '../composables/visibleHandoff';
 import { useAIChatView } from '../composables/useAIChatView';
 import { resolveSurfaceTitle } from '../composables/surfaceContext';
@@ -592,6 +592,7 @@ import { PROMPT_LINK_MAX_PROMPT_LENGTH } from '../composables/promptLink';
 import type { ConversationSummary, WorkflowMode } from '../composables/types';
 
 const { t } = useI18n();
+const aiHost = useAiUiHost();
 const route = useRoute();
 const router = useRouter();
 
@@ -613,7 +614,7 @@ const props = withDefaults(
   },
 );
 
-const shellStore = aiUiHost.useAppShellStore();
+const shellStore = aiHost.useAppShellStore();
 
 /**
  * Issue #951: the chat page owns the composer now. Focus layout hides the chat

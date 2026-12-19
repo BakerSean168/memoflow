@@ -7,8 +7,7 @@ import {
 import { computed, onScopeDispose, ref, type Ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
-import { GOAL_SERVICE_KEY } from '../ai-ui-host';
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import type {
   GoalNativeDraftState,
   GoalNativeEditSession,
@@ -50,8 +49,9 @@ export function useGoalNativeReviewCoordinator(input: {
     currentReviewDraft,
     projectRun,
   } = input;
+  const aiHost = useAiUiHost();
   const { t } = useI18n();
-  const nativeSurface = aiUiHost.useGoalNativeSurface();
+  const nativeSurface = aiHost.useGoalNativeSurface();
   const goalSurfaceConflict = ref(false);
   const goalSurfaceReady = ref(false);
   const goalManualHandoff = ref(false);
@@ -66,8 +66,8 @@ export function useGoalNativeReviewCoordinator(input: {
     epoch: number;
     runId?: string;
   } | null = null;
-  const labelCatalog = aiUiHost.useLabelCatalog();
-  const goalService = aiUiHost.useStrictInject(GOAL_SERVICE_KEY, 'GoalService');
+  const labelCatalog = aiHost.useLabelCatalog();
+  const goalService = aiHost.useStrictInject(aiHost.GOAL_SERVICE_KEY, 'GoalService');
   let nativeSession: GoalNativeEditSession | null = null;
   let projectedRunId: string | null = null;
   let projectedRevision: number | null = null;
