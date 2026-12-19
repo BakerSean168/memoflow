@@ -1,4 +1,5 @@
-import { registerLocalProfile } from '../support/profile-access';
+import { pathToFileURL } from 'node:url';
+import { registerLocalProfile, unlockLocalProfile } from '../support/profile-access';
 import { expectT3Surface } from '../support/t3-surface';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -102,6 +103,119 @@ test('T3 chat and settings follow the desktop layout and preserve the draft', as
         chat,
       ),
     ).toContain('MemoFlow draft');
+  } finally {
+    await app?.close();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
+test('T3 MCP approvals and question reach the isolated ACP agent', async () => {
+  test.skip(process.env.MEMOFLOW_T3_SMOKE !== '1');
+  test.setTimeout(180000);
+  const executablePath = process.env.MEMOFLOW_PACKAGED_EXECUTABLE!;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'memoflow-t3-interaction-'));
+  const profile = path.join(root, 'profile');
+  const result = path.join(root, 'result');
+  const launch = () =>
+    electron.launch({
+      executablePath,
+      args: ['--disable-gpu', '--lang=zh-CN'],
+      env: {
+        ...createIsolatedNativeAgentEnvironment(root),
+        HOME: root,
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_CONFIG_GLOBAL: path.join(root, 'gitconfig'),
+        MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: profile,
+        MEMOFLOW_API_URL: 'http://127.0.0.1:59999/api/v1',
+        ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
+      },
+    });
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launch();
+    const page = await registerLocalProfile(app, await app.firstWindow());
+    await expectT3Surface(app, page, 'chat');
+    await app.close();
+    app = undefined;
+    // Seed only the disposable Profile while its server is stopped.
+    const db = fs
+      .readdirSync(profile, { recursive: true, encoding: 'utf8' })
+      .filter((p) => p.endsWith(path.join('t3code', 'userdata', 'statev2.sqlite')));
+    expect(db).toHaveLength(1);
+    const settings = path.join(profile, path.dirname(db[0]!), 'settings.json');
+    const instanceId = 'acpRegistry_memoflow';
+    fs.writeFileSync(
+      settings,
+      JSON.stringify({
+        defaultRuntimeMode: 'approval-required',
+        defaultModelSelection: { instanceId, model: 'default' },
+        providerInstances: {
+          [instanceId]: {
+            driver: 'acpRegistry',
+            enabled: true,
+            displayName: 'Isolated ACP test',
+            environment: Object.entries({
+              MEMOFLOW_PROBE_RESULT: result,
+              MEMOFLOW_PROBE_UI: '1',
+              T3_ACP_EMIT_V2_FIDELITY: '1',
+            }).map(([name, value]) => ({ name, value, sensitive: false })),
+            config: {
+              source: 'local',
+              commandPath: path.join(path.dirname(executablePath), 'resources/t3/node.exe'),
+              commandArgs: [
+                '--import',
+                pathToFileURL(path.resolve('../../tools/runtime/t3/business-probe.mjs')).href,
+                path.resolve('../../vendor/t3code/apps/server/scripts/acp-mock-agent.ts'),
+              ],
+            },
+          },
+        },
+      }),
+    );
+    app = await launch();
+    const next = await unlockLocalProfile(app, await app.firstWindow());
+    const id = await expectT3Surface(app, next, 'chat');
+    const evaluate = (script: string) =>
+      app!.evaluate(
+        ({ webContents }, { id, script }) =>
+          webContents.fromId(id)!.executeJavaScript(script, true),
+        { id, script },
+      );
+    const state = () => evaluate('document.body.innerText');
+    const click = async (label: string) => {
+      // Single-choice buttons include a numeric keyboard shortcut on their second line.
+      const script = `(() => {
+        const label = ${JSON.stringify(label)};
+        const button = [...document.querySelectorAll('button')].find(b =>
+          b.offsetWidth && !b.disabled &&
+          (b.ariaLabel === label || b.innerText.trim().split(String.fromCharCode(10))[0] === label));
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`;
+      await expect.poll(() => evaluate(script), { message: 'Click T3 ' + label }).toBe(true);
+    };
+    await expect.poll(state).toContain('Supervised');
+    await evaluate(
+      `document.querySelector('[contenteditable="true"]').focus();document.execCommand("insertText",false,"MemoFlow smoke")`,
+    );
+    await click('Submit message');
+    for (const [marker, decision] of [
+      ['Rejected', 'Decline'],
+      ['Original', 'Approve'],
+      ['goal.update', 'Approve'],
+    ] as const) {
+      await expect.poll(state, { timeout: 35000 }).toContain(marker);
+      await click(decision);
+    }
+    await expect.poll(state).toContain('Which goal did you edit?');
+    await click('Edited');
+    await expect
+      .poll(() => (fs.existsSync(result) ? fs.readFileSync(result, 'utf8') : 'waiting'), {
+        timeout: 15000,
+      })
+      .toBe('passed');
+    await expect.poll(state).toContain('authoritative answer');
   } finally {
     await app?.close();
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
