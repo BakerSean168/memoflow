@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n';
 import { Bot, ExternalLink, Search } from '@lucide/vue';
 import type { LiveAcpRegistryAgent } from '@memoflow/ai-contracts';
 import { Button, Input } from '@memoflow/ui-vue-shadcn';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
 const { t } = useI18n();
 const props = withDefaults(
@@ -19,7 +20,7 @@ const emit = defineEmits<{
   manual: [];
   localCommand: [];
 }>();
-const local = inject(settingUiHost.AI_LOCAL_AGENT_KEY, undefined);
+const local = inject(settingHost.AI_LOCAL_AGENT_KEY, undefined);
 
 function isAdded(agentId: string): boolean {
   const normalized = agentId.trim().toLowerCase();

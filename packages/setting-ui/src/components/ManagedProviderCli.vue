@@ -6,7 +6,8 @@ import {
   ProviderMaintenanceChannels,
   type ProviderMaintenanceStatus,
 } from '@memoflow/desktop-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 const props = defineProps<{
   setupOnly?: boolean;
   configuredPath?: string;
@@ -14,7 +15,7 @@ const props = defineProps<{
   driver: 'opencode' | 'codex';
 }>();
 const emit = defineEmits<{ choose: [path: string]; supported: [value: boolean] }>();
-const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY, undefined);
+const bridge = inject(settingHost.DESKTOP_BRIDGE_KEY, undefined);
 type Release = {
   version: string;
   state: 'missing' | 'installed' | 'damaged' | 'blocked';

@@ -3,7 +3,6 @@ import {
   installAccountUiHost,
   installGoalUiHost,
   installAiUiHost,
-  installSettingUiHost,
   installNotificationUiHost,
   installRepositoryUiHost,
   installRoutineUiHost,
@@ -126,7 +125,6 @@ export function installDesktopAppServices(
   const resultIpcClient = createResultIpcClient({ bridge });
 
   installAiUiHost(app);
-  installSettingUiHost();
 
   app.provide(ACCOUNT_SERVICE_KEY, createAccountIpcClient(resultIpcClient));
   app.provide(ACCOUNT_AVATAR_STORE_KEY, createDesktopAccountAvatarStore(resultIpcClient));

@@ -6,7 +6,7 @@ import type {
   DesktopUpdateReleaseDTO,
   DesktopUpdateSnapshotDTO,
 } from '@memoflow/desktop-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import DesktopUpdateSettingsSection from './DesktopUpdateSettingsSection.vue';
 
 const current = {
@@ -66,9 +66,12 @@ function renderSection(initial: DesktopUpdateSnapshotDTO, detail: DesktopUpdateD
   return {
     components: { DesktopUpdateSettingsSection },
     setup() {
+      // The host is resolved inside the story setup so it binds to the
+      // Storybook app scope (#1677 决策 2).
+      const settingHost = useSettingUiHost();
       const listeners = new Set<(value: DesktopUpdateSnapshotDTO) => void>();
       provide(
-        settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol,
+        settingHost.DESKTOP_UPDATE_SERVICE_KEY as symbol,
         {
           getSnapshot: async () => ok(initial),
           getDiagnostics: async () => ok(detail),

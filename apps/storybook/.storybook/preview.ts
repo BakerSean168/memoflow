@@ -23,7 +23,7 @@ setup((app) => {
   installAiUiHost(app);
   installGoalUiHost(app);
   installNotificationUiHost(app);
-  installSettingUiHost();
+  installSettingUiHost(app);
   installTaskUiHost();
   installRepositoryUiHost(app);
   installRoutineUiHost(app);

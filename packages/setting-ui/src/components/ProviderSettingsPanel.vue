@@ -25,7 +25,7 @@ import {
   type LocalAgentDriver,
   type LocalAgentStatus,
 } from '@memoflow/ai-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import AgentWslLaunchField from './AgentWslLaunchField.vue';
 import ProviderSettingsForm from './ProviderSettingsForm.vue';
 import {
@@ -34,8 +34,9 @@ import {
 } from './provider-settings-form.logic';
 import ProviderSetupSection from './ProviderSetupSection.vue';
 import ProviderAuthenticationSection from './ProviderAuthenticationSection.vue';
+const settingHost = useSettingUiHost();
 
-const { SettingsPropertyRow, AgentDriverIcon, ProviderModelsSection } = settingUiHost.components;
+const { SettingsPropertyRow, AgentDriverIcon, ProviderModelsSection } = settingHost.components;
 
 const props = defineProps<{
   connection: LocalAgentConnection | null;
@@ -59,8 +60,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const uid = `ai-native-${useId()}`;
-const resolveIdentity = settingUiHost.useServerStateIdentityScope();
-const local = inject(settingUiHost.AI_LOCAL_AGENT_KEY, undefined);
+const resolveIdentity = settingHost.useServerStateIdentityScope();
+const local = inject(settingHost.AI_LOCAL_AGENT_KEY, undefined);
 const visibilityInstanceId = computed(
   () =>
     props.identity?.instanceSlug ??
@@ -215,7 +216,7 @@ const statusLabel = computed(() => {
   if (!form.enabled) return t('setting.ai.inactiveProvider');
   if (props.status?.status === 'ready')
     return (
-      settingUiHost.getNativeAgentExecutionFailureMessage(props.status.lastExecutionFailure, t) ||
+      settingHost.getNativeAgentExecutionFailureMessage(props.status.lastExecutionFailure, t) ||
       t('setting.agentInstances.discoveredModels', {
         count: props.status.models.length,
       })

@@ -21,6 +21,7 @@ import { progressStart, progressDone } from '@memoflow/ui-vue-shadcn/composables
 import App from '../App.vue';
 import { registerTrayNavigation } from '../platform/tray-navigation';
 import { registerSystemNotice } from '../platform/system-notice';
+import { installSettingUiHost } from '@memoflow/app-vue/di';
 import { installDesktopAppServices } from '../platform/di-app';
 // Residual 941: host bridge via getElectronBridge sole helper.
 import { requireElectronBridge } from '../platform/electron-bridge';
@@ -49,8 +50,11 @@ export async function bootstrapMainApp() {
   pinia.use(piniaPluginPersistedstate);
   app.use(pinia);
 
+  // The Settings host is provided before the first theme application: the
+  // window-chrome sync reads `getDesktopAuthApi` from it (#1677 决策 2).
+  const settingHost = installSettingUiHost(app);
   const presentationStore = usePresentationPreferenceStore();
-  applyThemeMode(presentationStore.theme);
+  applyThemeMode(presentationStore.theme, settingHost);
   applyAccent(presentationStore.accent);
   // The store keeps the stored preference; i18n must receive the device-resolved
   // locale so the follow-system marker never reaches message loading.

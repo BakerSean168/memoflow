@@ -35,7 +35,6 @@ import {
   AI_CONFIGURATION_REVISION_KEY,
   DESKTOP_BRIDGE_KEY,
 } from '@setting-ui-test-host/di/keys';
-import { installSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
 import { productionLocaleMessages } from '@setting-ui-test-host/locales/production-messages';
 
 function nativeAgentClients(flow: ReturnType<typeof createNativeAgentFlowFixture>) {

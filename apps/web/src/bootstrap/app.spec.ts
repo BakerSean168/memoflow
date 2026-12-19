@@ -57,6 +57,7 @@ const mocks = vi.hoisted(() => {
       accent: 'violet',
     })),
     applyThemeMode: vi.fn(),
+    installSettingUiHost: vi.fn(() => ({})),
     applyAccent: vi.fn((accent: string) => {
       document.documentElement.dataset.accent = accent;
     }),
@@ -116,6 +117,10 @@ vi.mock('@memoflow/app-vue/web-bootstrap', () => ({
   applyThemeMode: mocks.applyThemeMode,
   presentWebLiveNotification: mocks.presentWebLiveNotification,
   usePresentationPreferenceStore: mocks.usePresentationPreferenceStore,
+}));
+
+vi.mock('@memoflow/app-vue/di', () => ({
+  installSettingUiHost: mocks.installSettingUiHost,
 }));
 
 vi.mock('@memoflow/app-vue', () => ({
@@ -200,7 +205,7 @@ describe('bootstrapMainApp', () => {
     expect(mocks.createApp).toHaveBeenCalledTimes(1);
     expect(mocks.createPinia).toHaveBeenCalledTimes(1);
     expect(mocks.pinia.use).toHaveBeenCalledWith('persisted-plugin');
-    expect(mocks.applyThemeMode).toHaveBeenCalledWith('dark');
+    expect(mocks.applyThemeMode).toHaveBeenCalledWith('dark', expect.anything());
     // Persisted accent is applied to the document root before the app mounts.
     expect(mocks.applyAccent).toHaveBeenCalledWith('violet');
     expect(document.documentElement.dataset.accent).toBe('violet');

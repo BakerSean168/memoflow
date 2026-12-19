@@ -3,8 +3,7 @@ import { createI18n } from 'vue-i18n';
 import account from '@setting-ui-test-host/locales/en-US/account';
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
-import { settingUiHost } from '../setting-ui-host';
-import { AUTH_SERVICE_KEY } from '@setting-ui-test-host/di/keys';
+import { AUTH_SERVICE_KEY, EXTERNAL_AGENT_SERVICE_KEY } from '@setting-ui-test-host/di/keys';
 import AccountSettingsSection from './AccountSettingsSection.vue';
 
 const AccountCompositionStub = defineComponent({
@@ -31,7 +30,7 @@ function mountSection(authService?: object, external = false) {
       plugins: [createI18n({ legacy: false, locale: 'en-US', messages: { 'en-US': { account } } })],
       provide: {
         ...(authService ? { [AUTH_SERVICE_KEY as symbol]: authService } : {}),
-        ...(external ? { [settingUiHost.EXTERNAL_AGENT_SERVICE_KEY as symbol]: {} } : {}),
+        ...(external ? { [EXTERNAL_AGENT_SERVICE_KEY as symbol]: {} } : {}),
       },
       stubs: {
         AccountSettingsComposition: AccountCompositionStub,

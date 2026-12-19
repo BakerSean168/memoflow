@@ -1,17 +1,10 @@
 // Repository surfaces are hosted by this composition root (Issue #630 §4.7).
 import './di/repository-ui-host';
 
-// Setting surfaces are hosted by this composition root (Issue #630 §4.9).
-// Schedule surfaces are provided explicitly by each composition root
-// (web/desktop installAppServices, storybook preview and e2e harnesses).
-// Same explicit-install contract: the DI module only declares the
-// binder, so a bare side-effect import never assigns `settingUiHost`. Without
-// this call `useThemeSync` -> `applyThemeMode` dereferences `undefined` while
-// the renderer root is still in setup, which aborts the mount before AppShell
-// renders (packaged smoke: blank window, no DOM).
-import { installSettingUiHost } from './di/setting-ui-host';
-
-installSettingUiHost();
+// Setting surfaces are hosted by this composition root (Issue #630 §4.9) and
+// provided explicitly by each renderer composition root (#1677 决策 2), in the
+// same pass that creates the Vue app. A bare import of this barrel therefore
+// has no install side effects.
 
 // ── DI ──
 export {

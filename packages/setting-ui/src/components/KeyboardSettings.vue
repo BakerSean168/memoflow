@@ -14,11 +14,12 @@ import {
   useConfirm,
 } from '@memoflow/ui-vue-shadcn';
 import type { DeviceKeymap, KeyboardCommandId } from '@memoflow/desktop-contracts';
-import { settingUiHost, type SettingShortcutScope } from '../setting-ui-host';
+import { useSettingUiHost, type SettingShortcutScope } from '../setting-ui-host';
 import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
+const settingHost = useSettingUiHost();
 
 const { t } = useI18n();
-const keyboard = settingUiHost.keyboard;
+const keyboard = settingHost.keyboard;
 
 const search = ref('');
 const editing = ref<KeyboardCommandId | null>(null);
@@ -43,7 +44,7 @@ const draft = computed<DeviceKeymap>(() => ({
 }));
 const validation = computed(() => {
   try {
-    return { ...settingUiHost.validateKeymap(draft.value, keyboard.engine.host), error: '' };
+    return { ...settingHost.validateKeymap(draft.value, keyboard.engine.host), error: '' };
   } catch (error) {
     return {
       conflicts: [],
@@ -72,7 +73,7 @@ function record(id: KeyboardCommandId) {
       return;
     }
     if (event.repeat) return;
-    const chord = settingUiHost.eventChord(event, keyboard.engine.host);
+    const chord = settingHost.eventChord(event, keyboard.engine.host);
     if (chord) recorded.value = chord;
   };
 }
@@ -90,13 +91,13 @@ async function save(input: DeviceKeymap) {
         keys.length === command.keys.length &&
         keys.every(
           (key, index) =>
-            settingUiHost.normalizeChord(key, keyboard.engine.host) ===
-            settingUiHost.normalizeChord(command.keys[index]!, keyboard.engine.host),
+            settingHost.normalizeChord(key, keyboard.engine.host) ===
+            settingHost.normalizeChord(command.keys[index]!, keyboard.engine.host),
         )
       )
         delete next.overrides[command.id];
     }
-    await settingUiHost.saveDeviceKeymap(next);
+    await settingHost.saveDeviceKeymap(next);
     message.value = t('setting.keyboard.saved');
     stopRecording();
   } catch (error) {
@@ -120,7 +121,7 @@ async function saveRecorded(replace = false) {
         const command = keyboard.commands.value.find((c) => c.id === id);
         if (command)
           next.overrides[command.id] = command.keys.filter(
-            (key) => settingUiHost.normalizeChord(key, keyboard.engine.host) !== conflict.chord,
+            (key) => settingHost.normalizeChord(key, keyboard.engine.host) !== conflict.chord,
           );
       }
     }
@@ -177,10 +178,7 @@ async function importKeymap(event: Event) {
   try {
     if (!file) return;
     if (file.size > 65536) throw new Error(t('setting.keyboard.fileTooLarge'));
-    const parsed = settingUiHost.validateKeymap(
-      JSON.parse(await file.text()),
-      keyboard.engine.host,
-    );
+    const parsed = settingHost.validateKeymap(JSON.parse(await file.text()), keyboard.engine.host);
     if (parsed.conflicts.length)
       throw new Error(
         t('setting.keyboard.importConflicts', {
@@ -265,7 +263,7 @@ onBeforeUnmount(stopRecording);
           @click="record(command.id)"
           >{{
             command.keys
-              .map((key) => settingUiHost.displayChord(key, keyboard.engine.host))
+              .map((key) => settingHost.displayChord(key, keyboard.engine.host))
               .join(' / ') || t('setting.keyboard.unbound')
           }}</Button
         >

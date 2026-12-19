@@ -5,13 +5,14 @@ import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
 import { SystemChannels } from '@memoflow/desktop-contracts';
 import { isOk, type Result } from '@memoflow/transport-contracts/result';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import { usePreferencePortability } from '../composables/usePreferencePortability';
 import { useDataPortability } from '../composables/useDataPortability';
 import SettingAdvancedActions from './SettingAdvancedActions.vue';
+const settingHost = useSettingUiHost();
 
 const { t } = useI18n();
-const desktopApi = inject(settingUiHost.DESKTOP_AUTH_API_KEY, undefined);
+const desktopApi = inject(settingHost.DESKTOP_AUTH_API_KEY, undefined);
 const fileInput = ref<HTMLInputElement | null>(null);
 const { error: preferenceImportError, exportSettings, importSettings } = usePreferencePortability();
 const {

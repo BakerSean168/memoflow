@@ -9,7 +9,14 @@ import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
  * sync, the keyboard runtime, platform bridges and the cross-domain facades stay
  * owned here; this module is the single place where they are handed over.
  */
-import { bindSettingUiHost } from '@memoflow/setting-ui/host';
+import type { App } from 'vue';
+import { SETTING_UI_HOST_KEY, type SettingUiHost } from '@memoflow/setting-ui/host';
+
+// Re-export the injection key so downstream test seams (e.g. setting-ui,
+// ai-ui) can provide the Settings host through this composition-root module
+// instead of importing the setting-ui package directly across a tier:ui
+// boundary.
+export { SETTING_UI_HOST_KEY };
 // The Settings Section catalog is imported through its own subpath on purpose:
 // the package barrel re-exports `UserSettingsView`, and pulling it into the host
 // module graph would bind the Settings view (and its confirmation dialog) before
@@ -78,10 +85,9 @@ import {
   SETTING_SERVICE_KEY,
 } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
-import type { SettingUiHost } from '@memoflow/setting-ui/host';
 
-/** Bind the renderer capabilities the Settings surfaces rely on before mounting them. */
-export function installSettingUiHost(): void {
+/** Build the Settings renderer host from the composition-root capabilities. */
+export function createSettingUiHost(): SettingUiHost {
   // Assemble the Settings Section registry once per install: the hub owns its own
   // sections, and each business domain contributes its own (Knowledge here). The
   // view renders whatever this registry lists, so no section is mirrored through
@@ -114,7 +120,7 @@ export function installSettingUiHost(): void {
     } satisfies SettingsSectionDescriptor,
   ]);
 
-  bindSettingUiHost({
+  return {
     ...installPlatformRendererHost(),
     settingsSections,
     SETTING_SERVICE_KEY,
@@ -164,5 +170,16 @@ export function installSettingUiHost(): void {
       CloudPasswordSection,
       ExternalAgentConnectionsSection,
     },
-  } satisfies SettingUiHost);
+  } satisfies SettingUiHost;
+}
+
+/**
+ * Provide the Settings host into the renderer's Vue provide/inject tree (#1677
+ * 决策 2). Returns the created host so callers/tests can provide the same
+ * instance without re-installing a module-level singleton.
+ */
+export function installSettingUiHost(app: App): SettingUiHost {
+  const host = createSettingUiHost();
+  app.provide(SETTING_UI_HOST_KEY, host);
+  return host;
 }

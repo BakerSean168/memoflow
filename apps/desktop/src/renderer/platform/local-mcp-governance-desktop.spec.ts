@@ -7,7 +7,7 @@
  * back from the host, so a mutation that only updates the screen cannot pass.
  */
 import { defineComponent, h, nextTick } from 'vue';
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { config, flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetch as nodeFetch } from 'undici';
@@ -22,7 +22,7 @@ import {
 import { LocalAgentWriteScopeSchema, type LocalMcpClientCredential } from '@memoflow/ai-contracts';
 import { AIActivitySettings, ExternalMcpClients } from '@memoflow/setting-ui';
 import {
-  bindSettingUiHost,
+  SETTING_UI_HOST_KEY,
   type SettingLocalAgentPort,
   type SettingUiHost,
 } from '@memoflow/setting-ui/host';
@@ -154,7 +154,7 @@ describe('Local MCP governance settings (#1076 step 5)', () => {
       revokeMcpClient: (id) => bridge.revokeMcpClient(owner, id),
       listGatewayAudit: (limit) => bridge.listGatewayAudit(owner, limit),
     } as unknown as SettingLocalAgentPort;
-    bindSettingUiHost({
+    const settingsHost = {
       components: {
         SettingsDialogShell,
         SettingsObjectCard,
@@ -162,7 +162,11 @@ describe('Local MCP governance settings (#1076 step 5)', () => {
         SettingsStatusBlock,
       },
       AI_LOCAL_AGENT_KEY: localAgentKey,
-    } as unknown as SettingUiHost);
+    } as unknown as SettingUiHost;
+    config.global.provide = {
+      ...(config.global.provide ?? {}),
+      [SETTING_UI_HOST_KEY as symbol]: settingsHost,
+    };
   });
 
   afterEach(async () => {

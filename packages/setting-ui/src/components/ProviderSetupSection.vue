@@ -12,10 +12,11 @@ import type {
   LocalAgentDriver,
   LocalAgentStatus,
 } from '@memoflow/ai-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import ManagedProviderCli from './ManagedProviderCli.vue';
 import AntigravityAcpDownload from './AntigravityAcpDownload.vue';
 import ProviderAuthenticationSection from './ProviderAuthenticationSection.vue';
+const settingHost = useSettingUiHost();
 
 const props = withDefaults(
   defineProps<{
@@ -70,8 +71,8 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const { SettingsPropertyRow } = settingUiHost.components;
-const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY, undefined);
+const { SettingsPropertyRow } = settingHost.components;
+const bridge = inject(settingHost.DESKTOP_BRIDGE_KEY, undefined);
 const managedCli = ref<InstanceType<typeof ManagedProviderCli>>();
 const managedSupported = ref(false);
 
