@@ -85,48 +85,7 @@ jobs:
           emulator-boot-timeout: 1200
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            set -euo pipefail
-            OUT=apps/mobile-capacitor/.selftest-evidence/android-ci
-            mkdir -p "$OUT"
-            APK=apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
-            adb install -r "$APK"
-            adb logcat -c
-            adb shell am start -n top.bakersean.memoflow/.MainActivity
-            first_ok=0
-            for i in $(seq 1 150); do
-              adb logcat -d -v brief > "$OUT/logcat-first.txt" || true
-              if grep -q 'mobile-selftest] done passed=true' "$OUT/logcat-first.txt"; then
-                first_ok=1
-                break
-              fi
-              sleep 2
-            done
-            adb exec-out screencap -p > "$OUT/screenshot-first.png"
-            if [ "$first_ok" != "1" ]; then
-              echo "first launch self-test did not pass"
-              grep -E 'mobile-selftest|Capacitor/Console|AndroidRuntime' "$OUT/logcat-first.txt" | tail -80 || true
-              exit 1
-            fi
-            adb shell am force-stop top.bakersean.memoflow
-            sleep 2
-            adb logcat -c
-            adb shell am start -n top.bakersean.memoflow/.MainActivity
-            second_ok=0
-            for i in $(seq 1 150); do
-              adb logcat -d -v brief > "$OUT/logcat-second.txt" || true
-              if grep -q 'mobile-selftest] done passed=true' "$OUT/logcat-second.txt" && grep -q 'persistedMarkerBeforeWrite=true' "$OUT/logcat-second.txt"; then
-                second_ok=1
-                break
-              fi
-              sleep 2
-            done
-            adb exec-out screencap -p > "$OUT/screenshot-second.png"
-            if [ "$second_ok" != "1" ]; then
-              echo "relaunch self-test did not pass with persisted marker"
-              grep -E 'mobile-selftest|Capacitor/Console|AndroidRuntime' "$OUT/logcat-second.txt" | tail -80 || true
-              exit 1
-            fi
+          script: bash apps/mobile-capacitor/scripts/verify/android-emulator-selftest.sh
       - name: Upload emulator evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
