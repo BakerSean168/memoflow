@@ -17,7 +17,7 @@
  *
  * @module settings-section-registry
  */
-import type { Component } from 'vue';
+import type { Component, InjectionKey } from 'vue';
 
 /**
  * Stable section identifier. Doubles as the `?tab=` deep-link value and the
@@ -105,6 +105,23 @@ export interface SettingsSectionRegistry {
   /** Number of registered descriptors. */
   readonly size: number;
 }
+
+/**
+ * Settings hub navigation seam provided to the active section (#1677).
+ *
+ * A section that owns sub-pages (for example the Account group) keeps that state
+ * inside its own package and asks the hub to move to another registered section
+ * through this seam. The hub validates that the target is available before
+ * switching, so sections never need to know the hub's section list.
+ */
+export interface SettingsSectionNavigation {
+  navigate(id: SettingsSectionId): void;
+}
+
+/** Injection key for the Settings hub navigation seam. */
+export const SETTINGS_SECTION_NAVIGATION_KEY: InjectionKey<SettingsSectionNavigation> = Symbol(
+  'memoflow.settings.section-navigation',
+);
 
 /**
  * Create an empty Settings Section registry.

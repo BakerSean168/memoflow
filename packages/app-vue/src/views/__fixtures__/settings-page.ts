@@ -281,12 +281,10 @@ export function renderSettingsPage(options: SettingsPageOptions = {}): {
       }
       if (options.auth !== false) {
         provide(accountHost.AUTH_SERVICE_KEY as symbol, authService as never);
-        provide(settingHost.AUTH_SERVICE_KEY as symbol, authService as never);
       }
       if (options.external !== false) {
         const service = options.external ?? externalAgents();
         provide(accountHost.EXTERNAL_AGENT_SERVICE_KEY as symbol, service as never);
-        provide(settingHost.EXTERNAL_AGENT_SERVICE_KEY as symbol, service as never);
       }
       return { initialTab: options.initialTab ?? 'account' };
     },

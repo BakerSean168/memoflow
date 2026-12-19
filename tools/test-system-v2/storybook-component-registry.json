@@ -957,8 +957,8 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/AccountSettingsSection.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/account-ui/src/account/components/AccountSettingsSection.vue",
+      "package": "@memoflow/account-ui",
       "kind": "component",
       "storyPath": "packages/app-vue/src/views/AccountSettingsSection.stories.ts",
       "status": "present"

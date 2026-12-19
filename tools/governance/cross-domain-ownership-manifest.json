@@ -154,6 +154,9 @@
         "@memoflow/notification-contracts",
         "@memoflow/notification-client",
         "@memoflow/notification-ui",
+        "@memoflow/account",
+        "@memoflow/account-contracts",
+        "@memoflow/account-client",
         "@memoflow/account-ui",
         "@memoflow/routine-ui",
         "@memoflow/ai-ui"
@@ -176,6 +179,9 @@
         "@memoflow/notification-contracts",
         "@memoflow/notification-client",
         "@memoflow/notification-ui",
+        "@memoflow/account",
+        "@memoflow/account-contracts",
+        "@memoflow/account-client",
         "@memoflow/account-ui",
         "@memoflow/routine-ui",
         "@memoflow/ai-ui"
