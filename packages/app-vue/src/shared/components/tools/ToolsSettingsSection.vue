@@ -273,7 +273,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
 
 <template>
   <div class="space-y-6" data-testid="ai-tools-settings">
-    <SettingsStatusBlock v-if="loadError" tone="destructive" :title="loadError" />
+    <SettingsStatusBlock v-if="loadError" kind="error" :title="loadError" />
 
     <template v-else>
       <SettingsSection
@@ -281,7 +281,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
         :description="t('setting.tools.builtinDescription')"
       >
         <SettingsPropertyRow
-          :title="t('setting.tools.builtinBridgeTitle')"
+          :label="t('setting.tools.builtinBridgeTitle')"
           :description="t('setting.tools.builtinBridgeDescription')"
         >
           <Badge variant="secondary" class="gap-1">
@@ -291,7 +291,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
         </SettingsPropertyRow>
 
         <SettingsPropertyRow
-          :title="t('setting.tools.gatewayTitle')"
+          :label="t('setting.tools.gatewayTitle')"
           :description="t('setting.tools.gatewayDescription')"
         >
           <Switch
