@@ -2055,6 +2055,9 @@ importers:
       '@memoflow/notification-ui':
         specifier: workspace:*
         version: link:../notification-ui
+      '@memoflow/plugin-contracts':
+        specifier: workspace:*
+        version: link:../plugin-contracts
       '@memoflow/relation-contracts':
         specifier: workspace:*
         version: link:../relation-contracts
@@ -3732,9 +3735,6 @@ importers:
       '@memoflow/desktop-contracts':
         specifier: workspace:*
         version: link:../desktop-contracts
-      '@memoflow/plugin-contracts':
-        specifier: workspace:*
-        version: link:../plugin-contracts
       '@memoflow/setting-client':
         specifier: workspace:*
         version: link:../setting-client

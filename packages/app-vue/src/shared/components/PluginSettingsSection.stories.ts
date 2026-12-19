@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide } from 'vue';
 import { expect, userEvent, within } from 'storybook/test';
-import { PluginChannels } from '@memoflow/desktop-contracts';
+import { PluginChannels, type ElectronBridge } from '@memoflow/desktop-contracts';
 import type { PluginManagementSummary } from '@memoflow/plugin-contracts';
-import { useSettingUiHost } from '../setting-ui-host';
+import { DESKTOP_BRIDGE_KEY } from '../../di/keys';
 import PluginSettingsSection from './PluginSettingsSection.vue';
 
 function plugin(
@@ -28,11 +28,8 @@ function renderSection(initial: PluginManagementSummary[], fail = false) {
   return () => ({
     components: { PluginSettingsSection },
     setup() {
-      // The host is resolved inside the story setup so it binds to the
-      // Storybook app scope (#1677 决策 2).
-      const settingHost = useSettingUiHost();
       let plugins = structuredClone(initial);
-      provide(settingHost.DESKTOP_BRIDGE_KEY, {
+      const bridge: ElectronBridge = {
         async invoke(channel: string, payload?: unknown) {
           const request = payload as {
             pluginId?: string;
@@ -59,7 +56,14 @@ function renderSection(initial: PluginManagementSummary[], fail = false) {
           }
           return { ok: true };
         },
-      });
+        on() {
+          // The plugin manager only invokes the main process; it never listens.
+        },
+        off() {
+          // The plugin manager only invokes the main process; it never listens.
+        },
+      };
+      provide(DESKTOP_BRIDGE_KEY, bridge);
       return {};
     },
     template: '<div class="max-w-3xl p-6"><PluginSettingsSection /></div>',
