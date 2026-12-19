@@ -210,10 +210,6 @@ import { describe, expect, it } from 'vitest';
   describe('ai conversation name request dual retired (residual 673)', () => {
     const apiDir = __dirname;
     const dto = readFileSync(resolve(apiDir, 'ai-chat.dto.ts'), 'utf8');
-    const controller = readFileSync(
-      resolve(apiDir, '../../../ai/src/server/transport/ai-chat.controller.ts'),
-      'utf8',
-    );
 
     it('exports a single shared conversation name schema', () => {
       expect(dto).toContain('Residual 673');
@@ -226,15 +222,6 @@ import { describe, expect, it } from 'vitest';
       );
       expect(dto).not.toMatch(/export const CreateConversationSchema\b/);
       expect(dto).not.toMatch(/export const UpdateConversationSchema\b/);
-    });
-
-    it('controller parses ConversationNameSchema for create and update', () => {
-      expect(controller).toContain('ConversationNameSchema');
-      expect(controller).not.toContain('CreateConversationSchema');
-      expect(controller).not.toContain('UpdateConversationSchema');
-      const parseHits = controller.split('ConversationNameSchema.safeParse').length - 1;
-      expect(parseHits).toBeGreaterThanOrEqual(1);
-      expect(controller).toContain('ConversationUpdateSchema.safeParse');
     });
   });
 }
@@ -337,10 +324,6 @@ import { describe, expect, it } from 'vitest';
     const apiDir = __dirname;
     const dto = readFileSync(resolve(apiDir, 'ai-provider-config.dto.ts'), 'utf8');
     const onboardingDto = readFileSync(resolve(apiDir, 'ai-provider-onboarding.dto.ts'), 'utf8');
-    const controller = readFileSync(
-      resolve(apiDir, '../../../ai/src/server/transport/ai-provider-config.controller.ts'),
-      'utf8',
-    );
 
     it('retires the legacy raw-secret create schema', () => {
       expect(dto).not.toContain('CreateAIProviderConfigSchema');
@@ -352,11 +335,6 @@ import { describe, expect, it } from 'vitest';
       );
       expect(commitBlock).toContain('onboardingId: z.string().min(16)');
       expect(commitBlock).not.toContain('apiKey:');
-    });
-
-    it('controller uses the one-time onboarding commit only', () => {
-      expect(controller).toContain('CommitAIProviderOnboardingSchema.safeParse(input)');
-      expect(controller).not.toContain('CreateAIProviderConfigSchema');
     });
   });
 }

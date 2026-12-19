@@ -5324,26 +5324,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/transport/ai-controller-errors.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/transport/ai-provider-config.controller.onboarding-v2.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/app-vue/src/components/shared/ActionableWrapper.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13612,7 +13592,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 106
+      "fileCount": 104
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14162,7 +14142,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 106
+      "fileCount": 104
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14794,8 +14774,6 @@
       "packages/ai/src/server/t3-engine/runtime.spec.ts",
       "packages/ai/src/server/t3-engine/selected-knowledge.spec.ts",
       "packages/ai/src/server/t3-engine/snapshot-cheap-check.spec.ts",
-      "packages/ai/src/server/transport/ai-controller-errors.spec.ts",
-      "packages/ai/src/server/transport/ai-provider-config.controller.onboarding-v2.spec.ts",
       "packages/app-vue/src/components/shared/ActionableWrapper.spec.ts",
       "packages/app-vue/src/components/shared/ModuleHeader.spec.ts",
       "packages/app-vue/src/components/shared/settings/SettingsPresentationPrimitives.spec.ts",
@@ -15234,7 +15212,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1259,
+    "unit": 1257,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,
