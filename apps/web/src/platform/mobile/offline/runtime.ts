@@ -181,8 +181,7 @@ export async function initMobileTaskOffline(
   });
 
   let disposed = false;
-  let foreground =
-    typeof document === 'undefined' ? true : document.visibilityState !== 'hidden';
+  let foreground = typeof document === 'undefined' ? true : document.visibilityState !== 'hidden';
   let online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
   let connected = false;
   let lifecycleTail: Promise<void> = Promise.resolve();
@@ -194,7 +193,10 @@ export async function initMobileTaskOffline(
 
   const identityScope = () => options.getIdentityId() || identityAtBoot;
 
-  const invalidate = (target: 'task-plan' | 'task-occurrence', source: 'powersync' | 'reconnect') => {
+  const invalidate = (
+    target: 'task-plan' | 'task-occurrence',
+    source: 'powersync' | 'reconnect',
+  ) => {
     const state = getWebServerStateRuntime();
     const identity = identityScope();
     if (!state || !identity) return;
@@ -308,10 +310,7 @@ export async function initMobileTaskOffline(
 
   // Record the first watch frame without blocking startup beyond a short budget.
   const watchStartedAt = performance.now();
-  await Promise.race([
-    watchFirstFrame,
-    new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
-  ]);
+  await Promise.race([watchFirstFrame, new Promise<void>((resolve) => setTimeout(resolve, 2_000))]);
   const watchFirstFrameMs =
     watchFirstFrameSettled && !disposed
       ? Math.round((performance.now() - watchStartedAt) * 100) / 100
@@ -348,7 +347,7 @@ export async function initMobileTaskOffline(
     },
     async getPendingUploadCount() {
       const row = await db.get<{ count: number }>(
-        'SELECT COUNT(*) AS count FROM ps_crud WHERE json_extract(data, \'$.type\') NOT IN (\'accounts\', \'ai_conversation_attention\', \'ai_provider_configs\', \'ai_provider_onboarding_sessions\', \'ai_provider_secrets\', \'ai_local_agent_connections\', \'ai_local_conversations\', \'ai_local_conversation_items\', \'ai_local_mcp_clients\', \'ai_local_gateway_audit\', \'task_goal_outbox\')',
+        "SELECT COUNT(*) AS count FROM ps_crud WHERE json_extract(data, '$.type') NOT IN ('accounts', 'ai_conversation_attention', 'ai_provider_configs', 'ai_provider_onboarding_sessions', 'ai_provider_secrets', 'ai_local_agent_connections', 'ai_local_conversations', 'ai_local_conversation_items', 'ai_local_mcp_clients', 'ai_local_gateway_audit', 'task_goal_outbox')",
       );
       return typeof row?.count === 'number' ? row.count : 0;
     },

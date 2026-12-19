@@ -74,7 +74,15 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
   'repository-client': [],
   'repository-ui': ['./host', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   'host-runtime': ['./electron-ipc'],
-  task: ['./analytics', './testing', './schema', './schedule-execution', './schedule-projection'],
+  // ./mobile: browser-safe Task runtime seam for the Capacitor WebView (#1688 M1-B).
+  task: [
+    './analytics',
+    './testing',
+    './schema',
+    './schedule-execution',
+    './schedule-projection',
+    './mobile',
+  ],
   ai: ['./adapters', './agent-gateway', './ports', './schema', './testing'],
   repository: ['./schema', './server'],
   'cloud-auth': ['./server'],

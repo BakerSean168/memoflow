@@ -1243,9 +1243,6 @@ importers:
       '@memoflow/notification-contracts':
         specifier: workspace:*
         version: link:../../packages/notification-contracts
-      '@memoflow/patterns':
-        specifier: workspace:*
-        version: link:../../packages/patterns
       '@memoflow/powersync-schema':
         specifier: workspace:*
         version: link:../../packages/powersync-schema
@@ -1282,6 +1279,9 @@ importers:
       '@memoflow/task-workspace-contracts':
         specifier: workspace:*
         version: link:../../packages/task-workspace-contracts
+      '@memoflow/time':
+        specifier: workspace:*
+        version: link:../../packages/time
       '@memoflow/transport-contracts':
         specifier: workspace:*
         version: link:../../packages/transport-contracts
@@ -1346,9 +1346,6 @@ importers:
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../../packages/test-utils
-      '@memoflow/time':
-        specifier: workspace:*
-        version: link:../../packages/time
       '@memoflow/utils':
         specifier: workspace:*
         version: link:../../packages/utils

@@ -49,7 +49,7 @@ first `cap sync`.
 
 ## Build the web bundle first
 
-The web UI is built from `apps/web` (the Nx target `web:build` produces `apps/web/dist`,
+The web UI is built from `apps/web` (the Nx target `web:build` produces `dist/apps/web`,
 which is the `webDir` in `capacitor.config.ts`):
 
 ```bash
@@ -66,7 +66,7 @@ builds the web bundle for you before Android.
 - `remote` (default): WebView points at `https://memoflow.bakersean.top`
   (`CAPACITOR_SERVER_URL` overrides). The APK stays small and same-origin cookies, SSE and
   EventSource work against production.
-- `bundled`: WebView loads the local `apps/web/dist` copy packaged into the APK
+- `bundled`: WebView loads the local `dist/apps/web` copy packaged into the APK
   (`https://localhost`, `androidScheme: https`). It authenticates with a Bearer session
   token from native secure storage and resolves the API via `GET /api/v1/server-info`;
   `capacitor-secure-storage-plugin` must be bundled for device builds.
@@ -83,6 +83,11 @@ pnpm nx run mobile-capacitor:sync:bundled
 
 `build-android-debug` / `build-android-release` default to `CAPACITOR_MODE=bundled`; set
 `CAPACITOR_MODE=remote` in the environment to build the hosted-web variant instead.
+
+The bundled build also runs `scripts/check-mobile-bundle-node.mjs` after `web:build`
+(`check-mobile-bundle-node` Nx target) and fails if production Task sources or the
+`dist/apps/web` bundle re-introduce `node:*` / Node builtin imports into the WebView
+packaging chain.
 
 ## Build APKs
 

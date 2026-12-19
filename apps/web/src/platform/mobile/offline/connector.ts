@@ -309,7 +309,15 @@ function readConflict(body: unknown): RowVersionConflict | null {
   const current = currentVersion === null ? null : versionOf(currentVersion);
   if (incomingVersion !== null && incoming === null) return null;
   if (currentVersion !== null && current === null) return null;
-  return { table, rowId, identityId, operation, incomingVersion: incoming, currentVersion: current, reason };
+  return {
+    table,
+    rowId,
+    identityId,
+    operation,
+    incomingVersion: incoming,
+    currentVersion: current,
+    reason,
+  };
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -342,7 +350,10 @@ function queuedVersion(entry: Record<string, unknown>): number | null {
 }
 
 async function convergeConflict(
-  tx: { getOptional<T>(sql: string, params?: unknown[]): Promise<T | null>; getAll<T>(sql: string, params?: unknown[]): Promise<T[]> },
+  tx: {
+    getOptional<T>(sql: string, params?: unknown[]): Promise<T | null>;
+    getAll<T>(sql: string, params?: unknown[]): Promise<T[]>;
+  },
   head: QueueRow,
   conflict: RowVersionConflict,
   batchOpIds: ReadonlySet<number>,
@@ -508,9 +519,10 @@ export async function resolveMobileRowVersionConflict(
     if (Number.isSafeInteger(txId)) batchTxIds.add(txId);
   }
   const resolved = await database.writeTransaction(async (tx) => {
-    const head = await tx.getOptional<QueueRow>('SELECT id, tx_id, data FROM ps_crud WHERE id = ?', [
-      headOpId,
-    ]);
+    const head = await tx.getOptional<QueueRow>(
+      'SELECT id, tx_id, data FROM ps_crud WHERE id = ?',
+      [headOpId],
+    );
     if (!head || head.tx_id !== (headOp.tx_id ?? null)) return false;
     const original = queuedData(head);
     if (

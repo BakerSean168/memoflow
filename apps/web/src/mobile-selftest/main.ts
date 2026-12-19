@@ -86,6 +86,13 @@ async function main(): Promise<void> {
       const result = await runMobileSelfTest(window.__MOBILE_SELFTEST_OPTIONS__ ?? {});
       window.__mobileSelfTestResult = result;
       renderResult(result);
+      const openEvidence = result.phases.find((phase) => phase.key === 'open')?.evidence ?? '';
+      const persistedMarker =
+        /persistedMarkerBeforeWrite=(true|false)/.exec(openEvidence)?.[1] ?? 'unknown';
+      const passedPhases = result.phases.filter((phase) => phase.status === 'passed').length;
+      console.log(
+        `[mobile-selftest] done passed=${result.passed} phases=${passedPhases}/${result.phases.length} totalMs=${result.totalMs} persistedMarkerBeforeWrite=${persistedMarker}`,
+      );
     } catch (error) {
       const message =
         error instanceof Error ? `${errorText(error)}\n${error.stack ?? ''}` : String(error);

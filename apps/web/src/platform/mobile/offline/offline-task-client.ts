@@ -16,7 +16,10 @@ import type {
   TaskPlanClientDTO,
 } from '@memoflow/task-contracts';
 import type { GetTaskWorkspaceReq, TaskPlanWorkspace } from '@memoflow/task-workspace-contracts';
-import { GetTaskWorkspaceReqSchema, TaskPlanWorkspaceSchema } from '@memoflow/task-workspace-contracts';
+import {
+  GetTaskWorkspaceReqSchema,
+  TaskPlanWorkspaceSchema,
+} from '@memoflow/task-workspace-contracts';
 import {
   createTaskClientService,
   type ITaskOccurrenceApiClient,
@@ -64,7 +67,9 @@ function mapNullablePlan(
   return result;
 }
 
-export function createOfflineTaskClient(dependencies: OfflineTaskClientDependencies): TaskClientPort {
+export function createOfflineTaskClient(
+  dependencies: OfflineTaskClientDependencies,
+): TaskClientPort {
   const handlers = createTaskTransportHandlers(dependencies.instance.api);
   const planController = new TaskPlanController(handlers.plan);
   const occurrenceController = new TaskOccurrenceController(handlers.occurrence);
@@ -111,9 +116,7 @@ export function createOfflineTaskClient(dependencies: OfflineTaskClientDependenc
             ? {
                 availability: 'Unavailable' as const,
                 goalId: String(goalBinding.goalId),
-                keyResultId: goalBinding.keyResultId
-                  ? String(goalBinding.keyResultId)
-                  : null,
+                keyResultId: goalBinding.keyResultId ? String(goalBinding.keyResultId) : null,
                 goal: null,
                 keyResult: null,
               }

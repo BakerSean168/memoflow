@@ -13,6 +13,7 @@ import {
   tokenKeyFor,
 } from './token-store';
 import { createAuthorizedEventSource } from './fetch-event-source';
+import { mobileDatabaseFilename } from './offline/db-filename';
 import type { WebRuntime } from './runtime';
 
 const SERVER_INFO = {
@@ -187,6 +188,41 @@ describe('token store', () => {
     };
     return createCapacitorSecureTokenStore(tokenKeyFor('https://self.example.com'));
   }
+});
+
+describe('offline database filename isolation', () => {
+  it('isolates server, profile and identity while staying deterministic per scope', async () => {
+    const base = await mobileDatabaseFilename({
+      serverBaseUrl: 'https://a.example.com',
+      profile: 'default',
+      identityId: 'IdentityId_a',
+    });
+    expect(base).toMatch(/^memoflow-[0-9a-f]{12}-default-[0-9a-f]{12}\.sqlite$/);
+    await expect(
+      mobileDatabaseFilename({
+        serverBaseUrl: 'https://a.example.com/',
+        profile: 'default',
+        identityId: 'IdentityId_a',
+      }),
+    ).resolves.toBe(base);
+    const otherServer = await mobileDatabaseFilename({
+      serverBaseUrl: 'https://b.example.com',
+      profile: 'default',
+      identityId: 'IdentityId_a',
+    });
+    const otherIdentity = await mobileDatabaseFilename({
+      serverBaseUrl: 'https://a.example.com',
+      profile: 'default',
+      identityId: 'IdentityId_b',
+    });
+    const otherProfile = await mobileDatabaseFilename({
+      serverBaseUrl: 'https://a.example.com',
+      profile: 'work profile/1',
+      identityId: 'IdentityId_a',
+    });
+    expect(new Set([base, otherServer, otherIdentity, otherProfile]).size).toBe(4);
+    expect(otherProfile).toContain('-work-profile-1-');
+  });
 });
 
 describe('authorized event source', () => {
