@@ -60,6 +60,7 @@ const mocks = vi.hoisted(() => {
       accent: 'violet',
     })),
     applyThemeMode: vi.fn(),
+    installSettingUiHost: vi.fn(() => ({})),
     applyAccent: vi.fn((accent: string) => {
       document.documentElement.dataset.accent = accent;
     }),
@@ -151,6 +152,10 @@ vi.mock('@memoflow/ipc-client', () => ({
 vi.mock('@memoflow/notification-ui', () => ({
   createNotificationStartupHook: mocks.createNotificationStartupHook,
   createNotificationClickNavigation: vi.fn(() => ({ start: vi.fn(), stop: vi.fn() })),
+}));
+
+vi.mock('@memoflow/app-vue/di', () => ({
+  installSettingUiHost: mocks.installSettingUiHost,
 }));
 
 vi.mock('@memoflow/app-vue', () => ({
@@ -257,7 +262,7 @@ describe('desktop bootstrapMainApp', () => {
     expect(document.documentElement.lang).toBe('en-US');
     expect(mocks.loadLocaleMessages).not.toHaveBeenCalledWith('system');
     // Persisted theme and accent are applied to the document root before mount.
-    expect(mocks.applyThemeMode).toHaveBeenCalledWith('dark');
+    expect(mocks.applyThemeMode).toHaveBeenCalledWith('dark', expect.anything());
     expect(mocks.applyAccent).toHaveBeenCalledWith('violet');
     expect(document.documentElement.dataset.accent).toBe('violet');
     expect(mocks.applyAccent.mock.invocationCallOrder[0]).toBeLessThan(

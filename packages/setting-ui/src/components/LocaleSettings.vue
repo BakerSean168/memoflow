@@ -9,7 +9,7 @@
               emit('update:modelValue', {
                 ...modelValue,
                 language: parseLanguageSelectValue(
-                  settingUiHost.normalizeSelectString(value) ?? modelValue.language,
+                  settingHost.normalizeSelectString(value) ?? modelValue.language,
                 ),
               })
           "
@@ -33,7 +33,7 @@
               emit('update:modelValue', {
                 ...modelValue,
                 timeZone: parseTimeZoneSelectValue(
-                  settingUiHost.normalizeSelectString(value) ?? modelValue.timeZone,
+                  settingHost.normalizeSelectString(value) ?? modelValue.timeZone,
                 ),
               })
           "
@@ -57,7 +57,7 @@
               emit('update:modelValue', {
                 ...modelValue,
                 dateStyle: DateStyleSchema.parse(
-                  settingUiHost.normalizeSelectString(value) ?? modelValue.dateStyle,
+                  settingHost.normalizeSelectString(value) ?? modelValue.dateStyle,
                 ),
               })
           "
@@ -81,7 +81,7 @@
               emit('update:modelValue', {
                 ...modelValue,
                 timeStyle: TimeStyleSchema.parse(
-                  settingUiHost.normalizeSelectString(value) ?? modelValue.timeStyle,
+                  settingHost.normalizeSelectString(value) ?? modelValue.timeStyle,
                 ),
               })
           "
@@ -102,7 +102,7 @@
           :model-value="String(modelValue.weekStartsOn)"
           @update:model-value="
             (value) => {
-              const normalized = settingUiHost.normalizeSelectString(value);
+              const normalized = settingHost.normalizeSelectString(value);
               if (normalized !== null) {
                 emit('update:modelValue', {
                   ...modelValue,
@@ -141,9 +141,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@memoflow/ui-vue-shadcn';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
-const { SettingsPropertyRow, SettingsSection } = settingUiHost.components;
+const { SettingsPropertyRow, SettingsSection } = settingHost.components;
 import {
   DateStyleSchema,
   TimeStyleSchema,

@@ -3,12 +3,13 @@ import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Switch } from '@memoflow/ui-vue-shadcn';
 import type { DesktopStartupPatch, DesktopStartupSnapshot } from '@memoflow/desktop-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
 const { t } = useI18n();
-const { SettingsSection, SettingsPropertyRow } = settingUiHost.components;
-const service = settingUiHost.useStrictInject(
-  settingUiHost.DESKTOP_STARTUP_SERVICE_KEY,
+const { SettingsSection, SettingsPropertyRow } = settingHost.components;
+const service = settingHost.useStrictInject(
+  settingHost.DESKTOP_STARTUP_SERVICE_KEY,
   'DesktopStartupService',
 );
 const snapshot = ref<DesktopStartupSnapshot | null>(null);

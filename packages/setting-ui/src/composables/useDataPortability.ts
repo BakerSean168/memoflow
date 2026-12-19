@@ -11,7 +11,7 @@ import { toast } from 'vue-sonner';
 import { SystemChannels } from '@memoflow/desktop-contracts';
 import { useConfirm } from '@memoflow/ui-vue-shadcn';
 import { isOk, type Result } from '@memoflow/transport-contracts/result';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import { dispatchPreferenceTablesChanged } from './preferenceChangeEvent';
 
 type PortableImportReceipt = {
@@ -31,9 +31,12 @@ function formatCounts(counts: Record<string, number>): string {
 }
 
 export function useDataPortability() {
-  const service = inject(settingUiHost.DATA_PORTABILITY_SERVICE_KEY, undefined);
-  const desktopApi = inject(settingUiHost.DESKTOP_AUTH_API_KEY, undefined);
-  const t = settingUiHost.getGlobalResultErrorT();
+  // The host is resolved inside the composable so it binds to the caller's
+  // component scope instead of a module-level singleton (#1677 决策 2).
+  const settingHost = useSettingUiHost();
+  const service = inject(settingHost.DATA_PORTABILITY_SERVICE_KEY, undefined);
+  const desktopApi = inject(settingHost.DESKTOP_AUTH_API_KEY, undefined);
+  const t = settingHost.getGlobalResultErrorT();
 
   const isAvailable = ref(service !== undefined);
   const isServerDisclosureAvailable = ref(service !== undefined && desktopApi === undefined);
@@ -50,7 +53,7 @@ export function useDataPortability() {
       })) as Result<{ canceled: boolean; filePath: string | null }>;
       if (!isOk(response)) {
         throw new Error(
-          settingUiHost.translateResultError(response.error, t, {
+          settingHost.translateResultError(response.error, t, {
             scope: 'setting',
             fallbackKey: 'setting.errors.exportFailed',
           }),
@@ -79,7 +82,7 @@ export function useDataPortability() {
       const result = await service.exportPortableDataV3({});
       if (!result.ok) {
         toast.error(
-          settingUiHost.translateResultError(result.error, t, {
+          settingHost.translateResultError(result.error, t, {
             scope: 'setting',
             fallbackKey: 'setting.errors.exportFailed',
           }),
@@ -114,7 +117,7 @@ export function useDataPortability() {
       const result = await service.exportServerHeldDataDisclosure({});
       if (!result.ok) {
         toast.error(
-          settingUiHost.translateResultError(result.error, t, {
+          settingHost.translateResultError(result.error, t, {
             scope: 'setting',
             fallbackKey: 'setting.errors.exportFailed',
           }),
@@ -184,7 +187,7 @@ export function useDataPortability() {
       const dryRun = await service.dryRunPortableDataV3({ content });
       if (!dryRun.ok) {
         toast.error(
-          settingUiHost.translateResultError(dryRun.error, t, {
+          settingHost.translateResultError(dryRun.error, t, {
             scope: 'setting',
             fallbackKey: 'setting.errors.importFailed',
           }),
@@ -209,7 +212,7 @@ export function useDataPortability() {
       const result = await service.applyPortableDataV3({ content });
       if (!result.ok) {
         toast.error(
-          settingUiHost.translateResultError(result.error, t, {
+          settingHost.translateResultError(result.error, t, {
             scope: 'setting',
             fallbackKey: 'setting.errors.importFailed',
           }),

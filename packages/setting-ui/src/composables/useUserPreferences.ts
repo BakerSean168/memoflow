@@ -7,22 +7,22 @@ import type {
   PreferenceNamespaceResponse,
   ResetUserPreferencesResponse,
 } from '@memoflow/setting-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 
 type PresentationResponse = Extract<PreferenceNamespaceResponse, { namespace: 'presentation' }>;
 type RegionalResponse = Extract<PreferenceNamespaceResponse, { namespace: 'regional' }>;
 
 export function useUserPreferences() {
+  // The host is resolved inside the composable so it binds to the caller's
+  // component scope instead of a module-level singleton (#1677 决策 2).
+  const settingHost = useSettingUiHost();
   const { t } = useI18n();
-  const service = settingUiHost.useStrictInject(
-    settingUiHost.SETTING_SERVICE_KEY,
-    'SettingService',
-  );
+  const service = settingHost.useStrictInject(settingHost.SETTING_SERVICE_KEY, 'SettingService');
   const presentation = ref<PresentationResponse | null>(null);
   const regional = ref<RegionalResponse | null>(null);
   const isLoading = ref(false);
   const error = ref<string | null>(null);
-  const handleError = settingUiHost.createComposableHandleError({
+  const handleError = settingHost.createComposableHandleError({
     t,
     setError: (message) => {
       error.value = message;

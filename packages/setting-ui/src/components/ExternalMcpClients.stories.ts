@@ -7,7 +7,7 @@ import type {
   LocalMcpClientCredential,
   LocalMcpEndpoint,
 } from '@memoflow/ai-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import ExternalMcpClients from './ExternalMcpClients.vue';
 
 const now = Date.UTC(2026, 10, 24, 9, 30);
@@ -61,8 +61,11 @@ function renderSection(options: PortOptions = {}) {
   return {
     components: { ExternalMcpClients },
     setup() {
+      // The host is resolved inside the story setup so it binds to the
+      // Storybook app scope (#1677 决策 2).
+      const settingHost = useSettingUiHost();
       provide(
-        settingUiHost.AI_LOCAL_AGENT_KEY as symbol,
+        settingHost.AI_LOCAL_AGENT_KEY as symbol,
         {
           getMcpEndpoint: async () => {
             if (options.endpointError) {

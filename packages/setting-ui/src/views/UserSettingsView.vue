@@ -36,7 +36,8 @@ import {
   createSettingsSectionResetRegistry,
   provideSettingsSectionReset,
 } from '../composables/useSettingsSectionReset';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
 const { t } = useI18n();
 
@@ -51,11 +52,11 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ close: [] }>();
 
-const shellStore = settingUiHost.useAppShellStore();
-const desktopStartupService = inject(settingUiHost.DESKTOP_STARTUP_SERVICE_KEY, null);
-const desktopUpdateService = inject(settingUiHost.DESKTOP_UPDATE_SERVICE_KEY, null);
-const aiLocalAgent = inject(settingUiHost.AI_LOCAL_AGENT_KEY, null);
-const externalAgents = inject(settingUiHost.EXTERNAL_AGENT_SERVICE_KEY, null);
+const shellStore = settingHost.useAppShellStore();
+const desktopStartupService = inject(settingHost.DESKTOP_STARTUP_SERVICE_KEY, null);
+const desktopUpdateService = inject(settingHost.DESKTOP_UPDATE_SERVICE_KEY, null);
+const aiLocalAgent = inject(settingHost.AI_LOCAL_AGENT_KEY, null);
+const externalAgents = inject(settingHost.EXTERNAL_AGENT_SERVICE_KEY, null);
 
 const availability = computed(() => ({
   desktopStartup: desktopStartupService !== null,
@@ -65,7 +66,7 @@ const availability = computed(() => ({
 }));
 // Registry-driven: entries, order and desktop availability are all owned by the
 // descriptors assembled in the composition root.
-const sections = computed(() => settingUiHost.settingsSections.list(availability.value));
+const sections = computed(() => settingHost.settingsSections.list(availability.value));
 
 const SETTINGS_NARROW_VIEWPORT = 1024;
 const contentWidth = ref(

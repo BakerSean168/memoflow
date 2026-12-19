@@ -10,7 +10,7 @@ import type {
 } from '@memoflow/ai-contracts';
 import { productionLocaleMessages } from '@setting-ui-test-host/locales/production-messages';
 import { SERVER_STATE_IDENTITY_SCOPE_KEY } from '@setting-ui-test-host/platform/server-state';
-import { settingUiHost } from '../setting-ui-host';
+import { AI_LOCAL_AGENT_KEY } from '@setting-ui-test-host/di/keys';
 
 const confirmMock = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => ({
@@ -115,7 +115,7 @@ function mountSection(options: MountOptions = {}) {
         }),
       ],
       provide: {
-        [settingUiHost.AI_LOCAL_AGENT_KEY as symbol]: port,
+        [AI_LOCAL_AGENT_KEY as symbol]: port,
         [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => identityScope.value,
       },
     },

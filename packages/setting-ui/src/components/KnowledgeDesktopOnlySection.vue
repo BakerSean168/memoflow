@@ -7,10 +7,11 @@
  * controls whose writes can only fail.
  */
 import { useI18n } from 'vue-i18n';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
 const { t } = useI18n();
-const { SettingsSection } = settingUiHost.components;
+const { SettingsSection } = settingHost.components;
 </script>
 
 <template>

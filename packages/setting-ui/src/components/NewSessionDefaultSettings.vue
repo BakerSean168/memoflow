@@ -19,8 +19,9 @@ import {
   type AgentInstanceModelBinding,
   type LocalAgentStatus,
 } from '@memoflow/ai-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import type { SettingComposerSessionSelection } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
 /**
  * Explicit new-conversation Composer default (issue #925).
@@ -30,15 +31,15 @@ import type { SettingComposerSessionSelection } from '../setting-ui-host';
  * Agent is never silently swapped: the composer falls back to the last-used
  * memory and says so once.
  */
-const { SettingsSection, SettingsPropertyRow } = settingUiHost.components;
+const { SettingsSection, SettingsPropertyRow } = settingHost.components;
 const props = defineProps<{
   instances: AgentInstance[];
   bindings: AgentInstanceModelBinding[];
 }>();
 
 const { t } = useI18n();
-const ai = settingUiHost.useAiFacade();
-const local = inject(settingUiHost.AI_LOCAL_AGENT_KEY, undefined);
+const ai = settingHost.useAiFacade();
+const local = inject(settingHost.AI_LOCAL_AGENT_KEY, undefined);
 const uid = `ai-new-session-${useId()}`;
 
 interface ModelChoice {

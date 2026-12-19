@@ -3,7 +3,7 @@ import { provide } from 'vue';
 import { expect, userEvent, within } from 'storybook/test';
 import { PluginChannels } from '@memoflow/desktop-contracts';
 import type { PluginManagementSummary } from '@memoflow/plugin-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import PluginSettingsSection from './PluginSettingsSection.vue';
 
 function plugin(
@@ -28,8 +28,11 @@ function renderSection(initial: PluginManagementSummary[], fail = false) {
   return () => ({
     components: { PluginSettingsSection },
     setup() {
+      // The host is resolved inside the story setup so it binds to the
+      // Storybook app scope (#1677 决策 2).
+      const settingHost = useSettingUiHost();
       let plugins = structuredClone(initial);
-      provide(settingUiHost.DESKTOP_BRIDGE_KEY, {
+      provide(settingHost.DESKTOP_BRIDGE_KEY, {
         async invoke(channel: string, payload?: unknown) {
           const request = payload as {
             pluginId?: string;

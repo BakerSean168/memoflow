@@ -3,7 +3,14 @@ import { flushPromises, mount, shallowMount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
-import { settingUiHost } from '../setting-ui-host';
+import { SETTING_UI_HOST_KEY } from '../setting-ui-host';
+import { createSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
+import {
+  AI_LOCAL_AGENT_KEY,
+  DESKTOP_STARTUP_SERVICE_KEY,
+  DESKTOP_UPDATE_SERVICE_KEY,
+  EXTERNAL_AGENT_SERVICE_KEY,
+} from '@setting-ui-test-host/di/keys';
 import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
 import KnowledgeDesktopOnlySection from '../components/KnowledgeDesktopOnlySection.vue';
 import { createSettingHubSections } from '../sections';
@@ -86,8 +93,8 @@ async function mountView(
   props: { initialTab?: string } = {},
   stubs: Record<string, Component> = {},
   provides: Record<symbol, unknown> = {
-    [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
-    [settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+    [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+    [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
   },
 ) {
   const router = createRouter({
@@ -108,12 +115,14 @@ async function mountView(
     settingsNavigationOpen: true,
     setSettingsNavigationOpen: vi.fn(),
   };
-  const storeSpy = vi.spyOn(settingUiHost, 'useAppShellStore').mockReturnValue(shellStore);
+  const settingHost = createSettingUiHost();
+  const storeSpy = vi.spyOn(settingHost, 'useAppShellStore').mockReturnValue(shellStore);
   const wrapper = shallowMount(UserSettingsView, {
     props,
     global: {
       plugins: [router, createTestI18n()],
       provide: {
+        [SETTING_UI_HOST_KEY as symbol]: settingHost,
         ...provides,
       },
       stubs: { SettingsNavigation: SettingsNavigationStub, ...stubs },
@@ -155,10 +164,10 @@ describe('UserSettingsView embedded mode', () => {
       { initialTab: 'appearance' },
       {},
       {
-        [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
-        [settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
-        [settingUiHost.AI_LOCAL_AGENT_KEY as symbol]: {},
-        [settingUiHost.EXTERNAL_AGENT_SERVICE_KEY as symbol]: {},
+        [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+        [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+        [AI_LOCAL_AGENT_KEY as symbol]: {},
+        [EXTERNAL_AGENT_SERVICE_KEY as symbol]: {},
       },
     );
 
@@ -310,9 +319,9 @@ describe('UserSettingsView embedded mode', () => {
         ToolsSettingsSection: ToolsStub,
       },
       {
-        [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
-        [settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
-        [settingUiHost.AI_LOCAL_AGENT_KEY as symbol]: {},
+        [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+        [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+        [AI_LOCAL_AGENT_KEY as symbol]: {},
       },
     );
 

@@ -3,7 +3,9 @@ import { flushPromises, shallowMount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
-import { settingUiHost } from '../setting-ui-host';
+import { SETTING_UI_HOST_KEY } from '../setting-ui-host';
+import { createSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
+import { DESKTOP_STARTUP_SERVICE_KEY } from '@setting-ui-test-host/di/keys';
 import UserSettingsView from '../views/UserSettingsView.vue';
 import enSetting from '@setting-ui-test-host/locales/en-US/setting';
 
@@ -25,7 +27,8 @@ describe('desktop startup navigation availability', () => {
         settingsNavigationOpen: true,
         setSettingsNavigationOpen: vi.fn(),
       };
-      const spy = vi.spyOn(settingUiHost, 'useAppShellStore').mockReturnValue(store);
+      const settingHost = createSettingUiHost();
+      const spy = vi.spyOn(settingHost, 'useAppShellStore').mockReturnValue(store);
       const wrapper = shallowMount(UserSettingsView, {
         props: { initialTab: 'startup' },
         global: {
@@ -37,7 +40,10 @@ describe('desktop startup navigation availability', () => {
               messages: { 'en-US': { setting: enSetting } },
             }),
           ],
-          provide: desktop ? { [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {} } : {},
+          provide: {
+            [SETTING_UI_HOST_KEY as symbol]: settingHost,
+            ...(desktop ? { [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {} } : {}),
+          },
           stubs: {
             SettingsNavigation: defineComponent({
               props: ['items', 'active'],

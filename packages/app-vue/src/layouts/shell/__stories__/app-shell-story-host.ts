@@ -113,9 +113,8 @@ const STAND_IN_PATHS = [
 ];
 
 function installRendererHosts(): void {
-  // Setting and Task hosts still use the module binder; the Goal host is
-  // provided explicitly once the Vue app exists (#1677 决策 2).
-  installSettingUiHost();
+  // Task still uses the module binder; Setting and Goal hosts are provided
+  // explicitly once the Vue app exists (#1677 决策 2).
   installTaskUiHost();
 }
 
@@ -401,6 +400,7 @@ export async function mountPanoramaShell(options: PanoramaMountOptions): Promise
     : { bridge: null, restore: () => {} };
 
   const app = createApp(PanoramaRoot);
+  installSettingUiHost(app);
   installGoalUiHost(app);
   installAccountUiHost(app);
   installAiUiHost(app);

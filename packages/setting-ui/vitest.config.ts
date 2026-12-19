@@ -10,9 +10,10 @@ export default mergeConfig(
     name: 'setting-ui',
     environment: 'happy-dom',
     aliasEntries: [
-      // Test-only seam: the package's specs exercise the real app-vue host binding
-      // (`installSettingUiHost`) and the renderer fixtures it owns. Production
-      // sources inside packages/setting-ui/src hold zero app-vue imports.
+      // Test-only seam: the package's specs exercise the real app-vue host
+      // binding (`createSettingUiHost`) and the renderer fixtures it owns.
+      // Production sources inside packages/setting-ui/src hold zero app-vue
+      // imports.
       {
         find: /^@setting-ui-test-host\/(.+)$/,
         replacement: path.resolve(import.meta.dirname, '../app-vue/src/$1'),

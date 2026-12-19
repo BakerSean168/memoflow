@@ -4,7 +4,7 @@ import { createI18n } from 'vue-i18n';
 import { describe, expect, it, vi } from 'vitest';
 import type { PermissionCommand, PermissionSnapshot } from '@memoflow/ai-contracts';
 import { Select } from '@memoflow/ui-vue-shadcn';
-import { settingUiHost } from '../setting-ui-host';
+import { AI_LOCAL_AGENT_KEY } from '@setting-ui-test-host/di/keys';
 import { productionLocaleMessages } from '@setting-ui-test-host/locales/production-messages';
 import { SERVER_STATE_IDENTITY_SCOPE_KEY } from '@setting-ui-test-host/platform/server-state';
 import AIPermissionSettings from './AIPermissionSettings.vue';
@@ -51,7 +51,7 @@ function setup(extraRules: PermissionSnapshot['rules'] = []) {
     global: {
       plugins: [createI18n({ legacy: false, locale: 'zh-CN', messages: productionLocaleMessages })],
       provide: {
-        [settingUiHost.AI_LOCAL_AGENT_KEY as symbol]: { permissions },
+        [AI_LOCAL_AGENT_KEY as symbol]: { permissions },
         [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => identityScope.value,
       },
     },
@@ -265,7 +265,7 @@ describe('AI permissions integrated under AI Provider settings', () => {
           createI18n({ legacy: false, locale: 'zh-CN', messages: productionLocaleMessages }),
         ],
         provide: {
-          [settingUiHost.AI_LOCAL_AGENT_KEY as symbol]: { permissions },
+          [AI_LOCAL_AGENT_KEY as symbol]: { permissions },
           [SERVER_STATE_IDENTITY_SCOPE_KEY as symbol]: () => identityScope.value,
         },
       },

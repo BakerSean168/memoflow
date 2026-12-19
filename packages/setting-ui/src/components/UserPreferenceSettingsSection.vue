@@ -13,9 +13,10 @@ import {
 } from '@memoflow/setting-contracts';
 import AppearanceSettings from './AppearanceSettings.vue';
 import LocaleSettings from './LocaleSettings.vue';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
-const { SettingsStatusBlock } = settingUiHost.components;
+const { SettingsStatusBlock } = settingHost.components;
 
 import { useUserPreferences } from '../composables/useUserPreferences';
 import { isPreferenceTablesChanged } from '../composables/preferenceChangeEvent';
@@ -79,9 +80,9 @@ function hydrateCanonicalPreferences(): void {
     regional: regionalValue,
   };
   presentationStore.syncFromUserPreferenceProfile(profile);
-  applyThemeMode(presentationValue.theme);
+  applyThemeMode(presentationValue.theme, settingHost);
   applyAccent(presentationStore.resolveActiveAccent());
-  settingUiHost.setProductTimePreferences(profile);
+  settingHost.setProductTimePreferences(profile);
 }
 
 async function handleAppearanceUpdate(value: {
@@ -129,7 +130,7 @@ async function handleAppearanceUpdate(value: {
   presentationStore.setLightAccent(nextLightAccent);
   presentationStore.setDarkAccent(nextDarkAccent);
 
-  applyThemeMode(nextTheme);
+  applyThemeMode(nextTheme, settingHost);
   applyAccent(presentationStore.resolveActiveAccent());
 
   const patch: Partial<PresentationPreferences> = {};

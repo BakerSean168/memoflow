@@ -2,7 +2,8 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { keyboard } from '@setting-ui-test-host/shared/keyboard/runtime';
-import { settingUiHost } from '../setting-ui-host';
+import { SETTING_UI_HOST_KEY } from '../setting-ui-host';
+import { createSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
 import KeyboardSettings from './KeyboardSettings.vue';
 
 const i18n = createI18n({
@@ -67,12 +68,19 @@ const i18n = createI18n({
     },
   },
 });
-const mountOptions = { global: { plugins: [i18n] }, attachTo: document.body };
+const settingHost = createSettingUiHost();
+const mountOptions = {
+  global: {
+    plugins: [i18n],
+    provide: { [SETTING_UI_HOST_KEY as symbol]: settingHost },
+  },
+  attachTo: document.body,
+};
 
 // The device-keymap persistence seam is host-owned after the setting-ui
 // extraction, so the spec spies on the bound host member instead of mocking
 // the retired app-vue module path. Persistence behaviour under test is unchanged.
-vi.spyOn(settingUiHost, 'saveDeviceKeymap').mockImplementation(async (value: unknown) => {
+vi.spyOn(settingHost, 'saveDeviceKeymap').mockImplementation(async (value: unknown) => {
   keyboard.applyKeymap(value);
 });
 afterEach(() => {

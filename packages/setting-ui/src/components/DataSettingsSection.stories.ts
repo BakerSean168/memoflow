@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide } from 'vue';
 import { screen, userEvent } from 'storybook/test';
 import { ok } from '@memoflow/transport-contracts/result';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import DataSettingsSection from './DataSettingsSection.vue';
 
 const settingsService = {
@@ -30,16 +30,19 @@ function renderSection(options: Options = {}) {
   return {
     components: { DataSettingsSection },
     setup() {
-      provide(settingUiHost.SETTING_SERVICE_KEY as symbol, settingsService as never);
+      // The host is resolved inside the story setup so it binds to the
+      // Storybook app scope (#1677 决策 2).
+      const settingHost = useSettingUiHost();
+      provide(settingHost.SETTING_SERVICE_KEY as symbol, settingsService as never);
       if (options.portability !== false) {
         provide(
-          settingUiHost.DATA_PORTABILITY_SERVICE_KEY as symbol,
+          settingHost.DATA_PORTABILITY_SERVICE_KEY as symbol,
           portability(options.exportPortableDataV3 ?? (async () => ok({}))) as never,
         );
       }
       if (options.desktop) {
         provide(
-          settingUiHost.DESKTOP_AUTH_API_KEY as symbol,
+          settingHost.DESKTOP_AUTH_API_KEY as symbol,
           { invoke: async () => ok({ canceled: true, filePath: null }) } as never,
         );
       }

@@ -11,7 +11,7 @@
  * keeps DI, server-state, i18n/theme synchronisation, keyboard runtime,
  * platform bridges and cross-domain facades.
  */
-import { defineAsyncComponent, type Component, type InjectionKey, type Ref } from 'vue';
+import { defineAsyncComponent, inject, type Component, type InjectionKey, type Ref } from 'vue';
 import type {
   PermissionCommand,
   PermissionSnapshot,
@@ -388,11 +388,32 @@ export const AddProviderInstanceDialog = defineAsyncComponent(
   () => import('./components/AddProviderInstanceDialog.vue'),
 );
 
-// Bound once in the renderer composition root. Holds no user state: every member
-// still consults the host's existing DI, i18n, keyboard and cache owners.
-export let settingUiHost: SettingUiHost;
-export function bindSettingUiHost(host: SettingUiHost): void {
-  settingUiHost = host;
+/**
+ * Narrow host port consumed by the standalone theme helpers. They receive the
+ * resolved host explicitly instead of reading a module-level mutable singleton
+ * (#1677 决策 2).
+ */
+export type SettingThemePort = Pick<SettingUiHost, 'getDesktopAuthApi'>;
+
+/**
+ * Scoped injection key for the Settings renderer host (#1677 决策 2).
+ *
+ * The host is provided once by the renderer composition root (`app-vue`) and
+ * resolved through Vue's provide/inject tree. No module-level mutable singleton
+ * is bound any more, so multiple renderer instances and unit tests each own an
+ * isolated host.
+ */
+export const SETTING_UI_HOST_KEY: InjectionKey<SettingUiHost> = Symbol('SettingUiHost');
+
+/** Resolve the provided Settings host; throws when mounted outside the composition root. */
+export function useSettingUiHost(): SettingUiHost {
+  const host = inject(SETTING_UI_HOST_KEY, null);
+  if (!host) {
+    throw new Error(
+      'SettingUiHost is not provided. Provide it via SETTING_UI_HOST_KEY in the renderer composition root.',
+    );
+  }
+  return host;
 }
 
 /** Device-local startup and window settings capability. */

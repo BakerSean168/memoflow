@@ -319,6 +319,16 @@
       "id": "goal-ui-host-binder",
       "token": "bindGoalUiHost",
       "roots": ["apps", "packages"]
+    },
+    {
+      "id": "setting-ui-host-module-singleton",
+      "token": "settingUiHost",
+      "roots": ["apps", "packages"]
+    },
+    {
+      "id": "setting-ui-host-binder",
+      "token": "bindSettingUiHost",
+      "roots": ["apps", "packages"]
     }
   ],
   "exceptions": [

@@ -2,12 +2,13 @@
 import { useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Input } from '@memoflow/ui-vue-shadcn';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
 defineProps<{ busy: boolean; distributions?: readonly string[] }>();
 const distribution = defineModel<string>();
 const { t } = useI18n();
-const { SettingsPropertyRow } = settingUiHost.components;
+const { SettingsPropertyRow } = settingHost.components;
 const uid = 'agent-wsl-' + useId();
 
 function changeMode(event: Event) {

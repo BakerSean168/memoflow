@@ -15,7 +15,8 @@ import {
   type LocalAgentStatus,
 } from '@memoflow/ai-contracts';
 import { SystemChannels } from '@memoflow/desktop-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
 const props = withDefaults(
   defineProps<{
@@ -47,8 +48,8 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const local = inject(settingUiHost.AI_LOCAL_AGENT_KEY, undefined);
-const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY, undefined);
+const local = inject(settingHost.AI_LOCAL_AGENT_KEY, undefined);
+const bridge = inject(settingHost.DESKTOP_BRIDGE_KEY, undefined);
 const isAntigravity = computed(() => props.driver === 'antigravity');
 const connectionId = computed(() => props.connection?.id);
 const showAccount = ref(false);

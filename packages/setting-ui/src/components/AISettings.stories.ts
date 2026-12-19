@@ -5,7 +5,7 @@ import type {
   AgentRegistrySnapshot,
   AIProviderConfigClientDTO,
 } from '@memoflow/ai-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import AISettings from './AISettings.vue';
 
 const now = Date.now();
@@ -35,9 +35,12 @@ function registrySnapshot(instances: AgentInstance[]): AgentRegistrySnapshot {
  * local double and restores it when the story unmounts.
  */
 function usePreviewAiFacade() {
+  // The host is resolved inside the story setup so it binds to the Storybook
+  // app scope (#1677 决策 2).
+  const settingHost = useSettingUiHost();
   const providers = ref<AIProviderConfigClientDTO[]>([]);
-  const original = settingUiHost.useAiFacade;
-  settingUiHost.useAiFacade = (() => ({
+  const original = settingHost.useAiFacade;
+  settingHost.useAiFacade = (() => ({
     providers,
     loadProviders: async () => providers.value,
     invalidateConfiguration: () => undefined,
@@ -48,7 +51,7 @@ function usePreviewAiFacade() {
     },
   })) as never;
   onBeforeUnmount(() => {
-    settingUiHost.useAiFacade = original;
+    settingHost.useAiFacade = original;
   });
 }
 
@@ -61,9 +64,10 @@ function renderWithRegistry(initial: AgentInstance[]) {
   return {
     components: { AISettings },
     setup() {
+      const settingHost = useSettingUiHost();
       const snapshot = ref(registrySnapshot(initial.map((item) => ({ ...item }))));
       provide(
-        settingUiHost.AI_AGENT_REGISTRY_KEY as symbol,
+        settingHost.AI_AGENT_REGISTRY_KEY as symbol,
         {
           list: async () => registrySnapshot(snapshot.value.instances.map((item) => ({ ...item }))),
           execute: async (command: {
@@ -132,8 +136,9 @@ export const LoadingRegistry: Story = {
   render: () => ({
     components: { AISettings },
     setup() {
+      const settingHost = useSettingUiHost();
       provide(
-        settingUiHost.AI_AGENT_REGISTRY_KEY as symbol,
+        settingHost.AI_AGENT_REGISTRY_KEY as symbol,
         {
           list: () => new Promise(() => undefined),
           execute: async () => null,
@@ -150,8 +155,9 @@ export const RegistryError: Story = {
   render: () => ({
     components: { AISettings },
     setup() {
+      const settingHost = useSettingUiHost();
       provide(
-        settingUiHost.AI_AGENT_REGISTRY_KEY as symbol,
+        settingHost.AI_AGENT_REGISTRY_KEY as symbol,
         {
           list: async () => {
             throw new Error('Agent registry is unavailable on this device.');
@@ -170,16 +176,17 @@ export const WithGovernanceSubmenus: Story = {
   render: () => ({
     components: { AISettings },
     setup() {
+      const settingHost = useSettingUiHost();
       const snapshot = ref(registrySnapshot([nativeInstance()]));
       provide(
-        settingUiHost.AI_AGENT_REGISTRY_KEY as symbol,
+        settingHost.AI_AGENT_REGISTRY_KEY as symbol,
         {
           list: async () => snapshot.value,
           execute: async () => snapshot.value,
         } as never,
       );
       provide(
-        settingUiHost.AI_LOCAL_AGENT_KEY as symbol,
+        settingHost.AI_LOCAL_AGENT_KEY as symbol,
         {
           listConnections: async () => [],
           cachedCatalogConnection: async () => null,

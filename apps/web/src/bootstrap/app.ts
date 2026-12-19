@@ -23,6 +23,7 @@ import {
 import { progressStart, progressDone } from '@memoflow/ui-vue-shadcn/composables/useProgressBar';
 
 import App from '../App.vue';
+import { installSettingUiHost } from '@memoflow/app-vue/di';
 import { executeWebNotificationAction, installAppServices } from '../platform/di-app';
 import {
   getWebServerStateRuntime,
@@ -66,8 +67,11 @@ export async function bootstrapMainApp() {
     return;
   }
 
+  // The Settings host is provided before the first theme application: the
+  // renderer chrome sync reads `getDesktopAuthApi` from it (#1677 决策 2).
+  const settingHost = installSettingUiHost(app);
   const presentationStore = usePresentationPreferenceStore();
-  applyThemeMode(presentationStore.theme);
+  applyThemeMode(presentationStore.theme, settingHost);
   applyAccent(presentationStore.accent);
   // The store keeps the stored preference; i18n must receive the device-resolved
   // locale so the follow-system marker never reaches message loading.

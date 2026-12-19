@@ -7,6 +7,7 @@ import {
   installRoutineUiHost,
   installScheduleUiHost,
   installGoalUiHost,
+  installSettingUiHost,
 } from '@memoflow/app-vue/di';
 
 import { createApp, defineComponent, h } from 'vue';
@@ -379,6 +380,7 @@ installRoutineUiHost(app);
 installNotificationUiHost(app);
 installRepositoryUiHost(app);
 installGoalUiHost(app);
+installSettingUiHost(app);
 installScheduleUiHost(app);
 // Fixture doubles expose supported reads and explicitly gated #459 writes; unexpected writes fail closed.
 app.provide(keys.ROUTINE_SERVICE_KEY, {

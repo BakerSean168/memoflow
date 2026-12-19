@@ -24,7 +24,7 @@ import {
   type LocalAgentConnectionInput,
 } from '@memoflow/ai-contracts';
 import { useSettingIdentityScope } from '../composables/useSettingIdentityScope';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import AddProviderInstanceWizardSteps from './AddProviderInstanceWizardSteps.vue';
 import ProviderWizardAuthenticationStep from './ProviderWizardAuthenticationStep.vue';
 import ProviderSettingsForm from './ProviderSettingsForm.vue';
@@ -47,16 +47,17 @@ import {
   type ProviderIdentityDraft,
   type WizardNavigation,
 } from './add-provider-instance-dialog.logic';
+const settingHost = useSettingUiHost();
 
 const props = defineProps<{ existingSlugs: string[] }>();
 const emit = defineEmits<{ close: []; created: [instanceId: string] }>();
 
 const { t } = useI18n();
-const registry = inject(settingUiHost.AI_AGENT_REGISTRY_KEY, undefined);
-const local = inject(settingUiHost.AI_LOCAL_AGENT_KEY, undefined);
-const ai = settingUiHost.useAiFacade();
+const registry = inject(settingHost.AI_AGENT_REGISTRY_KEY, undefined);
+const local = inject(settingHost.AI_LOCAL_AGENT_KEY, undefined);
+const ai = settingHost.useAiFacade();
 const scope = useSettingIdentityScope();
-const { SettingsPropertyRow, AgentDriverIcon } = settingUiHost.components;
+const { SettingsPropertyRow, AgentDriverIcon } = settingHost.components;
 const uid = `agent-add-${useId()}`;
 
 interface DriverOption {
@@ -555,7 +556,7 @@ async function handleSave(options: { signIn?: boolean } = {}) {
     close();
   } catch (error) {
     if (active.value) {
-      failure.value = settingUiHost.getAIErrorMessage(
+      failure.value = settingHost.getAIErrorMessage(
         error,
         t,
         'setting.agentInstances.instanceSaveError',
