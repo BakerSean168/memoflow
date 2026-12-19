@@ -126,5 +126,6 @@ try {
 } finally {
   await browser?.close().catch(() => {});
   server.kill();
+  rmSync(pageDir, { recursive: true, force: true });
 }
 process.exit(exitCode);

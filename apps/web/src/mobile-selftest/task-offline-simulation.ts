@@ -90,6 +90,11 @@ function createTimePort() {
   };
 }
 
+function describeFailure(value: unknown): string {
+  if (value instanceof Error) return value.name ? `${value.name}: ${value.message}` : value.message;
+  return String(value);
+}
+
 async function composeTaskClient(
   db: PowerSyncDatabase,
   onMutation: () => void,
@@ -235,7 +240,7 @@ async function run(): Promise<TaskOfflineEvidence> {
         passed: false,
         ms: Math.round((performance.now() - startedAt) * 100) / 100,
         evidence: '',
-        error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+        error: describeFailure(error),
       });
     }
   };
@@ -289,7 +294,7 @@ async function run(): Promise<TaskOfflineEvidence> {
         checklist: [],
         completionPolicy: 'AllowCorrection',
       });
-      if (!result.ok) throw new Error(`createPlan failed: ${result.error.message}`);
+      if (!result.ok) throw new Error(`createPlan failed: ${describeFailure(result.error)}`);
       planId = String(result.data.plan.id);
       if (!planId.startsWith('ITaskPlanId_')) throw new Error('plan id missing prefix');
       if (result.data.occurrenceCount < 1) throw new Error('expected generated occurrence');
@@ -304,7 +309,7 @@ async function run(): Promise<TaskOfflineEvidence> {
       editWatch.start();
       await editWatch.waitForFrames(1, 8_000);
       const updated = await client.updatePlan(planId, { name: 'Offline Task Edited' });
-      if (!updated.ok) throw new Error(`updatePlan failed: ${updated.error.message}`);
+      if (!updated.ok) throw new Error(`updatePlan failed: ${describeFailure(updated.error)}`);
       await editWatch.waitForFrames(2, 8_000);
       editWatchResult = { frames: editWatch.frames, firstFrameMs: editWatch.firstFrameMs };
       editWatch.stop();
@@ -317,7 +322,8 @@ async function run(): Promise<TaskOfflineEvidence> {
         throw new Error('occurrence not readable locally');
       occurrenceId = String(occurrences.data[0]!.id);
       const completed = await client.completeOccurrence(occurrenceId);
-      if (!completed.ok) throw new Error(`completeOccurrence failed: ${completed.error.message}`);
+      if (!completed.ok)
+        throw new Error(`completeOccurrence failed: ${describeFailure(completed.error)}`);
       if (completed.data.status !== 'Completed') throw new Error('occurrence not Completed');
       return `name=${updated.data.name} occurrenceId=${occurrenceId} status=${completed.data.status}`;
     });
@@ -439,7 +445,7 @@ async function run(): Promise<TaskOfflineEvidence> {
       timing,
       phases,
       upload: uploadEvidence,
-      error: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+      error: describeFailure(error),
     };
   } finally {
     await instance?.dispose().catch(() => undefined);
