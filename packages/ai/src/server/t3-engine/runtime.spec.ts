@@ -2408,6 +2408,8 @@ it('trims dynamic selected context before the user turn and host application gui
     cwd: '/tmp',
     bridge: {
       open: async () => ({ url: 'memoflow-test://mcp', token: 'fixture', revoke() {} }),
+      callOwnerDraftTool: async () => undefined,
+      verifyMcpConnectivity: async () => ({ ok: true, tools: [] }),
       dispose: async () => {},
     },
     createDriver: () => ({
@@ -2872,6 +2874,8 @@ it('persists a cancelled outcome when stopped while reading selected knowledge',
     cwd: '/tmp',
     bridge: {
       open: async () => ({ url: 'http://127.0.0.1:1/mcp', token: 'fixture', revoke() {} }),
+      callOwnerDraftTool: async () => undefined,
+      verifyMcpConnectivity: async () => ({ ok: true, tools: [] }),
       dispose: async () => {},
     },
     createDriver: () => ({
@@ -2986,6 +2990,8 @@ it('keeps the local runtime available when its optional MCP listener cannot star
       open: async () => {
         throw new LocalAgentError('LOCAL_MCP_PORT_IN_USE');
       },
+      callOwnerDraftTool: async () => undefined,
+      verifyMcpConnectivity: async () => ({ ok: true, tools: [] }),
       listMcpClients: async () => [],
       dispose,
     },

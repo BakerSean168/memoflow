@@ -415,7 +415,7 @@ export async function* streamAdmittedRun(
       run.grant &&
       (run.grant.url.startsWith('http://') || run.grant.url.startsWith('https://'))
     ) {
-      const check = await ctx.options.bridge?.verifyMcpConnectivity?.(run.grant, {
+      const check = await ctx.options.bridge?.verifyMcpConnectivity(run.grant, {
         requiredWriteScopes: connection.writeScopes,
       });
       if (!check?.ok) {
