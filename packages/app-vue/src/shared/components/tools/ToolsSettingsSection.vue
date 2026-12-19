@@ -295,6 +295,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
           :description="t('setting.tools.gatewayDescription')"
         >
           <Switch
+            :aria-label="t('setting.tools.gatewayTitle')"
             :model-value="settings?.mcpGatewayEnabled ?? true"
             :disabled="loading"
             @update:model-value="toggleGatewayEnabled(Boolean($event))"
@@ -398,6 +399,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
 
                 <Switch
                   v-if="configOf(configs, server.name)"
+                  :aria-label="server.name"
                   :model-value="configOf(configs, server.name)!.enabled"
                   @update:model-value="toggleServerEnabled(server.name, Boolean($event))"
                 />
@@ -407,6 +409,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
                   size="icon"
                   variant="ghost"
                   :title="t('common.edit')"
+                  :aria-label="`${t('common.edit')} ${server.name}`"
                   @click="openEditDialog(server.name, configOf(configs, server.name)!)"
                 >
                   <Pencil class="size-3.5" />
@@ -416,6 +419,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
                   size="icon"
                   variant="ghost"
                   :title="t('common.delete')"
+                  :aria-label="`${t('common.delete')} ${server.name}`"
                   @click="removeServer(server.name)"
                 >
                   <Trash2 class="size-3.5 text-destructive" />
