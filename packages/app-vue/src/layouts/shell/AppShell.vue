@@ -119,7 +119,7 @@ const {
   goVerifyEmail,
 } = useShellAccountSurface({
   isDesktop,
-  
+
   onOpenCloudConnection: (intent) => {
     cloudConnectionIntent.value = intent;
     cloudConnectionOpen.value = true;
@@ -284,7 +284,6 @@ onBeforeUnmount(() => {
     :shell-cloud-connected="shellCloudConnected"
     :needs-email-verification="needsEmailVerification"
     :on-go-verify-email="goVerifyEmail"
-
     :on-toggle-right-panel="() => void sync.togglePanel()"
     :on-go-back="goBack"
     :on-go-forward="goForward"
@@ -336,7 +335,9 @@ onBeforeUnmount(() => {
     :cloud-connection-intent="cloudConnectionIntent"
     :on-update-cloud-connection-open="(open: boolean) => (cloudConnectionOpen = open)"
   >
-    <template #ai-column><T3Surface surface="chat" :hidden="shellState === 'focus' || settingsDialogOpen" /></template>
+    <template #ai-column
+      ><T3Surface surface="chat" :hidden="shellState === 'focus' || settingsDialogOpen"
+    /></template>
     <template #profile-editor-dialog>
       <AccountProfileEditorDialog v-model:open="profileEditorOpen" />
     </template>

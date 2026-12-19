@@ -371,14 +371,44 @@
       "contract": "use-ai-chat-host-dispatch",
       "reason": "use-ai-chat-host-dispatch: AST/type structural rules replacing source-text locks (#502).",
       "file": "apps/web/src/platform/di-app.ts",
-      "requireIdentifiers": ["createAssistantRuntimeHttpClient", "AI_ASSISTANT_RUNTIME_KEY"]
+      "forbidIdentifiers": [
+        "createAssistantRuntimeHttpClient",
+        "AI_ASSISTANT_RUNTIME_KEY",
+        "createAIHttpClient",
+        "createWorkflowRuntimeHttpClient",
+        "createAgentRegistryHttpClient",
+        "createRuntimeUsageHttpClient"
+      ],
+      "forbidStringLiterals": ["memoflow.t3Views", "@memoflow/ai-client"]
     },
     {
       "id": "rule-use-ai-chat-host-dispatch-102",
       "contract": "use-ai-chat-host-dispatch",
       "reason": "use-ai-chat-host-dispatch: AST/type structural rules replacing source-text locks (#502).",
       "file": "apps/desktop/src/renderer/platform/di-app.ts",
-      "requireIdentifiers": ["createAssistantRuntimeIpcClient", "AI_ASSISTANT_RUNTIME_KEY"]
+      "requireExpressionPatterns": [
+        { "pattern": "app\\.provide\\(\\s*['\"]memoflow\\.t3Views['\"]\\s*,\\s*true\\s*\\)" }
+      ],
+      "forbidIdentifiers": [
+        "createAssistantRuntimeIpcClient",
+        "AI_ASSISTANT_RUNTIME_KEY",
+        "createLocalAgentIpcClient",
+        "createWorkflowRuntimeIpcClient",
+        "createAgentToolsIpcClient"
+      ]
+    },
+    {
+      "id": "rule-native-t3-shell-1718",
+      "contract": "use-ai-chat-host-dispatch",
+      "reason": "Desktop delegates chat and settings to the native T3 view (#1718).",
+      "file": "packages/app-vue/src/layouts/shell/AppShell.vue",
+      "requireIdentifiers": ["T3Surface", "T3_SETTINGS", "hasT3Host"],
+      "forbidIdentifiers": [
+        "AIChatView",
+        "useShellConversationSurface",
+        "AIWorkspacePane",
+        "ConversationSidebar"
+      ]
     },
     {
       "id": "rule-use-ai-chat-host-dispatch-103",

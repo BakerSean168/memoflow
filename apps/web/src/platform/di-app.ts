@@ -2,7 +2,6 @@ import { CLOUD_ACCOUNT_SECURITY_KEY } from '@memoflow/account-ui/host';
 import {
   installAccountUiHost,
   installGoalUiHost,
-  installAiUiHost,
   installNotificationUiHost,
   installRepositoryUiHost,
   installRoutineUiHost,
@@ -18,7 +17,7 @@ import {
  * does not pay for every module up front.
  */
 
-import { ref, type App } from 'vue';
+import type { App } from 'vue';
 import type { ExecuteNotificationActionReq } from '@memoflow/notification-contracts';
 import { createCloudAuthHttpClient, createExternalAgentHttpClient } from '@memoflow/cloud-auth';
 import { EXTERNAL_AGENT_SERVICE_KEY } from '@memoflow/app-vue/di';
@@ -36,16 +35,9 @@ import {
   SCHEDULE_SERVICE_KEY,
   SETTING_SERVICE_KEY,
   DATA_PORTABILITY_SERVICE_KEY,
-  AI_CLIENT_KEY,
-  AI_AGENT_REGISTRY_KEY,
-  AI_CONFIGURATION_REVISION_KEY,
-  AI_ASSISTANT_RUNTIME_KEY,
-  AI_RUNTIME_USAGE_KEY,
-  AI_WORKFLOW_RUNTIME_KEY,
   TASK_SERVICE_KEY,
   MODULE_CAPSULES_KEY,
   LOGOUT_HANDLER_KEY,
-  ASSISTANT_SURFACE_KEY,
   RUNTIME_SERVER_ADDRESS_KEY,
   defaultModuleCapsules,
   useAuthenticationStore,
@@ -128,31 +120,6 @@ const dataPortabilityService = createLazyService(async () => {
   return createDataPortabilityHttpClient(getResultHttpClient());
 });
 
-const aiClient = createLazyService(async () => {
-  const { createAIHttpClient } = await import('@memoflow/ai-client');
-  return createAIHttpClient(getResultHttpClient());
-});
-
-const agentRegistryClient = createLazyService(async () => {
-  const { createAgentRegistryHttpClient } = await import('@memoflow/ai-client');
-  return createAgentRegistryHttpClient(getResultHttpClient());
-});
-
-const aiAssistantRuntime = createLazyService(async () => {
-  const { createAssistantRuntimeHttpClient } = await import('@memoflow/ai-client');
-  return createAssistantRuntimeHttpClient(getResultHttpClient());
-});
-
-const aiWorkflowRuntime = createLazyService(async () => {
-  const { createWorkflowRuntimeHttpClient } = await import('@memoflow/ai-client');
-  return createWorkflowRuntimeHttpClient(getResultHttpClient());
-});
-
-const aiRuntimeUsage = createLazyService(async () => {
-  const { createRuntimeUsageHttpClient } = await import('@memoflow/ai-client');
-  return createRuntimeUsageHttpClient(getResultHttpClient());
-});
-
 const taskService = createLazyService(async () => {
   const offline = getMobileTaskOfflineRuntime();
   if (offline) return offline.taskClient;
@@ -165,7 +132,6 @@ export function installAppServices(app: App): void {
   const authService = createAuthService();
   installAccountUiHost(app);
   installGoalUiHost(app);
-  installAiUiHost(app);
   installTaskUiHost(app);
   installNotificationUiHost(app);
   installRepositoryUiHost(app);
@@ -200,18 +166,10 @@ export function installAppServices(app: App): void {
   app.provide(SCHEDULE_SERVICE_KEY, scheduleService);
   app.provide(SETTING_SERVICE_KEY, settingService);
   app.provide(DATA_PORTABILITY_SERVICE_KEY, dataPortabilityService);
-  app.provide(AI_CLIENT_KEY, aiClient);
-  app.provide(AI_AGENT_REGISTRY_KEY, agentRegistryClient);
-  app.provide(AI_CONFIGURATION_REVISION_KEY, ref(0));
-  app.provide(AI_ASSISTANT_RUNTIME_KEY, aiAssistantRuntime);
-  app.provide(AI_RUNTIME_USAGE_KEY, aiRuntimeUsage);
-  app.provide(AI_WORKFLOW_RUNTIME_KEY, aiWorkflowRuntime);
   app.provide(TASK_SERVICE_KEY, taskService);
 
   // V2 shell capsule navigation (UI_REDESIGN_V2_PLAN §2.2 / Brief §12-4)
   app.provide(MODULE_CAPSULES_KEY, defaultModuleCapsules);
-  // Residual 349: Web host advertises the 'web' assistant surface to shared Vue.
-  app.provide(ASSISTANT_SURFACE_KEY, 'web');
   // #1685 切片 4：「我」页账号区展示当前服务器地址。浏览器页即页面同源 origin；
   // 打包壳里是用户选中的服务器地址（`https://localhost` 不算）。
   app.provide(RUNTIME_SERVER_ADDRESS_KEY, {

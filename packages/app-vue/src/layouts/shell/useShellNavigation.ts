@@ -275,7 +275,11 @@ export function useShellNavigation(options: UseShellNavigationOptions): ShellNav
       const module = keyboardModules.find((entry) => entry.id === id);
       if (module) keyboard.engine.execute(`module.${module.id}.activate`);
     });
-    register('layout.panel', () => sync.togglePanel(), () => hasT3Host);
+    register(
+      'layout.panel',
+      () => sync.togglePanel(),
+      () => hasT3Host,
+    );
     register('app.shortcuts', () => openSettings('/settings?tab=shortcuts'));
     for (const [id, direction] of [
       ['tab.next', 1],

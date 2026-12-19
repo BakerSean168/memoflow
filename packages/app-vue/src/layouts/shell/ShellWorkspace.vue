@@ -1,5 +1,4 @@
 <script setup lang="ts">
-
 import {
   cloneVNode,
   defineComponent,
@@ -188,7 +187,7 @@ function tabScope(id: string): Component {
 
       <!-- 顶部窗口栏：工作区 launcher + 日程入口 + 窗控 -->
       <WindowHeader
- :business-only="!aiControlsAvailable"
+        :business-only="!aiControlsAvailable"
         mode="workspace"
         :right-panel-open="rightPanelOpen"
         :is-desktop="isDesktop"
@@ -279,7 +278,8 @@ function tabScope(id: string): Component {
           class="workspace-content-well relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
         >
           <div
-            v-if="aiControlsAvailable" data-testid="shell-ai-column"
+            v-if="aiControlsAvailable"
+            data-testid="shell-ai-column"
             class="workspace-primary-surface flex-1 order-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
             :aria-hidden="aiControlsAvailable && shellState === 'focus' ? true : undefined"
             :data-shell-hidden="aiControlsAvailable && shellState === 'focus' ? 'true' : undefined"
@@ -310,7 +310,7 @@ function tabScope(id: string): Component {
               data-testid="shell-business-pane"
             >
               <BusinessPanel
- :business-only="!aiControlsAvailable"
+                :business-only="!aiControlsAvailable"
                 :tabs="tabs"
                 :active-tab-id="renderedTabId"
                 :layout="layout"
@@ -450,7 +450,9 @@ function tabScope(id: string): Component {
   background: hsl(var(--workspace-primary));
 }
 
-.workspace-primary-surface--gutter { padding-right: var(--resizer-half-width); }
+.workspace-primary-surface--gutter {
+  padding-right: var(--resizer-half-width);
+}
 .workspace-business-host {
   position: relative;
   transition:

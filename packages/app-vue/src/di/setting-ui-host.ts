@@ -3,7 +3,7 @@ import T3Surface from '../layouts/shell/T3Surface.vue';
 import {
   AppWindow,
   Bell,
- Bot,
+  Bot,
   BookOpen,
   Database,
   Download,
@@ -91,7 +91,7 @@ import {
 import { installPlatformRendererHost } from './platform-ui-host';
 
 function nativeSettings(surface: 'providers' | 'tools') {
- return defineComponent({inheritAttrs:false, setup:()=>()=>h(T3Surface,{surface})});
+  return defineComponent({ inheritAttrs: false, setup: () => () => h(T3Surface, { surface }) });
 }
 const DataSettingsSection = lazySection(
   'DataSettingsSection',
@@ -119,8 +119,6 @@ export function createSettingUiHost(useT3 = false): SettingUiHost {
   const settingsSections = createSettingsSectionRegistry();
   settingsSections.registerAll([
     ...createSettingHubSections(),
-        };
-      }),
     {
       id: 'appearance',
       labelKey: 'setting.groups.appearance',
@@ -149,18 +147,30 @@ export function createSettingUiHost(useT3 = false): SettingUiHost {
       // The Notifications section is owned by `@memoflow/notification-ui`.
       component: NotificationSettings,
     } satisfies SettingsSectionDescriptor,
-    ...(useT3 ? [{
-      id:'ai', labelKey:'setting.groups.aiProviders', order:40, group:'agents', groupLabelKey:'setting.categories.agents', icon:Bot, wide:true, component:nativeSettings('providers')
-    },{
-      id: 'ai-tools',
-      labelKey: 'setting.groups.aiTools',
-      order: 50,
-      group: 'agents',
-      groupLabelKey: 'setting.categories.agents',
-      icon: Wrench,
-      wide: true,
-      component: nativeSettings('tools'),
-    }] satisfies SettingsSectionDescriptor[] : []),
+    ...(useT3
+      ? ([
+          {
+            id: 'ai',
+            labelKey: 'setting.groups.aiProviders',
+            order: 40,
+            group: 'agents',
+            groupLabelKey: 'setting.categories.agents',
+            icon: Bot,
+            wide: true,
+            component: nativeSettings('providers'),
+          },
+          {
+            id: 'ai-tools',
+            labelKey: 'setting.groups.aiTools',
+            order: 50,
+            group: 'agents',
+            groupLabelKey: 'setting.categories.agents',
+            icon: Wrench,
+            wide: true,
+            component: nativeSettings('tools'),
+          },
+        ] satisfies SettingsSectionDescriptor[])
+      : []),
     {
       id: 'knowledge',
       labelKey: 'repository.hub.title',
