@@ -21,7 +21,6 @@ export const POWERSYNC_VERSION_GUARDED_TABLES = [
   'routine_profiles',
   'routine_profile_memberships',
   'routine_temporary_overrides',
-  'ai_conversations',
   'routine_protocol_definitions',
   'routine_protocol_sessions',
   'notifications',

@@ -262,11 +262,6 @@ export const POWERSYNC_TIME_FIELDS_BY_TABLE = {
     updated_at: 'instant',
     deleted_at: 'instant',
   },
-  ai_conversations: {
-    created_at: 'instant',
-    updated_at: 'instant',
-    deleted_at: 'instant',
-  },
   ai_execution_records: {
     created_at: 'instant',
     completed_at: 'instant',

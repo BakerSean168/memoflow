@@ -1,4 +1,3 @@
-import { sanitizeConversationTitle } from '@memoflow/ai-contracts';
 import { createHash } from 'node:crypto';
 /**
  * PowerSync CRUD batch executor
@@ -669,10 +668,10 @@ export async function executeCrudBatch(
     // Attempts are execution facts, not independent edits. The Scheduler writes
     // them with their preceding claim/finish in this same SQLite transaction.
     if (tableName === 'invocation_attempts') return;
-    if (
-      ROW_VERSION_GUARDED_TABLES.has(tableName) &&
-      (opType === 'DELETE' || tableName !== 'ai_conversations')
-    ) {
+    // Earlier clients queued chat history alongside business edits. Keep the
+    // original transaction positions and receipts while discarding retired rows.
+    if (tableName === 'ai_conversations') return;
+    if (ROW_VERSION_GUARDED_TABLES.has(tableName)) {
       await executeRowVersionGuardedCrudOperation(tx, identityId, op, next);
       return;
     }
@@ -720,58 +719,6 @@ export async function executeCrudBatch(
       }
     }
 
-    if (
-      tableName === 'ai_conversations' &&
-      (opType === 'PUT' || opType === 'PATCH') &&
-      data?.name !== undefined
-    ) {
-      const record = normalizeCrudData(tableName, data);
-      const version =
-        typeof record.version === 'number' &&
-        Number.isSafeInteger(record.version) &&
-        record.version > 0
-          ? record.version
-          : 3;
-      const name = typeof record.name === 'string' ? sanitizeConversationTitle(record.name) : '';
-      if (!name) throw new Error('Invalid conversation title');
-      if (!delegate.updateMany) throw new Error('Conversation conditional update unavailable');
-      if (opType === 'PUT') {
-        // Create once; a replay must never replace a newer title or resurrect a tombstone.
-        await delegate.upsert({
-          where: { id },
-          create: { ...record, id, identityId, name, version },
-          update: {},
-        });
-      }
-      // Title patches are independent of status/activity and only advance the authoritative revision.
-      await delegate.updateMany({
-        where: {
-          id,
-          identityId,
-          deletedAt: null,
-          version: { lt: version },
-        },
-        data: {
-          name,
-          version,
-          ...(record.updatedAt ? { updatedAt: record.updatedAt } : {}),
-        },
-      });
-      if (opType === 'PATCH' && record.status !== undefined) {
-        if (!delegate.findFirst) throw new Error('Conversation lookup unavailable');
-        const current = await delegate.findFirst({
-          where: { id, identityId, deletedAt: null },
-          select: { updatedAt: true },
-        });
-        if (current)
-          await delegate.update({
-            where: { id, identityId, deletedAt: null },
-            data: { status: record.status, updatedAt: current.updatedAt },
-          });
-      }
-      return;
-    }
-
     switch (opType) {
       case 'PUT': {
         await executeGenericPut(delegate, tableName, identityId, op);
@@ -786,27 +733,6 @@ export async function executeCrudBatch(
           delete patchData.identityId;
         }
         if (Object.keys(patchData).length === 0) break;
-        if (
-          tableName === 'ai_conversations' &&
-          patchData.status !== undefined &&
-          patchData.name === undefined &&
-          patchData.deletedAt === undefined &&
-          patchData.updatedAt === undefined
-        ) {
-          // PowerSync uploads only changed columns. A state-only patch must
-          // not let Prisma's @updatedAt reorder history or revive a deletion.
-          if (!delegate.findFirst) throw new Error('Conversation lookup unavailable');
-          const current = await delegate.findFirst({
-            where: { id, identityId, deletedAt: null },
-            select: { updatedAt: true },
-          });
-          if (!current) break;
-          await delegate.update({
-            where: { id, identityId, deletedAt: null },
-            data: { ...patchData, updatedAt: current.updatedAt },
-          });
-          break;
-        }
         if (IDENTITY_ID_TABLES.has(tableName)) {
           const writer = delegate as unknown as TenantScopedWriter;
           if (typeof writer.updateMany !== 'function') {

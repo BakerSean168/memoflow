@@ -3,17 +3,6 @@
 // ──────────────────────────────────────────────
 
 import { column, Table } from '@powersync/common';
-import { versionedTable } from './table-factory';
-
-export const ai_conversations = versionedTable({
-  identity_id: column.text,
-  name: column.text,
-  status: column.text,
-  version: column.integer,
-  created_at: column.text,
-  updated_at: column.text,
-  deleted_at: column.text,
-});
 
 /**
  * Owner-scoped Attention projection for the native Agent runtime.
