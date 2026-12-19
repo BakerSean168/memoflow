@@ -8,16 +8,21 @@ import { config } from '@vue/test-utils';
 import { beforeAll } from 'vitest';
 import { installSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
 
-// Resolve the real AI host after each spec's hoisted mocks have been registered,
+// Resolve the real host after each spec's hoisted mocks have been registered,
 // then provide it through the same Vue provide/inject seam production uses.
 beforeAll(async () => {
-  const { AI_UI_HOST_KEY } = await import('../ai-ui/src/ai-ui-host');
-  const { createAiUiHost } = await import('@setting-ui-test-host/di/ai-ui-host');
-  const host = createAiUiHost();
-  config.global.provide = {
-    ...(config.global.provide ?? {}),
-    [AI_UI_HOST_KEY as symbol]: host,
+  // App-vue owns the key import; this test-only app adapter captures the same
+  // provide call into the shared test provide map.
+  const { installAiUiHost } = await import('@setting-ui-test-host/di/ai-ui-host');
+  const provide = (key: symbol, value: unknown) => {
+    config.global.provide = {
+      ...(config.global.provide ?? {}),
+      [key]: value,
+    };
   };
+  installAiUiHost({
+    provide,
+  } as unknown as Parameters<typeof installAiUiHost>[0]);
 }, 60_000);
 
 installSettingUiHost();
