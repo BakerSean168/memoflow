@@ -194,7 +194,8 @@ const NATIVE_STUB = String.raw`
     return { changes: { changes: 0, lastId: 0 }, values: [] };
   }
   function parseInsert(sql) {
-    const re = /^insert\s+into\s+"?([a-z0-9_]+)"?\s*\(([^)]*)\)\s*values\s*\(([^)]*)\)/i;
+    const re =
+      /^insert\s+(?:or\s+replace\s+)?into\s+"?([a-z0-9_]+)"?\s*\(([^)]*)\)\s*values\s*\(([^)]*)\)/i;
     const m = re.exec(sql);
     if (!m) {
       console.debug('[bridge-sim] unparsed insert: ' + sql.slice(0, 200));

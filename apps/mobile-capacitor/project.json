@@ -5,6 +5,15 @@
   "sourceRoot": "apps/mobile-capacitor",
   "tags": ["scope:mobile", "type:app", "type:capacitor", "platform:mobile", "layer:app"],
   "targets": {
+    "check-mobile-bundle-node": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["web:build"],
+      "options": {
+        "command": "node ./scripts/check-mobile-bundle-node.mjs",
+        "cwd": "apps/mobile-capacitor"
+      }
+    },
     "check-release-config": {
       "executor": "nx:run-commands",
       "cache": false,
@@ -34,7 +43,7 @@
     "build-android-debug": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": ["web:build"],
+      "dependsOn": ["web:build", "check-mobile-bundle-node"],
       "options": {
         "command": "node ./scripts/android-gradle.mjs debug",
         "cwd": "apps/mobile-capacitor"
@@ -43,7 +52,7 @@
     "build-android-release": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": ["web:build"],
+      "dependsOn": ["web:build", "check-mobile-bundle-node"],
       "options": {
         "command": "node ./scripts/android-gradle.mjs release",
         "cwd": "apps/mobile-capacitor"

@@ -56,6 +56,7 @@ import {
 } from '@memoflow/app-vue/web-core';
 import { getResultHttpClient, handleWebSessionInvalid, webExpectedIdentity } from './http';
 import { getWebRuntime } from './mobile/runtime';
+import { getMobileTaskOfflineRuntime, shutdownMobileTaskOffline } from './mobile/offline/runtime';
 import { createLazyService } from './lazy-service';
 import { clearWebServerStateIdentity } from './server-state';
 
@@ -153,6 +154,8 @@ const aiRuntimeUsage = createLazyService(async () => {
 });
 
 const taskService = createLazyService(async () => {
+  const offline = getMobileTaskOfflineRuntime();
+  if (offline) return offline.taskClient;
   const { createTaskHttpClient } = await import('@memoflow/task-client');
   return createTaskHttpClient(getResultHttpClient());
 });
@@ -216,7 +219,8 @@ export function installAppServices(app: App): void {
   });
   app.provide(LOGOUT_HANDLER_KEY, async () => {
     const authStore = useAuthenticationStore();
-    // Stop realtime sources first, then clear the identity cache (plan §3.1).
+    // Stop realtime/offline sources first, then clear the identity cache (plan §3.1).
+    await shutdownMobileTaskOffline().catch(() => undefined);
     const result = await authService.signOut();
     if (!result.ok && result.error.code !== 'UNAUTHORIZED' && result.error.code !== 'CONFLICT') {
       // 撤销失败（非会话已失效）：保留界面与身份，抛错供调用方提示重试，

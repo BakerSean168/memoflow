@@ -41,9 +41,11 @@ const webContentsDebuggingEnabled = false;
 const config: CapacitorConfig = {
   appId: 'top.bakersean.memoflow',
   appName: 'MemoFlow',
-  // Relative to apps/mobile-capacitor: the apps/web production build output. The #1688
-  // self-test APK overrides it with CAPACITOR_SELFTEST_DIR (scripts/build-selftest-page.mjs).
-  webDir: selfTestDir || '../web/dist',
+  // Relative to apps/mobile-capacitor: the apps/web production build output
+  // (`pnpm nx run web:build --configuration=production` writes `dist/apps/web`).
+  // The #1688 self-test APK overrides it with CAPACITOR_SELFTEST_DIR
+  // (scripts/build-selftest-page.mjs).
+  webDir: selfTestDir || '../../dist/apps/web',
   backgroundColor: '#181A1F',
   android: {
     allowMixedContent: false,

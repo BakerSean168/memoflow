@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { sha256Hex } from '@memoflow/shared-primitives';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import { brandedId, ID_PREFIXES, type IdentityId } from '@memoflow/shared-primitives';
@@ -42,7 +42,7 @@ export class TaskAgentMutationError extends Error {
   }
 }
 const ReceiptRowSchema = z.object({ input_digest: z.string(), result_json: z.string() });
-const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const hash = (value: unknown) => sha256Hex(JSON.stringify(value));
 function value<T>(result: Result<T>): T {
   if (!result.ok) throw new TaskAgentMutationError(result.error.code);
   return result.data;
@@ -84,13 +84,13 @@ export function createTaskPowerSyncAgentMutations(
       await authority.authorize(tx);
       const { input, replayOnly } =
         typeof source === 'function' ? await source(tx) : { input: source, replayOnly: false };
-      const receiptId = hash([
+      const receiptId = await hash([
         identityId,
         authority.connectionId,
         capability,
         input.idempotencyKey,
       ]);
-      const digest = hash(input);
+      const digest = await hash(input);
       const row = await tx.getOptional<unknown>(
         'SELECT input_digest, result_json FROM task_agent_mutation_receipts WHERE id = ? AND identity_id = ?',
         [receiptId, identityId],

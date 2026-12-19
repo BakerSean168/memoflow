@@ -11,7 +11,8 @@
     "verify:selftest-web": "node ./scripts/verify/verify-web-fallback.mjs",
     "verify:selftest-bridge": "node ./scripts/verify/verify-bridge-simulation.mjs",
     "open:android": "node ./scripts/android-gradle.mjs open",
-    "check:release-config": "node ./scripts/check-release-config.mjs"
+    "check:release-config": "node ./scripts/check-release-config.mjs",
+    "check:bundle-node": "node ./scripts/check-mobile-bundle-node.mjs"
   },
   "dependencies": {
     "@capacitor/android": "9.2.0",
