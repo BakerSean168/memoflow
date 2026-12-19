@@ -10,8 +10,8 @@ import { useQuery } from '@tanstack/vue-query';
 import { useI18n } from 'vue-i18n';
 import { unwrap } from '@memoflow/transport-contracts/result';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
-import { taskUiHost } from '../task-ui-host';
-import type { TaskPlanListQueryInput } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
+import type { TaskPlanListQueryInput, TaskUiHost } from '../task-ui-host';
 import { translateResultErrorMessage as translateResultError } from '@memoflow/transport-contracts/result';
 
 /** Options for the Task template list query. 任务模板列表查询选项。 */
@@ -45,23 +45,24 @@ export function useTaskPlanListQuery(
     | MaybeRefOrGetter<UseTaskPlanListQueryOptions>
     | UseTaskPlanListQueryComposableOptions,
 ) {
+  const taskHost = useTaskUiHost();
   const options: UseTaskPlanListQueryComposableOptions =
     paramsOrOptions !== null && typeof paramsOrOptions === 'object' && 'params' in paramsOrOptions
       ? (paramsOrOptions as UseTaskPlanListQueryComposableOptions)
       : { params: paramsOrOptions as MaybeRefOrGetter<UseTaskPlanListQueryOptions> };
-  return useTaskPlanListQueryImpl(options);
+  return useTaskPlanListQueryImpl(options, taskHost);
 }
 
-function useTaskPlanListQueryImpl({
-  params = {},
-  enabled = true,
-}: UseTaskPlanListQueryComposableOptions) {
-  const service = taskUiHost.useStrictInject(taskUiHost.TASK_SERVICE_KEY, 'TaskService');
-  const resolveIdentityScope = taskUiHost.useServerStateIdentityScope();
+function useTaskPlanListQueryImpl(
+  { params = {}, enabled = true }: UseTaskPlanListQueryComposableOptions,
+  taskHost: TaskUiHost,
+) {
+  const service = taskHost.useStrictInject(taskHost.TASK_SERVICE_KEY, 'TaskService');
+  const resolveIdentityScope = taskHost.useServerStateIdentityScope();
   const { t } = useI18n();
 
   const canonical = computed(() =>
-    taskUiHost.canonicalizeTaskPlanListQuery({
+    taskHost.canonicalizeTaskPlanListQuery({
       page: 1,
       limit: 20,
       ...toValue(params),
@@ -72,10 +73,10 @@ function useTaskPlanListQueryImpl({
     const identityScope = resolveIdentityScope();
     const queryParams = canonical.value;
     return {
-      queryKey: taskUiHost.taskPlanQueryKeys.list(identityScope, queryParams),
+      queryKey: taskHost.taskPlanQueryKeys.list(identityScope, queryParams),
       queryFn: async () => {
         const result = await service.listPlans(
-          taskUiHost.sanitizeForIpc(queryParams) as Parameters<typeof service.listPlans>[0],
+          taskHost.sanitizeForIpc(queryParams) as Parameters<typeof service.listPlans>[0],
         );
         const data = unwrap(result);
         return {
@@ -83,7 +84,7 @@ function useTaskPlanListQueryImpl({
           total: data.total ?? 0,
         };
       },
-      staleTime: taskUiHost.TASK_TEMPLATE_STALE_TIME_MS,
+      staleTime: taskHost.TASK_TEMPLATE_STALE_TIME_MS,
       enabled: toValue(enabled),
     };
   });

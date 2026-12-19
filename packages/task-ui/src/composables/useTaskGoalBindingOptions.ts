@@ -8,7 +8,7 @@ import type {
   TaskGoalBindingDisplay,
   TaskGoalBindingViewModel,
 } from '../components/types';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost, type TaskUiHost } from '../task-ui-host';
 
 type GoalOptionDTO = {
   id: string;
@@ -42,6 +42,7 @@ function mapGoalOption(goal: GoalLike): GoalBindingOption {
 function mapKeyResultOption(
   dto: KeyResultClientDTO,
   t: (key: string) => string,
+  taskHost: TaskUiHost,
 ): KeyResultBindingOption {
   const { initialValue, currentValue: current, targetValue: target } = dto.progress;
   const range = target - initialValue;
@@ -57,10 +58,9 @@ function mapKeyResultOption(
     title: dto.title,
     weight: dto.weight,
     calculationMethod: dto.progress.aggregationMethod,
-    methodLabel: taskUiHost.getKeyResultCalculationLabel(dto.progress.aggregationMethod, t),
+    methodLabel: taskHost.getKeyResultCalculationLabel(dto.progress.aggregationMethod, t),
     recordInputKind:
-      taskUiHost.KEY_RESULT_CALCULATION_PRESENTATION[dto.progress.aggregationMethod]
-        .recordInputKind,
+      taskHost.KEY_RESULT_CALCULATION_PRESENTATION[dto.progress.aggregationMethod].recordInputKind,
     unit: dto.progress.unit,
     currentValue: current,
     targetValue: target,
@@ -75,8 +75,9 @@ function mapKeyResultOption(
 const GOAL_BINDING_PAGE_SIZE = 100;
 
 export function useTaskGoalBindingOptions() {
-  const goalService = taskUiHost.useStrictInject(taskUiHost.GOAL_SERVICE_KEY, 'GoalService');
-  const desktopApi = inject(taskUiHost.DESKTOP_AUTH_API_KEY, undefined);
+  const taskHost = useTaskUiHost();
+  const goalService = taskHost.useStrictInject(taskHost.GOAL_SERVICE_KEY, 'GoalService');
+  const desktopApi = inject(taskHost.DESKTOP_AUTH_API_KEY, undefined);
   const { t } = useI18n();
 
   const goals = ref<GoalBindingOption[]>([]);
@@ -94,7 +95,7 @@ export function useTaskGoalBindingOptions() {
     operation: () => Promise<Result<T>>,
     fallbackKey: string,
   ): Promise<Result<T>> {
-    return taskUiHost.executeDesktopAuthenticatedResult({
+    return taskHost.executeDesktopAuthenticatedResult({
       operation,
       logScope: 'TaskGoalBindingOptions',
       t,
@@ -183,7 +184,7 @@ export function useTaskGoalBindingOptions() {
 
       const aggregate = result.data as GetGoalAggregateRes;
       const goal = mapGoalOption(aggregate.goal);
-      const mapped = aggregate.keyResults.map((kr) => mapKeyResultOption(kr, t));
+      const mapped = aggregate.keyResults.map((kr) => mapKeyResultOption(kr, t, taskHost));
 
       goals.value = [...goals.value.filter((option) => option.id !== goalId), goal];
       keyResultsByGoal.value = {

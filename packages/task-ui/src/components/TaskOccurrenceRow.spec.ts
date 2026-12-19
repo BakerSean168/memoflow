@@ -7,8 +7,6 @@ import { flushPromises } from '@vue/test-utils';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import enTask from '@task-ui-test-host/locales/en-US/task';
 import TaskOccurrenceRow from './TaskOccurrenceRow.vue';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 const i18n = createI18n({
   legacy: false,

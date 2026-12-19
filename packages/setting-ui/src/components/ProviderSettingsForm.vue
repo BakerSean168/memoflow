@@ -27,7 +27,7 @@ import {
   Switch,
   Textarea,
 } from '@memoflow/ui-vue-shadcn';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import {
   configuredCommandArgs,
   deriveProviderSettingsFields,
@@ -37,6 +37,7 @@ import {
   type ProviderSettingsFieldModel,
   type SettingsFormDefinition,
 } from './provider-settings-form.logic';
+const settingHost = useSettingUiHost();
 
 const props = withDefaults(
   defineProps<{
@@ -61,7 +62,7 @@ const props = withDefaults(
   },
 );
 
-const { SettingsPropertyRow } = settingUiHost.components;
+const { SettingsPropertyRow } = settingHost.components;
 const rejected = reactive<Record<string, string>>({});
 const fields = computed(() => {
   const derived = deriveProviderSettingsFields(props.definition, props.value ?? {});

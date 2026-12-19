@@ -12,7 +12,6 @@ import type {
 import { createLogger } from '@memoflow/utils/logger';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { AntigravityLoginManager } from './drivers/antigravity-login';
-import { callLocalAgentOwnerDraftTool } from './local-tool-bridge';
 import type {
   ActiveRun,
   AdmissionQueue,
@@ -114,7 +113,7 @@ export async function callOwnerDraftTool(
   ctx: RuntimeControlContext,
   identityId: string,
   input: { conversationId: string; runId: string; connectionId: string },
-  name: Parameters<typeof callLocalAgentOwnerDraftTool>[1],
+  name: 'task_draft_list' | 'task_draft_apply' | 'task_draft_discard',
   args: Record<string, unknown>,
 ): Promise<unknown> {
   ctx.assertActive();
@@ -128,7 +127,8 @@ export async function callOwnerDraftTool(
     !run.grant
   )
     throw new LocalAgentError('LOCAL_AGENT_PERMISSION_DENIED');
-  return callLocalAgentOwnerDraftTool(run.grant, name, args, run.abort.signal);
+  if (!ctx.options.bridge?.callOwnerDraftTool) throw new LocalAgentError('LOCAL_AGENT_UNAVAILABLE');
+  return ctx.options.bridge.callOwnerDraftTool(run.grant, name, args, run.abort.signal);
 }
 
 export async function listGatewayAudit(

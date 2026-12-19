@@ -1,4 +1,3 @@
-import type { ArchivedTitleQuery } from '../domain/repositories/i-ai-conversation-repository';
 import type {
   AssistantRuntimeEvent,
   LocalAgentConversation,
@@ -27,7 +26,8 @@ import { AntigravityLoginManager } from './drivers/antigravity-login';
 import { discoverWslEnvironment } from './native-wsl';
 import type { HandoffItem } from './native-handoff';
 import { LocalAgentError } from '../../shared/local-agent-error';
-import { callLocalAgentOwnerDraftTool } from './local-tool-bridge';
+import type { LocalAgentOwnerDraftToolName } from './runtime-ports';
+import type { ArchivedLocalAgentTitleQuery } from './runtime-ports';
 import {
   PROBE_POOL_SIZE,
   RUN_CONCURRENCY,
@@ -360,7 +360,7 @@ export class LocalAgentRuntime {
     return listNativeSessions(this.catalogContext, owner, selection, currentOwner);
   }
 
-  async listConversations(identityId: string, search?: ArchivedTitleQuery) {
+  async listConversations(identityId: string, search?: ArchivedLocalAgentTitleQuery) {
     return listConversations(this.sessionContext, identityId, search);
   }
 
@@ -510,7 +510,7 @@ export class LocalAgentRuntime {
   async callOwnerDraftTool(
     identityId: string,
     input: { conversationId: string; runId: string; connectionId: string },
-    name: Parameters<typeof callLocalAgentOwnerDraftTool>[1],
+    name: LocalAgentOwnerDraftToolName,
     args: Record<string, unknown>,
   ): Promise<unknown> {
     return callOwnerDraftTool(this.controlContext, identityId, input, name, args);

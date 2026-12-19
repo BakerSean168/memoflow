@@ -4,19 +4,22 @@ import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import { unwrap } from '@memoflow/transport-contracts/result';
 import { isTaskOccurrenceOnTodaySurface } from '../utils/task-occurrence-presentation';
 import { useTaskOccurrences } from './useTaskOccurrences';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 
 /** The badge and all Today lists must select the same product-day key. */
 export function useTaskTodayRange() {
+  const taskHost = useTaskUiHost();
   const operations = useTaskOccurrences();
   const instances = computed(() =>
-    operations.instances.value.filter((occurrence) => isTaskOccurrenceOnTodaySurface(occurrence)),
+    operations.instances.value.filter((occurrence) =>
+      isTaskOccurrenceOnTodaySurface(occurrence, taskHost),
+    ),
   );
   async function read(force = false) {
     const now = Date.now();
     await operations.fetchInstancesByDateRange(
-      taskUiHost.startOfDayMs(now),
-      taskUiHost.endOfDayMs(now),
+      taskHost.startOfDayMs(now),
+      taskHost.endOfDayMs(now),
       { force, includeOverdueOpen: true },
     );
   }
@@ -25,11 +28,12 @@ export function useTaskTodayRange() {
 
 /** Canonical Today owner projection shared by Management, Home and Capsule. */
 export function useTaskToday(isActive: () => boolean = () => true) {
+  const taskHost = useTaskUiHost();
   const { t } = useI18n();
   const { operations, instances, read } = useTaskTodayRange();
-  const resolveIdentityScope = taskUiHost.useServerStateIdentityScope();
-  const runtime = taskUiHost.useServerStateRuntime();
-  const taskService = taskUiHost.useStrictInject(taskUiHost.TASK_SERVICE_KEY, 'TaskService');
+  const resolveIdentityScope = taskHost.useServerStateIdentityScope();
+  const runtime = taskHost.useServerStateRuntime();
+  const taskService = taskHost.useStrictInject(taskHost.TASK_SERVICE_KEY, 'TaskService');
   const templates = ref<TaskPlanClientDTO[]>([]);
   const detailsLoading = ref(false);
   const detailsError = ref(false);
@@ -42,9 +46,9 @@ export function useTaskToday(isActive: () => boolean = () => true) {
   const tick = setInterval(() => {
     const previous = now.value;
     now.value = Date.now();
-    if (isActive() && !taskUiHost.isSameDayMs(previous, now.value)) void load(true);
+    if (isActive() && !taskHost.isSameDayMs(previous, now.value)) void load(true);
   }, 60_000);
-  watch(taskUiHost.productTimeRevision, () => {
+  watch(taskHost.productTimeRevision, () => {
     if (isActive()) void load(true);
   });
 
@@ -78,8 +82,8 @@ export function useTaskToday(isActive: () => boolean = () => true) {
       const details = await Promise.all(
         missingPlanIds.map((planId) =>
           runtime.queryClient.fetchQuery({
-            queryKey: taskUiHost.taskPlanQueryKeys.detail(identityScope, planId),
-            staleTime: force ? 0 : taskUiHost.TASK_TEMPLATE_STALE_TIME_MS,
+            queryKey: taskHost.taskPlanQueryKeys.detail(identityScope, planId),
+            staleTime: force ? 0 : taskHost.TASK_TEMPLATE_STALE_TIME_MS,
             queryFn: async () => unwrap(await taskService.getPlan(planId)),
           }),
         ),

@@ -4,7 +4,7 @@ import type { TaskPlanClientDTO, TaskPlanSchedule } from '@memoflow/task-contrac
 import { ImportanceLevel } from '@memoflow/shared-primitives';
 import { TaskPlanScheduleSchema } from '@memoflow/task-contracts';
 import type { TaskPlanViewModel } from '../components/types';
-import { taskUiHost } from '../task-ui-host';
+import type { TaskUiProductTimePort } from '../task-ui-host';
 
 type Translate = ComposerTranslation<Record<string, never>, string>;
 
@@ -76,8 +76,8 @@ export function getTaskPlanScheduleDate(schedule: TaskPlanSchedule): string {
 }
 
 /** Keep absolute reminder timestamp presentation behind the Task presentation boundary. */
-export function formatTaskReminderAbsoluteTime(value: number): string {
-  return taskUiHost.formatProductDateTime(value);
+export function formatTaskReminderAbsoluteTime(value: number, host: TaskUiProductTimePort): string {
+  return host.formatProductDateTime(value);
 }
 
 export function getTaskRecurrenceText(t: Translate, dto: TaskPlanClientDTO): string {
@@ -110,7 +110,11 @@ export function getTaskRecurrenceText(t: Translate, dto: TaskPlanClientDTO): str
   }
 }
 
-export function mapTaskPlanDtoToViewModel(dto: TaskPlanClientDTO, t: Translate): TaskPlanViewModel {
+export function mapTaskPlanDtoToViewModel(
+  dto: TaskPlanClientDTO,
+  t: Translate,
+  host: TaskUiProductTimePort,
+): TaskPlanViewModel {
   const status = statusMap[dto.status] ?? dto.status;
   const statusText = t(statusLabelKeys[status] ?? 'common.unknown');
   const outcomeText = t(outcomeLabelKeys[dto.outcome] ?? 'common.unknown');
@@ -154,6 +158,6 @@ export function mapTaskPlanDtoToViewModel(dto: TaskPlanClientDTO, t: Translate):
     futurePendingOccurrenceCount: dto.futurePendingOccurrenceCount ?? 0,
     singleOccurrenceStatus: dto.singleOccurrenceStatus ?? null,
     completionRate: dto.completionRate ?? 0,
-    formattedCreatedAt: dto.createdAt ? taskUiHost.formatProductDate(dto.createdAt) : undefined,
+    formattedCreatedAt: dto.createdAt ? host.formatProductDate(dto.createdAt) : undefined,
   };
 }

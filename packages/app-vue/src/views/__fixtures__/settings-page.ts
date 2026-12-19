@@ -7,7 +7,7 @@ import { ProfileAccessChannels } from '@memoflow/desktop-contracts';
 import { CLOUD_ACCOUNT_SECURITY_KEY, useAccountUiHost } from '@memoflow/account-ui/host';
 import { useAuthenticationStore } from '@memoflow/account-ui';
 import { provideSettingsCapabilities } from './settings-capabilities';
-import { settingUiHost } from '@memoflow/setting-ui/host';
+import { useSettingUiHost } from '@memoflow/setting-ui/host';
 import { NOTIFICATION_SERVICE_KEY } from '../../di/keys';
 import { UserSettingsView } from '@memoflow/setting-ui';
 
@@ -122,6 +122,7 @@ export function renderSettingsPage(options: SettingsPageOptions = {}): {
   return {
     components: { UserSettingsView, GlobalConfirmDialog, Toaster },
     setup() {
+      const settingHost = useSettingUiHost();
       const accountHost = useAccountUiHost();
       onUnmounted(() => {
         if (_getConfirmState().open) _resolveConfirm(false);
@@ -146,7 +147,7 @@ export function renderSettingsPage(options: SettingsPageOptions = {}): {
         },
       };
       provide(
-        settingUiHost.SETTING_SERVICE_KEY as symbol,
+        settingHost.SETTING_SERVICE_KEY as symbol,
         {
           exportSettings: async () =>
             ok({ fileName: 'memoflow-preferences.json', data: JSON.stringify(preferences) }),
@@ -280,12 +281,10 @@ export function renderSettingsPage(options: SettingsPageOptions = {}): {
       }
       if (options.auth !== false) {
         provide(accountHost.AUTH_SERVICE_KEY as symbol, authService as never);
-        provide(settingUiHost.AUTH_SERVICE_KEY as symbol, authService as never);
       }
       if (options.external !== false) {
         const service = options.external ?? externalAgents();
         provide(accountHost.EXTERNAL_AGENT_SERVICE_KEY as symbol, service as never);
-        provide(settingUiHost.EXTERNAL_AGENT_SERVICE_KEY as symbol, service as never);
       }
       return { initialTab: options.initialTab ?? 'account' };
     },

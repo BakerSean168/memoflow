@@ -14,7 +14,7 @@ import {
   localConversationGetOutputSchema,
   localConversationListOutputSchema,
   registerLocalConversationReadTools,
-} from '../../../t3-engine/local-conversation-tools';
+} from '../mcp/local-conversation-tools';
 import { createLocalAgentSqlite } from '../../../../testing/local-agent-sqlite';
 import { LocalAgentRepository } from './local-agent.repository';
 import { LocalConversationExternalReadSource } from './local-conversation-external-read.source';

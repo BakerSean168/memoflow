@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { mount, flushPromises } from '@vue/test-utils';
+import { config, mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
@@ -11,7 +11,8 @@ import { useAuthenticationStore } from '@memoflow/account-ui';
 import { installShellTestCleanup } from '../../test/shell-cleanup';
 import { createAccountUiHost } from '../../di/account-ui-host';
 import { ACCOUNT_UI_HOST_KEY } from '@memoflow/account-ui/host';
-import { installSettingUiHost } from '../../di/setting-ui-host';
+import { createSettingUiHost } from '../../di/setting-ui-host';
+import { SETTING_UI_HOST_KEY } from '@memoflow/setting-ui/host';
 import ShellHost from './ShellHost.vue';
 import {
   MOBILE_SECTION_QUERY_KEY,
@@ -154,7 +155,10 @@ vi.mock('@memoflow/notification-ui', async (importOriginal) => {
 
 installShellTestCleanup();
 const accountHost = createAccountUiHost();
-installSettingUiHost();
+config.global.provide = {
+  ...(config.global.provide ?? {}),
+  [SETTING_UI_HOST_KEY as symbol]: createSettingUiHost(),
+};
 
 const GoalProbe = defineComponent({
   name: 'GoalProbe',

@@ -21,9 +21,11 @@
 
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
-import { taskUiHost } from '../../task-ui-host';
+import { useTaskUiHost } from '../../task-ui-host';
 
-const ProductAutoTextarea = taskUiHost.components['ProductAutoTextarea'];
+const taskHost = useTaskUiHost();
+
+const ProductAutoTextarea = taskHost.components['ProductAutoTextarea'];
 
 defineProps<{ isSaving: boolean; isArchived: boolean }>();
 const descriptionDraftModel = defineModel<string>('descriptionDraft', { required: true });

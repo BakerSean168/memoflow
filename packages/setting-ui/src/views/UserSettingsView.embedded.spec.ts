@@ -3,7 +3,15 @@ import { flushPromises, mount, shallowMount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { describe, expect, it, vi } from 'vitest';
-import { settingUiHost } from '../setting-ui-host';
+import { SETTING_UI_HOST_KEY } from '../setting-ui-host';
+import { createSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
+import { createAccountUiHost, ACCOUNT_UI_HOST_KEY } from '@setting-ui-test-host/di/account-ui-host';
+import {
+  AI_LOCAL_AGENT_KEY,
+  DESKTOP_STARTUP_SERVICE_KEY,
+  DESKTOP_UPDATE_SERVICE_KEY,
+  EXTERNAL_AGENT_SERVICE_KEY,
+} from '@setting-ui-test-host/di/keys';
 import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
 import KnowledgeDesktopOnlySection from '../components/KnowledgeDesktopOnlySection.vue';
 import { createSettingHubSections } from '../sections';
@@ -86,9 +94,10 @@ async function mountView(
   props: { initialTab?: string } = {},
   stubs: Record<string, Component> = {},
   provides: Record<symbol, unknown> = {
-    [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
-    [settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+    [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+    [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
   },
+  deep = false,
 ) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -108,17 +117,19 @@ async function mountView(
     settingsNavigationOpen: true,
     setSettingsNavigationOpen: vi.fn(),
   };
-  const storeSpy = vi.spyOn(settingUiHost, 'useAppShellStore').mockReturnValue(shellStore);
-  const wrapper = shallowMount(UserSettingsView, {
-    props,
-    global: {
-      plugins: [router, createTestI18n()],
-      provide: {
-        ...provides,
-      },
-      stubs: { SettingsNavigation: SettingsNavigationStub, ...stubs },
+  const settingHost = createSettingUiHost();
+  const storeSpy = vi.spyOn(settingHost, 'useAppShellStore').mockReturnValue(shellStore);
+  const global = {
+    plugins: [router, createTestI18n()],
+    provide: {
+      [SETTING_UI_HOST_KEY as symbol]: settingHost,
+      ...provides,
     },
-  });
+    stubs: { SettingsNavigation: SettingsNavigationStub, ...stubs },
+  };
+  const wrapper = deep
+    ? mount(UserSettingsView, { props, global })
+    : shallowMount(UserSettingsView, { props, global });
   await flushPromises();
   return { router, wrapper, replace, storeSpy };
 }
@@ -130,35 +141,23 @@ describe('UserSettingsView embedded mode', () => {
     expect(
       createSettingHubSections().map((section) => [section.id, section.labelKey, section.order]),
     ).toEqual([
-      ['appearance', 'setting.groups.appearance', 10],
-      ['shortcuts', 'setting.groups.shortcuts', 20],
       ['ai', 'setting.groups.aiProviders', 40],
-      ['ai-tools', 'setting.groups.aiTools', 50],
       ['ai-mcp', 'setting.groups.aiMcp', 60],
       ['ai-permissions', 'setting.groups.aiPermissions', 70],
       ['ai-activity', 'setting.groups.aiActivity', 80],
-      ['account', 'setting.groups.accountProfile', 90],
-      ['account-devices', 'setting.groups.accountDevices', 100],
-      ['account-applications', 'setting.groups.accountApplications', 110],
-      ['account-tokens', 'setting.groups.accountTokens', 120],
-      ['data', 'setting.groups.data', 140],
       ['plugins', 'setting.groups.plugins', 150],
-      ['startup', 'setting.groups.startup', 160],
-      ['updates', 'setting.groups.updates', 170],
     ]);
 
-    // The rendered navigation is the whole registry: the hub sections plus the
-    // Notification and Knowledge sections the composition root contributes, in
-    // the same order as before the Notification section moved to its owner.
+    // The composition root adds appearance, shortcuts, data, desktop services and the domain sections in navigation order.
     const { wrapper, storeSpy } = await mountView(
       '/settings',
       { initialTab: 'appearance' },
       {},
       {
-        [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
-        [settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
-        [settingUiHost.AI_LOCAL_AGENT_KEY as symbol]: {},
-        [settingUiHost.EXTERNAL_AGENT_SERVICE_KEY as symbol]: {},
+        [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+        [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+        [AI_LOCAL_AGENT_KEY as symbol]: {},
+        [EXTERNAL_AGENT_SERVICE_KEY as symbol]: {},
       },
     );
 
@@ -188,26 +187,36 @@ describe('UserSettingsView embedded mode', () => {
     storeSpy.mockRestore();
   });
 
-  it('switches to the devices tab when opened from account and resets back to overview on account tab', async () => {
-    const AccountSection = defineComponent({
+  it('opens the account section through the registry and its subpage navigation seam', async () => {
+    const AccountCompositionStub = defineComponent({
+      name: 'AccountSettingsComposition',
       props: ['page'],
       emits: ['update:page'],
       setup(_, { emit }) {
         return () =>
-          h(
-            'button',
-            {
-              'data-testid': 'open-devices',
-              onClick: () => emit('update:page', 'devices'),
-            },
-            'Devices',
-          );
+          h('div', { 'data-testid': 'account-composition-stub' }, [
+            h(
+              'button',
+              {
+                type: 'button',
+                'data-testid': 'open-devices',
+                onClick: () => emit('update:page', 'devices'),
+              },
+              'Devices',
+            ),
+          ]);
       },
     });
     const { wrapper, storeSpy } = await mountView(
       '/settings',
       { initialTab: 'account' },
-      { AccountSettingsSection: AccountSection },
+      { AccountSettingsComposition: AccountCompositionStub },
+      {
+        [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+        [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+        [ACCOUNT_UI_HOST_KEY as symbol]: createAccountUiHost(),
+      },
+      true,
     );
     await wrapper.get('[data-testid="open-devices"]').trigger('click');
     expect(wrapper.get('nav').attributes('data-active')).toBe('account-devices');
@@ -218,7 +227,7 @@ describe('UserSettingsView embedded mode', () => {
     );
     await wrapper.get('[data-testid="settings-tab-account"]').trigger('click');
     await flushPromises();
-    expect(wrapper.findComponent(AccountSection).props('page')).toBe('overview');
+    expect(wrapper.findComponent(AccountCompositionStub).props('page')).toBe('overview');
     wrapper.unmount();
     storeSpy.mockRestore();
   });
@@ -310,9 +319,9 @@ describe('UserSettingsView embedded mode', () => {
         ToolsSettingsSection: ToolsStub,
       },
       {
-        [settingUiHost.DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
-        [settingUiHost.DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
-        [settingUiHost.AI_LOCAL_AGENT_KEY as symbol]: {},
+        [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+        [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+        [AI_LOCAL_AGENT_KEY as symbol]: {},
       },
     );
 

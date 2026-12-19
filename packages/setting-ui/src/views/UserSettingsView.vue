@@ -19,7 +19,7 @@
  * (this X, the dialog's Esc, or its backdrop) emits `close`, which the shell routes
  * into `returnFromSettingsScene` so the pre-settings tab/surface/layout is restored.
  */
-import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { PanelLeft, RotateCcw, X } from '@lucide/vue';
 import {
@@ -31,12 +31,14 @@ import {
   useConfirm,
 } from '@memoflow/ui-vue-shadcn';
 import type { SettingsSectionDescriptor, SettingsSectionId } from '@memoflow/ui-host-contracts';
+import { SETTINGS_SECTION_NAVIGATION_KEY } from '@memoflow/ui-host-contracts';
 import SettingsNavigation from '../components/SettingsNavigation.vue';
 import {
   createSettingsSectionResetRegistry,
   provideSettingsSectionReset,
 } from '../composables/useSettingsSectionReset';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
 const { t } = useI18n();
 
@@ -51,11 +53,11 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ close: [] }>();
 
-const shellStore = settingUiHost.useAppShellStore();
-const desktopStartupService = inject(settingUiHost.DESKTOP_STARTUP_SERVICE_KEY, null);
-const desktopUpdateService = inject(settingUiHost.DESKTOP_UPDATE_SERVICE_KEY, null);
-const aiLocalAgent = inject(settingUiHost.AI_LOCAL_AGENT_KEY, null);
-const externalAgents = inject(settingUiHost.EXTERNAL_AGENT_SERVICE_KEY, null);
+const shellStore = settingHost.useAppShellStore();
+const desktopStartupService = inject(settingHost.DESKTOP_STARTUP_SERVICE_KEY, null);
+const desktopUpdateService = inject(settingHost.DESKTOP_UPDATE_SERVICE_KEY, null);
+const aiLocalAgent = inject(settingHost.AI_LOCAL_AGENT_KEY, null);
+const externalAgents = inject(settingHost.EXTERNAL_AGENT_SERVICE_KEY, null);
 
 const availability = computed(() => ({
   desktopStartup: desktopStartupService !== null,
@@ -65,7 +67,7 @@ const availability = computed(() => ({
 }));
 // Registry-driven: entries, order and desktop availability are all owned by the
 // descriptors assembled in the composition root.
-const sections = computed(() => settingUiHost.settingsSections.list(availability.value));
+const sections = computed(() => settingHost.settingsSections.list(availability.value));
 
 const SETTINGS_NARROW_VIEWPORT = 1024;
 const contentWidth = ref(
@@ -76,7 +78,6 @@ const settingsContentRef = ref<HTMLElement | null>(null);
 const settingsScrollRef = ref<HTMLElement | null>(null);
 let settingsResizeObserver: ResizeObserver | null = null;
 
-const accountPage = ref<'overview' | 'devices' | 'applications' | 'tokens'>('overview');
 const aiPage = ref<'overview' | 'mcp-clients' | 'permissions' | 'activity'>('overview');
 const aiActivityTab = ref<'mcp' | 'permissions'>('mcp');
 
@@ -148,38 +149,11 @@ const activeSectionProps = computed<Record<string, unknown>>(() => {
           aiActivityTab.value = value;
         },
       };
-    case 'account':
-      return {
-        page: accountPage.value,
-        'onUpdate:page': onAccountSubpage,
-      };
-    case 'account-devices':
-      return {
-        page: 'devices',
-        'onUpdate:page': onAccountSubpage,
-      };
-    case 'account-applications':
-      return {
-        page: 'applications',
-        standalone: true,
-      };
-    case 'account-tokens':
-      return {
-        page: 'tokens',
-        standalone: true,
-      };
     default:
       return {};
   }
 });
 
-const accountPageLabel = computed(() =>
-  accountPage.value === 'devices'
-    ? t('account.security.sessions')
-    : accountPage.value === 'applications'
-      ? t('account.externalAgents.oauthTitle')
-      : t('account.externalAgents.patTitle'),
-);
 const aiPageLabel = computed(() =>
   aiPage.value === 'mcp-clients'
     ? t('setting.ai.localMcp.title')
@@ -191,9 +165,6 @@ const activeLabel = computed(
   () => groups.value.find((group) => group.value === activeTab.value)?.label ?? t('setting.title'),
 );
 const activeSubpageLabel = computed(() => {
-  if (activeTab.value === 'account' && accountPage.value !== 'overview') {
-    return accountPageLabel.value;
-  }
   if (activeTab.value === 'ai' && aiPage.value !== 'overview') {
     return aiPageLabel.value;
   }
@@ -201,7 +172,7 @@ const activeSubpageLabel = computed(() => {
 });
 
 watch(
-  [activeTab, accountPage, aiPage],
+  [activeTab, aiPage],
   () => {
     if (settingsScrollRef.value) settingsScrollRef.value.scrollTop = 0;
   },
@@ -210,7 +181,6 @@ watch(
 
 function selectGroup(group: SettingsSectionId | string): void {
   activeTab.value = normalizeGroup(group);
-  accountPage.value = 'overview';
   aiPage.value = 'overview';
   aiActivityTab.value = 'mcp';
   if (isNarrow.value) shellStore.setSettingsNavigationOpen(false);
@@ -223,20 +193,17 @@ function openAiActivity(tab: 'mcp' | 'permissions'): void {
   }
 }
 
-function onAccountSubpage(next: 'overview' | 'devices' | 'applications' | 'tokens'): void {
-  const mapped: Record<'overview' | 'devices' | 'applications' | 'tokens', SettingsSectionId> = {
-    overview: 'account',
-    devices: 'account-devices',
-    applications: 'account-applications',
-    tokens: 'account-tokens',
-  };
-  const target = mapped[next];
-  if (sections.value.some((section) => section.id === target)) {
-    activeTab.value = target;
-  } else {
-    accountPage.value = next;
+/**
+ * Settings Section navigation seam (#1677). Sections that own sub-pages (the
+ * Account group) ask the hub to move to another registered section instead of
+ * the hub hard-coding their state. Unknown/unavailable targets are ignored.
+ */
+function navigateToSection(id: SettingsSectionId): void {
+  if (sections.value.some((section) => section.id === id)) {
+    activeTab.value = id;
   }
 }
+provide(SETTINGS_SECTION_NAVIGATION_KEY, { navigate: navigateToSection });
 
 function openNavigation(): void {
   shellStore.setSettingsNavigationOpen(true);

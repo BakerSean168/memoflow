@@ -1,0 +1,243 @@
+<template>
+  <SettingsSection :title="t('setting.locale.title')" test-id="locale-settings-section">
+    <div class="divide-y divide-[hsl(var(--border-subtle)/0.62)]">
+      <SettingsPropertyRow :label="t('setting.locale.language')" html-for="language-select">
+        <Select
+          :model-value="modelValue.language"
+          @update:model-value="
+            (value) =>
+              emit('update:modelValue', {
+                ...modelValue,
+                language: parseLanguageSelectValue(
+                  normalizeSelectString(value) ?? modelValue.language,
+                ),
+              })
+          "
+        >
+          <SelectTrigger id="language-select" class="w-full">
+            <SelectValue :placeholder="t('setting.locale.languagePlaceholder')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="option in languageOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </SettingsPropertyRow>
+
+      <SettingsPropertyRow :label="t('setting.locale.timezone')" html-for="timezone-select">
+        <Select
+          :model-value="modelValue.timeZone"
+          @update:model-value="
+            (value) =>
+              emit('update:modelValue', {
+                ...modelValue,
+                timeZone: parseTimeZoneSelectValue(
+                  normalizeSelectString(value) ?? modelValue.timeZone,
+                ),
+              })
+          "
+        >
+          <SelectTrigger id="timezone-select" class="w-full">
+            <SelectValue :placeholder="t('setting.locale.timezonePlaceholder')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="option in timezoneOpts" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </SettingsPropertyRow>
+
+      <SettingsPropertyRow :label="t('setting.locale.dateFormat')" html-for="date-style-select">
+        <Select
+          :model-value="modelValue.dateStyle"
+          @update:model-value="
+            (value) =>
+              emit('update:modelValue', {
+                ...modelValue,
+                dateStyle: DateStyleSchema.parse(
+                  normalizeSelectString(value) ?? modelValue.dateStyle,
+                ),
+              })
+          "
+        >
+          <SelectTrigger id="date-style-select" class="w-full">
+            <SelectValue :placeholder="t('setting.locale.dateFormatPlaceholder')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="option in dateStyleOpts" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </SettingsPropertyRow>
+
+      <SettingsPropertyRow :label="t('setting.locale.timeFormat')" html-for="time-style-select">
+        <Select
+          :model-value="modelValue.timeStyle"
+          @update:model-value="
+            (value) =>
+              emit('update:modelValue', {
+                ...modelValue,
+                timeStyle: TimeStyleSchema.parse(
+                  normalizeSelectString(value) ?? modelValue.timeStyle,
+                ),
+              })
+          "
+        >
+          <SelectTrigger id="time-style-select" class="w-full">
+            <SelectValue :placeholder="t('setting.locale.timeFormatPlaceholder')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="option in timeStyleOpts" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </SettingsPropertyRow>
+
+      <SettingsPropertyRow :label="t('setting.locale.weekStartsOn')" html-for="week-start-select">
+        <Select
+          :model-value="String(modelValue.weekStartsOn)"
+          @update:model-value="
+            (value) => {
+              const normalized = normalizeSelectString(value);
+              if (normalized !== null) {
+                emit('update:modelValue', {
+                  ...modelValue,
+                  weekStartsOn: WeekStartsOnSchema.parse(Number(normalized)),
+                });
+              }
+            }
+          "
+        >
+          <SelectTrigger id="week-start-select" class="w-full">
+            <SelectValue :placeholder="t('setting.locale.weekStartsOnPlaceholder')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem
+              v-for="option in weekStartOpts"
+              :key="option.value"
+              :value="String(option.value)"
+            >
+              {{ option.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </SettingsPropertyRow>
+    </div>
+  </SettingsSection>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue';
+import { createRegionalFormatPreview } from '@memoflow/setting-ui/sections';
+import { useI18n } from 'vue-i18n';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@memoflow/ui-vue-shadcn';
+import { SettingsPropertyRow, SettingsSection } from '../../components/shared/settings';
+import { normalizeSelectString } from '../utils/normalize-select-string';
+import {
+  DateStyleSchema,
+  TimeStyleSchema,
+  WeekStartsOnSchema,
+  type LocalePreference,
+  type PresentationPreferences,
+  type RegionalPreferences,
+  type TimeZonePreference,
+} from '@memoflow/setting-contracts';
+import { TimeZoneIdSchema, parseTimeZoneId } from '@memoflow/shared-primitives';
+import { detectBrowserLocale, normalizeLocalePreference } from '@memoflow/shared-primitives';
+
+type DateStyle = RegionalPreferences['dateStyle'];
+type TimeStyle = RegionalPreferences['timeStyle'];
+type Weekday = RegionalPreferences['weekStartsOn'];
+
+export type CanonicalLocaleSettings = RegionalPreferences & {
+  language: PresentationPreferences['language'];
+};
+
+const { t } = useI18n();
+const props = defineProps<{ modelValue: CanonicalLocaleSettings }>();
+const emit = defineEmits<{ 'update:modelValue': [value: CanonicalLocaleSettings] }>();
+
+function parseLanguageSelectValue(value: string): LocalePreference {
+  return normalizeLocalePreference(value);
+}
+
+function parseTimeZoneSelectValue(value: string): TimeZonePreference {
+  if (value === 'system') return 'system';
+  // An unrecognized value keeps the current stored preference instead of
+  // silently flipping the user back to follow-system.
+  return parseTimeZoneId(value) ?? props.modelValue.timeZone;
+}
+
+const resolvedSystemLocale = computed<string>(() => detectBrowserLocale());
+
+const languageOptions = computed<Array<{ label: string; value: LocalePreference }>>(() => [
+  {
+    label: t('setting.locale.languageFollowSystem', { locale: resolvedSystemLocale.value }),
+    value: 'system',
+  },
+  { label: '简体中文', value: 'zh-CN' },
+  { label: 'English', value: 'en-US' },
+]);
+
+const resolvedSystemTimeZone = computed<string>(() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+});
+
+const timezoneOpts = computed<Array<{ label: string; value: TimeZonePreference }>>(() => {
+  const options: Array<{ label: string; value: TimeZonePreference }> = [
+    {
+      label: t('setting.locale.timezoneFollowSystem', {
+        zone: resolvedSystemTimeZone.value,
+      }),
+      value: 'system',
+    },
+    { label: 'UTC', value: TimeZoneIdSchema.parse('UTC') },
+    { label: t('setting.locale.tzBeijing'), value: TimeZoneIdSchema.parse('Asia/Shanghai') },
+    { label: t('setting.locale.tzTokyo'), value: TimeZoneIdSchema.parse('Asia/Tokyo') },
+    { label: t('setting.locale.tzNewYork'), value: TimeZoneIdSchema.parse('America/New_York') },
+  ];
+  // The current (possibly device/imported) zone must always be selectable;
+  // a missing option renders blank and invites an accidental UTC overwrite.
+  const current = props.modelValue.timeZone;
+  if (current !== 'system' && !options.some((option) => option.value === current)) {
+    options.push({ label: current, value: current });
+  }
+  return options;
+});
+
+const preview = computed(() =>
+  createRegionalFormatPreview(props.modelValue, resolvedSystemTimeZone.value),
+);
+const dateStyleOpts = computed<Array<{ label: string; value: DateStyle }>>(() =>
+  (['short', 'medium', 'long'] as const).map((value) => ({
+    value,
+    label: `${preview.value.date(value)} · ${t(`setting.locale.dateStyles.${value}`)}`,
+  })),
+);
+const timeStyleOpts = computed<Array<{ label: string; value: TimeStyle }>>(() =>
+  (['24h', '12h'] as const).map((value) => ({
+    value,
+    label: `${preview.value.time(value)} · ${t(`setting.locale.time${value}`)}`,
+  })),
+);
+
+const weekStartOpts = computed<Array<{ label: string; value: Weekday }>>(() => [
+  { label: t('setting.locale.weekSunday'), value: 0 },
+  { label: t('setting.locale.weekMonday'), value: 1 },
+  { label: t('setting.locale.weekSaturday'), value: 6 },
+]);
+</script>

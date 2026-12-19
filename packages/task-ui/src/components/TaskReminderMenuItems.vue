@@ -24,28 +24,28 @@
     <Clock3 class="mr-2 h-4 w-4 text-muted-foreground" />
     <span class="min-w-0 flex-1">{{ t('task.reminderMenu.inOneHour') }}</span>
     <span class="ml-4 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-      {{ taskUiHost.formatProductDateTime(oneHourPreset) }}
+      {{ taskHost.formatProductDateTime(oneHourPreset) }}
     </span>
   </DropdownMenuItem>
   <DropdownMenuItem :disabled="addDisabled" @select.prevent="addAbsolute(tomorrowPreset)">
     <Sunrise class="mr-2 h-4 w-4 text-muted-foreground" />
     <span class="min-w-0 flex-1">{{ t('task.reminderMenu.tomorrow') }}</span>
     <span class="ml-4 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-      {{ taskUiHost.formatProductDateTime(tomorrowPreset) }}
+      {{ taskHost.formatProductDateTime(tomorrowPreset) }}
     </span>
   </DropdownMenuItem>
   <DropdownMenuItem :disabled="addDisabled" @select.prevent="addAbsolute(nextWeekPreset)">
     <CalendarDays class="mr-2 h-4 w-4 text-muted-foreground" />
     <span class="min-w-0 flex-1">{{ t('task.reminderMenu.nextWeek') }}</span>
     <span class="ml-4 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-      {{ taskUiHost.formatProductDateTime(nextWeekPreset) }}
+      {{ taskHost.formatProductDateTime(nextWeekPreset) }}
     </span>
   </DropdownMenuItem>
   <DropdownMenuItem :disabled="addDisabled" @select.prevent="addAbsolute(nextMonthPreset)">
     <CalendarRange class="mr-2 h-4 w-4 text-muted-foreground" />
     <span class="min-w-0 flex-1">{{ t('task.reminderMenu.nextMonth') }}</span>
     <span class="ml-4 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-      {{ taskUiHost.formatProductDateTime(nextMonthPreset) }}
+      {{ taskHost.formatProductDateTime(nextMonthPreset) }}
     </span>
   </DropdownMenuItem>
 
@@ -86,7 +86,9 @@ import {
 import type { Ymd } from '@memoflow/shared-primitives';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@memoflow/ui-vue-shadcn';
 import { addYmdDays } from '@memoflow/time';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
+
+const taskHost = useTaskUiHost();
 
 const props = withDefaults(
   defineProps<{
@@ -110,7 +112,7 @@ const atLimit = computed(() => activeTriggers.value.length >= MAX_REMINDERS);
 const addDisabled = computed(() => props.disabled || atLimit.value);
 
 function currentNow(): number {
-  return Number(taskUiHost.getProductTime().now());
+  return Number(taskHost.getProductTime().now());
 }
 
 function roundToMinute(value: number): number {
@@ -118,22 +120,22 @@ function roundToMinute(value: number): number {
 }
 
 const oneHourPreset = computed(() => {
-  void taskUiHost.productTimeRevision.value;
+  void taskHost.productTimeRevision.value;
   return roundToMinute(currentNow() + 60 * 60 * 1000);
 });
 
 function atMorning(daysFromToday: number): number {
-  const day = addYmdDays(taskUiHost.getProductTodayYmd(), daysFromToday);
-  return Number(taskUiHost.getProductTime().input.combine(day, '09:00') ?? currentNow());
+  const day = addYmdDays(taskHost.getProductTodayYmd(), daysFromToday);
+  return Number(taskHost.getProductTime().input.combine(day, '09:00') ?? currentNow());
 }
 
 const tomorrowPreset = computed(() => {
-  void taskUiHost.productTimeRevision.value;
+  void taskHost.productTimeRevision.value;
   return atMorning(1);
 });
 
 const nextWeekPreset = computed(() => {
-  void taskUiHost.productTimeRevision.value;
+  void taskHost.productTimeRevision.value;
   return atMorning(7);
 });
 
@@ -154,9 +156,9 @@ function addOneCalendarMonth(date: Ymd): Ymd {
 }
 
 const nextMonthPreset = computed(() => {
-  void taskUiHost.productTimeRevision.value;
-  const day = addOneCalendarMonth(taskUiHost.getProductTodayYmd());
-  return Number(taskUiHost.getProductTime().input.combine(day, '09:00') ?? currentNow());
+  void taskHost.productTimeRevision.value;
+  const day = addOneCalendarMonth(taskHost.getProductTodayYmd());
+  return Number(taskHost.getProductTime().input.combine(day, '09:00') ?? currentNow());
 });
 
 function appendTrigger(trigger: TaskReminderConfigDTO['triggers'][number]): void {

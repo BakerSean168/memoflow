@@ -4,12 +4,12 @@
  */
 
 import { defineComponent, h, type DefineComponent } from 'vue';
-import { mount } from '@vue/test-utils';
+import { config, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { createPinia, setActivePinia } from 'pinia';
 import { VueQueryPlugin } from '@tanstack/vue-query';
-import { taskUiHost } from '../task-ui-host';
-import type { ServerStateRuntime } from '../task-ui-host';
+import { TASK_UI_HOST_KEY } from '../task-ui-host';
+import type { ServerStateRuntime, TaskUiHost } from '../task-ui-host';
 
 const i18n = createI18n({
   legacy: false,
@@ -50,9 +50,33 @@ const i18n = createI18n({
 
 export interface MountTaskComposableOptions {
   service: Record<string, unknown>;
+  /**
+   * The scoped Task host the composable resolves through provide/inject
+   * (#1677 决策 2). Defaults to the host the package's test setup provides
+   * globally; pass one explicitly only to override it.
+   */
+  host?: TaskUiHost;
   runtime?: ServerStateRuntime;
   /** Static identity scope, or a live resolver (tests that switch identity mid-mutation). */
   identityScope?: string | (() => string);
+}
+
+/**
+ * Read the globally provided Task host.
+ *
+ * The package's `vitest.setup.ts` installs it through the same Vue
+ * provide/inject seam production uses, so this helper never needs a
+ * module-level singleton.
+ */
+function resolveTaskHost(): TaskUiHost {
+  const provided = (config.global.provide ?? {}) as Record<symbol, TaskUiHost | undefined>;
+  const host = provided[TASK_UI_HOST_KEY as unknown as symbol];
+  if (!host) {
+    throw new Error(
+      'TaskUiHost is not provided. The task-ui test setup must install it before mounting a composable.',
+    );
+  }
+  return host;
 }
 
 export function mountTaskComposable<T>(
@@ -60,7 +84,8 @@ export function mountTaskComposable<T>(
   options: MountTaskComposableOptions,
 ): { api: T; runtime: ServerStateRuntime } {
   let api!: T;
-  const runtime = options.runtime ?? taskUiHost.createTestServerStateRuntime();
+  const host = options.host ?? resolveTaskHost();
+  const runtime = options.runtime ?? host.createTestServerStateRuntime();
   const pinia = createPinia();
   setActivePinia(pinia);
 
@@ -81,9 +106,10 @@ export function mountTaskComposable<T>(
     global: {
       plugins: [[VueQueryPlugin, { queryClient: runtime.queryClient }], pinia, i18n],
       provide: {
-        [taskUiHost.TASK_SERVICE_KEY as symbol]: options.service,
-        [taskUiHost.SERVER_STATE_RUNTIME_KEY]: runtime,
-        [taskUiHost.SERVER_STATE_IDENTITY_SCOPE_KEY]: resolveIdentityScope,
+        [TASK_UI_HOST_KEY as symbol]: host,
+        [host.TASK_SERVICE_KEY as symbol]: options.service,
+        [host.SERVER_STATE_RUNTIME_KEY]: runtime,
+        [host.SERVER_STATE_IDENTITY_SCOPE_KEY]: resolveIdentityScope,
       },
     },
   });

@@ -6,7 +6,7 @@ import type {
   PermissionSettings,
   PermissionSnapshot,
 } from '@memoflow/ai-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import AIPermissionSettings from './AIPermissionSettings.vue';
 
 const now = Date.UTC(2026, 10, 24, 8, 0);
@@ -79,9 +79,12 @@ function renderSection(initial: PermissionSnapshot) {
   return {
     components: { AIPermissionSettings },
     setup() {
+      // The host is resolved inside the story setup so it binds to the
+      // Storybook app scope (#1677 决策 2).
+      const settingHost = useSettingUiHost();
       let state = initial;
       provide(
-        settingUiHost.AI_LOCAL_AGENT_KEY as symbol,
+        settingHost.AI_LOCAL_AGENT_KEY as symbol,
         {
           permissions: async (command: PermissionCommand) => {
             if (command.action === 'settings') state = { ...state, settings: command.settings };

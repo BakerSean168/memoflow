@@ -11,14 +11,15 @@ import type {
   LocalMcpEndpoint,
 } from '@memoflow/ai-contracts';
 import { useSettingIdentityScope } from '../composables/useSettingIdentityScope';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
 const emit = defineEmits<{ 'open-activity': [] }>();
 
 const { SettingsDialogShell, SettingsObjectCard, SettingsSection, SettingsStatusBlock } =
-  settingUiHost.components;
+  settingHost.components;
 const { t } = useI18n();
-const local = inject(settingUiHost.AI_LOCAL_AGENT_KEY, undefined);
+const local = inject(settingHost.AI_LOCAL_AGENT_KEY, undefined);
 const identityScope = useSettingIdentityScope();
 
 const clients = ref<LocalMcpClient[]>([]);

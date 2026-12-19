@@ -61,6 +61,9 @@ reports/ci-cd-platform/affected-shadow-*.md
 tsconfig.tsbuildinfo
 *.tsbuildinfo
 
+# #1688 mobile SQLite verification package: local self-test page build
+apps/mobile-capacitor/selftest-dist/
+
 # Test and debug files
 test-*.mjs
 !tools/test/test-target-governance.mjs
@@ -182,3 +185,6 @@ reasonix.toml
 # Native Windows development data and local developer builds
 .desktop-dev/
 apps/desktop/dist-developer/
+
+# #1688 mobile SQLite verification package: captured local evidence (not committed)
+apps/mobile-capacitor/.selftest-evidence/

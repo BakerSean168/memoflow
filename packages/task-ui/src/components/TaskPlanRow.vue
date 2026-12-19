@@ -162,9 +162,12 @@ import {
   getTaskPlanScheduleDate,
   getTaskPlanScheduleTimeDisplay,
 } from '../utils/task-plan-presentation';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 import type { MenuAction } from '../task-ui-host';
-const ActionableWrapper = taskUiHost.components['ActionableWrapper'];
+
+const taskHost = useTaskUiHost();
+
+const ActionableWrapper = taskHost.components['ActionableWrapper'];
 
 const props = defineProps<{ plan: TaskPlanViewModel; goalName?: string }>();
 const emit = defineEmits<{ view: []; abandon: []; delete: [] }>();

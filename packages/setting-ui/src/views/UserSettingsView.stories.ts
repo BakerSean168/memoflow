@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide } from 'vue';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { ok } from '@memoflow/transport-contracts/result';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import UserSettingsView from './UserSettingsView.vue';
 
 const presentation = {
@@ -89,7 +89,10 @@ const meta = {
   render: (args) => ({
     components: { UserSettingsView },
     setup() {
-      provide(settingUiHost.SETTING_SERVICE_KEY as symbol, settingService as never);
+      // The host is resolved inside the story setup so it binds to the
+      // Storybook app scope (#1677 决策 2).
+      const settingHost = useSettingUiHost();
+      provide(settingHost.SETTING_SERVICE_KEY as symbol, settingService as never);
       return { args };
     },
     template: '<UserSettingsView v-bind="args" />',

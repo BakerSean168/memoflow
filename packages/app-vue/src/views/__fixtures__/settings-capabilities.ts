@@ -8,12 +8,18 @@ import type {
   PermissionCommand,
   PermissionSnapshot,
 } from '@memoflow/ai-contracts';
-import type { DesktopStartupSnapshot, DesktopUpdateSnapshotDTO } from '@memoflow/desktop-contracts';
-import { settingUiHost, type SettingComposerDefaultsPort } from '@memoflow/setting-ui/host';
+import type {
+  DesktopStartupPatch,
+  DesktopStartupSnapshot,
+  DesktopUpdateSnapshotDTO,
+} from '@memoflow/desktop-contracts';
+import { useSettingUiHost, type SettingComposerDefaultsPort } from '@memoflow/setting-ui/host';
+import { DATA_PORTABILITY_SERVICE_KEY } from '../../di/keys';
 
 /** In-memory capabilities for the full settings stories. No live service is contacted. */
 export function provideSettingsCapabilities(): void {
-  const originalAi = settingUiHost.useAiFacade;
+  const settingHost = useSettingUiHost();
+  const originalAi = settingHost.useAiFacade;
   const providers = ref<AIProviderConfigClientDTO[]>([]);
   let composerDefault: ReturnType<SettingComposerDefaultsPort['readNewSessionDefault']> = {
     enabled: false,
@@ -22,7 +28,7 @@ export function provideSettingsCapabilities(): void {
   const unavailableProvider = async (): Promise<never> => {
     throw new Error('This Storybook example uses local providers only.');
   };
-  settingUiHost.useAiFacade = () => ({
+  settingHost.useAiFacade = () => ({
     providers,
     loadProviders: async () => providers.value,
     loadProviderCatalog: async () => [],
@@ -59,7 +65,7 @@ export function provideSettingsCapabilities(): void {
   });
 
   onBeforeUnmount(() => {
-    settingUiHost.useAiFacade = originalAi;
+    settingHost.useAiFacade = originalAi;
   });
 
   let startup: DesktopStartupSnapshot = {
@@ -67,9 +73,9 @@ export function provideSettingsCapabilities(): void {
     startHidden: false,
     closeToTray: true,
   };
-  provide(settingUiHost.DESKTOP_STARTUP_SERVICE_KEY, {
+  provide(settingHost.DESKTOP_STARTUP_SERVICE_KEY, {
     get: async () => ok(structuredClone(startup)),
-    update: async (patch) => {
+    update: async (patch: DesktopStartupPatch) => {
       startup = {
         ...startup,
         ...patch,
@@ -96,7 +102,7 @@ export function provideSettingsCapabilities(): void {
       installAuthority: 'memoflow',
     },
   };
-  provide(settingUiHost.DESKTOP_UPDATE_SERVICE_KEY, {
+  provide(settingHost.DESKTOP_UPDATE_SERVICE_KEY, {
     getSnapshot: async () => ok(updates),
     getDiagnostics: async () =>
       ok({
@@ -115,7 +121,7 @@ export function provideSettingsCapabilities(): void {
     restartAndInstall: async () => ok(updates),
     subscribe: () => () => undefined,
   });
-  provide(settingUiHost.DATA_PORTABILITY_SERVICE_KEY, {
+  provide(DATA_PORTABILITY_SERVICE_KEY, {
     exportPortableDataV3: async () =>
       ok({
         fileName: 'memoflow-backup.json',
@@ -178,7 +184,7 @@ export function provideSettingsCapabilities(): void {
     account: { type: 'chatgpt', email: 'demo@example.com' },
     models: [{ id: 'demo-model', name: 'Demo model' }],
   };
-  provide(settingUiHost.AI_AGENT_REGISTRY_KEY, {
+  provide(settingHost.AI_AGENT_REGISTRY_KEY, {
     list: async () => ({ instances: structuredClone(instances), bindings: [] }),
     execute: async (command) => {
       if (command.action === 'update') {
@@ -194,7 +200,7 @@ export function provideSettingsCapabilities(): void {
     rules: [],
     audit: [],
   };
-  provide(settingUiHost.AI_LOCAL_AGENT_KEY, {
+  provide(settingHost.AI_LOCAL_AGENT_KEY, {
     listConnections: async () => structuredClone(connections),
     cachedCatalogConnection: async () => structuredClone(ready),
     probeConnection: async () => structuredClone(ready),

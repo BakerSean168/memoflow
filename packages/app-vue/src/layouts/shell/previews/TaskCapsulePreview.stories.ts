@@ -6,7 +6,7 @@ import {
   createMockTaskPlan,
   createMockTaskOccurrence,
 } from '@memoflow/task-contracts/test-support/task.mock';
-import { taskUiHost } from '@memoflow/task-ui/host';
+import { useTaskUiHost } from '@memoflow/task-ui/host';
 import { useTaskStore } from '@memoflow/task-ui';
 import TaskCapsulePreview from './TaskCapsulePreview.vue';
 
@@ -18,7 +18,8 @@ const meta = {
     components: { TaskCapsulePreview },
     setup() {
       const now = Date.now();
-      const date = taskUiHost.getProductTodayYmd();
+      const taskHost = useTaskUiHost();
+      const date = taskHost.getProductTodayYmd();
       const statuses = parameters.terminal
         ? (['Completed', 'Missed', 'Skipped'] as const)
         : ([
@@ -66,27 +67,27 @@ const meta = {
               : [],
         }),
       );
-      const runtime = taskUiHost.useServerStateRuntime();
-      const scope = taskUiHost.useServerStateIdentityScope()();
-      const key = taskUiHost.taskOccurrenceQueryKeys.range(
+      const runtime = taskHost.useServerStateRuntime();
+      const scope = taskHost.useServerStateIdentityScope()();
+      const key = taskHost.taskOccurrenceQueryKeys.range(
         scope,
-        taskUiHost.startOfDayMs(now),
-        taskUiHost.endOfDayMs(now),
+        taskHost.startOfDayMs(now),
+        taskHost.endOfDayMs(now),
         true,
       );
       runtime.queryClient.removeQueries({
-        queryKey: taskUiHost.taskOccurrenceQueryKeys.ranges(scope),
+        queryKey: taskHost.taskOccurrenceQueryKeys.ranges(scope),
       });
       for (const plan of plans)
         runtime.queryClient.removeQueries({
-          queryKey: taskUiHost.taskPlanQueryKeys.detail(scope, String(plan.id)),
+          queryKey: taskHost.taskPlanQueryKeys.detail(scope, String(plan.id)),
         });
       const store = useTaskStore();
       store.$reset();
       if (parameters.mode === 'cached')
         runtime.queryClient.setQueryData(key, rows, { updatedAt: 1 });
       let reads = 0;
-      provide(taskUiHost.TASK_SERVICE_KEY, {
+      provide(taskHost.TASK_SERVICE_KEY, {
         listOccurrencesByDateRange: async () => {
           if (parameters.mode === 'loading') return new Promise(() => {});
           if (parameters.mode === 'cached' || (parameters.mode === 'error' && reads++ === 0))

@@ -18,6 +18,7 @@ import {
 } from '@memoflow/task-contracts';
 import type { TaskPlanWorkspace } from '@memoflow/task-workspace-contracts';
 import type { TaskPlanViewModel } from '../components/types';
+import type { TaskUiProductTimePort } from '../task-ui-host';
 import {
   formatTaskReminderAbsoluteTime,
   getTaskPlanScheduleDate,
@@ -121,9 +122,10 @@ export function resolveReminderUnitLabel(t: Translate, unit: ReminderTimeUnit | 
 export function formatReminderTriggerLabel(
   t: Translate,
   trigger: TaskReminderConfigDTO['triggers'][number],
+  host: TaskUiProductTimePort,
 ): string {
   if (trigger.type === TaskReminderType.Absolute && trigger.absoluteTime != null) {
-    return formatTaskReminderAbsoluteTime(trigger.absoluteTime);
+    return formatTaskReminderAbsoluteTime(trigger.absoluteTime, host);
   }
   if (
     trigger.type === TaskReminderType.Relative &&

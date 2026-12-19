@@ -11,9 +11,10 @@ import type {
   LocalAgentDriver,
   LocalAgentStatus,
 } from '@memoflow/ai-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import ProviderSetupSection from './ProviderSetupSection.vue';
 import ProviderAuthenticationSection from './ProviderAuthenticationSection.vue';
+const settingHost = useSettingUiHost();
 
 const props = withDefaults(
   defineProps<{
@@ -42,7 +43,7 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ finish: [] }>();
 const { t } = useI18n();
-const { SettingsPropertyRow } = settingUiHost.components;
+const { SettingsPropertyRow } = settingHost.components;
 
 const activeDriver = computed<LocalAgentDriver>(
   () => props.driver ?? props.connection?.driver ?? 'custom-acp',

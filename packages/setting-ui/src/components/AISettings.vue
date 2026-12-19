@@ -24,17 +24,21 @@ import type {
   PermissionSnapshot,
 } from '@memoflow/ai-contracts';
 import { useSettingIdentityScope } from '../composables/useSettingIdentityScope';
-import { AddProviderInstanceDialog, settingUiHost } from '../setting-ui-host';
+import { AddProviderInstanceDialog, useSettingUiHost } from '../setting-ui-host';
 
 export type AISettingsPage = 'overview' | 'mcp-clients' | 'permissions' | 'activity';
 export type AIActivityTab = 'mcp' | 'permissions';
 
-const { SettingsSection, SettingsStatusBlock, ProviderInstanceIcon } = settingUiHost.components;
 import ProviderSettingsPanel from './ProviderSettingsPanel.vue';
 import AIActivitySettings from './AIActivitySettings.vue';
 import AIPermissionSettings from './AIPermissionSettings.vue';
 import ExternalMcpClients from './ExternalMcpClients.vue';
 import NewSessionDefaultSettings from './NewSessionDefaultSettings.vue';
+
+// The host is resolved first: the component destructures its shared building
+// blocks from the scoped host (#1677 决策 2).
+const settingHost = useSettingUiHost();
+const { SettingsSection, SettingsStatusBlock, ProviderInstanceIcon } = settingHost.components;
 
 const props = withDefaults(
   defineProps<{
@@ -46,9 +50,9 @@ const page = defineModel<AISettingsPage>('page', { default: 'overview' });
 const activityTab = defineModel<AIActivityTab>('activityTab', { default: 'mcp' });
 
 const { t } = useI18n();
-const registry = inject(settingUiHost.AI_AGENT_REGISTRY_KEY, undefined);
-const local = inject(settingUiHost.AI_LOCAL_AGENT_KEY, undefined);
-const ai = settingUiHost.useAiFacade();
+const registry = inject(settingHost.AI_AGENT_REGISTRY_KEY, undefined);
+const local = inject(settingHost.AI_LOCAL_AGENT_KEY, undefined);
+const ai = settingHost.useAiFacade();
 const identityScope = useSettingIdentityScope();
 
 const snapshot = ref<AgentRegistrySnapshot | null>(null);
@@ -83,7 +87,7 @@ let lastNavSource: Exclude<AISettingsPage, 'overview'> | null = null;
 // The authorization flow may finish while a previously started catalogue
 // probe is still pending. Older replies must not overwrite verified models.
 const probeEpochs = new Map<string, number>();
-const instances = computed(() => settingUiHost.sortAgentInstances(snapshot.value?.instances ?? []));
+const instances = computed(() => settingHost.sortAgentInstances(snapshot.value?.instances ?? []));
 const selected = computed(
   () => instances.value.find((item) => item.instanceId === selectedId.value) ?? null,
 );
@@ -151,7 +155,7 @@ function openActivity(targetTab: AIActivityTab) {
 }
 
 function failureMessage(error: unknown) {
-  return settingUiHost.getAIErrorMessage(error, t, 'setting.agentInstances.instanceSaveError');
+  return settingHost.getAIErrorMessage(error, t, 'setting.agentInstances.instanceSaveError');
 }
 function statusLabel(instance: AgentInstance) {
   if (!instance.enabled) return t('setting.ai.inactiveProvider');
@@ -159,7 +163,7 @@ function statusLabel(instance: AgentInstance) {
   const status = statuses.value[instance.instanceId];
   if (status?.status === 'ready')
     return (
-      settingUiHost.getNativeAgentExecutionFailureMessage(status.lastExecutionFailure, t) ||
+      settingHost.getNativeAgentExecutionFailureMessage(status.lastExecutionFailure, t) ||
       t('setting.agentInstances.discoveredModels', {
         count: status.models.length,
       })

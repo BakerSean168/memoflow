@@ -16,9 +16,15 @@ beforeAll(async () => {
   // module boundary.
   const { GOAL_UI_HOST_KEY, createGoalUiHost } = await import('@ai-ui-test-host/di/goal-ui-host');
   const goalHost = createGoalUiHost();
+  // Settings surfaces rendered from ai-ui (e.g. AddProviderInstanceDialog) also
+  // resolve their host through the same app-vue test seam.
+  const { SETTING_UI_HOST_KEY, createSettingUiHost } =
+    await import('@ai-ui-test-host/di/setting-ui-host');
+  const settingHost = createSettingUiHost();
   config.global.provide = {
     ...(config.global.provide ?? {}),
     [AI_UI_HOST_KEY as symbol]: host,
     [GOAL_UI_HOST_KEY as symbol]: goalHost,
+    [SETTING_UI_HOST_KEY as symbol]: settingHost,
   };
 }, 60_000);

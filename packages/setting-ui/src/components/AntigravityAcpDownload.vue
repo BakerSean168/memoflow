@@ -4,7 +4,8 @@ import { Download, ExternalLink } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import { SystemChannels } from '@memoflow/desktop-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
+const settingHost = useSettingUiHost();
 
 /**
  * A user-initiated download entry, not a silent native installation.
@@ -18,7 +19,7 @@ const AGY_ACP_REGISTRY =
 
 const props = defineProps<{ disabled?: boolean }>();
 const { t } = useI18n();
-const bridge = inject(settingUiHost.DESKTOP_BRIDGE_KEY, undefined);
+const bridge = inject(settingHost.DESKTOP_BRIDGE_KEY, undefined);
 const isWindows = /Windows/i.test(typeof navigator === 'undefined' ? '' : navigator.userAgent);
 const opening = ref(false);
 const failed = ref(false);

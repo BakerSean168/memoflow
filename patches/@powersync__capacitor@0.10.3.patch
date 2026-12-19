@@ -1,0 +1,27 @@
+diff --git a/package.json b/package.json
+index f8e49233102806d3d175ae2b0c8ced5605dd6ca2..590fbef6a475cbeddeaa6c13f2a4ff4b2f7360cf 100644
+--- a/package.json
++++ b/package.json
+@@ -32,7 +32,8 @@
+         "types": "./dist/plugin.d.cts",
+         "default": "./dist/plugin.cjs"
+       }
+-    }
++    },
++    "./package.json": "./package.json"
+   },
+   "author": "POWERSYNC",
+   "license": "Apache-2.0",
+diff --git a/android/build.gradle b/android/build.gradle
+index 0e26a92e4537a2279ff5cd9f6f7437bbce68a2e8..feb6d78cde25058daf5d73af0b1b50bdc7f2030a 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -36,7 +36,7 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
+-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
++            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+         }
+     }
+     lintOptions {

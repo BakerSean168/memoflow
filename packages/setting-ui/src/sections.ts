@@ -19,25 +19,23 @@
  * section is eager because it is the default landing view.
  */
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue';
-import {
-  AppWindow,
-  Bot,
-  Database,
-  Download,
-  History,
-  Keyboard,
-  KeyRound,
-  Laptop,
-  Palette,
-  Plug,
-  Power,
-  Puzzle,
-  ShieldCheck,
-  User,
-  Wrench,
-} from '@lucide/vue';
+import { Puzzle } from '@lucide/vue';
 import type { SettingsSectionDescriptor } from '@memoflow/ui-host-contracts';
-import UserPreferenceSettingsSection from './components/UserPreferenceSettingsSection.vue';
+
+export { createRegionalFormatPreview } from './composables/regionalFormatPreview';
+export { useUserPreferences } from './composables/useUserPreferences';
+export { usePreferencePortability } from './composables/usePreferencePortability';
+export {
+  dispatchPreferenceTablesChanged,
+  isPreferenceTablesChanged,
+} from './composables/preferenceChangeEvent';
+export { applyAccent, applyThemeMode } from './composables/useThemeSync';
+export { usePresentationPreferenceStore } from './stores/presentation-preference-store';
+export {
+  createSettingsSectionResetRegistry,
+  SETTINGS_SECTION_RESET_KEY,
+  useSettingsSectionReset,
+} from './composables/useSettingsSectionReset';
 
 /**
  * Read-only web fallback for the Knowledge section.
@@ -58,7 +56,10 @@ export { default as KnowledgeDesktopOnlySection } from './components/KnowledgeDe
  * the `settings-tab-*` stub contract rely on. The forwarder keeps the async chunk
  * boundary and restores the name; props, emits and slots pass straight through.
  */
-function lazySection(name: string, loader: () => Promise<{ default: Component }>): Component {
+export function lazySection(
+  name: string,
+  loader: () => Promise<{ default: Component }>,
+): Component {
   const asyncComponent = defineAsyncComponent(loader);
   return defineComponent({
     name,
@@ -69,43 +70,6 @@ function lazySection(name: string, loader: () => Promise<{ default: Component }>
   });
 }
 
-const KeyboardSettings = lazySection(
-  'KeyboardSettings',
-  () => import('./components/KeyboardSettings.vue'),
-);
-const AISettings = lazySection('AISettings', () => import('./components/AISettings.vue'));
-const ToolsSettingsSection = lazySection(
-  'ToolsSettingsSection',
-  () => import('./components/tools/ToolsSettingsSection.vue'),
-);
-const ExternalMcpClients = lazySection(
-  'ExternalMcpClients',
-  () => import('./components/ExternalMcpClients.vue'),
-);
-const AIPermissionSettings = lazySection(
-  'AIPermissionSettings',
-  () => import('./components/AIPermissionSettings.vue'),
-);
-const AIActivitySettings = lazySection(
-  'AIActivitySettings',
-  () => import('./components/AIActivitySettings.vue'),
-);
-const AccountSettingsSection = lazySection(
-  'AccountSettingsSection',
-  () => import('./components/AccountSettingsSection.vue'),
-);
-const DataSettingsSection = lazySection(
-  'DataSettingsSection',
-  () => import('./components/DataSettingsSection.vue'),
-);
-const DesktopStartupSettingsSection = lazySection(
-  'DesktopStartupSettingsSection',
-  () => import('./components/DesktopStartupSettingsSection.vue'),
-);
-const DesktopUpdateSettingsSection = lazySection(
-  'DesktopUpdateSettingsSection',
-  () => import('./components/DesktopUpdateSettingsSection.vue'),
-);
 const PluginSettingsSection = lazySection(
   'PluginSettingsSection',
   () => import('./components/PluginSettingsSection.vue'),
@@ -114,131 +78,16 @@ const PluginSettingsSection = lazySection(
 /**
  * The sections owned by the Settings hub, in their stable navigation order.
  *
- * `notifications` and `knowledge` are intentionally absent: the Notifications
- * section is owned by `@memoflow/notification-ui`, and the editable Knowledge
- * section is owned by `@memoflow/repository-ui`. Both are registered by the
- * composition root, which also supplies the Knowledge read-only web fallback.
+ * The app-vue runtime owns `appearance`, `shortcuts`, `ai`, `ai-tools`, `data`, `startup` and `updates`. The domain sections
+ * `notifications`, `account`/`account-devices`/`account-applications`/
+ * `account-tokens` and `knowledge` are intentionally absent: the Notifications
+ * section is owned by `@memoflow/notification-ui`, the Account group by
+ * `@memoflow/account-ui`, and the editable Knowledge section by
+ * `@memoflow/repository-ui`. All are registered by the composition root, which
+ * also supplies the Knowledge read-only web fallback.
  */
 export function createSettingHubSections(): readonly SettingsSectionDescriptor[] {
   return [
-    {
-      id: 'appearance',
-      labelKey: 'setting.groups.appearance',
-      order: 10,
-      group: 'general',
-      groupLabelKey: 'setting.categories.general',
-      icon: Palette,
-      component: UserPreferenceSettingsSection,
-    },
-    {
-      id: 'shortcuts',
-      labelKey: 'setting.groups.shortcuts',
-      order: 20,
-      group: 'general',
-      groupLabelKey: 'setting.categories.general',
-      icon: Keyboard,
-      component: KeyboardSettings,
-    },
-    {
-      id: 'ai',
-      labelKey: 'setting.groups.aiProviders',
-      order: 40,
-      group: 'agents',
-      groupLabelKey: 'setting.categories.agents',
-      icon: Bot,
-      wide: true,
-      component: AISettings,
-    },
-    {
-      id: 'ai-tools',
-      labelKey: 'setting.groups.aiTools',
-      order: 50,
-      group: 'agents',
-      groupLabelKey: 'setting.categories.agents',
-      icon: Wrench,
-      wide: true,
-      component: ToolsSettingsSection,
-    },
-    {
-      id: 'ai-mcp',
-      labelKey: 'setting.groups.aiMcp',
-      order: 60,
-      group: 'agents',
-      groupLabelKey: 'setting.categories.agents',
-      icon: Plug,
-      wide: true,
-      component: ExternalMcpClients,
-      isAvailable: (availability) => Boolean(availability.aiLocalAgent),
-    },
-    {
-      id: 'ai-permissions',
-      labelKey: 'setting.groups.aiPermissions',
-      order: 70,
-      group: 'agents',
-      groupLabelKey: 'setting.categories.agents',
-      icon: ShieldCheck,
-      wide: true,
-      component: AIPermissionSettings,
-      isAvailable: (availability) => Boolean(availability.aiLocalAgent),
-    },
-    {
-      id: 'ai-activity',
-      labelKey: 'setting.groups.aiActivity',
-      order: 80,
-      group: 'agents',
-      groupLabelKey: 'setting.categories.agents',
-      icon: History,
-      wide: true,
-      component: AIActivitySettings,
-      isAvailable: (availability) => Boolean(availability.aiLocalAgent),
-    },
-    {
-      id: 'account',
-      labelKey: 'setting.groups.accountProfile',
-      order: 90,
-      group: 'account',
-      groupLabelKey: 'setting.categories.account',
-      icon: User,
-      component: AccountSettingsSection,
-    },
-    {
-      id: 'account-devices',
-      labelKey: 'setting.groups.accountDevices',
-      order: 100,
-      group: 'account',
-      groupLabelKey: 'setting.categories.account',
-      icon: Laptop,
-      component: AccountSettingsSection,
-    },
-    {
-      id: 'account-applications',
-      labelKey: 'setting.groups.accountApplications',
-      order: 110,
-      group: 'account',
-      groupLabelKey: 'setting.categories.account',
-      icon: AppWindow,
-      component: AccountSettingsSection,
-      isAvailable: (availability) => Boolean(availability.externalAgents),
-    },
-    {
-      id: 'account-tokens',
-      labelKey: 'setting.groups.accountTokens',
-      order: 120,
-      group: 'account',
-      groupLabelKey: 'setting.categories.account',
-      icon: KeyRound,
-      component: AccountSettingsSection,
-      isAvailable: (availability) => Boolean(availability.externalAgents),
-    },
-    {
-      id: 'data',
-      labelKey: 'setting.groups.data',
-      order: 140,
-      group: 'workspace',
-      groupLabelKey: 'setting.categories.workspace',
-      icon: Database,
-      component: DataSettingsSection,
-    },
     {
       id: 'plugins',
       labelKey: 'setting.groups.plugins',
@@ -248,26 +97,6 @@ export function createSettingHubSections(): readonly SettingsSectionDescriptor[]
       icon: Puzzle,
       component: PluginSettingsSection,
       isAvailable: (availability) => availability.desktopStartup,
-    },
-    {
-      id: 'startup',
-      labelKey: 'setting.groups.startup',
-      order: 160,
-      group: 'desktop',
-      groupLabelKey: 'setting.categories.desktop',
-      icon: Power,
-      component: DesktopStartupSettingsSection,
-      isAvailable: (availability) => availability.desktopStartup,
-    },
-    {
-      id: 'updates',
-      labelKey: 'setting.groups.updates',
-      order: 170,
-      group: 'desktop',
-      groupLabelKey: 'setting.categories.desktop',
-      icon: Download,
-      component: DesktopUpdateSettingsSection,
-      isAvailable: (availability) => availability.desktopUpdate,
     },
   ];
 }

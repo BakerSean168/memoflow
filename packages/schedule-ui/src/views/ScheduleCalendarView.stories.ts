@@ -19,7 +19,7 @@ import {
 // mirrors that seam without mounting the full shell. Both UI packages meet only
 // through the injection key owned by the Task host.
 // eslint-disable-next-line @nx/enforce-module-boundaries
-import { taskUiHost } from '@memoflow/task-ui/host';
+import { useTaskUiHost } from '@memoflow/task-ui/host';
 import ScheduleCalendarView from './ScheduleCalendarView.vue';
 import { createScheduleStoryEvent } from '../components/story-fixtures';
 
@@ -137,18 +137,19 @@ const taskOccurrence: TaskOccurrenceClientDTO = createMockTaskOccurrence({
 
 function installCalendarPorts(parameters: CalendarStoryParameters) {
   const scheduleHost = useScheduleUiHost();
+  const taskHost = useTaskUiHost();
   const entries =
     parameters.mode === 'empty' ? [] : parameters.overlapping ? overlapEntries : baseEntries;
   provide(scheduleHost.SCHEDULE_SERVICE_KEY, {
     getSchedulesByAccount: async () => ({ ok: true, data: entries }),
   } as unknown as ScheduleClientPort);
-  provide(taskUiHost.TASK_SERVICE_KEY, {
+  provide(taskHost.TASK_SERVICE_KEY, {
     listOccurrencesByDateRange: async () => ({
       ok: true,
       data: parameters.mode === 'empty' ? [] : [taskOccurrence],
     }),
     listPlans: async () => ({ ok: true, data: { plans: [taskPlan], total: 1 } }),
-  } as unknown as InjectionValue<typeof taskUiHost.TASK_SERVICE_KEY>);
+  } as unknown as InjectionValue<typeof taskHost.TASK_SERVICE_KEY>);
   provide(scheduleHost.GOAL_SERVICE_KEY, {
     listGoals: async () => ({
       ok: true,

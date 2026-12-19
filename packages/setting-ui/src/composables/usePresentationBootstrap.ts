@@ -1,7 +1,7 @@
 import { unwrapOrThrowError } from '@memoflow/transport-contracts/result';
 import type { UserPreferenceProfile } from '@memoflow/setting-contracts';
 import { usePresentationPreferenceStore } from '../stores/presentation-preference-store';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import { isPreferenceTablesChanged } from './preferenceChangeEvent';
 
 /**
@@ -14,9 +14,12 @@ import { isPreferenceTablesChanged } from './preferenceChangeEvent';
  * is performed here.
  */
 export function usePresentationBootstrap() {
+  // The host is resolved inside the composable so it binds to the caller's
+  // component scope instead of a module-level singleton (#1677 决策 2).
+  const settingHost = useSettingUiHost();
   const presentationStore = usePresentationPreferenceStore();
-  const settingService = settingUiHost.useStrictInject(
-    settingUiHost.SETTING_SERVICE_KEY,
+  const settingService = settingHost.useStrictInject(
+    settingHost.SETTING_SERVICE_KEY,
     'SettingService',
   );
 
@@ -57,7 +60,7 @@ export function usePresentationBootstrap() {
           await settingService.getPreferenceProfile(),
         );
         presentationStore.syncFromUserPreferenceProfile(profile);
-        settingUiHost.setProductTimePreferences(profile);
+        settingHost.setProductTimePreferences(profile);
       } catch (error) {
         // Presentation bootstrap is best-effort. The local browser/device
         // defaults remain active until a canonical profile can be loaded.

@@ -268,10 +268,13 @@ import ChecklistSection from './sections/ChecklistSection.vue';
 import { useTaskPlanForm } from '../../composables/useTaskPlanForm';
 import type { TaskPlanFormEmits, TaskPlanFormProps, TaskPlanViewModel } from '../types';
 import { getTaskPlanScheduleTimeDisplay } from '../../utils/task-plan-presentation';
-import { taskUiHost } from '../../task-ui-host';
-const LabelPicker = taskUiHost.components['LabelPicker'];
-const ProductAutoTextarea = taskUiHost.components['ProductAutoTextarea'];
-const ProductPropertyChip = taskUiHost.components['ProductPropertyChip'];
+import { useTaskUiHost } from '../../task-ui-host';
+
+const taskHost = useTaskUiHost();
+
+const LabelPicker = taskHost.components['LabelPicker'];
+const ProductAutoTextarea = taskHost.components['ProductAutoTextarea'];
+const ProductPropertyChip = taskHost.components['ProductPropertyChip'];
 
 const { t } = useI18n();
 const props = withDefaults(defineProps<TaskPlanFormProps>(), {
@@ -306,7 +309,7 @@ const {
   options: labelOptions,
   isLoading: labelsLoading,
   createLabel,
-} = taskUiHost.useLabelCatalog();
+} = taskHost.useLabelCatalog();
 
 const taskPlanBeingEdited = computed(() => props.modelValue);
 const goals = computed(() => props.goals ?? []);

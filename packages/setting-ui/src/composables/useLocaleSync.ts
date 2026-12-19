@@ -13,7 +13,7 @@
 import { watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { usePresentationPreferenceStore } from '../stores/presentation-preference-store';
-import { settingUiHost, type SettingLocale } from '../setting-ui-host';
+import { useSettingUiHost, type SettingLocale } from '../setting-ui-host';
 
 const SUPPORTED: SettingLocale[] = ['zh-CN', 'en-US'];
 
@@ -22,6 +22,9 @@ function isSupportedLocale(v: unknown): v is SettingLocale {
 }
 
 export function useLocaleSync() {
+  // The host is resolved inside the composable so it binds to the caller's
+  // component scope instead of a module-level singleton (#1677 决策 2).
+  const settingHost = useSettingUiHost();
   const { locale } = useI18n({ useScope: 'global' });
   const store = usePresentationPreferenceStore();
 
@@ -30,7 +33,7 @@ export function useLocaleSync() {
     const lang = store.resolvedLocale;
     if (isSupportedLocale(lang)) {
       if (lang !== locale.value) {
-        await settingUiHost.setI18nLocale(lang);
+        await settingHost.setI18nLocale(lang);
       }
 
       document.documentElement.lang = lang;

@@ -21,6 +21,7 @@ import {
 } from '@memoflow/ai-contracts';
 import { nextHistoryTimestamp } from '../../../../shared/history-order';
 import { nativeSessionTransition } from '../../../t3-engine/native-session-transition';
+import type { LocalAgentRuntimeStore } from '../../../t3-engine/runtime-ports';
 import { LocalAgentError } from '../../../../shared/local-agent-error';
 
 const StoredConversationSchema = LocalAgentConversationSchema.extend({
@@ -76,7 +77,7 @@ function connectionFingerprint(connection: LocalAgentConnection) {
 }
 
 /** Profile-scoped local records. Native checkpoints and credentials are never copied here. */
-export class LocalAgentRepository {
+export class LocalAgentRepository implements LocalAgentRuntimeStore {
   constructor(private readonly db: IElectronDatabase) {}
 
   /** Called only while the Profile descriptor is pending, before markReady.

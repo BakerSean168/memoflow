@@ -558,17 +558,17 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/AppearanceSettings.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/AppearanceSettings.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/AppearanceSettings.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/AppearanceSettings.stories.ts",
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/LocaleSettings.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/LocaleSettings.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/LocaleSettings.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/LocaleSettings.stories.ts",
       "status": "present"
     },
     {
@@ -579,10 +579,10 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/SettingAdvancedActions.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/SettingAdvancedActions.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/SettingAdvancedActions.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/SettingAdvancedActions.stories.ts",
       "status": "present"
     },
     {
@@ -593,10 +593,10 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/KeyboardSettings.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/KeyboardSettings.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/KeyboardSettings.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/KeyboardSettings.stories.ts",
       "status": "present"
     },
     {
@@ -943,22 +943,22 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/DesktopUpdateSettingsSection.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/DesktopUpdateSettingsSection.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/DesktopUpdateSettingsSection.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/DesktopUpdateSettingsSection.stories.ts",
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/DataSettingsSection.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/DataSettingsSection.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/DataSettingsSection.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/DataSettingsSection.stories.ts",
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/AccountSettingsSection.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/account-ui/src/account/components/AccountSettingsSection.vue",
+      "package": "@memoflow/account-ui",
       "kind": "component",
       "storyPath": "packages/app-vue/src/views/AccountSettingsSection.stories.ts",
       "status": "present"

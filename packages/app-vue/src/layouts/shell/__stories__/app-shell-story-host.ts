@@ -112,13 +112,6 @@ const STAND_IN_PATHS = [
   '/notifications',
 ];
 
-function installRendererHosts(): void {
-  // Setting and Task hosts still use the module binder; the Goal host is
-  // provided explicitly once the Vue app exists (#1677 决策 2).
-  installSettingUiHost();
-  installTaskUiHost();
-}
-
 function standIn(module: string, detail: string): Component {
   return defineComponent({
     name: `Panorama${module}StandIn`,
@@ -389,8 +382,6 @@ const PanoramaRoot = defineComponent({
 });
 
 export async function mountPanoramaShell(options: PanoramaMountOptions): Promise<PanoramaHandle> {
-  installRendererHosts();
-
   const now = Date.now();
   const facts = createPanoramaFacts(options.density, now);
   const viewport = options.viewport ?? { width: 1440, height: 900 };
@@ -401,6 +392,7 @@ export async function mountPanoramaShell(options: PanoramaMountOptions): Promise
     : { bridge: null, restore: () => {} };
 
   const app = createApp(PanoramaRoot);
+  installSettingUiHost(app);
   installGoalUiHost(app);
   installAccountUiHost(app);
   installAiUiHost(app);
@@ -408,6 +400,7 @@ export async function mountPanoramaShell(options: PanoramaMountOptions): Promise
   installNotificationUiHost(app);
   installRepositoryUiHost(app);
   installScheduleUiHost(app);
+  installTaskUiHost(app);
   const pinia = createPinia();
   const i18n = createI18n({
     legacy: false,

@@ -8,8 +8,6 @@ import {
   ProductSingleSelectFilter,
 } from '@task-ui-test-host/shared/components';
 import TaskPageToolbar from './TaskPageToolbar.vue';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 const i18n = createI18n({
   legacy: false,

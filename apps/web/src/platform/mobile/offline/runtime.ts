@@ -1,0 +1,382 @@
+/**
+ * Mobile Task offline composition root (#1688 M1-B).
+ *
+ * Boots inside the bundled Capacitor WebView before the Vue app mounts:
+ * 1. opens a per-server/per-profile/per-identity SQLite file with the locked
+ *    `@powersync/capacitor` driver and the shared desktop `PowerSyncAppSchema`;
+ * 2. composes the transport-neutral Task module with PowerSync repositories;
+ * 3. attaches the Bearer connector only while foreground + online (no
+ *    background heartbeat), reconnecting on foreground/network recovery;
+ * 4. turns local `watch` emissions into the existing query invalidation intents
+ *    so the Task UI refreshes from the local database.
+ */
+import { PowerSyncDatabase } from '@powersync/capacitor';
+import {
+  createTaskModule,
+  createTaskPowerSyncRepositories,
+  createTaskRuntimeContribution,
+  type TaskModuleInstance,
+} from '@memoflow/task/mobile';
+import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
+import { createTimeContext, type UserTimeContextPort } from '@memoflow/time';
+
+import { getCapacitorGlobal } from '../capacitor';
+import type { WebRuntime } from '../runtime';
+import { getWebServerStateRuntime } from '../../server-state';
+import { mobileDatabaseFilename } from './db-filename';
+import { MobilePowerSyncConnector } from './connector';
+import { createOfflineTaskClient } from './offline-task-client';
+
+export interface MobileTaskStartupTiming {
+  readonly dbFilename: string;
+  readonly dbOpenMs: number;
+  readonly taskFactoryMs: number;
+  readonly watchFirstFrameMs: number | null;
+  readonly mobileOfflineInitMs: number;
+  readonly bootStartedAt: number | null;
+  readonly totalSinceBootMs: number | null;
+  readonly runtimeInitMs?: number;
+  readonly authSessionMs?: number;
+  readonly appReadyMs?: number;
+}
+
+export interface MobileTaskOfflineRuntime {
+  readonly db: PowerSyncDatabase;
+  readonly dbFilename: string;
+  readonly taskClient: ReturnType<typeof createOfflineTaskClient>;
+  readonly taskInstance: TaskModuleInstance;
+  readonly startupTiming: MobileTaskStartupTiming;
+  isConnected(): boolean;
+  isForeground(): boolean;
+  isOnline(): boolean;
+  requestSync(reason?: string): void;
+  getPendingUploadCount(): Promise<number>;
+  shutdown(): Promise<void>;
+}
+
+export interface InitMobileTaskOfflineOptions {
+  readonly runtime: WebRuntime;
+  readonly getIdentityId: () => string;
+  readonly profile?: string;
+  readonly bootStartedAt?: number | null;
+}
+
+declare global {
+  interface Window {
+    __memoflowMobileStartupTiming?: MobileTaskStartupTiming;
+  }
+}
+
+let currentRuntime: MobileTaskOfflineRuntime | null = null;
+
+function log(message: string, details?: unknown): void {
+  if (details === undefined) console.info(`[mobile-task-offline] ${message}`);
+  else console.info(`[mobile-task-offline] ${message}`, details);
+}
+
+function warn(message: string, error: unknown): void {
+  console.warn(`[mobile-task-offline] ${message}`, error);
+}
+
+function createTimeContextPort(): UserTimeContextPort {
+  let timeZone = 'UTC';
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (zone) timeZone = zone;
+  } catch {
+    // Fall back to UTC when the host does not expose an IANA zone.
+  }
+  const context = createTimeContext({ timeZone, weekStartsOn: 1 });
+  return {
+    async getUserTimeContext() {
+      return context;
+    },
+  };
+}
+
+function asElectronDatabase(db: PowerSyncDatabase): IElectronDatabase {
+  return {
+    execute: (sql, parameters) => db.execute(sql, parameters),
+    getAll: <T>(sql: string, parameters?: unknown[]) => db.getAll<T>(sql, parameters),
+    getOptional: <T>(sql: string, parameters?: unknown[]) => db.getOptional<T>(sql, parameters),
+    get: <T>(sql: string, parameters?: unknown[]) => db.get<T>(sql, parameters),
+    writeTransaction: <T>(callback: (tx: IElectronDatabaseTransaction) => Promise<T>) =>
+      db.writeTransaction((tx) => callback(tx as unknown as IElectronDatabaseTransaction)),
+    watch: (sql, parameters, options) =>
+      db.watch(sql, parameters, options) as AsyncIterable<{
+        rows?: { _array?: readonly Record<string, unknown>[] };
+      }>,
+  };
+}
+
+interface CapacitorAppPlugin {
+  addListener?(
+    eventName: 'appStateChange',
+    listener: (state: { isActive: boolean }) => void,
+  ): Promise<{ remove(): Promise<void> | void }> | { remove(): Promise<void> | void };
+}
+
+interface ListenerHandle {
+  remove(): Promise<void> | void;
+}
+
+function addCapacitorAppListener(listener: (isActive: boolean) => void): ListenerHandle | null {
+  const app = getCapacitorGlobal()?.Plugins?.App as CapacitorAppPlugin | undefined;
+  if (!app || typeof app.addListener !== 'function') return null;
+  try {
+    const handle = app.addListener('appStateChange', (state) => listener(state.isActive));
+    return {
+      remove() {
+        void Promise.resolve(handle)
+          .then((resolved) => resolved?.remove?.())
+          .catch(() => undefined);
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function initMobileTaskOffline(
+  options: InitMobileTaskOfflineOptions,
+): Promise<MobileTaskOfflineRuntime | null> {
+  if (currentRuntime) return currentRuntime;
+  const initStartedAt = performance.now();
+  const identityAtBoot = options.getIdentityId();
+  const dbFilename = await mobileDatabaseFilename({
+    serverBaseUrl: options.runtime.selection.baseUrl ?? options.runtime.authBaseUrl,
+    profile: options.profile ?? 'default',
+    identityId: identityAtBoot,
+  });
+
+  const dbOpenStartedAt = performance.now();
+  // Dynamic import keeps the shared schema package out of the eager web bundle.
+  const schemaModule = await import('@memoflow/powersync-schema');
+  const db = new PowerSyncDatabase({
+    schema: schemaModule.PowerSyncAppSchema,
+    database: { dbFilename },
+  } as unknown as ConstructorParameters<typeof PowerSyncDatabase>[0]);
+  await db.init();
+  const dbOpenMs = Math.round((performance.now() - dbOpenStartedAt) * 100) / 100;
+
+  const factoryStartedAt = performance.now();
+  const electronDb = asElectronDatabase(db);
+  const repositories = createTaskPowerSyncRepositories(electronDb);
+  const taskInstance = createTaskModule({
+    taskPlanRepository: repositories.taskPlanRepository,
+    taskOccurrenceRepository: repositories.taskOccurrenceRepository,
+    taskWriteTransactionRunner: repositories.taskWriteTransactionRunner,
+    userTimeContextPort: createTimeContextPort(),
+    runtimeContributions: [createTaskRuntimeContribution()],
+  });
+  await taskInstance.start();
+  const taskFactoryMs = Math.round((performance.now() - factoryStartedAt) * 100) / 100;
+
+  const connector = new MobilePowerSyncConnector({
+    apiBaseUrl: options.runtime.apiBaseUrl,
+    getAccessToken: async () => options.runtime.getToken(),
+    guardedTables: new Set(schemaModule.POWERSYNC_VERSION_GUARDED_TABLES),
+  });
+
+  let disposed = false;
+  let foreground = typeof document === 'undefined' ? true : document.visibilityState !== 'hidden';
+  let online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  let connected = false;
+  let lifecycleTail: Promise<void> = Promise.resolve();
+  let watchFirstFrameResolve: (() => void) | null = null;
+  const watchFirstFrame = new Promise<void>((resolve) => {
+    watchFirstFrameResolve = resolve;
+  });
+  let watchFirstFrameSettled = false;
+
+  const identityScope = () => options.getIdentityId() || identityAtBoot;
+
+  const invalidate = (
+    target: 'task-plan' | 'task-occurrence',
+    source: 'powersync' | 'reconnect',
+  ) => {
+    const state = getWebServerStateRuntime();
+    const identity = identityScope();
+    if (!state || !identity) return;
+    void state.dispatcher
+      .invalidate({ target, identityScope: identity, source })
+      .catch((error) => warn(`invalidate ${target} failed`, error));
+  };
+
+  const invalidateTask = (source: 'powersync' | 'reconnect') => {
+    invalidate('task-plan', source);
+    invalidate('task-occurrence', source);
+  };
+
+  const markWatchFirstFrame = () => {
+    if (watchFirstFrameSettled) return;
+    watchFirstFrameSettled = true;
+    watchFirstFrameResolve?.();
+  };
+
+  const watchAbort = new AbortController();
+  const startWatch = (sql: string) => {
+    void (async () => {
+      let first = true;
+      try {
+        for await (const _frame of db.watch(sql, [], { signal: watchAbort.signal })) {
+          if (watchAbort.signal.aborted) break;
+          markWatchFirstFrame();
+          if (!first) invalidateTask('powersync');
+          first = false;
+        }
+      } catch (error) {
+        if (!watchAbort.signal.aborted) warn('task watch failed', error);
+      } finally {
+        markWatchFirstFrame();
+      }
+    })();
+  };
+  startWatch('SELECT id, version, updated_at, deleted_at FROM task_plans ORDER BY id');
+  startWatch('SELECT id, version, updated_at, deleted_at FROM task_occurrences ORDER BY id');
+
+  const syncNow = () => {
+    if (disposed || !foreground || !online) return;
+    lifecycleTail = lifecycleTail.then(async () => {
+      if (disposed || !foreground || !online || connected) return;
+      try {
+        await db.connect(connector);
+        connected = true;
+        log('sync connector attached', { online, foreground });
+        invalidateTask('reconnect');
+      } catch (error) {
+        connected = false;
+        warn('sync connect failed; local database stays available', error);
+      }
+    });
+  };
+
+  const pauseSync = () => {
+    lifecycleTail = lifecycleTail.then(async () => {
+      if (!connected) return;
+      try {
+        await db.disconnect();
+        log('sync connector detached');
+      } catch (error) {
+        warn('sync disconnect failed', error);
+      } finally {
+        connected = false;
+      }
+    });
+  };
+
+  const onForegroundChange = (isActive: boolean) => {
+    const next = isActive;
+    if (next === foreground) return;
+    foreground = next;
+    if (foreground && online) syncNow();
+    else if (!foreground) pauseSync();
+  };
+
+  const onVisibilityChange = () => {
+    onForegroundChange(document.visibilityState !== 'hidden');
+  };
+  const onOnline = () => {
+    online = true;
+    if (foreground) syncNow();
+  };
+  const onOffline = () => {
+    online = false;
+    pauseSync();
+  };
+
+  const appListener = addCapacitorAppListener(onForegroundChange);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+  }
+
+  const taskClient = createOfflineTaskClient({
+    instance: taskInstance,
+    planRepository: repositories.taskPlanRepository,
+    occurrenceRepository: repositories.taskOccurrenceRepository,
+    userTimeContextPort: createTimeContextPort(),
+    getIdentityId: identityScope,
+    onMutation: () => syncNow(),
+  });
+
+  // Start sync only when foreground + online; offline boot stays local-only.
+  syncNow();
+
+  // Record the first watch frame without blocking startup beyond a short budget.
+  const watchStartedAt = performance.now();
+  await Promise.race([watchFirstFrame, new Promise<void>((resolve) => setTimeout(resolve, 2_000))]);
+  const watchFirstFrameMs =
+    watchFirstFrameSettled && !disposed
+      ? Math.round((performance.now() - watchStartedAt) * 100) / 100
+      : null;
+
+  const mobileOfflineInitMs = Math.round((performance.now() - initStartedAt) * 100) / 100;
+  const startupTiming: MobileTaskStartupTiming = {
+    dbFilename,
+    dbOpenMs,
+    taskFactoryMs,
+    watchFirstFrameMs,
+    mobileOfflineInitMs,
+    bootStartedAt: options.bootStartedAt ?? null,
+    totalSinceBootMs:
+      typeof options.bootStartedAt === 'number' && options.bootStartedAt >= 0
+        ? Math.round((performance.now() - options.bootStartedAt) * 100) / 100
+        : null,
+  };
+  if (typeof window !== 'undefined') window.__memoflowMobileStartupTiming = startupTiming;
+  log('ready', startupTiming);
+
+  const runtime: MobileTaskOfflineRuntime = {
+    db,
+    dbFilename,
+    taskClient,
+    taskInstance,
+    startupTiming,
+    isConnected: () => connected,
+    isForeground: () => foreground,
+    isOnline: () => online,
+    requestSync: (reason?: string) => {
+      if (reason) log(`sync requested (${reason})`);
+      syncNow();
+    },
+    async getPendingUploadCount() {
+      const row = await db.get<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM ps_crud WHERE json_extract(data, '$.type') NOT IN ('accounts', 'ai_conversation_attention', 'ai_provider_configs', 'ai_provider_onboarding_sessions', 'ai_provider_secrets', 'ai_local_agent_connections', 'ai_local_conversations', 'ai_local_conversation_items', 'ai_local_mcp_clients', 'ai_local_gateway_audit', 'task_goal_outbox')",
+      );
+      return typeof row?.count === 'number' ? row.count : 0;
+    },
+    async shutdown() {
+      if (disposed) return;
+      disposed = true;
+      watchAbort.abort();
+      appListener?.remove();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', onOnline);
+        window.removeEventListener('offline', onOffline);
+      }
+      await lifecycleTail;
+      if (connected) await db.disconnect().catch(() => undefined);
+      connected = false;
+      await taskInstance.dispose();
+      await db.close();
+      if (currentRuntime === runtime) currentRuntime = null;
+    },
+  };
+  currentRuntime = runtime;
+  return runtime;
+}
+
+export function getMobileTaskOfflineRuntime(): MobileTaskOfflineRuntime | null {
+  return currentRuntime;
+}
+
+export async function shutdownMobileTaskOffline(): Promise<void> {
+  await currentRuntime?.shutdown();
+}

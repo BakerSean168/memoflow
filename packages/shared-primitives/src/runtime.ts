@@ -41,10 +41,29 @@ export function createRuntimeOwnership(
   };
 }
 
+/** Cross-runtime UUID generation (Web Crypto in browser/WebView, global crypto in Node). */
+export function randomUUID(): string {
+  const runtimeCrypto = globalThis.crypto;
+  if (runtimeCrypto && typeof runtimeCrypto.randomUUID === 'function') {
+    return runtimeCrypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
+    const value = Math.floor(Math.random() * 16);
+    return (char === 'x' ? value : (value & 0x3) | 0x8).toString(16);
+  });
+}
+
+/** Cross-runtime SHA-256 hex digest (Web Crypto SubtleCrypto, async). */
+export async function sha256Hex(input: string): Promise<string> {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) {
+    throw new Error('Web Crypto SubtleCrypto is unavailable for SHA-256');
+  }
+  const data = new TextEncoder().encode(input);
+  const digest = await subtle.digest('SHA-256', data);
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 function createRuntimeInstanceId(): RuntimeInstanceId {
-  const random =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  return random as RuntimeInstanceId;
+  return randomUUID() as RuntimeInstanceId;
 }

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { onBeforeUnmount } from 'vue';
 import { userEvent, within } from 'storybook/test';
 import type { AgentInstance, AgentInstanceModelBinding } from '@memoflow/ai-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import NewSessionDefaultSettings from './NewSessionDefaultSettings.vue';
 
 const now = Date.now();
@@ -38,8 +38,11 @@ const selection = {
  * supplies the two memory reads it needs and restores the facade on unmount.
  */
 function usePreviewAiFacade(options: { selection?: typeof selection; savedDefault?: boolean }) {
-  const original = settingUiHost.useAiFacade;
-  settingUiHost.useAiFacade = (() => ({
+  // The host is resolved inside the story setup so it binds to the Storybook
+  // app scope (#1677 决策 2).
+  const settingHost = useSettingUiHost();
+  const original = settingHost.useAiFacade;
+  settingHost.useAiFacade = (() => ({
     loadProviders: async () => [],
     invalidateConfiguration: () => undefined,
     composerDefaults: {
@@ -52,7 +55,7 @@ function usePreviewAiFacade(options: { selection?: typeof selection; savedDefaul
     },
   })) as never;
   onBeforeUnmount(() => {
-    settingUiHost.useAiFacade = original;
+    settingHost.useAiFacade = original;
   });
 }
 

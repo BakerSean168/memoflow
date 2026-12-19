@@ -49,7 +49,7 @@ first `cap sync`.
 
 ## Build the web bundle first
 
-The web UI is built from `apps/web` (the Nx target `web:build` produces `apps/web/dist`,
+The web UI is built from `apps/web` (the Nx target `web:build` produces `dist/apps/web`,
 which is the `webDir` in `capacitor.config.ts`):
 
 ```bash
@@ -66,7 +66,7 @@ builds the web bundle for you before Android.
 - `remote` (default): WebView points at `https://memoflow.bakersean.top`
   (`CAPACITOR_SERVER_URL` overrides). The APK stays small and same-origin cookies, SSE and
   EventSource work against production.
-- `bundled`: WebView loads the local `apps/web/dist` copy packaged into the APK
+- `bundled`: WebView loads the local `dist/apps/web` copy packaged into the APK
   (`https://localhost`, `androidScheme: https`). It authenticates with a Bearer session
   token from native secure storage and resolves the API via `GET /api/v1/server-info`;
   `capacitor-secure-storage-plugin` must be bundled for device builds.
@@ -83,6 +83,11 @@ pnpm nx run mobile-capacitor:sync:bundled
 
 `build-android-debug` / `build-android-release` default to `CAPACITOR_MODE=bundled`; set
 `CAPACITOR_MODE=remote` in the environment to build the hosted-web variant instead.
+
+The bundled build also runs `scripts/check-mobile-bundle-node.mjs` after `web:build`
+(`check-mobile-bundle-node` Nx target) and fails if production Task sources or the
+`dist/apps/web` bundle re-introduce `node:*` / Node builtin imports into the WebView
+packaging chain.
 
 ## Build APKs
 
@@ -104,6 +109,47 @@ Run the release gate independently any time:
 ```bash
 pnpm nx run mobile-capacitor:check-release-config
 ```
+
+Plugin discovery (`cap sync android`) is checked by
+`node ./apps/mobile-capacitor/scripts/check-plugin-registration.mjs` (also part of
+`memoflow:governance-check` in CI): it syncs and asserts that all five expected Capacitor
+plugins, including `@powersync/capacitor`, appear in the generated
+`capacitor.plugins.json` and Gradle module wiring.
+
+`@powersync/capacitor@0.10.3` is patched by `patches/@powersync__capacitor@0.10.3.patch`
+(pnpm `patchedDependencies`). The patch makes two minimal upstream fixes and applies only
+while the locked `0.10.3` is in use; **remove the patch once upstream ships both fixes in a
+release**:
+
+1. **`exports`** — add `"./package.json": "./package.json"` to `package.json#exports`.
+   Without it the Capacitor CLI package resolver cannot read `package.json#capacitor`
+   metadata and silently skips the plugin.
+2. **AGP 9 proguard API** — in the plugin's `android/build.gradle`, the release `buildType`
+   called `getDefaultProguardFile('proguard-android.txt')`. AGP 9 rejects that file because
+   it implies `-dontoptimize`; the patch switches to `getDefaultProguardFile('proguard-android-optimize.txt')`
+   (the AGP-recommended migration) so the plugin evaluates under AGP 9.4.1 / Gradle 9.8.2.
+
+Both fixes are pure configuration edits; no version is bumped and no plugin/AGP/Capacitor
+version is downgraded.
+
+## Self-test APK (#1688, temporary)
+
+The PowerSync + native SQLite verification APKs load a minimal self-test page instead of the
+business UI. Build them with `CAPACITOR_SELFTEST_DIR` pointing at the standalone page dir so
+`cap sync` bundles it as `webDir`:
+
+```bash
+node ./apps/mobile-capacitor/scripts/build-selftest-page.mjs --out ./apps/mobile-capacitor/selftest-dist
+CAPACITOR_SELFTEST_DIR=./selftest-dist pnpm nx run mobile-capacitor:build-android-debug
+
+# signed, R8-minified release: provide the four MEMOFLOW_ANDROID_RELEASE_* env vars (a
+# throwaway local keystore is fine — never the production signing material)
+CAPACITOR_SELFTEST_DIR=./selftest-dist pnpm nx run mobile-capacitor:build-android-release
+```
+
+Verification and per-item pass criteria for these packages are in
+[mobile-selftest-verification.md](mobile-selftest-verification.md). These artifacts are never
+committed.
 
 ## Install on a real device
 

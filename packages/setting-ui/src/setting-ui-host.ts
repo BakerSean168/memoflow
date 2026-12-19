@@ -8,10 +8,10 @@
  * composition root (`packages/app-vue/src/di/setting-ui-host.ts`).
  *
  * The interfaces describe exactly the members the surfaces consume; the host
- * keeps DI, server-state, i18n/theme synchronisation, keyboard runtime,
+ * keeps DI, server-state, i18n/theme synchronisation,
  * platform bridges and cross-domain facades.
  */
-import { defineAsyncComponent, type Component, type InjectionKey, type Ref } from 'vue';
+import { defineAsyncComponent, inject, type Component, type InjectionKey, type Ref } from 'vue';
 import type {
   PermissionCommand,
   PermissionSnapshot,
@@ -46,25 +46,8 @@ import type {
   ProbeAIProviderReplacementReq,
   TestAIProviderOnboardingModelReq,
   TestAIProviderOnboardingModelRes,
-  AgentToolsSettingsSnapshot,
-  AgentToolsSettingsPatch,
-  AgentMcpServers,
-  AgentToolsList,
-  McpGatewayServers,
-  McpServerIcons,
-  McpGatewaySignInStartResult,
-  ThreadToolOverrides,
 } from '@memoflow/ai-contracts';
-import type {
-  DesktopAccessSnapshot,
-  DesktopStartupPatch,
-  DesktopStartupSnapshot,
-  DesktopStartupUpdate,
-  DesktopUpdateDiagnosticsDTO,
-  DesktopUpdateSnapshotDTO,
-} from '@memoflow/desktop-contracts';
-import type { Result } from '@memoflow/transport-contracts/result';
-import type { DeviceKeymap, KeyboardCommandId } from '@memoflow/desktop-contracts';
+import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { SettingClientPort } from '@memoflow/setting-client';
 import type { PlatformRendererHost, SettingsSectionRegistry } from '@memoflow/ui-host-contracts';
 
@@ -73,54 +56,6 @@ export type SettingLocale = 'zh-CN' | 'en-US';
 
 /** Stored locale preference: a fixed locale or the follow-system marker. */
 export type SettingLocalePreference = SettingLocale | 'system';
-
-/** Shortcut scopes shared with the host keyboard runtime. */
-export type SettingShortcutScope = 'app' | 'workspace' | 'preview' | 'list';
-
-/** Host keyboard command projection (see `app-vue/src/shared/keyboard/commands.ts`). */
-export interface SettingKeyboardCommand {
-  id: KeyboardCommandId;
-  title: string;
-  scope: SettingShortcutScope;
-  keys: readonly string[];
-  repeat?: boolean;
-  editable?: boolean;
-}
-
-/** Platform facts the keymap formatter needs. */
-export interface SettingKeyboardHost {
-  platform: 'mac' | 'windows' | 'linux';
-  desktop: boolean;
-}
-
-/** Chord collision reported by the host keymap validator. */
-export interface SettingKeymapConflict {
-  chord: string;
-  commands: string[];
-}
-
-/** Validation result of the host keymap validator. */
-export interface SettingKeymapValidation {
-  keymap: DeviceKeymap;
-  conflicts: SettingKeymapConflict[];
-}
-
-/** Host shortcut engine surface consumed by the settings form. */
-export interface SettingKeyboardEngine {
-  host: SettingKeyboardHost;
-  definitions: readonly SettingKeyboardCommand[];
-  bindings(id: KeyboardCommandId): readonly string[];
-}
-
-/** Host keyboard runtime singleton. */
-export interface SettingKeyboardRuntime {
-  commands: Ref<SettingKeyboardCommand[]>;
-  keymap: Ref<DeviceKeymap>;
-  engine: SettingKeyboardEngine;
-  recorder: Ref<((event: KeyboardEvent) => void) | null>;
-  storageError: Ref<string | null>;
-  applyKeymap(input: unknown): void;
-}
 
 /** Native (non-BYOA) agent transport consumed by the AI settings surfaces. */
 export interface SettingLocalAgentPort {
@@ -227,47 +162,9 @@ export interface SettingDesktopBridge {
   invoke(channel: string, payload?: unknown): Promise<unknown>;
 }
 
-/** Desktop auth API surface used for file dialogs and window chrome. */
+/** Desktop auth API surface used for window chrome. */
 export interface SettingDesktopAuthApi {
   invoke?: (channel: string, ...args: unknown[]) => Promise<unknown>;
-}
-
-/** Desktop update capability exposed to the settings surfaces. */
-export interface SettingDesktopUpdateService {
-  getDiagnostics(): Promise<Result<DesktopUpdateDiagnosticsDTO>>;
-  getSnapshot(): Promise<Result<DesktopUpdateSnapshotDTO>>;
-  check(): Promise<Result<DesktopUpdateSnapshotDTO>>;
-  restartAndInstall(): Promise<Result<DesktopUpdateSnapshotDTO>>;
-  subscribe(listener: (snapshot: DesktopUpdateSnapshotDTO) => void): () => void;
-}
-
-/** Data portability service surface used by the backup/restore section. */
-export interface SettingDataPortabilityPort {
-  exportPortableDataV3(payload: Record<string, never>): Promise<
-    Result<{
-      fileName: string;
-      content: string;
-      summary: { capabilityKeys: string[]; warnings: string[] };
-    }>
-  >;
-  exportServerHeldDataDisclosure(payload: Record<string, never>): Promise<
-    Result<{
-      fileName: string;
-      content: string;
-      summary: {
-        entityCounts: Record<string, number>;
-        cachedAttachmentBytes: number;
-      };
-    }>
-  >;
-  dryRunPortableDataV3(payload: { content: string }): Promise<Result<unknown>>;
-  applyPortableDataV3(payload: { content: string }): Promise<
-    Result<{
-      created: Record<string, number>;
-      updated: Record<string, number>;
-      warnings: string[];
-    }>
-  >;
 }
 
 /** Shell scene controls the settings view drives. */
@@ -287,16 +184,18 @@ export interface SettingShellStore {
  */
 export interface SettingUiHost extends PlatformRendererHost {
   SETTING_SERVICE_KEY: InjectionKey<SettingClientPort>;
-  DATA_PORTABILITY_SERVICE_KEY: InjectionKey<SettingDataPortabilityPort>;
-  DESKTOP_AUTH_API_KEY: InjectionKey<SettingDesktopAuthApi>;
   DESKTOP_BRIDGE_KEY: InjectionKey<SettingDesktopBridge>;
   DESKTOP_ACCESS_SNAPSHOT_KEY: InjectionKey<Ref<DesktopAccessSnapshot | null>>;
-  DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<SettingDesktopStartupService>;
-  DESKTOP_UPDATE_SERVICE_KEY: InjectionKey<SettingDesktopUpdateService>;
+  DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<unknown>;
+  DESKTOP_UPDATE_SERVICE_KEY: InjectionKey<unknown>;
   AI_AGENT_REGISTRY_KEY: InjectionKey<SettingAgentRegistryPort>;
-  AI_AGENT_TOOLS_KEY?: InjectionKey<SettingAgentToolsPort>;
   AI_LOCAL_AGENT_KEY: InjectionKey<SettingLocalAgentPort>;
-  AUTH_SERVICE_KEY: InjectionKey<SettingCloudAuthService>;
+  /**
+   * Capability probe for the Account applications/tokens sections (#1677).
+   * The account views own their real service injection; the hub only checks
+   * whether the optional external-agent transport is present when it filters
+   * the Settings Section registry.
+   */
   EXTERNAL_AGENT_SERVICE_KEY: InjectionKey<SettingExternalAgentService>;
 
   /**
@@ -305,8 +204,6 @@ export interface SettingUiHost extends PlatformRendererHost {
    */
   settingsSections: SettingsSectionRegistry;
 
-  getGlobalResultErrorT(): (key: string, params?: Record<string, unknown>) => string;
-  normalizeSelectString(value: unknown): string | null;
   readDesktopAccessSnapshot(
     api?: SettingDesktopAuthApi,
     options?: { refreshCloud?: boolean },
@@ -314,13 +211,6 @@ export interface SettingUiHost extends PlatformRendererHost {
   getDesktopAuthApi(target?: unknown): SettingDesktopAuthApi | undefined;
   setProductTimePreferences(preferences: Record<string, unknown>): void;
   setI18nLocale(locale: SettingLocale): Promise<void>;
-
-  keyboard: SettingKeyboardRuntime;
-  eventChord(event: KeyboardEvent, host: SettingKeyboardHost): string | null;
-  normalizeChord(chord: string, host: SettingKeyboardHost): string | null;
-  displayChord(chord: string, host: SettingKeyboardHost): string;
-  validateKeymap(input: unknown, host: SettingKeyboardHost): SettingKeymapValidation;
-  saveDeviceKeymap(input: unknown): Promise<void>;
 
   useAiFacade(): SettingAiFacade;
   getAIErrorMessage(
@@ -348,37 +238,15 @@ export interface SettingUiHost extends PlatformRendererHost {
     | 'SettingsDangerZone'
     | 'SettingsDialogShell'
     | 'SettingsObjectCard'
-    | 'ReleaseNotes'
     | 'ProductSurfaceHeader'
     | 'AgentDriverIcon'
     | 'ProviderInstanceIcon'
-    | 'ProviderModelsSection'
-    | 'AccountSettingsComposition'
-    | 'CloudPasswordSection'
-    | 'ExternalAgentConnectionsSection',
+    | 'ProviderModelsSection',
     Component
   >;
 }
 
-/** Structural port for Agent Tools & MCP Gateway settings. */
-export interface SettingAgentToolsPort {
-  getSettings(): Promise<AgentToolsSettingsSnapshot>;
-  updateSettings(patch: AgentToolsSettingsPatch): Promise<AgentToolsSettingsSnapshot>;
-  listAgentMcpServers(): Promise<AgentMcpServers>;
-  listTools(conversationId?: string): Promise<AgentToolsList>;
-  gatewayServers(): Promise<McpGatewayServers>;
-  gatewaySignInStart(server: string): Promise<McpGatewaySignInStartResult>;
-  gatewaySignInComplete(server: string, callbackUrl: string): Promise<void>;
-  gatewaySignOut(server: string, removingFrom?: string | null): Promise<void>;
-  serverIcons(): Promise<McpServerIcons>;
-}
-
-/** Cloud auth service projection used by the account section. */
-export interface SettingCloudAuthService {
-  [key: string]: unknown;
-}
-
-/** External agent service projection used by the account section. */
+/** External agent transport presence probe used for Account section availability. */
 export interface SettingExternalAgentService {
   [key: string]: unknown;
 }
@@ -388,16 +256,30 @@ export const AddProviderInstanceDialog = defineAsyncComponent(
   () => import('./components/AddProviderInstanceDialog.vue'),
 );
 
-// Bound once in the renderer composition root. Holds no user state: every member
-// still consults the host's existing DI, i18n, keyboard and cache owners.
-export let settingUiHost: SettingUiHost;
-export function bindSettingUiHost(host: SettingUiHost): void {
-  settingUiHost = host;
-}
+/**
+ * Narrow host port consumed by the standalone theme helpers. They receive the
+ * resolved host explicitly instead of reading a module-level mutable singleton
+ * (#1677 决策 2).
+ */
+export type SettingThemePort = Pick<SettingUiHost, 'getDesktopAuthApi'>;
 
-/** Device-local startup and window settings capability. */
-export interface SettingDesktopStartupService {
-  get(): Promise<Result<DesktopStartupSnapshot>>;
-  update(patch: DesktopStartupPatch): Promise<Result<DesktopStartupUpdate>>;
-  subscribe(listener: (snapshot: DesktopStartupSnapshot) => void): () => void;
+/**
+ * Scoped injection key for the Settings renderer host (#1677 决策 2).
+ *
+ * The host is provided once by the renderer composition root (`app-vue`) and
+ * resolved through Vue's provide/inject tree. No module-level mutable singleton
+ * is bound any more, so multiple renderer instances and unit tests each own an
+ * isolated host.
+ */
+export const SETTING_UI_HOST_KEY: InjectionKey<SettingUiHost> = Symbol('SettingUiHost');
+
+/** Resolve the provided Settings host; throws when mounted outside the composition root. */
+export function useSettingUiHost(): SettingUiHost {
+  const host = inject(SETTING_UI_HOST_KEY, null);
+  if (!host) {
+    throw new Error(
+      'SettingUiHost is not provided. Provide it via SETTING_UI_HOST_KEY in the renderer composition root.',
+    );
+  }
+  return host;
 }

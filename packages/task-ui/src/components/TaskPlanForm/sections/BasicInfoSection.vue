@@ -23,8 +23,11 @@ import { useI18n } from 'vue-i18n';
 import { Label } from '@memoflow/ui-vue-shadcn';
 import { useBasicInfoValidation } from '../../../composables/useBasicInfoValidation';
 import type { TaskPlanViewModel } from '../../types';
-import { taskUiHost } from '../../../task-ui-host';
-const ProductAutoTextarea = taskUiHost.components['ProductAutoTextarea'];
+import { useTaskUiHost } from '../../../task-ui-host';
+
+const taskHost = useTaskUiHost();
+
+const ProductAutoTextarea = taskHost.components['ProductAutoTextarea'];
 
 const { t } = useI18n();
 

@@ -256,10 +256,12 @@ import RecurrenceSection from '../TaskPlanForm/sections/RecurrenceSection.vue';
 import TimeConfigSection from '../TaskPlanForm/sections/TimeConfigSection.vue';
 import type { TaskDetailPropertyEditor } from '../../composables/useTaskDetailEditors';
 import type { TaskDetailPropertyChipsState } from './types';
-import { taskUiHost } from '../../task-ui-host';
+import { useTaskUiHost } from '../../task-ui-host';
 
-const ProductPropertyChip = taskUiHost.components['ProductPropertyChip'];
-const ProductMoreProperties = taskUiHost.components['ProductMoreProperties'];
+const taskHost = useTaskUiHost();
+
+const ProductPropertyChip = taskHost.components['ProductPropertyChip'];
+const ProductMoreProperties = taskHost.components['ProductMoreProperties'];
 
 defineProps<{ state: TaskDetailPropertyChipsState }>();
 

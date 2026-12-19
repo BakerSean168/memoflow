@@ -1,8 +1,7 @@
 import { expect, it } from 'vitest';
-import { settingUiHost } from '@memoflow/setting-ui/host';
-import { installSettingUiHost } from './setting-ui-host';
+import { createSettingUiHost } from './setting-ui-host';
 it.each([false, true])('only offers native T3 settings when enabled (%s)', (desktop) => {
-  installSettingUiHost(desktop);
+  const settingUiHost = createSettingUiHost(desktop);
   const ids = settingUiHost.settingsSections
     .list({ desktopStartup: desktop, desktopUpdate: desktop, aiLocalAgent: true })
     .map((section) => section.id);

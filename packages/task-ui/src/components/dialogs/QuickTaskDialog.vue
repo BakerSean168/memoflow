@@ -60,9 +60,12 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Zap } from '@lucide/vue';
 import { Button, Input, Label } from '@memoflow/ui-vue-shadcn';
-import { taskUiHost } from '../../task-ui-host';
-const ProductEditorFrame = taskUiHost.components['ProductEditorFrame'];
-const ProductInlineValidation = taskUiHost.components['ProductInlineValidation'];
+import { useTaskUiHost } from '../../task-ui-host';
+
+const taskHost = useTaskUiHost();
+
+const ProductEditorFrame = taskHost.components['ProductEditorFrame'];
+const ProductInlineValidation = taskHost.components['ProductInlineValidation'];
 
 const props = withDefaults(
   defineProps<{
@@ -115,7 +118,7 @@ function closeNow(): void {
   emit('update:modelValue', false);
 }
 
-const { requestClose } = taskUiHost.useDialogCloseGuard({
+const { requestClose } = taskHost.useDialogCloseGuard({
   dirty: isDirty,
   busy: () => props.saving,
   onClose: closeNow,

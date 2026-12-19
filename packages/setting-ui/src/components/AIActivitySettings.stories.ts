@@ -6,7 +6,7 @@ import type {
   LocalMcpClient,
   PermissionSnapshot,
 } from '@memoflow/ai-contracts';
-import { settingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '../setting-ui-host';
 import AIActivitySettings from './AIActivitySettings.vue';
 
 const now = Date.UTC(2026, 10, 24, 9, 30);
@@ -96,9 +96,12 @@ function renderActivity(
   return {
     components: { AIActivitySettings },
     setup() {
+      // The host is resolved inside the story setup so it binds to the
+      // Storybook app scope (#1677 决策 2).
+      const settingHost = useSettingUiHost();
       if (!options.unavailable) {
         provide(
-          settingUiHost.AI_LOCAL_AGENT_KEY as symbol,
+          settingHost.AI_LOCAL_AGENT_KEY as symbol,
           {
             listMcpClients: async () => clients,
             listGatewayAudit: async () => {

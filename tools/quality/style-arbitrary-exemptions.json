@@ -98,7 +98,7 @@
       "reason": "视口宽度约束，随窗口变化，无刻度等价值"
     },
     {
-      "file": "packages/app-vue/src/layouts/shell/AppShell.vue",
+      "file": "packages/app-vue/src/layouts/shell/ShellWorkspace.vue",
       "token": "h-[85vh]",
       "reason": "视口高度约束，随窗口变化，无刻度等价值"
     },
@@ -498,7 +498,7 @@
       "reason": "组件几何高度（画布/列表/控件）"
     },
     {
-      "file": "packages/setting-ui/src/components/tools/McpServerDialog.vue",
+      "file": "packages/app-vue/src/shared/components/tools/McpServerDialog.vue",
       "token": "max-h-[85vh]",
       "reason": "视口高度约束，随窗口变化，无刻度等价值"
     },

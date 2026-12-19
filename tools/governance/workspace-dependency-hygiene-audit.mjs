@@ -91,7 +91,7 @@ const ALLOWED_TEST_DEPENDENCIES = new Map([
   ],
   [
     'packages/schedule-ui:@memoflow/task-ui',
-    'Story-only import of taskUiHost in ScheduleCalendarView.stories.ts; resolved via vitest.shared.ts alias. Declaring it would create a devDependency build cycle through app-vue.',
+    'Story-only import of useTaskUiHost in ScheduleCalendarView.stories.ts; resolved via vitest.shared.ts alias. Declaring it would create a devDependency build cycle through app-vue.',
   ],
 ]);
 

@@ -228,19 +228,19 @@
       "reason": "Step rows, agent cards, colour swatches and the native colour input are the wizard controls."
     },
     {
-      "path": "packages/setting-ui/src/components/AppearanceSettings.vue",
+      "path": "packages/app-vue/src/shared/components/AppearanceSettings.vue",
       "native": ["button", "input"],
       "category": "custom-control",
       "reason": "Theme preview cards use native radio inputs; accent swatches use radio-style buttons with roving keyboard focus."
     },
     {
-      "path": "packages/setting-ui/src/components/DataSettingsSection.vue",
+      "path": "packages/app-vue/src/shared/components/DataSettingsSection.vue",
       "native": ["file-input"],
       "category": "hidden-file-input",
       "reason": "The hidden file input is opened by a library Button; it never renders as a control."
     },
     {
-      "path": "packages/setting-ui/src/components/KeyboardSettings.vue",
+      "path": "packages/app-vue/src/shared/components/KeyboardSettings.vue",
       "native": ["file-input"],
       "category": "hidden-file-input",
       "reason": "The hidden file input is opened by a library Button; it never renders as a control."
@@ -313,10 +313,6 @@
     },
     {
       "path": "packages/app-vue/src/components/shared/AppEmptyState.vue",
-      "native": ["button"]
-    },
-    {
-      "path": "packages/app-vue/src/layouts/shell/AppShell.vue",
       "native": ["button"]
     },
     {

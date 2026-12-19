@@ -204,9 +204,14 @@ function isProviderSymbol(node, relPath, providerSymbols) {
 export function isFailureContractProductionPath(relPath) {
   if (!/^(?:apps|packages)\//.test(relPath)) return false;
   if (TEST_FILE.test(relPath)) return false;
+  // `dist-<mode>` build outputs (e.g. selftest-dist); the Capacitor android assets/public
+  // directory holds the generated web bundle copied by `cap sync`, never authored source.
   if (
     /\/(?:dist(?:-[^/]+)?|build|coverage|generated|reports?|playwright-report|[^/]*playwright[^/]*report[^/]*)\//.test(
       `/${relPath}`,
+    ) ||
+    /^apps\/mobile-capacitor\/(?:selftest-dist|android\/app\/src\/main\/assets\/public)\//.test(
+      relPath,
     )
   ) {
     return false;

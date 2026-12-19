@@ -23,6 +23,7 @@ import {
 import { progressStart, progressDone } from '@memoflow/ui-vue-shadcn/composables/useProgressBar';
 
 import App from '../App.vue';
+import { installSettingUiHost } from '@memoflow/app-vue/di';
 import { executeWebNotificationAction, installAppServices } from '../platform/di-app';
 import {
   getWebServerStateRuntime,
@@ -34,12 +35,15 @@ import {
 import { createCloudAuthHttpClient } from '@memoflow/cloud-auth';
 import { getWebRuntime, initWebRuntime } from '../platform/mobile/runtime';
 import { createAuthorizedEventSource } from '../platform/mobile/fetch-event-source';
+import { initMobileTaskOffline } from '../platform/mobile/offline/runtime';
 
 export async function bootstrapMainApp() {
+  const bootStartedAt = performance.now();
   // Resolve the runtime before any client is built: a bundled Capacitor shell
   // points at its discovered server with a Bearer token, a browser tab keeps
   // the same-origin cookie lane.
   await initWebRuntime();
+  const runtimeInitMs = Math.round((performance.now() - bootStartedAt) * 100) / 100;
   const webRuntime = getWebRuntime();
 
   const app = createApp(App);
@@ -56,6 +60,7 @@ export async function bootstrapMainApp() {
     tokenProvider: getWebRuntime().tokenProvider,
     credentials: webRuntime.withCredentials ? 'include' : 'omit',
   }).getSession();
+  const authSessionMs = Math.round((performance.now() - bootStartedAt) * 100) / 100;
   if (cloudSession.ok) {
     authStore.hydrateCloudSession(cloudSession.data);
     // 认证完成并取得 identity 后创建/安装 server-state runtime（§3.1：每个 renderer 恰好一个）。
@@ -66,8 +71,11 @@ export async function bootstrapMainApp() {
     return;
   }
 
+  // The Settings host is provided before the first theme application: the
+  // renderer chrome sync reads `getDesktopAuthApi` from it (#1677 决策 2).
+  const settingHost = installSettingUiHost(app);
   const presentationStore = usePresentationPreferenceStore();
-  applyThemeMode(presentationStore.theme);
+  applyThemeMode(presentationStore.theme, settingHost);
   applyAccent(presentationStore.accent);
   // The store keeps the stored preference; i18n must receive the device-resolved
   // locale so the follow-system marker never reaches message loading.
@@ -90,8 +98,40 @@ export async function bootstrapMainApp() {
   });
   app.use(router);
 
+  // Bundled Capacitor shell (#1688 M1-B): compose the Task offline runtime on
+  // the local SQLite database before the UI injects TASK_SERVICE_KEY. A boot
+  // failure keeps the HTTP client as fallback instead of blocking the shell.
+  if (webRuntime.mode === 'bundled') {
+    try {
+      const offline = await initMobileTaskOffline({
+        runtime: webRuntime,
+        getIdentityId: () => authStore.getIdentityId ?? '',
+        bootStartedAt,
+      });
+      if (offline && typeof window !== 'undefined') {
+        window.__memoflowMobileStartupTiming = {
+          ...offline.startupTiming,
+          runtimeInitMs,
+          authSessionMs,
+        };
+      }
+    } catch (error) {
+      console.warn('[mobile-task-offline] boot failed; falling back to HTTP Task client', error);
+    }
+  }
+
   app.use(installAppServices);
   app.mount('#app');
+  if (webRuntime.mode === 'bundled' && typeof window !== 'undefined') {
+    const timing = window.__memoflowMobileStartupTiming;
+    if (timing) {
+      window.__memoflowMobileStartupTiming = {
+        ...timing,
+        appReadyMs: Math.round((performance.now() - bootStartedAt) * 100) / 100,
+      };
+      console.info('[mobile-startup] segments', window.__memoflowMobileStartupTiming);
+    }
+  }
 
   // Startup hooks — explicit composition, no global phase registry
   // 实时源只向 dispatcher 发 invalidation intent（Step 3）；Web 额外启用 SSE 源，Desktop 不启用。

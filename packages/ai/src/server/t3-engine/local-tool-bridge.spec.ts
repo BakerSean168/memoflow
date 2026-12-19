@@ -5,7 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it, expect, vi } from 'vitest';
 import { z } from 'zod';
-import { callLocalAgentOwnerDraftTool, LocalAgentToolBridge } from './local-tool-bridge';
+import {
+  callLocalAgentOwnerDraftTool,
+  LocalAgentToolBridge,
+} from '../infrastructure/adapters/mcp/local-agent-tool-bridge';
 import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
 import { LocalMcpClientRepository } from '../infrastructure/adapters/powersync/local-mcp-client.repository';
 import { createLocalAgentSqlite } from '../../testing/local-agent-sqlite';

@@ -1234,8 +1234,6 @@ const waitFor = <T>(callback: () => T | Promise<T>) =>
   vi.waitFor(callback, { timeout: 10_000, interval: 100 });
 
 it('refreshes the picker after adding a disabled provider without switching or sending the open chat', async () => {
-  const { installSettingUiHost } = await import('@ai-ui-test-host/di/setting-ui-host');
-  installSettingUiHost();
   const flow = await nativeFlow();
   const revision = ref(0);
   let wrapper: Awaited<ReturnType<typeof mountView>>['wrapper'] | undefined;
