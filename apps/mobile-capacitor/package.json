@@ -7,6 +7,9 @@
     "sync": "node ./scripts/cap-sync.mjs remote",
     "sync:bundled": "node ./scripts/cap-sync.mjs bundled",
     "sync:remote": "node ./scripts/cap-sync.mjs remote",
+    "build:selftest-page": "node ./scripts/build-selftest-page.mjs",
+    "verify:selftest-web": "node ./scripts/verify/verify-web-fallback.mjs",
+    "verify:selftest-bridge": "node ./scripts/verify/verify-bridge-simulation.mjs",
     "open:android": "node ./scripts/android-gradle.mjs open",
     "check:release-config": "node ./scripts/check-release-config.mjs"
   },

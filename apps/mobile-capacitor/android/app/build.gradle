@@ -70,6 +70,15 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
+// #1688 mobile SQLite verification package: @powersync/capacitor 0.10.3 ships libpowersync.so
+// in com.powersync:powersync-sqlite-core:0.5.5, but its package metadata omits android.src so
+// `cap sync` never adds it as a Gradle module. The verification APK loads the extension via
+// SELECT load_extension('libpowersync.so', 'sqlite3_powersync_init'), so add the same artifact
+// directly (the version the plugin's android/build.gradle pins by default).
+dependencies {
+    implementation 'com.powersync:powersync-sqlite-core:0.5.5'
+}
+
 try {
     def servicesJSON = file('google-services.json')
     if (servicesJSON.text) {
