@@ -18,13 +18,10 @@ import {
 } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button, Dialog, MotionConfig } from '@memoflow/ui-vue-shadcn';
-import type {
-  ProfileSummary,
-  DesktopAccessSnapshot,
-} from '@memoflow/desktop-contracts';
+import type { ProfileSummary, DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { WindowControlsState } from '../../shared/composables/useDesktopWindowControls';
 import type { CalendarEventItem } from '@memoflow/schedule-ui';
-import { Settings, X } from '@lucide/vue';
+import { Settings } from '@lucide/vue';
 import type { BusinessTab, ShellLayout, ShellModule } from './useAppShellStore';
 import { MAX_BUSINESS_TABS } from './useAppShellStore';
 import { isStandaloneSettingsPath } from './shell-scene';
