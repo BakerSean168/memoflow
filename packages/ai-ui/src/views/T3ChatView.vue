@@ -218,11 +218,7 @@ defineExpose({
 });
 </script>
 <template>
-  <section
-    class="flex h-full min-h-0 flex-col"
-    style="--chat-content-max-width: 46rem"
-    data-testid="t3-chat-view"
-  >
+  <section class="flex h-full min-h-0 flex-col" data-testid="t3-chat-view">
     <header class="flex h-12 shrink-0 items-center gap-2 px-3">
       <slot name="header-start" /><span class="truncate text-sm font-medium">{{
         current?.title ?? projection?.thread.title ?? '新对话'
@@ -246,7 +242,7 @@ defineExpose({
         }}
       </div>
     </div>
-    <div v-if="composerVisible !== false" class="mx-auto w-full max-w-[46rem] p-3">
+    <div v-if="composerVisible !== false" class="mx-auto w-full max-w-184 p-3">
       <p v-if="error || current?.lastError" role="alert" class="mb-2 text-sm text-destructive">
         {{ error || current?.lastError }}
       </p>
@@ -335,7 +331,7 @@ defineExpose({
           <select
             v-model="selected"
             aria-label="模型"
-            class="min-w-0 max-w-[72%] truncate rounded-md bg-transparent p-1 text-xs"
+            class="min-w-0 max-w-2/3 truncate rounded-md bg-transparent p-1 text-xs"
           >
             <option value="">
               {{ current?.modelSelection.model ?? (options.length ? '选择模型' : '暂无可用模型') }}

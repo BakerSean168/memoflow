@@ -158,7 +158,7 @@ onBeforeUnmount(clearPillTimer);
   margin-inline: auto;
   width: 100%;
   min-width: 0;
-  max-width: var(--chat-content-max-width, 48rem);
+  max-width: var(--chat-content-max-width, 46rem);
   padding-block: 0.75rem 1rem;
 }
 

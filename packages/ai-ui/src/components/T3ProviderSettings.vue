@@ -257,7 +257,7 @@ const url = computed(() => auth.value?.interaction?.url ?? auth.value?.authoriza
         <p v-if="error" role="alert">{{ error }}</p>
         <p v-else-if="busy" role="status">正在处理…</p>
         <p v-else-if="!agents.length">未找到代理</p>
-        <div class="max-h-[50vh] divide-y overflow-auto">
+        <div class="max-h-96 divide-y overflow-auto">
           <div v-for="agent in agents" :key="agent.id" class="flex items-center gap-3 py-3">
             <div class="min-w-0 flex-1">
               <strong>{{ agent.name }}</strong> <span class="text-xs">{{ agent.version }}</span>
