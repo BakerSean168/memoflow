@@ -3,9 +3,9 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it, vi } from 'vitest';
 import { ok } from '@memoflow/transport-contracts/result';
-import { DESKTOP_STARTUP_SERVICE_KEY } from '@setting-ui-test-host/di/keys';
-import enSetting from '@setting-ui-test-host/locales/en-US/setting';
-import zhSetting from '@setting-ui-test-host/locales/zh-CN/setting';
+import { DESKTOP_STARTUP_SERVICE_KEY } from '../../di/keys';
+import enSetting from '../../locales/en-US/setting';
+import zhSetting from '../../locales/zh-CN/setting';
 import type { DesktopStartupSnapshot } from '@memoflow/desktop-contracts';
 import DesktopStartupSettingsSection from './DesktopStartupSettingsSection.vue';
 

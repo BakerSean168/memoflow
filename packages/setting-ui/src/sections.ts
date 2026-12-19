@@ -19,18 +19,7 @@
  * section is eager because it is the default landing view.
  */
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue';
-import {
-  Bot,
-  Database,
-  Download,
-  History,
-  Palette,
-  Plug,
-  Power,
-  Puzzle,
-  ShieldCheck,
-  Wrench,
-} from '@lucide/vue';
+import { Bot, Database, History, Palette, Plug, Puzzle, ShieldCheck, Wrench } from '@lucide/vue';
 import type { SettingsSectionDescriptor } from '@memoflow/ui-host-contracts';
 import UserPreferenceSettingsSection from './components/UserPreferenceSettingsSection.vue';
 
@@ -90,14 +79,6 @@ const DataSettingsSection = lazySection(
   'DataSettingsSection',
   () => import('./components/DataSettingsSection.vue'),
 );
-const DesktopStartupSettingsSection = lazySection(
-  'DesktopStartupSettingsSection',
-  () => import('./components/DesktopStartupSettingsSection.vue'),
-);
-const DesktopUpdateSettingsSection = lazySection(
-  'DesktopUpdateSettingsSection',
-  () => import('./components/DesktopUpdateSettingsSection.vue'),
-);
 const PluginSettingsSection = lazySection(
   'PluginSettingsSection',
   () => import('./components/PluginSettingsSection.vue'),
@@ -106,7 +87,7 @@ const PluginSettingsSection = lazySection(
 /**
  * The sections owned by the Settings hub, in their stable navigation order.
  *
- * The app-vue keyboard runtime owns `shortcuts`. The domain sections
+ * The app-vue runtime owns `shortcuts`, `startup` and `updates`. The domain sections
  * `notifications`, `account`/`account-devices`/`account-applications`/
  * `account-tokens` and `knowledge` are intentionally absent: the Notifications
  * section is owned by `@memoflow/notification-ui`, the Account group by
@@ -197,26 +178,6 @@ export function createSettingHubSections(): readonly SettingsSectionDescriptor[]
       icon: Puzzle,
       component: PluginSettingsSection,
       isAvailable: (availability) => availability.desktopStartup,
-    },
-    {
-      id: 'startup',
-      labelKey: 'setting.groups.startup',
-      order: 160,
-      group: 'desktop',
-      groupLabelKey: 'setting.categories.desktop',
-      icon: Power,
-      component: DesktopStartupSettingsSection,
-      isAvailable: (availability) => availability.desktopStartup,
-    },
-    {
-      id: 'updates',
-      labelKey: 'setting.groups.updates',
-      order: 170,
-      group: 'desktop',
-      groupLabelKey: 'setting.categories.desktop',
-      icon: Download,
-      component: DesktopUpdateSettingsSection,
-      isAvailable: (availability) => availability.desktopUpdate,
     },
   ];
 }

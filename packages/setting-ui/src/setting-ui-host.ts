@@ -55,14 +55,7 @@ import type {
   McpGatewaySignInStartResult,
   ThreadToolOverrides,
 } from '@memoflow/ai-contracts';
-import type {
-  DesktopAccessSnapshot,
-  DesktopStartupPatch,
-  DesktopStartupSnapshot,
-  DesktopStartupUpdate,
-  DesktopUpdateDiagnosticsDTO,
-  DesktopUpdateSnapshotDTO,
-} from '@memoflow/desktop-contracts';
+import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import type { SettingClientPort } from '@memoflow/setting-client';
 import type { PlatformRendererHost, SettingsSectionRegistry } from '@memoflow/ui-host-contracts';
@@ -183,15 +176,6 @@ export interface SettingDesktopAuthApi {
   invoke?: (channel: string, ...args: unknown[]) => Promise<unknown>;
 }
 
-/** Desktop update capability exposed to the settings surfaces. */
-export interface SettingDesktopUpdateService {
-  getDiagnostics(): Promise<Result<DesktopUpdateDiagnosticsDTO>>;
-  getSnapshot(): Promise<Result<DesktopUpdateSnapshotDTO>>;
-  check(): Promise<Result<DesktopUpdateSnapshotDTO>>;
-  restartAndInstall(): Promise<Result<DesktopUpdateSnapshotDTO>>;
-  subscribe(listener: (snapshot: DesktopUpdateSnapshotDTO) => void): () => void;
-}
-
 /** Data portability service surface used by the backup/restore section. */
 export interface SettingDataPortabilityPort {
   exportPortableDataV3(payload: Record<string, never>): Promise<
@@ -242,8 +226,8 @@ export interface SettingUiHost extends PlatformRendererHost {
   DESKTOP_AUTH_API_KEY: InjectionKey<SettingDesktopAuthApi>;
   DESKTOP_BRIDGE_KEY: InjectionKey<SettingDesktopBridge>;
   DESKTOP_ACCESS_SNAPSHOT_KEY: InjectionKey<Ref<DesktopAccessSnapshot | null>>;
-  DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<SettingDesktopStartupService>;
-  DESKTOP_UPDATE_SERVICE_KEY: InjectionKey<SettingDesktopUpdateService>;
+  DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<unknown>;
+  DESKTOP_UPDATE_SERVICE_KEY: InjectionKey<unknown>;
   AI_AGENT_REGISTRY_KEY: InjectionKey<SettingAgentRegistryPort>;
   AI_AGENT_TOOLS_KEY?: InjectionKey<SettingAgentToolsPort>;
   AI_LOCAL_AGENT_KEY: InjectionKey<SettingLocalAgentPort>;
@@ -297,7 +281,6 @@ export interface SettingUiHost extends PlatformRendererHost {
     | 'SettingsDangerZone'
     | 'SettingsDialogShell'
     | 'SettingsObjectCard'
-    | 'ReleaseNotes'
     | 'ProductSurfaceHeader'
     | 'AgentDriverIcon'
     | 'ProviderInstanceIcon'
@@ -355,11 +338,4 @@ export function useSettingUiHost(): SettingUiHost {
     );
   }
   return host;
-}
-
-/** Device-local startup and window settings capability. */
-export interface SettingDesktopStartupService {
-  get(): Promise<Result<DesktopStartupSnapshot>>;
-  update(patch: DesktopStartupPatch): Promise<Result<DesktopStartupUpdate>>;
-  subscribe(listener: (snapshot: DesktopStartupSnapshot) => void): () => void;
 }

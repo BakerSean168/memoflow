@@ -943,10 +943,10 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/DesktopUpdateSettingsSection.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/DesktopUpdateSettingsSection.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/DesktopUpdateSettingsSection.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/DesktopUpdateSettingsSection.stories.ts",
       "status": "present"
     },
     {

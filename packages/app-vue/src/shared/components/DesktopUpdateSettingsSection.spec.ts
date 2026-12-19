@@ -7,10 +7,10 @@ import type {
   DesktopUpdateDiagnosticsDTO,
   DesktopUpdateSnapshotDTO,
 } from '@memoflow/desktop-contracts';
-import { DESKTOP_UPDATE_SERVICE_KEY } from '@setting-ui-test-host/di/keys';
-import type { DesktopUpdateService } from '@setting-ui-test-host/di/types';
-import enSetting from '@setting-ui-test-host/locales/en-US/setting';
-import zhSetting from '@setting-ui-test-host/locales/zh-CN/setting';
+import { DESKTOP_UPDATE_SERVICE_KEY } from '../../di/keys';
+import type { DesktopUpdateService } from '../../di/types';
+import enSetting from '../../locales/en-US/setting';
+import zhSetting from '../../locales/zh-CN/setting';
 import DesktopUpdateSettingsSection from './DesktopUpdateSettingsSection.vue';
 
 function snapshot(
