@@ -10,6 +10,7 @@ import {
   Palette,
   Power,
   User,
+  Wrench,
 } from '@lucide/vue';
 import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 /**
@@ -76,7 +77,6 @@ import { setProductTimePreferences } from '../shared/utils/product-time';
 import { setI18nLocale } from '../plugins/i18n';
 import {
   AI_AGENT_REGISTRY_KEY,
-  AI_AGENT_TOOLS_KEY,
   AI_LOCAL_AGENT_KEY,
   DESKTOP_ACCESS_SNAPSHOT_KEY,
   DESKTOP_BRIDGE_KEY,
@@ -87,6 +87,10 @@ import {
 } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
 
+const ToolsSettingsSection = lazySection(
+  'ToolsSettingsSection',
+  () => import('../shared/components/tools/ToolsSettingsSection.vue'),
+);
 const DataSettingsSection = lazySection(
   'DataSettingsSection',
   () => import('../shared/components/DataSettingsSection.vue'),
@@ -140,6 +144,16 @@ export function createSettingUiHost(): SettingUiHost {
       icon: Bell,
       // The Notifications section is owned by `@memoflow/notification-ui`.
       component: NotificationSettings,
+    } satisfies SettingsSectionDescriptor,
+    {
+      id: 'ai-tools',
+      labelKey: 'setting.groups.aiTools',
+      order: 50,
+      group: 'agents',
+      groupLabelKey: 'setting.categories.agents',
+      icon: Wrench,
+      wide: true,
+      component: ToolsSettingsSection,
     } satisfies SettingsSectionDescriptor,
     {
       id: 'knowledge',
@@ -234,7 +248,6 @@ export function createSettingUiHost(): SettingUiHost {
     DESKTOP_UPDATE_SERVICE_KEY,
     DESKTOP_STARTUP_SERVICE_KEY,
     AI_AGENT_REGISTRY_KEY,
-    AI_AGENT_TOOLS_KEY,
     AI_LOCAL_AGENT_KEY,
     EXTERNAL_AGENT_SERVICE_KEY,
     readDesktopAccessSnapshot,

@@ -142,7 +142,6 @@ describe('UserSettingsView embedded mode', () => {
       createSettingHubSections().map((section) => [section.id, section.labelKey, section.order]),
     ).toEqual([
       ['ai', 'setting.groups.aiProviders', 40],
-      ['ai-tools', 'setting.groups.aiTools', 50],
       ['ai-mcp', 'setting.groups.aiMcp', 60],
       ['ai-permissions', 'setting.groups.aiPermissions', 70],
       ['ai-activity', 'setting.groups.aiActivity', 80],

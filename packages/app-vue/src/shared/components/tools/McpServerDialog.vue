@@ -25,7 +25,7 @@ import {
   type McpServerDraft,
   type McpVariableDraft,
 } from './mcp-server-form.logic';
-import type { SettingAgentToolsPort } from '../../setting-ui-host';
+import type { AgentToolsClient } from '@memoflow/ai-client';
 
 export type McpServerDialogMode =
   | { readonly kind: 'add' }
@@ -36,7 +36,7 @@ const props = defineProps<{
   open: boolean;
   mode: McpServerDialogMode | null;
   names: ReadonlySet<string>;
-  toolsClient: SettingAgentToolsPort;
+  toolsClient: AgentToolsClient;
 }>();
 
 const emit = defineEmits<{

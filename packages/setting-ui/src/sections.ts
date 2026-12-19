@@ -19,7 +19,7 @@
  * section is eager because it is the default landing view.
  */
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue';
-import { Bot, History, Plug, Puzzle, ShieldCheck, Wrench } from '@lucide/vue';
+import { Bot, History, Plug, Puzzle, ShieldCheck } from '@lucide/vue';
 import type { SettingsSectionDescriptor } from '@memoflow/ui-host-contracts';
 
 export { createRegionalFormatPreview } from './composables/regionalFormatPreview';
@@ -71,10 +71,6 @@ export function lazySection(
 }
 
 const AISettings = lazySection('AISettings', () => import('./components/AISettings.vue'));
-const ToolsSettingsSection = lazySection(
-  'ToolsSettingsSection',
-  () => import('./components/tools/ToolsSettingsSection.vue'),
-);
 const ExternalMcpClients = lazySection(
   'ExternalMcpClients',
   () => import('./components/ExternalMcpClients.vue'),
@@ -95,7 +91,7 @@ const PluginSettingsSection = lazySection(
 /**
  * The sections owned by the Settings hub, in their stable navigation order.
  *
- * The app-vue runtime owns `appearance`, `shortcuts`, `data`, `startup` and `updates`. The domain sections
+ * The app-vue runtime owns `appearance`, `shortcuts`, `ai-tools`, `data`, `startup` and `updates`. The domain sections
  * `notifications`, `account`/`account-devices`/`account-applications`/
  * `account-tokens` and `knowledge` are intentionally absent: the Notifications
  * section is owned by `@memoflow/notification-ui`, the Account group by
@@ -114,16 +110,6 @@ export function createSettingHubSections(): readonly SettingsSectionDescriptor[]
       icon: Bot,
       wide: true,
       component: AISettings,
-    },
-    {
-      id: 'ai-tools',
-      labelKey: 'setting.groups.aiTools',
-      order: 50,
-      group: 'agents',
-      groupLabelKey: 'setting.categories.agents',
-      icon: Wrench,
-      wide: true,
-      component: ToolsSettingsSection,
     },
     {
       id: 'ai-mcp',

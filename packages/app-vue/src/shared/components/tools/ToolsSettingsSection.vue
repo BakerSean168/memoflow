@@ -22,7 +22,12 @@ import {
   Switch,
 } from '@memoflow/ui-vue-shadcn';
 import { toast } from 'vue-sonner';
-import { useSettingUiHost } from '../../setting-ui-host';
+import { AI_AGENT_TOOLS_KEY } from '../../../di/keys';
+import {
+  SettingsSection,
+  SettingsPropertyRow,
+  SettingsStatusBlock,
+} from '../../../components/shared/settings';
 import McpServerDialog, { type McpServerDialogMode } from './McpServerDialog.vue';
 import McpSignInDialog, { type McpSignInStep } from './McpSignInDialog.vue';
 import {
@@ -36,14 +41,9 @@ import {
   type McpServerGroup,
   type McpServerNoteKind,
 } from './tools-settings.logic';
-const settingHost = useSettingUiHost();
 
 const { t } = useI18n();
-const toolsClient = settingHost.AI_AGENT_TOOLS_KEY
-  ? inject(settingHost.AI_AGENT_TOOLS_KEY, null)
-  : null;
-
-const { SettingsSection, SettingsPropertyRow, SettingsStatusBlock } = settingHost.components;
+const toolsClient = inject(AI_AGENT_TOOLS_KEY, null);
 
 const loading = ref(true);
 const loadError = ref<string | null>(null);
