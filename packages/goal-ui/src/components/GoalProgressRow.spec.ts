@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 /** @vitest-environment happy-dom */
 
 import { mount } from '@vue/test-utils';
@@ -153,5 +152,3 @@ describe('GoalProgressRow (GOAL-5101)', () => {
     vi.useRealTimers();
   });
 });
-
-installGoalUiHost();

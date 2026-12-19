@@ -1,7 +1,8 @@
-import { installGoalUiHost } from '../../../di/goal-ui-host';
 /** @vitest-environment jsdom */
+import { createGoalUiHost } from '../../../di/goal-ui-host';
+import { GOAL_UI_HOST_KEY } from '@memoflow/goal-ui/host';
 import { computed, nextTick, ref } from 'vue';
-import { mount } from '@vue/test-utils';
+import { config, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import GoalCapsulePreview from './GoalCapsulePreview.vue';
@@ -243,4 +244,7 @@ describe('GoalCapsulePreview', () => {
   });
 });
 
-installGoalUiHost();
+config.global.provide = {
+  ...(config.global.provide ?? {}),
+  [GOAL_UI_HOST_KEY as symbol]: createGoalUiHost(),
+};

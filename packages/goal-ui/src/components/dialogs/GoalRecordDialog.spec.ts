@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { nextTick } from 'vue';
@@ -420,5 +419,3 @@ describe('Goal record correction', () => {
     wrapper.unmount();
   });
 });
-
-installGoalUiHost();

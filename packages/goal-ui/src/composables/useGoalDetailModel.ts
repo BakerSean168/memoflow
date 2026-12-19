@@ -6,7 +6,7 @@ import type {
   GoalWorkspaceKnowledgePage,
   GoalWorkspaceTaskPage,
 } from '@memoflow/goal-workspace-contracts';
-import { goalUiHost } from '../goal-ui-host';
+import { useGoalUiHost } from '../goal-ui-host';
 import { useGoalWorkspace } from './useGoalWorkspace';
 import {
   goalDetailWorkspaceErrorKey,
@@ -37,6 +37,7 @@ export type GoalDetailModel = ReturnType<typeof useGoalDetailModel>;
  * `useGoalDetailActions`, which consumes the draft refs exposed here.
  */
 export function useGoalDetailModel(goalId: Ref<string>, service: GoalClientPort) {
+  const goalHost = useGoalUiHost();
   const { t } = useI18n();
   const { workspace, isLoading, error, errorKind, refresh } = useGoalWorkspace(goalId);
   const workspaceErrorKey = computed(() => goalDetailWorkspaceErrorKey(errorKind.value));
@@ -44,7 +45,7 @@ export function useGoalDetailModel(goalId: Ref<string>, service: GoalClientPort)
   const keyResults = computed(() =>
     sortKeyResultsByCompletionAndOrder(goal.value?.keyResults ?? []),
   );
-  goalUiHost.useTabObjectTitle(
+  goalHost.useTabObjectTitle(
     computed(() => {
       const current = goal.value;
       return current && String(current.id) === goalId.value ? current.name : null;
@@ -80,7 +81,7 @@ export function useGoalDetailModel(goalId: Ref<string>, service: GoalClientPort)
     options: labelOptions,
     isLoading: labelsLoading,
     createLabel,
-  } = goalUiHost.useLabelCatalog();
+  } = goalHost.useLabelCatalog();
 
   const selectedLabelOptions = computed(() =>
     pickSelectedLabelOptions(labelIdsDraft.value, labelOptions.value, goal.value?.labels ?? []),
@@ -89,9 +90,9 @@ export function useGoalDetailModel(goalId: Ref<string>, service: GoalClientPort)
   const reviewCount = computed(() => workspace.value?.recentReviews.length ?? 0);
   const latestReview = computed(() => workspace.value?.recentReviews[0] ?? null);
   const latestReviewTextValue = computed(() =>
-    latestReviewText(latestReview.value, goalUiHost.formatProductDate),
+    latestReviewText(latestReview.value, goalHost.formatProductDate),
   );
-  const pastTarget = computed(() => isGoalPastTarget(goal.value, goalUiHost.getProductTodayYmd()));
+  const pastTarget = computed(() => isGoalPastTarget(goal.value, goalHost.getProductTodayYmd()));
   const completionPromptGoals = computed(() => (goal.value ? [goal.value] : []));
 
   function hasMoreMenuItems(pendingReminderCount: number): boolean {

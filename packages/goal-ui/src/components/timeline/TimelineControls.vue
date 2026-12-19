@@ -150,8 +150,9 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../../goal-ui-host';
-const { formatProductDateTime } = goalUiHost;
+import { useGoalUiHost } from '../../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { formatProductDateTime } = goalHost;
 import { computed, watch, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { TimelineSnapshot } from '../../utils/goal-timeline';

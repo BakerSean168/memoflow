@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { defineComponent, h } from 'vue';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
@@ -153,5 +152,3 @@ it('corrects a Task measurement through the versioned Goal command and preserves
   expect(store.getGoalById(goal.id)?.version).toBe(5);
   wrapper.unmount();
 });
-
-installGoalUiHost();

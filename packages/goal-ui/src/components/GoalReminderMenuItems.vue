@@ -80,11 +80,12 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { formatProductDateTime } = goalUiHost;
-const { getProductTime } = goalUiHost;
-const { getProductTodayYmd } = goalUiHost;
-const { productTimeRevision } = goalUiHost;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { formatProductDateTime } = goalHost;
+const { getProductTime } = goalHost;
+const { getProductTodayYmd } = goalHost;
+const { productTimeRevision } = goalHost;
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { CalendarClock, CalendarDays, CalendarRange, Clock3, Sunrise, Target } from '@lucide/vue';

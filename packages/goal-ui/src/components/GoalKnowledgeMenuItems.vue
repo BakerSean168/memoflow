@@ -65,10 +65,11 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { GOAL_KNOWLEDGE_SERVICE_KEY } = goalUiHost;
-const { useStrictInject } = goalUiHost;
-const { useKnowledgeNoteCollection } = goalUiHost;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { GOAL_KNOWLEDGE_SERVICE_KEY } = goalHost;
+const { useStrictInject } = goalHost;
+const { useKnowledgeNoteCollection } = goalHost;
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';

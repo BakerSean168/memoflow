@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { describe, expect, it } from 'vitest';
 import { goalRoutes } from './router';
 
@@ -26,5 +25,3 @@ describe('goal module exports', () => {
     expect(detailRoute?.props).toBe(false);
   });
 });
-
-installGoalUiHost();

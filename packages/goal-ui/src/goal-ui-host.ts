@@ -1,4 +1,4 @@
-import type { Component, InjectionKey, Ref } from 'vue';
+import { inject, type Component, type InjectionKey, type Ref } from 'vue';
 import type { Ymd } from '@memoflow/shared-primitives';
 import type { GoalClientPort } from '@memoflow/goal-client';
 import type { LabelClientDTO } from '@memoflow/label-contracts';
@@ -120,9 +120,37 @@ export interface GoalUiHost extends PlatformRendererHost {
   formatProductRelative(value: number | null | undefined, empty?: EmptyLabel): string;
 }
 
-// Bind capabilities once in the renderer's composition root. This contains no user
-// state: the functions still consult the host's existing DI, i18n and time owners.
-export let goalUiHost: GoalUiHost;
-export function bindGoalUiHost(host: GoalUiHost): void {
-  goalUiHost = host;
+/**
+ * Narrow host port consumed by pure Goal helpers (product-time formatters and
+ * i18n). They receive the resolved host explicitly instead of reading a
+ * module-level mutable singleton (#1677 决策 2).
+ */
+export type GoalTimePort = Pick<
+  GoalUiHost,
+  | 'getProductTime'
+  | 'productTimeRevision'
+  | 'formatProductDateTime'
+  | 'getI18nGlobal'
+  | 'translateResultError'
+>;
+
+/**
+ * Scoped injection key for the Goal renderer host (#1677 决策 2).
+ *
+ * The host is provided once by the renderer composition root (`app-vue`) and
+ * resolved through Vue's provide/inject tree. No module-level mutable singleton
+ * is bound any more, so multiple renderer instances and unit tests each own an
+ * isolated host.
+ */
+export const GOAL_UI_HOST_KEY: InjectionKey<GoalUiHost> = Symbol('GoalUiHost');
+
+/** Resolve the provided Goal host; throws when mounted outside the composition root. */
+export function useGoalUiHost(): GoalUiHost {
+  const host = inject(GOAL_UI_HOST_KEY, null);
+  if (!host) {
+    throw new Error(
+      'GoalUiHost is not provided. Provide it via GOAL_UI_HOST_KEY in the renderer composition root.',
+    );
+  }
+  return host;
 }

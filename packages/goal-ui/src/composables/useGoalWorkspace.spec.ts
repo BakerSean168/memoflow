@@ -1,9 +1,22 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
-import { effectScope, ref } from 'vue';
+import { createApp, effectScope, ref } from 'vue';
 import { flushPromises } from '@vue/test-utils';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createMockGoalMutationReceipt } from '@memoflow/goal-contracts/test-support/goal.mock';
 import { useGoalWorkspace } from './useGoalWorkspace';
+import { GOAL_UI_HOST_KEY } from '../goal-ui-host';
+import { createGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
+
+// Provide the real Goal host through a Vue app context so the composable's
+// useGoalUiHost() resolves even inside a bare effectScope (no component mount).
+const hostApp = createApp({});
+hostApp.provide(GOAL_UI_HOST_KEY, createGoalUiHost());
+function runInHost<T>(fn: () => T): T {
+  let out!: T;
+  hostApp.runWithContext(() => {
+    out = fn();
+  });
+  return out;
+}
 const service = vi.hoisted(() => ({ getGoalWorkspace: vi.fn() }));
 vi.mock('@goal-ui-test-host/shared/utils/useStrictInject', () => ({
   useStrictInject: () => service,
@@ -32,7 +45,7 @@ it('clears the previous owner and ignores a late workspace response after naviga
     .mockResolvedValueOnce(response('goal-2'));
   const id = ref('goal-1');
   const scope = effectScope();
-  const workspace = scope.run(() => useGoalWorkspace(id))!;
+  const workspace = runInHost(() => scope.run(() => useGoalWorkspace(id)))!;
   id.value = 'goal-2';
   await flushPromises();
   expect(workspace.workspace.value?.goal.id).toBe('goal-2');
@@ -47,7 +60,7 @@ it('reports a thrown read failure deterministically and recovers on retry', asyn
     .mockRejectedValueOnce(new Error('Offline'))
     .mockResolvedValueOnce(response('goal-1'));
   const scope = effectScope();
-  const workspace = scope.run(() => useGoalWorkspace('goal-1'))!;
+  const workspace = runInHost(() => scope.run(() => useGoalWorkspace('goal-1')))!;
   await flushPromises();
   expect(workspace.workspace.value).toBeNull();
   expect(workspace.error.value).toBeTruthy();
@@ -66,7 +79,7 @@ it('does not publish a pending workspace when the owner is cleared', async () =>
   );
   const id = ref<string | null>('goal-1');
   const scope = effectScope();
-  const workspace = scope.run(() => useGoalWorkspace(id))!;
+  const workspace = runInHost(() => scope.run(() => useGoalWorkspace(id)))!;
   id.value = null;
   await flushPromises();
   finish(response('goal-1'));
@@ -75,8 +88,6 @@ it('does not publish a pending workspace when the owner is cleared', async () =>
   expect(workspace.isLoading.value).toBe(false);
   scope.stop();
 });
-
-installGoalUiHost();
 
 it.each([
   ['NOT_FOUND', 'not-found'],
@@ -89,7 +100,7 @@ it.each([
     error: { code, message: 'failure' },
   });
   const scope = effectScope();
-  const state = scope.run(() => useGoalWorkspace('goal-1'))!;
+  const state = runInHost(() => scope.run(() => useGoalWorkspace('goal-1')))!;
   await flushPromises();
   expect(state.errorKind.value).toBe(kind);
   scope.stop();
@@ -100,7 +111,7 @@ it('keeps an already loaded Goal during a transient refresh failure and clears f
     .mockRejectedValueOnce(new Error('Offline'))
     .mockResolvedValueOnce(response('goal-1'));
   const scope = effectScope();
-  const state = scope.run(() => useGoalWorkspace('goal-1'))!;
+  const state = runInHost(() => scope.run(() => useGoalWorkspace('goal-1')))!;
   await flushPromises();
   await state.refresh();
   expect(state.workspace.value?.goal.id).toBe('goal-1');
@@ -119,7 +130,7 @@ it.each(['NOT_FOUND', 'FORBIDDEN'])(
       error: { code, message: 'no access' },
     });
     const scope = effectScope();
-    const state = scope.run(() => useGoalWorkspace('goal-1'))!;
+    const state = runInHost(() => scope.run(() => useGoalWorkspace('goal-1')))!;
     await flushPromises();
     expect(state.workspace.value?.goal.id).toBe('goal-1');
     await state.refresh();

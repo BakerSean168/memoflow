@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -101,5 +100,3 @@ describe('Goal owned composer', () => {
     w.unmount();
   });
 });
-
-installGoalUiHost();

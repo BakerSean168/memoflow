@@ -1,5 +1,4 @@
 import { DESKTOP_BRIDGE_KEY, REPOSITORY_SERVICE_KEY } from '@goal-ui-test-host/di/keys';
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { flushPromises, shallowMount } from '@vue/test-utils';
 import { defineComponent, inject, provide, ref, toRef, type Ref } from 'vue';
 import { createI18n, useI18n } from 'vue-i18n';
@@ -834,5 +833,3 @@ describe('Goal Detail linked collection popovers', () => {
     wrapper.unmount();
   });
 });
-
-installGoalUiHost();

@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { expect, it, vi } from 'vitest';
 import {
   GoalStatus,
@@ -117,8 +116,6 @@ it('does not read another identity and reports storage failure without clearing 
   expect(await first.prepare(draft)).toBe(false);
   expect(draft.name).toBe('Draft');
 });
-
-installGoalUiHost();
 
 it('restores an interrupted external presentation as an editable draft without a workflow runtime', async () => {
   const f = fixture();

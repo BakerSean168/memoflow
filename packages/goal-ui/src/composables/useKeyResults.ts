@@ -1,4 +1,4 @@
-import { goalUiHost } from '../goal-ui-host';
+import { useGoalUiHost } from '../goal-ui-host';
 /**
  * useKeyResults — Key result CRUD composable
  */
@@ -10,14 +10,16 @@ import type { AddKeyResultReq, UpdateKeyResultReq } from '@memoflow/goal-contrac
 import { executeGoalOperation, createGoalErrorHandler } from './goalOperations';
 
 export function useKeyResults() {
+  const goalHost = useGoalUiHost();
   const store = useGoalStore();
-  const service = goalUiHost.useStrictInject(goalUiHost.GOAL_SERVICE_KEY, 'GoalService');
+  const service = goalHost.useStrictInject(goalHost.GOAL_SERVICE_KEY, 'GoalService');
   const { t } = useI18n();
 
   const opOpts = {
     t,
     setError: (msg: string | null) => store.setError(msg),
-    onError: createGoalErrorHandler(t, (msg) => store.setError(msg)),
+    onError: createGoalErrorHandler(t, (msg) => store.setError(msg), goalHost),
+    host: goalHost,
   };
 
   function getExpectedVersion(goalId: string): number | null {
@@ -36,7 +38,7 @@ export function useKeyResults() {
     const expectedVersion = getExpectedVersion(goalId);
     if (expectedVersion === null) return null;
     const data = await executeGoalOperation(
-      () => service.createKeyResult(goalId, goalUiHost.sanitizeForIpc({ ...req, expectedVersion })),
+      () => service.createKeyResult(goalId, goalHost.sanitizeForIpc({ ...req, expectedVersion })),
       { ...opOpts, fallbackKey: 'goal.error.addKRFailed', scope: 'addKeyResult' },
     );
     if (data) {
@@ -57,11 +59,7 @@ export function useKeyResults() {
     if (expectedVersion === null) return null;
     const data = await executeGoalOperation(
       () =>
-        service.updateKeyResult(
-          goalId,
-          krId,
-          goalUiHost.sanitizeForIpc({ ...req, expectedVersion }),
-        ),
+        service.updateKeyResult(goalId, krId, goalHost.sanitizeForIpc({ ...req, expectedVersion })),
       { ...opOpts, fallbackKey: 'goal.error.updateKRFailed', scope: 'updateKeyResult' },
     );
     if (data) {

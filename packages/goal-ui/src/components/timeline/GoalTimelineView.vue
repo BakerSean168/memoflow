@@ -97,8 +97,9 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../../goal-ui-host';
-const { AppEmptyState } = goalUiHost.components;
+import { useGoalUiHost } from '../../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { AppEmptyState } = goalHost.components;
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { History } from '@lucide/vue';

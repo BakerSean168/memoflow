@@ -144,9 +144,10 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { ProductAutoTextarea } = goalUiHost.components;
-const { ProductPopoverSurface } = goalUiHost.components;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { ProductAutoTextarea } = goalHost.components;
+const { ProductPopoverSurface } = goalHost.components;
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {

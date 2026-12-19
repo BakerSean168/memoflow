@@ -81,10 +81,11 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../../goal-ui-host';
-const { ProductDialogShell } = goalUiHost.components;
-const { GOAL_SERVICE_KEY } = goalUiHost;
-const { useStrictInject } = goalUiHost;
+import { useGoalUiHost } from '../../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { ProductDialogShell } = goalHost.components;
+const { GOAL_SERVICE_KEY } = goalHost;
+const { useStrictInject } = goalHost;
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button, Dialog, Label, Textarea } from '@memoflow/ui-vue-shadcn';

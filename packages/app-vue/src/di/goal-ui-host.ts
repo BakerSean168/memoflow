@@ -1,5 +1,6 @@
 import { inject } from 'vue';
-import { bindGoalUiHost } from '@memoflow/goal-ui/host';
+import type { App } from 'vue';
+import { GOAL_UI_HOST_KEY, type GoalUiHost } from '@memoflow/goal-ui/host';
 import ActionableWrapper from '../components/shared/ActionableWrapper.vue';
 import AppEmptyState from '../components/shared/AppEmptyState.vue';
 import ModuleHeader from '../components/shared/ModuleHeader.vue';
@@ -45,9 +46,9 @@ import {
 } from '../shared/utils/product-time';
 import { installPlatformRendererHost } from './platform-ui-host';
 
-/** Bind the existing renderer capabilities before mounting Goal surfaces. */
-export function installGoalUiHost(): void {
-  bindGoalUiHost({
+/** Build the Goal renderer host from the composition-root capabilities. */
+export function createGoalUiHost(): GoalUiHost {
+  return {
     ...installPlatformRendererHost(),
     AI_WORKFLOW_RUNTIME_KEY,
     GOAL_DRAFT_CHECKPOINT_KEY,
@@ -93,5 +94,16 @@ export function installGoalUiHost(): void {
       ProductTimeframePicker,
       ResponsivePrimaryAction,
     },
-  });
+  };
+}
+
+/**
+ * Provide the Goal host into the renderer's Vue provide/inject tree (#1677
+ * 决策 2). Returns the created host so callers/tests can provide the same
+ * instance without re-installing a module-level singleton.
+ */
+export function installGoalUiHost(app: App): GoalUiHost {
+  const host = createGoalUiHost();
+  app.provide(GOAL_UI_HOST_KEY, host);
+  return host;
 }

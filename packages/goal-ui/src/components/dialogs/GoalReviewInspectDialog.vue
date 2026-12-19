@@ -71,9 +71,10 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../../goal-ui-host';
-const { ProductDialogShell } = goalUiHost.components;
-const { formatProductDate } = goalUiHost;
+import { useGoalUiHost } from '../../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { ProductDialogShell } = goalHost.components;
+const { formatProductDate } = goalHost;
 import { useI18n } from 'vue-i18n';
 import { Button, Dialog } from '@memoflow/ui-vue-shadcn';
 import type { GoalReviewClientDTO } from '@memoflow/goal-contracts';

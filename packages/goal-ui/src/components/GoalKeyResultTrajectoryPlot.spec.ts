@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -104,5 +103,3 @@ describe('Goal-owned read-only trajectory', () => {
     expect(wrapper.emitted('check-in')).toBeUndefined();
   });
 });
-
-installGoalUiHost();

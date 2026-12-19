@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import {
@@ -247,5 +246,3 @@ describe('Goal aggregate hydration', () => {
     expect(store.goalRecords).toEqual([other]);
   });
 });
-
-installGoalUiHost();

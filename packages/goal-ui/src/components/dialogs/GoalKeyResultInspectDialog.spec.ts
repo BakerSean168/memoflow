@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
@@ -304,5 +303,3 @@ it('shows safe missing-source, empty history, description and inherited-timefram
   expect(dialog().textContent).toContain('No records yet.');
   expect(dialog().textContent).toContain('Not set');
 });
-
-installGoalUiHost();

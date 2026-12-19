@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { shallowMount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { defineComponent, h } from 'vue';
@@ -226,8 +225,6 @@ describe('GoalListView', () => {
     expect(clearFilters).toHaveBeenCalledOnce();
   });
 });
-
-installGoalUiHost();
 
 describe('useGoalCompletionPrompt', () => {
   function promptGoal(overrides: Partial<GoalClientDTO> = {}): GoalClientDTO {

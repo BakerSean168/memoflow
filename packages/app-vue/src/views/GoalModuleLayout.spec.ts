@@ -11,8 +11,9 @@ import { GoalPanelCommandSchema } from '@memoflow/ai-contracts';
 import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { createGoalPowerSyncModule } from '@memoflow/goal';
 import { createTimeContext } from '@memoflow/time';
-import { installGoalUiHost } from '../di/goal-ui-host';
-import { flushPromises, mount } from '@vue/test-utils';
+import { createGoalUiHost } from '../di/goal-ui-host';
+import { GOAL_UI_HOST_KEY } from '@memoflow/goal-ui/host';
+import { config, flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
@@ -1613,4 +1614,7 @@ describe('Goal native surface host (PVC-AI-8001)', () => {
   });
 });
 
-installGoalUiHost();
+config.global.provide = {
+  ...(config.global.provide ?? {}),
+  [GOAL_UI_HOST_KEY as symbol]: createGoalUiHost(),
+};

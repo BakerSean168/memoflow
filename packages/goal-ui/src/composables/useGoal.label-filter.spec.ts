@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 /** @vitest-environment happy-dom */
 
 import { defineComponent, h } from 'vue';
@@ -74,5 +73,3 @@ describe('useGoal label filtering (GOAL-5101)', () => {
     runtime.dispose();
   });
 });
-
-installGoalUiHost();

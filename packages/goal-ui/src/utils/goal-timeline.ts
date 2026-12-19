@@ -1,4 +1,4 @@
-import { goalUiHost } from '../goal-ui-host';
+import type { GoalTimePort } from '../goal-ui-host';
 
 export interface TimelineSnapshot {
   timestamp: number;
@@ -25,5 +25,5 @@ export interface TimelineData {
 }
 
 /** Soft residual 1216: timeline timestamp via product-time (empty '-'). */
-export const formatTimelineTimestamp = (timestamp: number) =>
-  goalUiHost.formatProductDateTime(timestamp, '-');
+export const formatTimelineTimestamp = (timestamp: number, host: GoalTimePort) =>
+  host.formatProductDateTime(timestamp, '-');

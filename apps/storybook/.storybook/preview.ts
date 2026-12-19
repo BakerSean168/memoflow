@@ -21,7 +21,7 @@ import '../../../packages/app-vue/src/styles/index.css';
 setup((app) => {
   installAccountUiHost(app);
   installAiUiHost(app);
-  installGoalUiHost();
+  installGoalUiHost(app);
   installNotificationUiHost(app);
   installSettingUiHost();
   installTaskUiHost();

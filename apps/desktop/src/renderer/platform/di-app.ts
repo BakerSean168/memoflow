@@ -115,7 +115,7 @@ export function installDesktopAppServices(
   initialSnapshot: DesktopAccessSnapshot | null = null,
 ): void {
   installAccountUiHost(app);
-  installGoalUiHost();
+  installGoalUiHost(app);
   installTaskUiHost();
   installNotificationUiHost(app);
   installRepositoryUiHost(app);

@@ -7,9 +7,10 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../../goal-ui-host';
-const { getProductTime } = goalUiHost;
-const { productTimeRevision } = goalUiHost;
+import { useGoalUiHost } from '../../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { getProductTime } = goalHost;
+const { productTimeRevision } = goalHost;
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import VChart from 'vue-echarts';

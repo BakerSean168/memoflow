@@ -16,7 +16,7 @@ export {
   createDesktopCloudAvatarSyncStore,
   createWebCloudAvatarSyncStore,
 } from './cloud-avatar-sync-store';
-export { installGoalUiHost } from './goal-ui-host';
+export { createGoalUiHost, installGoalUiHost } from './goal-ui-host';
 export { installTaskUiHost } from './task-ui-host';
 export { createNotificationUiHost, installNotificationUiHost } from './notification-ui-host';
 export { installSettingUiHost } from './setting-ui-host';

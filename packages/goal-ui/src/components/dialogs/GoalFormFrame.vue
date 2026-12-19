@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { goalUiHost } from '../../goal-ui-host';
-const { PaneScopedDialog } = goalUiHost.components;
-const { ProductDialogShell } = goalUiHost.components;
+import { useGoalUiHost } from '../../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { PaneScopedDialog } = goalHost.components;
+const { ProductDialogShell } = goalHost.components;
 import { Dialog } from '@memoflow/ui-vue-shadcn';
 
 defineProps<{ open: boolean; presentation: 'dialog' | 'panel'; closeDisabled?: boolean }>();

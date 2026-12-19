@@ -9,8 +9,14 @@ beforeAll(async () => {
   const { AI_UI_HOST_KEY } = await import('./src/ai-ui-host');
   const { createAiUiHost } = await import('@ai-ui-test-host/di/ai-ui-host');
   const host = createAiUiHost();
+  // ai-ui specs that exercise Goal workflow composables mount surfaces that
+  // resolve the Goal host through provide/inject (#1677 决策 2).
+  const { GOAL_UI_HOST_KEY } = await import('@memoflow/goal-ui/host');
+  const { createGoalUiHost } = await import('@ai-ui-test-host/di/goal-ui-host');
+  const goalHost = createGoalUiHost();
   config.global.provide = {
     ...(config.global.provide ?? {}),
     [AI_UI_HOST_KEY as symbol]: host,
+    [GOAL_UI_HOST_KEY as symbol]: goalHost,
   };
 }, 60_000);

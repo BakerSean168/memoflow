@@ -190,11 +190,12 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { ProductAutoTextarea } = goalUiHost.components;
-const { useTransientFeedback } = goalUiHost;
-const { formatProductYmd } = goalUiHost;
-const { getProductTodayYmd } = goalUiHost;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { ProductAutoTextarea } = goalHost.components;
+const { useTransientFeedback } = goalHost;
+const { formatProductYmd } = goalHost;
+const { getProductTodayYmd } = goalHost;
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Check, Plus, Sigma } from '@lucide/vue';
@@ -265,7 +266,7 @@ const startLabel = computed(() =>
 const currentLabel = computed(() => {
   // The day label formats through product time; track preference changes so a
   // locale switch does not leave the opening language frozen in the plot.
-  void goalUiHost.productTimeRevision.value;
+  void goalHost.productTimeRevision.value;
   return formatProductYmd(getProductTodayYmd());
 });
 const effectiveTargetLabel = computed(() => {

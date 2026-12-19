@@ -1,7 +1,8 @@
-import { installGoalUiHost } from '../../di/goal-ui-host';
 /** @vitest-environment happy-dom */
+import { createGoalUiHost } from '../../di/goal-ui-host';
+import { GOAL_UI_HOST_KEY } from '@memoflow/goal-ui/host';
 
-import { flushPromises, mount } from '@vue/test-utils';
+import { config, flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { Target } from '@lucide/vue';
 import { defineComponent, h, nextTick, onMounted, onUnmounted } from 'vue';
@@ -306,4 +307,7 @@ it('focuses the dialog when preview content has no focusable controls', async ()
   wrapper.unmount();
 });
 
-installGoalUiHost();
+config.global.provide = {
+  ...(config.global.provide ?? {}),
+  [GOAL_UI_HOST_KEY as symbol]: createGoalUiHost(),
+};

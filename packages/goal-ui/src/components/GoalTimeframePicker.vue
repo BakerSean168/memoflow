@@ -25,8 +25,9 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { ProductTimeframePicker } = goalUiHost.components;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { ProductTimeframePicker } = goalHost.components;
 import { useI18n } from 'vue-i18n';
 import type { GoalTimeframe } from '@memoflow/goal-contracts';
 import type { Ymd } from '@memoflow/shared-primitives';

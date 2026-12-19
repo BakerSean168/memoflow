@@ -1,4 +1,4 @@
-import { goalUiHost } from '../goal-ui-host';
+import { useGoalUiHost } from '../goal-ui-host';
 import { computed, ref, onScopeDispose, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { isCancelledError } from '@tanstack/vue-query';
@@ -11,18 +11,19 @@ const emptySummary: GoalHomeProgressSummary = {
 
 /** Goal-owned Home progress read model. No cross-domain aggregate or cache truth. */
 export function useGoalHomeSummary() {
-  const service = goalUiHost.useStrictInject(goalUiHost.GOAL_SERVICE_KEY, 'GoalService');
-  const runtime = goalUiHost.useServerStateRuntime();
-  const resolveIdentityScope = goalUiHost.useServerStateIdentityScope();
+  const goalHost = useGoalUiHost();
+  const service = goalHost.useStrictInject(goalHost.GOAL_SERVICE_KEY, 'GoalService');
+  const runtime = goalHost.useServerStateRuntime();
+  const resolveIdentityScope = goalHost.useServerStateIdentityScope();
   const { t } = useI18n();
-  const queryKey = () => goalUiHost.goalHomeQueryKeys.summary(resolveIdentityScope());
+  const queryKey = () => goalHost.goalHomeQueryKeys.summary(resolveIdentityScope());
   const summary = ref<GoalHomeProgressSummary>(
     runtime.queryClient.getQueryData<GoalHomeProgressSummary>(queryKey()) ?? { ...emptySummary },
   );
   const isLoading = ref(false);
   const error = ref<string | null>(null);
 
-  const handleError = goalUiHost.createComposableHandleError({
+  const handleError = goalHost.createComposableHandleError({
     t,
     setError: (message) => {
       error.value = message;
@@ -39,7 +40,7 @@ export function useGoalHomeSummary() {
     try {
       const next = await runtime.queryClient.fetchQuery<GoalHomeProgressSummary>({
         queryKey: queryKey(),
-        staleTime: force ? 0 : goalUiHost.GOAL_HOME_STALE_TIME_MS,
+        staleTime: force ? 0 : goalHost.GOAL_HOME_STALE_TIME_MS,
         queryFn: async () => {
           const result = await service.getHomeSummary();
           if (!result.ok) throw result.error;

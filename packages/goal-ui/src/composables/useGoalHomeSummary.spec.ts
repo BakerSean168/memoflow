@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 /** @vitest-environment happy-dom */
 import { defineComponent, nextTick } from 'vue';
 import { mount, flushPromises } from '@vue/test-utils';
@@ -221,5 +220,3 @@ describe('useGoalHomeSummary', () => {
     runtime.dispose();
   });
 });
-
-installGoalUiHost();

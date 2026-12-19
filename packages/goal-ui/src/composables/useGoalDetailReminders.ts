@@ -6,7 +6,7 @@ import {
   type GoalTimeframe,
   type ReminderTrigger,
 } from '@memoflow/goal-contracts';
-import { goalUiHost } from '../goal-ui-host';
+import { useGoalUiHost } from '../goal-ui-host';
 import {
   cloneReminderConfig,
   pickPendingReminderTriggers,
@@ -27,17 +27,18 @@ export interface GoalReminderOps {
  * projection, custom absolute time picker, and trigger add/remove/save.
  */
 export function useGoalDetailReminders(ops: GoalReminderOps) {
+  const goalHost = useGoalUiHost();
   const { t } = useI18n();
   const customReminderPickerOpen = ref(false);
-  const customReminderMinValue = ref(Number(goalUiHost.getProductTime().now()));
+  const customReminderMinValue = ref(Number(goalHost.getProductTime().now()));
 
   const pendingReminderTriggers = computed(() =>
     pickPendingReminderTriggers(
       ops.reminderConfigDraft.value,
       ops.startDraft.value,
       ops.targetDraft.value,
-      Number(goalUiHost.getProductTime().now()),
-      (ymd, time) => goalUiHost.getProductTime().input.combine(ymd, time),
+      Number(goalHost.getProductTime().now()),
+      (ymd, time) => goalHost.getProductTime().input.combine(ymd, time),
     ),
   );
 
@@ -46,7 +47,7 @@ export function useGoalDetailReminders(ops: GoalReminderOps) {
   }
 
   function triggerLabel(trigger: ReminderTrigger): string {
-    return reminderTriggerLabel(trigger, goalUiHost.formatProductDateTime, t);
+    return reminderTriggerLabel(trigger, goalHost.formatProductDateTime, t);
   }
 
   async function saveReminderConfig(value: GoalReminderConfigDTO | null): Promise<void> {
@@ -72,12 +73,12 @@ export function useGoalDetailReminders(ops: GoalReminderOps) {
   }
 
   function openCustomReminderPicker(): void {
-    customReminderMinValue.value = Number(goalUiHost.getProductTime().now());
+    customReminderMinValue.value = Number(goalHost.getProductTime().now());
     customReminderPickerOpen.value = true;
   }
 
   async function addCustomAbsoluteReminder(value: number): Promise<void> {
-    const now = Number(goalUiHost.getProductTime().now());
+    const now = Number(goalHost.getProductTime().now());
     const rounded = Math.floor(value / 60_000) * 60_000;
     if (!Number.isFinite(rounded) || rounded <= now) return;
 

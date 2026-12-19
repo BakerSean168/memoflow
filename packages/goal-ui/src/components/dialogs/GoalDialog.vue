@@ -279,18 +279,19 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../../goal-ui-host';
-const { LabelPicker } = goalUiHost.components;
-const { ProductAutoTextarea } = goalUiHost.components;
-const { ProductPropertyChip } = goalUiHost.components;
-const { ProductInlineValidation } = goalUiHost.components;
-const { useLabelCatalog } = goalUiHost;
-const { useTransientFeedback } = goalUiHost;
-const { useDialogCloseGuard } = goalUiHost;
-const { GOAL_DRAFT_CHECKPOINT_KEY } = goalUiHost;
-const { GOAL_SERVICE_KEY } = goalUiHost;
-const { AI_WORKFLOW_RUNTIME_KEY } = goalUiHost;
-const { subscribeWorkspaceEvents } = goalUiHost;
+import { useGoalUiHost } from '../../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { LabelPicker } = goalHost.components;
+const { ProductAutoTextarea } = goalHost.components;
+const { ProductPropertyChip } = goalHost.components;
+const { ProductInlineValidation } = goalHost.components;
+const { useLabelCatalog } = goalHost;
+const { useTransientFeedback } = goalHost;
+const { useDialogCloseGuard } = goalHost;
+const { GOAL_DRAFT_CHECKPOINT_KEY } = goalHost;
+const { GOAL_SERVICE_KEY } = goalHost;
+const { AI_WORKFLOW_RUNTIME_KEY } = goalHost;
+const { subscribeWorkspaceEvents } = goalHost;
 import {
   computed,
   inject,
