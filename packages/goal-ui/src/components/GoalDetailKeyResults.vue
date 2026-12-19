@@ -229,7 +229,7 @@ import type {
   KeyResultClientDTO,
   UpdateKeyResultReq,
 } from '@memoflow/goal-contracts';
-import { goalUiHost } from '../goal-ui-host';
+import { useGoalUiHost } from '../goal-ui-host';
 import GoalKeyResultDirectControls from './GoalKeyResultDirectControls.vue';
 import GoalKeyResultTrajectoryPlot from './GoalKeyResultTrajectoryPlot.vue';
 import GoalTimeframePicker from './GoalTimeframePicker.vue';
@@ -240,8 +240,9 @@ import {
   krCompletionDelta,
 } from '../views/goal-detail-pure';
 
-const { AppEmptyState } = goalUiHost.components;
-const { getProductTodayYmd } = goalUiHost;
+const goalHost = useGoalUiHost();
+const { AppEmptyState } = goalHost.components;
+const { getProductTodayYmd } = goalHost;
 
 type KeyResultPatch = Pick<
   UpdateKeyResultReq,

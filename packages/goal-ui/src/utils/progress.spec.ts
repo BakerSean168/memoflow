@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import type { GoalClientDTO, KeyResultProgress } from '@memoflow/goal-contracts';
 import { describe, expect, it } from 'vitest';
 import { getGoalOverallProgress, getKeyResultProgressPercentage } from './progress';
@@ -52,5 +51,3 @@ describe('goal progress percentage clamp', () => {
     ).toBe(0);
   });
 });
-
-installGoalUiHost();

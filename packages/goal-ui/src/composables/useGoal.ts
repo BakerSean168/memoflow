@@ -1,9 +1,9 @@
-import { goalUiHost } from '../goal-ui-host';
+import { useGoalUiHost } from '../goal-ui-host';
 /**
  * useGoal - 目标模块主 composable
  *
  * 编排 GoalClientService 调用 + Store 更新 + 错误处理。
- * 通过 inject(goalUiHost.GOAL_SERVICE_KEY) 获取服务实例，
+ * 通过 inject(goalHost.GOAL_SERVICE_KEY) 获取服务实例，
  * 使用 Result<T> 模式替代 try/catch。
  *
  * 子实体操作已拆分：
@@ -32,9 +32,10 @@ import { useGoalRecords } from './useGoalRecords';
 import { isGoalStatusTransitionAllowed } from './goalStatusTransitions';
 
 export function useGoal() {
+  const goalHost = useGoalUiHost();
   const store = useGoalStore();
-  const service = goalUiHost.useStrictInject(goalUiHost.GOAL_SERVICE_KEY, 'GoalService');
-  const checkpointStore = inject(goalUiHost.GOAL_DRAFT_CHECKPOINT_KEY, undefined);
+  const service = goalHost.useStrictInject(goalHost.GOAL_SERVICE_KEY, 'GoalService');
+  const checkpointStore = inject(goalHost.GOAL_DRAFT_CHECKPOINT_KEY, undefined);
   const { t } = useI18n();
   const savingId = ref<string | null>(null);
   const lastCreateRejected = ref(false);
@@ -55,7 +56,8 @@ export function useGoal() {
   const opOpts = {
     t,
     setError: (msg: string | null) => store.setError(msg),
-    onError: createGoalErrorHandler(t, (msg) => store.setError(msg)),
+    onError: createGoalErrorHandler(t, (msg) => store.setError(msg), goalHost),
+    host: goalHost,
   };
 
   // ── Goal CRUD ────────────────────────────────────────────────────────
@@ -97,7 +99,7 @@ export function useGoal() {
     try {
       const data = await executeGoalOperation(
         async () => {
-          const result = await service.createGoal(goalUiHost.sanitizeForIpc(req));
+          const result = await service.createGoal(goalHost.sanitizeForIpc(req));
           lastCreateRejected.value = !result.ok && result.error.code === 'VALIDATION_ERROR';
           return result;
         },
@@ -123,7 +125,7 @@ export function useGoal() {
     store.setError(null);
     try {
       const data = await executeGoalOperation(
-        () => service.updateGoal(id, goalUiHost.sanitizeForIpc(req)),
+        () => service.updateGoal(id, goalHost.sanitizeForIpc(req)),
         {
           ...opOpts,
           fallbackKey: 'goal.error.updateFailed',

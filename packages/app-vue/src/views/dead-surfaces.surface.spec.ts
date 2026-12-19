@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '../di/goal-ui-host';
 import { describe, expect, it } from 'vitest';
 import { goalRoutes } from '@memoflow/goal-ui';
 import { accountRoutes } from '@memoflow/account-ui';
@@ -17,5 +16,3 @@ describe('retired public render surfaces', () => {
     ).toEqual({ path: '/settings', query: { tab: 'account' } });
   });
 });
-
-installGoalUiHost();

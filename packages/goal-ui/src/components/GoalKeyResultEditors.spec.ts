@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import {
   computed,
@@ -140,5 +139,3 @@ describe.each([
     }
   });
 });
-
-installGoalUiHost();

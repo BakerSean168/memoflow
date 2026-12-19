@@ -71,8 +71,9 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { ProductPropertyChip } = goalUiHost.components;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { ProductPropertyChip } = goalHost.components;
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { previewGoalRecord } from '@memoflow/goal-client';

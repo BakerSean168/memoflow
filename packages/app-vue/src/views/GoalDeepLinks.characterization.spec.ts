@@ -1,5 +1,6 @@
-import { installGoalUiHost } from '../di/goal-ui-host';
-import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { createGoalUiHost } from '../di/goal-ui-host';
+import { GOAL_UI_HOST_KEY } from '@memoflow/goal-ui/host';
+import { config, DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h, provide, ref } from 'vue';
 import { createPinia } from 'pinia';
 import { createI18nPlugin } from '../plugins/i18n';
@@ -760,4 +761,7 @@ function inspectDialog() {
   );
 }
 
-installGoalUiHost();
+config.global.provide = {
+  ...(config.global.provide ?? {}),
+  [GOAL_UI_HOST_KEY as symbol]: createGoalUiHost(),
+};

@@ -529,7 +529,7 @@ import {
   type ReminderTrigger,
 } from '@memoflow/goal-contracts';
 import type { PlatformLabelOption } from '@memoflow/ui-host-contracts';
-import { goalUiHost } from '../goal-ui-host';
+import { useGoalUiHost } from '../goal-ui-host';
 import GoalReminderMenuItems from '../components/GoalReminderMenuItems.vue';
 import GoalKnowledgeMenuItems from '../components/GoalKnowledgeMenuItems.vue';
 import LinkedCollectionExpander from '../components/LinkedCollectionExpander.vue';
@@ -538,14 +538,15 @@ import GoalTimeframePicker from '../components/GoalTimeframePicker.vue';
 import { reminderTriggerKey, reminderTriggerLabel } from '../views/goal-detail-pure';
 import type { GoalDetailTaskPreviewItem, KnowledgePreviewItem } from '../views/goal-detail-pure';
 
-const { formatProductDateTime } = goalUiHost;
+const goalHost = useGoalUiHost();
+const { formatProductDateTime } = goalHost;
 const {
   ProductAutoTextarea,
   ProductEntityIdentity,
   ProductMetadataRow,
   ProductMoreProperties,
   LabelCommandPanel,
-} = goalUiHost.components;
+} = goalHost.components;
 
 const props = defineProps<{
   goal: { id: string; name: string; status: GoalStatus; archivedAt?: unknown };

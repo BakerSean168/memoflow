@@ -37,11 +37,12 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { LabelFilterPopover } = goalUiHost.components;
-const { ProductSingleSelectFilter } = goalUiHost.components;
-const { ProductSurfaceHeader } = goalUiHost.components;
-const { ResponsivePrimaryAction } = goalUiHost.components;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { LabelFilterPopover } = goalHost.components;
+const { ProductSingleSelectFilter } = goalHost.components;
+const { ProductSurfaceHeader } = goalHost.components;
+const { ResponsivePrimaryAction } = goalHost.components;
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Plus, Target } from '@lucide/vue';

@@ -22,6 +22,7 @@ import {
   GOAL_KNOWLEDGE_SERVICE_KEY,
 } from '@memoflow/app-vue/di/keys';
 import type { IGoalService, ILabelService, IGoalKnowledgeService } from '@memoflow/app-vue/di';
+import { installGoalUiHost } from '@memoflow/app-vue/di';
 import { productionLocaleMessages } from '@memoflow/app-vue/locales/production-messages';
 import { installServerStateRuntime } from '@memoflow/app-vue/platform/server-state';
 import {
@@ -364,6 +365,7 @@ app
   .use(createPinia())
   .use(router)
   .use(createI18n({ legacy: false, locale, messages: productionLocaleMessages }));
+installGoalUiHost(app);
 installServerStateRuntime(app, 'web', { identityScope: 'goal-reference' });
 app.provide(GOAL_SERVICE_KEY, service);
 app.provide(LABEL_SERVICE_KEY, { listLabels: async () => ok([]) } as unknown as ILabelService);

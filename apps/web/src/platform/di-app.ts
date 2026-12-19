@@ -161,7 +161,7 @@ export function installAppServices(app: App): void {
   const runtime = getWebRuntime();
   const authService = createAuthService();
   installAccountUiHost(app);
-  installGoalUiHost();
+  installGoalUiHost(app);
   installAiUiHost(app);
   installTaskUiHost();
   installNotificationUiHost(app);

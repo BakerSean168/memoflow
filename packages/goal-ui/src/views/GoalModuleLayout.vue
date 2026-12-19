@@ -43,8 +43,9 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { useLabelCatalog } = goalUiHost;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { useLabelCatalog } = goalHost;
 import {
   onActivated,
   onDeactivated,

@@ -111,9 +111,10 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { vKeyboardList } = goalUiHost;
-const { AppEmptyState } = goalUiHost.components;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { vKeyboardList } = goalHost;
+const { AppEmptyState } = goalHost.components;
 
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';

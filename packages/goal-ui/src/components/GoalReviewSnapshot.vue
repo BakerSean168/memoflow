@@ -69,8 +69,9 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { formatProductDate } = goalUiHost;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { formatProductDate } = goalHost;
 import { useI18n } from 'vue-i18n';
 import { Progress } from '@memoflow/ui-vue-shadcn';
 import type { GoalReviewSystemContext } from '@memoflow/goal-contracts';

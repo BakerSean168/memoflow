@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from 'vue-i18n';
@@ -114,5 +113,3 @@ describe('Goal-owned KR property controls with real primitives', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 });
-
-installGoalUiHost();

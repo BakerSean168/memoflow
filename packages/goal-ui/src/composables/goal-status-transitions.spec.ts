@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { describe, expect, it } from 'vitest';
 import { GoalStatus } from '@memoflow/goal-contracts';
 import { editableGoalStatuses, isGoalStatusTransitionAllowed } from './goalStatusTransitions';
@@ -27,5 +26,3 @@ describe('Goal status editor lifecycle guard', () => {
     expect(isGoalStatusTransitionAllowed(GoalStatus.Completed, GoalStatus.Abandoned)).toBe(false);
   });
 });
-
-installGoalUiHost();

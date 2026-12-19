@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it } from 'vitest';
 import { KeyResultCalculationMethod } from '@memoflow/goal-contracts';
@@ -79,5 +78,3 @@ describe('Goal calculation presentation', () => {
     ).toEqual(prompts);
   });
 });
-
-installGoalUiHost();

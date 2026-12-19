@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { defineComponent, h, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
@@ -203,5 +202,3 @@ describe('Review deterministic signals without an AI provider', () => {
     },
   );
 });
-
-installGoalUiHost();

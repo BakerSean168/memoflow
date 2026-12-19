@@ -148,9 +148,10 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { ActionableWrapper } = goalUiHost.components;
-const { getProductTodayYmd } = goalUiHost;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { ActionableWrapper } = goalHost.components;
+const { getProductTodayYmd } = goalHost;
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Pencil, Trash2 } from '@lucide/vue';

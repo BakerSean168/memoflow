@@ -1,7 +1,8 @@
-import { installGoalUiHost } from '../../di/goal-ui-host';
 /** @vitest-environment happy-dom */
+import { createGoalUiHost } from '../../di/goal-ui-host';
+import { GOAL_UI_HOST_KEY } from '@memoflow/goal-ui/host';
 
-import { mount } from '@vue/test-utils';
+import { config, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { defineComponent, h, nextTick } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -257,4 +258,7 @@ describe('TodayOverviewPanel', () => {
   });
 });
 
-installGoalUiHost();
+config.global.provide = {
+  ...(config.global.provide ?? {}),
+  [GOAL_UI_HOST_KEY as symbol]: createGoalUiHost(),
+};

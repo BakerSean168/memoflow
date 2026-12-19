@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 /** @vitest-environment happy-dom */
 
 import type { GoalWorkspaceEventStreamOptions as WorkspaceEventStreamOptions } from '../../goal-ui-host';
@@ -1962,5 +1961,3 @@ describe('Goal owner native edit session (PVC-AI-8001)', () => {
     wrapper.unmount();
   });
 });
-
-installGoalUiHost();

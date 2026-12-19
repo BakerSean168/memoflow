@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide } from 'vue';
 import type { GoalClientPort } from '@memoflow/goal-client';
 import type { GoalHomeProgressSummary } from '@memoflow/goal-contracts';
-import { goalUiHost } from '@memoflow/goal-ui/host';
+import { useGoalUiHost } from '@memoflow/goal-ui/host';
 import GoalCapsulePreview from './GoalCapsulePreview.vue';
 
 const summary: GoalHomeProgressSummary = {
@@ -23,8 +23,9 @@ const meta = {
   render: (_args, { parameters }) => ({
     components: { GoalCapsulePreview },
     setup() {
-      const runtime = goalUiHost.useServerStateRuntime();
-      const key = goalUiHost.goalHomeQueryKeys.summary(goalUiHost.useServerStateIdentityScope()());
+      const goalHost = useGoalUiHost();
+      const runtime = goalHost.useServerStateRuntime();
+      const key = goalHost.goalHomeQueryKeys.summary(goalHost.useServerStateIdentityScope()());
       runtime.queryClient.removeQueries({ queryKey: key });
       const data = parameters.boundaries
         ? {
@@ -40,7 +41,7 @@ const meta = {
       if (parameters.mode === 'cached')
         runtime.queryClient.setQueryData(key, data, { updatedAt: 1 });
       let reads = 0;
-      provide(goalUiHost.GOAL_SERVICE_KEY, {
+      provide(goalHost.GOAL_SERVICE_KEY, {
         getHomeSummary: async () => {
           if (parameters.mode === 'loading') return new Promise(() => {});
           if (parameters.mode === 'cached' || (parameters.mode === 'error' && reads++ === 0))

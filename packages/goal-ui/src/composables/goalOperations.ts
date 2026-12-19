@@ -1,4 +1,4 @@
-import { goalUiHost } from '../goal-ui-host';
+import type { GoalTimePort } from '../goal-ui-host';
 /**
  * Goal Operations — reusable service-call + store-update patterns
  *
@@ -35,20 +35,21 @@ export async function executeGoalOperation<T>(
     t: TranslateFn;
     setError: (message: string | null) => void;
     onError?: ErrorHandler;
+    host: GoalTimePort;
   },
 ): Promise<T | null> {
-  const { fallbackKey, scope, t, setError, onError } = options;
+  const { fallbackKey, scope, t, setError, onError, host } = options;
   try {
     const result = await operation();
     if (result.ok) {
       return result.data;
     }
-    const message = goalUiHost.translateResultError(result.error, t, { fallbackKey });
+    const message = host.translateResultError(result.error, t, { fallbackKey });
     setError(message);
     onError?.(result.error, fallbackKey, scope);
     return null;
   } catch (e) {
-    const message = goalUiHost.translateResultError(e, t, { fallbackKey });
+    const message = host.translateResultError(e, t, { fallbackKey });
     setError(message);
     onError?.(e, fallbackKey, scope);
     return null;
@@ -67,6 +68,7 @@ export async function executeGoalAction(
     t: TranslateFn;
     setError: (message: string | null) => void;
     onError?: ErrorHandler;
+    host: GoalTimePort;
   },
 ): Promise<boolean> {
   const result = await executeGoalOperation(operation, options);
@@ -80,9 +82,10 @@ export async function executeGoalAction(
 export function createGoalErrorHandler(
   t: TranslateFn,
   setError: (message: string | null) => void,
+  host: GoalTimePort,
 ): ErrorHandler {
   return (error: unknown, fallbackKey: string, scope?: string) => {
-    const message = goalUiHost.translateResultError(error, t, { fallbackKey });
+    const message = host.translateResultError(error, t, { fallbackKey });
     setError(message);
     toast.error(message);
 

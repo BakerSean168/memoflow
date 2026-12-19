@@ -14,8 +14,9 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../../goal-ui-host';
-const { formatProductDateTime } = goalUiHost;
+import { useGoalUiHost } from '../../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { formatProductDateTime } = goalHost;
 import { useI18n } from 'vue-i18n';
 import type { GoalRecordClientDTO } from '@memoflow/goal-contracts';
 

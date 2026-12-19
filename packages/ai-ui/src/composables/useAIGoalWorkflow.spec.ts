@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@ai-ui-test-host/di/goal-ui-host';
 import type { GoalNativeDraft } from '@memoflow/goal-client';
 import { defineComponent, h, ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
@@ -2224,5 +2223,3 @@ describe('useAIGoalWorkflow (AI-VNEXT-05: UI projects workflow state, does not o
     expect(native.state!.keyResults[0].id).toBe('KeyResultId_revision-2-0');
   });
 });
-
-installGoalUiHost();

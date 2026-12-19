@@ -70,12 +70,13 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { ProductDateTimePicker } = goalUiHost.components;
-const { ProductPropertyChip } = goalUiHost.components;
-const { formatProductDateTime } = goalUiHost;
-const { formatProductRelative } = goalUiHost;
-const { getProductTime } = goalUiHost;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { ProductDateTimePicker } = goalHost.components;
+const { ProductPropertyChip } = goalHost.components;
+const { formatProductDateTime } = goalHost;
+const { formatProductRelative } = goalHost;
+const { getProductTime } = goalHost;
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Bell } from '@lucide/vue';

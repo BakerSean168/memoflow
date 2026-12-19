@@ -1,6 +1,5 @@
 /** @vitest-environment happy-dom */
 
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 import { mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it, vi } from 'vitest';
@@ -84,5 +83,3 @@ describe('WeightSnapshotList operator presentation', () => {
     wrapper.unmount();
   });
 });
-
-installGoalUiHost();

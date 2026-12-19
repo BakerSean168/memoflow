@@ -158,6 +158,7 @@ import {
   weightRecommendationService,
   type WeightStrategy,
 } from '../../utils/weight-recommendation';
+import { useGoalUiHost } from '../../goal-ui-host';
 
 const props = defineProps<{
   keyResults: KeyResultClientDTO[];
@@ -169,6 +170,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const goalHost = useGoalUiHost();
 
 const isOpen = ref(false);
 const isLoading = ref(false);
@@ -180,7 +182,7 @@ function generateRecommendations() {
   isLoading.value = true;
 
   try {
-    strategies.value = weightRecommendationService.recommendWeights(props.keyResults);
+    strategies.value = weightRecommendationService.recommendWeights(props.keyResults, goalHost);
 
     // 默认选中置信度最高的策略
     if (strategies.value.length > 0) {

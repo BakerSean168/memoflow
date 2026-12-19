@@ -1,4 +1,4 @@
-import { goalUiHost } from '../goal-ui-host';
+import { useGoalUiHost } from '../goal-ui-host';
 /**
  * useGoalRecords — Goal records and reviews composable
  */
@@ -14,11 +14,12 @@ import type {
 import { executeGoalOperation, createGoalErrorHandler } from './goalOperations';
 
 export function useGoalRecords() {
+  const goalHost = useGoalUiHost();
   const store = useGoalStore();
-  const service = goalUiHost.useStrictInject(goalUiHost.GOAL_SERVICE_KEY, 'GoalService');
+  const service = goalHost.useStrictInject(goalHost.GOAL_SERVICE_KEY, 'GoalService');
   const { t } = useI18n();
-  const runtime = goalUiHost.useServerStateRuntime();
-  const resolveIdentityScope = goalUiHost.useServerStateIdentityScope();
+  const runtime = goalHost.useServerStateRuntime();
+  const resolveIdentityScope = goalHost.useServerStateIdentityScope();
   function refreshHomeSummary(): void {
     void runtime.dispatcher
       .invalidate({
@@ -32,7 +33,8 @@ export function useGoalRecords() {
   const opOpts = {
     t,
     setError: (msg: string | null) => store.setError(msg),
-    onError: createGoalErrorHandler(t, (msg) => store.setError(msg)),
+    onError: createGoalErrorHandler(t, (msg) => store.setError(msg), goalHost),
+    host: goalHost,
   };
 
   // ── Records ──────────────────────────────────────────────────────────
@@ -49,7 +51,7 @@ export function useGoalRecords() {
         service.createGoalRecord(
           goalId,
           keyResultId,
-          goalUiHost.sanitizeForIpc({ ...rest, expectedVersion }),
+          goalHost.sanitizeForIpc({ ...rest, expectedVersion }),
         ),
       { ...opOpts, fallbackKey: 'goal.error.createRecordFailed', scope: 'createRecord' },
     );
@@ -97,7 +99,7 @@ export function useGoalRecords() {
           goalId,
           keyResultId,
           recordId,
-          goalUiHost.sanitizeForIpc({ ...request, expectedVersion }),
+          goalHost.sanitizeForIpc({ ...request, expectedVersion }),
         ),
       { ...opOpts, fallbackKey: 'goal.error.updateRecordFailed', scope: 'updateGoalRecord' },
     );
@@ -116,8 +118,7 @@ export function useGoalRecords() {
       return null;
     }
     const data = await executeGoalOperation(
-      () =>
-        service.createGoalReview(goalId, goalUiHost.sanitizeForIpc({ ...req, expectedVersion })),
+      () => service.createGoalReview(goalId, goalHost.sanitizeForIpc({ ...req, expectedVersion })),
       { ...opOpts, fallbackKey: 'goal.error.createReviewFailed', scope: 'createReview' },
     );
     if (data) {

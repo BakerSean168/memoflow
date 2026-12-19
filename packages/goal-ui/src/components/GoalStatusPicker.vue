@@ -29,8 +29,9 @@
 </template>
 
 <script setup lang="ts">
-import { goalUiHost } from '../goal-ui-host';
-const { ProductPropertyChip } = goalUiHost.components;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { ProductPropertyChip } = goalHost.components;
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { CircleCheck, CircleDashed, CircleDot, CircleOff } from '@lucide/vue';

@@ -1,4 +1,4 @@
-import { goalUiHost } from '../goal-ui-host';
+import { useGoalUiHost } from '../goal-ui-host';
 import { ref, toValue, watch, type MaybeRefOrGetter } from 'vue';
 import type {
   GetGoalWorkspaceReq,
@@ -16,7 +16,8 @@ import { normalizeResultError, presentErrorMessage } from '@memoflow/transport-c
  * read model and bounded Task/Knowledge page queries.
  */
 export function useGoalWorkspace(goalId: MaybeRefOrGetter<string | null>) {
-  const service = goalUiHost.useStrictInject(goalUiHost.GOAL_SERVICE_KEY, 'GoalService');
+  const goalHost = useGoalUiHost();
+  const service = goalHost.useStrictInject(goalHost.GOAL_SERVICE_KEY, 'GoalService');
   const workspace = ref<GoalWorkspaceReadModel | null>(null);
   const taskPage = ref<GoalWorkspaceTaskPage | null>(null);
   const knowledgePage = ref<GoalWorkspaceKnowledgePage | null>(null);

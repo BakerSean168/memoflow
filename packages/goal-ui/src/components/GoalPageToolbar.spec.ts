@@ -1,4 +1,3 @@
-import { installGoalUiHost } from '@goal-ui-test-host/di/goal-ui-host';
 /** @vitest-environment happy-dom */
 
 import { shallowMount } from '@vue/test-utils';
@@ -104,5 +103,3 @@ describe('GoalPageToolbar (GOAL-5101)', () => {
     expect(wrapper.text()).not.toContain('Search');
   });
 });
-
-installGoalUiHost();

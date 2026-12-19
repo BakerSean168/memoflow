@@ -247,10 +247,11 @@ import { toast } from 'vue-sonner';
 import { ArrowLeft } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 
-import { goalUiHost } from '../goal-ui-host';
-const { ProductAutoTextarea, ProductDateTimePicker, ModuleHeader } = goalUiHost.components;
-const { formatProductDate } = goalUiHost;
-const { GOAL_SERVICE_KEY } = goalUiHost;
+import { useGoalUiHost } from '../goal-ui-host';
+const goalHost = useGoalUiHost();
+const { ProductAutoTextarea, ProductDateTimePicker, ModuleHeader } = goalHost.components;
+const { formatProductDate } = goalHost;
+const { GOAL_SERVICE_KEY } = goalHost;
 
 import GoalDetailHeader from '../components/GoalDetailHeader.vue';
 import GoalDetailKeyResults from '../components/GoalDetailKeyResults.vue';
@@ -270,8 +271,8 @@ import { formatRecentProgressMeta } from './goal-detail-pure';
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
-const service = goalUiHost.useStrictInject(GOAL_SERVICE_KEY, 'GoalService');
-const openLocalVaultNote = goalUiHost.useOpenLocalVaultNote();
+const service = goalHost.useStrictInject(GOAL_SERVICE_KEY, 'GoalService');
+const openLocalVaultNote = goalHost.useOpenLocalVaultNote();
 const goalId = computed(() => String(route.params.id ?? route.params.goalId ?? ''));
 const inspectedKrId = computed(() => String(route.params.keyResultId ?? ''));
 const reviewCreateOpen = computed(() => route.name === 'goal-review-create');
