@@ -36,7 +36,7 @@ import type {
   McpClientCredentialRef,
 } from '../powersync/local-mcp-client.repository';
 import type { LocalGatewayAuditRepository } from '../powersync/local-gateway-audit.repository';
-import { LocalAgentError } from '../../../shared/local-agent-error';
+import { LocalAgentError } from '../../../../shared/local-agent-error';
 import type { PermissionRepository } from '../../../permissions/permission.repository';
 import { executeAuthorized, PermissionDeniedError } from '../../../permissions/authorize';
 import { migrateLegacyPermissions } from '../../../permissions/permission-migration';

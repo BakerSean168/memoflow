@@ -142,8 +142,7 @@ export interface LocalAgentConversationStorePort {
 
 /** Complete persistence boundary used by the runtime's connection and session services. */
 export interface LocalAgentRuntimeStore
-  extends LocalAgentConnectionStorePort,
-    LocalAgentConversationStorePort {}
+  extends LocalAgentConnectionStorePort, LocalAgentConversationStorePort {}
 
 export interface LocalAgentCredentialPort {
   resolve(identityId: string, credentialRef: string): Promise<string | null>;
