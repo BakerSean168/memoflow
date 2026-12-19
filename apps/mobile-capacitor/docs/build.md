@@ -105,6 +105,14 @@ Run the release gate independently any time:
 pnpm nx run mobile-capacitor:check-release-config
 ```
 
+Plugin discovery (`cap sync android`) is checked by
+`node ./apps/mobile-capacitor/scripts/check-plugin-registration.mjs` (also part of
+`memoflow:governance-check` in CI): it syncs and asserts that all five expected Capacitor
+plugins, including `@powersync/capacitor`, appear in the generated
+`capacitor.plugins.json` and Gradle module wiring. `@powersync/capacitor@0.10.3` is
+patched by `patches/@powersync__capacitor@0.10.3.patch` (pnpm `patchedDependencies`) to
+export `./package.json`; drop the patch once upstream ships that export.
+
 ## Install on a real device
 
 Enable USB debugging on the phone and connect it via USB:
