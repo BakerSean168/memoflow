@@ -11,6 +11,19 @@ import type { CapacitorConfig } from '@capacitor/cli';
  *
  * Switch with `CAPACITOR_MODE=bundled|remote` (see scripts/cap-sync.mjs).
  */
+/**
+ * #1688 mobile SQLite verification package (temporary, removed after device verification):
+ *
+ * `CAPACITOR_SELFTEST_DIR` points `webDir` at a self-test page directory built by
+ * `scripts/build-selftest-page.mjs` (relative to apps/mobile-capacitor, e.g. `./selftest-dist`),
+ * so the Debug/Release APK loads the minimal PowerSync + SQLite self-test page without the
+ * business UI. `CAPACITOR_SELFTEST_STATIC_URL` makes the WebView load the self-test page from a
+ * dedicated static server origin (see the `server` section below) — it is only meant for the
+ * self-test APK. Both variables are unset for every normal build; normal builds keep the
+ * existing `remote`/`bundled` behaviour.
+ */
+const selfTestDir = process.env.CAPACITOR_SELFTEST_DIR;
+const selfTestStaticUrl = process.env.CAPACITOR_SELFTEST_STATIC_URL;
 const mode = process.env.CAPACITOR_MODE === 'bundled' ? 'bundled' : 'remote';
 const serverUrl = process.env.CAPACITOR_SERVER_URL ?? 'https://memoflow.bakersean.top';
 
@@ -28,16 +41,25 @@ const webContentsDebuggingEnabled = false;
 const config: CapacitorConfig = {
   appId: 'top.bakersean.memoflow',
   appName: 'MemoFlow',
-  // Relative to apps/mobile-capacitor: the apps/web production build output.
-  webDir: '../web/dist',
+  // Relative to apps/mobile-capacitor: the apps/web production build output. The #1688
+  // self-test APK overrides it with CAPACITOR_SELFTEST_DIR (scripts/build-selftest-page.mjs).
+  webDir: selfTestDir || '../web/dist',
   backgroundColor: '#181A1F',
   android: {
     allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled,
   },
-  server:
-    mode === 'bundled'
+  server: selfTestStaticUrl
+    ? {
+        // Self-test APK only (CAPACITOR_SELFTEST_STATIC_URL): load the self-test page from a
+        // dedicated static server origin, e.g. `http://<lan-ip>:5174/` serving selftest-dist
+        // (scripts/verify/serve-selftest.mjs).
+        url: selfTestStaticUrl,
+        cleartext: selfTestStaticUrl.startsWith('http://'),
+        allowNavigation: [new URL(selfTestStaticUrl).host],
+      }
+    : mode === 'bundled'
       ? {
           androidScheme: 'https',
         }
