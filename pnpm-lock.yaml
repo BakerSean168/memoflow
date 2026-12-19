@@ -24,6 +24,9 @@ overrides:
   vite: 8.3.8
   vue-eslint-parser: 10.4.1
 
+patchedDependencies:
+  '@powersync/capacitor@0.10.3': 80adf718faecf720557b2f3acad04efdaa7dff309db45cda0f63ee5f0ef539b4
+
 importers:
 
   .:
@@ -1163,7 +1166,7 @@ importers:
         version: 9.0.0(@capacitor/core@9.2.0)
       '@powersync/capacitor':
         specifier: 0.10.3
-        version: 0.10.3(@capacitor-community/sqlite@9.0.0(@capacitor/core@9.2.0))(@capacitor/core@9.2.0)(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))
+        version: 0.10.3(patch_hash=80adf718faecf720557b2f3acad04efdaa7dff309db45cda0f63ee5f0ef539b4)(@capacitor-community/sqlite@9.0.0(@capacitor/core@9.2.0))(@capacitor/core@9.2.0)(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))
       '@powersync/web':
         specifier: 2.7.2
         version: 2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1)
@@ -23291,7 +23294,7 @@ snapshots:
 
   '@powersync/common@2.3.0': {}
 
-  '@powersync/capacitor@0.10.3(@capacitor-community/sqlite@9.0.0(@capacitor/core@9.2.0))(@capacitor/core@9.2.0)(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))':
+  '@powersync/capacitor@0.10.3(patch_hash=80adf718faecf720557b2f3acad04efdaa7dff309db45cda0f63ee5f0ef539b4)(@capacitor-community/sqlite@9.0.0(@capacitor/core@9.2.0))(@capacitor/core@9.2.0)(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))(@powersync/web@2.7.2(@powersync/common@2.5.1)(@powersync/shared-internals@1.6.1))':
     dependencies:
       '@capacitor-community/sqlite': 9.0.0(@capacitor/core@9.2.0)
       '@capacitor/core': 9.2.0

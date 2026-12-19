@@ -18,7 +18,9 @@ const appDir = path.resolve(import.meta.dirname, '..');
 const rootDir = path.resolve(appDir, '..', '..');
 
 function resolveCapacitorCli() {
-  const rootCli = path.join(rootDir, 'node_modules', '@capacitor', 'cli', 'bin', 'capacitor.js');
+  // Capacitor 9 ships the executable as `bin/capacitor` (package.json#bin.capacitor);
+  // there is no `bin/capacitor.js` anymore.
+  const rootCli = path.join(rootDir, 'node_modules', '@capacitor', 'cli', 'bin', 'capacitor');
   if (existsSync(rootCli)) return rootCli;
   const store = path.join(rootDir, 'node_modules', '.pnpm');
   if (!existsSync(store)) return null;
@@ -31,7 +33,7 @@ function resolveCapacitorCli() {
       '@capacitor',
       'cli',
       'bin',
-      'capacitor.js',
+      'capacitor',
     );
     if (existsSync(candidate)) return candidate;
   }
