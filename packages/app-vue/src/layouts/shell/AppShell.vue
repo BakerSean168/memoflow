@@ -21,7 +21,7 @@ import { inject as injectAIAvailability } from 'vue';
 const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable', true);
 import { DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
-import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
@@ -32,14 +32,10 @@ import { provideGoalNativeSurface } from './useGoalNativeSurface';
 import { canLeaveBusinessSurface } from './surface-leave-protocol';
 import { GoalSurfaceLeaveGuardKey, GoalSurfaceStatusSinkKey } from '@memoflow/goal-ui';
 import { useNativeBusinessPanelBridge } from './useNativeBusinessPanelBridge';
-import { useShellRouterSync, moduleForPath, returnFromSettingsScene } from './useShellRouterSync';
-import type { ShellModule } from './useAppShellStore';
+import { useShellRouterSync, returnFromSettingsScene } from './useShellRouterSync';
 import { isStandaloneSettingsPath } from './shell-scene';
 import { useDesktopWindowControls } from '../../shared/composables/useDesktopWindowControls';
 import { hasDesktopAuthApi } from '../../shared/utils/desktop-auth-recovery';
-import { useNotificationAttentionQuery } from '@memoflow/notification-ui';
-import { useCapsuleBadgeCounts } from './useCapsuleBadgeCounts';
-import { resolveCapsuleBadgeValue } from './capsule-badge-value';
 import { AccountProfileEditorDialog } from '@memoflow/account-ui';
 import {
   ConversationSelectionKey,
@@ -49,29 +45,18 @@ import AIChatView from '@memoflow/ai-ui/views/AIChatView.vue';
 import { PanelLeft, SquarePen, X } from '@lucide/vue';
 import AIWorkspacePane from './AIWorkspacePane.vue';
 import ShellWorkspace from './ShellWorkspace.vue';
-import type { WindowHeaderCapsule } from './window-header-capsule';
-import type { CalendarEventItem } from '@memoflow/schedule-ui';
 import ConversationSidebar from './ConversationSidebar.vue';
 import {
   useShellConversationSurface,
   type ShellConversationChatView,
 } from './useShellConversationSurface';
 import { useShellAccountSurface } from './useShellAccountSurface';
+import { useShellNavigation } from './useShellNavigation';
 import { DialogDraftScopeKey } from './dialog-draft-store';
 import { z } from 'zod';
 import { useShellScene } from './useShellScene';
 import { useShellPanelResize } from './useShellPanelResize';
-import {
-  DESKTOP_BRIDGE_KEY,
-  MODULE_CAPSULES_KEY,
-  PLUGIN_NAV_ENTRIES_KEY,
-  PROFILE_EDITOR_INTENT_KEY,
-} from '../../di/keys';
-import { pluginNavCapsules } from './plugin-nav-capsules';
-import { keyboard } from '../../shared/keyboard/runtime';
-import { keyboardModules } from '../../shared/keyboard/commands';
-import { nextTick } from 'vue';
-import { defaultModuleCapsules } from '../../di/navigation';
+import { DESKTOP_BRIDGE_KEY, PROFILE_EDITOR_INTENT_KEY } from '../../di/keys';
 const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
@@ -101,37 +86,6 @@ const { shellState, effectiveViewportWidth, workspaceChromeStyle } = useShellSce
   layout,
   rightPanelOpen,
 });
-const configuredModuleCapsules = inject(MODULE_CAPSULES_KEY, defaultModuleCapsules);
-/** Desktop supplies plugin page entries; Web omits the key, so nothing changes. */
-const pluginNavEntries = inject(PLUGIN_NAV_ENTRIES_KEY, null);
-
-// 模块胶囊徽章：通知沿用 attention 查询，其余读各模块已有的面板数据源。
-const { attentionCount: notificationAttentionCount } = useNotificationAttentionQuery();
-const capsuleBadgeCounts = useCapsuleBadgeCounts();
-function resolveCapsuleBadge(source: string | undefined): number | null {
-  return resolveCapsuleBadgeValue(source, {
-    goal: capsuleBadgeCounts.goal.value,
-    task: capsuleBadgeCounts.task.value,
-    routine: capsuleBadgeCounts.routine.value,
-    schedule: capsuleBadgeCounts.schedule.value,
-    knowledge: capsuleBadgeCounts.knowledge.value,
-    notification: notificationAttentionCount.value,
-  });
-}
-
-const headerCapsules = computed<WindowHeaderCapsule[]>(() => [
-  ...configuredModuleCapsules.map((entry): WindowHeaderCapsule => ({
-    id: entry.id,
-    label: t(entry.title),
-    route: entry.route,
-    icon: entry.icon,
-    placement: entry.id === 'schedule' || entry.id === 'notification' ? 'utility' : 'primary',
-    previewSize: entry.previewSize,
-    badge: resolveCapsuleBadge(entry.badgeSource),
-  })),
-  // Plugin page entries share the module list and disappear with the source.
-  ...pluginNavCapsules(pluginNavEntries?.value ?? [], route.path),
-]);
 
 const {
   isPanelResizing,
@@ -326,98 +280,6 @@ watch(rightPanelOpen, (open) => {
 });
 
 // ── 业务工作区入口 / 面板动作（导航细节在 useShellRouterSync） ──
-function openHeaderModule(payload: { id: string; route: string }): void {
-  const entry = headerCapsules.value.find((item) => item.id === payload.id);
-  if (!entry) return;
-  // Host-provided surfaces own their route and never become module tabs.
-  if (entry.external) {
-    void sync.openSurfaceRoute(entry.route);
-    return;
-  }
-  const module = moduleForPath(payload.route);
-  if (!module) {
-    void router.push(payload.route).catch(() => {});
-    return;
-  }
-  void sync.openModule(module, payload.route);
-}
-
-function openHeaderPreviewModule(
-  closePreview: () => void,
-  payload: { id: string; route: string },
-): void {
-  closePreview();
-  openHeaderModule(payload);
-}
-
-/** Phase 1 deep-link：Goal preview 项目进入精确对象路由。 */
-function openHeaderGoalPreview(closePreview: () => void, goalId: string): void {
-  openHeaderPreviewModule(closePreview, {
-    id: 'goal',
-    route: `/goals/${encodeURIComponent(goalId)}`,
-  });
-}
-
-/** Phase 1 deep-link：Task preview 项目进入精确对象路由。 */
-function openHeaderTaskPreview(closePreview: () => void, taskId: string): void {
-  openHeaderPreviewModule(closePreview, {
-    id: 'task',
-    route: `/tasks/${encodeURIComponent(taskId)}`,
-  });
-}
-
-function openHeaderRoutinePreview(closePreview: () => void, routineId: string): void {
-  openHeaderPreviewModule(closePreview, {
-    id: 'routine',
-    route: `/routines?routine=${encodeURIComponent(routineId)}`,
-  });
-}
-
-function openHeaderNotePreview(closePreview: () => void, noteId: string): void {
-  openHeaderPreviewModule(closePreview, {
-    id: 'note',
-    route: `/repository?note=${encodeURIComponent(noteId)}`,
-  });
-}
-
-function openHeaderScheduleItem(closePreview: () => void, event: CalendarEventItem): void {
-  if (event.source === 'goal') {
-    openHeaderGoalPreview(closePreview, event.originalId);
-    return;
-  }
-  if (event.source === 'routine') {
-    openHeaderRoutinePreview(closePreview, event.originalId);
-    return;
-  }
-  if (event.source === 'task') {
-    if (event.taskPlanId) {
-      openHeaderTaskPreview(closePreview, event.taskPlanId);
-      return;
-    }
-    openHeaderPreviewModule(closePreview, { id: 'task', route: '/tasks' });
-    return;
-  }
-  openHeaderPreviewModule(closePreview, { id: 'schedule', route: '/schedule' });
-}
-
-function openHeaderNotificationDestination(
-  closePreview: () => void,
-  destination: { path: string; query?: Record<string, string> },
-): void {
-  closePreview();
-  const resolved = router.resolve(destination);
-  const module = moduleForPath(resolved.path);
-  if (module) {
-    void sync.openModule(module, resolved.fullPath);
-    return;
-  }
-  void router.push(destination).catch(() => {});
-}
-
-function openPanelRoute(_module: ShellModule, path: string) {
-  void router.push(path).catch(() => {});
-}
-
 /**
  * Settings entry points open the shell dialog instead of navigating to `/settings`.
  * In-app entry points leave the route untouched, so closing the dialog returns to
@@ -482,89 +344,38 @@ function openUpdateSettings() {
   openSettings('/settings?tab=updates');
 }
 
-// One KeepAlive entry per open tab. The child route identity still separates
-// incompatible leaves inside a tab (e.g. Task list vs. Task detail).
-// Tab scope components live in ShellWorkspace (same watch over keepAliveInclude).
-const renderedTabId = computed(() => tabs.value.find((tab) => tab.route === route.fullPath)?.id);
-const keyboardDisposers: Array<() => void> = [];
-for (const module of keyboardModules) {
-  const enabled = () => headerCapsules.value.some((entry) => entry.id === module.id);
-  keyboardDisposers.push(
-    keyboard.register(
-      `module.${module.id}.preview`,
-      () => keyboard.togglePreview(module.id),
-      enabled,
-    ),
-  );
-  keyboardDisposers.push(
-    keyboard.register(
-      `module.${module.id}.activate`,
-      async () => {
-        keyboard.closePreview();
-        await sync.activateOrOpenModule(
-          module.id,
-          headerCapsules.value.find((entry) => entry.id === module.id)?.route ?? module.route,
-        );
-      },
-      enabled,
-    ),
-  );
-}
-keyboard.setPreviewEntry(() => {
-  const id = keyboard.preview.value;
-  const module = keyboardModules.find((entry) => entry.id === id);
-  if (module) keyboard.engine.execute(`module.${module.id}.activate`);
+// ── 导航面（胶囊投影 / 模块与预览跳转 / Tab 动作 / 快捷入口在 useShellNavigation） ──
+const {
+  headerCapsules,
+  renderedTabId,
+  openHeaderModule,
+  openHeaderGoalPreview,
+  openHeaderTaskPreview,
+  openHeaderRoutinePreview,
+  openHeaderNotePreview,
+  openHeaderScheduleItem,
+  openHeaderNotificationDestination,
+  openPanelRoute,
+  goBack,
+  goForward,
+  activateTab,
+  closeTab,
+  closeAllTabs,
+  closeOtherTabs,
+  goHome,
+  installShortcuts,
+} = useShellNavigation({
+  store,
+  sync,
+  shellState,
+  aiWorkspaceRef,
+  conversation: { newConversation: handleNewConversation },
+  openSettings,
 });
-keyboardDisposers.push(
-  keyboard.register('layout.sidebar', handleShellSidebarToggle),
-  keyboard.register('layout.panel', () => sync.togglePanel()),
-  keyboard.register('conversation.new', handleNewConversation),
-  keyboard.register('conversation.search', async () => {
-    if (shellState.value === 'focus') await sync.closePanel();
-    if (shellState.value === 'focus') return;
-    await nextTick();
-    aiWorkspaceRef.value?.reveal();
-    await nextTick();
-    const sidebars = [
-      ...document.querySelectorAll<HTMLElement>('[data-testid="conversation-sidebar"]'),
-    ];
-    const sidebar = sidebars.find((el) => el.getClientRects().length > 0);
-    const input = sidebar?.querySelector<HTMLInputElement>(
-      '[data-testid="conversation-search-input"]',
-    );
-    if (input) input.focus();
-    else
-      sidebar
-        ?.querySelector<HTMLButtonElement>('[data-testid="conversation-search-toggle"]')
-        ?.click();
-  }),
-  keyboard.register('app.shortcuts', () => openSettings('/settings?tab=shortcuts')),
-);
-for (const [id, direction] of [
-  ['tab.next', 1],
-  ['tab.previous', -1],
-] as const) {
-  keyboardDisposers.push(
-    keyboard.register(
-      id,
-      () => {
-        const index = tabs.value.findIndex((tab) => tab.id === activeTabId.value);
-        const next = tabs.value[(index + direction + tabs.value.length) % tabs.value.length];
-        return next ? sync.activateTab(next.id) : undefined;
-      },
-      () => tabs.value.length > 1,
-    ),
-  );
-}
-watch(
-  () => route.fullPath,
-  () => keyboard.closePreview(),
-);
-onBeforeUnmount(() => {
-  keyboardDisposers.forEach((dispose) => dispose());
-  keyboard.setPreviewEntry(() => {});
-  keyboard.closePreview();
-});
+// 快捷入口命令与既有语义一致：setup 尾部同步注册，卸载释放；register 不读
+// 命令集合，故路由 preview watch 位于最后与旧实现等价。
+const stopShortcuts = installShortcuts();
+onBeforeUnmount(() => stopShortcuts());
 </script>
 
 <template>
@@ -590,8 +401,8 @@ onBeforeUnmount(() => {
     :on-go-verify-email="goVerifyEmail"
     :on-toggle-sidebar="handleShellSidebarToggle"
     :on-toggle-right-panel="() => void sync.togglePanel()"
-    :on-go-back="() => router.back()"
-    :on-go-forward="() => router.forward()"
+    :on-go-back="goBack"
+    :on-go-forward="goForward"
     :on-open-module="openHeaderModule"
     :on-open-goal-preview="openHeaderGoalPreview"
     :on-open-task-preview="openHeaderTaskPreview"
@@ -618,11 +429,11 @@ onBeforeUnmount(() => {
     :show-panel="showPanel"
     :is-panel-resizing="isPanelResizing"
     :effective-panel-width="effectivePanelWidth()"
-    :on-activate-tab="(id: string) => void sync.activateTab(id)"
-    :on-close-tab="(id: string) => void sync.closeTab(id)"
-    :on-close-all-tabs="() => void sync.closeAllTabs()"
-    :on-close-other-tabs="(id: string) => void sync.closeOtherTabs(id)"
-    :on-go-home="() => void sync.goHome()"
+    :on-activate-tab="activateTab"
+    :on-close-tab="closeTab"
+    :on-close-all-tabs="closeAllTabs"
+    :on-close-other-tabs="closeOtherTabs"
+    :on-go-home="goHome"
     :on-toggle-focus="handleToggleWorkspaceFocus"
     :on-collapse-panel="() => void sync.closePanel()"
     :on-open-panel-route="openPanelRoute"
