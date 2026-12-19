@@ -27,14 +27,10 @@ export {
   type AIEvaluationOperationsPort,
   type AIKnowledgePort,
   type AIProviderManagementPort,
-  type AssistantConversationPort,
   type AIModuleRuntimeContribution,
   type AIRuntimeContributionsInput,
   type AIPowerSyncRepositorySet,
   type AIPrismaRepositorySet,
-  AIConversationPortableCapability,
-  createAIConversationPortableCapability,
-  type IAIConversationRepository,
   type IAIProviderConfigRepository,
 } from './server';
 export { AiGoalSurfaceLeasePrismaRepository } from './server/infrastructure/adapters/prisma/ai-goal-surface-lease.prisma';
@@ -89,13 +85,6 @@ export {
   ASSISTANT_CONVERSATION_EXTERNAL_LIMITS,
   createAssistantConversationExternalReadPort,
 } from './server/application/services/assistant-conversation-external-projection';
-export { createAssistantConversationExternalSource } from './server/application/services/assistant-conversation-external-source';
-export type {
-  AssistantConversationExternalSourceDependencies,
-  AssistantConversationHistoryReader,
-  AssistantConversationMessageCountSource,
-} from './server/application/services/assistant-conversation-external-source';
-export { createAssistantConversationMessageCountSource } from './server/infrastructure/adapters/prisma/assistant-conversation-message-count.prisma';
 export type {
   AssistantConversationExternalAttachment,
   AssistantConversationExternalAttachmentFact,

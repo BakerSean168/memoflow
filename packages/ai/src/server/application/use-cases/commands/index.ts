@@ -13,13 +13,6 @@ export * from './set-default-ai-provider.use-case';
 export * from './refresh-ai-provider-models.use-case';
 export * from './probe-ai-provider-connection.use-case';
 
-// AI Conversation use cases
-export * from './create-conversation.use-case';
-export * from './get-conversation.use-case';
-export * from './list-conversations.use-case';
-export * from './delete-conversation.use-case';
-export * from './update-conversation.use-case';
-
 // AI Knowledge Index helpers and individual use cases
 export * from './ai-knowledge-index-helpers';
 export * from './sync-knowledge-notes.use-case';

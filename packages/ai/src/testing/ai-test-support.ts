@@ -2,29 +2,12 @@ import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
 import type { IdentityId } from '@memoflow/shared-primitives';
 import type { AiProviderConfigId, AIProviderCredentialRef } from '@memoflow/ai-contracts';
 import type { IAIProviderSecretVault } from '../server/application/ports';
-import type { IAIConversationRepository, IAIProviderConfigRepository } from '../server/domain';
+import type { IAIProviderConfigRepository } from '../server/domain';
 import {
   createAIModule,
   type AIModuleDependencies,
   type AIModuleInstance,
 } from '../server/infrastructure';
-
-export function createAIConversationRepositoryStub(
-  overrides: Partial<IAIConversationRepository> = {},
-): IAIConversationRepository {
-  return {
-    saveStatus: async () => true,
-    saveTitle: async () => true,
-    save: async () => {},
-    findByIdForIdentity: async () => null,
-    findByIdentityId: async () => [],
-    countArchivedTitles: async () => 0,
-    searchArchivedTitles: async () => [],
-    delete: async () => {},
-    recordActivity: async () => {},
-    ...overrides,
-  };
-}
 
 export function createAIProviderConfigRepositoryStub(
   overrides: Partial<IAIProviderConfigRepository> = {},
@@ -121,7 +104,6 @@ export function createAIModuleForTests(
   overrides: Partial<AIModuleDependencies> = {},
 ): AIModuleInstance {
   return createAIModule({
-    conversationRepository: createAIConversationRepositoryStub(),
     providerConfigRepository: createAIProviderConfigRepositoryStub(),
     providerSecretVault: createAIProviderSecretVaultStub(),
     ...overrides,

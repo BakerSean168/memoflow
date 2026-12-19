@@ -1,4 +1,3 @@
-import { ConversationEventsPostgres } from './adapters/prisma/conversation-events.postgres';
 import { AttentionEventsPostgres } from './adapters/prisma/attention-events.postgres';
 /**
  * AI Module — Prisma persistence ingredients for the API lane.
@@ -10,7 +9,6 @@ import { AttentionEventsPostgres } from './adapters/prisma/attention-events.post
 import type { PrismaClient } from '@memoflow/database';
 import { AgentInstancePrismaRepository } from './adapters/prisma/agent-instance.repository';
 import type { IAgentInstanceRepository } from '../application/agent-instance/agent-instance.repository';
-import type { IAIConversationRepository } from '../domain/repositories/i-ai-conversation-repository';
 import type { IAIProviderConfigRepository } from '../domain/repositories/i-ai-provider-config-repository';
 import type {
   IAIExecutionRecordPort,
@@ -22,7 +20,6 @@ import type {
   IAIProviderSecretVault,
 } from '../application/ports';
 import {
-  AIConversationPrismaRepository,
   AIExecutionRecordPrismaAdapter,
   ConversationAttentionPrismaAdapter,
   AIKnowledgeIndexPrismaRepository,
@@ -34,7 +31,6 @@ import {
 
 export interface AIPrismaRepositorySet {
   readonly agentInstanceRepository: IAgentInstanceRepository;
-  readonly conversationRepository: IAIConversationRepository;
   readonly providerConfigRepository: IAIProviderConfigRepository;
   readonly knowledgeIndexRepository: IKnowledgeIndexRepository;
   readonly executionRecordPort: IAIExecutionRecordPort & IAIUsageReadPort;
@@ -50,10 +46,6 @@ export function createAIPrismaRepositories(
 ): AIPrismaRepositorySet {
   return {
     agentInstanceRepository: new AgentInstancePrismaRepository(db),
-    conversationRepository: new AIConversationPrismaRepository(
-      db,
-      eventsConfig ? new ConversationEventsPostgres(eventsConfig) : undefined,
-    ),
     providerConfigRepository: new AIProviderConfigPrismaRepository(db),
     knowledgeIndexRepository: new AIKnowledgeIndexPrismaRepository(db),
     executionRecordPort: new AIExecutionRecordPrismaAdapter(db),

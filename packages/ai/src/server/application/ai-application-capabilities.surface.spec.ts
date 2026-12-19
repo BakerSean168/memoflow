@@ -24,13 +24,6 @@ const CAPABILITY_METHODS = {
     'setDefaultProvider',
     'refreshProviderModels',
   ],
-  assistantConversation: [
-    'createConversation',
-    'updateConversation',
-    'listConversations',
-    'getConversation',
-    'deleteConversation',
-  ],
   knowledge: ['expandKnowledge', 'queryKnowledge', 'reindexKnowledge'],
   evaluationOperations: ['queryAnalytics', 'getEvaluationOverview'],
 } as const;

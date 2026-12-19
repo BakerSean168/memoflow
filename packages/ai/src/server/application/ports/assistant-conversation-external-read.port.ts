@@ -64,10 +64,9 @@ export interface AssistantConversationExternalTranscriptQuery {
 /**
  * Owner-scoped, bounded read seam for Assistant conversations.
  *
- * Deliberately narrower than `AssistantConversationPort`: it cannot create,
- * mutate or delete, and every read is scoped by the caller's identity. A
- * conversation owned by someone else is indistinguishable from a missing one
- * (`NOT_FOUND`).
+ * Read-only by construction: it cannot create, mutate or delete, and every
+ * read is scoped by the caller's identity. A conversation owned by someone else
+ * is indistinguishable from a missing one (`NOT_FOUND`).
  */
 export interface AssistantConversationExternalReadPort {
   listConversations(

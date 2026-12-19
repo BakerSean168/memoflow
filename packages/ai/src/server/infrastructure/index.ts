@@ -31,7 +31,6 @@ export type {
   AIEvaluationOperationsPort,
   AIKnowledgePort,
   AIProviderManagementPort,
-  AssistantConversationPort,
 } from '../application';
 
 // ---------------------------------------------------------------------------
@@ -51,14 +50,8 @@ export {
 export { createAIPrismaRepositories, type AIPrismaRepositorySet } from './prisma';
 
 // ---------------------------------------------------------------------------
-// One-time vNext migration bridges
-// ---------------------------------------------------------------------------
-export { createAssistantConversationMessageCountSource } from './adapters/prisma/assistant-conversation-message-count.prisma';
-
-// ---------------------------------------------------------------------------
 // Ports (Interfaces)
 // ---------------------------------------------------------------------------
-export { type IAIConversationRepository } from '../domain';
 export { type IAIProviderConfigRepository } from '../domain';
 
 // ---------------------------------------------------------------------------

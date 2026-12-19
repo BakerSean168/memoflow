@@ -10,7 +10,6 @@ import {
   createAIPrismaRepositories,
   type AIPowerSyncRepositorySet,
   type AIPrismaRepositorySet,
-  type IAIConversationRepository,
   type IAIProviderConfigRepository,
 } from '../../../../src';
 
@@ -21,7 +20,6 @@ describe('ai repository factories surface', () => {
   const expectedKeys = [
     'agentInstanceRepository',
     'conversationAttentionPort',
-    'conversationRepository',
     'executionRecordPort',
     'knowledgeIndexRepository',
     'providerConfigRepository',
@@ -53,7 +51,6 @@ describe('ai repository factories surface', () => {
     const set = createAIPowerSyncRepositories(fakeElectronDb);
     expect(Object.keys(set).sort()).toEqual(expectedKeys);
     const typed: AIPowerSyncRepositorySet = set;
-    expect(typeof typed.conversationRepository.findByIdForIdentity).toBe('function');
     expect(typeof typed.executionRecordPort.record).toBe('function');
     expect(typeof typed.conversationAttentionPort.transition).toBe('function');
     expect(typeof typed.conversationAttentionPort.acknowledge).toBe('function');
@@ -68,7 +65,6 @@ describe('ai repository factories surface', () => {
     expect(set).not.toHaveProperty('agentCheckpointPort');
     expect(set).not.toHaveProperty('langGraphCheckpointPort');
     const typed: AIPrismaRepositorySet = set;
-    expect(typeof typed.conversationRepository.findByIdForIdentity).toBe('function');
     expect(typeof typed.executionRecordPort.record).toBe('function');
     expect(typeof typed.conversationAttentionPort.transition).toBe('function');
     expect(typeof typed.conversationAttentionPort.acknowledge).toBe('function');
@@ -122,9 +118,7 @@ describe('ai repository factories surface', () => {
   });
 
   it('root barrel keeps product repository port types', () => {
-    const conversation = (_t: IAIConversationRepository) => undefined;
     const provider = (_t: IAIProviderConfigRepository) => undefined;
-    expect(typeof conversation).toBe('function');
     expect(typeof provider).toBe('function');
   });
 });

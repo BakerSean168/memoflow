@@ -30,16 +30,13 @@
  */
 
 import { ok, error } from '@memoflow/transport-contracts/result';
-import type { ConversationEventSource } from '../domain/repositories/conversation-events.port';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
-import type { IAIConversationRepository, IAIProviderConfigRepository } from '../domain';
+import type { IAIProviderConfigRepository } from '../domain';
 import type {
   AIEvaluationOperationsPort,
   AIKnowledgePort,
   AIProviderManagementPort,
-  AssistantConversationPort,
 } from '../application';
-import { AIConversationPortableCapability } from '../application';
 import type {
   IAIExecutionRecordPort,
   IConversationAttentionPort,
@@ -99,11 +96,6 @@ import {
   TestAIProviderConnectionUseCase,
   SetDefaultAIProviderUseCase,
   RefreshAIProviderModelsUseCase,
-  CreateConversationUseCase,
-  GetConversationUseCase,
-  ListConversationsUseCase,
-  DeleteConversationUseCase,
-  UpdateConversationUseCase,
   SyncKnowledgeNotesUseCase,
   ReindexAllKnowledgeUseCase,
   SyncRelevantKnowledgeUseCase,
@@ -148,7 +140,6 @@ const logger = createLogger('AIModule');
 export interface AIModuleDependencies {
   /** Independent AgentInstance owner storage; no model-service credentials. */
   readonly agentInstanceRepository?: IAgentInstanceRepository;
-  readonly conversationRepository: IAIConversationRepository;
   readonly providerConfigRepository: IAIProviderConfigRepository;
   readonly providerSecretVault: IAIProviderSecretVault;
   readonly knowledgeIndexRepository?: IKnowledgeIndexRepository;
@@ -164,9 +155,6 @@ export interface AIModuleDependencies {
   readonly providerOnboardingSessionRepository?: IAIProviderOnboardingSessionRepository;
   /** Host-owned atomic Provider+onboarding persistence boundary. */
   readonly providerOnboardingCommitPort?: IAIProviderOnboardingCommitPort;
-
-  /** Host-selected external Agent title execution; never falls back to a built-in runtime. */
-  readonly conversationTitleGenerator?: ConstructorParameters<typeof UpdateConversationUseCase>[1];
 
   /**
    * Knowledge-note persistence is an external collaborator.
@@ -223,17 +211,6 @@ export interface AIProviderServices {
 }
 
 /**
- * Conversation use cases (canonical host path).
- */
-export interface AIConversationServices {
-  readonly createConversation: CreateConversationUseCase;
-  readonly getConversation: GetConversationUseCase;
-  readonly listConversations: ListConversationsUseCase;
-  readonly deleteConversation: DeleteConversationUseCase;
-  readonly updateConversation: UpdateConversationUseCase;
-}
-
-/**
  * Knowledge index decomposed use cases.
  */
 export interface AIKnowledgeIndexServices {
@@ -283,7 +260,6 @@ export interface AIEvaluationReportService {
  */
 export interface AIModuleServices {
   readonly providerServices: AIProviderServices;
-  readonly conversationServices: AIConversationServices;
   readonly knowledgeIndexServices: AIKnowledgeIndexServices | null;
   readonly knowledgeQueryServices: AIKnowledgeQueryServices;
   readonly analyticsQueryService: AIAnalyticsQueryService;
@@ -308,17 +284,12 @@ export interface AIModuleServices {
  */
 export interface AIModuleInstance {
   readonly agentRegistry?: AgentInstanceRegistry | null;
-  readonly conversationRepository: IAIConversationRepository;
   readonly providerConfigRepository: IAIProviderConfigRepository;
-  /** AI-owner V3 portability for product Conversation shells. */
-  readonly portableCapability: AIConversationPortableCapability;
   readonly services: AIModuleServices;
   readonly providerManagement: AIProviderManagementPort;
-  readonly assistantConversation: AssistantConversationPort;
   readonly knowledge: AIKnowledgePort;
   readonly evaluationOperations: AIEvaluationOperationsPort;
   readonly conversationAttentionPort: IConversationAttentionPort | null;
-  readonly conversationEvents?: ConversationEventSource;
   start(): Promise<void> | void;
   dispose(): Promise<void> | void;
 }
@@ -450,7 +421,7 @@ export interface AIUseCaseAssembly {
  * dependency stacks keeps the fail-closed `SERVICE_UNAVAILABLE` services.
  */
 export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseAssembly {
-  const { conversationRepository, providerConfigRepository } = dependencies;
+  const { providerConfigRepository } = dependencies;
 
   // --- Services assembled directly from canonical use cases ---
 
@@ -518,23 +489,12 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
       : {}),
   };
 
-  const conversationServices: AIConversationServices = {
-    createConversation: new CreateConversationUseCase(conversationRepository),
-    getConversation: new GetConversationUseCase(conversationRepository),
-    listConversations: new ListConversationsUseCase(conversationRepository),
-    deleteConversation: new DeleteConversationUseCase(conversationRepository),
-    updateConversation: new UpdateConversationUseCase(
-      conversationRepository,
-      dependencies.conversationTitleGenerator,
-    ),
-  };
-
   const {
     services: business,
     agentRegistry,
     hasKnowledgeIndexStack,
   } = createBusinessServices(dependencies, openAICompatibleGateway);
-  const services: AIModuleServices = { providerServices, conversationServices, ...business };
+  const services: AIModuleServices = { providerServices, ...business };
   return { services, agentRegistry, hasKnowledgeIndexStack, providerSafeFetch };
 }
 
@@ -750,8 +710,7 @@ export function createAIBusinessModule(
  * AssistantFacade / checkpoint 应用方法 fail closed。
  */
 export function createAIModule(dependencies: AIModuleDependencies): AIModuleInstance {
-  const { conversationRepository, providerConfigRepository } = dependencies;
-  const portableCapability = new AIConversationPortableCapability(conversationRepository);
+  const { providerConfigRepository } = dependencies;
 
   // --- Runtime contributions (host-provided side effects) ---
 
@@ -844,39 +803,15 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
       services.providerServices.refreshModels.execute(providerId, cx, { force }),
   };
 
-  const assistantConversation: AssistantConversationPort = {
-    createConversation: (cx, name) =>
-      services.conversationServices.createConversation.execute(cx, name),
-    updateConversation: (id, req, cx) =>
-      services.conversationServices.updateConversation.execute(cx.identityId, id, req),
-    listConversations: (cx, page, pageSize, status, search) =>
-      services.conversationServices.listConversations.execute(cx, page, pageSize, status, search),
-    getConversation: async (id, cx) => {
-      const result = await services.conversationServices.getConversation.execute(cx.identityId, id);
-      if (!result.ok) return result;
-      if (result.data === null) {
-        return error('NOT_FOUND', 'Conversation not found');
-      }
-      const snapshots = await conversationRepository.events?.snapshot(cx.identityId, [id]);
-      return ok(snapshots?.[0] ?? result.data.toClientDTO());
-    },
-    deleteConversation: (id, cx) =>
-      services.conversationServices.deleteConversation.execute(cx.identityId, id),
-  };
-
   const { knowledge, evaluationOperations } = businessPorts(services);
 
   return {
-    conversationRepository,
     providerConfigRepository,
-    portableCapability,
     services,
     providerManagement,
-    assistantConversation,
     knowledge,
     evaluationOperations,
     conversationAttentionPort: dependencies.conversationAttentionPort ?? null,
-    conversationEvents: conversationRepository.events,
     agentRegistry,
     start(): Promise<void> | void {
       if (started) {
@@ -915,11 +850,7 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
         for (const contribution of [...runtimeContributions].reverse()) contribution.stop();
       } finally {
         try {
-          try {
-            await dependencies.conversationAttentionPort?.events?.dispose();
-          } finally {
-            await conversationRepository.events?.dispose();
-          }
+          await dependencies.conversationAttentionPort?.events?.dispose();
         } finally {
           await providerSafeFetch.close();
         }

@@ -4356,16 +4356,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/application/ai-conversation-portability.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/application/ports/knowledge-source-note.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4536,27 +4526,7 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/application/use-cases/commands/update-conversation.use-case.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/context/infrastructure/markdown-context-service.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/domain/aggregates/__tests__/ai-conversation.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -4616,16 +4586,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/infrastructure/__tests__/ai-module-assistant-conversation.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/infrastructure/__tests__/ai-module-partial-start.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4657,26 +4617,6 @@
     },
     {
       "path": "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-attention-persistence.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-domain-events.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-repository.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -4737,16 +4677,6 @@
     },
     {
       "path": "packages/ai/src/server/infrastructure/adapters/mastra-vnext-native-ai-adapters.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/adapters/memory/__tests__/ai-conversation-ownership.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -4897,16 +4827,6 @@
     },
     {
       "path": "packages/ai/src/server/infrastructure/adapters/prisma/attention-events.postgres.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/adapters/prisma/conversation-events.postgres.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -13692,7 +13612,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 114
+      "fileCount": 106
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14242,7 +14162,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 114
+      "fileCount": 106
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14778,7 +14698,6 @@
       "packages/ai/src/evals/eval-runner.spec.ts",
       "packages/ai/src/server/application/agent-instance/agent-instance.registry.spec.ts",
       "packages/ai/src/server/application/ai-application-capabilities.surface.spec.ts",
-      "packages/ai/src/server/application/ai-conversation-portability.spec.ts",
       "packages/ai/src/server/application/ports/knowledge-source-note.surface.spec.ts",
       "packages/ai/src/server/application/services/agent-instance-read.service.spec.ts",
       "packages/ai/src/server/application/services/assistant-conversation-external-projection.spec.ts",
@@ -14796,28 +14715,22 @@
       "packages/ai/src/server/application/use-cases/commands/probe-ai-provider-replacement.use-case.spec.ts",
       "packages/ai/src/server/application/use-cases/commands/refresh-ai-provider-models.use-case.spec.ts",
       "packages/ai/src/server/application/use-cases/commands/test-ai-provider-onboarding-model.use-case.spec.ts",
-      "packages/ai/src/server/application/use-cases/commands/update-conversation.use-case.spec.ts",
       "packages/ai/src/server/context/infrastructure/markdown-context-service.spec.ts",
-      "packages/ai/src/server/domain/aggregates/__tests__/ai-conversation.spec.ts",
       "packages/ai/src/server/domain/aggregates/__tests__/ai-provider-config.spec.ts",
       "packages/ai/src/server/domain/services/__tests__/knowledge-series.validation.test.ts",
       "packages/ai/src/server/domain/services/__tests__/summarization.validation.test.ts",
       "packages/ai/src/server/domain/value-objects/__tests__/ai-value-objects.spec.ts",
       "packages/ai/src/server/domain/value-objects/__tests__/token-usage.spec.ts",
-      "packages/ai/src/server/infrastructure/__tests__/ai-module-assistant-conversation.spec.ts",
       "packages/ai/src/server/infrastructure/__tests__/ai-module-partial-start.spec.ts",
       "packages/ai/src/server/infrastructure/__tests__/ai-provider-secret-ownership.surface.spec.ts",
       "packages/ai/src/server/infrastructure/__tests__/ai-repositories.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-attention-persistence.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-domain-events.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-repository.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/__tests__/ai-execution-record-usage.test.ts",
       "packages/ai/src/server/infrastructure/adapters/__tests__/ai-provider-config-repository.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/dual-registry.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/fs/__tests__/ai-evaluation-report-file.adapter.test.ts",
       "packages/ai/src/server/infrastructure/adapters/fs/ai-evaluation-report-wire.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/mastra-vnext-native-ai-adapters.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/memory/__tests__/ai-conversation-ownership.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/memory/__tests__/ai-provider-config-ownership.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/memory/__tests__/ai-provider-onboarding-session-memory.repository.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/ai-goal-surface-lease.powersync.spec.ts",
@@ -14833,7 +14746,6 @@
       "packages/ai/src/server/infrastructure/adapters/prisma/__tests__/ai-provider-config-ownership.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/prisma/__tests__/ai-provider-config-prisma.repository.test.ts",
       "packages/ai/src/server/infrastructure/adapters/prisma/attention-events.postgres.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/prisma/conversation-events.postgres.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/prisma/to-prisma-json-keep-boundary.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/provider-secret-vault.contract.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/provider-web-research.adapter.spec.ts",
@@ -15322,7 +15234,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1267,
+    "unit": 1259,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,
