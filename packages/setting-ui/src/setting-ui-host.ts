@@ -56,7 +56,6 @@ import type {
   ThreadToolOverrides,
 } from '@memoflow/ai-contracts';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
-import type { Result } from '@memoflow/transport-contracts/result';
 import type { SettingClientPort } from '@memoflow/setting-client';
 import type { PlatformRendererHost, SettingsSectionRegistry } from '@memoflow/ui-host-contracts';
 
@@ -171,38 +170,9 @@ export interface SettingDesktopBridge {
   invoke(channel: string, payload?: unknown): Promise<unknown>;
 }
 
-/** Desktop auth API surface used for file dialogs and window chrome. */
+/** Desktop auth API surface used for window chrome. */
 export interface SettingDesktopAuthApi {
   invoke?: (channel: string, ...args: unknown[]) => Promise<unknown>;
-}
-
-/** Data portability service surface used by the backup/restore section. */
-export interface SettingDataPortabilityPort {
-  exportPortableDataV3(payload: Record<string, never>): Promise<
-    Result<{
-      fileName: string;
-      content: string;
-      summary: { capabilityKeys: string[]; warnings: string[] };
-    }>
-  >;
-  exportServerHeldDataDisclosure(payload: Record<string, never>): Promise<
-    Result<{
-      fileName: string;
-      content: string;
-      summary: {
-        entityCounts: Record<string, number>;
-        cachedAttachmentBytes: number;
-      };
-    }>
-  >;
-  dryRunPortableDataV3(payload: { content: string }): Promise<Result<unknown>>;
-  applyPortableDataV3(payload: { content: string }): Promise<
-    Result<{
-      created: Record<string, number>;
-      updated: Record<string, number>;
-      warnings: string[];
-    }>
-  >;
 }
 
 /** Shell scene controls the settings view drives. */
@@ -222,8 +192,6 @@ export interface SettingShellStore {
  */
 export interface SettingUiHost extends PlatformRendererHost {
   SETTING_SERVICE_KEY: InjectionKey<SettingClientPort>;
-  DATA_PORTABILITY_SERVICE_KEY: InjectionKey<SettingDataPortabilityPort>;
-  DESKTOP_AUTH_API_KEY: InjectionKey<SettingDesktopAuthApi>;
   DESKTOP_BRIDGE_KEY: InjectionKey<SettingDesktopBridge>;
   DESKTOP_ACCESS_SNAPSHOT_KEY: InjectionKey<Ref<DesktopAccessSnapshot | null>>;
   DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<unknown>;
@@ -245,7 +213,6 @@ export interface SettingUiHost extends PlatformRendererHost {
    */
   settingsSections: SettingsSectionRegistry;
 
-  getGlobalResultErrorT(): (key: string, params?: Record<string, unknown>) => string;
   readDesktopAccessSnapshot(
     api?: SettingDesktopAuthApi,
     options?: { refreshCloud?: boolean },

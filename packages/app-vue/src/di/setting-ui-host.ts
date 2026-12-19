@@ -2,6 +2,7 @@ import {
   AppWindow,
   Bell,
   BookOpen,
+  Database,
   Download,
   Keyboard,
   KeyRound,
@@ -72,15 +73,12 @@ import { readDesktopAccessSnapshot } from '../shared/utils/desktop-profile-acces
 import { getDesktopAuthApi } from '../shared/utils/desktop-auth-recovery';
 import UserPreferenceSettingsSection from '../shared/components/UserPreferenceSettingsSection.vue';
 import { setProductTimePreferences } from '../shared/utils/product-time';
-import { getGlobalResultErrorT } from '../shared/utils/translate-result-error';
 import { setI18nLocale } from '../plugins/i18n';
 import {
   AI_AGENT_REGISTRY_KEY,
   AI_AGENT_TOOLS_KEY,
   AI_LOCAL_AGENT_KEY,
-  DATA_PORTABILITY_SERVICE_KEY,
   DESKTOP_ACCESS_SNAPSHOT_KEY,
-  DESKTOP_AUTH_API_KEY,
   DESKTOP_BRIDGE_KEY,
   DESKTOP_UPDATE_SERVICE_KEY,
   DESKTOP_STARTUP_SERVICE_KEY,
@@ -89,6 +87,10 @@ import {
 } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
 
+const DataSettingsSection = lazySection(
+  'DataSettingsSection',
+  () => import('../shared/components/DataSettingsSection.vue'),
+);
 const DesktopStartupSettingsSection = lazySection(
   'DesktopStartupSettingsSection',
   () => import('../shared/components/DesktopStartupSettingsSection.vue'),
@@ -192,6 +194,15 @@ export function createSettingUiHost(): SettingUiHost {
       isAvailable: (availability) => Boolean(availability.externalAgents),
     } satisfies SettingsSectionDescriptor,
     {
+      id: 'data',
+      labelKey: 'setting.groups.data',
+      order: 140,
+      group: 'workspace',
+      groupLabelKey: 'setting.categories.workspace',
+      icon: Database,
+      component: DataSettingsSection,
+    } satisfies SettingsSectionDescriptor,
+    {
       id: 'startup',
       labelKey: 'setting.groups.startup',
       order: 160,
@@ -217,8 +228,6 @@ export function createSettingUiHost(): SettingUiHost {
     ...installPlatformRendererHost(),
     settingsSections,
     SETTING_SERVICE_KEY,
-    DATA_PORTABILITY_SERVICE_KEY,
-    DESKTOP_AUTH_API_KEY,
     DESKTOP_BRIDGE_KEY,
     DESKTOP_ACCESS_SNAPSHOT_KEY,
 
@@ -228,7 +237,6 @@ export function createSettingUiHost(): SettingUiHost {
     AI_AGENT_TOOLS_KEY,
     AI_LOCAL_AGENT_KEY,
     EXTERNAL_AGENT_SERVICE_KEY,
-    getGlobalResultErrorT,
     readDesktopAccessSnapshot,
     getDesktopAuthApi,
     setProductTimePreferences,

@@ -71,10 +71,7 @@
 import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import { Download, Upload } from '@lucide/vue';
-import { useSettingUiHost } from '../setting-ui-host';
-const settingHost = useSettingUiHost();
-
-const { SettingsPropertyRow, SettingsSection } = settingHost.components;
+import { SettingsPropertyRow, SettingsSection } from '../../components/shared/settings';
 
 const { t } = useI18n();
 
