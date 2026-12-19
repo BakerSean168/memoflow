@@ -1,12 +1,12 @@
 /**
- * Settings Section contributions of the Settings hub (Issue #1677, PR-6).
+ * Settings Section support for the renderer composition root (Issue #1677, PR-6).
  *
- * These are the sections the Settings surface owns itself. Each one is described
- * as a {@link SettingsSectionDescriptor} and contributed through the Settings
- * Section registry that the `app-vue` composition root assembles and binds onto
- * `SettingUiHost`. The hub renders whatever the registry lists, in `order`, so a
- * new section is added here or in another `*-ui` owner and registered once — the
- * `UserSettingsView` template no longer names individual sections.
+ * Every Settings section is now contributed by the surface that owns it and
+ * registered once in the `app-vue` composition root; the hub renders whatever
+ * the registry lists, in `order`. This module no longer owns a section of its
+ * own — it keeps the pieces the composition root still needs from this
+ * package: the lazy section forwarder and the read-only web fallback for the
+ * Knowledge section.
  *
  * This module is the package's dedicated `./sections` entry point on purpose:
  * the composition root imports it instead of the package barrel, so binding the
@@ -19,8 +19,6 @@
  * section is eager because it is the default landing view.
  */
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue';
-import { Puzzle } from '@lucide/vue';
-import type { SettingsSectionDescriptor } from '@memoflow/ui-host-contracts';
 
 export { createRegionalFormatPreview } from './composables/regionalFormatPreview';
 export { useUserPreferences } from './composables/useUserPreferences';
@@ -68,35 +66,4 @@ export function lazySection(
       return () => h(asyncComponent, attrs, slots);
     },
   });
-}
-
-const PluginSettingsSection = lazySection(
-  'PluginSettingsSection',
-  () => import('./components/PluginSettingsSection.vue'),
-);
-
-/**
- * The sections owned by the Settings hub, in their stable navigation order.
- *
- * The app-vue runtime owns `appearance`, `shortcuts`, `ai`, `ai-tools`, `data`, `startup` and `updates`. The domain sections
- * `notifications`, `account`/`account-devices`/`account-applications`/
- * `account-tokens` and `knowledge` are intentionally absent: the Notifications
- * section is owned by `@memoflow/notification-ui`, the Account group by
- * `@memoflow/account-ui`, and the editable Knowledge section by
- * `@memoflow/repository-ui`. All are registered by the composition root, which
- * also supplies the Knowledge read-only web fallback.
- */
-export function createSettingHubSections(): readonly SettingsSectionDescriptor[] {
-  return [
-    {
-      id: 'plugins',
-      labelKey: 'setting.groups.plugins',
-      order: 150,
-      group: 'desktop',
-      groupLabelKey: 'setting.categories.desktop',
-      icon: Puzzle,
-      component: PluginSettingsSection,
-      isAvailable: (availability) => availability.desktopStartup,
-    },
-  ];
 }

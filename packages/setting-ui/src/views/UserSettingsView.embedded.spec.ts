@@ -13,7 +13,6 @@ import {
 } from '@setting-ui-test-host/di/keys';
 import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
 import KnowledgeDesktopOnlySection from '../components/KnowledgeDesktopOnlySection.vue';
-import { createSettingHubSections } from '../sections';
 import UserSettingsView from './UserSettingsView.vue';
 import enSetting from '@setting-ui-test-host/locales/en-US/setting';
 
@@ -135,13 +134,8 @@ async function mountView(
 
 describe('UserSettingsView embedded mode', () => {
   it('keeps the section entries, their order and their labels unchanged', async () => {
-    // The hub-owned part of the catalog: ids, labels and the stable order the
-    // Settings navigation shows across grouped categories.
-    expect(
-      createSettingHubSections().map((section) => [section.id, section.labelKey, section.order]),
-    ).toEqual([['plugins', 'setting.groups.plugins', 150]]);
-
-    // The composition root adds appearance, shortcuts, data, desktop services and the domain sections in navigation order.
+    // The composition root owns every section: ids, labels and the stable order
+    // the Settings navigation shows across grouped categories.
     const { wrapper, storeSpy } = await mountView(
       '/settings',
       { initialTab: 'appearance' },

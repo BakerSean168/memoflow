@@ -12,6 +12,7 @@ import {
   Laptop,
   Palette,
   Power,
+  Puzzle,
   User,
   Wrench,
 } from '@lucide/vue';
@@ -37,11 +38,7 @@ export { SETTING_UI_HOST_KEY };
 // the package barrel re-exports `UserSettingsView`, and pulling it into the host
 // module graph would bind the Settings view (and its confirmation dialog) before
 // a host consumer can install its own seams.
-import {
-  createSettingHubSections,
-  lazySection,
-  KnowledgeDesktopOnlySection,
-} from '@memoflow/setting-ui/sections';
+import { lazySection, KnowledgeDesktopOnlySection } from '@memoflow/setting-ui/sections';
 import {
   createSettingsSectionRegistry,
   type SettingsSectionDescriptor,
@@ -109,16 +106,19 @@ const KeyboardSettings = lazySection(
   'KeyboardSettings',
   () => import('../shared/components/KeyboardSettings.vue'),
 );
+const PluginSettingsSection = lazySection(
+  'PluginSettingsSection',
+  () => import('../shared/components/PluginSettingsSection.vue'),
+);
 
 /** Build the Settings renderer host from the composition-root capabilities. */
 export function createSettingUiHost(useT3 = false): SettingUiHost {
-  // Assemble the Settings Section registry once per install: the hub owns its own
-  // sections, and each business domain contributes its own (Knowledge here). The
-  // view renders whatever this registry lists, so no section is mirrored through
-  // SettingUiHost (#1677 PR-6).
+  // Assemble the Settings Section registry once per install: the renderer owns
+  // the host-native sections, and each business domain contributes its own
+  // (Knowledge here). The view renders whatever this registry lists, so no
+  // section is mirrored through SettingUiHost (#1677 PR-6).
   const settingsSections = createSettingsSectionRegistry();
   settingsSections.registerAll([
-    ...createSettingHubSections(),
     {
       id: 'appearance',
       labelKey: 'setting.groups.appearance',
@@ -231,6 +231,16 @@ export function createSettingUiHost(useT3 = false): SettingUiHost {
       groupLabelKey: 'setting.categories.workspace',
       icon: Database,
       component: DataSettingsSection,
+    } satisfies SettingsSectionDescriptor,
+    {
+      id: 'plugins',
+      labelKey: 'setting.groups.plugins',
+      order: 150,
+      group: 'desktop',
+      groupLabelKey: 'setting.categories.desktop',
+      icon: Puzzle,
+      component: PluginSettingsSection,
+      isAvailable: (availability) => availability.desktopStartup,
     } satisfies SettingsSectionDescriptor,
     {
       id: 'startup',

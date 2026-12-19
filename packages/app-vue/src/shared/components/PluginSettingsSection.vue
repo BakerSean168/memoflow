@@ -302,8 +302,7 @@ import {
   PluginManagementListResponseSchema,
 } from '@memoflow/plugin-contracts';
 import { PluginChannels } from '@memoflow/desktop-contracts';
-import { useSettingUiHost } from '../setting-ui-host';
-const settingHost = useSettingUiHost();
+import { DESKTOP_BRIDGE_KEY } from '../../di/keys';
 
 /**
  * Host-native plugin manager: one row per installed plugin with lifecycle
@@ -313,7 +312,7 @@ const settingHost = useSettingUiHost();
  */
 const { t } = useI18n();
 
-const bridge = inject(settingHost.DESKTOP_BRIDGE_KEY);
+const bridge = inject(DESKTOP_BRIDGE_KEY);
 const rowErrors = reactive<Record<string, string>>({});
 const retries = reactive<Record<string, () => Promise<void>>>({});
 
