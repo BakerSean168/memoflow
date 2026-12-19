@@ -27,9 +27,6 @@ test('T3 chat and settings follow the desktop layout and preserve the draft', as
       env: {
         ...createIsolatedNativeAgentEnvironment(root),
         HOME: root,
-        USERPROFILE: root,
-        APPDATA: root,
-        LOCALAPPDATA: root,
         MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: path.join(root, 'profile'),
         MEMOFLOW_API_URL: 'http://127.0.0.1:59999/api/v1',
         ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',

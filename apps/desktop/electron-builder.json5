@@ -52,6 +52,7 @@
       "filter": ["**/*"]
     }
   ],
+  "afterPack": "./scripts/copy-t3-dependencies.cjs",
   "extraResources": [
     { "from": "../../dist/t3", "to": "t3", "filter": ["**/*"] },
     {

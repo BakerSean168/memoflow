@@ -100,6 +100,7 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
       env: {
         ...createIsolatedNativeAgentEnvironment(runtimeRoot),
         MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: userDataPath,
+        MEMOFLOW_API_URL: 'http://127.0.0.1:59999/api/v1',
         ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
       },
     };
