@@ -5,7 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, useRoute } from 'vue-router';
-import { defineComponent, h, inject, nextTick, onMounted, reactive, ref } from 'vue';
+import { defineComponent, h, nextTick, onMounted, ref } from 'vue';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ACCOUNT_SERVICE_KEY, DESKTOP_UPDATE_SERVICE_KEY } from '../../di/keys';
 import type { DesktopUpdateService } from '../../di/types';
@@ -83,134 +83,10 @@ const passThrough = (name: string) =>
     },
   });
 
-const activeChatConversationId = ref<string | null>(null);
-const conversationList = reactive<
-  {
-    id: string;
-    title?: string;
-    name?: string;
-    status?: string;
-    updatedAt?: number;
-  }[]
->([
-  { id: 'conversation-a', title: 'A' },
-  { id: 'conversation-b', title: 'B' },
-]);
-const restoreConversation = vi.fn(async (id: string) => {
-  const item = conversationList.find((item) => item.id === id);
-  if (item) item.status = 'Active';
-  return true;
-});
-const selectConversation = vi.fn(async (summary: { id: string }) => {
-  activeChatConversationId.value = summary.id;
-});
-const startNewConversation = vi.fn(() => {
-  activeChatConversationId.value = null;
-});
-const deleteConversation = vi.fn(async (id: string) => {
-  if (activeChatConversationId.value === id) activeChatConversationId.value = null;
-});
-
-const requestComposerFocus = vi.fn();
-
-const AIChatViewStub = defineComponent({
-  name: 'AIChatView',
-  props: {
-    composerVisible: { type: Boolean, default: true },
-  },
-  setup(props, { expose, slots }) {
-    const aiControlsAvailable = inject('memoflow.aiControlsAvailable', true);
-    expose({
-      conversationList,
-      conversationListLoading: false,
-      chatConversationId: activeChatConversationId,
-      selectConversation,
-      startNewConversation,
-      deleteConversation,
-      restoreConversation,
-      requestComposerFocus,
-    });
-
-    return () =>
-      aiControlsAvailable
-        ? h(
-            'div',
-            {
-              'data-testid': 'ai-chat-view',
-              'data-composer-visible': String(props.composerVisible),
-            },
-            slots['header-start']?.(),
-          )
-        : h('p', { role: 'status' }, 'Web AI 不可用，请使用桌面端 BYOA。');
-  },
-});
-
 const WindowHeaderStub = defineComponent({
   name: 'WindowHeader',
   setup(_props, { slots }) {
     return () => h('header', { 'data-testid': 'window-header-stub' }, slots['status-actions']?.());
-  },
-});
-
-let aiPaneWidth = 720;
-let resizeAiPane: (width: number) => void;
-
-interface SidebarConversationEntry {
-  id: string;
-  title: string;
-}
-
-const ConversationSidebarStub = defineComponent({
-  name: 'ConversationSidebar',
-  props: {
-    groups: {
-      type: Array<{ labelKey: string; items: SidebarConversationEntry[] }>,
-      default: () => [],
-    },
-    archivedConversations: {
-      type: Array<SidebarConversationEntry>,
-      default: () => [],
-    },
-  },
-  emits: ['select-conversation', 'new-conversation', 'delete-conversation', 'restore-conversation'],
-  setup(props, { emit }) {
-    return () =>
-      h('aside', { 'data-testid': 'conversation-sidebar' }, [
-        h(
-          'ul',
-          { 'data-testid': 'conversation-sidebar-archived' },
-          props.archivedConversations.map((item) =>
-            h(
-              'li',
-              {
-                key: item.id,
-                'data-testid': 'conversation-sidebar-archived-row',
-              },
-              [
-                h('span', item.title),
-                h(
-                  'button',
-                  {
-                    type: 'button',
-                    'data-testid': 'conversation-sidebar-restore',
-                    onClick: () => emit('restore-conversation', item.id),
-                  },
-                  'restore',
-                ),
-              ],
-            ),
-          ),
-        ),
-        h(
-          'ul',
-          { 'data-testid': 'conversation-sidebar-groups' },
-          props.groups.flatMap((group) =>
-            group.items.map((item) =>
-              h('li', { key: item.id, 'data-testid': 'conversation-sidebar-row' }, item.title),
-            ),
-          ),
-        ),
-      ]);
   },
 });
 
@@ -385,7 +261,7 @@ async function mountShell(
   attachTo?: Element,
   updateService?: DesktopUpdateService,
   aiControlsAvailable = true,
-  hasT3Host = false,
+  hasT3Host = true,
 ) {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -420,9 +296,7 @@ async function mountShell(
         [ACCOUNT_SERVICE_KEY as symbol]: shellAccountService,
       },
       stubs: {
-        AIChatView: AIChatViewStub,
         WindowHeader: WindowHeaderStub,
-        ConversationSidebar: ConversationSidebarStub,
         BusinessPanel,
         TodayOverviewPanel: TodayOverviewPanelStub,
         PanelErrorBoundary: passThrough('PanelErrorBoundary'),
@@ -436,31 +310,12 @@ async function mountShell(
 
 describe('AppShell right-panel integration', () => {
   beforeEach(() => {
-    aiPaneWidth = 720;
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        constructor(private callback: ResizeObserverCallback) {}
-        observe(target: Element) {
-          if (target.getAttribute('data-testid') !== 'ai-workspace-pane') return;
-          resizeAiPane = (width) =>
-            this.callback(
-              [{ contentRect: { width } } as ResizeObserverEntry],
-              this as unknown as ResizeObserver,
-            );
-          resizeAiPane(aiPaneWidth);
-        }
-        disconnect() {}
-      },
-    );
     Object.defineProperty(window, 'innerWidth', {
       configurable: true,
       value: 1280,
     });
     goalRouteMountCount = 0;
     objectTitles.clear();
-    activeChatConversationId.value = null;
-    requestComposerFocus.mockClear();
   });
 
   it('keeps thirteen object tabs, scopes late titles, and preserves each draft on return', async () => {
@@ -508,61 +363,38 @@ describe('AppShell right-panel integration', () => {
     wrapper.unmount();
   });
 
-  it('keeps one visible Web unavailable status mounted across repeated viewport focus changes', async () => {
-    const { wrapper, store } = await mountShell('/', document.body, undefined, false);
-    const status = wrapper.get('[role="status"]').element;
-    expect(wrapper.get('[role="status"]').isVisible()).toBe(true);
-
-    for (const width of [768, 1024, 1440, 768, 1440, 768, 1440, 768, 1440]) {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+  ])('keeps business visible without enabled T3 (controls %s, host %s)', async (controls, host) => {
+    const { wrapper, store, router } = await mountShell(
+      '/',
+      document.body,
+      undefined,
+      controls,
+      host,
+    );
+    store.closeRightPanel();
+    for (const width of [768, 1440]) {
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        value: width,
+      });
       window.dispatchEvent(new Event('resize'));
       await nextTick();
-      const statuses = wrapper.findAll('[role="status"]');
-      expect(statuses).toHaveLength(1);
-      expect(statuses[0].element).toBe(status);
-      expect(statuses[0].isVisible()).toBe(true);
-      expect(wrapper.find('[data-testid="ai-chat-view"]').exists()).toBe(false);
-      if (width === 768) {
-        expect(store.layout).toBe('focus');
-        expect(wrapper.get('[data-testid="shell-business-pane-host"]').isVisible()).toBe(true);
-      }
+      expect(wrapper.findComponent(T3Surface).exists()).toBe(false);
+      expect(wrapper.find('[data-testid="shell-ai-column"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="business-panel-focus-toggle"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="business-panel-resizer"]').exists()).toBe(false);
+      const pane = wrapper.get('[data-testid="shell-business-pane-host"]');
+      expect(pane.isVisible()).toBe(true);
+      expect((pane.element as HTMLElement).style.width).toBe('100%');
     }
+    await router.push('/goals');
+    await nextTick();
+    expect(wrapper.get('[data-testid="goal-draft-probe"]').exists()).toBe(true);
     wrapper.unmount();
-  });
-
-  it('hides the chat composer in focus and restores it with a focus request', async () => {
-    const { wrapper, store } = await mountShell('/goals');
-    if (!store.rightPanelOpen) store.toggleRightPanel();
-    await nextTick();
-    const businessHost = wrapper.get('[data-testid="shell-business-pane-host"]')
-      .element as HTMLElement;
-    const aiView = wrapper.get('[data-testid="ai-chat-view"]').element;
-    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
-      'true',
-    );
-
-    store.toggleFocus();
-    await nextTick();
-    expect(wrapper.get('[data-testid="app-shell"]').attributes('data-shell-state')).toBe('focus');
-    // Issue #951: full-screen focus owns only the business surface — the chat
-    // column (and its composer) is hidden, with no composer-sized padding under
-    // the panel.
-    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
-      'false',
-    );
-    expect(businessHost.style.paddingBottom).toBe('');
-    expect(requestComposerFocus).not.toHaveBeenCalled();
-    // The running conversation is only hidden, never remounted or aborted.
-    expect(wrapper.get('[data-testid="ai-chat-view"]').element).toBe(aiView);
-
-    store.toggleFocus();
-    await nextTick();
-    expect(wrapper.get('[data-testid="app-shell"]').attributes('data-shell-state')).toBe('split');
-    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
-      'true',
-    );
-    // Leaving focus hands the returning input its focus, so typing works immediately.
-    expect(requestComposerFocus).toHaveBeenCalledTimes(1);
   });
 
   it('does not steal focus from an open dialog when leaving focus', async () => {
@@ -572,7 +404,6 @@ describe('AppShell right-panel integration', () => {
 
     store.toggleFocus();
     await nextTick();
-    requestComposerFocus.mockClear();
 
     const dialog = document.createElement('div');
     dialog.setAttribute('role', 'dialog');
@@ -588,14 +419,7 @@ describe('AppShell right-panel integration', () => {
     store.toggleFocus();
     await nextTick();
     expect(store.layout).toBe('split');
-    expect(requestComposerFocus).not.toHaveBeenCalled();
-
-    dialog.remove();
-    store.toggleFocus();
-    await nextTick();
-    store.toggleFocus();
-    await nextTick();
-    expect(requestComposerFocus).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(dialogButton);
   });
 
   describe.sequential('cleanup after an aborted case', () => {
@@ -866,74 +690,6 @@ describe('AppShell right-panel integration', () => {
     wrapper.unmount();
   });
 
-  it('keeps conversation navigation inside the AI pane with only a business resizer', async () => {
-    const { wrapper } = await mountShell();
-    const aiPane = wrapper.get('[data-testid="ai-workspace-pane"]');
-    expect(
-      aiPane.get('[data-testid="shell-sidebar-pane"]').attributes('data-sidebar-presentation'),
-    ).toBe('docked');
-    expect(wrapper.find('[data-testid="conversation-sidebar-resizer"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="business-panel-resizer"]').attributes()).toMatchObject({
-      role: 'separator',
-      tabindex: '0',
-      'aria-orientation': 'vertical',
-    });
-    expect(
-      wrapper
-        .get('[data-testid="window-header-stub"]')
-        .find('[data-testid="shell-sidebar-toggle"]')
-        .exists(),
-    ).toBe(false);
-    expect(
-      wrapper
-        .get('[data-testid="ai-chat-view"]')
-        .find('[data-testid="shell-sidebar-toggle"]')
-        .exists(),
-    ).toBe(true);
-    wrapper.unmount();
-  });
-
-  it('uses the AI pane width for local overlay navigation without changing business geometry', async () => {
-    aiPaneWidth = 400;
-    const { wrapper, store } = await mountShell('/goals');
-    const state = JSON.stringify(store.$state);
-    const business = wrapper.get('[data-testid="shell-business-pane-host"]').element;
-    expect(wrapper.find('[data-testid="shell-sidebar-pane"]').exists()).toBe(false);
-    await wrapper.get('[data-testid="shell-sidebar-toggle"]').trigger('click');
-    const aiPane = wrapper.get('[data-testid="ai-workspace-pane"]');
-    expect(
-      aiPane.get('[data-testid="shell-sidebar-pane"]').attributes('data-sidebar-presentation'),
-    ).toBe('overlay');
-    expect(aiPane.find('[data-testid="conversation-local-backdrop"]').exists()).toBe(true);
-    await aiPane.trigger('keydown', { key: 'Escape' });
-    await flushPromises();
-    expect(wrapper.find('[data-testid="shell-sidebar-pane"]').exists()).toBe(false);
-    expect(JSON.stringify(store.$state)).toBe(state);
-    expect(wrapper.get('[data-testid="shell-business-pane-host"]').element).toBe(business);
-    resizeAiPane(720);
-    await nextTick();
-    expect(
-      wrapper.get('[data-testid="shell-sidebar-pane"]').attributes('data-sidebar-presentation'),
-    ).toBe('docked');
-    wrapper.unmount();
-  });
-
-  it('preserves a manually collapsed AI sidebar across narrow and wide pane sizes', async () => {
-    const { wrapper } = await mountShell('/goals');
-    await wrapper.get('[data-testid="shell-sidebar-toggle"]').trigger('click');
-    expect(wrapper.find('[data-testid="shell-sidebar-pane"]').exists()).toBe(false);
-    resizeAiPane(400);
-    await nextTick();
-    await wrapper.get('[data-testid="shell-sidebar-toggle"]').trigger('click');
-    expect(
-      wrapper.get('[data-testid="shell-sidebar-pane"]').attributes('data-sidebar-presentation'),
-    ).toBe('overlay');
-    resizeAiPane(720);
-    await nextTick();
-    expect(wrapper.find('[data-testid="shell-sidebar-pane"]').exists()).toBe(false);
-    wrapper.unmount();
-  });
-
   it('keeps the panel DOM mounted while hidden and keeps Focus independent from the sidebar', async () => {
     const { wrapper, router, store } = await mountShell();
     await router.push('/goals');
@@ -948,7 +704,6 @@ describe('AppShell right-panel integration', () => {
     store.toggleRightPanel();
     store.toggleFocus();
     await nextTick();
-    expect(wrapper.get('[data-testid="conversation-sidebar"]').exists()).toBe(true);
     expect(wrapper.get('[data-testid="app-shell"]').attributes('data-shell-state')).toBe('focus');
     wrapper.unmount();
   });
@@ -984,9 +739,7 @@ describe('AppShell right-panel integration', () => {
     // Two-pane minimum is AI 320 + business 520, without a separate sidebar budget.
     expect(store.layout).toBe('focus');
     expect(store.layoutReason).toBe('viewport');
-    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
-      'false',
-    );
+    expect(wrapper.getComponent(T3Surface).props('hidden')).toBe(true);
     const toggle = wrapper.get('[data-testid="business-panel-focus-toggle"]');
     expect(toggle.attributes('aria-label')).toBe('Hide side panel');
 
@@ -998,9 +751,7 @@ describe('AppShell right-panel integration', () => {
     // 收起面板不改写用户布局偏好（旧行为会把 split 持久化后立刻回滚）。
     expect(store.layoutPreference).toBeNull();
     expect(wrapper.get('[data-testid="app-shell"]').attributes('data-shell-state')).toBe('chat');
-    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
-      'true',
-    );
+    expect(wrapper.getComponent(T3Surface).props('hidden')).toBe(false);
     wrapper.unmount();
   });
 
@@ -1048,17 +799,13 @@ describe('AppShell right-panel integration', () => {
     expect(store.layout).toBe('focus');
     expect(store.layoutReason).toBe('user');
     expect(store.rightPanelOpen).toBe(true);
-    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
-      'false',
-    );
+    expect(wrapper.getComponent(T3Surface).props('hidden')).toBe(true);
 
     await wrapper.get('[data-testid="business-panel-focus-toggle"]').trigger('click');
     await nextTick();
     expect(store.layout).toBe('split');
     expect(store.layoutPreference).toBe('split');
-    expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
-      'true',
-    );
+    expect(wrapper.getComponent(T3Surface).props('hidden')).toBe(false);
     wrapper.unmount();
   });
 
@@ -1171,61 +918,6 @@ describe('AppShell right-panel integration', () => {
     host.remove();
   });
 
-  it.each(
-    (['select', 'new', 'keyboard-new', 'delete'] as const).flatMap((action) =>
-      (['split', 'focus'] as const).flatMap((layout) =>
-        [true, false].map((open) => ({ action, layout, open })),
-      ),
-    ),
-  )(
-    '$action conversation preserves the workspace ($layout, panel open: $open)',
-    async ({ action, layout, open }) => {
-      const { wrapper, router, store } = await mountShell('/goals');
-      activeChatConversationId.value = 'conversation-a';
-      await nextTick();
-      store.setLayout(layout, 'user');
-      if (!open) store.closeRightPanel();
-      store.setPanelWidth(700);
-      store.setSidebarWidth(280);
-      store.setSurfaceStatus('dirty');
-      await nextTick();
-      const input = wrapper.get('[data-testid="shell-resize-focus-probe"]');
-      await input.setValue('Unsaved goal draft');
-      const businessView = wrapper.get('[data-testid="goal-draft-probe"]').element as HTMLElement;
-      businessView.scrollTop = 120;
-      const before = JSON.stringify(store.$state);
-      const originalConfirm = window.confirm;
-      const confirm = vi.fn(() => false);
-      window.confirm = confirm;
-      const navigation = vi.fn(() => false);
-      const removeGuard = router.beforeEach(navigation);
-      onTestFinished(removeGuard);
-
-      const sidebar = wrapper.getComponent(ConversationSidebarStub);
-      if (action === 'select') sidebar.vm.$emit('select-conversation', 'conversation-b');
-      if (action === 'new') sidebar.vm.$emit('new-conversation');
-      if (action === 'keyboard-new') keyboard.engine.execute('conversation.new');
-      if (action === 'delete') sidebar.vm.$emit('delete-conversation', 'conversation-a');
-      await flushPromises();
-
-      expect(activeChatConversationId.value).toBe(action === 'select' ? 'conversation-b' : null);
-      expect(JSON.stringify(store.$state)).toBe(before);
-      expect(router.currentRoute.value.fullPath).toBe('/goals');
-      expect(wrapper.get('[data-testid="goal-draft-probe"]').element).toBe(businessView);
-      expect(businessView.scrollTop).toBe(120);
-      expect((input.element as HTMLInputElement).value).toBe('Unsaved goal draft');
-      expect(goalRouteMountCount).toBe(1);
-      expect(confirm).not.toHaveBeenCalled();
-      expect(navigation).not.toHaveBeenCalled();
-      if (action === 'new' || action === 'keyboard-new')
-        expect(startNewConversation).toHaveBeenCalledWith('chat');
-      if (action === 'delete') expect(deleteConversation).toHaveBeenCalledWith('conversation-a');
-      window.confirm = originalConfirm;
-      removeGuard();
-      wrapper.unmount();
-    },
-  );
-
   it.each(['focus', 'split'] as const)(
     'restores global %s intent after a narrow viewport without changing tabs',
     async (preference) => {
@@ -1240,8 +932,6 @@ describe('AppShell right-panel integration', () => {
       await nextTick();
       expect(store.layout).toBe('focus');
       expect(store.layoutPreference).toBe(preference);
-      activeChatConversationId.value = 'conversation-b';
-      await nextTick();
       Object.defineProperty(window, 'innerWidth', {
         configurable: true,
         value: 1280,
@@ -1265,68 +955,11 @@ describe('AppShell right-panel integration', () => {
     wrapper.unmount();
   });
 
-  it('shows archived conversations in the sidebar partition and restores them into the list', async () => {
-    conversationList.push({
-      id: 'archived-test',
-      name: 'Archived test',
-      status: 'Archived',
-      updatedAt: Date.parse('2026-11-01T10:00:00Z'),
-    });
-    const { wrapper } = await mountShell('/goals');
-    try {
-      const archivedSection = wrapper.get('[data-testid="conversation-sidebar-archived"]');
-      expect(archivedSection.text()).toContain('Archived test');
-      expect(wrapper.get('[data-testid="conversation-sidebar-groups"]').text()).not.toContain(
-        'Archived test',
-      );
-
-      await wrapper.get('[data-testid="conversation-sidebar-restore"]').trigger('click');
-      await flushPromises();
-      expect(restoreConversation).toHaveBeenCalledWith('archived-test');
-      expect(wrapper.find('[data-testid="conversation-sidebar-archived-row"]').exists()).toBe(
-        false,
-      );
-      expect(wrapper.get('[data-testid="conversation-sidebar-groups"]').text()).toContain(
-        'Archived test',
-      );
-    } finally {
-      wrapper.unmount();
-      conversationList.splice(
-        conversationList.findIndex((item) => item.id === 'archived-test'),
-        1,
-      );
-    }
-  });
-
-  it('does not render archived conversations in the settings dialog', async () => {
-    conversationList.push({
-      id: 'archived-test',
-      name: 'Archived test',
-      status: 'Archived',
-      updatedAt: Date.now(),
-    });
-    const { wrapper, router } = await mountShell('/goals');
-    try {
-      await router.push('/settings?tab=ai');
-      await flushPromises();
-      expect(document.querySelector('[data-testid="shell-settings-dialog"]')).not.toBeNull();
-      expect(wrapper.getComponent(UserSettingsViewStub).props('initialTab')).toBe('ai');
-      expect(wrapper.find('[data-testid="settings-archived-conversations"]').exists()).toBe(false);
-      expect(wrapper.find('[data-testid="settings-restore-conversation"]').exists()).toBe(false);
-    } finally {
-      wrapper.unmount();
-      conversationList.splice(
-        conversationList.findIndex((item) => item.id === 'archived-test'),
-        1,
-      );
-    }
-  });
-
   it('keeps the workspace and AI instance mounted while the settings dialog is open', async () => {
     const { wrapper, router } = await mountShell('/goals');
     await nextTick();
     expect(goalRouteMountCount).toBe(1);
-    const aiInstance = wrapper.get('[data-testid="ai-chat-view"]').element;
+    const aiInstance = wrapper.getComponent(T3Surface).element;
 
     await router.push('/settings');
     await flushPromises();
@@ -1337,7 +970,7 @@ describe('AppShell right-panel integration', () => {
     const workspaceHost = wrapper.get('[data-testid="shell-workspace-main"]').element
       .parentElement as HTMLElement;
     expect(workspaceHost.style.display).not.toBe('none');
-    expect(wrapper.get('[data-testid="ai-chat-view"]').element).toBe(aiInstance);
+    expect(wrapper.getComponent(T3Surface).element).toBe(aiInstance);
     expect(goalRouteMountCount).toBe(1);
 
     // Closing replaces the settings URL with the saved origin; the AI instance and
@@ -1346,7 +979,7 @@ describe('AppShell right-panel integration', () => {
     await flushPromises();
     expect(document.querySelector('[data-testid="shell-settings-dialog"]')).toBeNull();
     expect(router.currentRoute.value.fullPath).toBe('/goals');
-    expect(wrapper.get('[data-testid="ai-chat-view"]').element).toBe(aiInstance);
+    expect(wrapper.getComponent(T3Surface).element).toBe(aiInstance);
     expect(wrapper.get('[data-testid="goal-draft-probe"]').exists()).toBe(true);
     expect(goalRouteMountCount).toBe(1);
     wrapper.unmount();

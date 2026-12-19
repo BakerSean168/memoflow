@@ -31,6 +31,7 @@ const props = defineProps<{
   sidebarCollapsed?: boolean;
   /** 右侧面板是否打开（独立于业务 Tab 和左侧栏）。 */
   rightPanelOpen: boolean;
+  businessOnly?: boolean;
   /** 是否桌面环境（渲染窗控 + 拖拽区）。 */
   isDesktop?: boolean;
   /** macOS：原生交通灯占左上角——左侧按 --window-controls-inset 留位（默认 80px），不渲染自绘窗控。 */
@@ -42,7 +43,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'toggle-sidebar'): void;
   (e: 'toggle-right-panel'): void;
   (e: 'go-back'): void;
   (e: 'go-forward'): void;
@@ -155,7 +155,7 @@ const utilityCapsules = computed(() =>
         data-testid="shell-account-divider"
       />
       <button
-        v-if="props.mode !== 'settings'"
+        v-if="props.mode !== 'settings' && !props.businessOnly"
         type="button"
         class="relative flex h-8 w-8 items-center justify-center rounded-md text-[hsl(var(--foreground-subtle))] transition-colors hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
         data-testid="shell-right-panel-toggle"

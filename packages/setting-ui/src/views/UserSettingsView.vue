@@ -94,6 +94,7 @@ function normalizeGroup(value: unknown): SettingsSectionId {
   // Keep old Settings -> AI permissions deep links landing on the AI section when local agent is unavailable.
   if (
     value === 'ai-permissions' &&
+    sections.value.some((section) => section.id === 'ai') &&
     !sections.value.some((section) => section.id === 'ai-permissions')
   ) {
     return 'ai';

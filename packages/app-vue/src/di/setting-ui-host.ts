@@ -92,10 +92,11 @@ export function installSettingUiHost(useT3 = false): void {
   settingsSections.registerAll([
     ...createSettingHubSections()
       .filter(
-        (section) => !useT3 || !['ai-mcp', 'ai-permissions', 'ai-activity'].includes(section.id),
+        ({ id }) =>
+          !(id === 'ai' || id.startsWith('ai-')) || (useT3 && (id === 'ai' || id === 'ai-tools')),
       )
       .map((section) => {
-        if (!useT3 || (section.id !== 'ai' && section.id !== 'ai-tools')) return section;
+        if (section.id !== 'ai' && section.id !== 'ai-tools') return section;
         const surface = section.id === 'ai' ? 'providers' : 'tools';
         return {
           ...section,

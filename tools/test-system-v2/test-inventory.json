@@ -1372,6 +1372,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/ipc/t3-profile-ipc.spec.ts",
+      "primarySuite": "boundary-ipc",
+      "collectors": [
+        "apps/desktop/vitest.ipc.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/lifecycle/app-lifecycle.spec.ts",
       "primarySuite": "boundary-main",
       "collectors": [
@@ -2173,6 +2181,14 @@
     },
     {
       "path": "apps/desktop/src/main/runtime/compose-routine.runtime.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/main/runtime/t3-business-tools.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/desktop/vitest.config.ts"
@@ -5516,7 +5532,7 @@
       ]
     },
     {
-      "path": "packages/app-vue/src/di/use-knowledge-business-links.spec.ts",
+      "path": "packages/app-vue/src/di/setting-ui-host.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -5526,7 +5542,7 @@
       ]
     },
     {
-      "path": "packages/app-vue/src/layouts/shell/AIWorkspacePane.spec.ts",
+      "path": "packages/app-vue/src/di/use-knowledge-business-links.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -5617,6 +5633,16 @@
     },
     {
       "path": "packages/app-vue/src/layouts/shell/SyncStatusIndicator.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
+      "path": "packages/app-vue/src/layouts/shell/T3Surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -13733,7 +13759,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 97
+      "fileCount": 98
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -13838,7 +13864,7 @@
       "type": "primary",
       "suite": "boundary-ipc",
       "runner": "vitest",
-      "fileCount": 8
+      "fileCount": 9
     },
     {
       "id": "apps/desktop/vitest.main.config.ts",
@@ -14199,7 +14225,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 123
+      "fileCount": 124
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14283,7 +14309,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 97
+      "fileCount": 98
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14928,8 +14954,8 @@
       "packages/app-vue/src/components/shared/ModuleHeader.spec.ts",
       "packages/app-vue/src/components/shared/settings/SettingsPresentationPrimitives.spec.ts",
       "packages/app-vue/src/di/navigation.spec.ts",
+      "packages/app-vue/src/di/setting-ui-host.spec.ts",
       "packages/app-vue/src/di/use-knowledge-business-links.spec.ts",
-      "packages/app-vue/src/layouts/shell/AIWorkspacePane.spec.ts",
       "packages/app-vue/src/layouts/shell/AppShell.spec.ts",
       "packages/app-vue/src/layouts/shell/BusinessPanel.spec.ts",
       "packages/app-vue/src/layouts/shell/CloudConnectionDialog.spec.ts",
@@ -14939,6 +14965,7 @@
       "packages/app-vue/src/layouts/shell/PanelErrorBoundary.spec.ts",
       "packages/app-vue/src/layouts/shell/ProfileImportDialog.spec.ts",
       "packages/app-vue/src/layouts/shell/SyncStatusIndicator.spec.ts",
+      "packages/app-vue/src/layouts/shell/T3Surface.spec.ts",
       "packages/app-vue/src/layouts/shell/TodayOverviewPanel.spec.ts",
       "packages/app-vue/src/layouts/shell/WindowHeader.spec.ts",
       "packages/app-vue/src/layouts/shell/__stories__/app-shell-panorama.spec.ts",
@@ -15353,10 +15380,10 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1273,
+    "unit": 1275,
     "integration": 61,
     "smoke": 3,
-    "boundary-ipc": 8,
+    "boundary-ipc": 9,
     "boundary-main": 21,
     "e2e": 46,
     "perf": 2,

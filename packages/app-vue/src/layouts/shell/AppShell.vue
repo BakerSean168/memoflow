@@ -1,24 +1,4 @@
 <script setup lang="ts">
-/**
- * AppShell（UI 重构 V2 壳容器）
- *
- * ChatGPT 桌面式壳的共享布局根组件（docs/UI_REDESIGN_V2_PLAN.md §1.1 / §2），
- * S1 起取代 MainLayout 成为主路由树的父组件：
- *
- *   chat  = 用户隐藏右侧面板
- *   split = AI 与右侧 Home/业务/工作流 surface 并列
- *   focus = 仅隐藏中央 AI，左侧栏保持自己的独立偏好
- *
- * 接线：
- * - <router-view>（业务子路由）在 BusinessPanel 内渲染，KeepAlive 按 Tab 保活；
- * - AI 工作区 = AIChatView 常驻实例（不经路由）。三态切换只换 CSS
- *   （order / v-show），实例永不卸载——切专注态不打断流式回复；
- * - Router ↔ Tab 双向同步走 useShellRouterSync（V2 §4）；
- * - 会话侧栏消费 AIChatView defineExpose 的会话状态（单一 chat session）；
- * - 桌面窗控走 useDesktopWindowControls（Web 端不渲染，V2 决策 #6）。
- */
-import { inject as injectAIAvailability } from 'vue';
-const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable', true);
 import {
   AIStreamChannels,
   WindowChannels,
@@ -64,16 +44,8 @@ import {
   AccountProfileEditorDialog,
 } from '@memoflow/account-ui';
 import { createProfileEditorIntent } from '@memoflow/account-ui/host';
-import {
-  ConversationSelectionKey,
-  createConversationSelectionStore,
-} from './conversation-selection';
+import { Settings } from '@lucide/vue';
 import T3Surface from './T3Surface.vue';
-const hasT3Host = injectAIAvailability('memoflow.t3Views', false);
-import AIChatView from '@memoflow/ai-ui/views/AIChatView.vue';
-import type { ConversationSummary } from '@memoflow/ai-ui/composables/types';
-import { PanelLeft, SquarePen, Settings, X } from '@lucide/vue';
-import AIWorkspacePane from './AIWorkspacePane.vue';
 import ShellAccountMenu from './ShellAccountMenu.vue';
 import WindowHeader from './WindowHeader.vue';
 import type { WindowHeaderCapsule } from './window-header-capsule';
@@ -86,7 +58,6 @@ import NoteCapsulePreview from './previews/NoteCapsulePreview.vue';
 import ScheduleCapsulePreview from './previews/ScheduleCapsulePreview.vue';
 import type { CalendarEventItem } from '@memoflow/schedule-ui';
 import { NotificationCapsulePreview } from '@memoflow/notification-ui';
-import ConversationSidebar, { type ArchivedConversationEntry } from './ConversationSidebar.vue';
 import BusinessPanel from './BusinessPanel.vue';
 import TodayOverviewPanel from './TodayOverviewPanel.vue';
 import PanelErrorBoundary from './PanelErrorBoundary.vue';
@@ -112,16 +83,26 @@ import { pluginNavCapsules } from './plugin-nav-capsules';
 import { useDeviceKeymap } from '../../shared/keyboard/device-keymap';
 import { keyboard } from '../../shared/keyboard/runtime';
 import { keyboardModules } from '../../shared/keyboard/commands';
-import { nextTick } from 'vue';
 import { defaultModuleCapsules } from '../../di/navigation';
-import { getProductTime } from '../../shared/utils/product-time';
 
+// The native T3 view owns the entire conversation UI. Web always shows the business pane.
+const hasT3Host = inject('memoflow.t3Views', false) && inject('memoflow.aiControlsAvailable', true);
 const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
 const store = useAppShellStore();
-const { tabs, activeTabId, keepAliveInclude, layout, panelWidth, rightPanelOpen, panelSurface } =
-  storeToRefs(store);
+const {
+  tabs,
+  activeTabId,
+  keepAliveInclude,
+  layout: storedLayout,
+  panelWidth,
+  rightPanelOpen: storedPanelOpen,
+  panelSurface,
+} = storeToRefs(store);
+
+const layout = computed(() => (hasT3Host ? storedLayout.value : ('focus' as const)));
+const rightPanelOpen = computed(() => !hasT3Host || storedPanelOpen.value);
 
 provide(DialogDraftScopeKey, activeTabId);
 
@@ -195,82 +176,6 @@ const {
   panelWidth,
   effectiveViewportWidth,
 });
-// ── AI 常驻层（单实例；会话侧栏数据经 defineExpose 上浮） ──
-provide(ConversationSelectionKey, createConversationSelectionStore());
-const aiRef = ref<InstanceType<typeof AIChatView> | null>(null);
-const overlaySidebarOpen = ref(false);
-function closeOverlaySidebar() {
-  overlaySidebarOpen.value = false;
-}
-const aiWorkspaceRef = ref<InstanceType<typeof AIWorkspacePane> | null>(null);
-async function handleShellSidebarToggle() {
-  if (shellState.value === 'focus') await sync.closePanel();
-  if (shellState.value === 'focus') return;
-  await nextTick();
-  aiWorkspaceRef.value?.toggle();
-}
-
-const conversationStatuses = computed(() => aiRef.value?.conversationStatuses ?? {});
-const conversations = computed<ConversationSummary[]>(
-  () => (aiRef.value?.conversationList ?? []) as ConversationSummary[],
-);
-
-function conversationTimestamp(item: ConversationSummary): number {
-  const raw =
-    (item as { updatedAt?: unknown }).updatedAt ?? (item as { createdAt?: unknown }).createdAt ?? 0;
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : 0;
-}
-
-/** 今天 / 近 7 天 / 更早（本地时区自然日边界，V2 §5）。 */
-const conversationGroups = computed(() => {
-  const time = getProductTime();
-  const todayMs = Number(time.calendar.startOfDay(Date.now()));
-  const weekMs = Number(time.calendar.addDays(todayMs, -6));
-
-  const buckets: Record<
-    'today' | 'last7Days' | 'earlier',
-    { id: string; title: string; timestamp: number }[]
-  > = {
-    today: [],
-    last7Days: [],
-    earlier: [],
-  };
-  for (const item of conversations.value.filter((item) => item.status !== 'Archived')) {
-    const ts = conversationTimestamp(item);
-    const entry = {
-      id: String(item.id),
-      title: (item as { name?: string }).name || t('common.untitled'),
-      timestamp: ts,
-    };
-    if (ts >= todayMs) buckets.today.push(entry);
-    else if (ts >= weekMs) buckets.last7Days.push(entry);
-    else buckets.earlier.push(entry);
-  }
-  for (const bucket of Object.values(buckets)) {
-    bucket.sort((a, b) => b.timestamp - a.timestamp);
-  }
-  return (
-    [
-      {
-        labelKey: 'shell.conversation.today',
-        items: buckets.today.map(({ id, title }) => ({ id, title })),
-      },
-      {
-        labelKey: 'shell.conversation.last7Days',
-        items: buckets.last7Days.map(({ id, title }) => ({ id, title })),
-      },
-      {
-        labelKey: 'shell.conversation.earlier',
-        items: buckets.earlier.map(({ id, title }) => ({ id, title })),
-      },
-    ] as const
-  ).filter((group) => group.items.length > 0);
-});
-
-const activeConversationId = computed<string | null>(
-  () => (aiRef.value?.chatConversationId as string | undefined) || null,
-);
 /**
  * 面板内的专注开关：视口强制的 focus 由面板改发 collapse-panel（#965），
  * 这里只处理几何允许时真正的 focus ⇄ split 切换。
@@ -279,63 +184,6 @@ function handleToggleWorkspaceFocus(): void {
   store.toggleFocus();
   // 用户偏好与 viewport 临时约束分开；窄屏仍需满足几何下限。
   onViewportGeometryChange();
-}
-
-async function handleSelectConversation(id: string) {
-  const summary = conversations.value.find((item) => String(item.id) === id);
-  if (!summary) return;
-  await aiRef.value?.selectConversation(summary);
-  closeOverlaySidebar();
-}
-
-/**
- * 已归档投影：侧栏专属分区与恢复动作共用 #804 的归档数据通路
- * （useConversationProjection 的 Archived 分页 + setConversationStatus）。
- */
-const archivedConversations = computed<ArchivedConversationEntry[]>(() => {
-  const time = getProductTime();
-  const search = aiRef.value?.archiveSearch;
-  const rows = search?.archiveSearchTitle.value.trim()
-    ? search.archiveSearchRows.value
-    : conversations.value;
-  return rows
-    .filter((item) => item.status === 'Archived')
-    .map((item) => {
-      const ts = conversationTimestamp(item);
-      return {
-        id: String(item.id),
-        title: item.name || t('common.untitled'),
-        time: ts ? time.format.relative(ts) : '',
-      };
-    });
-});
-function handleArchiveConversation(id: string) {
-  void aiRef.value?.archiveConversation(id);
-}
-function handleRestoreConversation(id: string) {
-  void aiRef.value?.restoreConversation(id);
-}
-async function handleBulkConversationAction(
-  action: 'archive' | 'restore' | 'delete',
-  ids: string[],
-) {
-  const view = aiRef.value;
-  if (!view) return ids.map((id) => ({ id, success: false }));
-  if (action === 'archive') return view.archiveConversations(ids);
-  if (action === 'delete') return view.deleteConversations(ids);
-  return view.restoreConversations(ids);
-}
-function handleChangeArchivePage(direction: number) {
-  void aiRef.value?.changeArchivePage?.(direction);
-}
-function handleDeleteConversation(id: string) {
-  void aiRef.value?.deleteConversation(id);
-}
-
-/** 会话生命周期只更新 AI 区域，保留业务工作区与草稿。 */
-function handleNewConversation() {
-  closeOverlaySidebar();
-  aiRef.value?.startNewConversation('chat');
 }
 
 // ── 用户 / 账户入口（顶部账户菜单，§9） ──
@@ -405,7 +253,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => stopImportInvitation?.());
 async function addMenuAccount() {
-  closeOverlaySidebar();
   await desktopBridge?.invoke(WindowChannels.TRANSITION_TO_PROFILE_ACCESS, {
     view: 'login',
   });
@@ -491,20 +338,6 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportGeometryChange);
-});
-
-/**
- * 退出专注模式即回到普通布局：对话页重新挂载自己的 composer，这里请它
- * 在输入框落地后接管焦点，用户不必再点一下（Issue #951）。
- *
- * 弹窗（设置等）打开时焦点属于弹窗：窗口跨过 focus 阈值再恢复分栏只是
- * 几何变化，不能把焦点从用户正在操作的弹窗控件抢到弹窗后的输入框（#958）。
- */
-watch(layout, (next, previous) => {
-  if (previous !== 'focus' || next === 'focus') return;
-  const active = typeof document === 'undefined' ? null : document.activeElement;
-  if (active instanceof Element && active.closest('[role="dialog"], [role="alertdialog"]')) return;
-  aiRef.value?.requestComposerFocus();
 });
 
 watch(rightPanelOpen, (open) => {
@@ -634,7 +467,6 @@ function parseSettingsTab(path: string): string | undefined {
 }
 
 function openSettings(path = '/settings') {
-  closeOverlaySidebar();
   settingsDialogTab.value = parseSettingsTab(path);
   settingsDialogSession.value += 1;
   settingsDialogOpen.value = true;
@@ -649,7 +481,6 @@ watch(
   () => route.fullPath,
   (fullPath, previousFullPath) => {
     if (isStandaloneSettingsPath(route.path)) {
-      closeOverlaySidebar();
       settingsDialogTab.value = parseSettingsTab(fullPath);
       settingsDialogSession.value += 1;
       settingsDialogOpen.value = true;
@@ -679,7 +510,6 @@ function openUpdateSettings() {
 }
 
 function openCloudConnection() {
-  closeOverlaySidebar();
   if (isDesktop) {
     cloudConnectionIntent.value = desktopAccess.value?.profile?.cloudAccountId
       ? 'reauthenticate'
@@ -691,7 +521,6 @@ function openCloudConnection() {
 }
 
 async function handleLogout() {
-  closeOverlaySidebar();
   // The account menu never confirmed before; only the desktop "退出账号" adds
   // the dialog, and it is the same one the Settings section uses.
   if (isDesktopSignOut.value && !(await confirmSignOut())) return;
@@ -755,28 +584,11 @@ keyboard.setPreviewEntry(() => {
   if (module) keyboard.engine.execute(`module.${module.id}.activate`);
 });
 keyboardDisposers.push(
-  keyboard.register('layout.sidebar', handleShellSidebarToggle),
-  keyboard.register('layout.panel', () => sync.togglePanel()),
-  keyboard.register('conversation.new', handleNewConversation),
-  keyboard.register('conversation.search', async () => {
-    if (shellState.value === 'focus') await sync.closePanel();
-    if (shellState.value === 'focus') return;
-    await nextTick();
-    aiWorkspaceRef.value?.reveal();
-    await nextTick();
-    const sidebars = [
-      ...document.querySelectorAll<HTMLElement>('[data-testid="conversation-sidebar"]'),
-    ];
-    const sidebar = sidebars.find((el) => el.getClientRects().length > 0);
-    const input = sidebar?.querySelector<HTMLInputElement>(
-      '[data-testid="conversation-search-input"]',
-    );
-    if (input) input.focus();
-    else
-      sidebar
-        ?.querySelector<HTMLButtonElement>('[data-testid="conversation-search-toggle"]')
-        ?.click();
-  }),
+  keyboard.register(
+    'layout.panel',
+    () => sync.togglePanel(),
+    () => hasT3Host,
+  ),
   keyboard.register('app.shortcuts', () => openSettings('/settings?tab=shortcuts')),
 );
 for (const [id, direction] of [
@@ -834,12 +646,12 @@ onBeforeUnmount(() => {
       <!-- 顶部窗口栏：工作区 launcher + 日程入口 + 窗控 -->
       <WindowHeader
         mode="workspace"
+        :business-only="!hasT3Host"
         :right-panel-open="rightPanelOpen"
         :is-desktop="isDesktop"
         :is-mac="isMac"
         :window-controls="windowControls.windowControlsState"
         :capsules="headerCapsules"
-        @toggle-sidebar="handleShellSidebarToggle"
         @toggle-right-panel="() => void sync.togglePanel()"
         @go-back="router.back()"
         @go-forward="router.forward()"
@@ -908,133 +720,27 @@ onBeforeUnmount(() => {
         </template>
       </WindowHeader>
 
-      <!-- 主工作区（STATE A/B/C）：Hybrid Workspace。
-         Sidebar 属于 Shell；Chat + Business 共享一个圆角 content well，
-         圆角只表达主工作台层级，内部面板用 divider 分区。 -->
       <div
         class="workspace-stage relative flex min-h-0 flex-1 overflow-hidden"
         :style="workspaceChromeStyle"
         data-testid="shell-workspace-stage"
       >
-        <!-- 中央区：AI 常驻层 + 业务面板。
-           三态只换 flex / 显隐，AI 实例永不卸载（流式不中断）；专注布局隐藏
-           整个对话列，composer 随对话页一起离开（Issue #951）。 -->
         <div
           data-testid="shell-workspace-main"
           class="workspace-content-well relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
-          :class="!aiControlsAvailable && shellState === 'focus' ? 'flex-col' : 'flex-row'"
         >
-          <!-- AI 工作区（A/B 满列；C 隐藏对话但实例保活，Web 不可用提示仍可见） -->
           <div
+            v-if="hasT3Host"
             data-testid="shell-ai-column"
-            class="workspace-primary-surface order-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
-            :aria-hidden="aiControlsAvailable && shellState === 'focus' ? true : undefined"
-            :data-shell-hidden="aiControlsAvailable && shellState === 'focus' ? 'true' : undefined"
-            :inert="aiControlsAvailable && shellState === 'focus'"
-            :class="[
-              !aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1',
-              { 'workspace-primary-surface--gutter': hasT3Host && shellState === 'split' },
-            ]"
+            :class="{
+              'workspace-primary-surface--gutter': shellState === 'split',
+            }"
+            class="workspace-primary-surface order-1 flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden"
+            :aria-hidden="shellState === 'focus' ? true : undefined"
+            :data-shell-hidden="shellState === 'focus' ? 'true' : undefined"
+            :inert="shellState === 'focus'"
           >
-            <T3Surface
-              v-if="hasT3Host && aiControlsAvailable"
-              surface="chat"
-              :hidden="shellState === 'focus' || settingsDialogOpen"
-            />
-            <AIWorkspacePane
-              v-else-if="aiControlsAvailable"
-              class="min-w-80"
-              ref="aiWorkspaceRef"
-              v-model:open="overlaySidebarOpen"
-            >
-              <template #navigation="{ overlay, close }">
-                <ConversationSidebar
-                  v-if="aiControlsAvailable"
-                  class="h-full w-full"
-                  :groups="conversationGroups"
-                  :archived-conversations="archivedConversations"
-                  :archive-page="aiRef?.archivePage"
-                  :archive-search-title="aiRef?.archiveSearch?.archiveSearchTitle.value"
-                  :archive-search-loading="aiRef?.archiveSearch?.archiveSearchLoading.value"
-                  :archive-search-failed="aiRef?.archiveSearch?.archiveSearchFailed.value"
-                  :archive-search-has-more="aiRef?.archiveSearch?.archiveSearchHasMore.value"
-                  @archive-search="(value) => aiRef?.archiveSearch?.setArchiveSearchTitle(value)"
-                  :archive-search-page="aiRef?.archiveSearch?.archiveSearchPage.value"
-                  @change-archive-search-page="
-                    (direction) => aiRef?.archiveSearch?.changeArchiveSearchPage(direction)
-                  "
-                  @retry-archive-search="() => aiRef?.archiveSearch?.loadArchiveSearch()"
-                  :archive-has-more="aiRef?.archiveHasMore"
-                  @restore-conversation="handleRestoreConversation"
-                  @change-archive-page="handleChangeArchivePage"
-                  @rename-conversation="(id, name) => aiRef?.renameConversation(id, name)"
-                  @regenerate-title="(id) => aiRef?.regenerateConversationTitle(id)"
-                  :title-busy="aiRef?.titleBusy"
-                  :bulk-action="handleBulkConversationAction"
-                  @archive-conversation="handleArchiveConversation"
-                  @refresh-conversations="aiRef?.loadConversationList()"
-                  :conversation-statuses="conversationStatuses"
-                  :active-profile-id="desktopAccess?.profile?.profileId"
-                  :active-conversation-id="activeConversationId"
-                  :loading="Boolean(aiRef?.conversationListLoading)"
-                  :is-desktop="isDesktop"
-                  @new-conversation="handleNewConversation"
-                  @select-conversation="handleSelectConversation"
-                  @delete-conversation="handleDeleteConversation"
-                >
-                  <template v-if="overlay" #toolbar-end>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      type="button"
-                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
-                      :aria-label="t('common.close')"
-                      @click="close"
-                    >
-                      <X class="h-4 w-4" />
-                    </Button>
-                  </template>
-                </ConversationSidebar>
-              </template>
-              <template #default="{ docked }">
-                <AIChatView
-                  ref="aiRef"
-                  class="min-h-0 w-full flex-1"
-                  hide-conversation-sidebar
-                  :composer-visible="shellState !== 'focus'"
-                >
-                  <template #header-start>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
-                      :aria-label="t('shell.conversation.navigation')"
-                      data-testid="shell-sidebar-toggle"
-                      @click="handleShellSidebarToggle"
-                    >
-                      <PanelLeft class="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      v-if="!docked"
-                      data-testid="chat-new-conversation"
-                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
-                      :aria-label="t('aiAssistant.dialogs.chat.newConversation')"
-                      @click="handleNewConversation"
-                    >
-                      <SquarePen class="h-4 w-4" />
-                    </Button>
-                    <span
-                      v-if="!docked"
-                      class="mx-1 h-4 w-px shrink-0 bg-border"
-                      aria-hidden="true"
-                    />
-                  </template>
-                </AIChatView>
-              </template>
-            </AIWorkspacePane>
-            <AIChatView v-else />
+            <T3Surface surface="chat" :hidden="shellState === 'focus' || settingsDialogOpen" />
           </div>
 
           <!-- 右侧面板 DOM 常驻；Toggle 只显隐，Tab、草稿和工作流上下文继续保活。 -->
@@ -1046,7 +752,6 @@ onBeforeUnmount(() => {
             :data-shell-hidden="showPanel ? undefined : 'true'"
             :class="{
               'workspace-business-host--resizing': isPanelResizing,
-              'flex-1': !aiControlsAvailable && shellState === 'focus',
             }"
             :style="{
               width:
@@ -1058,6 +763,7 @@ onBeforeUnmount(() => {
               data-testid="shell-business-pane"
             >
               <BusinessPanel
+                :business-only="!hasT3Host"
                 :tabs="tabs"
                 :active-tab-id="renderedTabId ?? null"
                 :layout="layout"
@@ -1179,12 +885,6 @@ onBeforeUnmount(() => {
   background: hsl(var(--workspace-shell));
 }
 
-.workspace-sidebar-shell {
-  --background: var(--workspace-navigation);
-  background: hsl(var(--workspace-navigation));
-  box-shadow: inset -1px 0 0 hsl(var(--border-subtle) / 0.7);
-}
-
 .workspace-content-well {
   --resizer-half-width: 6px;
   --background: var(--workspace-primary);
@@ -1242,7 +942,7 @@ onBeforeUnmount(() => {
   }
 }
 
-.workspace-content-well.flex-row .workspace-business-host:not([data-shell-hidden='true']) {
+.workspace-primary-surface--gutter + .workspace-business-host:not([data-shell-hidden='true']) {
   box-shadow: -1px 0 0 hsl(var(--border-subtle));
 }
 
@@ -1292,10 +992,6 @@ onBeforeUnmount(() => {
   opacity: 1;
 }
 
-.workspace-resizer--right {
-  right: calc((var(--workspace-sidebar-gap) / -2) - 6px);
-}
-
 .workspace-resizer--left {
   left: calc(-1 * var(--resizer-half-width));
 }
@@ -1320,27 +1016,6 @@ onBeforeUnmount(() => {
     margin: 0;
     border-radius: 0;
     box-shadow: none;
-  }
-}
-
-.shell-sidebar-enter-active,
-.shell-sidebar-leave-active {
-  overflow: hidden;
-  transition:
-    width 180ms ease-out,
-    opacity 180ms ease-out;
-}
-
-.shell-sidebar-enter-from,
-.shell-sidebar-leave-to {
-  width: 0 !important;
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shell-sidebar-enter-active,
-  .shell-sidebar-leave-active {
-    transition: none;
   }
 }
 </style>

@@ -59,6 +59,7 @@ const props = defineProps<{
    * 面板内的专注开关改为收起面板（#965）。
    */
   focusExitCollapsesPanel?: boolean;
+  businessOnly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -311,7 +312,7 @@ function handleTabKeydown(event: KeyboardEvent, tabId: string): void {
           </div>
 
           <!-- 面板级控制 -->
-          <div class="flex shrink-0 items-center">
+          <div v-if="!props.businessOnly" class="flex shrink-0 items-center">
             <button
               type="button"
               data-testid="business-panel-focus-toggle"
