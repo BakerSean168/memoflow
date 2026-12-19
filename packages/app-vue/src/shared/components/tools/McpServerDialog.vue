@@ -25,7 +25,7 @@ import {
   type McpServerDraft,
   type McpVariableDraft,
 } from './mcp-server-form.logic';
-import type { SettingAgentToolsPort } from '../../setting-ui-host';
+import type { AgentToolsClient } from '@memoflow/ai-client';
 
 export type McpServerDialogMode =
   | { readonly kind: 'add' }
@@ -36,7 +36,7 @@ const props = defineProps<{
   open: boolean;
   mode: McpServerDialogMode | null;
   names: ReadonlySet<string>;
-  toolsClient: SettingAgentToolsPort;
+  toolsClient: AgentToolsClient;
 }>();
 
 const emit = defineEmits<{
@@ -296,12 +296,19 @@ async function submit() {
             />
             <label class="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Checkbox
+                :aria-label="t('setting.tools.secretFlag')"
                 :model-value="variable.sensitive"
                 @update:model-value="updateVariable(variable.id, { sensitive: Boolean($event) })"
               />
               {{ t('setting.tools.secretFlag') }}
             </label>
-            <Button type="button" size="icon" variant="ghost" @click="removeVariable(variable.id)">
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              :aria-label="[t('common.delete'), variable.name].join(' ').trim()"
+              @click="removeVariable(variable.id)"
+            >
               <X class="size-4" />
             </Button>
           </div>

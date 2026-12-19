@@ -22,7 +22,12 @@ import {
   Switch,
 } from '@memoflow/ui-vue-shadcn';
 import { toast } from 'vue-sonner';
-import { useSettingUiHost } from '../../setting-ui-host';
+import { AI_AGENT_TOOLS_KEY } from '../../../di/keys';
+import {
+  SettingsSection,
+  SettingsPropertyRow,
+  SettingsStatusBlock,
+} from '../../../components/shared/settings';
 import McpServerDialog, { type McpServerDialogMode } from './McpServerDialog.vue';
 import McpSignInDialog, { type McpSignInStep } from './McpSignInDialog.vue';
 import {
@@ -36,14 +41,9 @@ import {
   type McpServerGroup,
   type McpServerNoteKind,
 } from './tools-settings.logic';
-const settingHost = useSettingUiHost();
 
 const { t } = useI18n();
-const toolsClient = settingHost.AI_AGENT_TOOLS_KEY
-  ? inject(settingHost.AI_AGENT_TOOLS_KEY, null)
-  : null;
-
-const { SettingsSection, SettingsPropertyRow, SettingsStatusBlock } = settingHost.components;
+const toolsClient = inject(AI_AGENT_TOOLS_KEY, null);
 
 const loading = ref(true);
 const loadError = ref<string | null>(null);
@@ -273,7 +273,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
 
 <template>
   <div class="space-y-6" data-testid="ai-tools-settings">
-    <SettingsStatusBlock v-if="loadError" tone="destructive" :title="loadError" />
+    <SettingsStatusBlock v-if="loadError" kind="error" :title="loadError" />
 
     <template v-else>
       <SettingsSection
@@ -281,7 +281,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
         :description="t('setting.tools.builtinDescription')"
       >
         <SettingsPropertyRow
-          :title="t('setting.tools.builtinBridgeTitle')"
+          :label="t('setting.tools.builtinBridgeTitle')"
           :description="t('setting.tools.builtinBridgeDescription')"
         >
           <Badge variant="secondary" class="gap-1">
@@ -291,10 +291,11 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
         </SettingsPropertyRow>
 
         <SettingsPropertyRow
-          :title="t('setting.tools.gatewayTitle')"
+          :label="t('setting.tools.gatewayTitle')"
           :description="t('setting.tools.gatewayDescription')"
         >
           <Switch
+            :aria-label="t('setting.tools.gatewayTitle')"
             :model-value="settings?.mcpGatewayEnabled ?? true"
             :disabled="loading"
             @update:model-value="toggleGatewayEnabled(Boolean($event))"
@@ -398,6 +399,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
 
                 <Switch
                   v-if="configOf(configs, server.name)"
+                  :aria-label="server.name"
                   :model-value="configOf(configs, server.name)!.enabled"
                   @update:model-value="toggleServerEnabled(server.name, Boolean($event))"
                 />
@@ -407,6 +409,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
                   size="icon"
                   variant="ghost"
                   :title="t('common.edit')"
+                  :aria-label="`${t('common.edit')} ${server.name}`"
                   @click="openEditDialog(server.name, configOf(configs, server.name)!)"
                 >
                   <Pencil class="size-3.5" />
@@ -416,6 +419,7 @@ function serverOffersSignIn(server: McpGatewayServer): boolean {
                   size="icon"
                   variant="ghost"
                   :title="t('common.delete')"
+                  :aria-label="`${t('common.delete')} ${server.name}`"
                   @click="removeServer(server.name)"
                 >
                   <Trash2 class="size-3.5 text-destructive" />

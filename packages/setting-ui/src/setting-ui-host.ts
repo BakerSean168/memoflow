@@ -46,14 +46,6 @@ import type {
   ProbeAIProviderReplacementReq,
   TestAIProviderOnboardingModelReq,
   TestAIProviderOnboardingModelRes,
-  AgentToolsSettingsSnapshot,
-  AgentToolsSettingsPatch,
-  AgentMcpServers,
-  AgentToolsList,
-  McpGatewayServers,
-  McpServerIcons,
-  McpGatewaySignInStartResult,
-  ThreadToolOverrides,
 } from '@memoflow/ai-contracts';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { SettingClientPort } from '@memoflow/setting-client';
@@ -197,7 +189,6 @@ export interface SettingUiHost extends PlatformRendererHost {
   DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<unknown>;
   DESKTOP_UPDATE_SERVICE_KEY: InjectionKey<unknown>;
   AI_AGENT_REGISTRY_KEY: InjectionKey<SettingAgentRegistryPort>;
-  AI_AGENT_TOOLS_KEY?: InjectionKey<SettingAgentToolsPort>;
   AI_LOCAL_AGENT_KEY: InjectionKey<SettingLocalAgentPort>;
   /**
    * Capability probe for the Account applications/tokens sections (#1677).
@@ -253,19 +244,6 @@ export interface SettingUiHost extends PlatformRendererHost {
     | 'ProviderModelsSection',
     Component
   >;
-}
-
-/** Structural port for Agent Tools & MCP Gateway settings. */
-export interface SettingAgentToolsPort {
-  getSettings(): Promise<AgentToolsSettingsSnapshot>;
-  updateSettings(patch: AgentToolsSettingsPatch): Promise<AgentToolsSettingsSnapshot>;
-  listAgentMcpServers(): Promise<AgentMcpServers>;
-  listTools(conversationId?: string): Promise<AgentToolsList>;
-  gatewayServers(): Promise<McpGatewayServers>;
-  gatewaySignInStart(server: string): Promise<McpGatewaySignInStartResult>;
-  gatewaySignInComplete(server: string, callbackUrl: string): Promise<void>;
-  gatewaySignOut(server: string, removingFrom?: string | null): Promise<void>;
-  serverIcons(): Promise<McpServerIcons>;
 }
 
 /** External agent transport presence probe used for Account section availability. */
