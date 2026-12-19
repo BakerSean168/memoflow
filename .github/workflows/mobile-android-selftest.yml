@@ -61,7 +61,7 @@ jobs:
         env:
           CAPACITOR_SELFTEST_DIR: ./selftest-dist
         run: |
-          node ./apps/mobile-capacitor/scripts/build-selftest-page.mjs --out ./apps/mobile-capacitor/selftest-dist
+          node ./apps/mobile-capacitor/scripts/build-selftest-page.mjs --out ./selftest-dist
           node ./apps/mobile-capacitor/scripts/android-gradle.mjs debug
       - name: Assert plugin registration and APK native ABIs
         run: |

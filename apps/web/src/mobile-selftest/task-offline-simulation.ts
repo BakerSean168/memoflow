@@ -9,7 +9,7 @@
  * - connector credentials + CRUD upload queue drain against a mocked server
  */
 import { PowerSyncDatabase } from '@powersync/capacitor';
-import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
+import type { Ymd } from '@memoflow/shared-primitives';
 import {
   createTaskModule,
   createTaskPowerSyncRepositories,
@@ -251,9 +251,10 @@ async function run(): Promise<TaskOfflineEvidence> {
       profile: PROFILE,
       identityId: IDENTITY_ID,
     });
+    const schemaModule = await import('@memoflow/powersync-schema');
     const dbOpenStartedAt = performance.now();
     db = new PowerSyncDatabase({
-      schema: PowerSyncAppSchema,
+      schema: schemaModule.PowerSyncAppSchema,
       database: { dbFilename: runtime.dbFilename },
     } as unknown as ConstructorParameters<typeof PowerSyncDatabase>[0]);
     await phase('open-db-schema', async () => {
@@ -277,7 +278,7 @@ async function run(): Promise<TaskOfflineEvidence> {
     instance = composed.instance;
     timing.taskFactoryMs = Math.round((performance.now() - factoryStartedAt) * 100) / 100;
     const { client } = composed;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date().toISOString().slice(0, 10) as Ymd;
     let planId = '';
     let occurrenceId = '';
     let editWatchResult: { frames: number; firstFrameMs: number } | null = null;
@@ -346,12 +347,12 @@ async function run(): Promise<TaskOfflineEvidence> {
 
     const reopenStartedAt = performance.now();
     await phase('close-reopen-persistence', async () => {
-      await instance?.dispose().catch(() => undefined);
+      await Promise.resolve(instance?.dispose() as unknown).catch(() => undefined);
       instance = null;
       await db!.close();
       db = null;
       const reopened = new PowerSyncDatabase({
-        schema: PowerSyncAppSchema,
+        schema: schemaModule.PowerSyncAppSchema,
         database: { dbFilename: runtime.dbFilename },
       } as unknown as ConstructorParameters<typeof PowerSyncDatabase>[0]);
       await reopened.init();
@@ -403,6 +404,7 @@ async function run(): Promise<TaskOfflineEvidence> {
       const connector = new MobilePowerSyncConnector({
         apiBaseUrl: 'https://offline-test.example.com/api/v1',
         getAccessToken: async () => 'session-bearer-token',
+        guardedTables: new Set(schemaModule.POWERSYNC_VERSION_GUARDED_TABLES),
         fetchImpl: mockFetch,
       });
       const credentials = await connector.fetchCredentials();
@@ -448,7 +450,7 @@ async function run(): Promise<TaskOfflineEvidence> {
       error: describeFailure(error),
     };
   } finally {
-    await instance?.dispose().catch(() => undefined);
+    await Promise.resolve(instance?.dispose() as unknown).catch(() => undefined);
     await db?.close().catch(() => undefined);
   }
 

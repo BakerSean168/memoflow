@@ -14,7 +14,6 @@
  * instead of Node crypto/undici.
  */
 import { sha256Hex } from '@memoflow/shared-primitives';
-import { POWERSYNC_VERSION_GUARDED_TABLES } from '@memoflow/powersync-schema';
 import type {
   AbstractPowerSyncDatabase,
   CrudTransaction,
@@ -24,7 +23,6 @@ import type {
 
 export const UPLOAD_BATCH_MAX_OPS = 50;
 export const UPLOAD_BATCH_MAX_BYTES = 512 * 1024;
-export const GUARDED_TABLES: ReadonlySet<string> = new Set(POWERSYNC_VERSION_GUARDED_TABLES);
 
 export interface SerializedCrudOperation extends Record<string, unknown> {
   op: 'PUT' | 'PATCH' | 'DELETE';
@@ -48,6 +46,8 @@ export interface CrudUploadBatch {
 export interface MobilePowerSyncConnectorOptions {
   readonly apiBaseUrl: string;
   getAccessToken: () => Promise<string | null>;
+  /** ADR-125 guarded tables loaded from the shared schema module at boot. */
+  readonly guardedTables: ReadonlySet<string>;
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
 }
@@ -164,10 +164,12 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
   private readonly getAccessToken: () => Promise<string | null>;
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly guardedTables: ReadonlySet<string>;
 
   constructor(options: MobilePowerSyncConnectorOptions) {
     this.apiBaseUrl = options.apiBaseUrl;
     this.getAccessToken = options.getAccessToken;
+    this.guardedTables = options.guardedTables;
     this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
     this.timeoutMs = options.timeoutMs ?? 30_000;
   }
@@ -249,7 +251,8 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
       }
       if (response.status === 409) {
         const conflict: unknown = await response.json().catch(() => null);
-        if (await resolveMobileRowVersionConflict(database, ops, conflict)) continue;
+        if (await resolveMobileRowVersionConflict(database, ops, conflict, this.guardedTables))
+          continue;
         throw Object.assign(
           new Error('[PowerSync] CRUD conflict requires resolution; queued edits retained'),
           { name: 'PowerSyncError', status: 409 },
@@ -294,13 +297,16 @@ function versionOf(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) ? value : null;
 }
 
-function readConflict(body: unknown): RowVersionConflict | null {
+function readConflict(
+  body: unknown,
+  guardedTables: ReadonlySet<string>,
+): RowVersionConflict | null {
   if (!record(body) || body.ok !== false || body.code !== 409 || !record(body.error)) return null;
   if (body.error.code !== 'CONFLICT') return null;
   const context = body.error.context;
   if (!record(context) || context.code !== 'row_version_conflict') return null;
   const { table, rowId, identityId, operation, incomingVersion, currentVersion, reason } = context;
-  if (typeof table !== 'string' || !GUARDED_TABLES.has(table)) return null;
+  if (typeof table !== 'string' || !guardedTables.has(table)) return null;
   if (typeof rowId !== 'string' || !rowId) return null;
   if (typeof identityId !== 'string' || !identityId) return null;
   if (operation !== 'PUT' && operation !== 'PATCH' && operation !== 'DELETE') return null;
@@ -498,8 +504,9 @@ export async function resolveMobileRowVersionConflict(
   database: AbstractPowerSyncDatabase,
   ops: SerializedCrudOperation[],
   body: unknown,
+  guardedTables: ReadonlySet<string>,
 ): Promise<RowVersionConflict | null> {
-  const conflict = readConflict(body);
+  const conflict = readConflict(body, guardedTables);
   if (!conflict) return null;
   const headOp = ops.find(
     (op) =>

@@ -1,31 +1,26 @@
 /**
  * Offline Task client adapter for the bundled Capacitor shell (#1688 M1-B).
  *
- * Implements the existing `TaskClientPort` over the shared Task application
+ * Implements the existing TaskClientPort shape over the shared Task application
  * module (PowerSync repositories + canonical use cases) instead of HTTP, so the
  * existing Vue task UI reads/writes the local SQLite database without a second
- * domain implementation. Response normalization is the standard
- * `TaskClientService`.
+ * domain implementation.
  */
 import type { Context } from '@memoflow/transport-contracts';
 import { error, isOk, ok, type Result } from '@memoflow/transport-contracts/result';
-import type {
-  CreateTaskPlanRes,
-  TaskOccurrenceClientDTO,
-  TaskOccurrenceStatus,
-  TaskPlanClientDTO,
+import {
+  TaskGoalProgressConfigurationSchema,
+  type CreateTaskPlanReq,
+  type TaskOccurrenceClientDTO,
+  type TaskOccurrenceStatus,
+  type TaskPlanClientDTO,
+  type ListTaskPlanFilters,
 } from '@memoflow/task-contracts';
 import type { GetTaskWorkspaceReq, TaskPlanWorkspace } from '@memoflow/task-workspace-contracts';
 import {
   GetTaskWorkspaceReqSchema,
   TaskPlanWorkspaceSchema,
 } from '@memoflow/task-workspace-contracts';
-import {
-  createTaskClientService,
-  type ITaskOccurrenceApiClient,
-  type ITaskPlanApiClient,
-  type TaskClientPort,
-} from '@memoflow/task-client';
 import {
   TaskOccurrenceController,
   TaskPlanController,
@@ -61,28 +56,34 @@ function mapNullableOccurrence(
   return ok(result.data);
 }
 
-function mapNullablePlan(
-  result: Result<TaskPlanClientDTO | null>,
-): Result<TaskPlanClientDTO | null> {
-  return result;
+function normalizeTaskPlanDTO(dto: TaskPlanClientDTO): TaskPlanClientDTO {
+  if (!dto.goalBinding) return dto;
+  return {
+    ...dto,
+    goalBinding: {
+      ...dto.goalBinding,
+      ...TaskGoalProgressConfigurationSchema.parse(dto.goalBinding),
+    },
+  };
 }
 
-export function createOfflineTaskClient(
-  dependencies: OfflineTaskClientDependencies,
-): TaskClientPort {
+async function mapPlan(
+  work: () => Promise<Result<TaskPlanClientDTO>>,
+): Promise<Result<TaskPlanClientDTO>> {
+  const result = await work();
+  if (!result.ok) return result;
+  return ok(normalizeTaskPlanDTO(result.data));
+}
+
+export function createOfflineTaskClient(dependencies: OfflineTaskClientDependencies) {
   const handlers = createTaskTransportHandlers(dependencies.instance.api);
   const planController = new TaskPlanController(handlers.plan);
   const occurrenceController = new TaskOccurrenceController(handlers.occurrence);
 
-  const requireIdentity = (): string | null => {
-    const identityId = dependencies.getIdentityId();
-    return identityId ? identityId : null;
-  };
-
   const withIdentity = async <T>(
     work: (identityId: string, context: Context) => Promise<Result<T>>,
   ): Promise<Result<T>> => {
-    const identityId = requireIdentity();
+    const identityId = dependencies.getIdentityId();
     if (!identityId) return error('UNAUTHORIZED', 'No active identity for offline Task access');
     return work(identityId, contextFor(identityId));
   };
@@ -91,9 +92,9 @@ export function createOfflineTaskClient(
     dependencies.onMutation?.();
   };
 
-  const planAdapter: ITaskPlanApiClient = {
+  return {
     async getWorkspace(planId: string, request?: GetTaskWorkspaceReq) {
-      return withIdentity(async (identityId, context) => {
+      return withIdentity(async (identityId) => {
         const parsed = GetTaskWorkspaceReqSchema.parse(request ?? {});
         const plan = await dependencies.planRepository.findByIdForIdentity(identityId, planId);
         if (!plan) return error('NOT_FOUND', `Task plan not found: ${planId}`);
@@ -132,97 +133,111 @@ export function createOfflineTaskClient(
           ),
           linkedNotes: [],
         });
-        void context;
         return ok(workspace as TaskPlanWorkspace);
       });
     },
-    createTaskPlan(request) {
+    async createPlan(request: CreateTaskPlanReq) {
       return withIdentity(async (_identityId, context) => {
         const result = await planController.createPlan(request, context);
-        if (result.ok) afterMutation();
-        return result as Result<CreateTaskPlanRes>;
+        if (!result.ok) return result;
+        afterMutation();
+        return ok({
+          plan: normalizeTaskPlanDTO(result.data.plan),
+          occurrenceCount: result.data.occurrenceCount,
+          todayOccurrenceCreated: result.data.todayOccurrenceCreated,
+        });
       });
     },
-    getTaskPlans(params) {
-      return withIdentity((identityId, context) =>
-        planController.listPlans(params as never, { ...context, identityId }),
-      );
-    },
-    async getTaskPlanById(id: string) {
-      return withIdentity((_identityId, context) => planController.getPlan(id, context));
-    },
-    async updateTaskPlan(id, request) {
+    listPlans(params?: ListTaskPlanFilters & { page?: number; limit?: number }) {
       return withIdentity(async (_identityId, context) => {
-        const result = await planController.updatePlan(id, request, context);
+        const result = await planController.listPlans(params as never, context);
+        if (!result.ok) return result;
+        return ok({
+          plans: result.data.plans.map(normalizeTaskPlanDTO),
+          total: result.data.total,
+        });
+      });
+    },
+    async getPlan(id: string) {
+      return withIdentity(async (_identityId, context) => {
+        const result = await planController.getPlan(id, context);
+        if (!result.ok) return result;
+        if (!result.data) return error('NOT_FOUND', 'Task plan not found');
+        return ok(normalizeTaskPlanDTO(result.data));
+      });
+    },
+    updatePlan(id: string, request: Parameters<TaskPlanController['updatePlan']>[1]) {
+      return withIdentity(async (_identityId, context) => {
+        const result = await mapPlan(() => planController.updatePlan(id, request, context));
         if (result.ok) afterMutation();
         return result;
       });
     },
-    async deleteTaskPlan(id) {
+    async deletePlan(id: string) {
       return withIdentity(async (_identityId, context) => {
         const result = await planController.deletePlan(id, context);
         if (result.ok) afterMutation();
         return mapVoid(result);
       });
     },
-    async activateTaskPlan(id) {
+    activatePlan(id: string) {
       return withIdentity(async (_identityId, context) => {
-        const result = await planController.activatePlan(id, context);
+        const result = await mapPlan(() => planController.activatePlan(id, context));
         if (result.ok) afterMutation();
         return result;
       });
     },
-    async pauseTaskPlan(id) {
+    pausePlan(id: string) {
       return withIdentity(async (_identityId, context) => {
-        const result = await planController.pausePlan(id, context);
+        const result = await mapPlan(() => planController.pausePlan(id, context));
         if (result.ok) afterMutation();
         return result;
       });
     },
-    async archiveTaskPlan(id) {
+    archivePlan(id: string) {
       return withIdentity(async (_identityId, context) => {
-        const result = await planController.archivePlan(id, context);
+        const result = await mapPlan(() => planController.archivePlan(id, context));
         if (result.ok) afterMutation();
         return result;
       });
     },
-    async abandonTaskPlan(id, request) {
+    abandonPlan(id: string, request: Parameters<TaskPlanController['abandonPlan']>[1]) {
       return withIdentity(async (_identityId, context) => {
-        const result = await planController.abandonPlan(id, request ?? {}, context);
+        const result = await mapPlan(() => planController.abandonPlan(id, request ?? {}, context));
         if (result.ok) afterMutation();
         return result;
       });
     },
-    generateOccurrences(planId, request) {
+    generateOccurrences(
+      planId: string,
+      request: Parameters<TaskPlanController['generateOccurrences']>[1],
+    ) {
       return withIdentity(async (_identityId, context) => {
         const result = await planController.generateOccurrences(planId, request, context);
         if (result.ok) afterMutation();
         return result;
       });
     },
-    getOccurrencesByDateRange(planId, query) {
+    getOccurrencesByDateRange(planId: string, from: number, to: number) {
       return withIdentity((_identityId, context) =>
-        planController.getOccurrencesByPlan(planId, context, query),
+        planController.getOccurrencesByPlan(planId, context, { from, to }),
       );
     },
-    bindToGoal(planId, request) {
+    bindToGoal(planId: string, request: Parameters<TaskPlanController['bindToGoal']>[1]) {
       return withIdentity(async (_identityId, context) => {
-        const result = await planController.bindToGoal(planId, request, context);
+        const result = await mapPlan(() => planController.bindToGoal(planId, request, context));
         if (result.ok) afterMutation();
         return result;
       });
     },
-    async unbindFromGoal(planId) {
+    unbindFromGoal(planId: string) {
       return withIdentity(async (_identityId, context) => {
-        const result = await planController.unbindFromGoal(planId, context);
+        const result = await mapPlan(() => planController.unbindFromGoal(planId, context));
         if (result.ok) afterMutation();
         return result;
       });
     },
-  };
-
-  const occurrenceAdapter: ITaskOccurrenceApiClient = {
-    getTaskOccurrences(params) {
+    listOccurrences(params?: { page?: number; limit?: number; planId?: string; status?: string }) {
       return withIdentity((identityId) =>
         occurrenceController.listOccurrences(identityId, {
           ...(params?.planId ? { planId: params.planId } : {}),
@@ -230,66 +245,89 @@ export function createOfflineTaskClient(
         }),
       );
     },
-    getTaskOccurrencesByDateRange(request) {
+    listOccurrencesByDateRange(
+      from: number,
+      to: number,
+      options: { includeOverdueOpen?: boolean } = {},
+    ) {
       return withIdentity((identityId) =>
-        occurrenceController.getOccurrencesByDateRange(identityId, request),
+        occurrenceController.getOccurrencesByDateRange(identityId, {
+          startDate: from,
+          endDate: to,
+          includeOverdueOpen: options.includeOverdueOpen ?? false,
+        }),
       );
     },
-    async getTaskOccurrenceById(id) {
+    getOccurrence(id: string) {
       return withIdentity(async (_identityId, context) =>
         mapNullableOccurrence(await occurrenceController.getOccurrence(id, context)),
       );
     },
-    async deleteTaskOccurrence(id) {
+    deleteOccurrence(id: string) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.deleteOccurrence(id, context);
         if (result.ok) afterMutation();
         return mapVoid(result);
       });
     },
-    async startTaskOccurrence(id) {
+    startOccurrence(id: string) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.startOccurrence(id, context);
         if (result.ok) afterMutation();
         return result;
       });
     },
-    async completeTaskOccurrence(id, request) {
+    completeOccurrence(
+      id: string,
+      request?: Parameters<TaskOccurrenceController['completeOccurrence']>[1],
+    ) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.completeOccurrence(id, request ?? {}, context);
         if (result.ok) afterMutation();
         return result;
       });
     },
-    async uncompleteTaskOccurrence(id) {
+    uncompleteOccurrence(id: string) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.uncompleteOccurrence(id, context);
         if (result.ok) afterMutation();
         return result;
       });
     },
-    async skipTaskOccurrence(id, request) {
+    skipOccurrence(
+      id: string,
+      request?: Parameters<TaskOccurrenceController['skipOccurrence']>[1],
+    ) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.skipOccurrence(id, request ?? {}, context);
         if (result.ok) afterMutation();
         return result;
       });
     },
-    async markTaskOccurrenceMissed(id, request) {
+    markOccurrenceMissed(
+      id: string,
+      request?: Parameters<TaskOccurrenceController['markOccurrenceMissed']>[1],
+    ) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.markOccurrenceMissed(id, request ?? {}, context);
         if (result.ok) afterMutation();
         return result;
       });
     },
-    async rescheduleTaskOccurrence(id, request) {
+    rescheduleOccurrence(
+      id: string,
+      request: Parameters<TaskOccurrenceController['rescheduleOccurrence']>[1],
+    ) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.rescheduleOccurrence(id, request, context);
         if (result.ok) afterMutation();
         return result;
       });
     },
-    async setTaskOccurrenceChecklistItem(id, request) {
+    setOccurrenceChecklistItem(
+      id: string,
+      request: Parameters<TaskOccurrenceController['setOccurrenceChecklistItem']>[1],
+    ) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.setOccurrenceChecklistItem(id, request, context);
         if (result.ok) afterMutation();
@@ -297,8 +335,4 @@ export function createOfflineTaskClient(
       });
     },
   };
-
-  void mapNullablePlan;
-  void requireIdentity;
-  return createTaskClientService(planAdapter, occurrenceAdapter);
 }

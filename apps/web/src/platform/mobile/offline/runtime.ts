@@ -11,17 +11,13 @@
  *    so the Task UI refreshes from the local database.
  */
 import { PowerSyncDatabase } from '@powersync/capacitor';
-import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import {
   createTaskModule,
   createTaskPowerSyncRepositories,
   createTaskRuntimeContribution,
-  type ITaskOccurrenceRepository,
-  type ITaskPlanRepository,
   type TaskModuleInstance,
 } from '@memoflow/task/mobile';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
-import type { TaskClientPort } from '@memoflow/task-client';
 import { createTimeContext, type UserTimeContextPort } from '@memoflow/time';
 
 import { getCapacitorGlobal } from '../capacitor';
@@ -47,7 +43,7 @@ export interface MobileTaskStartupTiming {
 export interface MobileTaskOfflineRuntime {
   readonly db: PowerSyncDatabase;
   readonly dbFilename: string;
-  readonly taskClient: TaskClientPort;
+  readonly taskClient: ReturnType<typeof createOfflineTaskClient>;
   readonly taskInstance: TaskModuleInstance;
   readonly startupTiming: MobileTaskStartupTiming;
   isConnected(): boolean;
@@ -153,12 +149,13 @@ export async function initMobileTaskOffline(
     identityId: identityAtBoot,
   });
 
+  const dbOpenStartedAt = performance.now();
+  // Dynamic import keeps the shared schema package out of the eager web bundle.
+  const schemaModule = await import('@memoflow/powersync-schema');
   const db = new PowerSyncDatabase({
-    schema: PowerSyncAppSchema,
+    schema: schemaModule.PowerSyncAppSchema,
     database: { dbFilename },
   } as unknown as ConstructorParameters<typeof PowerSyncDatabase>[0]);
-
-  const dbOpenStartedAt = performance.now();
   await db.init();
   const dbOpenMs = Math.round((performance.now() - dbOpenStartedAt) * 100) / 100;
 
@@ -178,6 +175,7 @@ export async function initMobileTaskOffline(
   const connector = new MobilePowerSyncConnector({
     apiBaseUrl: options.runtime.apiBaseUrl,
     getAccessToken: async () => options.runtime.getToken(),
+    guardedTables: new Set(schemaModule.POWERSYNC_VERSION_GUARDED_TABLES),
   });
 
   let disposed = false;
