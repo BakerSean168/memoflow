@@ -10,7 +10,39 @@ APK="apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk"
 SERIAL="${ANDROID_SERIAL:-emulator-5554}"
 ADB=(adb -s "$SERIAL")
 
-"${ADB[@]}" install -r "$APK"
+wait_for_package_manager() {
+  for _ in $(seq 1 120); do
+    if "${ADB[@]}" shell pm path android 2>/dev/null | grep -q '^package:'; then
+      return 0
+    fi
+    sleep 3
+  done
+  return 1
+}
+
+install_apk() {
+  for attempt in 1 2 3 4 5; do
+    echo "[android-selftest] install attempt ${attempt}"
+    if "${ADB[@]}" install -r "$APK"; then
+      return 0
+    fi
+    sleep 10
+    "${ADB[@]}" wait-for-device || true
+  done
+  return 1
+}
+
+if ! wait_for_package_manager; then
+  echo "Android package manager did not become ready"
+  "${ADB[@]}" logcat -d -v brief | grep -E 'AndroidRuntime|SystemServer|Watchdog' | tail -80 || true
+  exit 1
+fi
+if ! install_apk; then
+  echo "APK installation failed"
+  "${ADB[@]}" logcat -d -v brief | grep -E 'AndroidRuntime|PackageManager|Broken pipe' | tail -80 || true
+  exit 1
+fi
+
 "${ADB[@]}" logcat -c
 "${ADB[@]}" shell am start -n top.bakersean.memoflow/.MainActivity
 
@@ -18,7 +50,7 @@ wait_for_self_test() {
   local log_file="$1"
   local require_persisted="$2"
   local ok=0
-  for _ in $(seq 1 150); do
+  for _ in $(seq 1 180); do
     "${ADB[@]}" logcat -d -v brief > "$log_file" || true
     if grep -q 'mobile-selftest] done passed=true' "$log_file"; then
       if [ "$require_persisted" != "true" ] || grep -q 'persistedMarkerBeforeWrite=true' "$log_file"; then
@@ -26,7 +58,7 @@ wait_for_self_test() {
         break
       fi
     fi
-    sleep 2
+    sleep 3
   done
   echo "$ok"
 }
