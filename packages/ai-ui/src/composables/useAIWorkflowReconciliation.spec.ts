@@ -1,5 +1,3 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
 import { effectScope, ref } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AIWorkflowRunView } from '@memoflow/ai-contracts';

@@ -1,12 +1,10 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
 /** @vitest-environment happy-dom */
 import { ref } from 'vue';
 import {
   AI_CONFIGURATION_REVISION_KEY,
   AI_LOCAL_AGENT_KEY,
   ASSISTANT_SURFACE_KEY,
-} from '../ai-ui-host';
+} from '@ai-ui-test-host/di/keys';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it, vi } from 'vitest';

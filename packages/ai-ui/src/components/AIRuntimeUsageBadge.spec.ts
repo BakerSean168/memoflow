@@ -1,5 +1,3 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import AIRuntimeUsageBadge from './AIRuntimeUsageBadge.vue';

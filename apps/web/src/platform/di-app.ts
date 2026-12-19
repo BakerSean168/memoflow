@@ -161,7 +161,7 @@ export function installAppServices(app: App): void {
   const authService = createAuthService();
   installAccountUiHost(app);
   installGoalUiHost();
-  installAiUiHost();
+  installAiUiHost(app);
   installTaskUiHost();
   installNotificationUiHost(app);
   installRepositoryUiHost(app);

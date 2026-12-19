@@ -113,7 +113,6 @@ const STAND_IN_PATHS = [
 ];
 
 function installRendererHosts(): void {
-  installAiUiHost();
   installGoalUiHost();
   installScheduleUiHost();
   installSettingUiHost();
@@ -403,6 +402,7 @@ export async function mountPanoramaShell(options: PanoramaMountOptions): Promise
 
   const app = createApp(PanoramaRoot);
   installAccountUiHost(app);
+  installAiUiHost(app);
   installRoutineUiHost(app);
   installNotificationUiHost(app);
   installRepositoryUiHost(app);

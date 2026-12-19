@@ -11,7 +11,6 @@ import type { UseComposerModelSelectionOptions } from '@memoflow/ai-ui/composabl
 import type { AssistantRuntimeEvent, AssistantRuntimeChoice } from '@memoflow/ai-contracts';
 import '../../../../../apps/web/src/styles/index.css';
 
-installAiUiHost();
 const seed = await fetch('/__runtime/state').then((result) => result.json());
 const Root = defineComponent({
   setup() {
@@ -211,6 +210,7 @@ const router = createRouter({
 });
 await router.push('/');
 const app = createApp(Root);
+installAiUiHost(app);
 app.provide(SERVER_STATE_IDENTITY_SCOPE_KEY, () => 'runtime-861-isolated');
 app
   .use(router)

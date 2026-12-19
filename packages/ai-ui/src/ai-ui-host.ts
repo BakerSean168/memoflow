@@ -23,6 +23,7 @@ export interface GoalAIEditSurface {
 import type { GoalClientDTO } from '@memoflow/goal-contracts';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { GoalNativeEditSession } from '@memoflow/goal-client';
+import { inject } from 'vue';
 import type { Component, InjectionKey, Ref } from 'vue';
 import type { PlatformLabelCatalog, PlatformRendererHost } from '@memoflow/ui-host-contracts';
 import type { RouteLocationNormalized } from 'vue-router';
@@ -173,34 +174,23 @@ export interface AiUiHost extends PlatformRendererHost {
   ): Promise<void>;
   resetWorkspaceEvents(runtime: Pick<WorkflowRuntimeClient, 'streamWorkspaceEvents'>): void;
 }
-export let aiUiHost: AiUiHost;
+/**
+ * Scoped injection key for the AI renderer host (#1677 决策 2).
+ *
+ * The host is provided once by the renderer composition root (`app-vue`) and
+ * resolved through Vue's provide/inject tree. No module-level mutable singleton
+ * is bound any more, so multiple renderer instances and unit tests each own
+ * an isolated host.
+ */
+export const AI_UI_HOST_KEY: InjectionKey<AiUiHost> = Symbol('AiUiHost');
 
-export let AI_AGENT_REGISTRY_KEY: AiUiHost['AI_AGENT_REGISTRY_KEY'];
-export let AI_AGENT_TOOLS_KEY: AiUiHost['AI_AGENT_TOOLS_KEY'];
-export let AI_ASSISTANT_RUNTIME_KEY: AiUiHost['AI_ASSISTANT_RUNTIME_KEY'];
-export let AI_CLIENT_KEY: AiUiHost['AI_CLIENT_KEY'];
-export let AI_CONFIGURATION_REVISION_KEY: AiUiHost['AI_CONFIGURATION_REVISION_KEY'];
-export let AI_LOCAL_AGENT_KEY: AiUiHost['AI_LOCAL_AGENT_KEY'];
-export let AI_RUNTIME_USAGE_KEY: AiUiHost['AI_RUNTIME_USAGE_KEY'];
-export let AI_WORKFLOW_RUNTIME_KEY: AiUiHost['AI_WORKFLOW_RUNTIME_KEY'];
-export let ASSISTANT_SURFACE_KEY: AiUiHost['ASSISTANT_SURFACE_KEY'];
-export let COMPOSER_TEXTAREA_MAX_PX: AiUiHost['COMPOSER_TEXTAREA_MAX_PX'];
-export let GOAL_SERVICE_KEY: AiUiHost['GOAL_SERVICE_KEY'];
-export let REPOSITORY_SERVICE_KEY: AiUiHost['REPOSITORY_SERVICE_KEY'];
-export let TASK_SERVICE_KEY: AiUiHost['TASK_SERVICE_KEY'];
-export function bindAiUiHost(host: AiUiHost): void {
-  aiUiHost = host;
-  AI_AGENT_REGISTRY_KEY = host.AI_AGENT_REGISTRY_KEY;
-  AI_AGENT_TOOLS_KEY = host.AI_AGENT_TOOLS_KEY;
-  AI_ASSISTANT_RUNTIME_KEY = host.AI_ASSISTANT_RUNTIME_KEY;
-  AI_CLIENT_KEY = host.AI_CLIENT_KEY;
-  AI_CONFIGURATION_REVISION_KEY = host.AI_CONFIGURATION_REVISION_KEY;
-  AI_LOCAL_AGENT_KEY = host.AI_LOCAL_AGENT_KEY;
-  AI_RUNTIME_USAGE_KEY = host.AI_RUNTIME_USAGE_KEY;
-  AI_WORKFLOW_RUNTIME_KEY = host.AI_WORKFLOW_RUNTIME_KEY;
-  ASSISTANT_SURFACE_KEY = host.ASSISTANT_SURFACE_KEY;
-  COMPOSER_TEXTAREA_MAX_PX = host.COMPOSER_TEXTAREA_MAX_PX;
-  GOAL_SERVICE_KEY = host.GOAL_SERVICE_KEY;
-  REPOSITORY_SERVICE_KEY = host.REPOSITORY_SERVICE_KEY;
-  TASK_SERVICE_KEY = host.TASK_SERVICE_KEY;
+/** Resolve the provided AI host; throws when mounted outside the composition root. */
+export function useAiUiHost(): AiUiHost {
+  const host = inject(AI_UI_HOST_KEY, null);
+  if (!host) {
+    throw new Error(
+      'AiUiHost is not provided. Provide it via AI_UI_HOST_KEY in the renderer composition root.',
+    );
+  }
+  return host;
 }

@@ -39,7 +39,7 @@
             v-for="attachment in attachments"
             :key="attachment.id"
             class="group inline-flex h-7 max-w-[15rem] items-center gap-1.5 rounded-lg bg-[hsl(var(--surface-raised))] pl-1.5 pr-1 text-[11px] text-foreground"
-            :class="aiUiHost.semanticElevationClass('inset')"
+            :class="aiHost.semanticElevationClass('inset')"
             data-testid="ai-composer-attachment-chip"
           >
             <img
@@ -73,7 +73,7 @@
             v-for="entity in detachedContextEntities"
             :key="`${entity.entityType}:${entity.id}`"
             class="inline-flex h-7 max-w-[15rem] items-center gap-1.5 rounded-lg bg-[hsl(var(--surface-raised))] pl-2 pr-1 text-[11px] text-foreground"
-            :class="aiUiHost.semanticElevationClass('inset')"
+            :class="aiHost.semanticElevationClass('inset')"
             data-testid="ai-composer-entity-chip"
             :title="
               entity.origin === 'surface'
@@ -109,7 +109,7 @@
           v-if="mentionQuery !== null"
           ref="mentionMenu"
           class="absolute bottom-[calc(100%-0.25rem)] left-2 z-50 max-h-72 w-[min(24rem,calc(100%-1rem))] overflow-y-auto rounded-xl border border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface-overlay))] p-1"
-          :class="aiUiHost.semanticElevationClass('floating')"
+          :class="aiHost.semanticElevationClass('floating')"
           data-testid="ai-composer-mention-menu"
           role="listbox"
           :aria-label="t('aiAssistant.chatPage.context.mentionHint')"
@@ -322,11 +322,12 @@ import type {
   ComposerAttachment,
   ComposerContextEntity,
 } from '../composables/types';
-import { aiUiHost } from '../ai-ui-host';
-import { COMPOSER_TEXTAREA_MAX_PX, type ComposerDensity } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
+import type { ComposerDensity } from '../ai-ui-host';
 import { resolveComposerDensity } from '../composables/composerDensity';
 
 const { t } = useI18n();
+const aiHost = useAiUiHost();
 const props = withDefaults(
   defineProps<{
     localAgent?: boolean;
@@ -382,7 +383,7 @@ const mentionRange = ref<{ from: number; to: number } | null>(null);
 const mentionActiveIndex = ref(0);
 const mentionMenu = ref<HTMLElement | null>(null);
 const inlineMentions = shallowRef(new Map<string, ComposerMention>());
-const textareaMaxPx = COMPOSER_TEXTAREA_MAX_PX;
+const textareaMaxPx = aiHost.COMPOSER_TEXTAREA_MAX_PX;
 let dismissedTrigger: string | null = null;
 
 watch(mentionQuery, (query) => emit('knowledge-query', query));

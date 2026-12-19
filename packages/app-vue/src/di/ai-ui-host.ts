@@ -4,7 +4,8 @@ import { useRecentKnowledgeNotes } from '@memoflow/repository-ui';
 import { useTask } from '@memoflow/task-ui';
 import { useGoal } from '@memoflow/goal-ui';
 import { AddProviderInstanceDialog } from '@memoflow/setting-ui/host';
-import { bindAiUiHost, type AiUiHost } from '@memoflow/ai-ui/host';
+import { AI_UI_HOST_KEY, type AiUiHost } from '@memoflow/ai-ui/host';
+import type { App } from 'vue';
 import {
   resetWorkspaceEvents,
   subscribeWorkspaceEvents,
@@ -33,7 +34,8 @@ import { renderSafeMarkdown } from '../shared/utils/safe-markdown';
 import { isPluginTabModule, useAppShellStore } from '../layouts/shell/useAppShellStore';
 import { installPlatformRendererHost } from './platform-ui-host';
 
-export function installAiUiHost(): void {
+/** Build the AI renderer host from the composition-root capabilities. */
+export function createAiUiHost(): AiUiHost {
   // The AI surfaces take narrow `Pick` seams of the Goal/Task/Repository
   // clients (#1677). The host keys still carry the full services at runtime;
   // binding each key to the seam it exposes is a pure type-level alignment
@@ -41,7 +43,7 @@ export function installAiUiHost(): void {
   const goalServiceKey: AiUiHost['GOAL_SERVICE_KEY'] = GOAL_SERVICE_KEY;
   const taskServiceKey: AiUiHost['TASK_SERVICE_KEY'] = TASK_SERVICE_KEY;
   const repositoryServiceKey: AiUiHost['REPOSITORY_SERVICE_KEY'] = REPOSITORY_SERVICE_KEY;
-  bindAiUiHost({
+  return {
     ...installPlatformRendererHost(),
     AddProviderInstanceDialog,
     useGoalNativeSurface: (...args) => useGoalNativeSurface(...args),
@@ -91,5 +93,16 @@ export function installAiUiHost(): void {
     },
     useLabelCatalog,
     useTaskNativeSurface,
-  });
+  };
+}
+
+/**
+ * Provide the AI host into the renderer's Vue provide/inject tree (#1677
+ * 决策 2). Returns the created host so callers/tests can provide the same
+ * instance without re-installing a module-level singleton.
+ */
+export function installAiUiHost(app: App): AiUiHost {
+  const host = createAiUiHost();
+  app.provide(AI_UI_HOST_KEY, host);
+  return host;
 }

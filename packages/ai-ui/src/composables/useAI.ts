@@ -14,8 +14,7 @@ import type {
   CommitAIProviderReplacementReq,
 } from '@memoflow/ai-contracts';
 import { unwrap } from '@memoflow/transport-contracts/result';
-import { AI_CLIENT_KEY, AI_CONFIGURATION_REVISION_KEY } from '../ai-ui-host';
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import {
   readNewSessionDefault,
   readStickySelection,
@@ -28,13 +27,14 @@ import {
  * Result ports (residual 96–98); message/stream/agent still throw-unwrap.
  */
 export function useAI() {
-  const client = aiUiHost.useStrictInject(AI_CLIENT_KEY, 'AIClient');
-  const configurationRevision = inject(AI_CONFIGURATION_REVISION_KEY, undefined);
+  const aiHost = useAiUiHost();
+  const client = aiHost.useStrictInject(aiHost.AI_CLIENT_KEY, 'AIClient');
+  const configurationRevision = inject(aiHost.AI_CONFIGURATION_REVISION_KEY, undefined);
   const invalidateConfiguration = () => {
     if (configurationRevision) configurationRevision.value++;
   };
   // New-session Composer memory is identity-scoped, exactly like model preferences.
-  const resolveIdentityScope = aiUiHost.useServerStateIdentityScope();
+  const resolveIdentityScope = aiHost.useServerStateIdentityScope();
   const composerDefaults = {
     readNewSessionDefault: () => readNewSessionDefault(resolveIdentityScope()),
     writeNewSessionDefault: (value: {

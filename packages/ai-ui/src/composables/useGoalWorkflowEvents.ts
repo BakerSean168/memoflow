@@ -1,4 +1,4 @@
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import { ref, watch } from 'vue';
 import {
   GoalWorkflowLiveActionJournalSchema,
@@ -16,6 +16,7 @@ export function useGoalWorkflowEvents(options: {
   project: (run: GoalRun | null) => Promise<void>;
   missing?: () => void;
 }) {
+  const aiHost = useAiUiHost();
   const connected = ref(false);
   watch(
     () => {
@@ -131,7 +132,7 @@ export function useGoalWorkflowEvents(options: {
       };
       const connect = async () => {
         try {
-          await aiUiHost.subscribeWorkspaceEvents(options.runtime, {
+          await aiHost.subscribeWorkspaceEvents(options.runtime, {
             cursor,
             signal: controller.signal,
             onEvent: receive,

@@ -1,5 +1,3 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
 import { describe, expect, it } from 'vitest';
 import { inferWorkflowMode } from './workflowIntent';
 

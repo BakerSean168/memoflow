@@ -123,7 +123,7 @@ export function installDesktopAppServices(
 
   const resultIpcClient = createResultIpcClient({ bridge });
 
-  installAiUiHost();
+  installAiUiHost(app);
   installSettingUiHost();
 
   app.provide(ACCOUNT_SERVICE_KEY, createAccountIpcClient(resultIpcClient));

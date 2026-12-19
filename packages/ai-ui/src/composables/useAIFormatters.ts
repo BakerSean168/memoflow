@@ -1,6 +1,6 @@
 import { useI18n } from 'vue-i18n';
 import type { ChatItem } from './types';
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 
 /** One formatter per locale/options pair; message lists re-render on every stream tick. */
 const dateFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -24,14 +24,14 @@ function dateFormatter(
  * during render subscribes the message list to 12/24-hour, date-style, timezone
  * and locale changes, so a settings switch applies without a remount.
  */
-function productTime() {
-  const host = aiUiHost as typeof aiUiHost | undefined;
-  if (!host || typeof host.getProductTime !== 'function') return null;
+function productTime(host: ReturnType<typeof useAiUiHost>) {
+  if (typeof host.getProductTime !== 'function') return null;
   void host.productTimeRevision.value;
   return host.getProductTime();
 }
 
 export function useAIFormatters() {
+  const aiHost = useAiUiHost();
   const { t, locale } = useI18n();
 
   function typingPlaceholder(item: ChatItem): string {
@@ -53,7 +53,7 @@ export function useAIFormatters() {
    */
   function formatMessageTimestamp(createdAt?: number, nowMs = Date.now()): string {
     if (createdAt === undefined || !Number.isFinite(createdAt)) return '';
-    const time = productTime();
+    const time = productTime(aiHost);
     if (!time) return formatMessageTimestampFallback(createdAt, nowMs);
     const clock = time.format.hm(createdAt);
     const dayDiff = time.calendar.diffCalendarDays(nowMs, createdAt);
@@ -64,7 +64,7 @@ export function useAIFormatters() {
 
   function formatMessageTimestampTooltip(createdAt?: number): string {
     if (createdAt === undefined || !Number.isFinite(createdAt)) return '';
-    const time = productTime();
+    const time = productTime(aiHost);
     if (time) return time.format.dateTime(createdAt);
     return dateFormatter(locale.value, 'tooltip', {
       dateStyle: 'long',

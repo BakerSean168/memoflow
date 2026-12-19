@@ -185,7 +185,7 @@
           <div
             v-if="recentKnowledgeNotesEmailVerificationRequired"
             class="space-y-1 rounded-lg px-3 py-2 text-sm"
-            :class="aiUiHost.semanticToneStatusClass('warning')"
+            :class="aiHost.semanticToneStatusClass('warning')"
             data-testid="ai-sidebar-email-verification"
             role="status"
           >
@@ -211,7 +211,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import MemoFlowAiIcon from './MemoFlowAiIcon.vue';
 import AINativeSessionList from './AINativeSessionList.vue';
 import AIConversationSidebarRow from './AIConversationSidebarRow.vue';
@@ -289,6 +289,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const aiHost = useAiUiHost();
 
 const showingArchive = ref(false);
 const visibleConversations = computed(() =>

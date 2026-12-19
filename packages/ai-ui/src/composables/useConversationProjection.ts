@@ -1,7 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { AssistantRuntimeChoice, AIRuntimeUsage } from '@memoflow/ai-contracts';
-import { aiUiHost } from '../ai-ui-host';
+import { useAiUiHost } from '../ai-ui-host';
 import { type ChatRunTiming } from './agentActivity';
 import type { ChatItem, ConversationSummary } from './types';
 import type { UseAIChatSessionOptions } from './useAIChatSession';
@@ -50,6 +50,7 @@ export function useConversationProjection(input: {
   startNewConversation: () => void;
 }) {
   const { options } = input;
+  const aiHost = useAiUiHost();
   const { t } = useI18n();
 
   const chatConversationId = ref('');
@@ -57,7 +58,7 @@ export function useConversationProjection(input: {
   const historyIncomplete = ref(false);
   const findHistory = shallowRef<ThreadFindHistory>();
   const observedActiveRun = ref(false);
-  const identityScope = aiUiHost.useServerStateIdentityScope();
+  const identityScope = aiHost.useServerStateIdentityScope();
   const chatTimeline = ref<ChatItem[]>([]);
   const conversationTitle = ref('');
   const conversationListLoading = ref(false);

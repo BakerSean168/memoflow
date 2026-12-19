@@ -1,5 +1,3 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
 import { createPinia, setActivePinia } from 'pinia';
 import { useAppShellStore } from '@ai-ui-test-host/layouts/shell/useAppShellStore';
 import { canLeaveBusinessSurface } from '@ai-ui-test-host/layouts/shell/surface-leave-protocol';

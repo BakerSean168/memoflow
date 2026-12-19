@@ -1,5 +1,3 @@
-import { installAiUiHost } from '@ai-ui-test-host/di/ai-ui-host';
-installAiUiHost();
 import { installGoalUiHost } from '@ai-ui-test-host/di/goal-ui-host';
 installGoalUiHost();
 import { mount } from '@vue/test-utils';
