@@ -72,7 +72,9 @@ export interface ShellAccountSurface {
   goVerifyEmail: () => void;
 }
 
-export function useShellAccountSurface(options: UseShellAccountSurfaceOptions): ShellAccountSurface {
+export function useShellAccountSurface(
+  options: UseShellAccountSurfaceOptions,
+): ShellAccountSurface {
   const { isDesktop, closeOverlaySidebar, onOpenCloudConnection } = options;
   const router = useRouter();
 
