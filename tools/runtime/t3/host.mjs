@@ -1,3 +1,4 @@
+import { bindBusinessHost } from './business-host.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -26,6 +27,7 @@ export async function openProfile({
   signal,
   shellEnvironmentPrepared = false,
   testClient = false,
+  businessTools,
 }) {
   signal.throwIfAborted();
   const t3Home = path.join(profileDir, 't3code');
@@ -46,7 +48,7 @@ export async function openProfile({
     cwd: t3Home,
     windowsHide: true,
     detached: process.platform !== 'win32',
-    stdio: ['ignore', 'ignore', 'ignore', 'pipe'],
+    stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'ipc'],
     env: {
       ...childEnv,
       T3CODE_HOME: t3Home,
@@ -63,6 +65,7 @@ export async function openProfile({
   );
   child.once('error', (error) => controller.abort(error));
   const lifetime = AbortSignal.any([signal, controller.signal]);
+  const drainBusiness = bindBusinessHost(child, businessTools, lifetime);
   let stopping;
   const stop = () => (stopping ??= Promise.resolve().then(terminate));
   async function terminate() {
@@ -86,6 +89,7 @@ export async function openProfile({
     const timer = setTimeout(() => child.kill('SIGKILL'), 5000);
     try {
       await exited;
+      await drainBusiness();
     } finally {
       clearTimeout(timer);
     }

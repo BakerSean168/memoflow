@@ -931,7 +931,10 @@ onBeforeUnmount(() => {
             :aria-hidden="aiControlsAvailable && shellState === 'focus' ? true : undefined"
             :data-shell-hidden="aiControlsAvailable && shellState === 'focus' ? 'true' : undefined"
             :inert="aiControlsAvailable && shellState === 'focus'"
-            :class="!aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1'"
+            :class="[
+              !aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1',
+              { 'workspace-primary-surface--gutter': hasT3Host && shellState === 'split' },
+            ]"
           >
             <T3Surface
               v-if="hasT3Host && aiControlsAvailable"
@@ -1183,6 +1186,7 @@ onBeforeUnmount(() => {
 }
 
 .workspace-content-well {
+  --resizer-half-width: 6px;
   --background: var(--workspace-primary);
   margin: 4px var(--workspace-edge-inset) 6px var(--workspace-sidebar-gap);
   border-radius: var(--workspace-well-radius);
@@ -1196,6 +1200,11 @@ onBeforeUnmount(() => {
 .workspace-primary-surface {
   --background: var(--workspace-primary);
   background: hsl(var(--workspace-primary));
+}
+
+/* Native child views sit above CSS stacking contexts. Keep the full hit area in Vue. */
+.workspace-primary-surface--gutter {
+  padding-right: var(--resizer-half-width);
 }
 
 .workspace-business-host {
@@ -1247,7 +1256,7 @@ onBeforeUnmount(() => {
   top: 0;
   z-index: 40;
   height: 100%;
-  width: 12px;
+  width: calc(2 * var(--resizer-half-width));
   cursor: col-resize;
   touch-action: none;
   background: transparent;
@@ -1288,7 +1297,7 @@ onBeforeUnmount(() => {
 }
 
 .workspace-resizer--left {
-  left: -6px;
+  left: calc(-1 * var(--resizer-half-width));
 }
 
 @media (max-width: 1199px) {

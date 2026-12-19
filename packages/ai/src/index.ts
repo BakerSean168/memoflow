@@ -202,3 +202,4 @@ export {
 } from './server/t3-engine/mcp/agent-tools-service';
 export type { McpSecretStorePort } from './server/t3-engine/mcp/mcp-server-secrets';
 export type { McpProviderSessionTools } from './server/t3-engine/mcp/mcp-session';
+export { executeAuthorized, PermissionDeniedError } from './server/permissions/authorize';

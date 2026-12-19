@@ -31,15 +31,7 @@ import { createNotificationIpcClient } from '@memoflow/notification-client';
 
 import { createRoutineIpcClient } from '@memoflow/routine-client';
 import { createSettingIpcClient } from '@memoflow/setting-client';
-import {
-  createAIIpcClient,
-  createAssistantRuntimeIpcClient,
-  createLocalAgentIpcClient,
-  createAgentRegistryIpcClient,
-  createAgentToolsIpcClient,
-  createRuntimeUsageIpcClient,
-  createWorkflowRuntimeIpcClient,
-} from '@memoflow/ai-client';
+import { createAIIpcClient } from '@memoflow/ai-client';
 import { createDataPortabilityIpcClient } from '@memoflow/data-portability/client';
 import {
   ACCOUNT_SERVICE_KEY,
@@ -58,13 +50,6 @@ import {
   NOTIFICATION_SERVICE_KEY,
   SETTING_SERVICE_KEY,
   AI_CLIENT_KEY,
-  AI_AGENT_REGISTRY_KEY,
-  AI_AGENT_TOOLS_KEY,
-  AI_CONFIGURATION_REVISION_KEY,
-  AI_LOCAL_AGENT_KEY,
-  AI_ASSISTANT_RUNTIME_KEY,
-  AI_RUNTIME_USAGE_KEY,
-  AI_WORKFLOW_RUNTIME_KEY,
   DATA_PORTABILITY_SERVICE_KEY,
   DESKTOP_AUTH_API_KEY,
   DESKTOP_BRIDGE_KEY,
@@ -74,7 +59,6 @@ import {
   MODULE_CAPSULES_KEY,
   LOGOUT_HANDLER_KEY,
   DESKTOP_ACCESS_SNAPSHOT_KEY,
-  ASSISTANT_SURFACE_KEY,
   defaultModuleCapsules,
 } from '@memoflow/app-vue/di';
 import { createGoalDraftCheckpointStore } from '@memoflow/goal-ui';
@@ -171,21 +155,12 @@ export function installDesktopAppServices(
 
   app.provide(SETTING_SERVICE_KEY, createSettingIpcClient(resultIpcClient));
 
-  app.provide(AI_LOCAL_AGENT_KEY, createLocalAgentIpcClient(resultIpcClient));
   app.provide(AI_CLIENT_KEY, createAIIpcClient(resultIpcClient));
-  app.provide(AI_AGENT_REGISTRY_KEY, createAgentRegistryIpcClient(resultIpcClient));
-  app.provide(AI_AGENT_TOOLS_KEY, createAgentToolsIpcClient(resultIpcClient));
-  app.provide(AI_CONFIGURATION_REVISION_KEY, ref(0));
-  app.provide(AI_ASSISTANT_RUNTIME_KEY, createAssistantRuntimeIpcClient(resultIpcClient));
-  app.provide(AI_RUNTIME_USAGE_KEY, createRuntimeUsageIpcClient(resultIpcClient));
-  app.provide(AI_WORKFLOW_RUNTIME_KEY, createWorkflowRuntimeIpcClient(resultIpcClient));
 
   app.provide(DATA_PORTABILITY_SERVICE_KEY, createDataPortabilityIpcClient(resultIpcClient));
 
   // V2 shell capsule navigation (UI_REDESIGN_V2_PLAN §2.2 / Brief §12-4)
   app.provide(MODULE_CAPSULES_KEY, defaultModuleCapsules);
-  // Residual 349: Desktop renderer advertises the 'desktop' assistant surface.
-  app.provide(ASSISTANT_SURFACE_KEY, 'desktop');
 
   // Generic desktop bridge used by business IPC recovery and window controls.
   app.provide(DESKTOP_AUTH_API_KEY, bridge);

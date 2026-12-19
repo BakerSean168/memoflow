@@ -192,7 +192,7 @@ export class DesktopProfileRuntimeManager {
     }
     if (!this.t3) {
       const abort = new AbortController();
-      const pending = openDesktopT3(active.profileResolver.profileDir, abort.signal);
+      const pending = openDesktopT3(active.profileResolver.profileDir, abort.signal, active.db);
       const owner = { abort, pending };
       this.t3 = owner;
       const clear = () => {

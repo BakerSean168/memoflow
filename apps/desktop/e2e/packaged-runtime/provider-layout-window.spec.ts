@@ -1,4 +1,5 @@
 import { registerLocalProfile } from '../support/profile-access';
+import { expectT3Surface } from '../support/t3-surface';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,108 +7,106 @@ import { expect, test } from '@playwright/test';
 import { _electron as electron, type ElectronApplication } from 'playwright';
 import { createIsolatedNativeAgentEnvironment } from './isolated-native-env';
 
-const packagedExe = process.env.MEMOFLOW_PACKAGED_EXECUTABLE;
-// Fresh Desktop profiles seed only the removable Codex and DSH instances
-// (#1528); every other native Agent is added explicitly from the catalog.
-const expectedProviderIds = ['codex', 'dsh'];
+test.skip(process.platform !== 'win32', 'Windows native window layout acceptance');
 
-test.skip(process.platform !== 'win32', 'Windows packaged Provider layout acceptance');
-
-test('packaged Windows Providers maintain 80px rows and responsive details at 840/1280/1600', async ({}, testInfo) => {
-  test.setTimeout(180_000);
-  expect(packagedExe, 'MEMOFLOW_PACKAGED_EXECUTABLE is required').toBeTruthy();
-  expect(fs.existsSync(packagedExe!), 'Packaged executable must exist').toBe(true);
-  const fixtureRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'memoflow-provider-window-'));
-  const sanitizedEnvironment = createIsolatedNativeAgentEnvironment(fixtureRoot);
-  let app: ElectronApplication | null = null;
+test('T3 chat and settings follow the desktop layout and preserve the draft', async () => {
+  test.setTimeout(240_000);
+  const local = process.env.MEMOFLOW_T3_LOCAL_E2E === '1';
+  const executablePath = local ? undefined : process.env.MEMOFLOW_PACKAGED_EXECUTABLE;
+  if (!local) expect(executablePath).toBeTruthy();
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'memoflow-t3-window-'));
+  let app: ElectronApplication | undefined;
   try {
     app = await electron.launch({
-      executablePath: packagedExe!,
-      args: ['--disable-gpu', '--disable-dev-shm-usage', '--lang=zh-CN'],
+      executablePath,
+      args: [
+        '--disable-gpu',
+        '--lang=zh-CN',
+        ...(local ? [path.resolve('dist-electron/main.cjs')] : []),
+      ],
       env: {
-        ...sanitizedEnvironment,
-        MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: path.join(fixtureRoot, 'profile'),
+        ...createIsolatedNativeAgentEnvironment(root),
+        HOME: root,
+        USERPROFILE: root,
+        APPDATA: root,
+        LOCALAPPDATA: root,
+        MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: path.join(root, 'profile'),
+        MEMOFLOW_API_URL: 'http://127.0.0.1:59999/api/v1',
         ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
       },
     });
-    const page = await registerLocalProfile(app, await app.firstWindow({ timeout: 45_000 }));
-    await expect(page.getByTestId('app-shell')).toBeVisible({ timeout: 45_000 });
+    const page = await registerLocalProfile(app, await app.firstWindow({ timeout: 45000 }));
+    const chat = await expectT3Surface(app, page, 'chat');
+    await app.evaluate(
+      ({ webContents }, id) =>
+        webContents
+          .fromId(id)!
+          .executeJavaScript(
+            `document.querySelector('[contenteditable="true"]').focus(); document.execCommand('insertText',false,'MemoFlow draft')`,
+          ),
+      chat,
+    );
     await page.evaluate(() => {
-      window.location.hash = '#/settings?tab=ai';
+      location.hash = '#/goals';
     });
-    const settings = page.getByTestId('ai-settings-panel');
-    await expect(settings).toBeVisible({ timeout: 45_000 });
-    const list = settings.getByTestId('ai-provider-list');
-    // The settings panel mounts before its async native Registry query finishes.
-    // Prove all current native rows arrived before taking the ordered DOM snapshot.
-    await expect(list.getByRole('listitem')).toHaveCount(expectedProviderIds.length, {
-      timeout: 30_000,
-    });
-    const order = await list
-      .locator('[data-testid^="ai-provider-select-agent:"]')
-      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')?.split(':')[1]));
-    expect(order).toEqual(expectedProviderIds);
-    await settings.getByTestId('ai-provider-select-agent:codex').click();
-    await expect(settings.getByTestId('ai-provider-detail')).toBeVisible();
-    await expect(settings.getByText(/已认证为|Authenticated as/i)).toHaveCount(0); // Empty native Home must not expose real account metadata.
-    await expect(settings.getByTestId('ai-provider-detail-toggle')).toHaveCount(0);
-    for (const colorScheme of ['dark', 'light'] as const) {
-      await page.emulateMedia({ colorScheme });
-      for (const width of [840, 1280, 1600]) {
-        await page.setViewportSize({ width, height: 960 });
-        const metrics = await page.evaluate(() => {
-          const listEl = document.querySelector('[data-testid="ai-provider-list"]')!;
-          const detailEl = document.querySelector('[data-testid="ai-provider-detail"]')!;
-          const rect = (el: Element) => {
-            const { left, top, right, bottom } = el.getBoundingClientRect();
-            return { left, top, right, bottom };
-          };
-          return {
-            innerWidth: window.innerWidth,
-            scrollWidth: document.documentElement.scrollWidth,
-            list: rect(listEl),
-            detail: rect(detailEl),
-            rowHeights: Array.from(
-              listEl.querySelectorAll('[role="listitem"]'),
-              (el) => el.getBoundingClientRect().height,
+    const shell = page.getByTestId('app-shell');
+    const focus = page.getByTestId('business-panel-focus-toggle');
+    const toggle = page.getByTestId('shell-right-panel-toggle');
+    await expect(shell).toHaveAttribute('data-shell-state', 'split');
+    const divider = page.getByTestId('business-panel-resizer');
+    const before = await divider.getAttribute('aria-valuenow');
+    await divider.hover();
+    await page.mouse.down();
+    const rect = (await divider.boundingBox())!;
+    await page.mouse.move(rect.x - 48, rect.y + rect.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect(divider).not.toHaveAttribute('aria-valuenow', before!);
+    expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
+    await focus.click();
+    await expect(shell).toHaveAttribute('data-shell-state', 'focus');
+    await expect
+      .poll(() =>
+        app!.evaluate(({ BrowserWindow, WebContentsView }) =>
+          BrowserWindow.getAllWindows().some((win) =>
+            win.contentView.children.some(
+              (child) => child instanceof WebContentsView && child.getVisible(),
             ),
-          };
-        });
-        expect(metrics.innerWidth).toBe(width);
-        expect(metrics.scrollWidth).toBeLessThanOrEqual(width + 1);
-        expect(metrics.rowHeights).toHaveLength(expectedProviderIds.length);
-        for (const rowHeight of metrics.rowHeights) {
-          expect(Math.abs(rowHeight - 80)).toBeLessThan(1);
-        }
-        if (width >= 1280) {
-          expect(metrics.detail.left).toBeGreaterThanOrEqual(metrics.list.right - 1);
-        } else {
-          expect(metrics.detail.top).toBeGreaterThanOrEqual(metrics.list.bottom - 1);
-        }
-        await testInfo.attach('providers-' + colorScheme + '-' + width + '.png', {
-          body: await settings.screenshot({ animations: 'disabled' }),
-          contentType: 'image/png',
-        });
-      }
+          ),
+        ),
+      )
+      .toBe(false);
+    await toggle.click();
+    expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
+    await toggle.click();
+    await focus.click();
+    await expect(shell).toHaveAttribute('data-shell-state', 'split');
+    expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
+    await page.evaluate(() => {
+      location.hash = '#/settings?tab=ai';
+    });
+    for (const width of [840, 1280, 1600]) {
+      await app.evaluate(({ BrowserWindow }, width) => {
+        const win = BrowserWindow.getAllWindows().find((w) => w.contentView.children.length)!;
+        win.unmaximize();
+        win.setContentSize(width, 900);
+      }, width);
+      await expectT3Surface(app, page, 'providers');
     }
-    const button = settings.getByTestId('ai-provider-select-agent:codex');
-    // Real keyboard traversal must focus the trigger from the adjacent switch;
-    // Playwright focus() alone may reuse an existing pointer-focused element.
-    await button.focus();
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Shift+Tab');
-    await expect(button).toBeFocused();
-    const tooltip = page.locator('[role="tooltip"]');
-    await expect(button).toHaveAttribute('data-state', 'instant-open');
-    await expect(button).toHaveAttribute('aria-describedby', /reka-tooltip-content/);
-    // Reka provides an aria-described-by node; use DOM role locator for its portal
-    // because Playwright getByRole() filters the accessibility-hidden visual twin.
-    await expect(tooltip).toBeVisible({ timeout: 5000 });
-    await button.press('Escape');
-    await expect(tooltip).toHaveCount(0);
-    await expect(button).toBeFocused();
+    await page.getByTestId('settings-tab-ai-tools').click();
+    await expectT3Surface(app, page, 'tools');
+    await page.getByTestId('settings-close').click();
+    expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
+    expect(
+      await app.evaluate(
+        ({ webContents }, id) =>
+          webContents
+            .fromId(id)!
+            .executeJavaScript(`document.querySelector('[contenteditable="true"]').textContent`),
+        chat,
+      ),
+    ).toContain('MemoFlow draft');
   } finally {
-    if (app) await app.close();
-    fs.rmSync(fixtureRoot, { recursive: true, force: true });
+    await app?.close();
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   }
 });

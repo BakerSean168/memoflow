@@ -8,7 +8,13 @@ import { withAuthenticatedValue, type AIElectronHandlerDeps } from './context';
  */
 export function registerKnowledgeAnalyticsHandlers(
   ctx: IElectronModuleContext,
-  deps: AIElectronHandlerDeps,
+  deps: {
+    readonly instance: Pick<
+      AIElectronHandlerDeps['instance'],
+      'knowledge' | 'evaluationOperations'
+    >;
+    readonly installed: string[];
+  },
 ): void {
   const { instance: aiModule, installed } = deps;
   const { knowledge, evaluationOperations } = aiModule;

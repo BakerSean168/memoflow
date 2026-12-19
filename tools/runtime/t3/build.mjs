@@ -33,7 +33,10 @@ const destination = path.join(root, 'dist/t3');
 // apps/server/dist/client. `build:bundle` alone only packs the server and would
 // ship a runtime with no web page.
 pnpm('--filter', '@t3tools/web', 'run', 'build');
-pnpm('--filter', 't3', 'run', 'build:bundle');
+execFileSync(process.execPath, [path.join(import.meta.dirname, 'pack-server.mjs')], {
+  cwd: path.join(cwd, 'apps/server'),
+  stdio: 'inherit',
+});
 cpSync(path.join(cwd, 'apps/web/dist'), path.join(cwd, 'apps/server/dist/client'), {
   recursive: true,
 });

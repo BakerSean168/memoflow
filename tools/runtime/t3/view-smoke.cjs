@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, shell } = require('electron');
 const { mkdtempSync, rmSync } = require('node:fs');
 const path = require('node:path');
 const { tmpdir } = require('node:os');
@@ -41,6 +41,10 @@ async function run() {
     shellEnvironmentPrepared: true,
   });
   owner = new BrowserWindow({ show: false, width: 1050, height: 750 });
+  const external = [];
+  shell.openExternal = async (url) => {
+    external.push(url);
+  };
   const { createViews } = require(path.join(root, 'host.cjs'));
   views = createViews(owner, connection);
   const bounds = { x: 0, y: 50, width: 900, height: 650 };
@@ -65,6 +69,24 @@ async function run() {
         break;
     }
     console.log(route, state);
+    if (surface === 'providers') {
+      await web.executeJavaScript(
+        `(() => {
+        const tab = window.open('', '_blank');
+        tab.opener = null;
+        const link = tab.document.createElement('a');
+        link.rel='noreferrer';
+        link.href='https://example.invalid/auth';
+        tab.document.body.append(link);
+        link.click();
+      })()`,
+        true,
+      );
+      for (let i = 0; i < 30 && !external.length; i++)
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      if (external.length !== 1 || external[0] !== 'https://example.invalid/auth')
+        throw new Error('External navigation failed');
+    }
     if (
       surface !== 'chat' &&
       (await web.executeJavaScript(

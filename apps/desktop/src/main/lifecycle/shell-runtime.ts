@@ -325,7 +325,6 @@ export async function initializeShellRuntime(
         await cloudConnectionManager.restore(descriptor);
       },
       getMainRuntime: deps.getMainRuntime,
-      windowManager,
       maintenanceChecks,
       active,
     });

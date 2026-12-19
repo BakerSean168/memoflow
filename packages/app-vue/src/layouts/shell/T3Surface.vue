@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inject, onMounted, onBeforeUnmount, ref, watchEffect } from 'vue';
+import { computed, inject, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { AIChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_ACCESS_SNAPSHOT_KEY, DESKTOP_BRIDGE_KEY } from '../../di/keys';
 
@@ -12,27 +12,41 @@ let frame = 0;
 let last = '';
 let revision = 0;
 let active: { profileId: string; surface: string } | undefined;
+const profile = computed(() =>
+  access?.value?.unlockState === 'UNLOCKED' ? access.value.profile?.profileId : undefined,
+);
+
+// The settings dialog owns its native surface. A nested modal masks the entire
+// window, but floating controls in the business pane only mask their own bounds.
+function isCovered(el: HTMLElement, rect: DOMRect) {
+  if (el.closest('[inert], [role="dialog"][data-state="closed"]')) return true;
+  const layers = document.querySelectorAll(
+    'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-side][data-state]',
+  );
+  for (const layer of layers) {
+    if (layer.contains(el)) continue;
+    const box = layer.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) continue;
+    if (layer.matches('dialog[open], [role="alertdialog"], [role="dialog"]:not([data-side])'))
+      return true;
+    if (
+      box.left < rect.right &&
+      box.right > rect.left &&
+      box.top < rect.bottom &&
+      box.bottom > rect.top
+    )
+      return true;
+  }
+  return false;
+}
+
 function publish() {
   const el = slot.value;
-  const profileId = access?.value?.unlockState === 'UNLOCKED' && access.value.profile?.profileId;
-  if (!el || !bridge || !profileId) return;
+  const profileId = profile.value;
+  if (!el || !bridge || !profileId || props.hidden || document.hidden) return hide();
   const rect = el.getBoundingClientRect();
-  const dialog = el.closest('[role="dialog"]');
-  const covered = Array.from(
-    document.querySelectorAll(
-      '[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]',
-    ),
-  ).some((node) => node !== dialog && !node.contains(el) && node.getClientRects().length);
-  const visible =
-    !props.hidden &&
-    !document.hidden &&
-    !covered &&
-    !el.closest('[inert]') &&
-    rect.width > 0 &&
-    rect.height > 0;
-  const bounds = visible
-    ? { x: rect.left, y: rect.top, width: rect.width, height: rect.height }
-    : null;
+  if (rect.width <= 0 || rect.height <= 0 || isCovered(el, rect)) return hide();
+  const bounds = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
   const data = { profileId, surface: props.surface, bounds };
   const key = JSON.stringify(data);
   if (key === last) return;
@@ -61,14 +75,10 @@ function hide() {
   active = undefined;
   last = '';
 }
-watchEffect(() => {
-  if (
-    props.hidden ||
-    access?.value?.unlockState !== 'UNLOCKED' ||
-    (active && active.profileId !== access.value.profile?.profileId)
-  )
-    hide();
-  if (!props.hidden && access?.value?.profile?.profileId) schedule();
+watch([profile, () => props.hidden, () => props.surface], () => {
+  hide();
+  failed.value = false;
+  if (!props.hidden && profile.value) schedule();
 });
 let resize: ResizeObserver;
 let overlays: MutationObserver;
@@ -80,7 +90,7 @@ onMounted(() => {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['inert', 'data-state', 'aria-hidden'],
+    attributeFilter: ['inert', 'data-state', 'data-side', 'aria-hidden', 'hidden', 'open'],
   });
   window.addEventListener('resize', schedule);
   document.addEventListener('scroll', schedule, true);

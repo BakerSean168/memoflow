@@ -1,3 +1,4 @@
+import type { T3BusinessTools } from './t3-business-tools';
 import { app } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,6 +12,7 @@ export interface T3ProfileConnection {
   close(): Promise<void>;
 }
 
+export const profileBusinessTools = new WeakMap<object, T3BusinessTools>();
 interface T3Host {
   openProfile(options: {
     profileDir: string;
@@ -18,10 +20,13 @@ interface T3Host {
     entry: string;
     signal: AbortSignal;
     env: NodeJS.ProcessEnv;
+    businessTools: T3BusinessTools;
   }): Promise<T3ProfileConnection>;
 }
 
-export async function openDesktopT3(profileDir: string, signal: AbortSignal) {
+export async function openDesktopT3(profileDir: string, signal: AbortSignal, db: object) {
+  const businessTools = profileBusinessTools.get(db);
+  if (!businessTools) throw new Error('T3 business tools unavailable');
   const root = app.isPackaged
     ? path.join(process.resourcesPath, 't3')
     : path.resolve(__dirname, '../../../dist/t3');
@@ -29,6 +34,7 @@ export async function openDesktopT3(profileDir: string, signal: AbortSignal) {
   const adapter: T3Host = await import(/* @vite-ignore */ url);
   return adapter.openProfile({
     profileDir,
+    businessTools,
     signal,
     env: process.env,
     executable: path.join(root, process.platform === 'win32' ? 'node.exe' : 'node'),

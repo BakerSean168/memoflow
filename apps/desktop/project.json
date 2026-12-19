@@ -15,7 +15,10 @@
       "executor": "nx:run-commands",
       "cache": false,
       "dependsOn": ["t3-build"],
-      "options": { "command": "node tools/runtime/t3/smoke.mjs" }
+      "options": {
+        "env": { "MEMOFLOW_T3_SMOKE": "1" },
+        "command": "pnpm exec vitest run --config apps/desktop/vitest.config.ts t3-business-tools.spec.ts --maxWorkers=1"
+      }
     },
     "build": {
       "executor": "nx:run-commands",

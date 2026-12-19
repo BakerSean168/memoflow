@@ -12,6 +12,7 @@ import type { DesktopUpdateService } from '../../di/types';
 import { ok } from '@memoflow/transport-contracts/result';
 import type { DesktopUpdateSnapshotDTO } from '@memoflow/desktop-contracts';
 import AppShell from './AppShell.vue';
+import T3Surface from './T3Surface.vue';
 import BusinessPanel from './BusinessPanel.vue';
 import { MAX_BUSINESS_TABS, MODULE_TITLE_KEYS, useAppShellStore } from './useAppShellStore';
 import { useTabObjectTitle } from './useTabTitle';
@@ -384,6 +385,7 @@ async function mountShell(
   attachTo?: Element,
   updateService?: DesktopUpdateService,
   aiControlsAvailable = true,
+  hasT3Host = false,
 ) {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -409,6 +411,7 @@ async function mountShell(
       plugins: [pinia, router, i18n],
       provide: {
         'memoflow.aiControlsAvailable': aiControlsAvailable,
+        'memoflow.t3Views': hasT3Host,
         [NOTIFICATION_UI_HOST_KEY as symbol]: notificationHost,
         [ACCOUNT_UI_HOST_KEY as symbol]: accountHost,
         ...(updateService ? { [DESKTOP_UPDATE_SERVICE_KEY as symbol]: updateService } : {}),
@@ -998,6 +1001,38 @@ describe('AppShell right-panel integration', () => {
     expect(wrapper.get('[data-testid="ai-chat-view"]').attributes('data-composer-visible')).toBe(
       'true',
     );
+    wrapper.unmount();
+  });
+
+  it('keeps the T3 chat mounted across both fullscreen controls and settings', async () => {
+    const { wrapper, store } = await mountShell('/goals', document.body, undefined, true, true);
+    store.setPanelWidth(640);
+    await nextTick();
+    const chat = wrapper.getComponent(T3Surface);
+    const column = wrapper.get('[data-testid="shell-ai-column"]');
+    const toggle = wrapper.get('[data-testid="business-panel-focus-toggle"]');
+    const header = wrapper.getComponent(WindowHeaderStub);
+    expect(wrapper.find('[data-testid="ai-chat-view"]').exists()).toBe(false);
+    expect(column.classes()).toContain('workspace-primary-surface--gutter');
+    await toggle.trigger('click');
+    expect(chat.props('hidden')).toBe(true);
+    header.vm.$emit('toggle-right-panel');
+    await flushPromises();
+    expect(chat.props('hidden')).toBe(false);
+    expect(column.classes()).not.toContain('workspace-primary-surface--gutter');
+    header.vm.$emit('toggle-right-panel');
+    await flushPromises();
+    expect(chat.props('hidden')).toBe(true);
+    await toggle.trigger('click');
+    expect(column.classes()).toContain('workspace-primary-surface--gutter');
+    await wrapper.get('[data-testid="shell-open-settings"]').trigger('click');
+    await flushPromises();
+    expect(chat.props('hidden')).toBe(true);
+    clickSettingsClose();
+    await flushPromises();
+    expect(chat.props('hidden')).toBe(false);
+    expect(wrapper.getComponent(T3Surface).element).toBe(chat.element);
+    expect(store.panelWidth).toBe(640);
     wrapper.unmount();
   });
 
