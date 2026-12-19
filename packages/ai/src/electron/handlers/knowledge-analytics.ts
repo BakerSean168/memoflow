@@ -1,6 +1,11 @@
 import { ipcMain } from 'electron';
 import { AIChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
-import { withAuthenticatedValue, type AIElectronHandlerDeps } from './context';
+import { createAuthenticatedIpcWrapper } from '@memoflow/host-runtime/electron-ipc';
+import type { AITransportModuleInstance } from '../../server/infrastructure';
+const withAuthenticatedValue = createAuthenticatedIpcWrapper({
+  unexpectedErrorCode: 'INTERNAL_ERROR',
+  unexpectedErrorMessage: 'AI operation failed',
+});
 
 /**
  * Knowledge note and analytics/evaluation channels.
@@ -8,7 +13,10 @@ import { withAuthenticatedValue, type AIElectronHandlerDeps } from './context';
  */
 export function registerKnowledgeAnalyticsHandlers(
   ctx: IElectronModuleContext,
-  deps: AIElectronHandlerDeps,
+  deps: {
+    readonly instance: Pick<AITransportModuleInstance, 'knowledge' | 'evaluationOperations'>;
+    readonly installed: string[];
+  },
 ): void {
   const { instance: aiModule, installed } = deps;
   const { knowledge, evaluationOperations } = aiModule;

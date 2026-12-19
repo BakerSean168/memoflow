@@ -243,6 +243,7 @@ export default {
     failed: '此步骤未完成，请从导入记录重试。',
     removedSource: '已移除的源 Profile',
     counts: '新增 {created}，更新 {updated}，保留 {skipped}',
+    t3Kept: 'T3 Code 会话和设置仅保留在源 Profile 中。',
     keepSource: '以下内容未完整复制，源 Profile 将保留：',
     sourceChanged: '源内容已发生变化，源 Profile 已保留。',
     verification: '同步确认：{server}；本机核验：{local}',

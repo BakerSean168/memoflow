@@ -53,10 +53,6 @@ import {
   bindNotificationReadPort,
 } from './modules/agent-gateway/notification.port';
 import { bindScheduleWrites } from './modules/agent-gateway/schedule.port';
-import {
-  bindAgentArchiveReadPort,
-  bindAssistantConversationReadPort,
-} from './modules/agent-gateway/ai-read.port';
 import { bindRoutineReadPort } from './modules/agent-gateway/routine-read.port';
 import { getTrustedWebOrigins } from './shared/infrastructure/config/web-origin.js';
 import {
@@ -89,7 +85,6 @@ import { composeRepository } from './runtime/compose-repository';
 import { composeSchedule } from './runtime/compose-schedule';
 import { composeSetting } from './runtime/compose-setting';
 import { composeDataPortability } from './runtime/compose-data-portability';
-import { composeAI } from './runtime/compose-ai';
 import {
   AccountClosedWorker,
   PrismaAccountClosureOperationRepository,
@@ -120,7 +115,6 @@ import { createTaskReminderScheduledHandlerRegistration } from '@memoflow/task/s
 import { ok } from '@memoflow/transport-contracts/result';
 import { toGoalReference, toKeyResultReference } from '@memoflow/goal-contracts';
 import { TaskWorkspaceQueryService } from '@memoflow/task';
-import { GetTaskDashboardUseCase } from '@memoflow/task/analytics';
 import { createTaskPrismaScheduleProjectionSource } from '@memoflow/task/schedule-projection';
 import { composeTask } from './runtime/compose-task';
 import { composeTaskWorkspaceApiModule } from './modules/task/task-workspace.module.js';
@@ -381,17 +375,6 @@ async function bootstrap(): Promise<void> {
     'task.reminder',
     taskComposed.notificationAttentionReader,
   );
-  const taskDashboardUseCase = new GetTaskDashboardUseCase(
-    taskComposed.taskPlanRepository,
-    taskComposed.taskOccurrenceRepository,
-    settingApiModule.userTimeContextPort,
-  );
-  const taskDashboardReadPort = {
-    getDashboard: async (identityId: string) => {
-      const result = await taskDashboardUseCase.execute(identityId);
-      return result.ok ? result.data : undefined;
-    },
-  };
   // Register the Task reminder fire handler so scheduled `task.reminder` work
   // (e.g. a one-time task + relative reminder) is executed by the registry-based
   // canonical handler registry owned by schedule orchestration.
@@ -434,23 +417,6 @@ async function bootstrap(): Promise<void> {
     knowledgeRelationReadPort: goalKnowledgeService,
     knowledgeContextReadPort: repositoryApiModule.knowledgeDocumentWorkspaceResolver,
   });
-  const aiComposed = composeAI({
-    db: prisma,
-    repositoryApiPort: repositoryApiModule.getApplicationPort(),
-    repositoryStorageBaseDir,
-    goalApplicationPort: goalComposed.applicationPort,
-    taskApplicationPort: taskComposed.applicationPort,
-    taskDashboardReadPort,
-    goalKnowledgeService,
-    knowledgeDocumentRefResolver: repositoryApiModule.knowledgeDocumentRefResolver,
-    routineCommandPort: routineComposed.routineCommandPort,
-    scheduleEventApi: scheduleApiModule.eventApi,
-    notificationInbox: notificationApiModule.inbox,
-    scheduleRepository: scheduleApiModule.repositories.scheduleRepository,
-    userTimeContextPort: settingApiModule.userTimeContextPort,
-    labelService,
-    workspaceEventsDatabase: env.DATABASE_URL ? { connectionString: env.DATABASE_URL } : undefined,
-  });
   const dataPortabilityApiModule = composeDataPortability({
     db: prisma,
     reconcileImportedProfile: scheduleOrchestrationModule.reconcileImportedProfile,
@@ -464,7 +430,6 @@ async function bootstrap(): Promise<void> {
       createLabelPortableCapability(labelService),
       goalComposed.portableCapability,
       taskComposed.portableCapability,
-      aiComposed.portableCapability,
     ],
   });
   // App-local infrastructure modules: DB-backed dependencies are bound by the
@@ -558,10 +523,6 @@ async function bootstrap(): Promise<void> {
     }),
     labels: bindLabelReadPort(labelService),
     notifications: bindNotificationReadPort(notificationApiModule.inbox),
-    assistantConversation: bindAssistantConversationReadPort(
-      aiComposed.assistantConversationExternal,
-    ),
-    agents: bindAgentArchiveReadPort(aiComposed.agentInstanceRead),
     routines: bindRoutineReadPort(routineComposed.routineQueryPort),
     audit: externalAgentAudit,
     auditQuery: createExternalAgentAuditQuery(prisma),
@@ -579,7 +540,6 @@ async function bootstrap(): Promise<void> {
     .register(settingApiModule) // ✅ 设置模块 (runtime composer)
     .register(taskComposed.module) // ✅ 任务模块
     .register(taskWorkspaceApiModule) // ✅ Task Workspace read composition
-    .register(aiComposed.module) // ✅ AI 模块 (runtime composer)
     .register(goalComposed.module) // ✅ 目标模块
     .register(goalWorkspaceApiModule) // ✅ Goal Workspace read composition
     .register(labelApiModule) // ✅ 共享标签目录

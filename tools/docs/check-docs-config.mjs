@@ -2,6 +2,7 @@ import { access, readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 const ROOT = process.cwd();
+const T3_SUBMODULE = path.join(ROOT, 'vendor', 't3code');
 const ADR_DIR = path.join(ROOT, 'docs/internals/decisions');
 const ADR_INDEX = path.join(ADR_DIR, 'README.md');
 const RETIRED_LEGACY_WORKSPACE = ['.', 'open', 'code'].join('');
@@ -47,6 +48,7 @@ const SKIP_DIRS = new Set([
   'coverage',
   'dist',
   'dist-electron',
+  'dist-package',
   'dist-renderer',
   'node_modules',
   'reports',
@@ -335,6 +337,8 @@ async function* walk(currentPath) {
 
     const fullPath = path.join(currentPath, entry.name);
     if (entry.isDirectory()) {
+      // The upstream OpenCode provider legitimately references its own workspace files.
+      if (fullPath === T3_SUBMODULE) continue;
       yield* walk(fullPath);
       continue;
     }

@@ -42,7 +42,7 @@ import type {
   AIProviderModelCatalogSnapshot,
 } from '@memoflow/ai-contracts';
 import { createAIHttpAdapters, type AIHttpAdapters } from './infrastructure-client/adapters/http';
-import { createAIIpcAdapters, type AIIpcAdapters } from './infrastructure-client/adapters/ipc';
+import type { AIIpcAdapters } from './infrastructure-client/adapters/ipc';
 
 export interface AIClientPort {
   getCapabilities(): Promise<Result<AICapabilities>>;
@@ -105,16 +105,7 @@ export interface AIClientPort {
   queryAnalytics(request: QueryAnalyticsReq): Promise<Result<QueryAnalyticsRes>>;
 }
 
-interface ProductAdapters {
-  readonly capabilities: AIHttpAdapters['capabilities'] | AIIpcAdapters['capabilities'];
-  readonly evaluationReport: AIHttpAdapters['evaluationReport'] | AIIpcAdapters['evaluationReport'];
-  readonly providerConfig: AIHttpAdapters['providerConfig'] | AIIpcAdapters['providerConfig'];
-  readonly conversation: AIHttpAdapters['conversation'] | AIIpcAdapters['conversation'];
-  readonly knowledge: AIHttpAdapters['knowledge'] | AIIpcAdapters['knowledge'];
-  readonly analytics: AIHttpAdapters['analytics'] | AIIpcAdapters['analytics'];
-}
-
-function createProductClient(adapters: ProductAdapters): AIClientPort {
+function createProductClient(adapters: AIHttpAdapters): AIClientPort {
   return {
     getCapabilities: () => adapters.capabilities.getCapabilities(),
     getEvaluationOverview: (request) => adapters.evaluationReport.getEvaluationOverview(request),
@@ -158,10 +149,6 @@ export function createAIHttpClient(httpClient: IResultHttpClient): AIClientPort 
   return createProductClient(createAIHttpAdapters(httpClient));
 }
 
-export function createAIIpcClient(ipcClient: IResultIpcClient): AIClientPort {
-  return createProductClient(createAIIpcAdapters(ipcClient));
-}
-
 export type { IResultHttpClient, IResultIpcClient, AIHttpAdapters, AIIpcAdapters };
 export { createAIHttpAdapters, createAIIpcAdapters } from './infrastructure-client/adapters';
 export {
@@ -173,22 +160,9 @@ export {
   type AssistantRuntimeHandlers,
   type AssistantRuntimeMessageCommand,
 } from './runtime-assistant';
-export {
-  WorkflowRuntimeHttpClient,
-  WorkflowRuntimeIpcClient,
-  createWorkflowRuntimeHttpClient,
-  createWorkflowRuntimeIpcClient,
-  type WorkflowRuntimeClient,
-  type WorkspaceEventStreamOptions,
-} from './runtime-workflow';
+export { type WorkflowRuntimeClient, type WorkspaceEventStreamOptions } from './runtime-workflow';
 
-export {
-  RuntimeUsageHttpClient,
-  RuntimeUsageIpcClient,
-  createRuntimeUsageHttpClient,
-  createRuntimeUsageIpcClient,
-  type RuntimeUsageClient,
-} from './runtime-usage';
+export { type RuntimeUsageClient } from './runtime-usage';
 export { createLocalAgentIpcClient, type LocalAgentClient } from './local-agent';
 export { createAgentToolsIpcClient, type AgentToolsClient } from './agent-tools';
 export {

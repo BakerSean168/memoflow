@@ -1,0 +1,125 @@
+const { app, BrowserWindow, shell } = require('electron');
+const { mkdtempSync, rmSync } = require('node:fs');
+const path = require('node:path');
+const { tmpdir } = require('node:os');
+const { pathToFileURL } = require('node:url');
+const root = mkdtempSync(path.join(tmpdir(), 'memoflow-t3-view-'));
+app.setPath('userData', root);
+const runtime = path.resolve(__dirname, '../../../dist/t3');
+let connection, owner, views;
+async function run() {
+  await app.whenReady();
+  require('esbuild').buildSync({
+    entryPoints: [path.resolve(__dirname, '../../../apps/desktop/src/main/ipc/t3-profile-ipc.ts')],
+    platform: 'node',
+    bundle: true,
+    external: ['electron'],
+    outfile: path.join(root, 'host.cjs'),
+  });
+  const { openProfile } = await import(pathToFileURL(path.join(runtime, 'adapter.mjs')).href);
+  const env = {
+    HOME: root,
+    USERPROFILE: root,
+    APPDATA: root,
+    LOCALAPPDATA: root,
+    TEMP: root,
+    TMP: root,
+    XDG_CONFIG_HOME: root,
+    XDG_DATA_HOME: root,
+    XDG_CACHE_HOME: root,
+    PATH: runtime,
+    SystemRoot: process.env.SystemRoot,
+    ComSpec: process.env.ComSpec,
+    PATHEXT: process.env.PATHEXT,
+  };
+  connection = await openProfile({
+    profileDir: root,
+    executable: path.join(runtime, process.platform === 'win32' ? 'node.exe' : 'node'),
+    entry: path.join(runtime, 'server/bin.mjs'),
+    signal: new AbortController().signal,
+    env,
+    shellEnvironmentPrepared: true,
+  });
+  owner = new BrowserWindow({ show: false, width: 1050, height: 750 });
+  const external = [];
+  shell.openExternal = async (url) => {
+    external.push(url);
+  };
+  const { createViews } = require(path.join(root, 'host.cjs'));
+  views = createViews(owner, connection);
+  const bounds = { x: 0, y: 50, width: 900, height: 650 };
+  let chat;
+  for (const surface of ['chat', 'providers', 'tools']) {
+    const route = surface === 'chat' ? '/' : '/settings/' + surface;
+    await views.show(surface, bounds, () => true);
+    const [view] = owner.contentView.children.filter((child) => child.getVisible());
+    if (surface === 'chat') chat = view;
+    const web = view.webContents;
+    let state;
+    for (let i = 0; i < 60; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      state = await web.executeJavaScript(
+        `({path:location.pathname,ready:!!document.querySelector('[data-workspace-area],[contenteditable="true"]'),settings:!!document.querySelector('[data-workspace-area="settings"]'),text:document.body.innerText.slice(0,120)})`,
+      );
+      if (
+        state.ready &&
+        ((route === '/' && state.path.startsWith('/draft/')) ||
+          (state.path === route && state.settings))
+      )
+        break;
+    }
+    console.log(route, state);
+    if (surface === 'providers') {
+      await web.executeJavaScript(
+        `(() => {
+        const tab = window.open('', '_blank');
+        tab.opener = null;
+        const link = tab.document.createElement('a');
+        link.rel='noreferrer';
+        link.href='https://example.invalid/auth';
+        tab.document.body.append(link);
+        link.click();
+      })()`,
+        true,
+      );
+      for (let i = 0; i < 30 && !external.length; i++)
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      if (external.length !== 1 || external[0] !== 'https://example.invalid/auth')
+        throw new Error('External navigation failed');
+    }
+    if (
+      surface !== 'chat' &&
+      (await web.executeJavaScript(
+        'document.querySelector("[data-workspace-area=settings-nav]")?.getClientRects().length > 0',
+      ))
+    )
+      throw new Error('Duplicate navigation');
+    if (
+      !state.ready ||
+      (surface === 'chat' && !state.path.startsWith('/draft/')) ||
+      (route !== '/' && (!state.settings || state.path !== route))
+    )
+      throw new Error('Unexpected T3 surface');
+  }
+  views.hide();
+  await views.show('chat', bounds, () => true);
+  if (!chat.getVisible() || chat.getBounds().y !== 50) throw new Error('Chat was not restored');
+}
+run()
+  .catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    views?.destroy();
+    owner?.destroy();
+    await connection?.close();
+    app.exit(process.exitCode || 0);
+  });
+app.on('quit', () => {
+  try {
+    rmSync(root, { recursive: true, force: true });
+  } catch {
+    /* Chromium may still hold files until process exit. */
+  }
+});

@@ -56,13 +56,11 @@ const emit = defineEmits<{ close: [] }>();
 const shellStore = settingHost.useAppShellStore();
 const desktopStartupService = inject(settingHost.DESKTOP_STARTUP_SERVICE_KEY, null);
 const desktopUpdateService = inject(settingHost.DESKTOP_UPDATE_SERVICE_KEY, null);
-const aiLocalAgent = inject(settingHost.AI_LOCAL_AGENT_KEY, null);
 const externalAgents = inject(settingHost.EXTERNAL_AGENT_SERVICE_KEY, null);
 
 const availability = computed(() => ({
   desktopStartup: desktopStartupService !== null,
   desktopUpdate: desktopUpdateService !== null,
-  aiLocalAgent: aiLocalAgent !== null,
   externalAgents: externalAgents !== null,
 }));
 // Registry-driven: entries, order and desktop availability are all owned by the
@@ -78,9 +76,6 @@ const settingsContentRef = ref<HTMLElement | null>(null);
 const settingsScrollRef = ref<HTMLElement | null>(null);
 let settingsResizeObserver: ResizeObserver | null = null;
 
-const aiPage = ref<'overview' | 'mcp-clients' | 'permissions' | 'activity'>('overview');
-const aiActivityTab = ref<'mcp' | 'permissions'>('mcp');
-
 const groups = computed(() =>
   sections.value.map((section) => ({
     value: section.id,
@@ -92,13 +87,6 @@ const groups = computed(() =>
 );
 
 function normalizeGroup(value: unknown): SettingsSectionId {
-  // Keep old Settings -> AI permissions deep links landing on the AI section when local agent is unavailable.
-  if (
-    value === 'ai-permissions' &&
-    !sections.value.some((section) => section.id === 'ai-permissions')
-  ) {
-    return 'ai';
-  }
   const candidate = value as SettingsSectionId;
   return sections.value.some((section) => section.id === candidate) ? candidate : 'appearance';
 }
@@ -119,59 +107,11 @@ const activeComponent = computed(() => {
   }
   return section.component;
 });
-const activeSectionProps = computed<Record<string, unknown>>(() => {
-  switch (activeTab.value) {
-    case 'ai':
-      return {
-        page: aiPage.value,
-        'onUpdate:page': (value: typeof aiPage.value) => {
-          aiPage.value = value;
-        },
-        activityTab: aiActivityTab.value,
-        'onUpdate:activityTab': (value: typeof aiActivityTab.value) => {
-          aiActivityTab.value = value;
-        },
-        mode: 'providers',
-      };
-    case 'ai-mcp':
-      return {
-        onOpenActivity: () => openAiActivity('mcp'),
-      };
-    case 'ai-permissions':
-      return {
-        onOpenActivity: () => openAiActivity('permissions'),
-      };
-    case 'ai-activity':
-      return {
-        tab: aiActivityTab.value,
-        'onUpdate:tab': (value: typeof aiActivityTab.value) => {
-          aiActivityTab.value = value;
-        },
-      };
-    default:
-      return {};
-  }
-});
-
-const aiPageLabel = computed(() =>
-  aiPage.value === 'mcp-clients'
-    ? t('setting.ai.localMcp.title')
-    : aiPage.value === 'permissions'
-      ? t('setting.permissions.title')
-      : t('setting.ai.activity.title'),
-);
 const activeLabel = computed(
   () => groups.value.find((group) => group.value === activeTab.value)?.label ?? t('setting.title'),
 );
-const activeSubpageLabel = computed(() => {
-  if (activeTab.value === 'ai' && aiPage.value !== 'overview') {
-    return aiPageLabel.value;
-  }
-  return '';
-});
-
 watch(
-  [activeTab, aiPage],
+  activeTab,
   () => {
     if (settingsScrollRef.value) settingsScrollRef.value.scrollTop = 0;
   },
@@ -180,16 +120,7 @@ watch(
 
 function selectGroup(group: SettingsSectionId | string): void {
   activeTab.value = normalizeGroup(group);
-  aiPage.value = 'overview';
-  aiActivityTab.value = 'mcp';
   if (isNarrow.value) shellStore.setSettingsNavigationOpen(false);
-}
-
-function openAiActivity(tab: 'mcp' | 'permissions'): void {
-  aiActivityTab.value = tab;
-  if (sections.value.some((section) => section.id === 'ai-activity')) {
-    activeTab.value = 'ai-activity';
-  }
 }
 
 /**
@@ -298,24 +229,11 @@ onBeforeUnmount(() => {
             <li aria-hidden="true" class="flex shrink-0 items-center text-muted-foreground/60">
               /
             </li>
-            <li
-              :aria-current="activeSubpageLabel ? undefined : 'page'"
-              class="flex min-w-0 items-center font-medium"
-            >
+            <li aria-current="page" class="flex min-w-0 items-center font-medium">
               <span class="truncate" data-testid="settings-breadcrumb-current">
                 {{ activeLabel }}
               </span>
             </li>
-            <template v-if="activeSubpageLabel">
-              <li aria-hidden="true" class="text-muted-foreground">/</li>
-              <li
-                aria-current="page"
-                class="truncate text-sm font-medium"
-                data-testid="settings-breadcrumb-subpage"
-              >
-                {{ activeSubpageLabel }}
-              </li>
-            </template>
           </ol>
         </nav>
 
@@ -353,12 +271,12 @@ onBeforeUnmount(() => {
         data-testid="settings-content-scroll"
       >
         <div
-          class="mx-auto w-full px-5 py-8 sm:px-8 sm:py-10"
+          class="mx-auto w-full px-5 py-8 sm:px-8 sm:py-10 has-[[data-t3-surface]]:h-full has-[[data-t3-surface]]:p-0"
           :class="activeSection?.wide ? 'max-w-[1064px]' : 'max-w-4xl'"
         >
           <Transition name="content-fade-slide">
-            <div :key="activeTab" class="min-w-0 space-y-8">
-              <component :is="activeComponent" v-bind="activeSectionProps" />
+            <div :key="activeTab" class="min-w-0 space-y-8 has-[[data-t3-surface]]:h-full">
+              <component :is="activeComponent" />
             </div>
           </Transition>
         </div>

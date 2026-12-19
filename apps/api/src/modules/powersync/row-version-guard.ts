@@ -79,7 +79,6 @@ const ROW_VERSION_GUARD_POLICIES: Record<PowerSyncVersionGuardedTable, RowVersio
   notifications: { delegate: 'notification', naturalKey: ['idempotencyKey'] },
   notification_preferences: { delegate: 'notificationPreference', naturalKey: [] },
   // Only hard deletes. Title/archive changes keep the bespoke conversation guard.
-  ai_conversations: { delegate: 'aiConversation' },
   // Scheduler initialization PUT must never reset an executed invocation
   // (issue #1361, finding 05); execution transitions arrive as PATCH.
   scheduled_invocations: {

@@ -1,0 +1,266 @@
+import { randomUUID } from 'node:crypto';
+import { ipcMain, shell, WebContentsView, type BrowserWindow } from 'electron';
+import { AIChannels, AIStreamChannels, ProfileIdSchema } from '@memoflow/desktop-contracts';
+import { fail, ok } from '@memoflow/transport-contracts/result';
+import { z } from 'zod';
+import type { DesktopProfileRuntimeManager } from '../profile/desktop-profile-runtime-manager';
+import type { T3ProfileConnection } from '../runtime/t3-profile';
+
+const layout = z.strictObject({
+  profileId: ProfileIdSchema,
+  surface: z.enum(['chat', 'providers', 'tools']),
+  bounds: z
+    .strictObject({
+      x: z.number(),
+      y: z.number(),
+      width: z.number().positive(),
+      height: z.number().positive(),
+    })
+    .nullable(),
+});
+type Layout = z.infer<typeof layout>;
+const settingsCss =
+  '[data-app-modal] [data-workspace-area="settings-nav"], [data-app-modal] [data-workspace-area="settings"] > header { display:none !important }' +
+  '[data-app-modal] { position:fixed !important; inset:0 !important; max-width:none !important; max-height:none !important; border:0 !important; border-radius:0 !important }';
+
+export function clipBounds(
+  bounds: NonNullable<Layout['bounds']>,
+  zoom: number,
+  size: Electron.Rectangle,
+) {
+  const x = Math.max(0, Math.ceil(bounds.x * zoom));
+  const y = Math.max(0, Math.ceil(bounds.y * zoom));
+  const width = Math.min(size.width, Math.floor((bounds.x + bounds.width) * zoom)) - x;
+  const height = Math.min(size.height, Math.floor((bounds.y + bounds.height) * zoom)) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+function openHttps(url: string) {
+  const target = URL.parse(url);
+  if (target?.protocol !== 'https:' || target.username || target.password) return;
+  void shell.openExternal(target.href).catch(() => undefined);
+}
+
+export function createViews(
+  owner: BrowserWindow,
+  connection: T3ProfileConnection,
+  isCurrentProfile: () => boolean = () => true,
+) {
+  const partition = 't3-' + randomUUID();
+  const pages = new Map<Layout['surface'], WebContentsView>();
+  let authenticated: Promise<void> | undefined;
+  let disposed = false;
+  let active: Electron.WebContents | undefined;
+  let cancelPopup: (() => void) | undefined;
+  const isLocal = (url: string) => {
+    const target = URL.parse(url);
+    return target?.protocol === 'http:' && target.origin === connection.httpBaseUrl;
+  };
+  const isActive = (web: Electron.WebContents) =>
+    active === web &&
+    !disposed &&
+    !connection.signal.aborted &&
+    !owner.isDestroyed() &&
+    !web.isDestroyed() &&
+    isCurrentProfile() &&
+    isLocal(web.getURL());
+  function destroy() {
+    if (disposed) return;
+    disposed = true;
+    cancelPopup?.();
+    connection.signal.removeEventListener('abort', destroy);
+    owner.removeListener('closed', destroy);
+    if (!owner.isDestroyed()) owner.webContents.removeListener('did-start-navigation', onNavigate);
+    for (const page of pages.values()) {
+      if (!owner.isDestroyed()) owner.contentView.removeChildView(page);
+      if (!page.webContents.isDestroyed()) page.webContents.close();
+    }
+    pages.clear();
+  }
+  function onNavigate(_event: Electron.Event, _url: string, inPlace: boolean, main: boolean) {
+    if (main && !inPlace) destroy();
+  }
+  owner.webContents.on('did-start-navigation', onNavigate);
+  owner.once('closed', destroy);
+  connection.signal.addEventListener('abort', destroy, { once: true });
+  function hide() {
+    active = undefined;
+    cancelPopup?.();
+    for (const page of pages.values()) page.setVisible(false);
+  }
+  async function show(
+    surface: Layout['surface'],
+    bounds: Electron.Rectangle,
+    current: () => boolean,
+  ) {
+    let page = pages.get(surface);
+    if (!page) {
+      page = new WebContentsView({
+        webPreferences: {
+          partition,
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
+      page.setVisible(false);
+      pages.set(surface, page);
+      owner.contentView.addChildView(page);
+      const web = page.webContents;
+      web.setWindowOpenHandler(({ url, postBody }) => {
+        if (postBody || !isActive(web)) return { action: 'deny' };
+        if (url !== 'about:blank' && url !== '') {
+          openHttps(url);
+          return { action: 'deny' };
+        }
+        // T3 reserves a blank tab before consent, then navigates it via location.href
+        // or a noreferrer anchor. Never load the provider in Electron.
+        cancelPopup?.();
+        return {
+          action: 'allow',
+          createWindow(options) {
+            const popup = new WebContentsView(options);
+            const child = popup.webContents;
+            child.setWindowOpenHandler(() => ({ action: 'deny' }));
+            const expire = setTimeout(close, 60_000);
+            function forget() {
+              clearTimeout(expire);
+              if (cancelPopup === close) cancelPopup = undefined;
+            }
+            function close() {
+              forget();
+              if (!popup.webContents.isDestroyed()) popup.webContents.close();
+            }
+            cancelPopup = close;
+            child.once('destroyed', forget);
+            child.on('will-frame-navigate', (event) => {
+              event.preventDefault();
+              if (!event.isMainFrame || event.url === 'about:blank' || cancelPopup !== close)
+                return;
+              forget();
+              if (isActive(web)) openHttps(event.url);
+              // Let Chromium finish cancelling the navigation before closing its frame.
+              setImmediate(close);
+            });
+            return child;
+          },
+        };
+      });
+      web.on('will-navigate', (event, url) => {
+        if (!isLocal(url)) event.preventDefault();
+      });
+      web.on('will-redirect', (event, url) => {
+        if (!isLocal(url)) event.preventDefault();
+      });
+      if (surface === 'chat') {
+        web.on('did-navigate-in-page', (_event, url, main) => {
+          if (!isActive(web) || !isLocal(url)) return;
+          const path = new URL(url).pathname;
+          if (!main || !path.startsWith('/settings/')) return;
+          owner.webContents.send(
+            AIStreamChannels.T3_SETTINGS,
+            path === '/settings/tools' ? 'tools' : 'providers',
+          );
+          if (web.navigationHistory.canGoBack()) web.navigationHistory.goBack();
+        });
+      }
+      try {
+        authenticated ??= connection.authenticate(web.session).catch((error) => {
+          authenticated = undefined;
+          throw error;
+        });
+        await authenticated;
+        if (disposed) return;
+        await web.loadURL(
+          connection.httpBaseUrl + (surface === 'chat' ? '/' : '/settings/' + surface),
+        );
+        if (surface !== 'chat' && !disposed) await web.insertCSS(settingsCss);
+      } catch (error) {
+        if (!disposed) {
+          pages.delete(surface);
+          owner.contentView.removeChildView(page);
+          web.close();
+        }
+        throw error;
+      }
+    }
+    if (disposed || !current()) return;
+    if (active !== page.webContents) hide();
+    active = page.webContents;
+    page.setBounds(bounds);
+    page.setVisible(true);
+  }
+  return {
+    owner,
+    connection,
+    hide,
+    show,
+    destroy,
+    get disposed() {
+      return disposed;
+    },
+  };
+}
+
+export function registerT3ProfileIpc(
+  profiles: Pick<
+    DesktopProfileRuntimeManager,
+    'getActiveProfileId' | 'getProfileGeneration' | 'openT3Session'
+  >,
+  mainWindow: () => BrowserWindow | null,
+) {
+  let views: ReturnType<typeof createViews> | undefined;
+  let requested: Layout['surface'] | undefined;
+  let revision = 0;
+  let loading = Promise.resolve();
+  ipcMain.handle(AIChannels.T3_VIEW, async (event, raw: unknown) => {
+    const input = layout.safeParse(raw);
+    if (!input.success) return fail({ code: 'VALIDATION_ERROR', message: '无效的页面请求' });
+    const { profileId, surface, bounds } = input.data;
+    const owner = mainWindow();
+    const frame = event.senderFrame;
+    const generation = profiles.getProfileGeneration();
+    const allowed = () =>
+      !!owner &&
+      !owner.isDestroyed() &&
+      mainWindow() === owner &&
+      event.sender === owner.webContents &&
+      !!frame &&
+      frame === owner.webContents.mainFrame &&
+      profiles.getActiveProfileId() === profileId &&
+      profiles.getProfileGeneration() === generation;
+    const denied = () => fail({ code: 'PROFILE_CHANGED', message: '当前账户不可用' });
+    if (!owner || !allowed()) return denied();
+    if (!bounds && requested !== surface) return ok(null);
+    const id = ++revision;
+    if (requested !== surface || !bounds) views?.hide();
+    requested = bounds ? surface : undefined;
+    if (!bounds) return ok(null);
+    const current = () => id === revision && allowed();
+    try {
+      const connection = await profiles.openT3Session(profileId);
+      if (!current() || connection.signal.aborted) return denied();
+      if (!views || views.disposed || views.owner !== owner || views.connection !== connection) {
+        views?.destroy();
+        views = createViews(owner, connection, allowed);
+        loading = Promise.resolve();
+      }
+      const target = views;
+      const display = loading.then(async () => {
+        if (!current() || target.disposed) return;
+        const clipped = clipBounds(
+          bounds,
+          owner.webContents.getZoomFactor(),
+          owner.getContentBounds(),
+        );
+        if (!clipped) target.hide();
+        else await target.show(surface, clipped, current);
+      });
+      loading = display.catch(() => {});
+      await display;
+      return current() ? ok(null) : denied();
+    } catch {
+      return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面' });
+    }
+  });
+}

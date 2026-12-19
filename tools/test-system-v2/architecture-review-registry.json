@@ -27,7 +27,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "316acf1138a0618fc61ec6793ae0a078e5748f85cfb352311c38aeffe19c465b"
+      "sourceSha256": "c9a33b244653ab9251c9f5e232643fe8c2006002b12d8a04ab1306b82a1d9b76"
     },
     {
       "path": "apps/desktop/src/main/profile/ProfileSnapshotService.spec.ts",
@@ -45,25 +45,6 @@
         "testFiles": []
       },
       "sourceSha256": "382e75edaca1ded73995f4de3345f74273e16faf2c60765aaf7fa1ed32a8014d"
-    },
-    {
-      "path": "packages/ai/src/api/routes/ai-provider-onboarding.routes.spec.ts",
-      "reviewScope": "representative-assertions",
-      "classification": {
-        "testType": null,
-        "testRole": "source-constraint"
-      },
-      "decision": "rework-source-assertions",
-      "behavior": "用源码字符串断言 Provider Onboarding 路由注册语句",
-      "assertionEvidence": [
-        "exposes catalog, probe and model-test under the canonical /api/v1/ai paths"
-      ],
-      "reason": "只检查字符串而非 HTTP 可调用性；拟用真实 Route Registry/HTTP 契约补充",
-      "replacement": {
-        "status": "none-verified",
-        "testFiles": []
-      },
-      "sourceSha256": "2b57db261fac032a638d7e2b0b58e1d05c69d309bbd8c68f40bed1a978b729a9"
     },
     {
       "path": "apps/api/src/__tests__/integration/express-auth-closure.integration.test.ts",
@@ -188,7 +169,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "00a7e5ebec75470dc60005792f0353e3cce65c11f1576f99d66a11f1d33d7a25"
+      "sourceSha256": "db4f7d87d9fa67694d5365270bdeef65a56f8e16bf4a45c8ac44a3acdc51e637"
     },
     {
       "path": "apps/api/src/shared/infrastructure/middleware/error-result-envelope.surface.spec.ts",
@@ -333,7 +314,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "1a825c3b167b6725a5c957aac671b80d15aca2645840c7a52ac2a0136403c86f",
+      "sourceSha256": "1383561c523611dfbf9ca4e7c4a0b026660da9706fbbdb438c26b1bf811c05da",
       "resolvedFindings": [
         {
           "id": "runtime-conditional-skip",
@@ -511,7 +492,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "aeb841ae0d21a21f1b920232f95e37e2b3319dfb3e1e79ac21020786737f6d0d"
+      "sourceSha256": "47588342389a16714c9857cca4641521682b50366757d5419b7a6deba994780b"
     },
     {
       "path": "apps/desktop/src/main/runtime/compose-goal.surface.spec.ts",
@@ -855,7 +836,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "9a4b106b923654a062addc02045b9b0b1bb0b689f3611bc805f1d078711d18ce"
+      "sourceSha256": "1410f9aef12b3f83e96087dd59752503b51fe6953ade9ab71502ac5828697294"
     },
     {
       "path": "apps/web/e2e/account/account-management.spec.ts",
@@ -2209,7 +2190,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "2e4d12f25a3d9eaef914784dc1ba74451c6341e961516e6a148272644493ebf0"
+      "sourceSha256": "270a67d7053c6c10341797e9218d3f91d3be41bb1e3acae81e824495b1eca6c2"
     },
     {
       "path": "apps/desktop/src/main/__tests__/bootstrap.spec.ts",
@@ -2500,7 +2481,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "24de628cf1e6733b9a5b9dfa1af663c90780d595d0bc90cb9286ba29613e7a91"
+      "sourceSha256": "5229c7949f62ab48de3b665fe34a4c49e09ba22520b160cc86a589b2c6f380b3"
     },
     {
       "path": "packages/notification-contracts/src/protocol/notification-rpc-map.surface.spec.ts",
@@ -2845,7 +2826,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "e448ecfd029663cdb1d2e651dafb6d8030ff85163b40edf419d361604b33abcc"
+      "sourceSha256": "d405dd43141542b303878a9fdc519b8bfb0a6eb0e18b743f4b6faeaf607679c5"
     },
     {
       "path": "packages/app-vue/src/layouts/shell/usePanelWidth.spec.ts",
@@ -3015,7 +2996,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "db0c366b0ba3874a875156d620ac7e0bcd030ab1fceae4e27e1ad12fb39a9a7d"
+      "sourceSha256": "34a363888dde9cbe1a845ba6957ce1ab4f3faa424c7c5c6f4631abf0d71b13c5"
     },
     {
       "path": "packages/app-vue/src/shared/reka-primitives.contract.spec.ts",

@@ -25,8 +25,8 @@ export interface AgentInstanceProjection {
 /**
  * Owner-scoped read seam over the AI Agent archive.
  *
- * `ExecutionContext` carries the resolved owner (`identityId`) exactly as in
- * `AssistantConversationPort`; transports never pass an owner separately.
+ * `ExecutionContext` carries the resolved owner (`identityId`); transports
+ * never pass an owner separately.
  * Agent instances that are only synthesized as host defaults are not part of
  * the owner archive and therefore never appear here.
  */

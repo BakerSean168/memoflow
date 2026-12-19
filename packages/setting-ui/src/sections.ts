@@ -19,7 +19,7 @@
  * section is eager because it is the default landing view.
  */
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue';
-import { Bot, History, Plug, Puzzle, ShieldCheck } from '@lucide/vue';
+import { Puzzle } from '@lucide/vue';
 import type { SettingsSectionDescriptor } from '@memoflow/ui-host-contracts';
 
 export { createRegionalFormatPreview } from './composables/regionalFormatPreview';
@@ -70,19 +70,6 @@ export function lazySection(
   });
 }
 
-const AISettings = lazySection('AISettings', () => import('./components/AISettings.vue'));
-const ExternalMcpClients = lazySection(
-  'ExternalMcpClients',
-  () => import('./components/ExternalMcpClients.vue'),
-);
-const AIPermissionSettings = lazySection(
-  'AIPermissionSettings',
-  () => import('./components/AIPermissionSettings.vue'),
-);
-const AIActivitySettings = lazySection(
-  'AIActivitySettings',
-  () => import('./components/AIActivitySettings.vue'),
-);
 const PluginSettingsSection = lazySection(
   'PluginSettingsSection',
   () => import('./components/PluginSettingsSection.vue'),
@@ -91,7 +78,7 @@ const PluginSettingsSection = lazySection(
 /**
  * The sections owned by the Settings hub, in their stable navigation order.
  *
- * The app-vue runtime owns `appearance`, `shortcuts`, `ai-tools`, `data`, `startup` and `updates`. The domain sections
+ * The app-vue runtime owns `appearance`, `shortcuts`, `ai`, `ai-tools`, `data`, `startup` and `updates`. The domain sections
  * `notifications`, `account`/`account-devices`/`account-applications`/
  * `account-tokens` and `knowledge` are intentionally absent: the Notifications
  * section is owned by `@memoflow/notification-ui`, the Account group by
@@ -101,49 +88,6 @@ const PluginSettingsSection = lazySection(
  */
 export function createSettingHubSections(): readonly SettingsSectionDescriptor[] {
   return [
-    {
-      id: 'ai',
-      labelKey: 'setting.groups.aiProviders',
-      order: 40,
-      group: 'agents',
-      groupLabelKey: 'setting.categories.agents',
-      icon: Bot,
-      wide: true,
-      component: AISettings,
-    },
-    {
-      id: 'ai-mcp',
-      labelKey: 'setting.groups.aiMcp',
-      order: 60,
-      group: 'agents',
-      groupLabelKey: 'setting.categories.agents',
-      icon: Plug,
-      wide: true,
-      component: ExternalMcpClients,
-      isAvailable: (availability) => Boolean(availability.aiLocalAgent),
-    },
-    {
-      id: 'ai-permissions',
-      labelKey: 'setting.groups.aiPermissions',
-      order: 70,
-      group: 'agents',
-      groupLabelKey: 'setting.categories.agents',
-      icon: ShieldCheck,
-      wide: true,
-      component: AIPermissionSettings,
-      isAvailable: (availability) => Boolean(availability.aiLocalAgent),
-    },
-    {
-      id: 'ai-activity',
-      labelKey: 'setting.groups.aiActivity',
-      order: 80,
-      group: 'agents',
-      groupLabelKey: 'setting.categories.agents',
-      icon: History,
-      wide: true,
-      component: AIActivitySettings,
-      isAvailable: (availability) => Boolean(availability.aiLocalAgent),
-    },
     {
       id: 'plugins',
       labelKey: 'setting.groups.plugins',

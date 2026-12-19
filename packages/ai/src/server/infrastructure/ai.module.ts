@@ -30,16 +30,13 @@
  */
 
 import { ok, error } from '@memoflow/transport-contracts/result';
-import type { ConversationEventSource } from '../domain/repositories/conversation-events.port';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
-import type { IAIConversationRepository, IAIProviderConfigRepository } from '../domain';
+import type { IAIProviderConfigRepository } from '../domain';
 import type {
   AIEvaluationOperationsPort,
   AIKnowledgePort,
   AIProviderManagementPort,
-  AssistantConversationPort,
 } from '../application';
-import { AIConversationPortableCapability } from '../application';
 import type {
   IAIExecutionRecordPort,
   IConversationAttentionPort,
@@ -59,8 +56,6 @@ import type {
 import { createLogger } from '@memoflow/utils/logger';
 import { normalizeContribution } from '@memoflow/utils/shared';
 import { AI_PROVIDER_CATALOG } from '@memoflow/ai-contracts';
-import type { AIWorkflowRuntimePort } from '../application/ports/workflow-runtime.port';
-import type { LocalAgentRuntime } from '../t3-engine/runtime';
 import { AgentInstanceRegistry } from '../application/agent-instance/agent-instance.registry';
 import type { IAgentInstanceRepository } from '../application/agent-instance/agent-instance.repository';
 import { assembleCapabilities } from '../shared/assemble-capabilities';
@@ -101,11 +96,6 @@ import {
   TestAIProviderConnectionUseCase,
   SetDefaultAIProviderUseCase,
   RefreshAIProviderModelsUseCase,
-  CreateConversationUseCase,
-  GetConversationUseCase,
-  ListConversationsUseCase,
-  DeleteConversationUseCase,
-  UpdateConversationUseCase,
   SyncKnowledgeNotesUseCase,
   ReindexAllKnowledgeUseCase,
   SyncRelevantKnowledgeUseCase,
@@ -150,7 +140,6 @@ const logger = createLogger('AIModule');
 export interface AIModuleDependencies {
   /** Independent AgentInstance owner storage; no model-service credentials. */
   readonly agentInstanceRepository?: IAgentInstanceRepository;
-  readonly conversationRepository: IAIConversationRepository;
   readonly providerConfigRepository: IAIProviderConfigRepository;
   readonly providerSecretVault: IAIProviderSecretVault;
   readonly knowledgeIndexRepository?: IKnowledgeIndexRepository;
@@ -166,15 +155,6 @@ export interface AIModuleDependencies {
   readonly providerOnboardingSessionRepository?: IAIProviderOnboardingSessionRepository;
   /** Host-owned atomic Provider+onboarding persistence boundary. */
   readonly providerOnboardingCommitPort?: IAIProviderOnboardingCommitPort;
-
-  readonly localAgentRuntime?: LocalAgentRuntime;
-  /** Host-selected external Agent title execution; never falls back to a built-in runtime. */
-  readonly conversationTitleGenerator?: ConstructorParameters<typeof UpdateConversationUseCase>[1];
-  /**
-   * Canonical workflow runtime seam. The BYOA-only product composes no
-   * implementation, so transports fail closed when it is absent.
-   */
-  readonly workflowRuntime?: AIWorkflowRuntimePort;
 
   /**
    * Knowledge-note persistence is an external collaborator.
@@ -231,17 +211,6 @@ export interface AIProviderServices {
 }
 
 /**
- * Conversation use cases (canonical host path).
- */
-export interface AIConversationServices {
-  readonly createConversation: CreateConversationUseCase;
-  readonly getConversation: GetConversationUseCase;
-  readonly listConversations: ListConversationsUseCase;
-  readonly deleteConversation: DeleteConversationUseCase;
-  readonly updateConversation: UpdateConversationUseCase;
-}
-
-/**
  * Knowledge index decomposed use cases.
  */
 export interface AIKnowledgeIndexServices {
@@ -291,7 +260,6 @@ export interface AIEvaluationReportService {
  */
 export interface AIModuleServices {
   readonly providerServices: AIProviderServices;
-  readonly conversationServices: AIConversationServices;
   readonly knowledgeIndexServices: AIKnowledgeIndexServices | null;
   readonly knowledgeQueryServices: AIKnowledgeQueryServices;
   readonly analyticsQueryService: AIAnalyticsQueryService;
@@ -316,38 +284,20 @@ export interface AIModuleServices {
  */
 export interface AIModuleInstance {
   readonly agentRegistry?: AgentInstanceRegistry | null;
-  readonly conversationRepository: IAIConversationRepository;
   readonly providerConfigRepository: IAIProviderConfigRepository;
-  /** AI-owner V3 portability for product Conversation shells. */
-  readonly portableCapability: AIConversationPortableCapability;
   readonly services: AIModuleServices;
   readonly providerManagement: AIProviderManagementPort;
-  readonly assistantConversation: AssistantConversationPort;
   readonly knowledge: AIKnowledgePort;
   readonly evaluationOperations: AIEvaluationOperationsPort;
   readonly conversationAttentionPort: IConversationAttentionPort | null;
-  readonly conversationEvents?: ConversationEventSource;
-  readonly localAgentRuntime?: LocalAgentRuntime | null;
-  /** Canonical workflow execution surface; null in the BYOA-only product. */
-  readonly workflowRuntime: AIWorkflowRuntimePort | null;
   start(): Promise<void> | void;
   dispose(): Promise<void> | void;
 }
 
-/** Narrow instance view shared by the API and Desktop transport composers. */
+/** Profile-scoped business operations available over Desktop IPC. */
 export type AITransportModuleInstance = Pick<
   AIModuleInstance,
-  | 'providerManagement'
-  | 'assistantConversation'
-  | 'knowledge'
-  | 'evaluationOperations'
-  | 'conversationAttentionPort'
-  | 'conversationEvents'
-  | 'localAgentRuntime'
-  | 'agentRegistry'
-  | 'workflowRuntime'
-  | 'start'
-  | 'dispose'
+  'knowledge' | 'evaluationOperations' | 'start' | 'dispose'
 >;
 
 async function getKnowledgeIndexDiagnostics(
@@ -471,7 +421,7 @@ export interface AIUseCaseAssembly {
  * dependency stacks keeps the fail-closed `SERVICE_UNAVAILABLE` services.
  */
 export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseAssembly {
-  const { conversationRepository, providerConfigRepository } = dependencies;
+  const { providerConfigRepository } = dependencies;
 
   // --- Services assembled directly from canonical use cases ---
 
@@ -539,28 +489,40 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
       : {}),
   };
 
-  const conversationServices: AIConversationServices = {
-    createConversation: new CreateConversationUseCase(conversationRepository),
-    getConversation: new GetConversationUseCase(conversationRepository),
-    listConversations: new ListConversationsUseCase(conversationRepository),
-    deleteConversation: new DeleteConversationUseCase(conversationRepository),
-    updateConversation: new UpdateConversationUseCase(
-      conversationRepository,
-      dependencies.conversationTitleGenerator,
-    ),
-  };
+  const {
+    services: business,
+    agentRegistry,
+    hasKnowledgeIndexStack,
+  } = createBusinessServices(dependencies, openAICompatibleGateway);
+  const services: AIModuleServices = { providerServices, ...business };
+  return { services, agentRegistry, hasKnowledgeIndexStack, providerSafeFetch };
+}
 
+type BusinessDependencies = Pick<
+  AIModuleDependencies,
+  | 'providerConfigRepository'
+  | 'providerSecretVault'
+  | 'knowledgeIndexRepository'
+  | 'knowledgeIngestionPort'
+  | 'knowledgeQueryPort'
+  | 'knowledgeSourcePort'
+  | 'analyticsReadPort'
+  | 'analyticsQueryPort'
+  | 'executionRecordPort'
+  | 'evaluationReportPort'
+  | 'agentInstanceRepository'
+>;
+
+function createBusinessServices(
+  dependencies: BusinessDependencies,
+  openAICompatibleGateway: OpenAICompatibleGateway,
+) {
+  const { providerConfigRepository } = dependencies;
   const knowledgeIngestionPort =
     dependencies.knowledgeIngestionPort ?? new DeterministicKnowledgeIngestionAdapter();
   const knowledgeQueryPort =
     dependencies.knowledgeQueryPort ??
-    new OpenAICompatibleKnowledgeQueryAdapter(
-      openAICompatibleGateway,
-      dependencies.localAgentRuntime
-        ? (identityId, prompt, selection) =>
-            dependencies.localAgentRuntime!.executeReadOnly(identityId, prompt, selection)
-        : undefined,
-    );
+    new OpenAICompatibleKnowledgeQueryAdapter(openAICompatibleGateway);
   const hasKnowledgeIndexStack = Boolean(
     dependencies.knowledgeIndexRepository && dependencies.knowledgeSourcePort,
   );
@@ -603,13 +565,8 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
   const agentRegistry = dependencies.agentInstanceRepository
     ? new AgentInstanceRegistry(
         dependencies.agentInstanceRepository,
-        dependencies.localAgentRuntime ? 'desktop' : 'web',
-        dependencies.localAgentRuntime
-          ? {
-              cancelConnection: (owner: string, connectionId: string) =>
-                dependencies.localAgentRuntime!.cancelConnection(owner, connectionId),
-            }
-          : undefined,
+        'web',
+        undefined,
         // A user-added ACP Agent's credential is minted into this same host vault.
         dependencies.providerSecretVault,
       )
@@ -629,9 +586,6 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
           dependencies.executionRecordPort,
           dependencies.providerSecretVault,
           agentRegistry ?? undefined,
-          dependencies.localAgentRuntime
-            ? (identityId) => dependencies.localAgentRuntime!.getDefaultChoice(identityId)
-            : undefined,
         ),
         expand: new ExpandKnowledgeUseCase(
           providerConfigRepository,
@@ -645,9 +599,6 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
           dependencies.executionRecordPort,
           dependencies.providerSecretVault,
           agentRegistry ?? undefined,
-          dependencies.localAgentRuntime
-            ? (identityId) => dependencies.localAgentRuntime!.getDefaultChoice(identityId)
-            : undefined,
         ),
         reindex: new ReindexKnowledgeUseCase(
           new ReindexAllKnowledgeUseCase(
@@ -668,13 +619,7 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
 
   const analyticsQueryPort =
     dependencies.analyticsQueryPort ??
-    new OpenAICompatibleAnalyticsQueryAdapter(
-      openAICompatibleGateway,
-      dependencies.localAgentRuntime
-        ? (identityId, prompt) =>
-            dependencies.localAgentRuntime!.executeReadOnly(identityId, prompt)
-        : undefined,
-    );
+    new OpenAICompatibleAnalyticsQueryAdapter(openAICompatibleGateway);
   const analyticsQueryService: AIAnalyticsQueryService = dependencies.analyticsReadPort
     ? {
         isAvailable: true,
@@ -703,16 +648,52 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
         getOverview: () => unavailable<GetAIEvaluationOverviewRes>(),
       };
 
-  const services: AIModuleServices = {
-    providerServices,
-    conversationServices,
-    knowledgeIndexServices,
-    knowledgeQueryServices,
-    analyticsQueryService,
-    evaluationReportService,
+  return {
+    services: {
+      knowledgeIndexServices,
+      knowledgeQueryServices,
+      analyticsQueryService,
+      evaluationReportService,
+    },
+    agentRegistry,
+    hasKnowledgeIndexStack,
+  };
+}
+
+function businessPorts(
+  services: Pick<
+    AIModuleServices,
+    'knowledgeQueryServices' | 'analyticsQueryService' | 'evaluationReportService'
+  >,
+) {
+  const knowledge: AIKnowledgePort = {
+    expandKnowledge: (req, cx) => services.knowledgeQueryServices.expand.execute(req, cx),
+    queryKnowledge: (req, cx) => services.knowledgeQueryServices.query.execute(req, cx),
+    reindexKnowledge: (req, cx) => services.knowledgeQueryServices.reindex.execute(req, cx),
   };
 
-  return { services, agentRegistry, hasKnowledgeIndexStack, providerSafeFetch };
+  const evaluationOperations: AIEvaluationOperationsPort = {
+    queryAnalytics: (req, cx) => services.analyticsQueryService.queryAnalytics(req, cx),
+    getEvaluationOverview: (req = {}) => services.evaluationReportService.getOverview(req),
+  };
+
+  return { knowledge, evaluationOperations };
+}
+
+/** Desktop needs knowledge and analytics without a conversation store or Agent registry. */
+export function createAIBusinessModule(
+  dependencies: Omit<BusinessDependencies, 'agentInstanceRepository'>,
+): Pick<AIModuleInstance, 'knowledge' | 'evaluationOperations' | 'start' | 'dispose'> {
+  const transport = new ProviderSafeFetch({ policy: new ProviderEndpointPolicy() });
+  const { services } = createBusinessServices(
+    dependencies,
+    new OpenAICompatibleGateway(transport.fetch),
+  );
+  return {
+    ...businessPorts(services),
+    start() {},
+    dispose: () => transport.close(),
+  };
 }
 
 /**
@@ -729,8 +710,7 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
  * AssistantFacade / checkpoint 应用方法 fail closed。
  */
 export function createAIModule(dependencies: AIModuleDependencies): AIModuleInstance {
-  const { conversationRepository, providerConfigRepository } = dependencies;
-  const portableCapability = new AIConversationPortableCapability(conversationRepository);
+  const { providerConfigRepository } = dependencies;
 
   // --- Runtime contributions (host-provided side effects) ---
 
@@ -752,8 +732,6 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
     supportsKnowledgeNotes,
     supportsKnowledgeQuery,
     supportsAnalyticsQuery: Boolean(dependencies.analyticsReadPort),
-    supportsAssistantRuntime: Boolean(dependencies.localAgentRuntime),
-    supportsWorkflowRuntime: Boolean(dependencies.workflowRuntime),
     supportsEvaluationReports: Boolean(dependencies.evaluationReportPort),
   });
 
@@ -825,51 +803,16 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
       services.providerServices.refreshModels.execute(providerId, cx, { force }),
   };
 
-  const assistantConversation: AssistantConversationPort = {
-    createConversation: (cx, name) =>
-      services.conversationServices.createConversation.execute(cx, name),
-    updateConversation: (id, req, cx) =>
-      services.conversationServices.updateConversation.execute(cx.identityId, id, req),
-    listConversations: (cx, page, pageSize, status, search) =>
-      services.conversationServices.listConversations.execute(cx, page, pageSize, status, search),
-    getConversation: async (id, cx) => {
-      const result = await services.conversationServices.getConversation.execute(cx.identityId, id);
-      if (!result.ok) return result;
-      if (result.data === null) {
-        return error('NOT_FOUND', 'Conversation not found');
-      }
-      const snapshots = await conversationRepository.events?.snapshot(cx.identityId, [id]);
-      return ok(snapshots?.[0] ?? result.data.toClientDTO());
-    },
-    deleteConversation: (id, cx) =>
-      services.conversationServices.deleteConversation.execute(cx.identityId, id),
-  };
-
-  const knowledge: AIKnowledgePort = {
-    expandKnowledge: (req, cx) => services.knowledgeQueryServices.expand.execute(req, cx),
-    queryKnowledge: (req, cx) => services.knowledgeQueryServices.query.execute(req, cx),
-    reindexKnowledge: (req, cx) => services.knowledgeQueryServices.reindex.execute(req, cx),
-  };
-
-  const evaluationOperations: AIEvaluationOperationsPort = {
-    queryAnalytics: (req, cx) => services.analyticsQueryService.queryAnalytics(req, cx),
-    getEvaluationOverview: (req = {}) => services.evaluationReportService.getOverview(req),
-  };
+  const { knowledge, evaluationOperations } = businessPorts(services);
 
   return {
-    conversationRepository,
     providerConfigRepository,
-    portableCapability,
     services,
     providerManagement,
-    assistantConversation,
     knowledge,
     evaluationOperations,
     conversationAttentionPort: dependencies.conversationAttentionPort ?? null,
-    conversationEvents: conversationRepository.events,
-    localAgentRuntime: dependencies.localAgentRuntime ?? null,
     agentRegistry,
-    workflowRuntime: dependencies.workflowRuntime ?? null,
     start(): Promise<void> | void {
       if (started) {
         return;
@@ -896,14 +839,6 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
       }
 
       started = true;
-      // The local MCP host belongs to this Profile generation: bind (and publish
-      // the discovery endpoint) before any run so external clients can connect.
-      // Contribution start above stays synchronous (a failure throws synchronously
-      // after rollback, per the partial-start contract); only the runtime bind is
-      // returned as a promise for callers that await start().
-      // Provider setup and business services stay available even when the
-      // Desktop local Agent host cannot bind.
-      return dependencies.localAgentRuntime?.start();
     },
     async dispose(): Promise<void> {
       if (!started) {
@@ -912,15 +847,10 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
 
       started = false;
       try {
-        await dependencies.localAgentRuntime?.dispose();
-      } finally {
         for (const contribution of [...runtimeContributions].reverse()) contribution.stop();
+      } finally {
         try {
-          try {
-            await dependencies.conversationAttentionPort?.events?.dispose();
-          } finally {
-            await conversationRepository.events?.dispose();
-          }
+          await dependencies.conversationAttentionPort?.events?.dispose();
         } finally {
           await providerSafeFetch.close();
         }

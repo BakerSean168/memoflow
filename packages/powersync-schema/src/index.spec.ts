@@ -112,7 +112,7 @@ describe('PowerSyncAppSchema', () => {
     expect(PowerSyncAppSchema.props).toHaveProperty('routine_definitions');
     expect(PowerSyncAppSchema.props).toHaveProperty('routine_preferences');
     expect(PowerSyncAppSchema.props).toHaveProperty('notification_delivery_decisions');
-    expect(PowerSyncAppSchema.props).toHaveProperty('ai_conversations');
+    expect(PowerSyncAppSchema.props).not.toHaveProperty('ai_conversations');
     for (const retired of [
       'repositories',
       'repository_explorers',

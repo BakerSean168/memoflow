@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AICapabilitiesController } from '../transport/ai-capabilities.controller';
 import { createAIModuleForTests } from '../../testing';
 
 const ROOT = resolve(__dirname, '../../../../../');
@@ -24,13 +23,6 @@ const CAPABILITY_METHODS = {
     'setDefaultProvider',
     'refreshProviderModels',
   ],
-  assistantConversation: [
-    'createConversation',
-    'updateConversation',
-    'listConversations',
-    'getConversation',
-    'deleteConversation',
-  ],
   knowledge: ['expandKnowledge', 'queryKnowledge', 'reindexKnowledge'],
   evaluationOperations: ['queryAnalytics', 'getEvaluationOverview'],
 } as const;
@@ -44,16 +36,11 @@ function between(source: string, start: string, end: string): string {
 }
 
 describe('AI application capability boundaries', () => {
-  it('returns the same BYOA capability result through API and the IPC provider boundary', async () => {
+  it('reports the BYOA runtime mode in the provider capability result', async () => {
     const instance = createAIModuleForTests();
-    const ipcResult = await instance.providerManagement.getCapabilities();
-    const apiResult = await new AICapabilitiesController(instance.providerManagement).get();
-    expect(apiResult).toEqual(ipcResult);
-    expect(JSON.stringify(apiResult)).toContain('"runtimeMode":"byoa"');
-    expect(JSON.stringify(apiResult)).not.toContain('mastra');
-    const ipc = read('packages/ai/src/electron/handlers/provider.ts');
-    expect(ipc).toContain('AIChannels.CAPABILITIES_GET');
-    expect(ipc).toContain('providerManagement.getCapabilities()');
+    const capabilities = await instance.providerManagement.getCapabilities();
+    expect(JSON.stringify(capabilities)).toContain('"runtimeMode":"byoa"');
+    expect(JSON.stringify(capabilities)).not.toContain('mastra');
   });
 
   it('publishes the exact proven consumer-to-capability inventory and no broad facade', () => {
@@ -65,70 +52,26 @@ describe('AI application capability boundaries', () => {
     expect(instance).not.toHaveProperty('api');
   });
 
-  it('keeps API and Desktop composition on the same four capability properties', () => {
+  it('keeps API and Desktop composition separate from business IPC', () => {
     const moduleSource = read('packages/ai/src/server/infrastructure/ai.module.ts');
-    const apiComposition = read('apps/api/src/runtime/compose-ai.ts');
+    const apiComposition = read('apps/api/src/server.ts');
     const desktopComposition = read('apps/desktop/src/main/runtime/compose-ai.ts');
 
     for (const capability of Object.keys(CAPABILITY_METHODS)) {
       expect(moduleSource).toContain(`readonly ${capability}:`);
     }
-    expect(apiComposition).toContain('const instance = createAIModule({');
-    expect(apiComposition).toContain('module: createAIApiModule({ instance }),');
-    expect(desktopComposition).toContain('const instance = createAIModule({');
+    expect(JSON.parse(read('packages/ai/package.json')).exports).not.toHaveProperty(['./api']);
+    expect(apiComposition).not.toMatch(/createAIModule|createAIApiModule|composeAI/);
+    expect(desktopComposition).toContain('const instance = createAIBusinessModule({');
     expect(desktopComposition).toContain('const module = createAIElectronModule({');
-  });
-
-  it('locks each API consumer to its own capability and excludes unrelated authority', () => {
-    const api = read('packages/ai/src/api/module.ts');
-    const provider = between(api, 'const providerController', 'const chatController');
-    const assistant = between(api, 'const chatController', 'const knowledgeQueryController');
-    const knowledge = between(
-      api,
-      'const knowledgeQueryController',
-      'const analyticsQueryController',
-    );
-    const operations = between(
-      api,
-      'const analyticsQueryController',
-      'const evaluationReportRoutes',
-    );
-
-    expect(provider).toContain('providerManagement');
-    expect(provider).not.toMatch(/queryAnalytics|getEvaluationOverview|evaluationOperations/);
-
-    expect(assistant).toContain('assistantConversation');
-    expect(assistant).not.toMatch(
-      /providerManagement|providerSecretVault|providerConfigRepository|evaluationOperations|queryAnalytics|getEvaluationOverview/,
-    );
-
-    expect(knowledge).toContain('options.instance.knowledge');
-    expect(knowledge).not.toMatch(
-      /providerManagement|providerSecretVault|providerConfigRepository|assistantConversation|evaluationOperations|createConversation|queryAnalytics|getEvaluationOverview/,
-    );
-
-    expect(operations).toContain('evaluationOperations');
-    expect(operations).not.toMatch(
-      /providerManagement|providerSecretVault|providerConfigRepository|assistantConversation|createConversation|updateConversation|deleteConversation|updateProvider|deleteProvider|setDefaultProvider|commitProvider/,
-    );
-    expect(api).not.toContain('instance.api');
   });
 
   it('locks Electron handlers to the matching capability owner', () => {
     const electron = [
-      read('packages/ai/src/electron/handlers/provider.ts'),
-      read('packages/ai/src/electron/handlers/conversation.ts'),
-      read('packages/ai/src/electron/handlers/assistant-runtime.ts'),
-      read('packages/ai/src/electron/handlers/workflow.ts'),
       read('packages/ai/src/electron/handlers/knowledge-analytics.ts'),
       read('packages/ai/src/electron/index.ts'),
     ].join('\n');
-    const provider = between(electron, '// -- Provider Config --', '// -- Conversations --');
-    const assistant = between(
-      electron,
-      '// -- Conversations --',
-      '// AI vNext canonical BYOA Assistant transport.',
-    );
+    expect(electron).not.toMatch(/providerManagement|assistantConversation|localAgentRuntime/);
     const knowledge = between(
       electron,
       '// -- Knowledge Notes --',
@@ -140,12 +83,6 @@ describe('AI application capability boundaries', () => {
       'await aiModule.start();',
     );
 
-    expect(provider).toContain('providerManagement.');
-    expect(provider).not.toMatch(/assistantConversation\.|knowledge\.|evaluationOperations\./);
-    expect(assistant).toContain('assistantConversation.');
-    expect(assistant).not.toMatch(
-      /providerManagement\.|providerSecretVault|providerConfigRepository|knowledge\.|evaluationOperations\./,
-    );
     expect(knowledge).toContain('knowledge.');
     expect(knowledge).not.toMatch(
       /providerSecretVault|providerConfigRepository|assistantConversation\.|evaluationOperations\./,

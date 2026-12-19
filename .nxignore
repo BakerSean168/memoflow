@@ -1,0 +1,2 @@
+# T3 Code has its own workspace and dependency graph.
+vendor/t3code/**

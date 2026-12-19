@@ -35,9 +35,30 @@ describe('Knowledge workspace bridge', () => {
       expect(allowed.has(channel), channel).toBe(true);
   });
 
-  it('allows every contract channel that is not a Main-only or HTTP-owned surface', () => {
+  it('exposes only T3 view control and the five Profile business channels for AI', () => {
+    const { AIChannels, AIStreamChannels } = desktopContracts;
+    const channels = [...Object.values(AIChannels), ...Object.values(AIStreamChannels)];
+    expect(channels.filter((channel) => allowed.has(channel)).sort()).toEqual(
+      [
+        AIChannels.T3_VIEW,
+        AIStreamChannels.T3_SETTINGS,
+        AIChannels.KNOWLEDGE_QUERY,
+        AIChannels.KNOWLEDGE_EXPAND,
+        AIChannels.KNOWLEDGE_REINDEX,
+        AIChannels.ANALYTICS_QUERY,
+        AIChannels.EVALUATION_OVERVIEW_GET,
+      ].sort(),
+    );
+  });
+
+  it('covers other contracts except Main-only and HTTP-owned channels', () => {
     const groups = Object.entries(desktopContracts).filter(
-      ([name, value]) => name.endsWith('Channels') && typeof value === 'object' && value !== null,
+      ([name, value]) =>
+        name !== 'AIChannels' &&
+        name !== 'AIStreamChannels' &&
+        name.endsWith('Channels') &&
+        typeof value === 'object' &&
+        value !== null,
     ) as [string, Record<string, string>][];
     const uncovered = groups.flatMap(([, group]) =>
       Object.values(group).filter(

@@ -1,233 +1,73 @@
-/**
- * AI Electron composition root — desktop lane host runtime.
- * AI Electron 组合根 —— desktop lane 宿主运行时。
- *
- * This is the desktop-lane composition root for AI. The desktop main runtime
- * owns the per-profile PowerSync database (IElectronDatabase), so it selects the
- * PowerSync persistence adapters, builds the BYOA runtime, wires the host-owned
- * knowledge persistence/source and analytics read ports plus canonical Goal/Task
- * workflow mutation ports, assembles the transport-neutral
- * `AIModuleInstance`, and turns it into an already-bound `IElectronModule`-
- * compatible handle via `createAIElectronModule`. Stream/session handling stays
- * in the Electron transport file.
- *
- * ADR-120: BYOA owns built-in conversations and workflows; local Agents are optional. The Python AIService adapters and
- * ai-service runtime config are removed.
- */
-
-import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+/** Profile-owned knowledge, analytics and plugin context. T3 owns Agent execution. */
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { GoalApplicationPort } from '@memoflow/goal';
-import type { RoutineCoachCommandPort } from '@memoflow/routine/routine-runtime';
-import type { ScheduleEventApplicationPort } from '@memoflow/schedule';
-import type { NotificationInboxPort } from '@memoflow/notification';
-import type { TaskApplicationPort } from '@memoflow/task';
-import type { LabelService } from '@memoflow/label';
-import type {
-  GoalKnowledgeService,
-  KnowledgeDocumentRefResolver,
-  RelationService,
-} from '@memoflow/relation';
-import type { UserTimeContextPort } from '@memoflow/time';
+import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
   AIEvaluationReportFileAdapter,
-  AgentInstanceReadService,
-  createAIModule,
-  createAIPowerSyncRepositories,
+  createAIBusinessModule,
+  createAIBusinessRepositories,
   MarkdownContextService,
-  LocalAgentRuntime,
-  LocalAgentRepository,
-  LocalMcpClientRepository,
-  AgentInstanceRegistry,
-  type LocalAgentSnapshotChange,
   type IAnalyticsReadPort,
-  type IKnowledgeNotePersistencePort,
-  type IKnowledgeNoteWritePort,
   type IKnowledgeSourcePort,
-  type AIModuleInstance,
   type PlatformContextService,
-  type AgentToolsService,
 } from '@memoflow/ai';
 import { createAIElectronModule, type AIElectronModuleDef } from '@memoflow/ai/electron';
-import { createDesktopLocalAgentTools } from '../modules/ai/local-agent-tools';
-import type { IDesktopNativePanelBridge } from '../modules/ai/desktop-native-panel-bridge';
-import { bindLocalLabelReadPort } from '../modules/ai/label-read.adapter';
-import { bindLocalAgentArchiveReadPort } from '../modules/ai/agent-archive-read.adapter';
 
 export interface ComposeAIElectronDependencies {
-  readonly bindKnowledgeNote?: import('../modules/relation/bind-goal-knowledge-note').BindGoalKnowledgeNoteService;
-  readonly pluginTools?: import('../plugins/plugin-tool-registry').PluginToolRegistry;
-  /** Profile-owned Markdown context root; when present its tools join the single MCP server. */
   readonly contextRoot?: string;
-  readonly readableDatasets?: () => readonly string[];
   readonly db: IElectronDatabase;
-  readonly knowledgeNotePersistence: IKnowledgeNotePersistencePort;
-  readonly knowledgeNoteWrite: IKnowledgeNoteWritePort;
   readonly knowledgeSourcePort: IKnowledgeSourcePort;
   readonly analyticsReadPort: IAnalyticsReadPort;
-  readonly goalApplicationPort: GoalApplicationPort;
-  readonly taskApplicationPort: TaskApplicationPort;
-  readonly goalKnowledgeService: Pick<GoalKnowledgeService, 'link'>;
-  readonly knowledgeDocumentRefResolver: KnowledgeDocumentRefResolver;
-  readonly labelService: LabelService;
-  readonly relationService: Pick<RelationService, 'forward' | 'reverse' | 'add' | 'removeExact'>;
-  readonly routineCommandPort: RoutineCoachCommandPort;
-  /** Schedule-owned Calendar Event read seam for Planner projections. */
-  readonly scheduleEventApi: ScheduleEventApplicationPort;
-  /** Notification-owned Fact/Inbox seam for AI reads and typed actions. */
-  readonly notificationInbox: NotificationInboxPort;
-  readonly userTimeContextPort: UserTimeContextPort;
-  readonly localAgent: {
-    cwd: string;
-    isActive: () => boolean;
-    /** 0600 discovery file for the Profile-local external MCP endpoint. */
-    discoveryPath?: string;
-    /** Process-owned renderer push; content-only catalog changes. */
-    onSnapshotChange?: (change: LocalAgentSnapshotChange) => void;
-  };
-  readonly panelBridge?: IDesktopNativePanelBridge;
-  readonly agentTools?: AgentToolsService;
 }
 
-/**
- * Composes the AI Electron module handle from the desktop runtime's database.
- */
 export interface ComposedAIElectron {
-  readonly idleForMaintenance: () => boolean;
   readonly module: AIElectronModuleDef;
   readonly releaseVaultIndex: (owner: string, bindingId: string) => Promise<void>;
-  /** AI-owned Conversation shell portability capability for host registration. */
-  readonly portableCapability: AIModuleInstance['portableCapability'];
-  /** Shared with the plugin runtime for dataset-scoped context tools. */
   readonly contextService?: PlatformContextService;
 }
 
 export function composeAI(dependencies: ComposeAIElectronDependencies): ComposedAIElectron {
+  const {
+    providerConfigRepository,
+    providerSecretVault,
+    knowledgeIndexRepository,
+    executionRecordPort,
+  } = createAIBusinessRepositories(dependencies.db);
+  const instance = createAIBusinessModule({
+    providerConfigRepository,
+    providerSecretVault,
+    knowledgeIndexRepository,
+    executionRecordPort,
+    evaluationReportPort: new AIEvaluationReportFileAdapter(),
+    knowledgeSourcePort: dependencies.knowledgeSourcePort,
+    analyticsReadPort: dependencies.analyticsReadPort,
+  });
   const contextService = dependencies.contextRoot
     ? new MarkdownContextService(
         dependencies.contextRoot,
         pathToFileURL(join(dependencies.contextRoot, 'context-index.db')).href,
       )
     : undefined;
-  const readableDatasets = dependencies.readableDatasets ?? (() => []);
-  const {
-    conversationRepository,
-    providerConfigRepository,
-    providerSecretVault,
-    agentInstanceRepository,
-    knowledgeIndexRepository,
-    executionRecordPort,
-    conversationAttentionPort,
-    providerOnboardingSessionRepository,
-    providerOnboardingCommitPort,
-  } = createAIPowerSyncRepositories(dependencies.db);
-  const agentRegistry = new AgentInstanceRegistry(agentInstanceRepository, 'desktop');
-  const agentArchiveRead = new AgentInstanceReadService(agentInstanceRepository);
-  const localStore = new LocalAgentRepository(dependencies.db);
-  const localMcpClients = new LocalMcpClientRepository(dependencies.db);
-  const localAgentRuntime = new LocalAgentRuntime({
-    store: localStore,
-    bridge: createDesktopLocalAgentTools(
-      dependencies.db,
-      localStore,
-      dependencies.localAgent.isActive,
-      dependencies.userTimeContextPort,
-      dependencies.knowledgeSourcePort,
-      dependencies.panelBridge,
-      {
-        clients: localMcpClients,
-        discoveryPath: dependencies.localAgent.discoveryPath,
-      },
-      {
-        bindKnowledgeNote: dependencies.bindKnowledgeNote,
-        pluginTools: dependencies.pluginTools,
-        ...(contextService ? { context: { service: contextService, readableDatasets } } : {}),
-        notifications: dependencies.notificationInbox,
-        schedules: dependencies.scheduleEventApi,
-        labels: bindLocalLabelReadPort(dependencies.labelService),
-        agents: bindLocalAgentArchiveReadPort(agentArchiveRead),
-        relations: {
-          service: dependencies.relationService,
-          knowledge: dependencies.knowledgeDocumentRefResolver,
-        },
-        knowledgeNoteWrites: dependencies.knowledgeNoteWrite,
-      },
-    ),
-    ...dependencies.localAgent,
-    ...(dependencies.agentTools
-      ? { resolveSessionTools: () => dependencies.agentTools!.resolveSessionTools() }
-      : {}),
-    // A user-added ACP Agent's credential is resolved here, at the spawn edge,
-    // from the same host vault HTTP Providers use. Plaintext never leaves it.
-    resolveCredential: async (identityId, credentialRef) => {
-      try {
-        const resolved = await providerSecretVault.resolve({
-          identityId,
-          credentialRef: credentialRef as Parameters<
-            typeof providerSecretVault.resolve
-          >[0]['credentialRef'],
-        });
-        return resolved.value.trim() ? resolved.value : null;
-      } catch {
-        return null;
-      }
-    },
-  });
-
-  const instance = createAIModule({
-    agentInstanceRepository,
-    localAgentRuntime,
-    conversationTitleGenerator: (identityId, input) =>
-      localAgentRuntime.generateConversationTitle(identityId, input),
-    conversationRepository,
-    providerConfigRepository,
-    providerSecretVault,
-    providerOnboardingSessionRepository,
-    providerOnboardingCommitPort,
-    knowledgeIndexRepository,
-    executionRecordPort,
-    conversationAttentionPort,
-    evaluationReportPort: new AIEvaluationReportFileAdapter(),
-    knowledgeNotePersistence: dependencies.knowledgeNotePersistence,
-    knowledgeSourcePort: dependencies.knowledgeSourcePort,
-    analyticsReadPort: dependencies.analyticsReadPort,
-  });
-
+  // Keep the Profile's context index in the same teardown path as the module,
+  // including rollback when a later IPC registration fails.
   const module = createAIElectronModule({
-    instance,
-    ...(dependencies.agentTools ? { agentTools: dependencies.agentTools } : {}),
-  });
-  const releaseVaultIndex = (owner: string, bindingId: string) =>
-    knowledgeIndexRepository.removeByBinding(owner, bindingId);
-  const idleForMaintenance = () => localAgentRuntime.isIdleForMaintenance();
-  if (!contextService) {
-    return {
-      idleForMaintenance,
-      module,
-      releaseVaultIndex,
-      portableCapability: instance.portableCapability,
-    };
-  }
-  // The context index owns a libsql handle; closing it with the module avoids
-  // leaking one writer per Profile switch. Memory disposal runs after the
-  // transport aborts in-flight calls, so a committed confirm still reports
-  // its real outcome instead of being cut off mid-flight.
-  const destroy = module.destroy;
-  return {
-    module: {
-      ...module,
-      async destroy() {
+    instance: {
+      knowledge: instance.knowledge,
+      evaluationOperations: instance.evaluationOperations,
+      start: () => instance.start(),
+      async dispose() {
         try {
-          await destroy?.call(module);
+          await instance.dispose();
         } finally {
           await contextService?.close();
         }
       },
     },
-    portableCapability: instance.portableCapability,
-    releaseVaultIndex,
-    idleForMaintenance,
+  });
+  return {
+    module,
+    releaseVaultIndex: (owner, bindingId) =>
+      knowledgeIndexRepository.removeByBinding(owner, bindingId),
     ...(contextService ? { contextService } : {}),
   };
 }

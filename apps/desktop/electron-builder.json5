@@ -52,7 +52,9 @@
       "filter": ["**/*"]
     }
   ],
+  "afterPack": "./scripts/copy-t3-dependencies.cjs",
   "extraResources": [
+    { "from": "../../dist/t3", "to": "t3", "filter": ["**/*"] },
     {
       "from": "../../packages/ai/src/server/t3-engine/THIRD_PARTY_NOTICES.md",
       "to": "licenses/local-agent-adapters.md"

@@ -151,7 +151,7 @@
     },
     {
       "id": "aiServer",
-      "files": ["packages/ai/src/server/transport/ai-chat.controller.ts"],
+      "files": ["packages/ai/src/server/infrastructure/ai.module.ts"],
       "expected": {
         "full": false,
         "targets": {

@@ -248,6 +248,7 @@ export default {
     failed: 'This step did not finish. Retry from import history.',
     removedSource: 'Removed source Profile',
     counts: '{created} new, {updated} updated, {skipped} retained',
+    t3Kept: 'T3 Code conversations and settings stay in the source Profile.',
     keepSource: 'The source Profile will be kept because these items were not fully copied:',
     sourceChanged: 'Source content changed. The source Profile was kept.',
     verification: 'Sync confirmation: {server}; local verification: {local}',

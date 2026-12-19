@@ -12,7 +12,7 @@ import { composeProfileImportCapabilities } from './compose-profile-import-capab
 beforeEach(cleanAll);
 afterAll(disconnectPrisma);
 
-it('joins all ten capabilities to one transaction without historical delivery or duplicate facts', async () => {
+it('joins all nine business capabilities to one transaction without historical delivery or duplicate facts', async () => {
   const db = await getPrisma();
   const account = await seedAccount({
     profile: {
@@ -64,15 +64,6 @@ it('joins all ten capabilities to one transaction without historical delivery or
               location: null,
               attendees: null,
             },
-          ],
-        },
-      },
-      {
-        key: 'ai-conversations',
-        schemaVersion: 3,
-        payload: {
-          conversations: [
-            { ref: 'ai-conversations:1', name: 'Archived discussion', status: 'Archived' },
           ],
         },
       },
@@ -162,17 +153,21 @@ it('joins all ten capabilities to one transaction without historical delivery or
     return db.$transaction(
       async (tx) => {
         const capabilities = composeProfileImportCapabilities(tx);
-        expect(capabilities).toHaveLength(10);
+        expect(capabilities).toHaveLength(9);
         const result = await createDataPortabilityModule({
           portableCapabilities: capabilities,
-        }).portableCapabilityCoordinator.applyProfileCopy(content, account.id, 'ten-owner-batch');
-        if (fault) throw new Error('fault after ten owners');
+        }).portableCapabilityCoordinator.applyProfileCopy(
+          content,
+          account.id,
+          'business-owner-batch',
+        );
+        if (fault) throw new Error('fault after business owners');
         return result;
       },
       { timeout: 15_000 },
     );
   }
-  await expect(apply(true)).rejects.toThrow('fault after ten owners');
+  await expect(apply(true)).rejects.toThrow('fault after business owners');
   expect(await db.userPreferenceRecord.count()).toBe(0);
   expect(await db.notification.count()).toBe(0);
   expect(await db.routineOccurrence.count()).toBe(0);
@@ -189,7 +184,7 @@ it('joins all ten capabilities to one transaction without historical delivery or
   expect(await db.routineProfileMembership.count()).toBe(1);
   expect(await db.routineOccurrence.count()).toBe(1);
   expect(await db.routineInteraction.count()).toBe(1);
-  expect(await db.aiConversation.count()).toBe(1);
+  expect(await db.aiConversation.count()).toBe(0);
   expect(await db.schedule.count()).toBe(1);
   expect(await db.notificationDispatchOutbox.count()).toBe(0);
   expect(await db.taskGoalOutbox.count()).toBe(0);
@@ -212,9 +207,9 @@ it('joins all ten capabilities to one transaction without historical delivery or
     },
   });
   expect(await readback()).toEqual(committed.manifests);
-  await db.aiConversation.updateMany({
-    where: { identityId: account.id, name: 'Archived discussion' },
-    data: { name: 'Changed content' },
+  await db.schedule.updateMany({
+    where: { identityId: account.id, title: 'Restored meeting' },
+    data: { title: 'Changed content' },
   });
   expect(await readback()).not.toEqual(committed.manifests);
 });
@@ -318,7 +313,7 @@ it('preserves non-default Setting, explicit notification choices and the Routine
   expect((await db.userPreferenceRecord.findFirstOrThrow()).revision).toBe(1);
 });
 
-it('does not resurrect an imported AI shell deleted after a previous standalone apply', async () => {
+it('rejects retired AI history before writing any conversation', async () => {
   const db = await getPrisma();
   const account = await seedAccount();
   const coordinator = createDataPortabilityModule({
@@ -339,13 +334,8 @@ it('does not resurrect an imported AI shell deleted after a previous standalone 
       },
     ],
   });
-  await coordinator.apply(content, account.id, 'ai-stable-batch');
-  await db.aiConversation.updateMany({
-    where: { identityId: account.id },
-    data: { deletedAt: new Date() },
-  });
   await expect(coordinator.apply(content, account.id, 'ai-stable-batch')).rejects.toThrow(
-    'deterministic target conflicts',
+    'Portable capability is not registered: ai-conversations',
   );
-  expect(await db.aiConversation.count({ where: { deletedAt: null } })).toBe(0);
+  expect(await db.aiConversation.count()).toBe(0);
 });

@@ -858,8 +858,13 @@ describe('local Agent conversation execution', () => {
     ephemeralHomes.push(directory);
     const path = join(directory, 'live.db');
     const { store, conversation } = await setup('codex', path);
-    const createDriver = vi.fn(() => ({
+    // Background catalog discovery may allocate its own driver, so the
+    // "no replay" contract is observed through executions and through the
+    // reopened runtime, never through a global driver allocation count.
+    const executions: string[] = [];
+    const driverFactory = () => ({
       async *run(): AsyncGenerator<NativeAgentEvent> {
+        executions.push('run');
         yield { type: 'delta', content: 'Partial reply' };
         yield {
           type: 'activity',
@@ -875,7 +880,8 @@ describe('local Agent conversation execution', () => {
       async probe() {
         return { status: 'ready' as const, models: [] };
       },
-    }));
+    });
+    const createDriver = vi.fn(driverFactory);
     const options = { store, cwd: directory, createDriver };
     const runtime = new LocalAgentRuntime(options);
     const input = { identityId: 'owner', conversationId: conversation.id };
@@ -897,7 +903,12 @@ describe('local Agent conversation execution', () => {
     await copyFile(path, crash);
     const db = createLocalAgentSqlite(crash);
     databases.push(db);
-    const reopened = new LocalAgentRuntime({ ...options, store: new LocalAgentRepository(db) });
+    const reopenedCreateDriver = vi.fn(driverFactory);
+    const reopened = new LocalAgentRuntime({
+      ...options,
+      store: new LocalAgentRepository(db),
+      createDriver: reopenedCreateDriver,
+    });
     const after = await reopened.listMessages(input);
     expect(after.activeRunId).toBeUndefined();
     expect(after.messages.map((item) => item.content)).toEqual(['Sent', 'Partial reply']);
@@ -906,7 +917,10 @@ describe('local Agent conversation execution', () => {
       nativeActivities: [{ state: 'running', toolCallId: 'unknown-tool' }],
     });
     expect(await reopened.listAskUserSuspensions(input)).toEqual([]);
-    expect(createDriver).toHaveBeenCalledTimes(1);
+    // A crash image never replays execution: the reopened runtime must not
+    // allocate a native driver, and only the live turn ever executed.
+    expect(reopenedCreateDriver).not.toHaveBeenCalled();
+    expect(executions).toHaveLength(1);
     await reopened.dispose();
     await stream.return();
     await runtime.dispose();

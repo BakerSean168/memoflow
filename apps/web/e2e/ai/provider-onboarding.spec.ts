@@ -1,33 +1,22 @@
-import { expect, test, type Page } from '../helpers/fixtures';
+import { expect, test } from '../helpers/fixtures';
 import { registerAndLogin } from '../helpers/auth-api';
 import { TIMEOUT_CONFIG } from '../config';
 
-const baseUrl = process.env.E2E_AI_PROVIDER_BASE_URL!;
-const keyV1 = process.env.E2E_AI_PROVIDER_KEY_V1!;
 const password = 'Test123456!';
-async function providerCount(page: Page): Promise<number> {
-  return page.evaluate(async () => {
-    const response = await fetch('/api/v1/ai/providers', { credentials: 'include' });
-    if (!response.ok) throw new Error(`provider list failed: ${response.status}`);
-    const body = await response.json();
-    return body.data?.data?.length ?? -1;
-  });
-}
-test('[P0] Web AI settings explain unavailability instead of offering Provider onboarding', async ({
+
+test('[P0] Web AI deep links open ordinary settings without provider controls', async ({
   page,
 }) => {
-  await page.goto('/settings?tab=ai', { waitUntil: 'domcontentloaded' });
-  const unavailable = page.getByRole('status').filter({
-    hasText: 'Web AI 不可用，请使用桌面端 BYOA。',
-  });
-  await expect(unavailable).toBeVisible({ timeout: TIMEOUT_CONFIG.NAVIGATION });
-  await expect(page.getByTestId('ai-settings-panel')).toHaveCount(0);
-  await expect(page.getByTestId('ai-provider-add')).toHaveCount(0);
-  await expect(page.getByTestId('ai-agent-wizard')).toHaveCount(0);
-
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(unavailable).toBeVisible();
-  await expect(page.getByTestId('ai-provider-add')).toHaveCount(0);
+  for (const tab of ['ai', 'ai-tools', 'ai-permissions']) {
+    await page.goto('/settings?tab=' + tab, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('user-settings-view')).toBeVisible({
+      timeout: TIMEOUT_CONFIG.NAVIGATION,
+    });
+    await expect(page.getByTestId('appearance-theme-row')).toBeVisible();
+    await expect(page.getByTestId(/^settings-tab-ai($|-)/)).toHaveCount(0);
+    await expect(page.getByTestId('ai-settings-panel')).toHaveCount(0);
+    await expect(page.getByTestId('ai-provider-add')).toHaveCount(0);
+  }
 });
 
 test('[P0] Agent Registry rejects Web execution, retired drivers and cross-owner mutation', async ({
@@ -88,24 +77,4 @@ test('[P0] Agent Registry rejects Web execution, retired drivers and cross-owner
   // The retired Mastra instance above was never created (422).
   expect(second.remove).toBe(403);
   expect(JSON.stringify(second.snapshot)).not.toContain('mastra-owner-test');
-});
-
-test('[opt-in] direct compatible Endpoint credential and live catalogue', async ({ page }) => {
-  const endpoint = process.env.E2E_MODEL_SERVICE_BASE_URL?.trim();
-  const key = process.env.E2E_MODEL_SERVICE_API_KEY?.trim();
-  test.skip(
-    !endpoint || !key,
-    'Provide an explicit Endpoint and Key to opt in to a real provider test.',
-  );
-  await registerAndLogin(page, { email: `e2e-compatible-${Date.now()}@test.com`, password });
-  await page.goto('/settings?tab=ai', { waitUntil: 'domcontentloaded' });
-  await page.getByTestId('ai-endpoint').fill(endpoint!);
-  await page.getByTestId('ai-api-key').fill(key!);
-  await page.getByTestId('ai-connection-verify').click();
-  await expect(page.getByTestId('ai-default-model')).toBeVisible({ timeout: 30000 });
-  await expect(page.getByTestId('ai-api-key')).toHaveValue('');
-  expect(await providerCount(page)).toBe(0);
-  await page.getByTestId('ai-mastra-connection-save').click();
-  await expect(page.getByTestId('ai-mastra-status')).toContainText(/configured|已配置/i);
-  expect(await providerCount(page)).toBe(1);
 });

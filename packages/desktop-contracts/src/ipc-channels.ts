@@ -171,25 +171,9 @@ export const ExternalAgentChannels = {
 } as const;
 
 export const AIChannels = {
-  CAPABILITIES_GET: 'ai:capabilities:get',
-  PROVIDER_CATALOG_GET: 'ai:provider:catalog:get',
-  PROVIDER_ONBOARDING_PROBE: 'ai:provider:onboarding:probe',
-  PROVIDER_ONBOARDING_TEST_MODEL: 'ai:provider:onboarding:test-model',
-  PROVIDER_ONBOARDING_COMMIT: 'ai:provider:onboarding:commit',
-  PROVIDER_REPLACEMENT_PROBE: 'ai:provider:replacement:probe',
-  PROVIDER_REPLACEMENT_COMMIT: 'ai:provider:replacement:commit',
-  PROVIDER_LIST: 'ai:provider:list',
-  PROVIDER_GET: 'ai:provider:get',
-  PROVIDER_UPDATE: 'ai:provider:update',
-  PROVIDER_DELETE: 'ai:provider:delete',
-  PROVIDER_TEST: 'ai:provider:test',
-  PROVIDER_SET_DEFAULT: 'ai:provider:set-default',
-  PROVIDER_REFRESH_MODELS: 'ai:provider:refresh-models',
+  T3_VIEW: 'ai:t3:view',
   CONVERSATION_CREATE: 'ai:chat:conversation:create',
-  CONVERSATION_UPDATE: 'ai:chat:conversation:update',
   CONVERSATION_LIST: 'ai:chat:conversation:list',
-  CONVERSATION_GET: 'ai:chat:conversation:get',
-  CONVERSATION_DELETE: 'ai:chat:conversation:delete',
   /** AI vNext canonical BYOA Assistant stream start/cancel. */
   RUNTIME_ASSISTANT_START: 'ai:runtime:assistant:start',
   LOCAL_AGENT: 'ai:local-agent',
@@ -204,18 +188,11 @@ export const AIChannels = {
   RUNTIME_ASSISTANT_DELETE: 'ai:runtime:assistant:delete',
   RUNTIME_ASSISTANT_ATTENTION_LIST: 'ai:runtime:assistant:attention:list',
   RUNTIME_ASSISTANT_ATTENTION_ACK: 'ai:runtime:assistant:attention:ack',
-  /** Cross-runtime durable token/cost projection by conversation or run. */
-  RUNTIME_USAGE_GET: 'ai:runtime:usage:get',
   /** AI vNext canonical Workflow request/response surface. */
   RUNTIME_WORKFLOW_START: 'ai:runtime:workflow:start',
   RUNTIME_WORKSPACE_START: 'ai:runtime:workspace:start',
   RUNTIME_WORKSPACE_ACK: 'ai:runtime:workspace:ack',
   RUNTIME_WORKSPACE_STOP: 'ai:runtime:workspace:stop',
-  RUNTIME_WORKFLOW_RESUME: 'ai:runtime:workflow:resume',
-  RUNTIME_WORKFLOW_GET: 'ai:runtime:workflow:get',
-  RUNTIME_WORKFLOW_LIST: 'ai:runtime:workflow:list',
-  RUNTIME_WORKFLOW_CANCEL: 'ai:runtime:workflow:cancel',
-  RUNTIME_WORKFLOW_GOAL_SURFACE_LEASE: 'ai:runtime:workflow:goal-surface-lease',
   KNOWLEDGE_EXPAND: 'ai:knowledge:expand',
   KNOWLEDGE_QUERY: 'ai:knowledge:query',
   KNOWLEDGE_REINDEX: 'ai:knowledge:reindex',
@@ -227,6 +204,7 @@ export const AIChannels = {
 } as const;
 
 export const AIStreamChannels = {
+  T3_SETTINGS: 'ai:t3:settings',
   /** AI vNext canonical runtime events plus transport-only fatal framing. */
   RUNTIME_ASSISTANT_EVENT: 'ai:runtime:assistant:event',
   RUNTIME_WORKSPACE_EVENT: 'ai:runtime:workspace:event',

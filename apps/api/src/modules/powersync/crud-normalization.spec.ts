@@ -300,142 +300,26 @@ describe('account profile upload normalization', () => {
   });
 });
 
-describe('AI conversation archive state upload', () => {
-  it.each(['Archived', 'Active'])(
-    'preserves activity order and ownership for a changed-column %s patch',
-    async (status) => {
-      const updatedAt = new Date('2026-10-01T00:00:00Z');
-      const delegate = {
-        upsert: vi.fn(),
-        deleteMany: vi.fn(),
-        update: vi.fn(),
-        findFirst: vi.fn(async () => ({ updatedAt })),
-      };
-      const db = {
-        $transaction: async <T>(work: (tx: { aiConversation: typeof delegate }) => Promise<T>) =>
-          work({ aiConversation: delegate }),
-      };
-      await executeCrudBatch(db, 'owner', [
-        { ops: [{ op: 'PATCH', type: 'ai_conversations', id: 'conversation', data: { status } }] },
-      ]);
-      expect(delegate.findFirst).toHaveBeenCalledWith({
-        where: { id: 'conversation', identityId: 'owner', deletedAt: null },
-        select: { updatedAt: true },
-      });
-      expect(delegate.update).toHaveBeenCalledWith({
-        where: { id: 'conversation', identityId: 'owner', deletedAt: null },
-        data: { status, updatedAt },
-      });
-      expect(delegate.upsert).not.toHaveBeenCalled();
-    },
-  );
-  it('acknowledges a stale archive for a deleted/foreign conversation without recreating it', async () => {
-    const delegate = {
-      upsert: vi.fn(),
-      deleteMany: vi.fn(),
-      update: vi.fn(),
-      findFirst: vi.fn(async () => null),
-    };
+describe('retired AI conversation uploads', () => {
+  it('drains stale history without dropping adjacent business writes', async () => {
+    const account = { upsert: vi.fn(), update: vi.fn(), deleteMany: vi.fn() };
     const db = {
-      $transaction: async <T>(work: (tx: { aiConversation: typeof delegate }) => Promise<T>) =>
-        work({ aiConversation: delegate }),
+      $transaction: async <T>(work: (tx: { account: typeof account }) => Promise<T>) =>
+        work({ account }),
     };
-    await executeCrudBatch(db, 'owner', [
+    const id = 'IdentityId_00000000-0000-4000-8000-000000000001';
+    const result = await executeCrudBatch(db, id, [
       {
-        ops: [{ op: 'PATCH', type: 'ai_conversations', id: 'deleted', data: { status: 'Active' } }],
+        ops: [
+          { op: 'PUT', type: 'ai_conversations', id: 'old', data: { name: 'Old' } },
+          { op: 'PUT', type: 'accounts', id, data: { profile: '{"nickname":"New"}' } },
+          { op: 'PATCH', type: 'ai_conversations', id: 'old', data: { status: 'Archived' } },
+          { op: 'DELETE', type: 'ai_conversations', id: 'old' },
+        ],
       },
     ]);
-    expect(delegate.update).not.toHaveBeenCalled();
-    expect(delegate.upsert).not.toHaveBeenCalled();
-  });
-});
-
-describe('conversation title upload ordering', () => {
-  it.each([
-    ['automatic', 'manual'],
-    ['manual', 'automatic'],
-  ] as const)(
-    'keeps manual titles across offline uploads in order %s then %s',
-    async (first, second) => {
-      const current = {
-        name: '快速对话',
-        version: 1,
-        identityId: 'owner',
-        deletedAt: null as Date | null,
-      };
-      const delegate = {
-        upsert: vi.fn(),
-        update: vi.fn(),
-        deleteMany: vi.fn(),
-        updateMany: vi.fn(async ({ where, data }) => {
-          if (
-            where.identityId === current.identityId &&
-            !current.deletedAt &&
-            current.version < where.version.lt
-          )
-            Object.assign(current, data);
-        }),
-      };
-      const db = {
-        $transaction: async <T>(work: (tx: { aiConversation: typeof delegate }) => Promise<T>) =>
-          work({ aiConversation: delegate }),
-      };
-      const upload = (kind: string, owner = 'owner') =>
-        executeCrudBatch(db, owner, [
-          {
-            ops: [
-              {
-                op: 'PATCH',
-                type: 'ai_conversations',
-                id: 'conversation',
-                data:
-                  kind === 'manual'
-                    ? { name: '人工标题', version: 3 }
-                    : { name: '自动标题', version: 2 },
-              },
-            ],
-          },
-        ]);
-      await upload(first);
-      await upload(second);
-      await upload('automatic');
-      expect(current.name).toBe('人工标题');
-      expect(current.version).toBe(3);
-      await upload('manual', 'foreign');
-      expect(current.identityId).toBe('owner');
-      expect(delegate.update).not.toHaveBeenCalled();
-    },
-  );
-});
-
-it('preserves an archive coalesced with a title patch without carrying the stale name into the status write', async () => {
-  const updatedAt = new Date('2026-10-31T00:00:00Z');
-  const delegate = {
-    upsert: vi.fn(),
-    update: vi.fn(),
-    deleteMany: vi.fn(),
-    updateMany: vi.fn(),
-    findFirst: vi.fn(async () => ({ updatedAt })),
-  };
-  const db = {
-    $transaction: async <T>(work: (tx: { aiConversation: typeof delegate }) => Promise<T>) =>
-      work({ aiConversation: delegate }),
-  };
-  await executeCrudBatch(db, 'owner', [
-    {
-      ops: [
-        {
-          op: 'PATCH',
-          type: 'ai_conversations',
-          id: 'conversation',
-          data: { name: 'old auto', version: 2, status: 'Archived' },
-        },
-      ],
-    },
-  ]);
-  expect(delegate.update).toHaveBeenCalledWith({
-    where: { id: 'conversation', identityId: 'owner', deletedAt: null },
-    data: { status: 'Archived', updatedAt },
+    expect(result).toEqual({ transactionCount: 1, operationCount: 4 });
+    expect(account.upsert).toHaveBeenCalledOnce();
   });
 });
 

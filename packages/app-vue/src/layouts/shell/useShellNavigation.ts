@@ -22,7 +22,7 @@
  * （AppShell-5）由 `useShellSettingsSurface` 持有，经调用方注入的
  * `openSettings` 承接既有「先关 overlay 侧栏再打开」时序。
  */
-import { computed, inject, nextTick, watch, type Ref } from 'vue';
+import { computed, inject, watch, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import type { CalendarEventItem } from '@memoflow/schedule-ui';
@@ -36,31 +36,17 @@ import { resolveCapsuleBadgeValue } from './capsule-badge-value';
 import { pluginNavCapsules } from './plugin-nav-capsules';
 import { moduleForPath, type useShellRouterSync } from './useShellRouterSync';
 import type { ShellModule, useAppShellStore } from './useAppShellStore';
-import type { useShellConversationSurface } from './useShellConversationSurface';
 import type { WindowHeaderCapsule } from './window-header-capsule';
 
 type ShellRouterSync = ReturnType<typeof useShellRouterSync>;
-type ShellConversationSurface = ReturnType<typeof useShellConversationSurface>;
 type AppShellStore = ReturnType<typeof useAppShellStore>;
-
-export interface ShellAiWorkspaceControls {
-  /** 展开/收起 AI 侧栏（overlay 或 docked）。 */
-  toggle: () => void;
-  /** 展开 AI 侧栏并显示会话搜索（键盘 `/`）。 */
-  reveal: () => void;
-}
 
 export interface UseShellNavigationOptions {
   /** `useAppShellStore()` 实例（Tab 列表、活动 Tab 与 Tab 动作）。 */
   store: AppShellStore;
   /** `useShellRouterSync()` 实例（模块/面板/设置场景动作）。 */
   sync: ShellRouterSync;
-  /** `useShellScene().shellState`（focus 态下侧栏命令的语义）。 */
-  shellState: Ref<'chat' | 'split' | 'focus'>;
-  /** AI 常驻列引用（侧栏切换与搜索的命令出口）。 */
-  aiWorkspaceRef: Ref<ShellAiWorkspaceControls | null>;
-  /** 会话面动作：键盘 `conversation.new` 走同一入口。 */
-  conversation: Pick<ShellConversationSurface, 'newConversation'>;
+  hasT3Host: boolean;
   /**
    * 打开设置对话框（AppShell-5 `useShellSettingsSurface` 持有）；
    * `'/settings?tab=...'` 走既有入口，由该组合式先关 overlay 侧栏再写对话框状态。
@@ -98,7 +84,7 @@ export interface ShellNavigationSurface {
 }
 
 export function useShellNavigation(options: UseShellNavigationOptions): ShellNavigationSurface {
-  const { store, sync, shellState, aiWorkspaceRef, conversation, openSettings } = options;
+  const { store, sync, hasT3Host, openSettings } = options;
   const router = useRouter();
   const route = useRoute();
   const { t } = useI18n();
@@ -289,33 +275,11 @@ export function useShellNavigation(options: UseShellNavigationOptions): ShellNav
       const module = keyboardModules.find((entry) => entry.id === id);
       if (module) keyboard.engine.execute(`module.${module.id}.activate`);
     });
-    register('layout.sidebar', async () => {
-      if (shellState.value === 'focus') await sync.closePanel();
-      if (shellState.value === 'focus') return;
-      await nextTick();
-      aiWorkspaceRef.value?.toggle();
-    });
-    register('layout.panel', () => sync.togglePanel());
-    register('conversation.new', () => conversation.newConversation());
-    register('conversation.search', async () => {
-      if (shellState.value === 'focus') await sync.closePanel();
-      if (shellState.value === 'focus') return;
-      await nextTick();
-      aiWorkspaceRef.value?.reveal();
-      await nextTick();
-      const sidebars = [
-        ...document.querySelectorAll<HTMLElement>('[data-testid="conversation-sidebar"]'),
-      ];
-      const sidebar = sidebars.find((el) => el.getClientRects().length > 0);
-      const input = sidebar?.querySelector<HTMLInputElement>(
-        '[data-testid="conversation-search-input"]',
-      );
-      if (input) input.focus();
-      else
-        sidebar
-          ?.querySelector<HTMLButtonElement>('[data-testid="conversation-search-toggle"]')
-          ?.click();
-    });
+    register(
+      'layout.panel',
+      () => sync.togglePanel(),
+      () => hasT3Host,
+    );
     register('app.shortcuts', () => openSettings('/settings?tab=shortcuts'));
     for (const [id, direction] of [
       ['tab.next', 1],

@@ -1,12 +1,7 @@
-import type { ArchivedConversationSearch } from '@memoflow/ai-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type {
   AICapabilities,
-  AIConversationClientDTO,
-  ConversationListRes,
-  UpdateConversationReq,
-  UpdateConversationRes,
   UpdateAIProviderConfigReq,
   UpdateAIProviderConfigRes,
   TestAIProviderReq,
@@ -83,28 +78,6 @@ export interface AIProviderManagementPort {
     cx: ExecutionContext,
     force?: boolean,
   ): Promise<Result<AIProviderModelCatalogSnapshot>>;
-}
-
-/** Assistant conversation shell capability; BYOA remains runtime authority. */
-export interface AssistantConversationPort {
-  createConversation(cx: ExecutionContext, name?: string): Promise<Result<AIConversationClientDTO>>;
-  updateConversation(
-    id: string,
-    req: UpdateConversationReq,
-    cx: ExecutionContext,
-  ): Promise<Result<UpdateConversationRes>>;
-  listConversations(
-    cx: ExecutionContext,
-    page?: number,
-    pageSize?: number,
-    status?: 'Active' | 'Archived',
-    search?: ArchivedConversationSearch,
-  ): Promise<Result<ConversationListRes>>;
-  getConversation(
-    id: string,
-    cx: ExecutionContext,
-  ): Promise<Result<AIConversationClientDTO | null>>;
-  deleteConversation(id: string, cx: ExecutionContext): Promise<Result<void>>;
 }
 
 /** Knowledge QA, expansion, and index administration capability. */

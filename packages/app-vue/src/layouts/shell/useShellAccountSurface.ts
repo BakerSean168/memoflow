@@ -10,7 +10,7 @@
  * 纯结构拆分：组合式不新增弹窗/抽屉/页面流转与文案，不新增 `provide`；
  * `useDeviceKeymap` / `useDesktopProfiles` / `useAccountSignOut` /
  * `useAccountAvatar` 原样调用。Profile 导入邀请与云连接对话框状态留在
- * AppShell，由调用方注入的 `closeOverlaySidebar` / `onOpenCloudConnection`
+ * AppShell，由调用方注入的 `onOpenCloudConnection`
  * 承接既有「先关 overlay 侧栏再动作 / 写入对话框状态」时序；DOM 结构、
  * 类名与视觉不变。
  */
@@ -39,8 +39,6 @@ export type CloudConnectionIntent = 'add_account' | 'reauthenticate';
 export interface UseShellAccountSurfaceOptions {
   /** Desktop 宿主判定（AppShell 的 `isDesktop`）。 */
   isDesktop: boolean;
-  /** 关闭 AI overlay 侧栏（AppShell 既有 `closeOverlaySidebar`）。 */
-  closeOverlaySidebar: () => void;
   /** 打开云连接对话框；Web 分支直接路由 `/auth`，不调用。 */
   onOpenCloudConnection: (intent: CloudConnectionIntent) => void;
 }
@@ -75,7 +73,7 @@ export interface ShellAccountSurface {
 export function useShellAccountSurface(
   options: UseShellAccountSurfaceOptions,
 ): ShellAccountSurface {
-  const { isDesktop, closeOverlaySidebar, onOpenCloudConnection } = options;
+  const { isDesktop, onOpenCloudConnection } = options;
   const router = useRouter();
 
   // ── 用户 / 账户入口（顶部账户菜单，§9） ──
@@ -150,7 +148,6 @@ export function useShellAccountSurface(
   }
 
   function openCloudConnection() {
-    closeOverlaySidebar();
     if (isDesktop) {
       onOpenCloudConnection(
         desktopAccess.value?.profile?.cloudAccountId ? 'reauthenticate' : 'add_account',
@@ -161,14 +158,12 @@ export function useShellAccountSurface(
   }
 
   async function addMenuAccount() {
-    closeOverlaySidebar();
     await desktopBridge?.invoke(WindowChannels.TRANSITION_TO_PROFILE_ACCESS, {
       view: 'login',
     });
   }
 
   async function handleLogout() {
-    closeOverlaySidebar();
     // The account menu never confirmed before; only the desktop "退出账号" adds
     // the dialog, and it is the same one the Settings section uses.
     if (isDesktopSignOut.value && !(await confirmSignOut())) return;

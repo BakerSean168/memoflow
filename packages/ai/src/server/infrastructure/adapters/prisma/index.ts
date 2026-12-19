@@ -1,4 +1,3 @@
-export { AIConversationPrismaRepository } from './ai-conversation-prisma.repository';
 export { AIProviderConfigPrismaRepository } from './ai-provider-config-prisma.repository';
 export { AIKnowledgeIndexPrismaRepository } from './ai-knowledge-index-prisma.repository';
 export { AIExecutionRecordPrismaAdapter } from './ai-execution-record-prisma.adapter';

@@ -1,30 +1,11 @@
 <script setup lang="ts">
-/**
- * AppShell（UI 重构 V2 壳容器）
- *
- * ChatGPT 桌面式壳的共享布局根组件（docs/UI_REDESIGN_V2_PLAN.md §1.1 / §2），
- * S1 起取代 MainLayout 成为主路由树的父组件：
- *
- *   chat  = 用户隐藏右侧面板
- *   split = AI 与右侧 Home/业务/工作流 surface 并列
- *   focus = 仅隐藏中央 AI，左侧栏保持自己的独立偏好
- *
- * 接线：
- * - <router-view>（业务子路由）在 BusinessPanel 内渲染，KeepAlive 按 Tab 保活；
- * - AI 工作区 = AIChatView 常驻实例（不经路由）。三态切换只换 CSS
- *   （order / v-show），实例永不卸载——切专注态不打断流式回复；
- * - Router ↔ Tab 双向同步走 useShellRouterSync（V2 §4）；
- * - 会话侧栏消费 AIChatView defineExpose 的会话状态（单一 chat session）；
- * - 桌面窗控走 useDesktopWindowControls（Web 端不渲染，V2 决策 #6）。
- */
-import { inject as injectAIAvailability } from 'vue';
-const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable', true);
-import { DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
+import T3Surface from './T3Surface.vue';
+import { AIStreamChannels, DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+
 import { storeToRefs } from 'pinia';
-import { Button } from '@memoflow/ui-vue-shadcn';
+
 import { useAppShellStore } from './useAppShellStore';
 import { provideTaskNativeSurface } from './useTaskNativeSurface';
 import { provideGoalNativeSurface } from './useGoalNativeSurface';
@@ -35,19 +16,7 @@ import { useShellRouterSync } from './useShellRouterSync';
 import { useDesktopWindowControls } from '../../shared/composables/useDesktopWindowControls';
 import { hasDesktopAuthApi } from '../../shared/utils/desktop-auth-recovery';
 import { AccountProfileEditorDialog } from '@memoflow/account-ui';
-import {
-  ConversationSelectionKey,
-  createConversationSelectionStore,
-} from './conversation-selection';
-import AIChatView from '@memoflow/ai-ui/views/AIChatView.vue';
-import { PanelLeft, SquarePen, X } from '@lucide/vue';
-import AIWorkspacePane from './AIWorkspacePane.vue';
 import ShellWorkspace from './ShellWorkspace.vue';
-import ConversationSidebar from './ConversationSidebar.vue';
-import {
-  useShellConversationSurface,
-  type ShellConversationChatView,
-} from './useShellConversationSurface';
 import { useShellAccountSurface } from './useShellAccountSurface';
 import { useShellNavigation } from './useShellNavigation';
 import { useShellSettingsSurface } from './useShellSettingsSurface';
@@ -56,10 +25,22 @@ import { z } from 'zod';
 import { useShellScene } from './useShellScene';
 import { useShellPanelResize } from './useShellPanelResize';
 import { DESKTOP_BRIDGE_KEY, PROFILE_EDITOR_INTENT_KEY } from '../../di/keys';
-const { t } = useI18n();
+
 const store = useAppShellStore();
-const { tabs, activeTabId, keepAliveInclude, layout, panelWidth, rightPanelOpen, panelSurface } =
-  storeToRefs(store);
+const hasT3Host = inject('memoflow.t3Views', false) && inject('memoflow.aiControlsAvailable', true);
+
+const {
+  tabs,
+  activeTabId,
+  keepAliveInclude,
+  layout: storedLayout,
+  panelWidth,
+  rightPanelOpen: storedPanelOpen,
+  panelSurface,
+} = storeToRefs(store);
+
+const layout = computed(() => (hasT3Host ? storedLayout.value : ('focus' as const)));
+const rightPanelOpen = computed(() => !hasT3Host || storedPanelOpen.value);
 
 provide(DialogDraftScopeKey, activeTabId);
 
@@ -102,38 +83,6 @@ const {
   panelWidth,
   effectiveViewportWidth,
 });
-// ── AI 常驻层（单实例；会话侧栏数据经 defineExpose 上浮） ──
-provide(ConversationSelectionKey, createConversationSelectionStore());
-const aiRef = ref<InstanceType<typeof AIChatView> | null>(null);
-const overlaySidebarOpen = ref(false);
-function closeOverlaySidebar() {
-  overlaySidebarOpen.value = false;
-}
-const aiWorkspaceRef = ref<InstanceType<typeof AIWorkspacePane> | null>(null);
-async function handleShellSidebarToggle() {
-  if (shellState.value === 'focus') await sync.closePanel();
-  if (shellState.value === 'focus') return;
-  await nextTick();
-  aiWorkspaceRef.value?.toggle();
-}
-
-// ── 会话面（投影 / 动作在 useShellConversationSurface，数据经 defineExpose 上浮） ──
-const {
-  conversationStatuses,
-  conversationGroups,
-  archivedConversations,
-  activeConversationId,
-  selectConversation: handleSelectConversation,
-  newConversation: handleNewConversation,
-  archiveConversation: handleArchiveConversation,
-  restoreConversation: handleRestoreConversation,
-  bulkConversationAction: handleBulkConversationAction,
-  changeArchivePage: handleChangeArchivePage,
-  deleteConversation: handleDeleteConversation,
-} = useShellConversationSurface({
-  chatView: computed(() => aiRef.value as ShellConversationChatView | null),
-  closeOverlaySidebar,
-});
 /**
  * 面板内的专注开关：视口强制的 focus 由面板改发 collapse-panel（#965），
  * 这里只处理几何允许时真正的 focus ⇄ split 切换。
@@ -170,7 +119,7 @@ const {
   goVerifyEmail,
 } = useShellAccountSurface({
   isDesktop,
-  closeOverlaySidebar,
+
   onOpenCloudConnection: (intent) => {
     cloudConnectionIntent.value = intent;
     cloudConnectionOpen.value = true;
@@ -257,20 +206,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportGeometryChange);
 });
 
-/**
- * 退出专注模式即回到普通布局：对话页重新挂载自己的 composer，这里请它
- * 在输入框落地后接管焦点，用户不必再点一下（Issue #951）。
- *
- * 弹窗（设置等）打开时焦点属于弹窗：窗口跨过 focus 阈值再恢复分栏只是
- * 几何变化，不能把焦点从用户正在操作的弹窗控件抢到弹窗后的输入框（#958）。
- */
-watch(layout, (next, previous) => {
-  if (previous !== 'focus' || next === 'focus') return;
-  const active = typeof document === 'undefined' ? null : document.activeElement;
-  if (active instanceof Element && active.closest('[role="dialog"], [role="alertdialog"]')) return;
-  aiRef.value?.requestComposerFocus();
-});
-
 watch(rightPanelOpen, (open) => {
   // Reopening the business panel must immediately re-apply viewport constraints.
   if (open) onViewportGeometryChange();
@@ -285,7 +220,7 @@ const {
   openSettings,
   openUpdateSettings,
   closeSettingsDialog,
-} = useShellSettingsSurface({ store, closeOverlaySidebar });
+} = useShellSettingsSurface({ store });
 
 // ── 导航面（胶囊投影 / 模块与预览跳转 / Tab 动作 / 快捷入口在 useShellNavigation） ──
 const {
@@ -310,22 +245,29 @@ const {
 } = useShellNavigation({
   store,
   sync,
-  shellState,
-  aiWorkspaceRef,
-  conversation: { newConversation: handleNewConversation },
+  hasT3Host,
   openSettings,
 });
 // 快捷入口命令与既有语义一致：setup 尾部同步注册，卸载释放；register 不读
 // 命令集合，故路由 preview watch 位于最后与旧实现等价。
 const stopShortcuts = installShortcuts();
 onBeforeUnmount(() => stopShortcuts());
+function openT3Settings(...args: unknown[]) {
+  openSettings(args[args.length - 1] === 'tools' ? '/settings?tab=ai-tools' : '/settings?tab=ai');
+}
+onMounted(() => {
+  if (hasT3Host) desktopBridge?.on(AIStreamChannels.T3_SETTINGS, openT3Settings);
+});
+onBeforeUnmount(() => {
+  if (hasT3Host) desktopBridge?.off(AIStreamChannels.T3_SETTINGS, openT3Settings);
+});
 </script>
 
 <template>
   <ShellWorkspace
     :shell-state="shellState"
     :workspace-chrome-style="workspaceChromeStyle"
-    :ai-controls-available="aiControlsAvailable"
+    :ai-controls-available="hasT3Host"
     :right-panel-open="rightPanelOpen"
     :is-desktop="isDesktop"
     :is-mac="isMac"
@@ -342,7 +284,6 @@ onBeforeUnmount(() => stopShortcuts());
     :shell-cloud-connected="shellCloudConnected"
     :needs-email-verification="needsEmailVerification"
     :on-go-verify-email="goVerifyEmail"
-    :on-toggle-sidebar="handleShellSidebarToggle"
     :on-toggle-right-panel="() => void sync.togglePanel()"
     :on-go-back="goBack"
     :on-go-forward="goForward"
@@ -394,98 +335,9 @@ onBeforeUnmount(() => stopShortcuts());
     :cloud-connection-intent="cloudConnectionIntent"
     :on-update-cloud-connection-open="(open: boolean) => (cloudConnectionOpen = open)"
   >
-    <template #ai-column>
-      <AIWorkspacePane
-        v-if="aiControlsAvailable"
-        class="min-w-80"
-        ref="aiWorkspaceRef"
-        v-model:open="overlaySidebarOpen"
-      >
-        <template #navigation="{ overlay, close }">
-          <ConversationSidebar
-            v-if="aiControlsAvailable"
-            class="h-full w-full"
-            :groups="conversationGroups"
-            :archived-conversations="archivedConversations"
-            :archive-page="aiRef?.archivePage"
-            :archive-search-title="aiRef?.archiveSearch?.archiveSearchTitle.value"
-            :archive-search-loading="aiRef?.archiveSearch?.archiveSearchLoading.value"
-            :archive-search-failed="aiRef?.archiveSearch?.archiveSearchFailed.value"
-            :archive-search-has-more="aiRef?.archiveSearch?.archiveSearchHasMore.value"
-            @archive-search="(value) => aiRef?.archiveSearch?.setArchiveSearchTitle(value)"
-            :archive-search-page="aiRef?.archiveSearch?.archiveSearchPage.value"
-            @change-archive-search-page="
-              (direction) => aiRef?.archiveSearch?.changeArchiveSearchPage(direction)
-            "
-            @retry-archive-search="() => aiRef?.archiveSearch?.loadArchiveSearch()"
-            :archive-has-more="aiRef?.archiveHasMore"
-            @restore-conversation="handleRestoreConversation"
-            @change-archive-page="handleChangeArchivePage"
-            @rename-conversation="(id, name) => aiRef?.renameConversation(id, name)"
-            @regenerate-title="(id) => aiRef?.regenerateConversationTitle(id)"
-            :title-busy="aiRef?.titleBusy"
-            :bulk-action="handleBulkConversationAction"
-            @archive-conversation="handleArchiveConversation"
-            @refresh-conversations="aiRef?.loadConversationList()"
-            :conversation-statuses="conversationStatuses"
-            :active-profile-id="desktopAccess?.profile?.profileId"
-            :active-conversation-id="activeConversationId"
-            :loading="Boolean(aiRef?.conversationListLoading)"
-            :is-desktop="isDesktop"
-            @new-conversation="handleNewConversation"
-            @select-conversation="handleSelectConversation"
-            @delete-conversation="handleDeleteConversation"
-          >
-            <template v-if="overlay" #toolbar-end>
-              <Button
-                variant="ghost"
-                size="icon"
-                type="button"
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
-                :aria-label="t('common.close')"
-                @click="close"
-              >
-                <X class="h-4 w-4" />
-              </Button>
-            </template>
-          </ConversationSidebar>
-        </template>
-        <template #default="{ docked }">
-          <AIChatView
-            ref="aiRef"
-            class="min-h-0 w-full flex-1"
-            hide-conversation-sidebar
-            :composer-visible="shellState !== 'focus'"
-          >
-            <template #header-start>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
-                :aria-label="t('shell.conversation.navigation')"
-                data-testid="shell-sidebar-toggle"
-                @click="handleShellSidebarToggle"
-              >
-                <PanelLeft class="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                v-if="!docked"
-                data-testid="chat-new-conversation"
-                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted"
-                :aria-label="t('aiAssistant.dialogs.chat.newConversation')"
-                @click="handleNewConversation"
-              >
-                <SquarePen class="h-4 w-4" />
-              </Button>
-              <span v-if="!docked" class="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-            </template>
-          </AIChatView>
-        </template>
-      </AIWorkspacePane>
-      <AIChatView v-else />
-    </template>
+    <template #ai-column
+      ><T3Surface surface="chat" :hidden="shellState === 'focus' || settingsDialogOpen"
+    /></template>
     <template #profile-editor-dialog>
       <AccountProfileEditorDialog v-model:open="profileEditorOpen" />
     </template>

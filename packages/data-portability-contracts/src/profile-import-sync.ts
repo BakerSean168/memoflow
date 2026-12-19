@@ -30,7 +30,6 @@ export const ProfileImportSyncTableSchema = z.enum([
   'routine_interactions',
   'notifications',
   'notification_interactions',
-  'ai_conversations',
 ]);
 
 export const ProfileImportSyncOperationSchema = z.strictObject({

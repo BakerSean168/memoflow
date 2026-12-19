@@ -6,16 +6,15 @@
  * 管理 AI 功能的核心业务逻辑，包括对话管理、内容生成和提供商配置。
  *
  * 【包含内容】
- * - 聚合根（Aggregates）：AIConversation, AIProviderConfig
+ * - 聚合根（Aggregates）：AIProviderConfig
  * - 实体（Entities）：Message
  * - 值对象（Value Objects）：TokenUsage
- * - 仓储接口（Repositories）：IAIConversationRepository, IAIProviderConfigRepository
+ * - 仓储接口（Repositories）：IAIProviderConfigRepository
  * - 领域服务（Domain Services）：AIGenerationValidationService
  * - 领域错误（Domain Errors）：AIErrors - AI 相关业务异常
  * - 适配器接口（Adapter Interfaces）：定义与 AI 提供商的集成接口
  *
  * 【业务特性】
- * - AI 对话：多轮对话管理、上下文维护
  * - 内容生成：BYOA workflow + canonical contracts；legacy Goal/Task generation validator 已退休
  * - 提供商管理：OpenAI-compatible provider 配置与选择
  *

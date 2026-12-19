@@ -174,7 +174,7 @@ it('ignores only exact catalog cache names and keeps unknown files and symlinks'
     expect(before.blockers).toEqual([]);
     writeFileSync(path.join(catalog, cache), '{"revision":2}');
     expect((await inspect()).digest).toBe(before.digest);
-    for (const name of [cache + '.tmp', 'catalog.json', 'A'.repeat(64) + '.json']) {
+    for (const name of [cache + '.tmp', 'catalog.json', 'B'.repeat(64) + '.json']) {
       writeFileSync(path.join(catalog, name), '{}');
       expect((await inspect()).blockers).toContainEqual(
         expect.objectContaining({ field: 'storage/local-agents/model-catalog/' + name }),
@@ -314,6 +314,34 @@ it('does not block pristine seeded Codex/DSH defaults, but retains modified or c
         expect.objectContaining({ field: 'ai_agent_native_mappings' }),
       ]),
     );
+  } finally {
+    writer.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it('skips retired chat history before reading rows but still inspects business data', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'profile-history-'));
+  mkdirSync(path.join(dir, 'db'));
+  const filename = path.join(dir, 'db/powersync.sqlite');
+  const writer = new Database(filename);
+  try {
+    writer.exec(`CREATE TABLE goals (id TEXT PRIMARY KEY);
+       INSERT INTO goals VALUES ('one');
+       CREATE TABLE ai_conversations (id TEXT, deleted_at INTEGER);
+       INSERT INTO ai_conversations VALUES ('old', 1);
+       CREATE TABLE ai_local_conversations (id TEXT);
+       CREATE TABLE ai_local_conversation_items (id TEXT);`);
+    const inspect = () =>
+      readProfileSqliteSnapshot(filename, (db) => inspectProfileSource(db, dir));
+    const before = await inspect();
+    expect(before.blockers).toEqual([]);
+    writer.exec(
+      "INSERT INTO ai_local_conversations VALUES ('old'); INSERT INTO ai_local_conversation_items VALUES ('message')",
+    );
+    expect(await inspect()).toEqual(before);
+    writer.exec("INSERT INTO goals VALUES ('two')");
+    expect((await inspect()).digest).not.toBe(before.digest);
   } finally {
     writer.close();
     rmSync(dir, { recursive: true, force: true });

@@ -77,7 +77,6 @@ import {
   task_agent_mutation_receipts,
   task_agent_drafts,
   goal_agent_drafts,
-  ai_conversations,
   ai_agent_model_service_migrations,
   ai_agent_native_mappings,
   ai_agent_instances,
@@ -189,7 +188,6 @@ export const PowerSyncAppSchema = new Schema({
   notification_desktop_interactions,
   notification_preferences,
   // AI
-  ai_conversations,
   ai_agent_model_service_migrations,
   ai_agent_native_mappings,
   ai_agent_instances,

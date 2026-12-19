@@ -364,6 +364,8 @@ export function load() {
   return assertValidBusinessOperationReceipt({ id: 'x' });
 }`,
       'adapters/local.ts': `export type BusinessOperationReceipt = { local: true };`,
+      'vendor/t3code/receipt.ts': `export type BusinessOperationReceipt = { upstream: true };`,
+      'vendor/adapter.ts': `export type BusinessOperationReceipt = { adapter: true };`,
     });
     const manifest = {
       version: 1,
@@ -381,9 +383,11 @@ export function load() {
     try {
       const result = runAudit(root, manifest);
       expect(result.status).toBe(1);
-      expect(result.output).toMatch(
-        /defines a local duplicate of canonical type BusinessOperationReceipt/,
+      expect(result.output).toContain(
+        'adapters/local.ts defines a local duplicate of canonical type BusinessOperationReceipt',
       );
+      expect(result.output).toContain('vendor/adapter.ts defines a local duplicate');
+      expect(result.output).not.toContain('vendor/t3code/receipt.ts');
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

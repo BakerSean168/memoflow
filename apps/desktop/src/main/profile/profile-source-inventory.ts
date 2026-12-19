@@ -32,7 +32,22 @@ const portableTables = new Set([
   'notifications',
   'notification_interactions',
   'notification_preferences',
+]);
+// T3 owns new history. Skip retired conversation rows before scanning or hashing them.
+const retiredHistoryTables = new Set([
   'ai_conversations',
+  'ai_local_conversations',
+  'ai_local_conversation_items',
+  'ai_agent_conversation_bindings',
+  'ai_conversation_attention',
+  'ai_conversation_event_metadata',
+  'ai_conversation_event_heads',
+  'ai_conversation_event_states',
+  'ai_conversation_event_log',
+  'ai_attention_event_metadata',
+  'ai_attention_event_heads',
+  'ai_attention_event_states',
+  'ai_attention_event_log',
 ]);
 const technicalTables = new Set([
   'goal_operation_receipts',
@@ -48,14 +63,6 @@ const technicalTables = new Set([
   'desktop_delivery_acks',
   'task_goal_outbox',
   'ai_knowledge_index_entries_local',
-  'ai_conversation_event_metadata',
-  'ai_conversation_event_heads',
-  'ai_conversation_event_states',
-  'ai_conversation_event_log',
-  'ai_attention_event_metadata',
-  'ai_attention_event_heads',
-  'ai_attention_event_states',
-  'ai_attention_event_log',
   'ai_permission_settings_local',
   'ai_permission_rules_local',
   'ai_permission_audit_local',
@@ -168,7 +175,7 @@ export async function inspectProfileSource(db: IElectronDatabase, profileDir: st
   const seededAgentRows = new Map<string, Record<string, unknown>[]>();
   for (const { name } of tables) {
     // PowerSync internal storage backs logical views; inspect each view once.
-    if (powerSyncInternalTables.has(name)) continue;
+    if (powerSyncInternalTables.has(name) || retiredHistoryTables.has(name)) continue;
     if (/^ps_data(?:_local)?__/.test(name)) {
       const logical = name.replace(/^ps_data(?:_local)?__/, '');
       if (!names.has(logical)) block(name, 'unknown');
@@ -286,7 +293,9 @@ export async function inspectProfileSource(db: IElectronDatabase, profileDir: st
         block(relative);
         proof.push({ name: relative, digest: profileImportDigest(await fs.readlink(absolute)) });
       } else if (entry.isDirectory()) {
-        await walk(absolute);
+        // Keep both T3 homes untouched. Business copy is safe, deleting the source is not.
+        if (relative === 't3code') block(relative, 'preserved_target');
+        else await walk(absolute);
       } else if (
         entry.isFile() &&
         !technicalFiles.has(relative) &&

@@ -28,6 +28,16 @@ afterEach(() => {
 });
 
 describe('server feature shape semantic core', () => {
+  it('keeps AI desktop-only while retaining the API requirement for other packages', () => {
+    const src = makeSourceRoot({ omit: ['api'] });
+    expect(auditPackageShape('ai', src)).toBeNull();
+    expect(auditPackageShape('goal', src)).toEqual({ package: 'goal', missing: ['api'] });
+    expect(auditPackageShape('ai', makeSourceRoot())).toEqual({
+      package: 'ai',
+      forbidden: ['api'],
+    });
+  });
+
   it('accepts Setting server/preferences without reviving an empty server/domain directory', () => {
     const src = makeSourceRoot({ semanticCore: 'preferences' });
     expect(auditPackageShape('setting', src)).toBeNull();
@@ -45,6 +55,18 @@ describe('server feature shape semantic core', () => {
     const src = makeSourceRoot({ semanticCore: 'preferences', omit: ['server/transport'] });
     expect(auditPackageShape('setting', src)).toEqual({
       package: 'setting',
+      missing: ['server/transport'],
+    });
+  });
+
+  it('accepts the AI package without an HTTP transport layer', () => {
+    // T3 is Desktop-only: AI business transport lives in `src/electron`, so the
+    // retired `server/transport` controllers must not be required back.
+    const src = makeSourceRoot({ omit: ['api', 'server/transport'] });
+    expect(auditPackageShape('ai', src)).toBeNull();
+    const goalSrc = makeSourceRoot({ omit: ['server/transport'] });
+    expect(auditPackageShape('goal', goalSrc)).toEqual({
+      package: 'goal',
       missing: ['server/transport'],
     });
   });

@@ -13,7 +13,6 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import type { IAIConversationRepository } from '../../domain';
 import type { IAIProviderConfigRepository } from '../../domain';
 import {
   createAIModule,
@@ -40,7 +39,6 @@ function makeContribution(name: string, failOnStart = false): FakeContribution {
 
 function makeDeps(runtimeContributions: AIModuleRuntimeContribution[]): AIModuleDependencies {
   return {
-    conversationRepository: {} as unknown as IAIConversationRepository,
     providerConfigRepository: {} as unknown as IAIProviderConfigRepository,
     providerSecretVault: {} as never,
     runtimeContributions,

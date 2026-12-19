@@ -7,7 +7,7 @@ import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import { readProfileSqliteSnapshot } from './profile-sqlite-snapshot';
 import { composeProfilePortability } from './compose-profile-portability';
 
-it('exports all ten owners from a real read-only SQLite transaction without starting runtimes', async () => {
+it('exports all nine owners from a real read-only SQLite transaction without starting runtimes', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'profile-owners-'));
   const filename = path.join(dir, 'source.sqlite');
   const writer = new Database(filename);
@@ -38,8 +38,9 @@ it('exports all ten owners from a real read-only SQLite transaction without star
     const result = await readProfileSqliteSnapshot(filename, (db) =>
       composeProfilePortability(db, '2026-10-09T00:00:00.000Z').export('IdentityId_source'),
     );
-    // Absent notification delivery preferences intentionally export null.
-    expect(result.capabilityKeys).toHaveLength(9);
+    // Absent notification delivery preferences intentionally export null, so the
+    // nine composed owners produce eight envelope capabilities.
+    expect(result.capabilityKeys).toHaveLength(8);
     expect(
       result.envelope.capabilities.find((entry) => entry.key === 'account-profile')?.payload,
     ).toMatchObject({ nickname: 'Local' });

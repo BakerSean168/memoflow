@@ -107,6 +107,10 @@ identify the Pi coding agent integration and claims no endorsement.
 
 AFFiNE, Bitwarden, Notesnook, Anytype, AppFlowy, Steam Offline Mode, Electron safeStorage, and Joplin E2EE were used only as architecture and product-behavior references. No source code was copied from these projects in this rewrite.
 
+## T3 Code source submodule
+
+MemoFlow includes the complete [T3 Code repository](https://github.com/pingdotgg/t3code) at the commit recorded by the `vendor/t3code` Git submodule. T3 Code is copyright (c) 2026 T3 Tools Inc. The checkout retains the MIT license in `vendor/t3code/LICENSE`, the upstream trademark policy and third-party notices. The entries below describe earlier ports at their respective revisions.
+
 ## T3 Code Composer & Chat Timeline Projection
 
 - Source: https://github.com/pingdotgg/t3code (revisions `f9b19a7f8` and `0b42e2e2febf51627d6c150be686c02d26ef2739`).

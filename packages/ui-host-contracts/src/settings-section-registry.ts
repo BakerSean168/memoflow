@@ -48,8 +48,6 @@ export interface SettingsSectionAvailability {
   readonly desktopStartup: boolean;
   /** True when the renderer exposes the desktop update capability. */
   readonly desktopUpdate: boolean;
-  /** True when the host exposes the local-agent port. */
-  readonly aiLocalAgent?: boolean;
   /** True when the host exposes the external-agent port. */
   readonly externalAgents?: boolean;
 }

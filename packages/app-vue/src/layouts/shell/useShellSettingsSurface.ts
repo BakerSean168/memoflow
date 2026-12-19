@@ -23,8 +23,6 @@ import { returnFromSettingsScene } from './useShellRouterSync';
 export interface UseShellSettingsSurfaceOptions {
   /** `useAppShellStore()` 实例（设置 origin 的保存与恢复）。 */
   store: ReturnType<typeof useAppShellStore>;
-  /** 关闭 AI overlay 侧栏（AppShell 既有 `closeOverlaySidebar`）。 */
-  closeOverlaySidebar: () => void;
 }
 
 export interface ShellSettingsSurface {
@@ -45,7 +43,7 @@ export interface ShellSettingsSurface {
 export function useShellSettingsSurface(
   options: UseShellSettingsSurfaceOptions,
 ): ShellSettingsSurface {
-  const { store, closeOverlaySidebar } = options;
+  const { store } = options;
   const router = useRouter();
   const route = useRoute();
 
@@ -62,7 +60,6 @@ export function useShellSettingsSurface(
   }
 
   function openSettings(path = '/settings') {
-    closeOverlaySidebar();
     settingsDialogTab.value = parseSettingsTab(path);
     settingsDialogSession.value += 1;
     settingsDialogOpen.value = true;
@@ -77,7 +74,6 @@ export function useShellSettingsSurface(
     () => route.fullPath,
     (fullPath, previousFullPath) => {
       if (isStandaloneSettingsPath(route.path)) {
-        closeOverlaySidebar();
         settingsDialogTab.value = parseSettingsTab(fullPath);
         settingsDialogSession.value += 1;
         settingsDialogOpen.value = true;

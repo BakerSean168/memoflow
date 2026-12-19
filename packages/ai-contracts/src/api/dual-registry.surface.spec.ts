@@ -14,16 +14,8 @@ import { describe, expect, it } from 'vitest';
     const apiDir = __dirname;
     const responseSchemas = readFileSync(resolve(apiDir, 'response-schemas.ts'), 'utf8');
     const dto = readFileSync(resolve(apiDir, 'ai-chat.dto.ts'), 'utf8');
-    const chatRoutes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-chat.routes.ts'),
-      'utf8',
-    );
-    const streamRoutes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-assistant-stream.routes.ts'),
-      'utf8',
-    );
     const runtimeHandlers = readFileSync(
-      resolve(apiDir, '../../../ai/src/electron/handlers/assistant-runtime.ts'),
+      resolve(apiDir, '../../../ai/src/electron/index.ts'),
       'utf8',
     );
 
@@ -39,12 +31,8 @@ import { describe, expect, it } from 'vitest';
       expect(dto).not.toContain('MessageListRes');
     });
 
-    it('keeps runtime message history behind AssistantRuntimeHistoryView', () => {
-      expect(chatRoutes).toContain('ConversationListResSchema');
-      expect(chatRoutes).not.toContain('MessageListResSchema');
-      // The BYOA cutover moved HTTP history to fail closed; Desktop IPC still owns the view.
-      expect(streamRoutes).toContain("'/assistant/history'");
-      expect(runtimeHandlers).toContain('AssistantRuntimeHistoryViewSchema');
+    it('keeps legacy history unavailable over Desktop IPC', () => {
+      expect(runtimeHandlers).not.toContain('registerAssistantRuntimeHandlers');
     });
   });
 }
@@ -125,10 +113,6 @@ import { describe, expect, it } from 'vitest';
       'utf8',
     );
     const responseSchemas = readFileSync(resolve(apiDir, 'response-schemas.ts'), 'utf8');
-    const routes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-provider.routes.ts'),
-      'utf8',
-    );
 
     it('owns ClientDTO as z.infer of ClientDTOSchema in aggregates', () => {
       expect(aggregate).toContain('Residual 811');
@@ -152,12 +136,6 @@ import { describe, expect, it } from 'vitest';
       );
       expect(responseSchemas).toContain('data: z.array(AIProviderConfigClientDTOSchema)');
     });
-
-    it('OpenAPI provider routes use AIProviderConfigClientDTOSchema', () => {
-      expect(routes).toContain('AIProviderConfigClientDTOSchema');
-      const hits = routes.split('AIProviderConfigClientDTOSchema').length - 1;
-      expect(hits).toBeGreaterThanOrEqual(3);
-    });
   });
 }
 
@@ -178,7 +156,7 @@ import { describe, expect, it } from 'vitest';
     const expansion = readFileSync(resolve(apiDir, 'ai-knowledge-expansion.dto.ts'), 'utf8');
     const note = readFileSync(resolve(apiDir, 'ai-knowledge-note.dto.ts'), 'utf8');
 
-    it('exports response schemas used by OpenAPI routes', () => {
+    it('exports shared response schemas', () => {
       expect(responseSchemas).not.toContain('export const SendMessageResSchema');
       expect(responseSchemas).toContain('export const ListAIProviderConfigsResSchema');
       expect(responseSchemas).toContain('export const QueryAnalyticsResSchema');
@@ -220,37 +198,6 @@ import { describe, expect, it } from 'vitest';
       );
       expect(note).not.toMatch(/export interface CreateKnowledgeNoteRes\b/);
     });
-
-    it('AI transports reference the shared response schemas', () => {
-      const chatRoutes = readFileSync(
-        resolve(apiDir, '../../../ai/src/api/routes/ai-chat.routes.ts'),
-        'utf8',
-      );
-      const providerRoutes = readFileSync(
-        resolve(apiDir, '../../../ai/src/api/routes/ai-provider.routes.ts'),
-        'utf8',
-      );
-      const analyticsRoutes = readFileSync(
-        resolve(apiDir, '../../../ai/src/api/routes/ai-analytics-query.routes.ts'),
-        'utf8',
-      );
-      const knowledgeRoutes = readFileSync(
-        resolve(apiDir, '../../../ai/src/api/routes/ai-knowledge-query.routes.ts'),
-        'utf8',
-      );
-      const runtimeHandlers = readFileSync(
-        resolve(apiDir, '../../../ai/src/electron/handlers/assistant-runtime.ts'),
-        'utf8',
-      );
-
-      expect(chatRoutes).not.toContain('SendMessageResSchema');
-      // Desktop IPC is the remaining consumer of the runtime history view schema.
-      expect(runtimeHandlers).toContain('AssistantRuntimeHistoryViewSchema');
-      expect(providerRoutes).toContain('ListAIProviderConfigsResSchema');
-      expect(analyticsRoutes).toContain('QueryAnalyticsResSchema');
-      expect(knowledgeRoutes).toContain('QueryKnowledgeResSchema');
-      expect(knowledgeRoutes).toContain('ExpandKnowledgeResSchema');
-    });
   });
 }
 
@@ -263,14 +210,6 @@ import { describe, expect, it } from 'vitest';
   describe('ai conversation name request dual retired (residual 673)', () => {
     const apiDir = __dirname;
     const dto = readFileSync(resolve(apiDir, 'ai-chat.dto.ts'), 'utf8');
-    const routes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-chat.routes.ts'),
-      'utf8',
-    );
-    const controller = readFileSync(
-      resolve(apiDir, '../../../ai/src/server/transport/ai-chat.controller.ts'),
-      'utf8',
-    );
 
     it('exports a single shared conversation name schema', () => {
       expect(dto).toContain('Residual 673');
@@ -283,21 +222,6 @@ import { describe, expect, it } from 'vitest';
       );
       expect(dto).not.toMatch(/export const CreateConversationSchema\b/);
       expect(dto).not.toMatch(/export const UpdateConversationSchema\b/);
-    });
-
-    it('routes and controller parse ConversationNameSchema for create and update', () => {
-      expect(routes).toContain('ConversationNameSchema');
-      expect(routes).not.toContain('CreateConversationSchema');
-      expect(routes).not.toContain('UpdateConversationSchema');
-      expect(controller).toContain('ConversationNameSchema');
-      expect(controller).not.toContain('CreateConversationSchema');
-      expect(controller).not.toContain('UpdateConversationSchema');
-      const routeHits = routes.split('schema: ConversationNameSchema').length - 1;
-      expect(routeHits).toBeGreaterThanOrEqual(1);
-      expect(routes).toContain('schema: ConversationUpdateSchema');
-      const parseHits = controller.split('ConversationNameSchema.safeParse').length - 1;
-      expect(parseHits).toBeGreaterThanOrEqual(1);
-      expect(controller).toContain('ConversationUpdateSchema.safeParse');
     });
   });
 }
@@ -400,14 +324,6 @@ import { describe, expect, it } from 'vitest';
     const apiDir = __dirname;
     const dto = readFileSync(resolve(apiDir, 'ai-provider-config.dto.ts'), 'utf8');
     const onboardingDto = readFileSync(resolve(apiDir, 'ai-provider-onboarding.dto.ts'), 'utf8');
-    const routes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-provider.routes.ts'),
-      'utf8',
-    );
-    const controller = readFileSync(
-      resolve(apiDir, '../../../ai/src/server/transport/ai-provider-config.controller.ts'),
-      'utf8',
-    );
 
     it('retires the legacy raw-secret create schema', () => {
       expect(dto).not.toContain('CreateAIProviderConfigSchema');
@@ -419,13 +335,6 @@ import { describe, expect, it } from 'vitest';
       );
       expect(commitBlock).toContain('onboardingId: z.string().min(16)');
       expect(commitBlock).not.toContain('apiKey:');
-    });
-
-    it('routes POST /providers through the one-time onboarding commit only', () => {
-      expect(routes).toContain('schema: CommitAIProviderOnboardingSchema');
-      expect(routes).not.toContain('CreateAIProviderConfigSchema');
-      expect(controller).toContain('CommitAIProviderOnboardingSchema.safeParse(input)');
-      expect(controller).not.toContain('CreateAIProviderConfigSchema');
     });
   });
 }
@@ -504,10 +413,6 @@ import { describe, expect, it } from 'vitest';
     const dto = readFileSync(resolve(apiDir, '../dtos/provider-test-result.dto.ts'), 'utf8');
     const responseSchemas = readFileSync(resolve(apiDir, 'response-schemas.ts'), 'utf8');
     const providerDto = readFileSync(resolve(apiDir, 'ai-provider-config.dto.ts'), 'utf8');
-    const routes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-provider.routes.ts'),
-      'utf8',
-    );
 
     it('exports TestAIProviderResultDTOSchema as sole test-result shape from dto module', () => {
       expect(dto).toContain('Residual 721');
@@ -521,7 +426,7 @@ import { describe, expect, it } from 'vitest';
       expect(dto).not.toMatch(/export interface TestAIProviderResultDTO\b/);
     });
 
-    it('response-schemas re-exports dto-owned schema; provider res + routes use it', () => {
+    it('response-schemas re-exports dto-owned schema; provider response uses it', () => {
       expect(responseSchemas).toContain('Residual 721');
       expect(responseSchemas).toContain("from '../dtos/provider-test-result.dto'");
       expect(responseSchemas).toContain('export { TestAIProviderResultDTOSchema }');
@@ -529,7 +434,6 @@ import { describe, expect, it } from 'vitest';
         /export const TestAIProviderResultDTOSchema = z\.object\(\{/,
       );
       expect(providerDto).toContain('export type TestAIProviderRes = TestAIProviderResultDTO');
-      expect(routes).toContain('TestAIProviderResultDTOSchema');
     });
   });
 }
@@ -543,10 +447,6 @@ import { describe, expect, it } from 'vitest';
   describe('reindex knowledge res dual retired (residual 761)', () => {
     const apiDir = __dirname;
     const dto = readFileSync(resolve(apiDir, 'ai-knowledge-query.dto.ts'), 'utf8');
-    const routes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-knowledge-query.routes.ts'),
-      'utf8',
-    );
 
     it('dto owns ReindexKnowledgeResSchema and z.infer Res alias', () => {
       expect(dto).toContain('Residual 761');
@@ -557,12 +457,6 @@ import { describe, expect, it } from 'vitest';
       expect(dto).not.toMatch(/export interface ReindexKnowledgeRes\b/);
     });
 
-    it('OpenAPI reindex route uses shared Res schema (no inline dual body)', () => {
-      expect(routes).toContain('ReindexKnowledgeResSchema');
-      expect(routes).toContain("successResponse(ReindexKnowledgeResSchema, '重建成功')");
-      expect(routes).not.toMatch(/successResponse\(\s*z\.object\(\{[\s\S]*indexedCount/);
-    });
-
     it('result item schema remains nested under Res schema', () => {
       expect(dto).toContain('export const ReindexKnowledgeResultItemSchema');
       expect(dto).toContain('results: z.array(ReindexKnowledgeResultItemSchema)');
@@ -570,28 +464,13 @@ import { describe, expect, it } from 'vitest';
   });
 }
 
-// --- AI-VNEXT-07 canonical assistant runtime surface ---
-{
-  describe('AI Assistant runtime is the single stream surface', () => {
-    const apiDir = __dirname;
-    const eventMap = readFileSync(resolve(apiDir, '../protocol/ai-event-map.ts'), 'utf8');
-    const rpcMap = readFileSync(resolve(apiDir, '../protocol/ai-rpc-map.ts'), 'utf8');
-
-    it('projects canonical AssistantRuntimeEvent instead of legacy message-stream payloads', () => {
-      expect(eventMap).toContain('AssistantRuntimeEvent');
-      expect(eventMap).toContain("'ai:runtime:assistant:event'");
-      expect(eventMap).not.toContain('StreamMessageDonePayload');
-      expect(eventMap).not.toContain('SendMessageRes');
-    });
-
-    it('RPC map exposes Mastra assistant start/history and no legacy message stream start', () => {
-      expect(rpcMap).toContain("'ai:runtime:assistant:start'");
-      expect(rpcMap).toContain("'ai:runtime:assistant:history'");
-      expect(rpcMap).not.toContain("'ai:chat:message:stream:start'");
-      expect(rpcMap).not.toContain('StreamMessageDonePayload');
-    });
-  });
-}
+it('keeps chat and provider transport out of the business RPC and event maps', () => {
+  const rpc = readFileSync(resolve(__dirname, '../protocol/ai-rpc-map.ts'), 'utf8');
+  const events = readFileSync(resolve(__dirname, '../protocol/ai-event-map.ts'), 'utf8');
+  expect(rpc).toContain("'ai:knowledge:query'");
+  expect(rpc).not.toMatch(/ai:(chat|runtime|provider):/);
+  expect(events).not.toContain('ai:runtime:');
+});
 
 // --- merged from token-usage-dual.surface.spec.ts ---
 {

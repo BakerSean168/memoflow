@@ -1,11 +1,3 @@
-/**
- * Supplemental AI workspace performance acceptance.
- *
- * Required Web Flow owns AI business behavior. This nightly lane verifies the
- * current Web unavailable surface under a fresh account so persisted shell routes from
- * shared users cannot redirect '/' away from AI.
- */
-
 import { expect, test, type Page } from '@playwright/test';
 import { registerAndLogin } from '../helpers/auth-api';
 import { TIMEOUT_CONFIG, WEB_CONFIG } from '../config';
@@ -19,13 +11,13 @@ type PerformanceWithMemory = Performance & {
   memory?: { usedJSHeapSize: number };
 };
 
-function createAiPerformanceEmail(): string {
+function createWorkspacePerformanceEmail(): string {
   return `e2e-ai-performance-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@test.com`;
 }
 
-async function bootstrapFreshAiWorkspace(page: Page): Promise<void> {
+async function bootstrapFreshWorkspace(page: Page): Promise<void> {
   await registerAndLogin(page, {
-    email: createAiPerformanceEmail(),
+    email: createWorkspacePerformanceEmail(),
     password: 'Test123456!',
     landingPath: '/',
   });
@@ -35,10 +27,10 @@ async function bootstrapFreshAiWorkspace(page: Page): Promise<void> {
     state: 'visible',
     timeout: TIMEOUT_CONFIG.NAVIGATION,
   });
-  await expect(webAiUnavailable(page)).toBeVisible();
+  await expect(businessPane(page)).toBeVisible();
 }
 
-async function reloadAiWorkspace(page: Page): Promise<void> {
+async function reloadWorkspace(page: Page): Promise<void> {
   await page.goto(WEB_CONFIG.getFullUrl('/'), {
     waitUntil: 'domcontentloaded',
     timeout: TIMEOUT_CONFIG.NAVIGATION,
@@ -49,26 +41,28 @@ async function reloadAiWorkspace(page: Page): Promise<void> {
     state: 'visible',
     timeout: TIMEOUT_CONFIG.NAVIGATION,
   });
-  await expect(webAiUnavailable(page)).toBeVisible();
+  await expect(businessPane(page)).toBeVisible();
+  await expect(page.getByTestId('shell-ai-column')).toHaveCount(0);
   await expect(page.getByTestId('ai-chat-view')).toHaveCount(0);
   await expect(page.getByTestId('ai-chat-composer')).toHaveCount(0);
 }
 
-function webAiUnavailable(page: Page) {
-  return page.getByRole('status').filter({ hasText: 'Web AI 不可用，请使用桌面端 BYOA。' });
+function businessPane(page: Page) {
+  return page.getByTestId('shell-business-pane-host');
 }
 
-test.describe('AI workspace performance', () => {
+test.describe('Web business workspace performance', () => {
   test.beforeEach(async ({ page }) => {
-    await bootstrapFreshAiWorkspace(page);
+    await bootstrapFreshWorkspace(page);
   });
 
-  test('[P0] renders Web AI unavailable after navigation', async ({ page }) => {
+  test('[P0] renders business workspace after navigation', async ({ page }) => {
     await page.goto(WEB_CONFIG.getFullUrl('/'), {
       waitUntil: 'domcontentloaded',
       timeout: TIMEOUT_CONFIG.NAVIGATION,
     });
-    await expect(webAiUnavailable(page)).toBeVisible();
+    await expect(businessPane(page)).toBeVisible();
+    await expect(page.getByTestId('shell-ai-column')).toHaveCount(0);
     await expect(page.getByTestId('ai-chat-view')).toHaveCount(0);
     await expect(page.getByTestId('ai-chat-composer')).toHaveCount(0);
   });
@@ -79,7 +73,7 @@ test.describe('AI workspace performance', () => {
       timeout: TIMEOUT_CONFIG.NAVIGATION,
     });
 
-    await expect(webAiUnavailable(page)).toBeVisible();
+    await expect(businessPane(page)).toBeVisible();
 
     const fcp = await page.evaluate(() => {
       return new Promise<number>((resolve, reject) => {
@@ -109,7 +103,7 @@ test.describe('AI workspace performance', () => {
       timeout: TIMEOUT_CONFIG.NAVIGATION,
     });
 
-    await expect(webAiUnavailable(page)).toBeVisible();
+    await expect(businessPane(page)).toBeVisible();
 
     const lcp = await page.evaluate(() => {
       return new Promise<number>((resolve) => {
@@ -131,15 +125,15 @@ test.describe('AI workspace performance', () => {
     expect(lcp).toBeLessThanOrEqual(2000);
   });
 
-  test('[P1] Web AI unavailable exposes no @ reference menu', async ({ page }) => {
-    await expect(webAiUnavailable(page)).toBeVisible();
+  test('[P1] business workspace exposes no @ reference menu', async ({ page }) => {
+    await expect(businessPane(page)).toBeVisible();
     await expect(page.getByTestId('ai-chat-composer')).toHaveCount(0);
     await expect(page.getByTestId('ai-composer-mention-menu')).toHaveCount(0);
   });
 
-  test('[P1] preserves one Web AI unavailable status while resizing', async ({ page }) => {
-    const unavailable = webAiUnavailable(page);
-    await unavailable.evaluate((element) => element.setAttribute('data-instance-probe', 'ai'));
+  test('[P1] preserves one business pane while resizing', async ({ page }) => {
+    const pane = businessPane(page);
+    await pane.evaluate((element) => element.setAttribute('data-instance-probe', 'business'));
 
     for (const viewport of [
       { width: 768, height: 1024 },
@@ -147,22 +141,23 @@ test.describe('AI workspace performance', () => {
       { width: 1440, height: 900 },
     ]) {
       await page.setViewportSize(viewport);
-      await expect(unavailable).toHaveCount(1);
-      await expect(unavailable).toBeVisible();
-      await expect(unavailable).toHaveAttribute('data-instance-probe', 'ai');
+      await expect(pane).toHaveCount(1);
+      await expect(pane).toBeVisible();
+      await expect(pane).toHaveAttribute('data-instance-probe', 'business');
+      await expect(page.getByTestId('shell-ai-column')).toHaveCount(0);
       await expect(page.getByTestId('ai-chat-view')).toHaveCount(0);
       await expect(page.getByTestId('ai-chat-composer')).toHaveCount(0);
     }
   });
 
-  test('[P2] repeated unavailable page resizes do not grow heap by 10MB', async ({ page }) => {
+  test('[P2] repeated workspace resizes do not grow heap by 10MB', async ({ page }) => {
     const readHeap = () =>
       page.evaluate(() => (performance as PerformanceWithMemory).memory?.usedJSHeapSize ?? 0);
     const initialMemory = await readHeap();
 
     for (let index = 0; index < 5; index += 1) {
       await page.setViewportSize({ width: index % 2 === 0 ? 768 : 1440, height: 900 });
-      await expect(webAiUnavailable(page)).toBeVisible();
+      await expect(businessPane(page)).toBeVisible();
       await expect(page.getByTestId('ai-chat-composer')).toHaveCount(0);
     }
 
@@ -172,12 +167,12 @@ test.describe('AI workspace performance', () => {
     expect((finalMemory - initialMemory) / (1024 * 1024)).toBeLessThan(10);
   });
 
-  test('[P2] renders Web AI unavailable under 4x CPU throttling', async ({ page, context }) => {
+  test('[P2] renders business workspace under 4x CPU throttling', async ({ page, context }) => {
     const client = await context.newCDPSession(page);
     await client.send('Emulation.setCPUThrottlingRate', { rate: 4 });
 
     try {
-      await reloadAiWorkspace(page);
+      await reloadWorkspace(page);
     } finally {
       await client.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     }

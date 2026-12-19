@@ -52,7 +52,7 @@ export async function bootstrapMainApp() {
 
   // The Settings host is provided before the first theme application: the
   // window-chrome sync reads `getDesktopAuthApi` from it (#1677 决策 2).
-  const settingHost = installSettingUiHost(app);
+  const settingHost = installSettingUiHost(app, true);
   const presentationStore = usePresentationPreferenceStore();
   applyThemeMode(presentationStore.theme, settingHost);
   applyAccent(presentationStore.accent);

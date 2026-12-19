@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import type { Prisma } from '@memoflow/database';
 import { TaskPlanScheduleSchema } from '@memoflow/task-contracts';
 import { CalendarEntryRangeSchema } from '@memoflow/schedule-contracts';
-import { sanitizeConversationTitle } from '@memoflow/ai-contracts';
 import { normalizeLabelColor, validateLabelName } from '@memoflow/label';
 import { ZodError } from 'zod';
 import {
@@ -76,7 +75,6 @@ const importTableModels = {
   routine_interactions: 'routineInteraction',
   notifications: 'notification',
   notification_interactions: 'notificationInteraction',
-  ai_conversations: 'aiConversation',
 } as const satisfies Record<Table, AppModels>;
 
 type Link = readonly [column: string, target: Table, optional?: true];
@@ -176,11 +174,6 @@ async function insertImportedRow(
       (!allDay && (r.allDayStart != null || r.allDayEnd != null))
     )
       invalid('Invalid imported Calendar range');
-  }
-  if (op.type === 'ai_conversations') {
-    const name = typeof r.name === 'string' ? sanitizeConversationTitle(r.name) : '';
-    if (!name) invalid('Invalid imported conversation title');
-    r.name = name;
   }
   if (op.type === 'notifications' && r.relatedEntityId != null) {
     const kind = r.relatedEntityType;

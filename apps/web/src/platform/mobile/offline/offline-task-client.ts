@@ -6,7 +6,7 @@
  * existing Vue task UI reads/writes the local SQLite database without a second
  * domain implementation.
  */
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import { error, isOk, ok, type Result } from '@memoflow/transport-contracts/result';
 import {
   TaskGoalProgressConfigurationSchema,
@@ -40,8 +40,20 @@ export interface OfflineTaskClientDependencies {
   readonly onMutation?: () => void;
 }
 
-function contextFor(identityId: string): Context {
-  return { identityId } as Context;
+/**
+ * The bundled offline shell is an in-process entry without an HTTP/IPC
+ * transport, so it builds the canonical system context instead of casting an
+ * identity-only object into the transport contract.
+ */
+function contextFor(identityId: string): ExecutionContext {
+  const requestId = crypto.randomUUID();
+  return {
+    requestId,
+    traceId: requestId,
+    startedAt: Date.now(),
+    source: 'system',
+    identityId,
+  };
 }
 
 function mapVoid(result: Result<null>): Result<void> {
@@ -81,7 +93,7 @@ export function createOfflineTaskClient(dependencies: OfflineTaskClientDependenc
   const occurrenceController = new TaskOccurrenceController(handlers.occurrence);
 
   const withIdentity = async <T>(
-    work: (identityId: string, context: Context) => Promise<Result<T>>,
+    work: (identityId: string, context: ExecutionContext) => Promise<Result<T>>,
   ): Promise<Result<T>> => {
     const identityId = dependencies.getIdentityId();
     if (!identityId) return error('UNAUTHORIZED', 'No active identity for offline Task access');

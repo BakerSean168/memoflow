@@ -27,6 +27,17 @@ const SERVER_REQUIRED_SUBDIRS = ['application', 'transport', 'infrastructure'];
 const SERVER_REQUIRED_FILES = ['server/index.ts'];
 
 /**
+ * T3 is Desktop-only: the AI package exposes no HTTP transport layer, so its
+ * business transport lives in `src/electron`. Every other audited package
+ * still needs the canonical `server/transport` directory.
+ */
+function requiredServerSubdirsFor(pkg) {
+  return pkg === 'ai'
+    ? SERVER_REQUIRED_SUBDIRS.filter((dir) => dir !== 'transport')
+    : SERVER_REQUIRED_SUBDIRS;
+}
+
+/**
  * A server-first package must expose one explicit semantic core. Most packages
  * use `server/domain`; Setting intentionally uses `server/preferences` after
  * ADR-095 retired the empty UserSetting aggregate/DDD ceremony.
@@ -94,7 +105,11 @@ export function auditPackageShape(pkg, srcDir) {
   if (!existsSync(srcDir)) return null;
 
   const srcContents = readdirSync(srcDir);
-  const missingRootDirs = SERVER_FIRST_REQUIRED_DIRS.filter((dir) => !srcContents.includes(dir));
+  // T3 is Desktop-only. MemoFlow exposes business IPC, never an AI HTTP API (#1718).
+  if (pkg === 'ai' && srcContents.includes('api')) return { package: pkg, forbidden: ['api'] };
+  const missingRootDirs = SERVER_FIRST_REQUIRED_DIRS.filter(
+    (dir) => !(pkg === 'ai' && dir === 'api') && !srcContents.includes(dir),
+  );
   const standaloneClient = STANDALONE_CLIENT_PACKAGES.get(pkg);
   if (
     standaloneClient &&
@@ -114,9 +129,9 @@ export function auditPackageShape(pkg, srcDir) {
 
   const serverDir = join(srcDir, 'server');
   const serverContents = readdirSync(serverDir);
-  const missingServerDirs = SERVER_REQUIRED_SUBDIRS.filter(
-    (dir) => !serverContents.includes(dir),
-  ).map((dir) => `server/${dir}`);
+  const missingServerDirs = requiredServerSubdirsFor(pkg)
+    .filter((dir) => !serverContents.includes(dir))
+    .map((dir) => `server/${dir}`);
 
   const allowedSemanticCores = semanticCoreDirsFor(pkg);
   if (!allowedSemanticCores.some((dir) => serverContents.includes(dir))) {

@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ok } from '@memoflow/transport-contracts/result';
-import { AIChannels } from '@memoflow/desktop-contracts';
 import type { IResultHttpClient } from '@memoflow/http-client';
-import type { IResultIpcClient } from '@memoflow/ipc-client';
 import { AIProviderConfigHttpAdapter } from '../http/ai-provider-config-http.adapter';
-import { AIProviderConfigIpcAdapter } from '../ipc/ai-provider-config-ipc.adapter';
 
 const probe = { catalogId: 'openai' as const, apiKey: 'sk-test' };
 const modelTest = {
@@ -39,12 +36,6 @@ function httpClient() {
   } as unknown as IResultHttpClient;
 }
 
-function ipcClient() {
-  return {
-    invoke: vi.fn(async () => ok({})),
-  } as unknown as IResultIpcClient;
-}
-
 describe('AI Provider onboarding V2 client adapters', () => {
   it('routes HTTP onboarding calls through the canonical V2 resource paths', async () => {
     const client = httpClient();
@@ -75,34 +66,5 @@ describe('AI Provider onboarding V2 client adapters', () => {
       '/ai/providers/provider-1/replacement/commit',
       replacementCommit,
     );
-  });
-
-  it('routes Desktop onboarding through the same contract over dedicated IPC channels', async () => {
-    const client = ipcClient();
-    const adapter = new AIProviderConfigIpcAdapter(client);
-
-    await adapter.getProviderCatalog();
-    await adapter.probeProviderConnection(probe);
-    await adapter.testProviderOnboardingModel(modelTest);
-    await adapter.commitProviderOnboarding(commit);
-    await adapter.probeProviderReplacement('provider-1', replacementProbe);
-    await adapter.commitProviderReplacement('provider-1', replacementCommit);
-
-    expect(client.invoke).toHaveBeenNthCalledWith(1, AIChannels.PROVIDER_CATALOG_GET);
-    expect(client.invoke).toHaveBeenNthCalledWith(2, AIChannels.PROVIDER_ONBOARDING_PROBE, probe);
-    expect(client.invoke).toHaveBeenNthCalledWith(
-      3,
-      AIChannels.PROVIDER_ONBOARDING_TEST_MODEL,
-      modelTest,
-    );
-    expect(client.invoke).toHaveBeenNthCalledWith(4, AIChannels.PROVIDER_ONBOARDING_COMMIT, commit);
-    expect(client.invoke).toHaveBeenNthCalledWith(5, AIChannels.PROVIDER_REPLACEMENT_PROBE, {
-      providerId: 'provider-1',
-      request: replacementProbe,
-    });
-    expect(client.invoke).toHaveBeenNthCalledWith(6, AIChannels.PROVIDER_REPLACEMENT_COMMIT, {
-      providerId: 'provider-1',
-      request: replacementCommit,
-    });
   });
 });

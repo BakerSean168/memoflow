@@ -15,6 +15,7 @@
 // 组合根（规范入口）
 // ---------------------------------------------------------------------------
 export {
+  createAIBusinessModule,
   createAIModule,
   createAIUseCases,
   createAIRuntimeContributions,
@@ -30,14 +31,17 @@ export type {
   AIEvaluationOperationsPort,
   AIKnowledgePort,
   AIProviderManagementPort,
-  AssistantConversationPort,
 } from '../application';
 
 // ---------------------------------------------------------------------------
 // PowerSync convenience factory
 // PowerSync 便捷工厂
 // ---------------------------------------------------------------------------
-export { createAIPowerSyncRepositories, type AIPowerSyncRepositorySet } from './powersync';
+export {
+  createAIBusinessRepositories,
+  createAIPowerSyncRepositories,
+  type AIPowerSyncRepositorySet,
+} from './powersync';
 
 // ---------------------------------------------------------------------------
 // Prisma convenience factory
@@ -46,14 +50,8 @@ export { createAIPowerSyncRepositories, type AIPowerSyncRepositorySet } from './
 export { createAIPrismaRepositories, type AIPrismaRepositorySet } from './prisma';
 
 // ---------------------------------------------------------------------------
-// One-time vNext migration bridges
-// ---------------------------------------------------------------------------
-export { createAssistantConversationMessageCountSource } from './adapters/prisma/assistant-conversation-message-count.prisma';
-
-// ---------------------------------------------------------------------------
 // Ports (Interfaces)
 // ---------------------------------------------------------------------------
-export { type IAIConversationRepository } from '../domain';
 export { type IAIProviderConfigRepository } from '../domain';
 
 // ---------------------------------------------------------------------------

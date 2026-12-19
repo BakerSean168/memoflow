@@ -1,12 +1,4 @@
 <script setup lang="ts">
-/**
- * AppShell workspace frame（#1677 AppShell-1 shell-workspace-frame）
- *
- * 纯结构拆分：承 AppShell 工作区模板区段（WindowHeader、AI 区域、BusinessPanel、
- * Settings Dialog 与三个账户/云端 Dialog）及对应 CSS。状态、事件与 KeepAlive
- * 缓存仍由 AppShell 持有；`ai-column` 具名插槽只做透传（AIChatView 实例 ref
- * 留在 AppShell 作用域）。DOM 结构、类名与视觉与拆分前逐节点一致。
- */
 import {
   cloneVNode,
   defineComponent,
@@ -73,7 +65,6 @@ const props = defineProps<{
   needsEmailVerification: boolean;
   onGoVerifyEmail: () => void;
   // ── 顶部窗口栏 / 账户动作 ──
-  onToggleSidebar: () => void;
   onToggleRightPanel: () => void;
   onGoBack: () => void;
   onGoForward: () => void;
@@ -132,7 +123,6 @@ const props = defineProps<{
 }>();
 
 defineSlots<{
-  /** AppShell 作用域内的 AI 列：含 AIChatView ref、ConversationSidebar 与对话动作。 */
   'ai-column': () => unknown;
   /** AppShell 作用域内的账户个人资料编辑弹窗。 */
   'profile-editor-dialog': () => unknown;
@@ -197,13 +187,13 @@ function tabScope(id: string): Component {
 
       <!-- 顶部窗口栏：工作区 launcher + 日程入口 + 窗控 -->
       <WindowHeader
+        :business-only="!aiControlsAvailable"
         mode="workspace"
         :right-panel-open="rightPanelOpen"
         :is-desktop="isDesktop"
         :is-mac="isMac"
         :window-controls="windowControls.windowControlsState"
         :capsules="headerCapsules"
-        @toggle-sidebar="onToggleSidebar"
         @toggle-right-panel="onToggleRightPanel"
         @go-back="onGoBack"
         @go-forward="onGoForward"
@@ -286,16 +276,15 @@ function tabScope(id: string): Component {
         <div
           data-testid="shell-workspace-main"
           class="workspace-content-well relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
-          :class="!aiControlsAvailable && shellState === 'focus' ? 'flex-col' : 'flex-row'"
         >
-          <!-- AI 工作区（A/B 满列；C 隐藏对话但实例保活，Web 不可用提示仍可见） -->
           <div
+            v-if="aiControlsAvailable"
             data-testid="shell-ai-column"
-            class="workspace-primary-surface order-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
+            class="workspace-primary-surface flex-1 order-1 flex min-h-0 min-w-0 flex-col overflow-hidden"
             :aria-hidden="aiControlsAvailable && shellState === 'focus' ? true : undefined"
             :data-shell-hidden="aiControlsAvailable && shellState === 'focus' ? 'true' : undefined"
             :inert="aiControlsAvailable && shellState === 'focus'"
-            :class="!aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1'"
+            :class="{ 'workspace-primary-surface--gutter': shellState === 'split' }"
           >
             <slot name="ai-column" />
           </div>
@@ -321,6 +310,7 @@ function tabScope(id: string): Component {
               data-testid="shell-business-pane"
             >
               <BusinessPanel
+                :business-only="!aiControlsAvailable"
                 :tabs="tabs"
                 :active-tab-id="renderedTabId"
                 :layout="layout"
@@ -460,6 +450,9 @@ function tabScope(id: string): Component {
   background: hsl(var(--workspace-primary));
 }
 
+.workspace-primary-surface--gutter {
+  padding-right: var(--resizer-half-width);
+}
 .workspace-business-host {
   position: relative;
   transition:

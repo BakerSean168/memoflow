@@ -7,7 +7,6 @@ import { SETTING_UI_HOST_KEY } from '../setting-ui-host';
 import { createSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
 import { createAccountUiHost, ACCOUNT_UI_HOST_KEY } from '@setting-ui-test-host/di/account-ui-host';
 import {
-  AI_LOCAL_AGENT_KEY,
   DESKTOP_STARTUP_SERVICE_KEY,
   DESKTOP_UPDATE_SERVICE_KEY,
   EXTERNAL_AGENT_SERVICE_KEY,
@@ -117,7 +116,7 @@ async function mountView(
     settingsNavigationOpen: true,
     setSettingsNavigationOpen: vi.fn(),
   };
-  const settingHost = createSettingUiHost();
+  const settingHost = createSettingUiHost(Boolean(provides[DESKTOP_STARTUP_SERVICE_KEY as symbol]));
   const storeSpy = vi.spyOn(settingHost, 'useAppShellStore').mockReturnValue(shellStore);
   const global = {
     plugins: [router, createTestI18n()],
@@ -140,13 +139,7 @@ describe('UserSettingsView embedded mode', () => {
     // Settings navigation shows across grouped categories.
     expect(
       createSettingHubSections().map((section) => [section.id, section.labelKey, section.order]),
-    ).toEqual([
-      ['ai', 'setting.groups.aiProviders', 40],
-      ['ai-mcp', 'setting.groups.aiMcp', 60],
-      ['ai-permissions', 'setting.groups.aiPermissions', 70],
-      ['ai-activity', 'setting.groups.aiActivity', 80],
-      ['plugins', 'setting.groups.plugins', 150],
-    ]);
+    ).toEqual([['plugins', 'setting.groups.plugins', 150]]);
 
     // The composition root adds appearance, shortcuts, data, desktop services and the domain sections in navigation order.
     const { wrapper, storeSpy } = await mountView(
@@ -156,7 +149,6 @@ describe('UserSettingsView embedded mode', () => {
       {
         [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
         [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
-        [AI_LOCAL_AGENT_KEY as symbol]: {},
         [EXTERNAL_AGENT_SERVICE_KEY as symbol]: {},
       },
     );
@@ -169,9 +161,6 @@ describe('UserSettingsView embedded mode', () => {
       'settings-tab-notifications',
       'settings-tab-ai',
       'settings-tab-ai-tools',
-      'settings-tab-ai-mcp',
-      'settings-tab-ai-permissions',
-      'settings-tab-ai-activity',
       'settings-tab-account',
       'settings-tab-account-devices',
       'settings-tab-account-applications',
@@ -298,37 +287,16 @@ describe('UserSettingsView embedded mode', () => {
     storeSpy.mockRestore();
   });
 
-  it('honors ai-permissions deep link as a top-level tab when local agent is available and resets scroll on switch', async () => {
-    const AIPermissionStub = defineComponent({
-      name: 'AIPermissionSettings',
-      setup() {
-        return () => h('div', { 'data-testid': 'ai-permissions-stub' }, 'Permissions');
-      },
-    });
-    const ToolsStub = defineComponent({
-      name: 'ToolsSettingsSection',
-      setup() {
-        return () => h('div', { 'data-testid': 'ai-tools-stub' }, 'Tools');
-      },
-    });
+  it('opens native provider settings and resets scroll when switching to tools', async () => {
     const { wrapper, storeSpy } = await mountView(
       '/settings',
-      { initialTab: 'ai-permissions' },
-      {
-        AIPermissionSettings: AIPermissionStub,
-        ToolsSettingsSection: ToolsStub,
-      },
+      { initialTab: 'ai' },
+      {},
       {
         [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
-        [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
-        [AI_LOCAL_AGENT_KEY as symbol]: {},
       },
     );
-
-    expect(wrapper.get('nav').attributes('data-active')).toBe('ai-permissions');
-    expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe('Permissions');
-    expect(wrapper.find('[data-testid="ai-permissions-stub"]').exists()).toBe(true);
-
+    expect(wrapper.get('nav').attributes('data-active')).toBe('ai');
     const scrollEl = wrapper.get('[data-testid="settings-content-scroll"]').element as HTMLElement;
     scrollEl.scrollTop = 180;
 
@@ -336,7 +304,6 @@ describe('UserSettingsView embedded mode', () => {
     await flushPromises();
     expect(wrapper.get('nav').attributes('data-active')).toBe('ai-tools');
     expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe('Tools');
-    expect(wrapper.find('[data-testid="ai-tools-stub"]').exists()).toBe(true);
     expect(scrollEl.scrollTop).toBe(0);
 
     await wrapper.get('[data-testid="settings-tab-shortcuts"]').trigger('click');

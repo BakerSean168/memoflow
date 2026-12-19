@@ -1,3 +1,4 @@
+import { expectT3Surface } from '../support/t3-surface';
 import { registerLocalProfile, unlockLocalProfile } from '../support/profile-access';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -99,6 +100,7 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
       env: {
         ...createIsolatedNativeAgentEnvironment(runtimeRoot),
         MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: userDataPath,
+        MEMOFLOW_API_URL: 'http://127.0.0.1:59999/api/v1',
         ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
       },
     };
@@ -211,79 +213,10 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
       'Desktop account/privacy settings must not mount Web-only password auth without the capability',
     ).toEqual([]);
 
-    // Exercise the packaged host/IPC/database route with no usable native CLI.
-    // Saving a connection must not require installation or break builtin setup.
     await mainWindow.evaluate(() => {
       window.location.hash = '#/settings?tab=ai';
     });
-    const localSettings = mainWindow.getByTestId('ai-settings-panel');
-    await expect(localSettings).toBeVisible({ timeout: SETTINGS_READY_TIMEOUT_MS });
-    await expect(mainWindow.getByTestId('ai-provider-add')).toBeVisible();
-    for (const driver of ['codex', 'claude', 'pi', 'dsh', 'antigravity']) {
-      await mainWindow.getByTestId('ai-provider-add').click();
-      const wizard = mainWindow.getByTestId('ai-agent-wizard');
-      await wizard.getByTestId(`ai-provider-catalog-${driver}`).click();
-      await wizard.getByTestId('ai-instance-continue').click();
-      await wizard.getByLabel('显示名称', { exact: true }).fill(`Packaged unavailable ${driver}`);
-      await wizard.getByTestId('ai-instance-continue').click();
-      await wizard
-        .getByLabel('程序路径或命令', { exact: true })
-        .fill(
-          path.join(
-            runtimeRoot,
-            'not installed',
-            process.platform === 'win32' ? `${driver}.exe` : driver,
-          ),
-        );
-      await expect(wizard.getByLabel('创建和修改目标', { exact: true })).toHaveCount(0);
-      await wizard.getByTestId('ai-agent-instance-save').click();
-      await expect(wizard).toHaveCount(0);
-      const row = localSettings
-        .getByTestId('ai-provider-list')
-        .getByRole('listitem')
-        .filter({ hasText: `Packaged unavailable ${driver}` });
-      await expect(row).toBeVisible();
-      // Business writes are governed by the central permission policy (#757);
-      // per-agent write checkboxes are gone and the native mode defaults to
-      // asking before the Agent runs commands or edits files.
-      await expect(localSettings.getByLabel('创建和修改目标', { exact: true })).toHaveCount(0);
-      await expect(localSettings.getByTestId('ai-agent-native-permission')).toContainText(
-        '需要确认',
-      );
-      // The detail header owns the single check action; a second same-named
-      // footer button regressed this gate with a strict-mode violation.
-      await expect(
-        localSettings.getByRole('button', { name: '检查登录与模型', exact: true }),
-      ).toHaveCount(1);
-      await localSettings.getByRole('button', { name: '检查登录与模型', exact: true }).click();
-      // The detail pane can render several status regions (native connection,
-      // AGY sign-in, managed-CLI maintenance). Target the native connection
-      // status by testid, and verify the missing-executable result rather
-      // than racing an unrelated label or tripping strict mode on a sibling
-      // status element.
-      const detail = localSettings.getByTestId('ai-provider-detail');
-      const nativeStatus = detail.getByTestId('ai-provider-status');
-      await expect(nativeStatus).toHaveCount(1);
-      await expect(nativeStatus).toContainText(
-        driver === 'antigravity' ? 'Antigravity ACP Server' : 'could not be started',
-        { timeout: 30_000 },
-      );
-      // No status region in the detail pane may be blank: an empty
-      // role="status" is screen-reader noise (the idle managed-CLI span
-      // regressed this gate) and a strict-mode trap for status locators.
-      const blankStatuses = await detail
-        .locator('[role="status"]')
-        .evaluateAll(
-          (elements) => elements.filter((element) => !(element.textContent ?? '').trim()).length,
-        );
-      expect(blankStatuses, 'detail pane must not render empty role="status" elements').toBe(0);
-      await expect(mainWindow.getByTestId('ai-provider-add')).toBeEnabled();
-    }
-    await testInfo.attach('packaged-local-agent-settings.png', {
-      body: await mainWindow.screenshot(),
-      contentType: 'image/png',
-    });
-
+    await expectT3Surface(electronApp, mainWindow, 'providers');
     await mainWindow.evaluate(() => {
       window.location.hash = '#/settings?tab=shortcuts';
     });
@@ -316,28 +249,7 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
     await restartedWindow.evaluate(() => {
       window.location.hash = '#/settings?tab=ai';
     });
-    const restoredLocalSettings = restartedWindow.getByTestId('ai-settings-panel');
-    for (const driver of ['codex', 'claude', 'pi', 'dsh', 'antigravity']) {
-      const row = restoredLocalSettings
-        .getByTestId('ai-provider-list')
-        .getByRole('listitem')
-        .filter({ hasText: `Packaged unavailable ${driver}` });
-      await expect(row).toBeVisible({ timeout: SETTINGS_READY_TIMEOUT_MS });
-      await row
-        .getByRole('button', { name: `Packaged unavailable ${driver}`, exact: true })
-        .click();
-      await restoredLocalSettings.getByTestId('ai-agent-delete').click();
-      const confirmation = restartedWindow.getByRole('alertdialog', {
-        name: '删除该 Provider？',
-      });
-      await expect(confirmation).toBeVisible();
-      await confirmation.getByRole('button', { name: '删除', exact: true }).click();
-      // A modal hides background roles; count only after it closes so a hidden
-      // provider cannot be mistaken for a successfully deleted provider.
-      await expect(confirmation).toBeHidden();
-      await expect(row).toHaveCount(0);
-    }
-    await expect(restartedWindow.getByTestId('ai-provider-add')).toBeEnabled();
+    await expectT3Surface(electronApp, restartedWindow, 'providers');
     await restartedWindow.evaluate(() => {
       window.location.hash = '#/settings?tab=shortcuts';
     });

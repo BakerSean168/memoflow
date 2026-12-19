@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
-import type { AIConversation } from '../../domain/aggregates/ai-conversation';
-import type { IAIConversationRepository } from '../../domain/repositories/i-ai-conversation-repository';
 import type {
   AssistantConversationExternalMessageFact,
   AssistantConversationExternalReadSource,
@@ -11,7 +9,6 @@ import {
   ASSISTANT_CONVERSATION_EXTERNAL_LIMITS,
   createAssistantConversationExternalReadPort,
 } from './assistant-conversation-external-projection';
-import { createAssistantConversationExternalSource } from './assistant-conversation-external-source';
 
 const OWNER_A = { identityId: 'owner-a' } as ExecutionContext;
 const OWNER_B = { identityId: 'owner-b' } as ExecutionContext;
@@ -326,16 +323,16 @@ describe('assistant conversation external read source', () => {
       id,
       identityId,
       name: `Title ${id}`,
-      status: overrides.status ?? 'Active',
+      status: overrides.status ?? ('Active' as const),
       version: 1,
       createdAt: new Date(1_000),
       updatedAt: new Date(2_000),
       deletedAt: overrides.deletedAt ?? null,
-    } as unknown as AIConversation;
+    };
   }
 
   function sourceFixture(input: {
-    shells: readonly AIConversation[];
+    shells: readonly ReturnType<typeof ownedShell>[];
     counts?: Record<string, number>;
     messages?: readonly {
       id: string;
@@ -355,7 +352,7 @@ describe('assistant conversation external read source', () => {
             (item) => String(item.identityId) === identityId && String(item.id) === id,
           ) ?? null,
       ),
-    } as unknown as Pick<IAIConversationRepository, 'findByIdentityId' | 'findByIdForIdentity'>;
+    };
     const counts = {
       countsByIdentity: vi.fn(async () => new Map(Object.entries(input.counts ?? {}))),
       countByIdentity: vi.fn(async (_identityId: string, conversationId: string) =>
@@ -365,11 +362,52 @@ describe('assistant conversation external read source', () => {
     const history = {
       readMessages: vi.fn(async () => ({ messages: input.messages ?? [] })),
     };
+    const shellFact = (
+      item: ReturnType<typeof ownedShell>,
+      messageCount: number,
+    ): AssistantConversationExternalShellFact => ({
+      id: String(item.id),
+      title: item.name,
+      status: item.status,
+      messageCount,
+      createdAt: item.createdAt.getTime(),
+      updatedAt: item.updatedAt.getTime(),
+    });
+    const source: AssistantConversationExternalReadSource = {
+      async listOwnedShells(identityId, status) {
+        const [owned, ownedCounts] = await Promise.all([
+          shells.findByIdentityId(identityId),
+          counts.countsByIdentity(identityId),
+        ]);
+        return owned
+          .filter((item) => !item.deletedAt)
+          .filter((item) => !status || item.status === status)
+          .map((item) => shellFact(item, ownedCounts.get(String(item.id)) ?? 0));
+      },
+      async findOwnedShell(identityId, conversationId) {
+        const item = await shells.findByIdForIdentity(identityId, conversationId);
+        if (!item || item.deletedAt) return null;
+        return shellFact(item, await counts.countByIdentity(identityId, conversationId));
+      },
+      async readMessagePage(identityId, conversationId, slice) {
+        if (slice.limit <= 0 || slice.offset < 0) return [];
+        const transcript = await history.readMessages({ identityId, conversationId });
+        return transcript.messages
+          .slice(slice.offset, slice.offset + slice.limit)
+          .map((message) => ({
+            id: message.id,
+            role: message.role,
+            content: message.content,
+            ...(message.attachments?.length ? { attachments: message.attachments } : {}),
+            createdAt: message.createdAt,
+          }));
+      },
+    };
     return {
       shells,
       counts,
       history,
-      source: createAssistantConversationExternalSource({ shells, counts, history }),
+      source,
     };
   }
 

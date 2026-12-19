@@ -114,36 +114,35 @@
   "aiRuntimeAuthority": {
     "ruleId": "AI_BYOA_RUNTIME_AUTHORITY",
     "runtime": {
-      "file": "packages/ai/src/server/t3-engine/runtime.ts",
-      "class": "LocalAgentRuntime",
-      "requiredMethods": [
-        "dispatchMessage",
-        "respond",
-        "cancelRun",
-        "start",
-        "dispose",
-        "listMessages",
-        "deleteConversation",
-        "answerToolSuspension",
-        "listAskUserSuspensions",
-        "generateConversationTitle",
-        "cancelConnection"
-      ]
+      "file": "apps/desktop/src/main/profile/desktop-profile-runtime-manager.ts",
+      "class": "DesktopProfileRuntimeManager",
+      "requiredMethods": ["openT3Session", "deactivateProfileNow"]
     },
     "compositions": [
       {
         "file": "apps/desktop/src/main/runtime/compose-ai.ts",
-        "requiredRefs": [
-          "new LocalAgentRuntime({",
-          "localAgentRuntime,",
-          "conversationTitleGenerator:"
+        "requiredRefs": ["createAIBusinessModule({", "createAIElectronModule({"],
+        "forbiddenRefs": [
+          "LocalAgentRuntime",
+          "localAgentRuntime",
+          "conversationTitleGenerator",
+          "createAIModule("
         ]
       },
       {
-        "file": "packages/ai/src/server/infrastructure/ai.module.ts",
+        "file": "apps/desktop/src/main/profile/desktop-profile-runtime-manager.ts",
         "requiredRefs": [
-          "supportsAssistantRuntime: Boolean(dependencies.localAgentRuntime)",
-          "return dependencies.localAgentRuntime?.start();"
+          "openDesktopT3(active.profileResolver.profileDir, abort.signal, active.db)",
+          "t3?.abort.abort()",
+          "connection?.close()"
+        ]
+      },
+      {
+        "file": "apps/desktop/src/main/runtime/t3-profile.ts",
+        "requiredRefs": [
+          "adapter.openProfile({",
+          "profileBusinessTools.get(db)",
+          "'server', 'bin.mjs'"
         ]
       }
     ],

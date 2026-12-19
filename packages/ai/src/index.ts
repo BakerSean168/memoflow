@@ -15,7 +15,8 @@
  */
 
 export {
-  createAIModule,
+  createAIBusinessModule,
+  createAIBusinessRepositories,
   createAIPowerSyncRepositories,
   createAIPrismaRepositories,
   ProviderWebResearchAdapter,
@@ -26,14 +27,10 @@ export {
   type AIEvaluationOperationsPort,
   type AIKnowledgePort,
   type AIProviderManagementPort,
-  type AssistantConversationPort,
   type AIModuleRuntimeContribution,
   type AIRuntimeContributionsInput,
   type AIPowerSyncRepositorySet,
   type AIPrismaRepositorySet,
-  AIConversationPortableCapability,
-  createAIConversationPortableCapability,
-  type IAIConversationRepository,
   type IAIProviderConfigRepository,
 } from './server';
 export { AiGoalSurfaceLeasePrismaRepository } from './server/infrastructure/adapters/prisma/ai-goal-surface-lease.prisma';
@@ -43,7 +40,6 @@ export type {
   GoalSurfaceLeaseGrant,
 } from './server/application/ports/goal-surface-lease.port';
 export { AIEvaluationReportFileAdapter } from './server/infrastructure';
-export { LocalAgentRuntime, type LocalAgentSnapshotChange } from './server/t3-engine/runtime';
 export { AgentInstanceRegistry } from './server/application/agent-instance/agent-instance.registry';
 export {
   AgentInstanceReadService,
@@ -89,13 +85,6 @@ export {
   ASSISTANT_CONVERSATION_EXTERNAL_LIMITS,
   createAssistantConversationExternalReadPort,
 } from './server/application/services/assistant-conversation-external-projection';
-export { createAssistantConversationExternalSource } from './server/application/services/assistant-conversation-external-source';
-export type {
-  AssistantConversationExternalSourceDependencies,
-  AssistantConversationHistoryReader,
-  AssistantConversationMessageCountSource,
-} from './server/application/services/assistant-conversation-external-source';
-export { createAssistantConversationMessageCountSource } from './server/infrastructure/adapters/prisma/assistant-conversation-message-count.prisma';
 export type {
   AssistantConversationExternalAttachment,
   AssistantConversationExternalAttachmentFact,
@@ -177,15 +166,6 @@ export {
   goalPanelSubmitOperationId,
 } from './server/permissions';
 export { createAiBusinessDataPresence } from './server/infrastructure/business-data-presence';
-export {
-  createAiPrismaPortableCapability,
-  createAiProfileImportCapabilities,
-} from './server/infrastructure/ai-profile-import';
-
-export type {
-  AIWorkflowRuntimePort,
-  ExternalWorkflowInvocation,
-} from './server/application/ports/workflow-runtime.port';
 
 export type {
   PlatformContextService,
@@ -205,3 +185,4 @@ export {
 } from './server/t3-engine/mcp/agent-tools-service';
 export type { McpSecretStorePort } from './server/t3-engine/mcp/mcp-server-secrets';
 export type { McpProviderSessionTools } from './server/t3-engine/mcp/mcp-session';
+export { executeAuthorized, PermissionDeniedError } from './server/permissions/authorize';

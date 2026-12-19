@@ -14,6 +14,21 @@ pnpm nx run desktop:serve-safe
 
 Use `pnpm nx run desktop:serve` only when dependency builds and native Electron modules are ready.
 
+### T3 Code source
+
+MemoFlow pins the complete [T3 Code repository](https://github.com/pingdotgg/t3code) as a Git submodule. To populate it after cloning or to match the current MemoFlow revision after switching branches, run the following from the repository root.
+
+```bash
+git submodule update --init --recursive -- vendor/t3code
+git submodule status -- vendor/t3code
+```
+
+The status line starts with a space when the checkout matches the recorded commit. A leading `-` means it is uninitialized and `+` means the checkout differs. Keep MemoFlow adapters outside the submodule. Its workspace and lockfile belong to upstream. Update the pin in a dedicated change and review the upstream diff before using a new revision.
+
+Run `pnpm nx run desktop:t3-build` to build the pinned server and its host adapter. The target installs the upstream Node and pnpm versions under `dist/t3-tools`, uses the upstream frozen lockfile, and stages the current platform's runtime in `dist/t3`. Build on the target OS and architecture. The server runs outside the Electron archive.
+
+Run `pnpm nx run desktop:t3-smoke` to build and exercise that directory under the system temporary directory. Keep the temporary directory outside Git checkouts so T3 can create its scratch project. The test uses the upstream ACP v2 test agent, creates two disposable Profiles, and checks the conversation after restarting the first Profile. No provider login is required.
+
 ## Fast Windows Desktop iteration
 
 For immediate Windows feedback, run the native Windows Dev app from the same iteration branch as the agent's changes. The renderer reads workspace sources through Vite, so Vue/CSS edits use hot reload without a Release. Main-process or shared runtime-package changes may require rebuilding the changed package and restarting Dev. An installed nightly is an immutable build; restarting it does not load worktree edits.

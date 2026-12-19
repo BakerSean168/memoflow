@@ -174,3 +174,11 @@ describe('one keyboard runtime', () => {
     expect(create).toHaveBeenCalledTimes(1);
   });
 });
+
+it('omits native chat and split controls from Web shortcuts', () => {
+  expect(
+    keyboard.commands.value
+      .map((command) => command.id)
+      .filter((id) => id.startsWith('conversation.') || id.startsWith('layout.')),
+  ).toEqual([]);
+});

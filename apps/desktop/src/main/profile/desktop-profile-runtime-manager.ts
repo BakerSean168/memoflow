@@ -1,3 +1,4 @@
+import { openDesktopT3, type T3ProfileConnection } from '../runtime/t3-profile';
 import { session } from 'electron';
 import { ResultErrorException } from '@memoflow/transport-contracts/result';
 import {
@@ -118,6 +119,7 @@ type ProfileDeactivationHook = (profileId: string) => {
 export class DesktopProfileRuntimeManager {
   private readonly profileSnapshotService = new ProfileSnapshotService();
   private profileGeneration = 0;
+  private t3?: { abort: AbortController; pending: Promise<T3ProfileConnection> };
   private activeRuntime: ActiveProfileRuntime | null = null;
   private preparedRuntime: PreparedProfileRuntime | null = null;
   private lifecycleTail: Promise<void> = Promise.resolve();
@@ -180,6 +182,27 @@ export class DesktopProfileRuntimeManager {
 
   getSharedResolver(): SharedPathResolver {
     return this.sharedResolver;
+  }
+
+  /** Only an unlocked, still-current Profile can obtain a T3 session. */
+  async openT3Session(expectedProfileId: string): Promise<T3ProfileConnection> {
+    const active = this.activeRuntime;
+    if (!active || this.signingOut || active.descriptor.profileId !== expectedProfileId) {
+      throw new Error('Profile 已切换或未解锁');
+    }
+    if (!this.t3) {
+      const abort = new AbortController();
+      const pending = openDesktopT3(active.profileResolver.profileDir, abort.signal, active.db);
+      const owner = { abort, pending };
+      this.t3 = owner;
+      const clear = () => {
+        if (this.t3 === owner) this.t3 = undefined;
+      };
+      void pending.then((connection) => connection.closed).then(clear, clear);
+    }
+    const session = await this.t3.pending;
+    if (this.activeRuntime !== active || this.signingOut) throw new Error('Profile 已切换');
+    return session;
   }
 
   getActiveProfileResolver(): ProfilePathResolver | null {
@@ -635,6 +658,14 @@ export class DesktopProfileRuntimeManager {
     this.profileGeneration += 1;
     // No IPC may resolve the runtime while its modules are being destroyed.
     this.activeRuntime = null;
+    const t3 = this.t3;
+    this.t3 = undefined;
+    t3?.abort.abort();
+    if (t3) {
+      const connection = await t3.pending.catch(() => null);
+      // A failed child shutdown must not skip the database and key cleanup below.
+      await connection?.close().catch((error) => logger.error('Failed to stop T3', { error }));
+    }
     this.signingOut = false;
 
     if (signOutGate) this.scheduleRuntimeController = null;

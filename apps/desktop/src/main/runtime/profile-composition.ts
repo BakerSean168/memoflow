@@ -1,3 +1,5 @@
+import { createT3BusinessTools } from './t3-business-tools';
+import { profileBusinessTools } from './t3-profile';
 /**
  * Profile business-module composition.
  * 按 Profile 的业务模块装配。
@@ -21,7 +23,7 @@
  */
 
 import path from 'node:path';
-import { app, BrowserWindow, dialog, nativeImage, shell } from 'electron';
+import { app, nativeImage, shell } from 'electron';
 import { NotificationChannelType } from '@memoflow/notification-contracts';
 import { ProfileAvatarStore } from '../profile/profile-avatar-store';
 import {
@@ -96,8 +98,6 @@ import { composeSchedule } from './compose-schedule';
 import { composeSetting } from './compose-setting';
 import { composeDataPortability } from './compose-data-portability';
 import { composeAI } from './compose-ai';
-import { AgentToolsService } from '@memoflow/ai';
-import { DesktopMcpSecretStore } from '../modules/ai/mcp-secret-store';
 import { composePlugins } from './compose-plugins';
 import { getProfilePartition } from '../profile/profile-partition';
 import { createElectronPluginUiHost } from '../plugins/plugin-ui-electron';
@@ -105,7 +105,6 @@ import { PluginRegistry } from '../plugins/plugin-registry';
 import { PluginSelectionStore } from '../plugins/plugin-selection-store';
 import { PluginLocalToolProviderRegistry } from '../plugins/plugin-local-tool-provider';
 import { PluginToolRegistry } from '../plugins/plugin-tool-registry';
-import { DesktopNativePanelBridge } from '../modules/ai/desktop-native-panel-bridge';
 import { composeRepository } from './compose-repository';
 import { DesktopAnalyticsReadAdapter } from '../modules/ai/desktop-analytics-read.adapter';
 import { DesktopActivityAIReadAdapter } from '../modules/ai/desktop-activity-read.adapter';
@@ -124,7 +123,6 @@ import {
   type UploadAccountAvatarReq,
 } from '@memoflow/account-contracts';
 import { createRuntimeOwnership } from '@memoflow/shared-primitives';
-import { AIStreamChannels } from '@memoflow/desktop-contracts';
 import { ok, ResultErrorException } from '@memoflow/transport-contracts/result';
 import { toGoalReference, toKeyResultReference } from '@memoflow/goal-contracts';
 import type { ProfilePathResolver } from '../paths';
@@ -134,7 +132,6 @@ import {
   refreshSyncHealth,
   subscribeSyncHealth,
 } from '../database/powersync';
-import type { WindowManager } from '../lifecycle/window-manager';
 import type { DesktopMainRuntime } from '../desktop-main-runtime';
 import type { PowerSyncDatabase } from '@powersync/node';
 
@@ -183,7 +180,6 @@ export interface ProfileBusinessCompositionDependencies {
   readonly restoreCloudConnection: () => Promise<void>;
   /** The DesktopMainRuntime accessor (may be null before shell init). */
   readonly getMainRuntime: () => DesktopMainRuntime | null;
-  readonly windowManager: Pick<WindowManager, 'getMainWindow'>;
   readonly maintenanceChecks: WeakMap<PowerSyncDatabase, () => boolean>;
   readonly active: ActiveProfileRuntimeSlot;
 }
@@ -203,7 +199,6 @@ export async function registerBusinessModules(
     closeCurrentCloudConnection,
     restoreCloudConnection,
     getMainRuntime,
-    windowManager,
     maintenanceChecks,
     active,
   } = deps;
@@ -823,8 +818,6 @@ export async function registerBusinessModules(
   });
 
   const knowledgeNoteAdapter = new DesktopKnowledgeNotePersistenceAdapter(localVaultRuntime);
-  // Plugin runtime metadata and the mutable tool registry exist before composeAI:
-  // AI composes first, then plugin activation fills the same registry.
   const pluginRegistry = new PluginRegistry(db);
   // Live host selection for plugin `:selected` capabilities; the renderer
   // mirrors the composer references and the open business-panel object here.
@@ -835,55 +828,43 @@ export async function registerBusinessModules(
   // installations whose manifest declares `sidecar`, so other plugins keep the
   // zero-tool behavior they had before the seam existed.
   const pluginLocalToolProviders = new PluginLocalToolProviderRegistry();
-  const agentTools = new AgentToolsService({
-    storageDir: profilePaths.storageDir,
-    secretStore: new DesktopMcpSecretStore(profilePaths.storageDir),
-  });
+  const knowledge = new DesktopKnowledgeSourceAdapter(localVaultRuntime);
   const aiComposed = composeAI({
     db,
-    agentTools,
-    pluginTools,
     contextRoot: path.join(profilePaths.storageDir, 'context'),
-    readableDatasets: () => pluginRegistry.readableDatasets(),
-    localAgent: {
-      cwd: path.join(profilePaths.storageDir, 'local-agents'),
-      discoveryPath: path.join(profilePaths.storageDir, 'local-mcp', 'endpoint.json'),
-      isActive: () =>
-        mainRuntime()?.profileRuntimeManager.getActiveProfileId() === profilePaths.profileId,
-      // Directory snapshots are content-only; every live window gets the same
-      // idempotent payload and applies it to its own in-memory view.
-      onSnapshotChange: (change) => {
-        for (const window of BrowserWindow.getAllWindows()) {
-          if (window.isDestroyed() || window.webContents.isDestroyed()) continue;
-          window.webContents.send(AIStreamChannels.LOCAL_AGENT_CATALOG, change);
-        }
-      },
-    },
-    panelBridge: new DesktopNativePanelBridge({
-      getMainWindow: () => windowManager.getMainWindow(),
-      isActive: () =>
-        mainRuntime()?.profileRuntimeManager.getActiveProfileId() === profilePaths.profileId,
-    }),
-    knowledgeNotePersistence: knowledgeNoteAdapter,
-    knowledgeNoteWrite: knowledgeNoteAdapter,
-    knowledgeSourcePort: new DesktopKnowledgeSourceAdapter(localVaultRuntime),
+    knowledgeSourcePort: knowledge,
     analyticsReadPort: analyticsReadAdapter,
-    goalApplicationPort: goalComposed.applicationPort,
-    taskApplicationPort: taskComposed.applicationPort,
-    goalKnowledgeService,
-    bindKnowledgeNote: bindGoalKnowledgeNoteService,
-    knowledgeDocumentRefResolver: localVaultKnowledgeRefResolver,
-    relationService,
-    routineCommandPort: routineComposed.routineCommandPort,
-    scheduleEventApi: scheduleComposed.eventApi,
-    notificationInbox: notificationComposed.inbox,
-    userTimeContextPort: settingElectronModule.userTimeContextPort,
-    labelService,
   });
-  maintenanceChecks.set(db, aiComposed.idleForMaintenance);
+  const business = createT3BusinessTools({
+    db,
+    knowledge,
+    identityId: profileIdentityId,
+    isActive: () => {
+      const runtime = mainRuntime()?.profileRuntimeManager;
+      return (
+        runtime?.getActiveProfileId() === profilePaths.profileId &&
+        runtime.getCurrentIdentityId() === profileIdentityId
+      );
+    },
+    time: settingElectronModule.userTimeContextPort,
+    schedules: scheduleComposed.eventApi,
+    knowledgeNoteWrites: knowledgeNoteAdapter,
+    bindKnowledgeNote: bindGoalKnowledgeNoteService,
+  });
+  let inFlight = 0;
+  profileBusinessTools.set(db, {
+    definitions: business.definitions,
+    async invoke(...args) {
+      inFlight++;
+      try {
+        return await business.invoke(...args);
+      } finally {
+        inFlight--;
+      }
+    },
+  });
+  maintenanceChecks.set(db, () => inFlight === 0);
 
-  // Plugins compose after AI: the registry already belongs to the single MCP
-  // server and the context service is shared, so activation only fills tools.
   const pluginComposed = composePlugins({
     db,
     paths: {
@@ -955,7 +936,6 @@ export async function registerBusinessModules(
       createLabelPortableCapability(labelService),
       goalComposed.portableCapability,
       taskComposed.portableCapability,
-      aiComposed.portableCapability,
     ],
   });
 

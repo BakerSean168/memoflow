@@ -21,7 +21,8 @@ function detectHost(): KeyboardHost {
   };
 }
 export const keyboard = (() => {
-  const engine = createShortcutEngine(detectHost(), (error) =>
+  const host = detectHost();
+  const engine = createShortcutEngine(host, (error) =>
     toast.error(presentErrorMessage(error, '快捷键执行失败')),
   );
   const revision = ref(0);
@@ -120,12 +121,20 @@ export const keyboard = (() => {
   );
   const commands = computed(() => {
     void revision.value;
-    return engine.definitions.map((command) => ({
-      ...command,
-      keys: keymap.value.disabled?.includes(command.id)
-        ? []
-        : (keymap.value.overrides[command.id] ?? command.keys),
-    }));
+    // Preserve saved keymap IDs, but let T3 own its own shortcuts.
+    return engine.definitions
+      .filter(
+        ({ id }) =>
+          id !== 'layout.sidebar' &&
+          !id.startsWith('conversation.') &&
+          (host.desktop || id !== 'layout.panel'),
+      )
+      .map((command) => ({
+        ...command,
+        keys: keymap.value.disabled?.includes(command.id)
+          ? []
+          : (keymap.value.overrides[command.id] ?? command.keys),
+      }));
   });
   function handle(event: KeyboardEvent) {
     if (event.isComposing || event.keyCode === 229 || event.getModifierState('AltGraph')) return;

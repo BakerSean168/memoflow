@@ -1372,6 +1372,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/ipc/t3-profile-ipc.spec.ts",
+      "primarySuite": "boundary-ipc",
+      "collectors": [
+        "apps/desktop/vitest.ipc.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/lifecycle/app-lifecycle.spec.ts",
       "primarySuite": "boundary-main",
       "collectors": [
@@ -2173,6 +2181,14 @@
     },
     {
       "path": "apps/desktop/src/main/runtime/compose-routine.runtime.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/main/runtime/t3-business-tools.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/desktop/vitest.config.ts"
@@ -3660,22 +3676,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/ai-client/src/runtime-usage.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-client/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-client/src/runtime-workflow.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-client/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/ai-contracts/src/api/agent-instance.dto.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4306,64 +4306,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/api/routes/ai-chat.routes.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/api/routes/ai-provider-onboarding.routes.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/api/routes/ai-runtime.goal-surface-lease.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/api/routes/ai-void-success-envelope.surface.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/api/routes/provider-onboarding.http.integration.spec.ts",
-      "primarySuite": "integration",
-      "collectors": [
-        "packages/ai/vitest.integration.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai/src/api/routes/workspace-sse.http.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/electron/ai-electron-channels.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4405,16 +4347,6 @@
     },
     {
       "path": "packages/ai/src/server/application/ai-application-capabilities.surface.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/application/ai-conversation-portability.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -4594,27 +4526,7 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/application/use-cases/commands/update-conversation.use-case.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/context/infrastructure/markdown-context-service.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/domain/aggregates/__tests__/ai-conversation.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -4674,16 +4586,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/infrastructure/__tests__/ai-module-assistant-conversation.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/infrastructure/__tests__/ai-module-partial-start.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4715,26 +4617,6 @@
     },
     {
       "path": "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-attention-persistence.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-domain-events.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-repository.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -4804,16 +4686,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/infrastructure/adapters/memory/__tests__/ai-conversation-ownership.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/infrastructure/adapters/memory/__tests__/ai-provider-config-ownership.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4865,16 +4737,6 @@
     },
     {
       "path": "packages/ai/src/server/infrastructure/adapters/powersync/attention-events.powersync.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/adapters/powersync/conversation-events.powersync.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -4974,16 +4836,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/infrastructure/adapters/prisma/conversation-events.postgres.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/infrastructure/adapters/prisma/to-prisma-json-keep-boundary.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5042,6 +4894,14 @@
       "measurementCollectors": [
         "packages/ai/vitest.config.ts"
       ]
+    },
+    {
+      "path": "packages/ai/src/server/infrastructure/provider-onboarding.integration.spec.ts",
+      "primarySuite": "integration",
+      "collectors": [
+        "packages/ai/vitest.integration.config.ts"
+      ],
+      "measurementCollectors": []
     },
     {
       "path": "packages/ai/src/server/infrastructure/security/ai-secret-cipher.spec.ts",
@@ -5464,26 +5324,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/transport/ai-controller-errors.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/transport/ai-provider-config.controller.onboarding-v2.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/app-vue/src/components/shared/ActionableWrapper.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5524,7 +5364,7 @@
       ]
     },
     {
-      "path": "packages/app-vue/src/di/use-knowledge-business-links.spec.ts",
+      "path": "packages/app-vue/src/di/setting-ui-host.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -5534,7 +5374,7 @@
       ]
     },
     {
-      "path": "packages/app-vue/src/layouts/shell/AIWorkspacePane.spec.ts",
+      "path": "packages/app-vue/src/di/use-knowledge-business-links.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -5625,6 +5465,16 @@
     },
     {
       "path": "packages/app-vue/src/layouts/shell/SyncStatusIndicator.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
+      "path": "packages/app-vue/src/layouts/shell/T3Surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -13742,14 +13592,14 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 120
+      "fileCount": 104
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 105
+      "fileCount": 106
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -13854,7 +13704,7 @@
       "type": "primary",
       "suite": "boundary-ipc",
       "runner": "vitest",
-      "fileCount": 8
+      "fileCount": 9
     },
     {
       "id": "apps/desktop/vitest.main.config.ts",
@@ -14215,7 +14065,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 123
+      "fileCount": 124
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14271,7 +14121,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 9
+      "fileCount": 7
     },
     {
       "id": "packages/ai-contracts/vitest.config.ts",
@@ -14292,14 +14142,14 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 120
+      "fileCount": 104
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 105
+      "fileCount": 106
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14823,17 +14673,11 @@
       "packages/ai/src/adapters/__tests__/goal-plan-mutation.adapter.spec.ts",
       "packages/ai/src/adapters/__tests__/notification-read.adapter.spec.ts",
       "packages/ai/src/adapters/__tests__/task-plan-mutation.adapter.spec.ts",
-      "packages/ai/src/api/routes/ai-chat.routes.spec.ts",
-      "packages/ai/src/api/routes/ai-provider-onboarding.routes.spec.ts",
-      "packages/ai/src/api/routes/ai-runtime.goal-surface-lease.spec.ts",
-      "packages/ai/src/api/routes/ai-void-success-envelope.surface.spec.ts",
-      "packages/ai/src/api/routes/workspace-sse.http.spec.ts",
       "packages/ai/src/electron/ai-electron-channels.surface.spec.ts",
       "packages/ai/src/electron/index-lifecycle.spec.ts",
       "packages/ai/src/evals/eval-runner.spec.ts",
       "packages/ai/src/server/application/agent-instance/agent-instance.registry.spec.ts",
       "packages/ai/src/server/application/ai-application-capabilities.surface.spec.ts",
-      "packages/ai/src/server/application/ai-conversation-portability.spec.ts",
       "packages/ai/src/server/application/ports/knowledge-source-note.surface.spec.ts",
       "packages/ai/src/server/application/services/agent-instance-read.service.spec.ts",
       "packages/ai/src/server/application/services/assistant-conversation-external-projection.spec.ts",
@@ -14851,35 +14695,28 @@
       "packages/ai/src/server/application/use-cases/commands/probe-ai-provider-replacement.use-case.spec.ts",
       "packages/ai/src/server/application/use-cases/commands/refresh-ai-provider-models.use-case.spec.ts",
       "packages/ai/src/server/application/use-cases/commands/test-ai-provider-onboarding-model.use-case.spec.ts",
-      "packages/ai/src/server/application/use-cases/commands/update-conversation.use-case.spec.ts",
       "packages/ai/src/server/context/infrastructure/markdown-context-service.spec.ts",
-      "packages/ai/src/server/domain/aggregates/__tests__/ai-conversation.spec.ts",
       "packages/ai/src/server/domain/aggregates/__tests__/ai-provider-config.spec.ts",
       "packages/ai/src/server/domain/services/__tests__/knowledge-series.validation.test.ts",
       "packages/ai/src/server/domain/services/__tests__/summarization.validation.test.ts",
       "packages/ai/src/server/domain/value-objects/__tests__/ai-value-objects.spec.ts",
       "packages/ai/src/server/domain/value-objects/__tests__/token-usage.spec.ts",
-      "packages/ai/src/server/infrastructure/__tests__/ai-module-assistant-conversation.spec.ts",
       "packages/ai/src/server/infrastructure/__tests__/ai-module-partial-start.spec.ts",
       "packages/ai/src/server/infrastructure/__tests__/ai-provider-secret-ownership.surface.spec.ts",
       "packages/ai/src/server/infrastructure/__tests__/ai-repositories.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-attention-persistence.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-domain-events.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-repository.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/__tests__/ai-execution-record-usage.test.ts",
       "packages/ai/src/server/infrastructure/adapters/__tests__/ai-provider-config-repository.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/dual-registry.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/fs/__tests__/ai-evaluation-report-file.adapter.test.ts",
       "packages/ai/src/server/infrastructure/adapters/fs/ai-evaluation-report-wire.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/mastra-vnext-native-ai-adapters.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/memory/__tests__/ai-conversation-ownership.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/memory/__tests__/ai-provider-config-ownership.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/memory/__tests__/ai-provider-onboarding-session-memory.repository.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/ai-goal-surface-lease.powersync.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/ai-knowledge-index-powersync.repository.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/ai-provider-onboarding-commit-powersync.adapter.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/attention-events.powersync.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/powersync/conversation-events.powersync.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/local-agent.repository.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/local-conversation-external-read.source.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/local-gateway-audit.repository.spec.ts",
@@ -14889,7 +14726,6 @@
       "packages/ai/src/server/infrastructure/adapters/prisma/__tests__/ai-provider-config-ownership.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/prisma/__tests__/ai-provider-config-prisma.repository.test.ts",
       "packages/ai/src/server/infrastructure/adapters/prisma/attention-events.postgres.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/prisma/conversation-events.postgres.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/prisma/to-prisma-json-keep-boundary.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/provider-secret-vault.contract.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/provider-web-research.adapter.spec.ts",
@@ -14938,14 +14774,12 @@
       "packages/ai/src/server/t3-engine/runtime.spec.ts",
       "packages/ai/src/server/t3-engine/selected-knowledge.spec.ts",
       "packages/ai/src/server/t3-engine/snapshot-cheap-check.spec.ts",
-      "packages/ai/src/server/transport/ai-controller-errors.spec.ts",
-      "packages/ai/src/server/transport/ai-provider-config.controller.onboarding-v2.spec.ts",
       "packages/app-vue/src/components/shared/ActionableWrapper.spec.ts",
       "packages/app-vue/src/components/shared/ModuleHeader.spec.ts",
       "packages/app-vue/src/components/shared/settings/SettingsPresentationPrimitives.spec.ts",
       "packages/app-vue/src/di/navigation.spec.ts",
+      "packages/app-vue/src/di/setting-ui-host.spec.ts",
       "packages/app-vue/src/di/use-knowledge-business-links.spec.ts",
-      "packages/app-vue/src/layouts/shell/AIWorkspacePane.spec.ts",
       "packages/app-vue/src/layouts/shell/AppShell.spec.ts",
       "packages/app-vue/src/layouts/shell/BusinessPanel.spec.ts",
       "packages/app-vue/src/layouts/shell/CloudConnectionDialog.spec.ts",
@@ -14955,6 +14789,7 @@
       "packages/app-vue/src/layouts/shell/PanelErrorBoundary.spec.ts",
       "packages/app-vue/src/layouts/shell/ProfileImportDialog.spec.ts",
       "packages/app-vue/src/layouts/shell/SyncStatusIndicator.spec.ts",
+      "packages/app-vue/src/layouts/shell/T3Surface.spec.ts",
       "packages/app-vue/src/layouts/shell/TodayOverviewPanel.spec.ts",
       "packages/app-vue/src/layouts/shell/WindowHeader.spec.ts",
       "packages/app-vue/src/layouts/shell/__stories__/app-shell-panorama.spec.ts",
@@ -15377,10 +15212,10 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1273,
+    "unit": 1257,
     "integration": 61,
     "smoke": 3,
-    "boundary-ipc": 8,
+    "boundary-ipc": 9,
     "boundary-main": 21,
     "e2e": 46,
     "perf": 2,

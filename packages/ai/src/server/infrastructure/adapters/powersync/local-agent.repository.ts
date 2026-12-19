@@ -1,4 +1,4 @@
-import type { ArchivedTitleQuery } from '../../../domain/repositories/i-ai-conversation-repository';
+import type { ArchivedLocalAgentTitleQuery } from '../../../t3-engine/runtime-ports';
 import { sanitizeConversationTitle, nextConversationTitleVersion } from '@memoflow/ai-contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -338,7 +338,7 @@ export class LocalAgentRepository implements LocalAgentRuntimeStore {
   }
   async searchArchivedTitles(
     owner: string,
-    query: ArchivedTitleQuery,
+    query: ArchivedLocalAgentTitleQuery,
   ): Promise<StoredLocalConversation[]> {
     const time = "json_extract(record_json, '$.updatedAt')";
     const before = query.before;

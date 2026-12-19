@@ -42,6 +42,20 @@ const i18n = createI18n({
 });
 
 describe('WindowHeader desktop drag contract', () => {
+  it('keeps module navigation without a panel toggle on Web', () => {
+    const wrapper = mount(WindowHeader, {
+      props: {
+        businessOnly: true,
+        rightPanelOpen: true,
+        isDesktop: false,
+        capsules: [{ id: 'goal', label: 'Goals', route: '/goals', icon: Target }],
+      },
+      global: { plugins: [i18n] },
+    });
+    expect(wrapper.find('[data-testid="shell-right-panel-toggle"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="shell-primary-capsules"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
   it('keeps the flexible titlebar surface draggable while interactive navigation opts out', () => {
     const wrapper = mount(WindowHeader, {
       props: {

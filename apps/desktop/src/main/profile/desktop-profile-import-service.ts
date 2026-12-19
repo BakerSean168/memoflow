@@ -250,7 +250,9 @@ export class DesktopProfileImportService {
         field: 'conditional-sync',
       }));
     const knownSourceBlockers = entry.blockers.filter(
-      (blocker) => blocker.reason !== 'preserved_target' && blocker.field !== 'conditional-sync',
+      (blocker) =>
+        blocker.capability === 'local-source' ||
+        (blocker.reason !== 'preserved_target' && blocker.field !== 'conditional-sync'),
     );
     entry.schemaVersion = 2;
     entry.localProof = { ...proof, watermarks: [...proof.watermarks] };

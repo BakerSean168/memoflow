@@ -5,6 +5,21 @@
   "sourceRoot": "apps/desktop/src",
   "tags": ["scope:desktop", "type:app", "platform:electron", "layer:app"],
   "targets": {
+    "t3-build": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "outputs": ["{workspaceRoot}/dist/t3"],
+      "options": { "command": "node tools/runtime/t3/prepare.mjs" }
+    },
+    "t3-smoke": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["t3-build"],
+      "options": {
+        "env": { "MEMOFLOW_T3_SMOKE": "1" },
+        "command": "pnpm exec vitest run --config apps/desktop/vitest.config.ts t3-business-tools.spec.ts --maxWorkers=1"
+      }
+    },
     "build": {
       "executor": "nx:run-commands",
       "outputs": [
@@ -64,7 +79,7 @@
     },
     "package": {
       "executor": "nx:run-commands",
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "t3-build"],
       "options": {
         "commands": [
           "node ./scripts/rebuild-native-dependencies.mjs",
@@ -85,7 +100,7 @@
     },
     "dist": {
       "executor": "nx:run-commands",
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "t3-build"],
       "options": {
         "commands": [
           "node ./scripts/rebuild-native-dependencies.mjs",
@@ -273,7 +288,7 @@
     },
     "package-developer": {
       "executor": "nx:run-commands",
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "t3-build"],
       "cache": false,
       "options": {
         "commands": [
