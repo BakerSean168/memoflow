@@ -21,7 +21,7 @@
  *   node ./scripts/check-plugin-registration.mjs --no-sync  # assert existing generated artifacts only
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const APP_DIR = path.resolve(import.meta.dirname, '..');
@@ -62,6 +62,10 @@ function fail(message) {
 }
 
 if (!noSync) {
+  // A clean checkout has no generated assets directory yet (it is git-ignored).
+  // `cap sync` writes capacitor.config.json and capacitor.plugins.json there, but
+  // does not create the directory itself when server.url lets it skip copying webDir.
+  mkdirSync(path.join(APP_DIR, 'android', 'app', 'src', 'main', 'assets'), { recursive: true });
   const sync = spawnSync(
     process.execPath,
     [path.join(APP_DIR, 'scripts', 'cap-sync.mjs'), 'remote'],
