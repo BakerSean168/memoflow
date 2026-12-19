@@ -101,11 +101,16 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
+const ROLLBACK_MARKER = 'intentional rollback #1688';
+
+function errorText(error: Error): string {
+  const { name, message } = error;
+  return name ? `${name}: ${message}` : message;
+}
+
 function describeError(error: unknown): string {
   if (error instanceof Error) {
-    return error.stack
-      ? `${error.name}: ${error.message}\n${error.stack}`
-      : `${error.name}: ${error.message}`;
+    return error.stack ? `${errorText(error)}\n${error.stack}` : errorText(error);
   }
   try {
     return typeof error === 'string' ? error : JSON.stringify(error);
@@ -115,7 +120,7 @@ function describeError(error: unknown): string {
 }
 
 function messageOf(error: unknown): string {
-  if (error instanceof Error) return error.message;
+  if (error instanceof Error) return errorText(error);
   try {
     return typeof error === 'string' ? error : JSON.stringify(error);
   } catch {
@@ -394,19 +399,21 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
                 'INSERT INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)',
                 ['row-rollback', 'must-be-rolled-back', 999, nowIso()],
               );
-              throw new Error('intentional rollback #1688');
+              throw new Error(ROLLBACK_MARKER);
             });
           } catch (error) {
-            caught = error;
-            if (
-              !(error instanceof Error) ||
-              !error.message.includes('intentional rollback #1688')
-            ) {
-              throw new Error(`unexpected rollback error: ${describeError(error)}`);
+            // The rollback is proven by the exact phase-owned error (not a loose substring
+            // match) plus the row-count check below. Only the sentinel is accepted as `caught`.
+            if (!(error instanceof Error) || errorText(error) !== `Error: ${ROLLBACK_MARKER}`) {
+              caught = null;
+            } else {
+              caught = error;
             }
           }
           if (caught === null) {
-            throw new Error('writeTransaction resolved but was expected to throw for rollback');
+            throw new Error(
+              'writeTransaction did not throw the rollback sentinel (or resolved unexpectedly)',
+            );
           }
           const after = await readRows(openDb);
           const rolledBack = await openDb.getOptional<SelfTestRow>(

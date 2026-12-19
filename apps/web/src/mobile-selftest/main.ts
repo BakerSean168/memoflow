@@ -24,6 +24,11 @@ declare global {
   }
 }
 
+function errorText(error: Error): string {
+  const { name, message } = error;
+  return name ? `${name}: ${message}` : message;
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -83,9 +88,7 @@ async function main(): Promise<void> {
       renderResult(result);
     } catch (error) {
       const message =
-        error instanceof Error
-          ? `${error.name}: ${error.message}\n${error.stack ?? ''}`
-          : String(error);
+        error instanceof Error ? `${errorText(error)}\n${error.stack ?? ''}` : String(error);
       window.__mobileSelfTestError = message;
       const summary = document.getElementById('summary');
       if (summary) {
