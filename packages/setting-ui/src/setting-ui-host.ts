@@ -8,7 +8,7 @@
  * composition root (`packages/app-vue/src/di/setting-ui-host.ts`).
  *
  * The interfaces describe exactly the members the surfaces consume; the host
- * keeps DI, server-state, i18n/theme synchronisation, keyboard runtime,
+ * keeps DI, server-state, i18n/theme synchronisation,
  * platform bridges and cross-domain facades.
  */
 import { defineAsyncComponent, inject, type Component, type InjectionKey, type Ref } from 'vue';
@@ -64,7 +64,6 @@ import type {
   DesktopUpdateSnapshotDTO,
 } from '@memoflow/desktop-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
-import type { DeviceKeymap, KeyboardCommandId } from '@memoflow/desktop-contracts';
 import type { SettingClientPort } from '@memoflow/setting-client';
 import type { PlatformRendererHost, SettingsSectionRegistry } from '@memoflow/ui-host-contracts';
 
@@ -73,54 +72,6 @@ export type SettingLocale = 'zh-CN' | 'en-US';
 
 /** Stored locale preference: a fixed locale or the follow-system marker. */
 export type SettingLocalePreference = SettingLocale | 'system';
-
-/** Shortcut scopes shared with the host keyboard runtime. */
-export type SettingShortcutScope = 'app' | 'workspace' | 'preview' | 'list';
-
-/** Host keyboard command projection (see `app-vue/src/shared/keyboard/commands.ts`). */
-export interface SettingKeyboardCommand {
-  id: KeyboardCommandId;
-  title: string;
-  scope: SettingShortcutScope;
-  keys: readonly string[];
-  repeat?: boolean;
-  editable?: boolean;
-}
-
-/** Platform facts the keymap formatter needs. */
-export interface SettingKeyboardHost {
-  platform: 'mac' | 'windows' | 'linux';
-  desktop: boolean;
-}
-
-/** Chord collision reported by the host keymap validator. */
-export interface SettingKeymapConflict {
-  chord: string;
-  commands: string[];
-}
-
-/** Validation result of the host keymap validator. */
-export interface SettingKeymapValidation {
-  keymap: DeviceKeymap;
-  conflicts: SettingKeymapConflict[];
-}
-
-/** Host shortcut engine surface consumed by the settings form. */
-export interface SettingKeyboardEngine {
-  host: SettingKeyboardHost;
-  definitions: readonly SettingKeyboardCommand[];
-  bindings(id: KeyboardCommandId): readonly string[];
-}
-
-/** Host keyboard runtime singleton. */
-export interface SettingKeyboardRuntime {
-  commands: Ref<SettingKeyboardCommand[]>;
-  keymap: Ref<DeviceKeymap>;
-  engine: SettingKeyboardEngine;
-  recorder: Ref<((event: KeyboardEvent) => void) | null>;
-  storageError: Ref<string | null>;
-  applyKeymap(input: unknown): void;
-}
 
 /** Native (non-BYOA) agent transport consumed by the AI settings surfaces. */
 export interface SettingLocalAgentPort {
@@ -319,13 +270,6 @@ export interface SettingUiHost extends PlatformRendererHost {
   getDesktopAuthApi(target?: unknown): SettingDesktopAuthApi | undefined;
   setProductTimePreferences(preferences: Record<string, unknown>): void;
   setI18nLocale(locale: SettingLocale): Promise<void>;
-
-  keyboard: SettingKeyboardRuntime;
-  eventChord(event: KeyboardEvent, host: SettingKeyboardHost): string | null;
-  normalizeChord(chord: string, host: SettingKeyboardHost): string | null;
-  displayChord(chord: string, host: SettingKeyboardHost): string;
-  validateKeymap(input: unknown, host: SettingKeyboardHost): SettingKeymapValidation;
-  saveDeviceKeymap(input: unknown): Promise<void>;
 
   useAiFacade(): SettingAiFacade;
   getAIErrorMessage(

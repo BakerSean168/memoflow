@@ -1,4 +1,4 @@
-import { AppWindow, Bell, BookOpen, KeyRound, Laptop, User } from '@lucide/vue';
+import { AppWindow, Bell, BookOpen, Keyboard, KeyRound, Laptop, User } from '@lucide/vue';
 import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 /**
  * Setting UI host binding (renderer composition root, Issue #630 §4.9).
@@ -6,7 +6,7 @@ import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
  * `@memoflow/setting-ui` owns the Settings surfaces but must not import
  * `@memoflow/app-vue`, the AI / account / repository scopes or
  * `@memoflow/notification-ui`. DI keys, server-state, product time, i18n/theme
- * sync, the keyboard runtime, platform bridges and the cross-domain facades stay
+ * sync, platform bridges and the cross-domain facades stay
  * owned here; this module is the single place where they are handed over.
  */
 import type { App } from 'vue';
@@ -23,6 +23,7 @@ export { SETTING_UI_HOST_KEY };
 // a host consumer can install its own seams.
 import {
   createSettingHubSections,
+  lazySection,
   KnowledgeDesktopOnlySection,
 } from '@memoflow/setting-ui/sections';
 import {
@@ -57,14 +58,6 @@ import ProductSurfaceHeader from '../shared/components/ProductSurfaceHeader.vue'
 import ReleaseNotes from '../shared/components/ReleaseNotes.vue';
 import { useAppShellStore } from '../layouts/shell/useAppShellStore';
 import { returnFromSettingsScene } from '../layouts/shell/useShellRouterSync';
-import {
-  displayChord,
-  eventChord,
-  normalizeChord,
-  validateKeymap,
-} from '../shared/keyboard/keymap';
-import { keyboard } from '../shared/keyboard/runtime';
-import { saveDeviceKeymap } from '../shared/keyboard/device-keymap';
 import { readDesktopAccessSnapshot } from '../shared/utils/desktop-profile-access';
 import { getDesktopAuthApi } from '../shared/utils/desktop-auth-recovery';
 import { normalizeSelectString } from '../shared/utils/normalize-select-string';
@@ -86,6 +79,11 @@ import {
 } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
 
+const KeyboardSettings = lazySection(
+  'KeyboardSettings',
+  () => import('../shared/components/KeyboardSettings.vue'),
+);
+
 /** Build the Settings renderer host from the composition-root capabilities. */
 export function createSettingUiHost(): SettingUiHost {
   // Assemble the Settings Section registry once per install: the hub owns its own
@@ -95,6 +93,15 @@ export function createSettingUiHost(): SettingUiHost {
   const settingsSections = createSettingsSectionRegistry();
   settingsSections.registerAll([
     ...createSettingHubSections(),
+    {
+      id: 'shortcuts',
+      labelKey: 'setting.groups.shortcuts',
+      order: 20,
+      group: 'general',
+      groupLabelKey: 'setting.categories.general',
+      icon: Keyboard,
+      component: KeyboardSettings,
+    } satisfies SettingsSectionDescriptor,
     {
       id: 'notifications',
       labelKey: 'setting.groups.notifications',
@@ -180,12 +187,6 @@ export function createSettingUiHost(): SettingUiHost {
     getDesktopAuthApi,
     setProductTimePreferences,
     setI18nLocale,
-    keyboard,
-    eventChord,
-    normalizeChord,
-    displayChord,
-    validateKeymap,
-    saveDeviceKeymap,
     useAiFacade: useAI,
     getAIErrorMessage,
     getNativeAgentExecutionFailureMessage,

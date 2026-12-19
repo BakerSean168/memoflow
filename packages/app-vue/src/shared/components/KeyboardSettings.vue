@@ -14,12 +14,13 @@ import {
   useConfirm,
 } from '@memoflow/ui-vue-shadcn';
 import type { DeviceKeymap, KeyboardCommandId } from '@memoflow/desktop-contracts';
-import { useSettingUiHost, type SettingShortcutScope } from '../setting-ui-host';
-import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
-const settingHost = useSettingUiHost();
+import { useSettingsSectionReset } from '@memoflow/setting-ui/sections';
+import type { ShortcutScope } from '../keyboard/commands';
+import { saveDeviceKeymap } from '../keyboard/device-keymap';
+import { displayChord, eventChord, normalizeChord, validateKeymap } from '../keyboard/keymap';
+import { keyboard } from '../keyboard/runtime';
 
 const { t } = useI18n();
-const keyboard = settingHost.keyboard;
 
 const search = ref('');
 const editing = ref<KeyboardCommandId | null>(null);
@@ -27,7 +28,7 @@ const recorded = ref<string | null>(null);
 const message = ref('');
 const busy = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
-const scopeLabel = (scope: SettingShortcutScope) => t(`setting.keyboard.scopes.${scope}`);
+const scopeLabel = (scope: ShortcutScope) => t(`setting.keyboard.scopes.${scope}`);
 const listSeparator = computed(() => t('setting.keyboard.listSeparator'));
 const commands = computed(() =>
   keyboard.commands.value.filter((c) =>
@@ -44,7 +45,7 @@ const draft = computed<DeviceKeymap>(() => ({
 }));
 const validation = computed(() => {
   try {
-    return { ...settingHost.validateKeymap(draft.value, keyboard.engine.host), error: '' };
+    return { ...validateKeymap(draft.value, keyboard.engine.host), error: '' };
   } catch (error) {
     return {
       conflicts: [],
@@ -73,7 +74,7 @@ function record(id: KeyboardCommandId) {
       return;
     }
     if (event.repeat) return;
-    const chord = settingHost.eventChord(event, keyboard.engine.host);
+    const chord = eventChord(event, keyboard.engine.host);
     if (chord) recorded.value = chord;
   };
 }
@@ -91,13 +92,13 @@ async function save(input: DeviceKeymap) {
         keys.length === command.keys.length &&
         keys.every(
           (key, index) =>
-            settingHost.normalizeChord(key, keyboard.engine.host) ===
-            settingHost.normalizeChord(command.keys[index]!, keyboard.engine.host),
+            normalizeChord(key, keyboard.engine.host) ===
+            normalizeChord(command.keys[index]!, keyboard.engine.host),
         )
       )
         delete next.overrides[command.id];
     }
-    await settingHost.saveDeviceKeymap(next);
+    await saveDeviceKeymap(next);
     message.value = t('setting.keyboard.saved');
     stopRecording();
   } catch (error) {
@@ -121,7 +122,7 @@ async function saveRecorded(replace = false) {
         const command = keyboard.commands.value.find((c) => c.id === id);
         if (command)
           next.overrides[command.id] = command.keys.filter(
-            (key) => settingHost.normalizeChord(key, keyboard.engine.host) !== conflict.chord,
+            (key) => normalizeChord(key, keyboard.engine.host) !== conflict.chord,
           );
       }
     }
@@ -178,7 +179,7 @@ async function importKeymap(event: Event) {
   try {
     if (!file) return;
     if (file.size > 65536) throw new Error(t('setting.keyboard.fileTooLarge'));
-    const parsed = settingHost.validateKeymap(JSON.parse(await file.text()), keyboard.engine.host);
+    const parsed = validateKeymap(JSON.parse(await file.text()), keyboard.engine.host);
     if (parsed.conflicts.length)
       throw new Error(
         t('setting.keyboard.importConflicts', {
@@ -262,9 +263,8 @@ onBeforeUnmount(stopRecording);
           :disabled="busy"
           @click="record(command.id)"
           >{{
-            command.keys
-              .map((key) => settingHost.displayChord(key, keyboard.engine.host))
-              .join(' / ') || t('setting.keyboard.unbound')
+            command.keys.map((key) => displayChord(key, keyboard.engine.host)).join(' / ') ||
+            t('setting.keyboard.unbound')
           }}</Button
         >
         <Button
