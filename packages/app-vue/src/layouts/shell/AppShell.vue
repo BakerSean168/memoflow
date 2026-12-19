@@ -19,8 +19,8 @@
  */
 import { inject as injectAIAvailability } from 'vue';
 const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable', true);
-import { WindowChannels, DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
-import { DESKTOP_BRIDGE_KEY, DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
+import { DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
+import { DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -40,14 +40,7 @@ import { hasDesktopAuthApi } from '../../shared/utils/desktop-auth-recovery';
 import { useNotificationAttentionQuery } from '@memoflow/notification-ui';
 import { useCapsuleBadgeCounts } from './useCapsuleBadgeCounts';
 import { resolveCapsuleBadgeValue } from './capsule-badge-value';
-import {
-  useAccountSignOut,
-  useAccountStore,
-  useAccountAvatar,
-  useAuthenticationStore,
-  AccountProfileEditorDialog,
-} from '@memoflow/account-ui';
-import { createProfileEditorIntent } from '@memoflow/account-ui/host';
+import { AccountProfileEditorDialog } from '@memoflow/account-ui';
 import {
   ConversationSelectionKey,
   createConversationSelectionStore,
@@ -63,19 +56,18 @@ import {
   useShellConversationSurface,
   type ShellConversationChatView,
 } from './useShellConversationSurface';
+import { useShellAccountSurface } from './useShellAccountSurface';
 import { DialogDraftScopeKey } from './dialog-draft-store';
-import { useDesktopProfiles } from '../../shared/composables/useDesktopProfiles';
 import { z } from 'zod';
 import { useShellScene } from './useShellScene';
 import { useShellPanelResize } from './useShellPanelResize';
 import {
-  DESKTOP_ACCESS_SNAPSHOT_KEY,
+  DESKTOP_BRIDGE_KEY,
   MODULE_CAPSULES_KEY,
   PLUGIN_NAV_ENTRIES_KEY,
   PROFILE_EDITOR_INTENT_KEY,
 } from '../../di/keys';
 import { pluginNavCapsules } from './plugin-nav-capsules';
-import { useDeviceKeymap } from '../../shared/keyboard/device-keymap';
 import { keyboard } from '../../shared/keyboard/runtime';
 import { keyboardModules } from '../../shared/keyboard/commands';
 import { nextTick } from 'vue';
@@ -201,17 +193,41 @@ function handleToggleWorkspaceFocus(): void {
   onViewportGeometryChange();
 }
 
-// ── 用户 / 账户入口（顶部账户菜单，§9） ──
-const authStore = useAuthenticationStore();
-const accountStore = useAccountStore();
-const { isAuthenticated } = storeToRefs(authStore);
-const { isDesktopSignOut, confirmSignOut, executeSignOut } = useAccountSignOut();
-const desktopAccess = inject(DESKTOP_ACCESS_SNAPSHOT_KEY, ref(null));
-useDeviceKeymap(() => authStore.getIdentityId, desktopAccess);
+// ── 用户 / 账户入口（顶部账户菜单，§9；投影/动作在 useShellAccountSurface） ──
 const cloudConnectionOpen = ref(false);
 const cloudConnectionIntent = ref<'add_account' | 'reauthenticate'>('add_account');
+const {
+  desktopAccess,
+  desktopProfiles,
+  userName,
+  accountEmail,
+  shellIdentityKind,
+  shellCloudConnected,
+  needsEmailVerification,
+  syncIndicatorVisible,
+  cloudSyncPending,
+  cloudAlignedAt,
+  profileEditorIntent,
+  profileEditorOpen,
+  refreshProfiles,
+  switchProfile,
+  refreshAccountAvatar,
+  dismissCloudAlignment,
+  openCloudConnection,
+  addMenuAccount,
+  handleLogout,
+  goVerifyEmail,
+} = useShellAccountSurface({
+  isDesktop,
+  closeOverlaySidebar,
+  onOpenCloudConnection: (intent) => {
+    cloudConnectionIntent.value = intent;
+    cloudConnectionOpen.value = true;
+  },
+});
+/** 壳内 provide：侧栏账户菜单与后续个人资料对话框都读这一份 intent。 */
+provide(PROFILE_EDITOR_INTENT_KEY, profileEditorIntent);
 const desktopBridge = inject(DESKTOP_BRIDGE_KEY, null);
-const { profiles: desktopProfiles, refreshProfiles, switchProfile } = useDesktopProfiles();
 
 const profileImportOpen = ref(false);
 const profileImportSource = ref<string>();
@@ -267,72 +283,6 @@ onMounted(() => {
   });
 });
 onBeforeUnmount(() => stopImportInvitation?.());
-async function addMenuAccount() {
-  closeOverlaySidebar();
-  await desktopBridge?.invoke(WindowChannels.TRANSITION_TO_PROFILE_ACCESS, {
-    view: 'login',
-  });
-}
-const userName = computed<string | undefined>(
-  () =>
-    desktopProfiles.value.find(
-      (profile) => profile.profileId === desktopAccess.value?.profile?.profileId,
-    )?.displayName ??
-    desktopAccess.value?.profile?.displayName ??
-    accountStore.currentAccount?.profile.nickname ??
-    authStore.currentIdentity?.name,
-);
-const shellCloudConnected = computed(
-  () =>
-    isAuthenticated.value &&
-    (!isDesktop ||
-      (desktopAccess.value?.profile?.profileKind === 'registered' &&
-        desktopAccess.value.cloudState !== 'REAUTH_REQUIRED' &&
-        desktopAccess.value.cloudState !== 'ACCOUNT_CLOSED')),
-);
-const shellIdentityKind = computed<'local' | 'registered-local' | 'cloud'>(() => {
-  if (shellCloudConnected.value) return 'cloud';
-  if (desktopAccess.value?.profile) {
-    return desktopAccess.value.profile.profileKind === 'local' ? 'local' : 'registered-local';
-  }
-  return accountStore.currentAccount ? 'registered-local' : 'local';
-});
-
-const {
-  cloudSyncPending,
-  cloudAlignedAt,
-  dismissCloudAlignment,
-  refresh: refreshAccountAvatar,
-} = useAccountAvatar();
-/** Only a cloud-bound Profile has a sync indicator; local accounts stay bare. */
-const syncIndicatorVisible = computed(
-  () => isDesktop && Boolean(desktopAccess.value?.profile?.cloudAccountId),
-);
-
-const needsEmailVerification = computed(
-  () => isAuthenticated.value && authStore.currentIdentity?.emailVerified === false,
-);
-
-/**
- * 个人卡片（#856）：账户块只发出「打开编辑个人资料」意图，对话框由 #857 实现
- * 并消费同一个 intent（`open` 双向绑定）。壳内 provide，侧栏与后续对话框都读这一份。
- */
-const profileEditorIntent = createProfileEditorIntent();
-provide(PROFILE_EDITOR_INTENT_KEY, profileEditorIntent);
-/** `v-model:open` bridge: the dialog closes through the same intent the sidebar opens. */
-const profileEditorOpen = computed({
-  get: () => profileEditorIntent.open.value,
-  set: (open: boolean) => {
-    profileEditorIntent.open.value = open;
-  },
-});
-
-/** 云账户在账户块与个人卡片里显示邮箱；本地账户没有邮箱。 */
-const accountEmail = computed<string | null>(() => authStore.currentIdentity?.email ?? null);
-
-function goVerifyEmail() {
-  void router.push({ path: '/auth', query: { scene: 'verify-email' } });
-}
 
 // ── 桌面窗控（既有 IPC 通道，V2 §9；Web 分支不渲染按钮） ──
 const windowControls = useDesktopWindowControls();
@@ -530,26 +480,6 @@ function closeSettingsDialog(): void {
 
 function openUpdateSettings() {
   openSettings('/settings?tab=updates');
-}
-
-function openCloudConnection() {
-  closeOverlaySidebar();
-  if (isDesktop) {
-    cloudConnectionIntent.value = desktopAccess.value?.profile?.cloudAccountId
-      ? 'reauthenticate'
-      : 'add_account';
-    cloudConnectionOpen.value = true;
-    return;
-  }
-  void router.push('/auth').catch(() => {});
-}
-
-async function handleLogout() {
-  closeOverlaySidebar();
-  // The account menu never confirmed before; only the desktop "退出账号" adds
-  // the dialog, and it is the same one the Settings section uses.
-  if (isDesktopSignOut.value && !(await confirmSignOut())) return;
-  await executeSignOut().catch(() => undefined);
 }
 
 // One KeepAlive entry per open tab. The child route identity still separates
