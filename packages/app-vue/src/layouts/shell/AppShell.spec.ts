@@ -1336,6 +1336,33 @@ describe('AppShell right-panel integration', () => {
     wrapper.unmount();
   });
 
+  it('switches settings partitions on a deep-link tab change without leaving the workspace', async () => {
+    const { wrapper, router } = await mountShell('/goals');
+    await flushPromises();
+
+    await router.push('/settings?tab=ai');
+    await flushPromises();
+    const firstView = wrapper.getComponent(UserSettingsViewStub);
+    expect(firstView.props('initialTab')).toBe('ai');
+    expect(goalRouteMountCount).toBe(1);
+
+    // The same mounted shell handles a partition switch through the route contract:
+    // the dialog stays open, the tab prop changes, and the session key remounts the
+    // settings view so partition-local state cannot leak between entries.
+    await router.push('/settings?tab=updates');
+    await flushPromises();
+    const switchedView = wrapper.getComponent(UserSettingsViewStub);
+    expect(switchedView.props('initialTab')).toBe('updates');
+    expect(switchedView.element).not.toBe(firstView.element);
+    expect(goalRouteMountCount).toBe(1);
+
+    clickSettingsClose();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="shell-settings-dialog"]')).toBeNull();
+    expect(router.currentRoute.value.fullPath).toBe('/goals');
+    wrapper.unmount();
+  });
+
   it('opens the settings dialog on a direct settings URL and replaces it on close', async () => {
     const { wrapper, router } = await mountShell('/settings?tab=ai');
     await flushPromises();
