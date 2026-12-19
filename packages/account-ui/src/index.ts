@@ -11,8 +11,8 @@
 export * from './account';
 export * from './authentication';
 /**
- * Host boundary types only. The runtime host port (and the
- * `accountUiHost` singleton bound through it) lives in the `/host` entry so a
- * second bundled copy cannot diverge from the bound instance.
+ * Host boundary types only. The runtime host port lives in the `/host` entry
+ * and is provided through `ACCOUNT_UI_HOST_KEY` so a second bundled copy cannot
+ * divert from the provided host.
  */
 export type { AccountUiHost, ProfileEditorIntent } from './account-ui-host';

@@ -4,6 +4,7 @@ import { bootstrapVisualApp } from './app-environment';
 // app gets this from packages/app-vue/src/index.ts.
 import { installScheduleUiHost } from '@memoflow/app-vue/di/schedule-ui-host';
 import {
+  installAccountUiHost,
   installNotificationUiHost,
   installRepositoryUiHost,
   installRoutineUiHost,
@@ -374,6 +375,7 @@ app
     }),
   );
 installServerStateRuntime(app, 'web', { identityScope: 'visual-matrix' });
+installAccountUiHost(app);
 installRoutineUiHost(app);
 installNotificationUiHost(app);
 installRepositoryUiHost(app);

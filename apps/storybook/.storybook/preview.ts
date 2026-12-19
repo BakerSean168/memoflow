@@ -19,7 +19,7 @@ import { installServerStateRuntime } from '../../../packages/app-vue/src/platfor
 import '../../../packages/app-vue/src/styles/index.css';
 
 setup((app) => {
-  installAccountUiHost();
+  installAccountUiHost(app);
   installAiUiHost();
   installGoalUiHost();
   installNotificationUiHost(app);

@@ -28,7 +28,7 @@ import {
   Textarea,
 } from '@memoflow/ui-vue-shadcn';
 import { ChevronRight, Copy, LoaderCircle } from '@lucide/vue';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 
 const props = withDefaults(
   defineProps<{ summary?: boolean; view?: 'all' | 'oauth' | 'tokens' }>(),
@@ -37,9 +37,10 @@ const props = withDefaults(
 const emit = defineEmits<{ open: [view: 'oauth' | 'tokens'] }>();
 const summaryTrigger = ref<{ $el: HTMLButtonElement } | null>(null);
 defineExpose({ focus: () => summaryTrigger.value?.$el.focus() });
-const { SettingsSection } = accountUiHost.components;
+const accountHost = useAccountUiHost();
+const { SettingsSection } = accountHost.components;
 
-const injected = inject(accountUiHost.EXTERNAL_AGENT_SERVICE_KEY);
+const injected = inject(accountHost.EXTERNAL_AGENT_SERVICE_KEY);
 if (!injected) throw new Error('External agent service is required');
 const service = injected;
 const { t } = useI18n();
@@ -326,20 +327,20 @@ onMounted(load);
         <p class="text-xs text-muted-foreground">
           {{
             t('account.externalAgents.connectedOn', {
-              date: accountUiHost.formatProductDateTime(connection.createdAt),
+              date: accountHost.formatProductDateTime(connection.createdAt),
             })
           }}
           ·
           {{
             t('account.externalAgents.lastUsedOn', {
-              date: accountUiHost.formatProductDateTime(connection.lastUsedAt),
+              date: accountHost.formatProductDateTime(connection.lastUsedAt),
             })
           }}
         </p>
         <p class="text-xs text-muted-foreground">
           {{
             t('account.externalAgents.expiresOn', {
-              date: accountUiHost.formatProductDateTime(connection.expiresAt),
+              date: accountHost.formatProductDateTime(connection.expiresAt),
             })
           }}
         </p>
@@ -386,7 +387,7 @@ onMounted(load);
           {{
             pat.lastUsedAt
               ? t('account.externalAgents.lastUsedOn', {
-                  date: accountUiHost.formatProductDateTime(pat.lastUsedAt),
+                  date: accountHost.formatProductDateTime(pat.lastUsedAt),
                 })
               : t('account.externalAgents.patNeverUsed')
           }}
@@ -394,7 +395,7 @@ onMounted(load);
         <p class="mt-1 text-xs text-muted-foreground">
           {{
             t('account.externalAgents.expiresOn', {
-              date: accountUiHost.formatProductDateTime(pat.expiresAt),
+              date: accountHost.formatProductDateTime(pat.expiresAt),
             })
           }}
         </p>

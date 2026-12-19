@@ -8,7 +8,14 @@ import { threadTitleMatchesQuery } from './thread-title-search';
 import ShellAccountMenu from './ShellAccountMenu.vue';
 import { listAdapterFor } from '../../shared/keyboard/list-adapter';
 import { PROFILE_EDITOR_INTENT_KEY } from '../../di/keys';
+import { createAccountUiHost } from '../../di/account-ui-host';
+import { ACCOUNT_UI_HOST_KEY } from '@memoflow/account-ui/host';
 import auth from '../../locales/en-US/auth';
+
+// Reuse the same renderer host fixture the shell specs provide through
+// ACCOUNT_UI_HOST_KEY (#1677 inject seam); account-ui sources never bind a
+// module-level singleton anymore.
+const accountHost = createAccountUiHost();
 
 const i18n = createI18n({
   legacy: false,
@@ -575,7 +582,10 @@ describe('ConversationSidebar account footer', () => {
         userName: 'Alice',
         ...props,
       },
-      global: { plugins: [i18n], provide },
+      global: {
+        plugins: [i18n],
+        provide: { [ACCOUNT_UI_HOST_KEY as symbol]: accountHost, ...provide },
+      },
     });
     await wrapper.get('[data-testid="shell-account-card"]').trigger('keydown', { key: 'Enter' });
     await flushPromises();
@@ -631,7 +641,10 @@ describe('ConversationSidebar account footer', () => {
         cloudState: 'ONLINE',
         accountEmail: 'alice@example.com',
       },
-      global: { plugins: [i18n] },
+      global: {
+        plugins: [i18n],
+        provide: { [ACCOUNT_UI_HOST_KEY as symbol]: accountHost },
+      },
     });
     try {
       await wrapper.get('[data-testid="shell-account-card"]').trigger('keydown', { key: 'Enter' });

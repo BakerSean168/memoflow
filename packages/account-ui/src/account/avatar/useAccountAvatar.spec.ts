@@ -8,15 +8,11 @@ import { fail, ok } from '@memoflow/transport-contracts/result';
 import {
   ACCOUNT_AVATAR_STORE_KEY,
   ACCOUNT_SERVICE_KEY,
-  AUTH_SERVICE_KEY,
   CLOUD_AVATAR_SYNC_STORE_KEY,
   DESKTOP_ACCESS_SNAPSHOT_KEY,
-  DESKTOP_BRIDGE_KEY,
-  EXTERNAL_AGENT_SERVICE_KEY,
-  LOGOUT_HANDLER_KEY,
-  PROFILE_EDITOR_INTENT_KEY,
 } from '@account-ui-test-host/di/keys';
-import { bindAccountUiHost, type AccountUiHost } from '../../account-ui-host';
+import { ACCOUNT_UI_HOST_KEY } from '../../account-ui-host';
+import { createAccountUiHost } from '@account-ui-test-host/di/account-ui-host';
 import { useAccountStore } from '../stores/account-store';
 import { useAccountAvatar } from './useAccountAvatar';
 import type { CloudAvatarSyncState, CloudAvatarSyncStateStore } from './cloud-avatar-sync';
@@ -34,6 +30,8 @@ vi.mock('./avatar-image', () => ({
 
 const SYNC_STORE_KEY = 'cloud-1';
 const SCOPE = { accountKey: SYNC_STORE_KEY, profileId: null };
+
+const accountHost = createAccountUiHost();
 
 function createSyncStateStore(): CloudAvatarSyncStateStore & {
   values: Map<string, CloudAvatarSyncState>;
@@ -83,21 +81,9 @@ function mountAvatar(
     updatedAt: 1,
     closedAt: null,
   });
-  bindAccountUiHost({
-    ACCOUNT_SERVICE_KEY,
-    AUTH_SERVICE_KEY,
-    EXTERNAL_AGENT_SERVICE_KEY,
-    DESKTOP_ACCESS_SNAPSHOT_KEY,
-    DESKTOP_BRIDGE_KEY,
-    ACCOUNT_AVATAR_STORE_KEY,
-    CLOUD_AVATAR_SYNC_STORE_KEY,
-    PROFILE_EDITOR_INTENT_KEY,
-    LOGOUT_HANDLER_KEY,
-    components: {},
-  } as unknown as AccountUiHost);
-
   const app = createApp({ render: () => null });
   app.use(pinia);
+  app.provide(ACCOUNT_UI_HOST_KEY as symbol, accountHost);
   app.provide(ACCOUNT_SERVICE_KEY as symbol, service);
   app.provide(ACCOUNT_AVATAR_STORE_KEY as symbol, store);
   app.provide(CLOUD_AVATAR_SYNC_STORE_KEY as symbol, syncStateStore);

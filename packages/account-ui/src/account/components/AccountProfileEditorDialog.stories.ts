@@ -6,7 +6,7 @@ import type { AccountClientPort } from '@memoflow/account-client';
 import type { AccountClientDTO } from '@memoflow/account-contracts';
 import { Button, Toaster } from '@memoflow/ui-vue-shadcn';
 import { useAccountStore } from '../stores/account-store';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 import type { AccountAvatarStore } from '../avatar/account-avatar-store';
 import AccountProfileEditorDialog from './AccountProfileEditorDialog.vue';
 
@@ -104,13 +104,14 @@ function renderEditor(options: EditorDoubleOptions = {}) {
   return {
     components: { AccountProfileEditorDialog, Toaster, Button },
     setup() {
+      const accountHost = useAccountUiHost();
       // The account store is a Pinia singleton; each story must load its own
       // fixture instead of inheriting the previous story's account.
       useAccountStore().reset();
       const open = ref(options.initialOpen ?? true);
-      provide(accountUiHost.ACCOUNT_SERVICE_KEY as symbol, createService(account, options.service));
+      provide(accountHost.ACCOUNT_SERVICE_KEY as symbol, createService(account, options.service));
       provide(
-        accountUiHost.ACCOUNT_AVATAR_STORE_KEY as symbol,
+        accountHost.ACCOUNT_AVATAR_STORE_KEY as symbol,
         createAvatarStore(options.avatarSave),
       );
       if (options.narrow) {

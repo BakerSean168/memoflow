@@ -13,13 +13,14 @@
 import { computed, inject, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useConfirm } from '@memoflow/ui-vue-shadcn';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 
 export function useAccountSignOut() {
+  const accountHost = useAccountUiHost();
   const { t } = useI18n();
-  const logoutHandler = inject(accountUiHost.LOGOUT_HANDLER_KEY, null);
-  const desktopBridge = inject(accountUiHost.DESKTOP_BRIDGE_KEY, null);
-  const desktopAccess = inject(accountUiHost.DESKTOP_ACCESS_SNAPSHOT_KEY, ref(null));
+  const logoutHandler = inject(accountHost.LOGOUT_HANDLER_KEY, null);
+  const desktopBridge = inject(accountHost.DESKTOP_BRIDGE_KEY, null);
+  const desktopAccess = inject(accountHost.DESKTOP_ACCESS_SNAPSHOT_KEY, ref(null));
 
   const profile = computed(() =>
     desktopBridge && desktopAccess.value?.profile ? desktopAccess.value.profile : null,

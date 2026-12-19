@@ -20,13 +20,14 @@ import type {
 } from '@memoflow/account-contracts';
 import { useAccountStore } from '../stores/account-store';
 import { useAuthenticationStore } from '../../authentication/stores/authentication-store';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 
 export function useAccount() {
+  const accountHost = useAccountUiHost();
   const accountStore = useAccountStore();
   const authStore = useAuthenticationStore();
-  const accountService = accountUiHost.useStrictInject(
-    accountUiHost.ACCOUNT_SERVICE_KEY,
+  const accountService = accountHost.useStrictInject(
+    accountHost.ACCOUNT_SERVICE_KEY,
     'AccountService',
   );
   const { t } = useI18n();
@@ -44,7 +45,7 @@ export function useAccount() {
   const isGuest = computed(() => loginIdentity.value === null);
 
   function makeAccountHandleError(toastKey: string) {
-    return accountUiHost.createComposableHandleError({
+    return accountHost.createComposableHandleError({
       t,
       setError: (message) => accountStore.setError(message),
       report: (message) => toast.error(t(toastKey), { description: message }),

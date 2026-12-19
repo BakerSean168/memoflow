@@ -12,11 +12,12 @@ import {
 } from '@memoflow/ui-vue-shadcn';
 import { ProfileAccessChannels } from '@memoflow/desktop-contracts';
 import { toast } from 'vue-sonner';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 
 const open = defineModel<boolean>('open', { default: false });
 const { t } = useI18n();
-const desktopBridge = inject(accountUiHost.DESKTOP_BRIDGE_KEY, null);
+const accountHost = useAccountUiHost();
+const desktopBridge = inject(accountHost.DESKTOP_BRIDGE_KEY, null);
 const localCurrentPassword = ref('');
 const localPassword = ref('');
 const localPasswordConfirmation = ref('');

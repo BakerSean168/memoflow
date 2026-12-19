@@ -22,11 +22,12 @@ import {
   type ProfileAutoEnterCandidate,
   type ProfileAutoEnterSnapshot,
 } from '@memoflow/desktop-contracts';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 
 const { t } = useI18n();
-const { SettingsSection } = accountUiHost.components;
-const desktopBridge = inject(accountUiHost.DESKTOP_BRIDGE_KEY, null);
+const accountHost = useAccountUiHost();
+const { SettingsSection } = accountHost.components;
+const desktopBridge = inject(accountHost.DESKTOP_BRIDGE_KEY, null);
 
 const OFF_VALUE = '__off__';
 

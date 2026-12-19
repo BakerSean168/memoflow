@@ -9,7 +9,8 @@ import { defineComponent, h, nextTick } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthenticationStore } from '@memoflow/account-ui';
 import { installShellTestCleanup } from '../../test/shell-cleanup';
-import { installAccountUiHost } from '../../di/account-ui-host';
+import { createAccountUiHost } from '../../di/account-ui-host';
+import { ACCOUNT_UI_HOST_KEY } from '@memoflow/account-ui/host';
 import { installSettingUiHost } from '../../di/setting-ui-host';
 import ShellHost from './ShellHost.vue';
 import {
@@ -152,7 +153,7 @@ vi.mock('@memoflow/notification-ui', async (importOriginal) => {
 });
 
 installShellTestCleanup();
-installAccountUiHost();
+const accountHost = createAccountUiHost();
 installSettingUiHost();
 
 const GoalProbe = defineComponent({
@@ -361,6 +362,7 @@ async function mountHost(
     global: {
       plugins: [pinia, router, i18n],
       provide: {
+        [ACCOUNT_UI_HOST_KEY as symbol]: accountHost,
         [ACCOUNT_SERVICE_KEY as symbol]: accountServiceStub,
         ...(options?.logoutHandler
           ? { [LOGOUT_HANDLER_KEY as symbol]: options.logoutHandler }
@@ -410,7 +412,10 @@ async function mountAppShaped(initialPath = '/') {
     {
       global: {
         plugins: [pinia, router, i18n],
-        provide: { [ACCOUNT_SERVICE_KEY as symbol]: accountServiceStub },
+        provide: {
+          [ACCOUNT_UI_HOST_KEY as symbol]: accountHost,
+          [ACCOUNT_SERVICE_KEY as symbol]: accountServiceStub,
+        },
         stubs: {
           UserSettingsView: UserSettingsViewStub,
           AccountProfileEditorDialog: AccountProfileEditorDialogStub,
@@ -1191,6 +1196,7 @@ describe('MobileMePage slice 4 — 我 page, settings, sign-out', () => {
       global: {
         plugins: [pinia, router, i18n],
         provide: {
+          [ACCOUNT_UI_HOST_KEY as symbol]: accountHost,
           [ACCOUNT_SERVICE_KEY as symbol]: accountServiceStub,
           [DESKTOP_SYNC_STATUS_SERVICE_KEY as symbol]: {
             subscribe: () => () => {},

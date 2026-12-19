@@ -1,4 +1,4 @@
-import { installAccountUiHost } from '../../di/account-ui-host';
+import { createAccountUiHost } from '../../di/account-ui-host';
 /** @vitest-environment happy-dom */
 
 import { flushPromises, mount } from '@vue/test-utils';
@@ -19,10 +19,11 @@ import { keyboard } from '../../shared/keyboard/runtime';
 import { installShellTestCleanup } from '../../test/shell-cleanup';
 import { createNotificationUiHost } from '../../di/notification-ui-host';
 import { NOTIFICATION_UI_HOST_KEY } from '@memoflow/notification-ui/host';
+import { ACCOUNT_UI_HOST_KEY } from '@memoflow/account-ui/host';
 
 installShellTestCleanup();
 const notificationHost = createNotificationUiHost();
-installAccountUiHost();
+const accountHost = createAccountUiHost();
 
 vi.mock('@memoflow/notification-ui', async (importOriginal) => {
   const { ref: vueRef } = await import('vue');
@@ -409,6 +410,7 @@ async function mountShell(
       provide: {
         'memoflow.aiControlsAvailable': aiControlsAvailable,
         [NOTIFICATION_UI_HOST_KEY as symbol]: notificationHost,
+        [ACCOUNT_UI_HOST_KEY as symbol]: accountHost,
         ...(updateService ? { [DESKTOP_UPDATE_SERVICE_KEY as symbol]: updateService } : {}),
         // The shell owns the profile editor dialog; its account seam lives at the
         // app root in production, so the shell spec supplies the same slot.

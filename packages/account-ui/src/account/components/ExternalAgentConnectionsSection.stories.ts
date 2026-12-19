@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide } from 'vue';
 import { ok } from '@memoflow/transport-contracts/result';
 import { screen, userEvent, waitFor } from 'storybook/test';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 import ExternalAgentConnectionsSection from './ExternalAgentConnectionsSection.vue';
 
 const pat = {
@@ -34,8 +34,9 @@ function renderSection(options: Options = {}) {
   return {
     components: { ExternalAgentConnectionsSection },
     setup() {
+      const accountHost = useAccountUiHost();
       provide(
-        accountUiHost.EXTERNAL_AGENT_SERVICE_KEY as symbol,
+        accountHost.EXTERNAL_AGENT_SERVICE_KEY as symbol,
         {
           capabilities: async () =>
             ok({ oauth: options.oauth ?? false, patWriteScopes: [], oauthWriteScopes: [] }),

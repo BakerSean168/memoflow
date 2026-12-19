@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide, ref } from 'vue';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import type { AccountClientPort } from '@memoflow/account-client';
-import { accountUiHost, CLOUD_ACCOUNT_SECURITY_KEY } from '../../account-ui-host';
+import { CLOUD_ACCOUNT_SECURITY_KEY, useAccountUiHost } from '../../account-ui-host';
 import { useAuthenticationStore } from '../../authentication/stores/authentication-store';
 import AccountSettingsComposition from './AccountSettingsComposition.vue';
 
@@ -73,6 +73,7 @@ function renderWithService(
   return {
     components: { AccountSettingsComposition },
     setup() {
+      const accountHost = useAccountUiHost();
       const authStore = useAuthenticationStore();
       authStore.reset();
       if (options.cloud) {
@@ -89,7 +90,7 @@ function renderWithService(
       }
       if (options.local) {
         provide(
-          accountUiHost.DESKTOP_ACCESS_SNAPSHOT_KEY as symbol,
+          accountHost.DESKTOP_ACCESS_SNAPSHOT_KEY as symbol,
           ref({
             profile: {
               profileId: 'local-demo',
@@ -99,7 +100,7 @@ function renderWithService(
           }) as never,
         );
         provide(
-          accountUiHost.DESKTOP_BRIDGE_KEY as symbol,
+          accountHost.DESKTOP_BRIDGE_KEY as symbol,
           {
             invoke: async () =>
               ok({
@@ -112,7 +113,7 @@ function renderWithService(
           } as never,
         );
       }
-      provide(accountUiHost.ACCOUNT_SERVICE_KEY as symbol, accountService as never);
+      provide(accountHost.ACCOUNT_SERVICE_KEY as symbol, accountService as never);
       return {};
     },
     template: '<div style="max-width: 720px"><AccountSettingsComposition /></div>',

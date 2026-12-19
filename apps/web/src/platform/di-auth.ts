@@ -11,9 +11,9 @@ import { getWebRuntime } from './mobile/runtime';
 
 export function installAuthServices(app: App): void {
   // `/auth` is its own composition root: it mounts AuthApp without the
-  // app-vue root entry, so the Account UI host must be bound here before
-  // WebAuthView setup calls `usePassword()` → `accountUiHost.useStrictInject`.
-  installAccountUiHost();
+  // app-vue root entry, so the Account UI host must be provided here before
+  // WebAuthView setup calls `usePassword()` → `useAccountUiHost()`.
+  installAccountUiHost(app);
   const runtime = getWebRuntime();
   const client = createCloudAuthHttpClient({
     baseUrl: runtime.authBaseUrl,

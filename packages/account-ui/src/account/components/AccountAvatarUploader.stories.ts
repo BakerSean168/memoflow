@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { provide, ref } from 'vue';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { Toaster } from '@memoflow/ui-vue-shadcn';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 import { useAccountStore } from '../stores/account-store';
 import type { AccountAvatarStore } from '../avatar/account-avatar-store';
 import AccountAvatarUploader from './AccountAvatarUploader.vue';
@@ -50,9 +50,10 @@ function renderUploader(options: UploaderDoubleOptions = {}) {
   return {
     components: { AccountAvatarUploader, Toaster },
     setup() {
+      const accountHost = useAccountUiHost();
       useAccountStore().reset();
       const avatarUrl = ref<string | null>(options.avatarUrl ?? null);
-      provide(accountUiHost.ACCOUNT_AVATAR_STORE_KEY as symbol, createAvatarStore(options.save));
+      provide(accountHost.ACCOUNT_AVATAR_STORE_KEY as symbol, createAvatarStore(options.save));
       const onUpdated = (url: string) => {
         avatarUrl.value = url;
       };

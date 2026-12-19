@@ -1,4 +1,4 @@
-import { ref, type Component, type InjectionKey, type Ref } from 'vue';
+import { inject, ref, type Component, type InjectionKey, type Ref } from 'vue';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { ElectronBridge } from '@memoflow/desktop-contracts';
 import type { CloudAccountSecurityPort, CloudAuthClientPort } from '@memoflow/cloud-auth-contracts';
@@ -78,11 +78,25 @@ export interface AccountUiHost extends PlatformRendererHost {
   useTransientFeedback(durationMs?: number): { visible: Ref<boolean>; show(): void; hide(): void };
 }
 
-// Bound once in the renderer composition root. Holds no user state: every function
-// still consults the host's existing DI, i18n and time owners.
-export let accountUiHost: AccountUiHost;
-export function bindAccountUiHost(host: AccountUiHost): void {
-  accountUiHost = host;
+/**
+ * Scoped injection key for the Account renderer host (#1677 决策 2).
+ *
+ * The host is provided once by the renderer composition root (`app-vue`) and
+ * resolved through Vue's provide/inject tree. No module-level mutable singleton
+ * is bound any more, so multiple renderer instances and unit tests each own
+ * an isolated host.
+ */
+export const ACCOUNT_UI_HOST_KEY: InjectionKey<AccountUiHost> = Symbol('AccountUiHost');
+
+/** Resolve the provided Account host; throws when mounted outside the composition root. */
+export function useAccountUiHost(): AccountUiHost {
+  const host = inject(ACCOUNT_UI_HOST_KEY, null);
+  if (!host) {
+    throw new Error(
+      'AccountUiHost is not provided. Provide it via ACCOUNT_UI_HOST_KEY in the renderer composition root.',
+    );
+  }
+  return host;
 }
 
 /** Bound by each platform to its authenticated transport. */

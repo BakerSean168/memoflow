@@ -159,7 +159,7 @@ const taskService = createLazyService(async () => {
 export function installAppServices(app: App): void {
   const runtime = getWebRuntime();
   const authService = createAuthService();
-  installAccountUiHost();
+  installAccountUiHost(app);
   installGoalUiHost();
   installAiUiHost();
   installTaskUiHost();

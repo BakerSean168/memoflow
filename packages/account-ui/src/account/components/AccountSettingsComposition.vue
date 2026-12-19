@@ -11,7 +11,7 @@
 import { computed, inject, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 import AccountProfileEditorDialog from './AccountProfileEditorDialog.vue';
 import LocalPasswordDialog from './LocalPasswordDialog.vue';
 import { LogOut } from '@lucide/vue';
@@ -23,10 +23,11 @@ import CloudAccountSecuritySection from './CloudAccountSecuritySection.vue';
 import { useAuthenticationStore } from '../../authentication/stores/authentication-store';
 
 const { t } = useI18n();
-const { SettingsSection } = accountUiHost.components;
+const accountHost = useAccountUiHost();
+const { SettingsSection } = accountHost.components;
 const { isDesktopSignOut, confirmSignOut, executeSignOut } = useAccountSignOut();
-const desktopBridge = inject(accountUiHost.DESKTOP_BRIDGE_KEY, null);
-const desktopAccess = inject(accountUiHost.DESKTOP_ACCESS_SNAPSHOT_KEY, ref(null));
+const desktopBridge = inject(accountHost.DESKTOP_BRIDGE_KEY, null);
+const desktopAccess = inject(accountHost.DESKTOP_ACCESS_SNAPSHOT_KEY, ref(null));
 const authStore = useAuthenticationStore();
 const localPasswordOpen = ref(false);
 const profileEditorOpen = ref(false);
@@ -52,7 +53,7 @@ async function handleLogout() {
     if (!isDesktopSignOut.value) toast.success(t('auth.toast.loggedOut'));
   } catch (error) {
     toast.error(t('auth.toast.operationFailed'), {
-      description: accountUiHost.translateResultError(error, t, {
+      description: accountHost.translateResultError(error, t, {
         fallbackKey: 'common.operationFailed',
       }),
     });

@@ -3,7 +3,7 @@ import { provide } from 'vue';
 import { screen, userEvent, waitFor } from 'storybook/test';
 import { ok } from '@memoflow/transport-contracts/result';
 import type { CloudAuthClientPort } from '@memoflow/cloud-auth-contracts';
-import { accountUiHost, CLOUD_ACCOUNT_SECURITY_KEY } from '../../account-ui-host';
+import { CLOUD_ACCOUNT_SECURITY_KEY, useAccountUiHost } from '../../account-ui-host';
 import { useAuthenticationStore } from '../../authentication/stores/authentication-store';
 import CloudPasswordSection from './CloudPasswordSection.vue';
 
@@ -40,6 +40,7 @@ function renderSection(options: Options = {}) {
   return {
     components: { CloudPasswordSection },
     setup() {
+      const accountHost = useAccountUiHost();
       const store = useAuthenticationStore();
       store.reset();
       store.hydrateCloudSession({
@@ -54,7 +55,7 @@ function renderSection(options: Options = {}) {
         });
       }
       const service = options.service ?? authService();
-      provide(accountUiHost.AUTH_SERVICE_KEY as symbol, service as never);
+      provide(accountHost.AUTH_SERVICE_KEY as symbol, service as never);
       provide(CLOUD_ACCOUNT_SECURITY_KEY as symbol, service as never);
       return {};
     },

@@ -1,6 +1,6 @@
 import { computed, inject, onScopeDispose, ref, watch, type Ref } from 'vue';
 import { toast } from 'vue-sonner';
-import { accountUiHost } from '../../account-ui-host';
+import { useAccountUiHost } from '../../account-ui-host';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { CloudAvatarScope } from '@memoflow/account-contracts';
 import type { AccountClientPort } from '@memoflow/account-client';
@@ -33,7 +33,7 @@ const avatarRevision = ref(0);
  * (last-write-wins, no merge). Local accounts never call these endpoints.
  */
 export function useAccountAvatar(fallbackUrl?: () => string | null) {
-  const host = accountUiHost;
+  const host = useAccountUiHost();
   const store = host ? inject(host.ACCOUNT_AVATAR_STORE_KEY, null) : null;
   const syncStateStore = host ? inject(host.CLOUD_AVATAR_SYNC_STORE_KEY, null) : null;
   const accountService = host
@@ -159,7 +159,13 @@ export function useAccountAvatar(fallbackUrl?: () => string | null) {
     localUrl.value = url;
     showState(receipt);
     if (alignedAt !== null) {
-      toast.info(host?.getI18nGlobal?.().t('account.toast.avatarAlignedWithCloud') ?? '');
+      let message = '';
+      try {
+        message = host.getI18nGlobal().t('account.toast.avatarAlignedWithCloud') ?? '';
+      } catch {
+        // Non-renderer hosts may not install i18n; still surface the notice.
+      }
+      toast.info(message);
     }
     avatarRevision.value += 1;
   }
