@@ -271,11 +271,7 @@ export function useShellNavigation(options: UseShellNavigationOptions): ShellNav
     };
     for (const module of keyboardModules) {
       const enabled = () => headerCapsules.value.some((entry) => entry.id === module.id);
-      register(
-        `module.${module.id}.preview`,
-        () => keyboard.togglePreview(module.id),
-        enabled,
-      );
+      register(`module.${module.id}.preview`, () => keyboard.togglePreview(module.id), enabled);
       register(
         `module.${module.id}.activate`,
         async () => {
