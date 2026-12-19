@@ -27,6 +27,7 @@ export function renderSelfTestHtml(): string {
       h1 { font-size: 20px; margin: 0 0 4px; }
       .sub { color: #5b6270; font-size: 13px; margin-bottom: 12px; }
       .card { background: #fff; border: 1px solid #e3e6eb; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; }
+      .actions { margin-bottom: 12px; }
       .summary { font-weight: 600; }
       .summary.passed { color: #18794e; }
       .summary.failed { color: #c4320a; }
@@ -50,8 +51,7 @@ export function renderSelfTestHtml(): string {
   <body>
     <h1>MemoFlow 手机端 SQLite 自检（#1688）</h1>
     <div class="sub">真实调用已锁定版本：@powersync/capacitor 0.10.3 · @powersync/web 2.7.2 · @capacitor-community/sqlite 9.0.0</div>
-    <button id="run">重新自检</button>
-    <div style="height: 12px"></div>
+    <div class="actions"><button id="run">重新自检</button></div>
     <div class="card">
       <div id="summary" class="summary">正在自检…</div>
       <div id="runtime" class="runtime"></div>

@@ -29,7 +29,9 @@ function flag(name) {
   const index = args.indexOf(name);
   return index !== -1 ? args[index + 1] : undefined;
 }
-const pageDir = path.resolve(flag('--dir') ?? path.join(repoRoot, 'apps', 'web', 'dist', 'mobile-selftest'));
+const pageDir = path.resolve(
+  flag('--dir') ?? path.join(repoRoot, 'apps', 'web', 'dist', 'mobile-selftest'),
+);
 const outFile = path.resolve(
   flag('--out') ?? path.join(appDir, '.selftest-evidence', 'bridge-simulation.json'),
 );
@@ -428,9 +430,13 @@ const REQUIRED_CALLS = [
   ['CapacitorSQLite', 'close'],
 ];
 
-const server = spawn(process.execPath, [path.join(import.meta.dirname, 'serve-selftest.mjs'), pageDir, String(port)], {
-  stdio: ['ignore', 'pipe', 'pipe'],
-});
+const server = spawn(
+  process.execPath,
+  [path.join(import.meta.dirname, 'serve-selftest.mjs'), pageDir, String(port)],
+  {
+    stdio: ['ignore', 'pipe', 'pipe'],
+  },
+);
 await new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error('static server did not start in time')), 10000);
   server.stdout.on('data', (chunk) => {
@@ -447,12 +453,15 @@ let exitCode = 1;
 try {
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext();
-  await context.addInitScript(`window.__bridgeDebug = ${process.env.SELFTEST_BRIDGE_DEBUG ? 'true' : 'false'};\n${BRIDGE_INIT}\n${NATIVE_STUB}`);
+  await context.addInitScript(
+    `window.__bridgeDebug = ${process.env.SELFTEST_BRIDGE_DEBUG ? 'true' : 'false'};\n${BRIDGE_INIT}\n${NATIVE_STUB}`,
+  );
   const page = await context.newPage();
   const consoleLogs = [];
   page.on('console', (message) => {
     consoleLogs.push(`[${message.type()}] ${message.text()}`);
-    if (process.env.SELFTEST_BRIDGE_DEBUG) console.log(`[page:${message.type()}] ${message.text()}`);
+    if (process.env.SELFTEST_BRIDGE_DEBUG)
+      console.log(`[page:${message.type()}] ${message.text()}`);
   });
   page.on('pageerror', (error) => consoleLogs.push(`[pageerror] ${error.message}`));
   await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
@@ -464,9 +473,17 @@ try {
   const result = await page.evaluate(
     () => window.__mobileSelfTestResult ?? { startupError: window.__mobileSelfTestError },
   );
-  const calls = await page.evaluate(() => (window.__androidBridgeCalls ?? []).map((c) => `${c.pluginName}.${c.methodName}${c.statement ? ' ' + String(c.statement).slice(0, 100) : ''}`));
+  const calls = await page.evaluate(() =>
+    (window.__androidBridgeCalls ?? []).map(
+      (c) =>
+        `${c.pluginName}.${c.methodName}${c.statement ? ' ' + String(c.statement).slice(0, 100) : ''}`,
+    ),
+  );
   const callCounts = {};
-  for (const call of calls) { const key = call.split(' ')[0]; callCounts[key] = (callCounts[key] ?? 0) + 1; }
+  for (const call of calls) {
+    const key = call.split(' ')[0];
+    callCounts[key] = (callCounts[key] ?? 0) + 1;
+  }
   const missingCalls = REQUIRED_CALLS.map(([plugin, method]) => `${plugin}.${method}`).filter(
     (name) => !callCounts[name],
   );
@@ -479,12 +496,14 @@ try {
   );
   const hasLoadExtension = statements.some((s) => /load_extension\('libpowersync\.so'/.test(s));
   if (!hasRollbackSequence) missingCalls.push('executeSet BEGIN IMMEDIATE -> INSERT -> ROLLBACK');
-  if (!hasLoadExtension) missingCalls.push("query SELECT load_extension('libpowersync.so', 'sqlite3_powersync_init')");
+  if (!hasLoadExtension)
+    missingCalls.push("query SELECT load_extension('libpowersync.so', 'sqlite3_powersync_init')");
   if (process.env.SELFTEST_BRIDGE_DEBUG) console.log('[verify-bridge] calls:\n' + calls.join('\n'));
   const summary = {
     capturedAt: new Date().toISOString(),
     url: `http://127.0.0.1:${port}/index.html`,
-    simulator: 'in-memory native stub via window.androidBridge + Capacitor.PluginHeaders (platform=android)',
+    simulator:
+      'in-memory native stub via window.androidBridge + Capacitor.PluginHeaders (platform=android)',
     result,
     calls,
     callCounts,
@@ -496,14 +515,17 @@ try {
   if (result.startupError) {
     console.error('[verify-bridge] self-test failed to start:', result.startupError);
   } else {
-    console.log(`[verify-bridge] passed=${result.passed} platform=${result.runtime?.platform} sdkName=${result.runtime?.sdkName} totalMs=${result.totalMs}`);
+    console.log(
+      `[verify-bridge] passed=${result.passed} platform=${result.runtime?.platform} sdkName=${result.runtime?.sdkName} totalMs=${result.totalMs}`,
+    );
     for (const phase of result.phases ?? []) {
       console.log(
         `  ${phase.status === 'passed' ? 'PASS' : 'FAIL'} ${phase.key} (${phase.ms} ms) ${phase.status === 'passed' ? phase.evidence : phase.error}`,
       );
     }
     console.log(`[verify-bridge] bridge calls: ${JSON.stringify(callCounts)}`);
-    if (missingCalls.length > 0) console.error(`[verify-bridge] missing bridge calls: ${missingCalls.join(', ')}`);
+    if (missingCalls.length > 0)
+      console.error(`[verify-bridge] missing bridge calls: ${missingCalls.join(', ')}`);
     if (result.passed && missingCalls.length === 0) exitCode = 0;
   }
   console.log(`[verify-bridge] evidence: ${outFile}`);

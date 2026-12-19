@@ -27,7 +27,10 @@ function flag(name) {
   const index = args.indexOf(name);
   return index !== -1 ? args[index + 1] : undefined;
 }
-const pageDir = path.resolve(appDir, flag('--dir') ?? path.join(repoRoot, 'apps', 'web', 'dist', 'mobile-selftest'));
+const pageDir = path.resolve(
+  appDir,
+  flag('--dir') ?? path.join(repoRoot, 'apps', 'web', 'dist', 'mobile-selftest'),
+);
 const urlPath = flag('--url') ?? '/index.html';
 const outFile = path.resolve(
   flag('--out') ?? path.join(appDir, '.selftest-evidence', 'web-fallback.json'),
@@ -41,7 +44,12 @@ if (!existsSync(path.join(pageDir, 'index.html'))) {
 
 const server = spawn(
   process.execPath,
-  [path.join(import.meta.dirname, 'serve-selftest.mjs'), pageDir, String(port), ...(process.env.SELFTEST_SERVE_HOST ? ['--host', process.env.SELFTEST_SERVE_HOST] : [])],
+  [
+    path.join(import.meta.dirname, 'serve-selftest.mjs'),
+    pageDir,
+    String(port),
+    ...(process.env.SELFTEST_SERVE_HOST ? ['--host', process.env.SELFTEST_SERVE_HOST] : []),
+  ],
   {
     stdio: ['ignore', 'pipe', 'pipe'],
   },

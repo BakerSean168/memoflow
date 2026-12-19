@@ -7,20 +7,20 @@
 
 锁定的版本（不要自行升降）：
 
-| 包 | 版本 |
-| --- | --- |
-| `@powersync/capacitor` | `0.10.3`（官方 beta） |
-| `@powersync/web` | `2.7.2` |
-| `@capacitor-community/sqlite` | `9.0.0` |
+| 包                            | 版本                  |
+| ----------------------------- | --------------------- |
+| `@powersync/capacitor`        | `0.10.3`（官方 beta） |
+| `@powersync/web`              | `2.7.2`               |
+| `@capacitor-community/sqlite` | `9.0.0`               |
 
 > 说明：`@powersync/capacitor 0.10.3` 的 peer 声明是 `@capacitor-community/sqlite ^8.1.0`，
 > 本包为了对齐 Capacitor 9 装了 `9.0.0`（跨主版本 peer）。真机要验的就是它到底能不能跑。
 
 ## 包里有什么
 
-| 包 | 说明 |
-| --- | --- |
-| Debug APK | 自检页 + 可调试 WebView；内置一条 `chrome://inspect` 通道便于看日志 |
+| 包          | 说明                                                                           |
+| ----------- | ------------------------------------------------------------------------------ |
+| Debug APK   | 自检页 + 可调试 WebView；内置一条 `chrome://inspect` 通道便于看日志            |
 | Release APK | 同一个自检页，**开启 R8 混淆**（`minifyEnabled true`），用本地临时签名方便装机 |
 
 两个包的应用 id 都是 `top.bakersean.memoflow`，所以 **Release 会覆盖 Debug**（或提示
@@ -47,14 +47,14 @@
 （库文件名、行数、watch 触发次数、SQLite 版本）。失败时会直接把**原始报错**贴在那一项
 下面（不吞错），方便截图。
 
-| 序号 | 项目 | 看什么算过 |
-| --- | --- | --- |
-| 1 | 建库 | 显示 `dbFilename=memoflow-selftest-1688.sqlite`、`sdkName=@powersync/capacitor`、`sqlite_version=…` |
-| 2 | 写入 | `rows=1 marker=row-1/persist-after-kill/1` |
-| 3 | 事务回滚 | `rows before=1 after=1 rolledBackRow=null`（故意抛错被吞掉，但行数没变） |
-| 4 | watch | `triggers=2 firstFrame=… ms writeTriggered=+1 saw=row-watch` |
-| 5 | 多库文件名隔离 | `memoflow-selftest-1688-b.sqlite: before=0 after=1`，且 `b row visible in a=false` |
-| 6 | 关库重开持久化 | `rows=2 ids=row-1,row-watch`（同一个库关掉再打开，行还在） |
+| 序号 | 项目           | 看什么算过                                                                                          |
+| ---- | -------------- | --------------------------------------------------------------------------------------------------- |
+| 1    | 建库           | 显示 `dbFilename=memoflow-selftest-1688.sqlite`、`sdkName=@powersync/capacitor`、`sqlite_version=…` |
+| 2    | 写入           | `rows=1 marker=row-1/persist-after-kill/1`                                                          |
+| 3    | 事务回滚       | `rows before=1 after=1 rolledBackRow=null`（故意抛错被吞掉，但行数没变）                            |
+| 4    | watch          | `triggers=2 firstFrame=… ms writeTriggered=+1 saw=row-watch`                                        |
+| 5    | 多库文件名隔离 | `memoflow-selftest-1688-b.sqlite: before=0 after=1`，且 `b row visible in a=false`                  |
+| 6    | 关库重开持久化 | `rows=2 ids=row-1,row-watch`（同一个库关掉再打开，行还在）                                          |
 
 ## 逐项判定标准（三项真机重点）
 

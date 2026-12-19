@@ -41,7 +41,10 @@ function flag(name) {
   const index = args.indexOf(name);
   return index !== -1 ? args[index + 1] : undefined;
 }
-const outDir = path.resolve(appDir, flag('--out') ?? path.join(repoRoot, 'apps', 'web', 'dist', 'mobile-selftest'));
+const outDir = path.resolve(
+  appDir,
+  flag('--out') ?? path.join(repoRoot, 'apps', 'web', 'dist', 'mobile-selftest'),
+);
 const capacitorConfig = flag('--capacitor-config');
 
 // `--subdir <name>` puts the page under `<out>/<name>/` and (unless `--merge`) writes a tiny
@@ -68,7 +71,9 @@ function copyDir(source, destination) {
 
 async function buildPageDir(pageDir) {
   const esbuild = await import('esbuild');
-  const { renderSelfTestHtml } = await import(pathToFileURL(path.join(selftestSrc, 'page-html.ts')).href);
+  const { renderSelfTestHtml } = await import(
+    pathToFileURL(path.join(selftestSrc, 'page-html.ts')).href
+  );
 
   rmSync(pageDir, { recursive: true, force: true });
   mkdirSync(pageDir, { recursive: true });
@@ -95,7 +100,8 @@ async function buildPageDir(pageDir) {
   copyDir(bundledWorker, pageDir);
   const waSqliteDist = path.join(repoRoot, 'node_modules', '@journeyapps', 'wa-sqlite', 'dist');
   for (const fileName of readdirSync(waSqliteDist)) {
-    if (fileName.endsWith('.wasm')) copyFileSync(path.join(waSqliteDist, fileName), path.join(pageDir, fileName));
+    if (fileName.endsWith('.wasm'))
+      copyFileSync(path.join(waSqliteDist, fileName), path.join(pageDir, fileName));
   }
 
   writeFileSync(path.join(pageDir, 'index.html'), renderSelfTestHtml(), 'utf8');
@@ -121,7 +127,10 @@ async function main() {
     // The remote-mode hosts only forward plain static files; the self-test page is enough to
     // exercise the native SQLite/PowerSync bridge there. Paths are relative to the app dir.
     // `--capacitor-config` is resolved against the build script directory (scripts/).
-    copyFileSync(path.resolve(scriptDir, capacitorConfig), path.join(pageDir, 'capacitor.config.json'));
+    copyFileSync(
+      path.resolve(scriptDir, capacitorConfig),
+      path.join(pageDir, 'capacitor.config.json'),
+    );
   }
   console.log(`[selftest-page] wrote ${pageDir}`);
 }

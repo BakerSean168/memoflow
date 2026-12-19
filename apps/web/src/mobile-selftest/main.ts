@@ -16,7 +16,11 @@ declare global {
     __mobileSelfTestResult?: SelfTestResult;
     __mobileSelfTestError?: string;
     /** Set by the verification harness right before navigating to the page. */
-    __MOBILE_SELFTEST_OPTIONS__?: { dbFilename?: string; isolationDbFilename?: string; watchTimeoutMs?: number };
+    __MOBILE_SELFTEST_OPTIONS__?: {
+      dbFilename?: string;
+      isolationDbFilename?: string;
+      watchTimeoutMs?: number;
+    };
   }
 }
 
@@ -78,7 +82,10 @@ async function main(): Promise<void> {
       window.__mobileSelfTestResult = result;
       renderResult(result);
     } catch (error) {
-      const message = error instanceof Error ? `${error.name}: ${error.message}\n${error.stack ?? ''}` : String(error);
+      const message =
+        error instanceof Error
+          ? `${error.name}: ${error.message}\n${error.stack ?? ''}`
+          : String(error);
       window.__mobileSelfTestError = message;
       const summary = document.getElementById('summary');
       if (summary) {

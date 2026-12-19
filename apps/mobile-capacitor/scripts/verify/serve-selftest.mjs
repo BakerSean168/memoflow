@@ -18,7 +18,9 @@ import path from 'node:path';
 const argv = process.argv.slice(2);
 const flags = new Set(argv.filter((arg) => arg.startsWith('--')));
 const valueFlags = new Set(['--host', '--prefix']);
-const positional = argv.filter((arg, index) => !arg.startsWith('--') && !valueFlags.has(argv[index - 1] ?? ''));
+const positional = argv.filter(
+  (arg, index) => !arg.startsWith('--') && !valueFlags.has(argv[index - 1] ?? ''),
+);
 function flagValue(name, fallback) {
   const index = argv.indexOf(name);
   return index !== -1 && argv[index + 1] ? argv[index + 1] : fallback;
@@ -58,7 +60,8 @@ const server = createServer((req, res) => {
     res.end('forbidden');
     return;
   }
-  if (existsSync(filePath) && statSync(filePath).isDirectory()) filePath = path.join(filePath, 'index.html');
+  if (existsSync(filePath) && statSync(filePath).isDirectory())
+    filePath = path.join(filePath, 'index.html');
   if (!existsSync(filePath)) {
     res.writeHead(404);
     res.end('not found');
@@ -71,5 +74,7 @@ const server = createServer((req, res) => {
   createReadStream(filePath).pipe(res);
 });
 server.listen(port, host, () => {
-  console.log(`[serve-selftest] http://${host}:${port}/ -> ${dir}${redirectRoot ? ' (root redirects to /#/mobile-selftest)' : ''}`);
+  console.log(
+    `[serve-selftest] http://${host}:${port}/ -> ${dir}${redirectRoot ? ' (root redirects to /#/mobile-selftest)' : ''}`,
+  );
 });

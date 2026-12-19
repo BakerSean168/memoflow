@@ -93,10 +93,9 @@ const PHASE_ORDER: ReadonlyArray<{ key: SelfTestPhaseKey; label: string }> = [
   { key: 'persistence-after-close-reopen', label: '关库重开持久化（强杀后重进的核心核验点）' },
 ];
 
-const PHASE_LABELS = Object.fromEntries(PHASE_ORDER.map((phase) => [phase.key, phase.label])) as Record<
-  SelfTestPhaseKey,
-  string
->;
+const PHASE_LABELS = Object.fromEntries(
+  PHASE_ORDER.map((phase) => [phase.key, phase.label]),
+) as Record<SelfTestPhaseKey, string>;
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -104,7 +103,9 @@ function nowIso(): string {
 
 function describeError(error: unknown): string {
   if (error instanceof Error) {
-    return error.stack ? `${error.name}: ${error.message}\n${error.stack}` : `${error.name}: ${error.message}`;
+    return error.stack
+      ? `${error.name}: ${error.message}\n${error.stack}`
+      : `${error.name}: ${error.message}`;
   }
   try {
     return typeof error === 'string' ? error : JSON.stringify(error);
@@ -126,7 +127,11 @@ type WatchedRow = Record<string, unknown> & { id?: unknown; label?: unknown };
 
 class WatchProbe {
   private count = 0;
-  private triggerWaiters: Array<{ rowId: string; resolve: () => void; reject: (e: Error) => void }> = [];
+  private triggerWaiters: Array<{
+    rowId: string;
+    resolve: () => void;
+    reject: (e: Error) => void;
+  }> = [];
   private firstFrameWaiters: Array<{ resolve: () => void; reject: (e: Error) => void }> = [];
   private lastError: Error | null = null;
   private abort: AbortController | null = null;
@@ -207,7 +212,11 @@ class WatchProbe {
     if (this.lastError) return Promise.reject(this.lastError);
     return new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
-        reject(new Error(`watch did not show row "${rowId}" within ${timeoutMs} ms (count=${this.count})`));
+        reject(
+          new Error(
+            `watch did not show row "${rowId}" within ${timeoutMs} ms (count=${this.count})`,
+          ),
+        );
       }, timeoutMs);
       this.triggerWaiters.push({
         rowId,
@@ -224,7 +233,10 @@ class WatchProbe {
   }
 }
 
-async function runPhase(key: SelfTestPhaseKey, fn: () => Promise<string>): Promise<SelfTestPhaseResult> {
+async function runPhase(
+  key: SelfTestPhaseKey,
+  fn: () => Promise<string>,
+): Promise<SelfTestPhaseResult> {
   const startedAt = performance.now();
   try {
     const evidence = await fn();
@@ -301,7 +313,8 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
       runtime,
       phases,
       totalMs: Math.round((performance.now() - startedAt) * 100) / 100,
-      passed: phases.length === PHASE_ORDER.length && phases.every((phase) => phase.status === 'passed'),
+      passed:
+        phases.length === PHASE_ORDER.length && phases.every((phase) => phase.status === 'passed'),
     };
   };
 
@@ -310,7 +323,14 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
     const seen = new Set(phases.map((phase) => phase.key));
     for (const { key, label } of PHASE_ORDER) {
       if (seen.has(key)) continue;
-      phases.push({ key, label, status: 'failed', evidence: '', error: `未执行：${reason}`, ms: 0 });
+      phases.push({
+        key,
+        label,
+        status: 'failed',
+        evidence: '',
+        error: `未执行：${reason}`,
+        ms: 0,
+      });
     }
   };
 
@@ -370,17 +390,18 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
           let caught: unknown = null;
           try {
             await openDb.writeTransaction(async (tx) => {
-              await tx.execute('INSERT INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)', [
-                'row-rollback',
-                'must-be-rolled-back',
-                999,
-                nowIso(),
-              ]);
+              await tx.execute(
+                'INSERT INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)',
+                ['row-rollback', 'must-be-rolled-back', 999, nowIso()],
+              );
               throw new Error('intentional rollback #1688');
             });
           } catch (error) {
             caught = error;
-            if (!(error instanceof Error) || !error.message.includes('intentional rollback #1688')) {
+            if (
+              !(error instanceof Error) ||
+              !error.message.includes('intentional rollback #1688')
+            ) {
               throw new Error(`unexpected rollback error: ${describeError(error)}`);
             }
           }
@@ -407,10 +428,14 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
       phases.push(
         await runPhase('watch', async () => {
           const failedPrereq = phases.find(
-            (phase) => (phase.key === 'write' || phase.key === 'rollback') && phase.status === 'failed',
+            (phase) =>
+              (phase.key === 'write' || phase.key === 'rollback') && phase.status === 'failed',
           );
           if (failedPrereq) throw new Error(`prerequisite phase "${failedPrereq.key}" failed`);
-          const probe = new WatchProbe(openDb, 'SELECT id, label, value FROM self_test_rows ORDER BY id');
+          const probe = new WatchProbe(
+            openDb,
+            'SELECT id, label, value FROM self_test_rows ORDER BY id',
+          );
           watch = probe;
           probe.start();
           await probe.waitForFirstFrame(watchTimeoutMs);
@@ -418,12 +443,10 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
           const timeToFirstFrame = probe.timeToFirstFrameMs;
           const rowId = 'row-watch';
           const waitForWrite = probe.waitForRow(rowId, watchTimeoutMs);
-          await openDb.execute('INSERT INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)', [
-            rowId,
-            'watch-trigger',
-            2,
-            nowIso(),
-          ]);
+          await openDb.execute(
+            'INSERT INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)',
+            [rowId, 'watch-trigger', 2, nowIso()],
+          );
           await waitForWrite;
           const writeTriggered = probe.triggerCount - countAfterFirstFrame;
           return `triggers=${probe.triggerCount} firstFrame=${timeToFirstFrame === null ? 'n/a' : `${Math.round(timeToFirstFrame * 100) / 100} ms`} writeTriggered=+${writeTriggered} saw=${rowId}`;
@@ -466,7 +489,8 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
     //    device this is the launch after a force-kill; on web Chromium it is close/reopen.
     phases.push(
       await runPhase('persistence-after-close-reopen', async () => {
-        if (openResult.status !== 'passed') throw new Error('open phase failed, persistence skipped');
+        if (openResult.status !== 'passed')
+          throw new Error('open phase failed, persistence skipped');
         await openDb.close();
         db = null;
         const reopened = createDb(dbFilename);
