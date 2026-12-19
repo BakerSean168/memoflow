@@ -416,8 +416,10 @@ test('desktop packaging has one stable product identity and one native rebuild o
   assert.match(builder, /"from": "\.\.\/\.\.\/packages\/database"/);
   assert.match(builder, /"to": "node_modules\/@memoflow\/database"/);
   assert.match(builder, /"from": "\.\.\/\.\.\/node_modules\/dotenv-expand"/);
-  assert.deepEqual(project.targets.package.dependsOn, ['build']);
-  assert.deepEqual(project.targets.dist.dependsOn, ['build']);
+  // The packaged app stages the pinned T3 runtime next to the product build;
+  // the native rebuild owner stays a single separate target.
+  assert.deepEqual(project.targets.package.dependsOn, ['build', 't3-build']);
+  assert.deepEqual(project.targets.dist.dependsOn, ['build', 't3-build']);
   assert.match(project.targets.package.options.commands[0], /rebuild-native-dependencies\.mjs/);
   assert.match(project.targets.dist.options.commands[0], /rebuild-native-dependencies\.mjs/);
   assert.match(
