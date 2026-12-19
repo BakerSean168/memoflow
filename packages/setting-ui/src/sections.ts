@@ -24,7 +24,6 @@ import {
   Database,
   Download,
   History,
-  Keyboard,
   Palette,
   Plug,
   Power,
@@ -34,6 +33,8 @@ import {
 } from '@lucide/vue';
 import type { SettingsSectionDescriptor } from '@memoflow/ui-host-contracts';
 import UserPreferenceSettingsSection from './components/UserPreferenceSettingsSection.vue';
+
+export { useSettingsSectionReset } from './composables/useSettingsSectionReset';
 
 /**
  * Read-only web fallback for the Knowledge section.
@@ -54,7 +55,10 @@ export { default as KnowledgeDesktopOnlySection } from './components/KnowledgeDe
  * the `settings-tab-*` stub contract rely on. The forwarder keeps the async chunk
  * boundary and restores the name; props, emits and slots pass straight through.
  */
-function lazySection(name: string, loader: () => Promise<{ default: Component }>): Component {
+export function lazySection(
+  name: string,
+  loader: () => Promise<{ default: Component }>,
+): Component {
   const asyncComponent = defineAsyncComponent(loader);
   return defineComponent({
     name,
@@ -65,10 +69,6 @@ function lazySection(name: string, loader: () => Promise<{ default: Component }>
   });
 }
 
-const KeyboardSettings = lazySection(
-  'KeyboardSettings',
-  () => import('./components/KeyboardSettings.vue'),
-);
 const AISettings = lazySection('AISettings', () => import('./components/AISettings.vue'));
 const ToolsSettingsSection = lazySection(
   'ToolsSettingsSection',
@@ -106,6 +106,7 @@ const PluginSettingsSection = lazySection(
 /**
  * The sections owned by the Settings hub, in their stable navigation order.
  *
+ * The app-vue keyboard runtime owns `shortcuts`. The domain sections
  * `notifications`, `account`/`account-devices`/`account-applications`/
  * `account-tokens` and `knowledge` are intentionally absent: the Notifications
  * section is owned by `@memoflow/notification-ui`, the Account group by
@@ -124,15 +125,7 @@ export function createSettingHubSections(): readonly SettingsSectionDescriptor[]
       icon: Palette,
       component: UserPreferenceSettingsSection,
     },
-    {
-      id: 'shortcuts',
-      labelKey: 'setting.groups.shortcuts',
-      order: 20,
-      group: 'general',
-      groupLabelKey: 'setting.categories.general',
-      icon: Keyboard,
-      component: KeyboardSettings,
-    },
+
     {
       id: 'ai',
       labelKey: 'setting.groups.aiProviders',

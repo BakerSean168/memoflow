@@ -593,10 +593,10 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/KeyboardSettings.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/KeyboardSettings.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/KeyboardSettings.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/KeyboardSettings.stories.ts",
       "status": "present"
     },
     {

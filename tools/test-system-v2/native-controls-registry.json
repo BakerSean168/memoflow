@@ -240,7 +240,7 @@
       "reason": "The hidden file input is opened by a library Button; it never renders as a control."
     },
     {
-      "path": "packages/setting-ui/src/components/KeyboardSettings.vue",
+      "path": "packages/app-vue/src/shared/components/KeyboardSettings.vue",
       "native": ["file-input"],
       "category": "hidden-file-input",
       "reason": "The hidden file input is opened by a library Button; it never renders as a control."
