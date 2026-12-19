@@ -47,14 +47,29 @@ launch_and_wait() {
   "${ADB[@]}" logcat -c >/dev/null 2>&1 || true
   "${ADB[@]}" logcat -v brief > "$log_file" 2>&1 &
   local logcat_pid=$!
-  "${ADB[@]}" shell am start -n top.bakersean.memoflow/.MainActivity >/dev/null
-  local ok=0
-  for _ in $(seq 1 150); do
-    if grep -q 'mobile-selftest] done passed=true' "$log_file" 2>/dev/null; then
+  local started=0 ok=0 out start now
+  start=$(date +%s)
+  while :; do
+    if [ "$started" -eq 0 ]; then
+      # Under TCG the user may still be unlocking right after boot; the activity
+      # command fails until the package/user state settles, so retry it.
+      out=$("${ADB[@]}" shell am start -n top.bakersean.memoflow/.MainActivity 2>&1)
+      if echo "$out" | grep -q 'Starting: Intent'; then
+        started=1
+      else
+        echo "[android-selftest] launch not ready: $(echo "$out" | grep -m 2 -E 'Error|Starting' || true)"
+        "${ADB[@]}" shell input keyevent 82 >/dev/null 2>&1 || true
+      fi
+    fi
+    if [ "$started" -eq 1 ] && grep -q 'mobile-selftest] done passed=true' "$log_file" 2>/dev/null; then
       if [ "$require_persisted" != "true" ] || grep -q 'persistedMarkerBeforeWrite=true' "$log_file"; then
         ok=1
         break
       fi
+    fi
+    now=$(date +%s)
+    if [ $((now - start)) -ge 300 ]; then
+      break
     fi
     sleep 2
   done
