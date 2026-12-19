@@ -600,15 +600,9 @@ importers:
       '@memoflow/ai':
         specifier: workspace:*
         version: link:../../packages/ai
-      '@memoflow/ai-client':
-        specifier: workspace:*
-        version: link:../../packages/ai-client
       '@memoflow/ai-contracts':
         specifier: workspace:*
         version: link:../../packages/ai-contracts
-      '@memoflow/ai-ui':
-        specifier: workspace:*
-        version: link:../../packages/ai-ui
       '@memoflow/app-vue':
         specifier: workspace:*
         version: link:../../packages/app-vue
@@ -913,6 +907,9 @@ importers:
       '@lucide/vue':
         specifier: ^1.48.0
         version: 1.48.0(vue@3.5.43(@typescript/typescript6@6.0.2))
+      '@memoflow/ai-ui':
+        specifier: workspace:*
+        version: link:../../packages/ai-ui
       '@memoflow/setting-ui':
         specifier: workspace:*
         version: link:../../packages/setting-ui

@@ -12,10 +12,15 @@ function productionFiles(directory: string): string[] {
 }
 
 describe('AI client independent runtime boundary', () => {
-  it('exports the HTTP and IPC client factories', async () => {
+  it('limits desktop IPC adapters to business queries', async () => {
     const client = await import('./index');
     expect(typeof client.createAIHttpClient).toBe('function');
-    expect(typeof client.createAIIpcClient).toBe('function');
+    expect(client).not.toHaveProperty('createAIIpcClient');
+    expect(
+      Object.keys(
+        client.createAIIpcAdapters({} as import('@memoflow/ipc-client').IResultIpcClient),
+      ).sort(),
+    ).toEqual(['analytics', 'evaluationReport', 'knowledge']);
   });
 
   it('forbids importing AI server implementation from any client source', () => {

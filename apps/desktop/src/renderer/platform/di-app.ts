@@ -2,7 +2,6 @@ import { CLOUD_ACCOUNT_SECURITY_KEY } from '@memoflow/account-ui/host';
 import {
   installAccountUiHost,
   installGoalUiHost,
-  installAiUiHost,
   installNotificationUiHost,
   installRepositoryUiHost,
   installRoutineUiHost,
@@ -30,7 +29,6 @@ import { createNotificationIpcClient } from '@memoflow/notification-client';
 
 import { createRoutineIpcClient } from '@memoflow/routine-client';
 import { createSettingIpcClient } from '@memoflow/setting-client';
-import { createAIIpcClient } from '@memoflow/ai-client';
 import { createDataPortabilityIpcClient } from '@memoflow/data-portability/client';
 import {
   ACCOUNT_SERVICE_KEY,
@@ -48,7 +46,6 @@ import {
   ROUTINE_SERVICE_KEY,
   NOTIFICATION_SERVICE_KEY,
   SETTING_SERVICE_KEY,
-  AI_CLIENT_KEY,
   DATA_PORTABILITY_SERVICE_KEY,
   DESKTOP_AUTH_API_KEY,
   DESKTOP_BRIDGE_KEY,
@@ -108,8 +105,6 @@ export function installDesktopAppServices(
 
   const resultIpcClient = createResultIpcClient({ bridge });
 
-  installAiUiHost(app);
-
   app.provide(ACCOUNT_SERVICE_KEY, createAccountIpcClient(resultIpcClient));
   app.provide(ACCOUNT_AVATAR_STORE_KEY, createDesktopAccountAvatarStore(resultIpcClient));
   app.provide(CLOUD_AVATAR_SYNC_STORE_KEY, createDesktopCloudAvatarSyncStore(resultIpcClient));
@@ -152,8 +147,6 @@ export function installDesktopAppServices(
   app.provide(NOTIFICATION_SERVICE_KEY, createNotificationIpcClient(resultIpcClient));
 
   app.provide(SETTING_SERVICE_KEY, createSettingIpcClient(resultIpcClient));
-
-  app.provide(AI_CLIENT_KEY, createAIIpcClient(resultIpcClient));
 
   app.provide(DATA_PORTABILITY_SERVICE_KEY, createDataPortabilityIpcClient(resultIpcClient));
 

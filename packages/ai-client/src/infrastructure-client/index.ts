@@ -19,12 +19,9 @@ export {
   AIKnowledgeQueryHttpAdapter,
   AIProviderConfigHttpAdapter,
   createAIHttpAdapters,
-  AICapabilitiesIpcAdapter,
   AIAnalyticsQueryIpcAdapter,
-  AIConversationIpcAdapter,
   AIEvaluationReportIpcAdapter,
   AIKnowledgeQueryIpcAdapter,
-  AIProviderConfigIpcAdapter,
   createAIIpcAdapters,
 } from './adapters';
 

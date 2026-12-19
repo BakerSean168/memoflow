@@ -29,8 +29,6 @@
     "@memoflow/task": "workspace:*",
     "@memoflow/goal-client": "workspace:*",
     "@memoflow/relation": "workspace:*",
-    "@memoflow/ai-client": "workspace:*",
-    "@memoflow/ai-ui": "workspace:*",
     "pg-types": "4.1.0",
     "dotenv": "^18.0.3",
     "kind-of": "6.0.3",
@@ -124,6 +122,7 @@
     "email": "lulouhao@stu.sicau.edu.cn"
   },
   "devDependencies": {
+    "@memoflow/ai-ui": "workspace:*",
     "@eslint/js": "^10.0.1",
     "@eslint/markdown": "^8.0.3",
     "@lucide/vue": "^1.48.0",

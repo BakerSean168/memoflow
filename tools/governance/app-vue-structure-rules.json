@@ -391,6 +391,9 @@
       ],
       "forbidIdentifiers": [
         "createAssistantRuntimeIpcClient",
+        "createAIIpcClient",
+        "installAiUiHost",
+        "AI_CLIENT_KEY",
         "AI_ASSISTANT_RUNTIME_KEY",
         "createLocalAgentIpcClient",
         "createWorkflowRuntimeIpcClient",
