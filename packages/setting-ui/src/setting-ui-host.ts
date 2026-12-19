@@ -246,7 +246,6 @@ export interface SettingUiHost extends PlatformRendererHost {
   settingsSections: SettingsSectionRegistry;
 
   getGlobalResultErrorT(): (key: string, params?: Record<string, unknown>) => string;
-  normalizeSelectString(value: unknown): string | null;
   readDesktopAccessSnapshot(
     api?: SettingDesktopAuthApi,
     options?: { refreshCloud?: boolean },

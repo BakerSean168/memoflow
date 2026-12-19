@@ -6,6 +6,7 @@ import {
   Keyboard,
   KeyRound,
   Laptop,
+  Palette,
   Power,
   User,
 } from '@lucide/vue';
@@ -69,7 +70,7 @@ import { useAppShellStore } from '../layouts/shell/useAppShellStore';
 import { returnFromSettingsScene } from '../layouts/shell/useShellRouterSync';
 import { readDesktopAccessSnapshot } from '../shared/utils/desktop-profile-access';
 import { getDesktopAuthApi } from '../shared/utils/desktop-auth-recovery';
-import { normalizeSelectString } from '../shared/utils/normalize-select-string';
+import UserPreferenceSettingsSection from '../shared/components/UserPreferenceSettingsSection.vue';
 import { setProductTimePreferences } from '../shared/utils/product-time';
 import { getGlobalResultErrorT } from '../shared/utils/translate-result-error';
 import { setI18nLocale } from '../plugins/i18n';
@@ -110,6 +111,15 @@ export function createSettingUiHost(): SettingUiHost {
   const settingsSections = createSettingsSectionRegistry();
   settingsSections.registerAll([
     ...createSettingHubSections(),
+    {
+      id: 'appearance',
+      labelKey: 'setting.groups.appearance',
+      order: 10,
+      group: 'general',
+      groupLabelKey: 'setting.categories.general',
+      icon: Palette,
+      component: UserPreferenceSettingsSection,
+    } satisfies SettingsSectionDescriptor,
     {
       id: 'shortcuts',
       labelKey: 'setting.groups.shortcuts',
@@ -219,7 +229,6 @@ export function createSettingUiHost(): SettingUiHost {
     AI_LOCAL_AGENT_KEY,
     EXTERNAL_AGENT_SERVICE_KEY,
     getGlobalResultErrorT,
-    normalizeSelectString,
     readDesktopAccessSnapshot,
     getDesktopAuthApi,
     setProductTimePreferences,

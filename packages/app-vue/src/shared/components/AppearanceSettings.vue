@@ -97,10 +97,7 @@ import { computed, useId } from 'vue';
 import ThemePreview from './ThemePreview.vue';
 import { useI18n } from 'vue-i18n';
 import { ACCENT_PALETTES, type Accent } from '@memoflow/setting-contracts';
-import { useSettingUiHost } from '../setting-ui-host';
-const settingHost = useSettingUiHost();
-
-const { SettingsPropertyRow, SettingsSection } = settingHost.components;
+import { SettingsPropertyRow, SettingsSection } from '../../components/shared/settings';
 
 const { t } = useI18n();
 const themeGroupId = useId();

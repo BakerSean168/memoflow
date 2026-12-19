@@ -228,7 +228,7 @@
       "reason": "Step rows, agent cards, colour swatches and the native colour input are the wizard controls."
     },
     {
-      "path": "packages/setting-ui/src/components/AppearanceSettings.vue",
+      "path": "packages/app-vue/src/shared/components/AppearanceSettings.vue",
       "native": ["button", "input"],
       "category": "custom-control",
       "reason": "Theme preview cards use native radio inputs; accent swatches use radio-style buttons with roving keyboard focus."

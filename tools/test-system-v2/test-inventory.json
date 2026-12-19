@@ -6234,6 +6234,16 @@
       ]
     },
     {
+      "path": "packages/app-vue/src/shared/components/UserPreferenceSettingsSection.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
       "path": "packages/app-vue/src/shared/components/desktop-update-settings.presentation.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -11080,14 +11090,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/setting-ui/src/components/UserPreferenceSettingsSection.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/setting-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/setting-ui/src/composables/useDataPortability.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13741,7 +13743,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 101
+      "fileCount": 102
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -14291,7 +14293,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 101
+      "fileCount": 102
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14613,7 +14615,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 16
+      "fileCount": 15
     },
     {
       "id": "packages/setting/vitest.config.ts",
@@ -15007,6 +15009,7 @@
       "packages/app-vue/src/shared/components/ReleaseNotes.spec.ts",
       "packages/app-vue/src/shared/components/ResponsivePrimaryAction.spec.ts",
       "packages/app-vue/src/shared/components/ResponsiveSegmentedFilter.spec.ts",
+      "packages/app-vue/src/shared/components/UserPreferenceSettingsSection.spec.ts",
       "packages/app-vue/src/shared/components/desktop-update-settings.presentation.spec.ts",
       "packages/app-vue/src/shared/composables/useDesktopProfiles.spec.ts",
       "packages/app-vue/src/shared/composables/useLabelCatalog.spec.ts",
