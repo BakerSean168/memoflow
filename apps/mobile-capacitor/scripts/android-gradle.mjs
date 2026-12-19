@@ -73,6 +73,15 @@ const syncStatus = run(process.execPath, [path.join(appDir, 'scripts', 'cap-sync
 });
 if (syncStatus !== 0) process.exit(syncStatus);
 
+if (!process.env.CAPACITOR_SELFTEST_DIR) {
+  const nodeGateStatus = run(
+    process.execPath,
+    [path.join(appDir, 'scripts', 'check-mobile-bundle-node.mjs')],
+    { cwd: appDir },
+  );
+  if (nodeGateStatus !== 0) process.exit(nodeGateStatus);
+}
+
 if (task === 'open') {
   const capacitorCli = (() => {
     const direct = path.join(rootDir, 'node_modules', '@capacitor', 'cli', 'bin', 'capacitor.js');

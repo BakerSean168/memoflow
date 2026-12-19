@@ -1,5 +1,5 @@
 import { TaskGoalProgressConfigurationSchema } from '@memoflow/task-contracts';
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '@memoflow/shared-primitives';
 import type {
   PortableCapability,
   PortableCapabilityExecutionContext,
@@ -11,8 +11,8 @@ import type { ITaskPlanRepository } from '../domain/repositories/i-task-plan-rep
 import type { ITaskOccurrenceRepository } from '../domain/repositories/i-task-occurrence-repository';
 import type { TaskCanonicalRestoreService } from './services/task-canonical-restore.service';
 
-function stableUuid(seed: string): string {
-  const hex = createHash('sha256').update(seed, 'utf8').digest('hex').slice(0, 32).split('');
+async function stableUuid(seed: string): Promise<string> {
+  const hex = (await sha256Hex(seed)).slice(0, 32).split('');
   hex[12] = '5';
   const variant = Number.parseInt(hex[16]!, 16);
   hex[16] = ((variant & 0x3) | 0x8).toString(16);
@@ -74,28 +74,37 @@ function isImportedReferenceResolved(
  * operation. A repeated import of the same backup must resolve to the rows
  * created by the previous import instead of minting new operation-scoped ids.
  */
-function deterministicPlanId(identityId: string, ref: PortableReferenceV3): string {
-  return `ITaskPlanId_${stableUuid(`portable:${identityId}:task-plan:${ref}`)}`;
+async function deterministicPlanId(identityId: string, ref: PortableReferenceV3): Promise<string> {
+  return `ITaskPlanId_${await stableUuid(`portable:${identityId}:task-plan:${ref}`)}`;
 }
 
-function deterministicOccurrenceId(identityId: string, ref: PortableReferenceV3): string {
-  return `ITaskOccurrenceId_${stableUuid(`portable:${identityId}:task-occurrence:${ref}`)}`;
+async function deterministicOccurrenceId(
+  identityId: string,
+  ref: PortableReferenceV3,
+): Promise<string> {
+  return `ITaskOccurrenceId_${await stableUuid(`portable:${identityId}:task-occurrence:${ref}`)}`;
 }
 
-function deterministicChecklistId(identityId: string, ref: PortableReferenceV3): string {
-  return `portable-checklist-${stableUuid(`portable:${identityId}:task-checklist:${ref}`)}`;
+async function deterministicChecklistId(
+  identityId: string,
+  ref: PortableReferenceV3,
+): Promise<string> {
+  return `portable-checklist-${await stableUuid(`portable:${identityId}:task-checklist:${ref}`)}`;
 }
 
-function indexPlanReferences(
+async function indexPlanReferences(
   identityId: string,
   plan: TaskPortablePayloadV3['plans'][number],
   planIdsByRef: Map<PortableReferenceV3, string>,
   checklistIdsByRef: Map<PortableReferenceV3, string>,
-): string {
-  const id = deterministicPlanId(identityId, plan.ref);
+): Promise<string> {
+  const id = await deterministicPlanId(identityId, plan.ref);
   planIdsByRef.set(plan.ref, id);
   for (const definition of plan.checklist) {
-    checklistIdsByRef.set(definition.ref, deterministicChecklistId(identityId, definition.ref));
+    checklistIdsByRef.set(
+      definition.ref,
+      await deterministicChecklistId(identityId, definition.ref),
+    );
   }
   return id;
 }
@@ -116,11 +125,11 @@ function sameStringSet(left: readonly string[], right: readonly string[]): boole
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
-function throwIfPlanConflict(
+async function throwIfPlanConflict(
   current: import('../domain/aggregates/task-plan').TaskPlan,
   incoming: TaskPortablePayloadV3['plans'][number],
   context: PortableCapabilityExecutionContext,
-): void {
+): Promise<void> {
   const dto = current.toServerDTO();
   // The restore seam ignores deleted existing plans and would instead attempt to
   // create the same deterministic id, so replay must reject the deleted target.
@@ -156,11 +165,13 @@ function throwIfPlanConflict(
   const labelRefsResolved = incoming.labelRefs.every((ref) =>
     isImportedReferenceResolved(context, ref),
   );
-  const incomingChecklist = incoming.checklist.map((definition) => ({
-    id: deterministicChecklistId(context.identityId, definition.ref),
-    title: definition.title,
-    order: definition.order,
-  }));
+  const incomingChecklist = await Promise.all(
+    incoming.checklist.map(async (definition) => ({
+      id: await deterministicChecklistId(context.identityId, definition.ref),
+      title: definition.title,
+      order: definition.order,
+    })),
+  );
   const currentChecklist = dto.checklist.map((definition) => ({
     id: definition.id,
     title: definition.title,
@@ -343,17 +354,22 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
     let skipped = 0;
 
     for (const plan of target.plans) {
-      const id = indexPlanReferences(context.identityId, plan, planIdsByRef, checklistIdsByRef);
+      const id = await indexPlanReferences(
+        context.identityId,
+        plan,
+        planIdsByRef,
+        checklistIdsByRef,
+      );
       const current = await this.planRepository.findByIdForIdentity(context.identityId, id);
       if (current) {
-        throwIfPlanConflict(current, plan, context);
+        await throwIfPlanConflict(current, plan, context);
         skipped += 1;
       } else {
         created += 1;
       }
     }
     for (const occurrence of target.occurrences) {
-      const id = deterministicOccurrenceId(context.identityId, occurrence.ref);
+      const id = await deterministicOccurrenceId(context.identityId, occurrence.ref);
       const planId = planIdsByRef.get(occurrence.planRef);
       if (!planId)
         throw new Error(`tasks@3 occurrence references an unknown plan: ${occurrence.planRef}`);
@@ -379,7 +395,15 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
     const checklistIdsByRef = new Map<PortableReferenceV3, string>();
 
     for (const plan of target.plans) {
-      indexPlanReferences(context.identityId, plan, planIdsByRef, checklistIdsByRef);
+      await indexPlanReferences(context.identityId, plan, planIdsByRef, checklistIdsByRef);
+    }
+
+    const occurrenceIdsByRef = new Map<PortableReferenceV3, string>();
+    for (const occurrence of target.occurrences) {
+      occurrenceIdsByRef.set(
+        occurrence.ref,
+        await deterministicOccurrenceId(context.identityId, occurrence.ref),
+      );
     }
 
     const receipt = await this.restoreService.restore({
@@ -419,7 +443,7 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
         updatedAt: restoredAt,
       })),
       occurrences: target.occurrences.map((occurrence) => ({
-        id: deterministicOccurrenceId(context.identityId, occurrence.ref),
+        id: occurrenceIdsByRef.get(occurrence.ref)!,
         planId: planIdsByRef.get(occurrence.planRef)!,
         scheduleSnapshot: occurrence.scheduleSnapshot,
         importanceSnapshot: occurrence.importanceSnapshot,
@@ -450,7 +474,7 @@ export class TaskPortableCapability implements PortableCapability<TaskPortablePa
     for (const occurrence of target.occurrences) {
       context.references.bindImportedReference(
         occurrence.ref,
-        deterministicOccurrenceId(context.identityId, occurrence.ref),
+        occurrenceIdsByRef.get(occurrence.ref)!,
       );
     }
 

@@ -386,7 +386,11 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
       const { sqlite_version } = await openDb.get<{ sqlite_version: string }>(
         'SELECT sqlite_version() AS sqlite_version',
       );
-      return `dbFilename=${dbFilename} sdkName=${runtime.sdkName} sqlite_version=${sqlite_version}`;
+      const existingRows = await readRows(openDb);
+      const persistedMarkerBeforeWrite = existingRows.some(
+        (row) => row.id === 'row-1' && row.label === PERSISTENCE_ROW_LABEL && row.value === 1,
+      );
+      return `dbFilename=${dbFilename} sdkName=${runtime.sdkName} sqlite_version=${sqlite_version} persistedMarkerBeforeWrite=${persistedMarkerBeforeWrite}`;
     });
     phases.push(openResult);
 
@@ -395,7 +399,7 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
       phases.push(
         await runPhase('write', async () => {
           await openDb.execute(
-            'INSERT INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)',
+            'INSERT OR REPLACE INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)',
             ['row-1', PERSISTENCE_ROW_LABEL, 1, nowIso()],
           );
           const rows = await readRows(openDb);
@@ -471,7 +475,7 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
           const rowId = 'row-watch';
           const waitForWrite = probe.waitForRow(rowId, watchTimeoutMs);
           await openDb.execute(
-            'INSERT INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)',
+            'INSERT OR REPLACE INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)',
             [rowId, 'watch-trigger', 2, nowIso()],
           );
           await waitForWrite;
@@ -491,7 +495,7 @@ export async function runMobileSelfTest(options: SelfTestOptions = {}): Promise<
         await second.init();
         const bRowsBefore = await readRows(second);
         await second.execute(
-          'INSERT INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)',
+          'INSERT OR REPLACE INTO self_test_rows (id, label, value, created_at) VALUES (?, ?, ?, ?)',
           ['row-b', 'isolation-b', 7, nowIso()],
         );
         const bRowsAfter = await readRows(second);

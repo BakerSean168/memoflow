@@ -1,0 +1,137 @@
+name: Mobile Android Self-Test
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/mobile-android-selftest.yml'
+      - 'apps/mobile-capacitor/**'
+      - 'apps/web/src/mobile-selftest/**'
+      - 'apps/web/src/platform/mobile/**'
+      - 'apps/web/src/platform/di-app.ts'
+      - 'apps/web/src/bootstrap/app.ts'
+      - 'packages/task/**'
+      - 'packages/powersync-schema/**'
+      - 'packages/shared-primitives/**'
+      - 'patches/**'
+      - 'pnpm-lock.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-android-selftest-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-selftest:
+    name: Android x86_64 emulator SQLite self-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CHECKPOINT_DISABLE: '1'
+      PRISMA_DISABLE_TELEMETRY: '1'
+      DO_NOT_TRACK: '1'
+      NO_UPDATE_NOTIFIER: '1'
+      CI: 'true'
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install SDK packages and workspace dependencies
+        run: |
+          SDKMANAGER=/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" > /dev/null
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts --reporter=append-only
+      - name: Build self-test page and Debug APK
+        env:
+          CAPACITOR_SELFTEST_DIR: ./selftest-dist
+        run: |
+          node ./apps/mobile-capacitor/scripts/build-selftest-page.mjs --out ./apps/mobile-capacitor/selftest-dist
+          node ./apps/mobile-capacitor/scripts/android-gradle.mjs debug
+      - name: Assert plugin registration and APK native ABIs
+        run: |
+          node ./apps/mobile-capacitor/scripts/check-plugin-registration.mjs --no-sync
+          APK=apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$APK" | tee apk-contents.txt
+          grep -q 'lib/x86_64/libpowersync.so' apk-contents.txt
+          grep -q 'lib/x86_64/libsqlcipher.so' apk-contents.txt
+          unzip -p "$APK" assets/capacitor.plugins.json > capacitor.plugins.json
+          node -e "const p=JSON.parse(require('fs').readFileSync('capacitor.plugins.json','utf8')); if(!Array.isArray(p)||!p.some(e=>e.pkg==='@powersync/capacitor')) { console.error('PowerSync plugin missing from APK plugins.json'); process.exit(1); }"
+      - name: Run emulator self-test (first launch + force-stop relaunch)
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -euo pipefail
+            OUT=apps/mobile-capacitor/.selftest-evidence/android-ci
+            mkdir -p "$OUT"
+            APK=apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
+            adb install -r "$APK"
+            adb logcat -c
+            adb shell am start -n top.bakersean.memoflow/.MainActivity
+            first_ok=0
+            for i in $(seq 1 75); do
+              adb logcat -d -v brief > "$OUT/logcat-first.txt" || true
+              if grep -q 'mobile-selftest] done passed=true' "$OUT/logcat-first.txt"; then
+                first_ok=1
+                break
+              fi
+              sleep 2
+            done
+            adb exec-out screencap -p > "$OUT/screenshot-first.png"
+            if [ "$first_ok" != "1" ]; then
+              echo "first launch self-test did not pass"
+              grep -E 'mobile-selftest|Capacitor/Console|AndroidRuntime' "$OUT/logcat-first.txt" | tail -80 || true
+              exit 1
+            fi
+            adb shell am force-stop top.bakersean.memoflow
+            sleep 2
+            adb logcat -c
+            adb shell am start -n top.bakersean.memoflow/.MainActivity
+            second_ok=0
+            for i in $(seq 1 75); do
+              adb logcat -d -v brief > "$OUT/logcat-second.txt" || true
+              if grep -q 'mobile-selftest] done passed=true' "$OUT/logcat-second.txt" && grep -q 'persistedMarkerBeforeWrite=true' "$OUT/logcat-second.txt"; then
+                second_ok=1
+                break
+              fi
+              sleep 2
+            done
+            adb exec-out screencap -p > "$OUT/screenshot-second.png"
+            if [ "$second_ok" != "1" ]; then
+              echo "relaunch self-test did not pass with persisted marker"
+              grep -E 'mobile-selftest|Capacitor/Console|AndroidRuntime' "$OUT/logcat-second.txt" | tail -80 || true
+              exit 1
+            fi
+      - name: Upload emulator evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: mobile-android-selftest-${{ github.run_id }}
+          path: |
+            apps/mobile-capacitor/.selftest-evidence/android-ci/**
+            apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk
+            capacitor.plugins.json
+            apk-contents.txt
+          if-no-files-found: warn
+          retention-days: 14
