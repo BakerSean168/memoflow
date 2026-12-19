@@ -109,9 +109,42 @@ Plugin discovery (`cap sync android`) is checked by
 `node ./apps/mobile-capacitor/scripts/check-plugin-registration.mjs` (also part of
 `memoflow:governance-check` in CI): it syncs and asserts that all five expected Capacitor
 plugins, including `@powersync/capacitor`, appear in the generated
-`capacitor.plugins.json` and Gradle module wiring. `@powersync/capacitor@0.10.3` is
-patched by `patches/@powersync__capacitor@0.10.3.patch` (pnpm `patchedDependencies`) to
-export `./package.json`; drop the patch once upstream ships that export.
+`capacitor.plugins.json` and Gradle module wiring.
+
+`@powersync/capacitor@0.10.3` is patched by `patches/@powersync__capacitor@0.10.3.patch`
+(pnpm `patchedDependencies`). The patch makes two minimal upstream fixes and applies only
+while the locked `0.10.3` is in use; **remove the patch once upstream ships both fixes in a
+release**:
+
+1. **`exports`** — add `"./package.json": "./package.json"` to `package.json#exports`.
+   Without it the Capacitor CLI package resolver cannot read `package.json#capacitor`
+   metadata and silently skips the plugin.
+2. **AGP 9 proguard API** — in the plugin's `android/build.gradle`, the release `buildType`
+   called `getDefaultProguardFile('proguard-android.txt')`. AGP 9 rejects that file because
+   it implies `-dontoptimize`; the patch switches to `getDefaultProguardFile('proguard-android-optimize.txt')`
+   (the AGP-recommended migration) so the plugin evaluates under AGP 9.4.1 / Gradle 9.8.2.
+
+Both fixes are pure configuration edits; no version is bumped and no plugin/AGP/Capacitor
+version is downgraded.
+
+## Self-test APK (#1688, temporary)
+
+The PowerSync + native SQLite verification APKs load a minimal self-test page instead of the
+business UI. Build them with `CAPACITOR_SELFTEST_DIR` pointing at the standalone page dir so
+`cap sync` bundles it as `webDir`:
+
+```bash
+node ./apps/mobile-capacitor/scripts/build-selftest-page.mjs --out ./apps/mobile-capacitor/selftest-dist
+CAPACITOR_SELFTEST_DIR=./selftest-dist pnpm nx run mobile-capacitor:build-android-debug
+
+# signed, R8-minified release: provide the four MEMOFLOW_ANDROID_RELEASE_* env vars (a
+# throwaway local keystore is fine — never the production signing material)
+CAPACITOR_SELFTEST_DIR=./selftest-dist pnpm nx run mobile-capacitor:build-android-release
+```
+
+Verification and per-item pass criteria for these packages are in
+[mobile-selftest-verification.md](mobile-selftest-verification.md). These artifacts are never
+committed.
 
 ## Install on a real device
 

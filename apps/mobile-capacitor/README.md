@@ -87,7 +87,9 @@ change tries to turn it back on for Release. Debug builds still allow
 
 `@powersync/capacitor@0.10.3` is applied through the repository pnpm patch
 `patches/@powersync__capacitor@0.10.3.patch` (registered under
-`patchedDependencies` in `pnpm-workspace.yaml` / `pnpm-lock.yaml`): the upstream package
-did not export `./package.json`, so the Capacitor CLI package resolver could not read
-its `package.json#capacitor` metadata and skipped the plugin. Remove the patch once the
-upstream release exports `./package.json`.
+`patchedDependencies` in `pnpm-workspace.yaml` / `pnpm-lock.yaml`). The patch makes two
+minimal fixes: it adds the missing `./package.json` export so the Capacitor CLI can read the
+plugin's `package.json#capacitor` metadata (otherwise the plugin is silently skipped), and it
+migrates the plugin's `android/build.gradle` release `proguardFiles` from
+`proguard-android.txt` to `proguard-android-optimize.txt` because AGP 9 rejects the former.
+Remove the patch once upstream ships both fixes in a release.
