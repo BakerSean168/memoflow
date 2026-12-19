@@ -47,21 +47,26 @@ launch_and_wait() {
   "${ADB[@]}" logcat -c >/dev/null 2>&1 || true
   "${ADB[@]}" logcat -v brief > "$log_file" 2>&1 &
   local logcat_pid=$!
-  local started=0 ok=0 out start now
+  local ok=0 out start now next_try=0
   start=$(date +%s)
   while :; do
-    if [ "$started" -eq 0 ]; then
-      # Under TCG the user may still be unlocking right after boot; the activity
-      # command fails until the package/user state settles, so retry it.
+    now=$(date +%s)
+    if [ "$now" -ge "$next_try" ]; then
+      # Under TCG the user may still be unlocking right after boot and the
+      # activity command fails (logged with Error) until the package/user state
+      # settles; retry it. A clean start is re-sent only after a 90s grace window.
       out=$("${ADB[@]}" shell am start -n top.bakersean.memoflow/.MainActivity 2>&1)
-      if echo "$out" | grep -q 'Starting: Intent'; then
-        started=1
+      now=$(date +%s)
+      if echo "$out" | grep -q 'Starting: Intent' && ! echo "$out" | grep -q 'Error'; then
+        echo "[android-selftest] launch sent"
+        next_try=$((now + 90))
       else
-        echo "[android-selftest] launch not ready: $(echo "$out" | grep -m 2 -E 'Error|Starting' || true)"
+        echo "[android-selftest] launch not ready: $(echo "$out" | grep -m 3 -E 'Error|Starting|Exception' || true)"
         "${ADB[@]}" shell input keyevent 82 >/dev/null 2>&1 || true
+        next_try=$((now + 15))
       fi
     fi
-    if [ "$started" -eq 1 ] && grep -q 'mobile-selftest] done passed=true' "$log_file" 2>/dev/null; then
+    if grep -q 'mobile-selftest] done passed=true' "$log_file" 2>/dev/null; then
       if [ "$require_persisted" != "true" ] || grep -q 'persistedMarkerBeforeWrite=true' "$log_file"; then
         ok=1
         break
