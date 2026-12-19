@@ -4816,16 +4816,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/infrastructure/adapters/powersync/conversation-events.powersync.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/infrastructure/adapters/powersync/local-agent.repository.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13702,7 +13692,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 115
+      "fileCount": 114
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14252,7 +14242,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 115
+      "fileCount": 114
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14834,7 +14824,6 @@
       "packages/ai/src/server/infrastructure/adapters/powersync/ai-knowledge-index-powersync.repository.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/ai-provider-onboarding-commit-powersync.adapter.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/attention-events.powersync.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/powersync/conversation-events.powersync.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/local-agent.repository.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/local-conversation-external-read.source.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/local-gateway-audit.repository.spec.ts",
@@ -15333,7 +15322,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1268,
+    "unit": 1267,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,

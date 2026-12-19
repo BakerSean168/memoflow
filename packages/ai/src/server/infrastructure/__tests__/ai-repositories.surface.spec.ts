@@ -7,7 +7,6 @@ import {
   createAIBusinessRepositories,
   createAIBusinessModule,
   createAIPowerSyncRepositories,
-  createAIModule,
   createAIPrismaRepositories,
   type AIPowerSyncRepositorySet,
   type AIPrismaRepositorySet,
@@ -90,21 +89,6 @@ describe('ai repository factories surface', () => {
     }
   });
 
-  it('module assembly is explicit rather than a PowerSync runtime convenience factory', () => {
-    const repositories = createAIPowerSyncRepositories(fakeElectronDb);
-    const instance = createAIModule({
-      conversationRepository: repositories.conversationRepository,
-      providerConfigRepository: repositories.providerConfigRepository,
-      providerSecretVault: repositories.providerSecretVault,
-      providerOnboardingSessionRepository: repositories.providerOnboardingSessionRepository,
-      providerOnboardingCommitPort: repositories.providerOnboardingCommitPort,
-      knowledgeIndexRepository: repositories.knowledgeIndexRepository,
-      executionRecordPort: repositories.executionRecordPort,
-    });
-    expect(typeof instance.start).toBe('function');
-    expect(typeof instance.dispose).toBe('function');
-  });
-
   it('does not leak concrete persistence adapters through root or infra barrels', async () => {
     const forbidden = [
       'PowerSyncAIConversationRepository',
@@ -132,7 +116,8 @@ describe('ai repository factories surface', () => {
     const rootModule = await import('../../../../src');
     expect(typeof rootModule.createAIPrismaRepositories).toBe('function');
     expect(typeof rootModule.createAIPowerSyncRepositories).toBe('function');
-    expect(typeof rootModule.createAIModule).toBe('function');
+    expect(typeof rootModule.createAIBusinessModule).toBe('function');
+    expect(rootModule).not.toHaveProperty('createAIModule');
     expect(rootModule).not.toHaveProperty('createAIPowerSyncModule');
   });
 

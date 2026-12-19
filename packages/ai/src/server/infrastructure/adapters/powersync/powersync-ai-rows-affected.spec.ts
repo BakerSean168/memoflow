@@ -5,19 +5,12 @@ import { randomUUID } from 'node:crypto';
 import { PowerSyncDatabase } from '@powersync/node';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type {
-  AIEventMap,
   AIProviderConnectionServerDTO,
   AIProviderCredentialRef,
 } from '@memoflow/ai-contracts';
-import { ConversationStatus } from '@memoflow/ai-contracts';
-import { createTypedEventSubscriber, eventBus, IdentityId } from '@memoflow/utils/domain';
 import { AISecretCipher } from '../../security/ai-secret-cipher';
 import { UpdateAIProviderUseCase } from '../../../application/use-cases/commands/update-ai-provider.use-case';
-import { UpdateConversationUseCase } from '../../../application/use-cases/commands/update-conversation.use-case';
-import { AIConversation } from '../../../domain/aggregates/ai-conversation';
 import type { IAIProviderConfigRepository } from '../../../domain/repositories/i-ai-provider-config-repository';
-import { PowerSyncAIConversationRepository } from './ai-conversation-powersync.repository';
-import { ConversationEventsPowerSync } from './conversation-events.powersync';
 import { PowerSyncAIProviderSecretVault } from './ai-provider-secret-powersync.vault';
 import { PowerSyncAIProviderOnboardingSessionRepository } from './ai-provider-onboarding-session-powersync.repository';
 import { PowerSyncAIProviderConfigRepository } from './ai-provider-config-powersync.repository';
@@ -512,148 +505,6 @@ describe('#24 ordinary provider edits on real PowerSync', () => {
       default_model: null,
       version: 8,
     });
-  });
-});
-
-describe('#12 conversation shell on real PowerSync', () => {
-  const SHELL_IDENTITY = '550e8400-e29b-41d4-a716-446655440000';
-  const SHELL_FOREIGN = '550e8400-e29b-41d4-a716-446655440001';
-  const shellEventTypes = [
-    'ai:conversation-updated',
-    'ai:conversation-status-changed',
-  ] as const satisfies ReadonlyArray<keyof AIEventMap>;
-
-  function captureShellEvents() {
-    const received: string[] = [];
-    const subscriber = createTypedEventSubscriber<AIEventMap>(eventBus);
-    const handlers = shellEventTypes.map((eventType) => {
-      const handler = () => received.push(eventType);
-      subscriber.on(eventType, handler);
-      return { eventType, handler };
-    });
-    return {
-      received,
-      dispose: () =>
-        handlers.forEach(({ eventType, handler }) => subscriber.off(eventType, handler)),
-    };
-  }
-
-  it('renames and archives the shell without a false conflict and captures the events', async () => {
-    const events = new ConversationEventsPowerSync(db);
-    const repo = new PowerSyncAIConversationRepository(db, events);
-    const update = new UpdateConversationUseCase(repo);
-    const published = captureShellEvents();
-    try {
-      const conversation = AIConversation.create({ identityId: SHELL_IDENTITY, name: 'Original' });
-      await repo.save(conversation);
-      const id = String(conversation.id);
-
-      expect(
-        await update.execute(SHELL_IDENTITY, id, { name: 'Renamed', expectedVersion: 1 }),
-      ).toMatchObject({ ok: true, data: { name: 'Renamed', version: 3 } });
-      expect(await db.get('SELECT name, version FROM ai_conversations WHERE id = ?', [id])).toEqual(
-        {
-          name: 'Renamed',
-          version: 3,
-        },
-      );
-
-      expect(await update.execute(SHELL_IDENTITY, id, { status: 'Archived' })).toMatchObject({
-        ok: true,
-        data: { status: 'Archived' },
-      });
-      expect(await db.get('SELECT status FROM ai_conversations WHERE id = ?', [id])).toEqual({
-        status: 'Archived',
-      });
-
-      expect(published.received).toEqual([
-        'ai:conversation-updated',
-        'ai:conversation-status-changed',
-      ]);
-      const changes = await events.read(SHELL_IDENTITY, 0);
-      expect(changes.map((change) => change.resourceVersion)).toEqual([1, 2, 3]);
-      expect(changes.map((change) => change.data.conversation?.name)).toEqual([
-        'Original',
-        'Renamed',
-        'Renamed',
-      ]);
-      expect(changes.map((change) => change.data.conversation?.status)).toEqual([
-        'Active',
-        'Active',
-        'Archived',
-      ]);
-    } finally {
-      published.dispose();
-      await events.dispose();
-    }
-  });
-
-  it('reports a stale version as a conflict and leaves the stored shell untouched', async () => {
-    const events = new ConversationEventsPowerSync(db);
-    const repo = new PowerSyncAIConversationRepository(db, events);
-    const update = new UpdateConversationUseCase(repo);
-    try {
-      const conversation = AIConversation.create({ identityId: SHELL_IDENTITY, name: 'Original' });
-      await repo.save(conversation);
-      const id = String(conversation.id);
-      const renamed = (await repo.findByIdForIdentity(SHELL_IDENTITY, id))!;
-      renamed.rename('Renamed');
-      expect(await repo.saveTitle(renamed, 1)).toBe(true);
-
-      const stale = (await repo.findByIdForIdentity(SHELL_IDENTITY, id))!;
-      stale.rename('Stale');
-      expect(await repo.saveTitle(stale, 1)).toBe(false);
-      expect(await db.get('SELECT name, version FROM ai_conversations WHERE id = ?', [id])).toEqual(
-        {
-          name: 'Renamed',
-          version: 3,
-        },
-      );
-
-      expect(
-        await update.execute(SHELL_IDENTITY, id, { name: 'Stale again', expectedVersion: 1 }),
-      ).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
-      expect(await db.get('SELECT name FROM ai_conversations WHERE id = ?', [id])).toEqual({
-        name: 'Renamed',
-      });
-    } finally {
-      await events.dispose();
-    }
-  });
-
-  it('refuses a deleted or foreign shell without writing', async () => {
-    const events = new ConversationEventsPowerSync(db);
-    const repo = new PowerSyncAIConversationRepository(db, events);
-    try {
-      const conversation = AIConversation.create({ identityId: SHELL_IDENTITY, name: 'Original' });
-      await repo.save(conversation);
-      const id = String(conversation.id);
-      await repo.delete(SHELL_IDENTITY, id);
-      const deleted = (await repo.findByIdForIdentity(SHELL_IDENTITY, id, {
-        includeDeleted: true,
-      }))!;
-      deleted.updateStatus(ConversationStatus.Active);
-      expect(await repo.saveStatus(deleted, deleted.version)).toBe(false);
-
-      const foreign = AIConversation.load({
-        id: conversation.id,
-        identityId: IdentityId.of(SHELL_FOREIGN),
-        name: 'Original',
-        status: ConversationStatus.Active,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        deletedAt: null,
-        version: 1,
-      });
-      foreign.updateStatus(ConversationStatus.Archived);
-      expect(await repo.saveStatus(foreign, 1)).toBe(false);
-
-      expect(await db.get('SELECT status FROM ai_conversations WHERE id = ?', [id])).toEqual({
-        status: 'Archived',
-      });
-    } finally {
-      await events.dispose();
-    }
   });
 });
 

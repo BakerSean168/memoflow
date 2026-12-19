@@ -2,17 +2,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-/** ADR-090/126: Desktop persisted refs retain stable identity; API knowledge is read-only. */
+/** ADR-090/126: Desktop persisted refs retain stable identity; the former API AI host is retired. */
 describe('stable knowledge-note persisted-ref boundary', () => {
   const dir = __dirname;
   const desktop = readFileSync(
     resolve(dir, 'desktop-knowledge-note-persistence.adapter.ts'),
     'utf8',
   );
-  const apiComposition = readFileSync(
-    resolve(dir, '../../../../../../apps/api/src/runtime/compose-ai.ts'),
-    'utf8',
-  );
+  const apiComposition = resolve(dir, '../../../../../../apps/api/src/runtime/compose-ai.ts');
   const desktopSource = readFileSync(resolve(dir, 'desktop-knowledge-source.adapter.ts'), 'utf8');
 
   it('uses the stable KnowledgeDocumentId for Desktop direct persisted refs', () => {
@@ -33,9 +30,7 @@ describe('stable knowledge-note persisted-ref boundary', () => {
         ),
       ),
     ).toBe(false);
-    expect(apiComposition).not.toContain('RepositoryKnowledgeNotePersistenceAdapter');
-    expect(apiComposition).not.toContain('new RepositoryKnowledgeSourceAdapter(');
-    expect(apiComposition).toContain('createAIPrismaRepositories');
+    expect(existsSync(apiComposition)).toBe(false);
   });
 
   it('does not turn temporary source references into durable document identities', () => {

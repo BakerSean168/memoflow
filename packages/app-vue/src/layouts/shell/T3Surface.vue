@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { Button } from '@memoflow/ui-vue-shadcn';
 import { AIChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_ACCESS_SNAPSHOT_KEY, DESKTOP_BRIDGE_KEY } from '../../di/keys';
 
@@ -121,6 +122,6 @@ function retry() {
     class="flex h-full min-h-0 w-full flex-1 items-center justify-center"
     :data-t3-surface="surface"
   >
-    <button v-if="failed" type="button" @click="retry">AI 页面加载失败，点击重试</button>
+    <Button v-if="failed" type="button" @click="retry">AI 页面加载失败，点击重试</Button>
   </div>
 </template>

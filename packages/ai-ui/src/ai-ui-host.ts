@@ -24,7 +24,7 @@ import type { GoalClientDTO } from '@memoflow/goal-contracts';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { GoalNativeEditSession } from '@memoflow/goal-client';
 import { inject } from 'vue';
-import type { Component, InjectionKey } from 'vue';
+import type { Component, InjectionKey, Ref } from 'vue';
 import type { PlatformLabelCatalog, PlatformRendererHost } from '@memoflow/ui-host-contracts';
 import type { RouteLocationNormalized } from 'vue-router';
 import type {

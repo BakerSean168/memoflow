@@ -169,7 +169,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "00a7e5ebec75470dc60005792f0353e3cce65c11f1576f99d66a11f1d33d7a25"
+      "sourceSha256": "db4f7d87d9fa67694d5365270bdeef65a56f8e16bf4a45c8ac44a3acdc51e637"
     },
     {
       "path": "apps/api/src/shared/infrastructure/middleware/error-result-envelope.surface.spec.ts",
@@ -492,7 +492,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "aeb841ae0d21a21f1b920232f95e37e2b3319dfb3e1e79ac21020786737f6d0d"
+      "sourceSha256": "47588342389a16714c9857cca4641521682b50366757d5419b7a6deba994780b"
     },
     {
       "path": "apps/desktop/src/main/runtime/compose-goal.surface.spec.ts",
