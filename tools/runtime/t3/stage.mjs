@@ -56,6 +56,10 @@ export function stageServer(checkout, destination) {
   )) {
     copyDependency(server, destination, name);
   }
+  // Upstream's `build` task bundles the web page into apps/server/dist/client.
+  // Check that artifact before staging so a UI-less runtime never ships.
+  const clientIndex = path.join(server, 'dist', 'client', 'index.html');
+  if (!existsSync(clientIndex)) throw new Error('T3 web client build missing: ' + clientIndex);
   cpSync(path.join(server, 'dist'), path.join(destination, 'server'), {
     recursive: true,
     filter: (file) => !file.endsWith('.map'),

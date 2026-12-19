@@ -1,103 +1,139 @@
-import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { randomUUID } from 'node:crypto';
+import { ipcMain, WebContentsView, type BrowserWindow } from 'electron';
 import { AIChannels, AIStreamChannels, ProfileIdSchema } from '@memoflow/desktop-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import { z } from 'zod';
 import type { DesktopProfileRuntimeManager } from '../profile/desktop-profile-runtime-manager';
 import type { T3ProfileConnection } from '../runtime/t3-profile';
 
-const instance = z.strictObject({ instanceId: z.string().min(1) });
-const registry = z.strictObject({ query: z.string() });
-const setup = z.union([
-  registry.extend({ operation: z.literal('search') }),
-  registry.extend({ operation: z.literal('registry'), agentId: z.string().min(1) }),
-  instance.extend({ operation: z.enum(['install', 'refresh']) }),
-  instance.extend({ operation: z.literal('login'), methodId: z.string().optional() }),
-  instance.extend({ operation: z.literal('cancelInstall'), operationId: z.string().min(1) }),
-  instance.extend({ operation: z.literal('cancel'), flowId: z.string() }),
-  instance.extend({
-    operation: z.literal('consent'),
-    flowId: z.string(),
-    interactionId: z.string(),
-  }),
-]);
-const profile = z.strictObject({ profileId: ProfileIdSchema });
-const projection = profile.extend({ threadId: z.string().min(1).optional() });
-const stream = profile.extend({ streamId: z.string().min(1).max(128) });
-// Host policy only. T3's RPC codec owns the full command schema.
-const fields = {
-  'thread.create': [
-    'projectId',
-    'title',
-    'modelSelection',
-    'runtimeMode',
-    'interactionMode',
-    'branch',
-    'worktreePath',
-    'createdBy',
-    'creationSource',
-  ],
-  'thread.archive': [],
-  'thread.unarchive': [],
-  'thread.delete': [],
-  'thread.metadata.update': ['title', 'regenerateTitle'],
-  'message.dispatch': [
-    'messageId',
-    'text',
-    'modelSelection',
-    'attachments',
-    'createdBy',
-    'creationSource',
-    'deliveryIntent',
-    'dispatchMode',
-  ],
-  'run.interrupt': ['runId', 'holdQueue'],
-  'runtime-request.respond': ['requestId', 'decision', 'drafts'],
-  'thread.user-input.dismiss': ['requestId'],
-  'queued-run.cancel': ['runId'],
-  'queued-run.edit': ['runId', 'text'],
-  'queued-run.reorder': ['runId', 'beforeRunId'],
-  'queue.resume': [],
-  'queued-message.promote-to-steer': ['queuedRunId', 'targetRunId'],
-};
-const command = z
-  .looseObject({
-    type: z.enum(Object.keys(fields) as (keyof typeof fields)[]),
-    threadId: z.string().min(1),
-    commandId: z.string().min(1),
-  })
-  .refine((value) => {
-    const allowed = new Set(['type', 'threadId', 'commandId', ...fields[value.type]]);
-    if (!Object.keys(value).every((key) => allowed.has(key))) return false;
-    if (value.type === 'runtime-request.respond') {
-      if (value.drafts !== undefined)
-        return (
-          value.decision === undefined &&
-          z
-            .record(
-              z.string(),
-              z.strictObject({
-                customAnswer: z.string().optional(),
-                selectedOptionValues: z.array(z.string()).optional(),
-              }),
-            )
-            .safeParse(value.drafts).success
-        );
-      return z.enum(['accept', 'decline', 'cancel']).safeParse(value.decision).success;
+const layout = z.strictObject({
+  profileId: ProfileIdSchema,
+  surface: z.enum(['chat', 'providers', 'tools']),
+  bounds: z
+    .strictObject({
+      x: z.number(),
+      y: z.number(),
+      width: z.number().positive(),
+      height: z.number().positive(),
+    })
+    .nullable(),
+});
+type Layout = z.infer<typeof layout>;
+const settingsCss =
+  '[data-app-modal] [data-workspace-area="settings-nav"], [data-app-modal] [data-workspace-area="settings"] > header { display:none !important }' +
+  '[data-app-modal] { position:fixed !important; inset:0 !important; max-width:none !important; max-height:none !important; border:0 !important; border-radius:0 !important }';
+
+export function clipBounds(
+  bounds: NonNullable<Layout['bounds']>,
+  zoom: number,
+  size: Electron.Rectangle,
+) {
+  const x = Math.max(0, Math.ceil(bounds.x * zoom));
+  const y = Math.max(0, Math.ceil(bounds.y * zoom));
+  const width = Math.min(size.width, Math.floor((bounds.x + bounds.width) * zoom)) - x;
+  const height = Math.min(size.height, Math.floor((bounds.y + bounds.height) * zoom)) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+export function createViews(owner: BrowserWindow, connection: T3ProfileConnection) {
+  const partition = 't3-' + randomUUID();
+  const pages = new Map<Layout['surface'], WebContentsView>();
+  let authenticated: Promise<void> | undefined;
+  let disposed = false;
+  function destroy() {
+    if (disposed) return;
+    disposed = true;
+    connection.signal.removeEventListener('abort', destroy);
+    owner.removeListener('closed', destroy);
+    if (!owner.isDestroyed()) owner.webContents.removeListener('did-start-navigation', onNavigate);
+    for (const page of pages.values()) {
+      if (!owner.isDestroyed()) owner.contentView.removeChildView(page);
+      if (!page.webContents.isDestroyed()) page.webContents.close();
     }
-    if (value.type === 'thread.create' || value.type === 'message.dispatch') {
-      if (value.createdBy !== 'user' || value.creationSource !== 'web') return false;
-      if (value.type === 'thread.create')
-        return (
-          value.runtimeMode === 'approval-required' &&
-          value.worktreePath === null &&
-          value.branch === null
+    pages.clear();
+  }
+  function onNavigate(_event: Electron.Event, _url: string, inPlace: boolean, main: boolean) {
+    if (main && !inPlace) destroy();
+  }
+  owner.webContents.on('did-start-navigation', onNavigate);
+  owner.once('closed', destroy);
+  connection.signal.addEventListener('abort', destroy, { once: true });
+  function hide() {
+    for (const page of pages.values()) page.setVisible(false);
+  }
+  async function show(
+    surface: Layout['surface'],
+    bounds: Electron.Rectangle,
+    current: () => boolean,
+  ) {
+    let page = pages.get(surface);
+    if (!page) {
+      page = new WebContentsView({
+        webPreferences: {
+          partition,
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
+      page.setVisible(false);
+      pages.set(surface, page);
+      owner.contentView.addChildView(page);
+      const web = page.webContents;
+      web.setWindowOpenHandler(() => ({ action: 'deny' }));
+      web.on('will-navigate', (event, url) => {
+        if (new URL(url).origin !== connection.httpBaseUrl) event.preventDefault();
+      });
+      web.on('will-redirect', (event, url) => {
+        if (new URL(url).origin !== connection.httpBaseUrl) event.preventDefault();
+      });
+      if (surface === 'chat') {
+        web.on('did-navigate-in-page', (_event, url, main) => {
+          const path = new URL(url).pathname;
+          if (!main || !path.startsWith('/settings/') || disposed) return;
+          owner.webContents.send(
+            AIStreamChannels.T3_SETTINGS,
+            path === '/settings/tools' ? 'tools' : 'providers',
+          );
+          if (web.navigationHistory.canGoBack()) web.navigationHistory.goBack();
+        });
+      }
+      try {
+        authenticated ??= connection.authenticate(web.session).catch((error) => {
+          authenticated = undefined;
+          throw error;
+        });
+        await authenticated;
+        if (disposed) return;
+        await web.loadURL(
+          connection.httpBaseUrl + (surface === 'chat' ? '/' : '/settings/' + surface),
         );
-      return z
-        .strictObject({ type: z.enum(['start_immediately', 'queue_after_active']) })
-        .safeParse(value.dispatchMode).success;
+        if (surface !== 'chat' && !disposed) await web.insertCSS(settingsCss);
+      } catch (error) {
+        if (!disposed) {
+          pages.delete(surface);
+          owner.contentView.removeChildView(page);
+          web.close();
+        }
+        throw error;
+      }
     }
-    return true;
-  });
+    if (disposed || !current()) return;
+    hide();
+    page.setBounds(bounds);
+    page.setVisible(true);
+  }
+  return {
+    owner,
+    connection,
+    hide,
+    show,
+    destroy,
+    get disposed() {
+      return disposed;
+    },
+  };
+}
 
 export function registerT3ProfileIpc(
   profiles: Pick<
@@ -106,112 +142,58 @@ export function registerT3ProfileIpc(
   >,
   mainWindow: () => BrowserWindow | null,
 ) {
-  const subscriptions = new Map<string, AbortController>();
-  function register<T extends { profileId: string }>(
-    channel: string,
-    schema: z.ZodType<T>,
-    action: (
-      session: T3ProfileConnection,
-      input: T,
-      event: IpcMainInvokeEvent,
-      current: () => boolean,
-    ) => Promise<unknown>,
-  ) {
-    ipcMain.handle(channel, async (event, raw: unknown) => {
-      const input = schema.safeParse(raw);
-      if (!input.success) return fail({ code: 'VALIDATION_ERROR', message: '无效的会话请求' });
-      const { profileId } = input.data;
-      const generation = profiles.getProfileGeneration();
-      const frame = event.senderFrame;
-      const denied = () => fail({ code: 'PROFILE_CHANGED', message: '当前账户不可用' });
-      function current() {
-        const window = mainWindow();
-        return (
-          !!window &&
-          !window.isDestroyed() &&
-          window.webContents === event.sender &&
-          !!frame &&
-          frame === window.webContents.mainFrame &&
-          profiles.getActiveProfileId() === profileId &&
-          profiles.getProfileGeneration() === generation
+  let views: ReturnType<typeof createViews> | undefined;
+  let requested: Layout['surface'] | undefined;
+  let revision = 0;
+  let loading = Promise.resolve();
+  ipcMain.handle(AIChannels.T3_VIEW, async (event, raw: unknown) => {
+    const input = layout.safeParse(raw);
+    if (!input.success) return fail({ code: 'VALIDATION_ERROR', message: '无效的页面请求' });
+    const { profileId, surface, bounds } = input.data;
+    const owner = mainWindow();
+    const frame = event.senderFrame;
+    const generation = profiles.getProfileGeneration();
+    const allowed = () =>
+      !!owner &&
+      !owner.isDestroyed() &&
+      mainWindow() === owner &&
+      event.sender === owner.webContents &&
+      !!frame &&
+      frame === owner.webContents.mainFrame &&
+      profiles.getActiveProfileId() === profileId &&
+      profiles.getProfileGeneration() === generation;
+    const denied = () => fail({ code: 'PROFILE_CHANGED', message: '当前账户不可用' });
+    if (!owner || !allowed()) return denied();
+    if (!bounds && requested !== surface) return ok(null);
+    const id = ++revision;
+    if (requested !== surface || !bounds) views?.hide();
+    requested = bounds ? surface : undefined;
+    if (!bounds) return ok(null);
+    const current = () => id === revision && allowed();
+    try {
+      const connection = await profiles.openT3Session(profileId);
+      if (!current() || connection.signal.aborted) return denied();
+      if (!views || views.disposed || views.owner !== owner || views.connection !== connection) {
+        views?.destroy();
+        views = createViews(owner, connection);
+        loading = Promise.resolve();
+      }
+      const target = views;
+      const display = loading.then(async () => {
+        if (!current() || target.disposed) return;
+        const clipped = clipBounds(
+          bounds,
+          owner.webContents.getZoomFactor(),
+          owner.getContentBounds(),
         );
-      }
-      if (!current()) return denied();
-      try {
-        if (channel === AIChannels.T3_UNSUBSCRIBE) {
-          subscriptions.get(stream.parse(input.data).streamId)?.abort();
-          return ok(null);
-        }
-        const session = await profiles.openT3Session(profileId);
-        if (!current()) return denied();
-        const result = await action(session, input.data, event, current);
-        return current() ? ok(result) : denied();
-      } catch {
-        if (!current()) return denied();
-        return fail({ code: 'T3_UNAVAILABLE', message: '无法完成会话请求，请检查本地 AI 服务。' });
-      }
-    });
-  }
-  register(AIChannels.T3_PROJECTION, projection, (session, input) =>
-    session.wireProjection(input.threadId),
-  );
-  register(AIChannels.T3_COMMAND, profile.extend({ command }), (session, input) =>
-    session.dispatch(input.command),
-  );
-  register(AIChannels.T3_SCRATCH, profile, (session) => session.ensureScratch());
-  register(AIChannels.T3_SETUP, profile.extend({ setup }), (session, input) =>
-    session.setupProvider(input.setup),
-  );
-  register(AIChannels.T3_PROVIDERS, profile, (session) => session.providers());
-  register(AIChannels.T3_UNSUBSCRIBE, stream, async () => null);
-  register(
-    AIChannels.T3_SUBSCRIBE,
-    projection
-      .extend({
-        ...stream.shape,
-        providers: z.literal(true).optional(),
-        setupStream: instance.extend({ kind: z.enum(['auth', 'install']) }).optional(),
-      })
-      .refine(
-        (input) => [input.providers, input.threadId, input.setupStream].filter(Boolean).length <= 1,
-      ),
-    async (session, { streamId, profileId, threadId, providers, setupStream }, event, current) => {
-      if (subscriptions.has(streamId) || subscriptions.size >= 8)
-        throw new Error('Invalid subscription');
-      const controller = new AbortController();
-      const stop = () => controller.abort();
-      const sender = event.sender;
-      const cleanup = () => {
-        if (subscriptions.get(streamId) === controller) subscriptions.delete(streamId);
-        sender.off('destroyed', stop);
-        sender.off('did-navigate', stop);
-      };
-      subscriptions.set(streamId, controller);
-      sender.once('destroyed', stop);
-      sender.once('did-navigate', stop);
-      controller.signal.addEventListener('abort', cleanup, { once: true });
-      const send = (data: unknown) => {
-        if (controller.signal.aborted) return;
-        if (!current()) return stop();
-        event.senderFrame?.send(AIStreamChannels.T3_UPDATE, { profileId, streamId, data });
-      };
-      const listen = async () => {
-        try {
-          if (setupStream) await session.subscribeSetup(setupStream, send, controller.signal);
-          else if (providers) await session.subscribeProviders(send, controller.signal);
-          else await session.subscribeProjection(threadId, send, controller.signal);
-        } catch {
-          /* Only send a terminal marker, never service errors. */
-        } finally {
-          try {
-            send(null);
-          } finally {
-            stop();
-          }
-        }
-      };
-      void listen().catch(stop);
-      return null;
-    },
-  );
+        if (!clipped) target.hide();
+        else await target.show(surface, clipped, current);
+      });
+      loading = display.catch(() => {});
+      await display;
+      return current() ? ok(null) : denied();
+    } catch {
+      return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面' });
+    }
+  });
 }

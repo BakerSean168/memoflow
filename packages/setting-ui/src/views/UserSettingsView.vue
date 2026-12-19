@@ -386,11 +386,11 @@ onBeforeUnmount(() => {
         data-testid="settings-content-scroll"
       >
         <div
-          class="mx-auto w-full px-5 py-8 sm:px-8 sm:py-10"
+          class="mx-auto w-full px-5 py-8 sm:px-8 sm:py-10 has-[[data-t3-surface]]:h-full has-[[data-t3-surface]]:p-0"
           :class="activeSection?.wide ? 'max-w-[1064px]' : 'max-w-4xl'"
         >
           <Transition name="content-fade-slide">
-            <div :key="activeTab" class="min-w-0 space-y-8">
+            <div :key="activeTab" class="min-w-0 space-y-8 has-[[data-t3-surface]]:h-full">
               <component :is="activeComponent" v-bind="activeSectionProps" />
             </div>
           </Transition>

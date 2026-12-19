@@ -38,6 +38,7 @@ async function visit(name, create = false) {
     profileDir,
     env,
     shellEnvironmentPrepared: true,
+    testClient: true,
     executable: path.join(stage, process.platform === 'win32' ? 'node.exe' : 'node'),
     entry: path.join(stage, 'server/bin.mjs'),
     signal: new AbortController().signal,

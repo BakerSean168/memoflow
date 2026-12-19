@@ -1,4 +1,5 @@
-import { defineAsyncComponent } from 'vue';
+import { defineComponent, h } from 'vue';
+import T3Surface from '../layouts/shell/T3Surface.vue';
 import { Bell, BookOpen } from '@lucide/vue';
 import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 /**
@@ -89,14 +90,21 @@ export function installSettingUiHost(useT3 = false): void {
   // SettingUiHost (#1677 PR-6).
   const settingsSections = createSettingsSectionRegistry();
   settingsSections.registerAll([
-    ...createSettingHubSections().map((section) =>
-      useT3 && section.id === 'ai'
-        ? {
-            ...section,
-            component: defineAsyncComponent(() => import('@memoflow/ai-ui/views/T3Providers.vue')),
-          }
-        : section,
-    ),
+    ...createSettingHubSections()
+      .filter(
+        (section) => !useT3 || !['ai-mcp', 'ai-permissions', 'ai-activity'].includes(section.id),
+      )
+      .map((section) => {
+        if (!useT3 || (section.id !== 'ai' && section.id !== 'ai-tools')) return section;
+        const surface = section.id === 'ai' ? 'providers' : 'tools';
+        return {
+          ...section,
+          component: defineComponent({
+            inheritAttrs: false,
+            setup: () => () => h(T3Surface, { surface }),
+          }),
+        };
+      }),
     {
       id: 'notifications',
       labelKey: 'setting.groups.notifications',

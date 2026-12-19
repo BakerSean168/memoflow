@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { stageServer } from './stage.mjs';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '../../..');
@@ -29,7 +29,14 @@ if (
   );
 }
 const destination = path.join(root, 'dist/t3');
+// Upstream's `build` task builds @t3tools/web and copies apps/web/dist into
+// apps/server/dist/client. `build:bundle` alone only packs the server and would
+// ship a runtime with no web page.
+pnpm('--filter', '@t3tools/web', 'run', 'build');
 pnpm('--filter', 't3', 'run', 'build:bundle');
+cpSync(path.join(cwd, 'apps/web/dist'), path.join(cwd, 'apps/server/dist/client'), {
+  recursive: true,
+});
 rmSync(destination, { recursive: true, force: true });
 stageServer(cwd, destination);
 await build({

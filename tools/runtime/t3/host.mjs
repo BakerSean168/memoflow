@@ -25,6 +25,7 @@ export async function openProfile({
   env,
   signal,
   shellEnvironmentPrepared = false,
+  testClient = false,
 }) {
   signal.throwIfAborted();
   const t3Home = path.join(profileDir, 't3code');
@@ -63,7 +64,7 @@ export async function openProfile({
   child.once('error', (error) => controller.abort(error));
   const lifetime = AbortSignal.any([signal, controller.signal]);
   let stopping;
-  const stop = () => (stopping ??= terminate());
+  const stop = () => (stopping ??= Promise.resolve().then(terminate));
   async function terminate() {
     controller.abort();
     if (child.pid && child.exitCode === null && !child.signalCode) {
@@ -110,6 +111,33 @@ export async function openProfile({
     );
     await verifyLaunch(httpBaseUrl, desktopReadinessSecret, startup);
     startup.throwIfAborted();
+    if (!testClient) {
+      await connect(httpBaseUrl, desktopBootstrapToken, startup);
+      startup.throwIfAborted();
+      const closed = new Promise((resolve) => {
+        lifetime.addEventListener('abort', () => resolve(stop()), { once: true });
+      });
+      return {
+        httpBaseUrl,
+        signal: lifetime,
+        closed,
+        close: stop,
+        async authenticate(browserSession) {
+          lifetime.throwIfAborted();
+          const credential = await bootstrapToken(desktopBootstrapSecret);
+          const response = await browserSession.fetch(httpBaseUrl + '/api/auth/browser-session', {
+            method: 'POST',
+            redirect: 'error',
+            credentials: 'include',
+            signal: lifetime,
+            headers: { 'Content-Type': 'application/json', Origin: httpBaseUrl },
+            body: JSON.stringify({ credential }),
+          });
+          if (!response.ok || !(await response.json()).authenticated)
+            throw new Error('T3 session unavailable');
+        },
+      };
+    }
     const ready = Promise.withResolvers();
     const closed = connect(httpBaseUrl, desktopBootstrapToken, lifetime, ready.resolve)
       .catch((error) => {

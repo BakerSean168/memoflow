@@ -273,6 +273,7 @@ for (const asarPath of packagedAsars) {
     process.platform === 'win32' ? 'node.exe' : 'node',
     'adapter.mjs',
     'server/bin.mjs',
+    'server/client/index.html',
     'node_modules/node-pty/package.json',
     'LICENSE',
   ]) {

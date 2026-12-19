@@ -19,7 +19,11 @@
  */
 import { inject as injectAIAvailability } from 'vue';
 const aiControlsAvailable = injectAIAvailability('memoflow.aiControlsAvailable', true);
-import { WindowChannels, DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
+import {
+  AIStreamChannels,
+  WindowChannels,
+  DesktopProfileImportChannels,
+} from '@memoflow/desktop-contracts';
 import { DESKTOP_BRIDGE_KEY, DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
 import {
   cloneVNode,
@@ -64,10 +68,8 @@ import {
   ConversationSelectionKey,
   createConversationSelectionStore,
 } from './conversation-selection';
-import T3ChatView from '@memoflow/ai-ui/views/T3ChatView.vue';
-import { T3_CLIENT_KEY } from '@memoflow/ai-ui/host';
-const t3Client = injectAIAvailability(T3_CLIENT_KEY, null);
-const hasT3Host = t3Client !== null;
+import T3Surface from './T3Surface.vue';
+const hasT3Host = injectAIAvailability('memoflow.t3Views', false);
 import AIChatView from '@memoflow/ai-ui/views/AIChatView.vue';
 import type { ConversationSummary } from '@memoflow/ai-ui/composables/types';
 import { PanelLeft, SquarePen, Settings, X } from '@lucide/vue';
@@ -612,6 +614,15 @@ function openPanelRoute(_module: 'goal' | 'task' | 'routine', path: string) {
  * dialog is open, and closing it replaces the address with the underlying view.
  */
 const settingsDialogOpen = ref(false);
+function openT3Settings(...args: unknown[]) {
+  openSettings(args[args.length - 1] === 'tools' ? '/settings?tab=ai-tools' : '/settings?tab=ai');
+}
+onMounted(() => {
+  if (hasT3Host) desktopBridge?.on(AIStreamChannels.T3_SETTINGS, openT3Settings);
+});
+onBeforeUnmount(() => {
+  if (hasT3Host) desktopBridge?.off(AIStreamChannels.T3_SETTINGS, openT3Settings);
+});
 const settingsDialogTab = ref<string>();
 /** Bumped on every open so the dialog always mounts a fresh settings view. */
 const settingsDialogSession = ref(0);
@@ -922,8 +933,13 @@ onBeforeUnmount(() => {
             :inert="aiControlsAvailable && shellState === 'focus'"
             :class="!aiControlsAvailable && shellState === 'focus' ? 'shrink-0' : 'flex-1'"
           >
+            <T3Surface
+              v-if="hasT3Host && aiControlsAvailable"
+              surface="chat"
+              :hidden="shellState === 'focus' || settingsDialogOpen"
+            />
             <AIWorkspacePane
-              v-if="aiControlsAvailable"
+              v-else-if="aiControlsAvailable"
               class="min-w-80"
               ref="aiWorkspaceRef"
               v-model:open="overlaySidebarOpen"
@@ -978,10 +994,7 @@ onBeforeUnmount(() => {
                 </ConversationSidebar>
               </template>
               <template #default="{ docked }">
-                <component
-                  v-if="!hasT3Host || t3Client"
-                  :is="hasT3Host ? T3ChatView : AIChatView"
-                  :key="t3Client?.profileId"
+                <AIChatView
                   ref="aiRef"
                   class="min-h-0 w-full flex-1"
                   hide-conversation-sidebar
@@ -1015,7 +1028,7 @@ onBeforeUnmount(() => {
                       aria-hidden="true"
                     />
                   </template>
-                </component>
+                </AIChatView>
               </template>
             </AIWorkspacePane>
             <AIChatView v-else />

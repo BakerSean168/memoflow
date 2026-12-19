@@ -1,4 +1,3 @@
-import type { T3Client } from '@memoflow/ai-client';
 import type { KnowledgeContextSource } from '@memoflow/ai-contracts';
 import type { GoalNativeDraftState } from '@memoflow/goal-client';
 export interface GoalAIEditSurface {
@@ -25,7 +24,7 @@ import type { GoalClientDTO } from '@memoflow/goal-contracts';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import type { GoalNativeEditSession } from '@memoflow/goal-client';
 import { inject } from 'vue';
-import type { Component, InjectionKey, Ref } from 'vue';
+import type { Component, InjectionKey } from 'vue';
 import type { PlatformLabelCatalog, PlatformRendererHost } from '@memoflow/ui-host-contracts';
 import type { RouteLocationNormalized } from 'vue-router';
 import type {
@@ -195,5 +194,3 @@ export function useAiUiHost(): AiUiHost {
   }
   return host;
 }
-
-export const T3_CLIENT_KEY: InjectionKey<Readonly<Ref<T3Client | null>>> = Symbol('T3Client');

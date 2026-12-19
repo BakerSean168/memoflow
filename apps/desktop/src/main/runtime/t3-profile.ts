@@ -2,37 +2,13 @@ import { app } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-type Subscription = (
-  input: unknown,
-  receive: (event: unknown) => void,
-  signal: AbortSignal,
-) => Promise<void>;
-
-/** Main process access only. T3's own codecs validate commands and decode projections. */
+/** The native page owns the T3 client. Credentials never cross renderer IPC. */
 export interface T3ProfileConnection {
-  readonly initial: {
-    readonly environmentId: string;
-    readonly config: unknown;
-    readonly shell: unknown;
-  };
+  readonly httpBaseUrl: string;
+  readonly signal: AbortSignal;
   readonly closed: Promise<void>;
+  authenticate(session: Electron.Session): Promise<void>;
   close(): Promise<void>;
-  updateSettings(input: unknown): Promise<unknown>;
-  ensureScratch(): Promise<{ projectId: string }>;
-  dispatch(command: unknown): Promise<unknown>;
-  wireProjection(threadId?: string): Promise<unknown>;
-  projection(threadId: string): Promise<unknown>;
-  setupProvider(input: unknown): Promise<unknown>;
-  providers(): Promise<unknown>;
-  subscribeSetup: Subscription;
-  subscribeProviders(receive: (data: unknown) => void, signal: AbortSignal): Promise<void>;
-  subscribeProjection(
-    threadId: string | undefined,
-    receive: (data: unknown) => void,
-    signal: AbortSignal,
-  ): Promise<void>;
-  subscribeShell: Subscription;
-  subscribeThread: Subscription;
 }
 
 interface T3Host {

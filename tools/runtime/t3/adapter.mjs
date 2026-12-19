@@ -22,18 +22,10 @@ import {
   OrchestrationV2ThreadProjection,
 } from '../../../vendor/t3code/packages/contracts/src/index.ts';
 import {
-  deriveAvailableInstanceId,
-  deriveInstanceId,
-} from '../../../vendor/t3code/packages/client-runtime/src/providerInstanceIds.ts';
-import {
   deriveThreadQueueWorkflowState,
   queuedRunMoves,
 } from '../../../vendor/t3code/packages/client-runtime/src/state/threadWorkflows.ts';
-import { buildPendingUserInputAnswers } from '../../../vendor/t3code/packages/client-runtime/src/state/pendingUserInput.ts';
-import {
-  derivePendingThreadRequests,
-  seedUserInputDraftAnswers,
-} from '../../../vendor/t3code/packages/client-runtime/src/state/threadRequests.ts';
+import { derivePendingThreadRequests } from '../../../vendor/t3code/packages/client-runtime/src/state/threadRequests.ts';
 import { applyShellStreamEvent } from '../../../vendor/t3code/packages/client-runtime/src/state/shellReducer.ts';
 import {
   applyThreadStreamItem,
@@ -71,23 +63,6 @@ export async function verifyLaunch(httpBaseUrl, secret, signal) {
       makeError: () => new Error('T3 readiness timed out'),
     }).pipe(Effect.provide(layerRemoteHttpClient(fetch))),
     { signal },
-  );
-}
-
-function providerRows(current) {
-  return current.providers.map(
-    ({ instanceId, driver, displayName, enabled, installed, status, models, auth, setup }) => ({
-      instanceId,
-      driver,
-      displayName,
-      enabled,
-      installed,
-      auth: auth.status,
-      canAuthenticate: setup?.canAuthenticate,
-      canInstall: setup?.canInstall,
-      status,
-      models: models.map(({ slug, name, isDefault }) => ({ slug, name, isDefault })),
-    }),
   );
 }
 
@@ -129,6 +104,11 @@ export function connect(httpBaseUrl, credential, signal, onReady) {
       session.client[ORCHESTRATION_V2_WS_METHODS.subscribeShell]({}),
     );
     if (shell._tag === 'None') throw new Error('T3 closed before the initial projection');
+    if (!onReady) {
+      if (!shell.value.snapshot.projects.length)
+        yield* session.client[WS_METHODS.projectsEnsureScratch]({});
+      return;
+    }
     const run = (effect) => Effect.runPromise(effect, { signal });
     const commands = ORCHESTRATION_V2_WS_METHODS;
     const encodeProjection = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ThreadProjection));
@@ -160,74 +140,6 @@ export function connect(httpBaseUrl, credential, signal, onReady) {
       );
     const encodeShell = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2ShellSnapshot));
     onReady({
-      async setupProvider(input) {
-        const { operation, ...args } = input;
-        const call = (method, payload) => run(session.client[method](payload));
-        if (operation === 'search') return call(WS_METHODS.serverSearchAcpRegistry, args);
-        if (operation === 'registry') {
-          const { agents } = await call(WS_METHODS.serverSearchAcpRegistry, { query: args.query });
-          const agent = agents.find((row) => row.id === args.agentId);
-          if (!agent) throw new Error('Registry selection expired');
-          await call(WS_METHODS.serverPrepareAcpRegistryAgent, { agentId: agent.id });
-          const current = await call(WS_METHODS.serverGetConfig, {});
-          const existing = new Set([
-            ...current.providers.map((p) => p.instanceId),
-            ...Object.keys(current.settings.providerInstances),
-          ]);
-          const instanceId = deriveAvailableInstanceId(
-            (label) => deriveInstanceId('acpRegistry', label),
-            agent.name,
-            existing,
-          );
-          if (!instanceId) throw new Error('Missing instance id');
-          await call(WS_METHODS.serverUpdateSettings, {
-            patch: {},
-            providerInstanceMutation: {
-              operation: 'create',
-              instanceId,
-              instance: {
-                driver: 'acpRegistry',
-                enabled: true,
-                displayName: agent.name,
-                config: { agentId: agent.id, distribution: 'auto' },
-              },
-            },
-          });
-          return { instanceId };
-        }
-        if (operation === 'refresh') {
-          await call(WS_METHODS.serverRefreshProviders, {
-            fresh: true,
-            refreshModels: true,
-            ...args,
-          });
-          return null;
-        }
-        if (operation === 'cancelInstall') return call(WS_METHODS.providerInstallCancel, args);
-        if (operation === 'login') return call(WS_METHODS.providerAuthStart, args);
-        if (operation === 'cancel') return call(WS_METHODS.providerAuthCancel, args);
-        if (operation === 'consent')
-          return call(WS_METHODS.providerAuthRespond, {
-            ...args,
-            response: { type: 'browser', action: 'accept' },
-          });
-        if (operation === 'install') return call(WS_METHODS.providerInstallStart, args);
-        throw new Error('Unsupported T3 setup operation');
-      },
-      async providers() {
-        const current = await run(session.client[WS_METHODS.serverGetConfig]({}));
-        return providerRows(current);
-      },
-      async subscribeSetup({ kind, instanceId }, receive, abort) {
-        const method =
-          kind === 'auth' ? WS_METHODS.providerAuthSubscribe : WS_METHODS.providerInstallSubscribe;
-        await Effect.runPromise(
-          Stream.runForEach(session.client[method]({ instanceId }), (state) =>
-            Effect.sync(() => receive(state)),
-          ),
-          { signal: AbortSignal.any([signal, abort]) },
-        );
-      },
       async subscribeProviders(receive, abort) {
         let state = Option.none();
         let previous;
@@ -237,12 +149,13 @@ export function connect(httpBaseUrl, credential, signal, onReady) {
               state = applyServerConfigProjection(state, event);
               if (Option.isNone(state) || previous === state.value.config.providers) return;
               previous = state.value.config.providers;
-              receive(providerRows(state.value.config));
+              receive(state.value.config.providers.map(({ instanceId }) => ({ instanceId })));
             }),
           ),
           { signal: AbortSignal.any([signal, abort]) },
         );
       },
+
       async subscribeProjection(threadId, receive, abort) {
         const combined = AbortSignal.any([signal, abort]);
         let state = initialThreadStreamState;
@@ -304,40 +217,9 @@ export function connect(httpBaseUrl, credential, signal, onReady) {
       updateSettings: (input) => run(session.client[WS_METHODS.serverUpdateSettings](input)),
       ensureScratch: () => run(session.client[WS_METHODS.projectsEnsureScratch]({})),
       async dispatch(command) {
-        if (command.type === 'runtime-request.respond' && command.drafts) {
-          const { drafts, ...response } = command;
-          const projection = await run(
-            session.client[commands.getThreadProjection]({ threadId: command.threadId }),
-          );
-          const request = derivePendingThreadRequests(projection).userInputs.find(
-            (row) => row.requestId === command.requestId,
-          );
-          if (!request || request.responseCapability === 'not_resumable')
-            throw new Error('Request expired');
-          const answers = buildPendingUserInputAnswers(
-            request.questions,
-            seedUserInputDraftAnswers(request.questions, drafts),
-          );
-          if (!answers) throw new Error('Missing answers');
-          return run(session.client[commands.dispatchCommand]({ ...response, answers }));
-        }
         return run(session.client[commands.dispatchCommand](command));
       },
       projection: (threadId) => run(session.client[commands.getThreadProjection]({ threadId })),
-      subscribeShell: (input, receive, abort) =>
-        Effect.runPromise(
-          Stream.runForEach(session.client[commands.subscribeShell](input), (item) =>
-            Effect.sync(() => receive(item)),
-          ),
-          { signal: AbortSignal.any([signal, abort]) },
-        ),
-      subscribeThread: (input, receive, abort) =>
-        Effect.runPromise(
-          Stream.runForEach(session.client[commands.subscribeThread](input), (item) =>
-            Effect.sync(() => receive(item)),
-          ),
-          { signal: AbortSignal.any([signal, abort]) },
-        ),
     });
     yield* session.closed;
   });
