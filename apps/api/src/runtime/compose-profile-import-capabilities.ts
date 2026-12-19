@@ -1,7 +1,6 @@
 import type { Prisma } from '@memoflow/database';
 import type { PortableCapability } from '@memoflow/data-portability-contracts';
 import { createAccountPrismaPortableCapability } from '@memoflow/account';
-import { createAiProfileImportCapabilities } from '@memoflow/ai';
 import { createGoalPrismaPortableCapability } from '@memoflow/goal';
 import { createTaskPrismaPortableCapability } from '@memoflow/task';
 import { createLabelPrismaPortableCapability } from '@memoflow/label';
@@ -29,6 +28,5 @@ export function composeProfileImportCapabilities(
     createSchedulePrismaPortableCapability(tx),
     createRoutinePortableCapability(createRoutinePrismaRepositories(tx)),
     notification.portableFactCapability,
-    ...createAiProfileImportCapabilities(tx),
   ];
 }

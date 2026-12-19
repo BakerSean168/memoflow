@@ -64,51 +64,16 @@ describe('AI application capability boundaries', () => {
 
   it('keeps API and Desktop composition separate from business IPC', () => {
     const moduleSource = read('packages/ai/src/server/infrastructure/ai.module.ts');
-    const apiComposition = read('apps/api/src/runtime/compose-ai.ts');
+    const apiComposition = read('apps/api/src/server.ts');
     const desktopComposition = read('apps/desktop/src/main/runtime/compose-ai.ts');
 
     for (const capability of Object.keys(CAPABILITY_METHODS)) {
       expect(moduleSource).toContain(`readonly ${capability}:`);
     }
-    expect(apiComposition).toContain('const instance = createAIModule({');
-    expect(apiComposition).toContain('module: createAIApiModule({ instance }),');
+    expect(JSON.parse(read('packages/ai/package.json')).exports).not.toHaveProperty(['./api']);
+    expect(apiComposition).not.toMatch(/createAIModule|createAIApiModule|composeAI/);
     expect(desktopComposition).toContain('const instance = createAIBusinessModule({');
     expect(desktopComposition).toContain('const module = createAIElectronModule({');
-  });
-
-  it('locks each API consumer to its own capability and excludes unrelated authority', () => {
-    const api = read('packages/ai/src/api/module.ts');
-    const provider = between(api, 'const providerController', 'const chatController');
-    const assistant = between(api, 'const chatController', 'const knowledgeQueryController');
-    const knowledge = between(
-      api,
-      'const knowledgeQueryController',
-      'const analyticsQueryController',
-    );
-    const operations = between(
-      api,
-      'const analyticsQueryController',
-      'const evaluationReportRoutes',
-    );
-
-    expect(provider).toContain('providerManagement');
-    expect(provider).not.toMatch(/queryAnalytics|getEvaluationOverview|evaluationOperations/);
-
-    expect(assistant).toContain('assistantConversation');
-    expect(assistant).not.toMatch(
-      /providerManagement|providerSecretVault|providerConfigRepository|evaluationOperations|queryAnalytics|getEvaluationOverview/,
-    );
-
-    expect(knowledge).toContain('options.instance.knowledge');
-    expect(knowledge).not.toMatch(
-      /providerManagement|providerSecretVault|providerConfigRepository|assistantConversation|evaluationOperations|createConversation|queryAnalytics|getEvaluationOverview/,
-    );
-
-    expect(operations).toContain('evaluationOperations');
-    expect(operations).not.toMatch(
-      /providerManagement|providerSecretVault|providerConfigRepository|assistantConversation|createConversation|updateConversation|deleteConversation|updateProvider|deleteProvider|setDefaultProvider|commitProvider/,
-    );
-    expect(api).not.toContain('instance.api');
   });
 
   it('locks Electron handlers to the matching capability owner', () => {

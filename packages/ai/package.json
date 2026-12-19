@@ -12,10 +12,6 @@
       "types": "./dist/ports/index.d.ts",
       "import": "./dist/ports/index.js"
     },
-    "./api": {
-      "types": "./dist/api/index.d.ts",
-      "import": "./dist/api/index.js"
-    },
     "./electron": {
       "types": "./dist/electron/index.d.ts",
       "import": "./dist/electron/index.js"

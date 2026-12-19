@@ -110,53 +110,17 @@ it('authenticates preflight, commit and recovery and takes the principal only fr
     ).toBeGreaterThanOrEqual(400);
     expect(api.preflight).toHaveBeenCalledTimes(1);
 
-    const prepareInput = {
-      archiveDigest: 'd'.repeat(64),
-      codec: 'ndjson',
-      chunkCount: 1,
-      uncompressedBytes: 10,
-    };
-    expect(
-      (
-        await fetch(`${base}/request-test/archive/prepare`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(prepareInput),
-        })
-      ).status,
-    ).toBe(200);
-    expect(api.prepareArchive).toHaveBeenCalledWith(
-      'authenticated-account',
-      'request-test',
-      prepareInput,
-    );
-
-    const chunkInput = { index: 0, digest: 'e'.repeat(64), data: 'eA==' };
-    expect(
-      (
-        await fetch(`${base}/request-test/archive/chunk`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(chunkInput),
-        })
-      ).status,
-    ).toBe(200);
-    expect(api.putArchiveChunk).toHaveBeenCalledWith(
-      'authenticated-account',
-      'request-test',
-      chunkInput,
-    );
-
-    expect(
-      (
-        await fetch(`${base}/request-test/archive/complete`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({}),
-        })
-      ).status,
-    ).toBe(200);
-    expect(api.completeArchive).toHaveBeenCalledWith('authenticated-account', 'request-test');
+    for (const action of ['prepare', 'chunk', 'complete']) {
+      const response = await fetch(`${base}/request-test/archive/${action}`, {
+        method: 'POST',
+        headers,
+        body: '{}',
+      });
+      expect(response.status).toBe(404);
+    }
+    expect(api.prepareArchive).not.toHaveBeenCalled();
+    expect(api.putArchiveChunk).not.toHaveBeenCalled();
+    expect(api.completeArchive).not.toHaveBeenCalled();
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

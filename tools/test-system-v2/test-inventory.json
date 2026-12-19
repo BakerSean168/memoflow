@@ -4314,64 +4314,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/api/routes/ai-chat.routes.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/api/routes/ai-provider-onboarding.routes.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/api/routes/ai-runtime.goal-surface-lease.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/api/routes/ai-void-success-envelope.surface.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/api/routes/provider-onboarding.http.integration.spec.ts",
-      "primarySuite": "integration",
-      "collectors": [
-        "packages/ai/vitest.integration.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai/src/api/routes/workspace-sse.http.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/electron/ai-electron-channels.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5050,6 +4992,14 @@
       "measurementCollectors": [
         "packages/ai/vitest.config.ts"
       ]
+    },
+    {
+      "path": "packages/ai/src/server/infrastructure/provider-onboarding.integration.spec.ts",
+      "primarySuite": "integration",
+      "collectors": [
+        "packages/ai/vitest.integration.config.ts"
+      ],
+      "measurementCollectors": []
     },
     {
       "path": "packages/ai/src/server/infrastructure/security/ai-secret-cipher.spec.ts",
@@ -13752,7 +13702,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 120
+      "fileCount": 115
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -14302,7 +14252,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 120
+      "fileCount": 115
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14833,11 +14783,6 @@
       "packages/ai/src/adapters/__tests__/goal-plan-mutation.adapter.spec.ts",
       "packages/ai/src/adapters/__tests__/notification-read.adapter.spec.ts",
       "packages/ai/src/adapters/__tests__/task-plan-mutation.adapter.spec.ts",
-      "packages/ai/src/api/routes/ai-chat.routes.spec.ts",
-      "packages/ai/src/api/routes/ai-provider-onboarding.routes.spec.ts",
-      "packages/ai/src/api/routes/ai-runtime.goal-surface-lease.spec.ts",
-      "packages/ai/src/api/routes/ai-void-success-envelope.surface.spec.ts",
-      "packages/ai/src/api/routes/workspace-sse.http.spec.ts",
       "packages/ai/src/electron/ai-electron-channels.surface.spec.ts",
       "packages/ai/src/electron/index-lifecycle.spec.ts",
       "packages/ai/src/evals/eval-runner.spec.ts",
@@ -15380,7 +15325,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1275,
+    "unit": 1270,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,

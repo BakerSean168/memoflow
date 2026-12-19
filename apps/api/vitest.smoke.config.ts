@@ -17,13 +17,6 @@ export default defineConfig({
         replacement: path.resolve(import.meta.dirname, '../../packages/task/src/$1'),
       },
       {
-        // The smoke lane does not prebuild workspace package dist outputs. Keep
-        // its AI imports on explicit public source subpaths so it exercises the
-        // current API surface without introducing a catch-all private-path alias.
-        find: /^@memoflow\/ai\/api$/,
-        replacement: path.resolve(import.meta.dirname, '../../packages/ai/src/api/index.ts'),
-      },
-      {
         find: /^@memoflow\/ai\/testing$/,
         replacement: path.resolve(import.meta.dirname, '../../packages/ai/src/testing/index.ts'),
       },

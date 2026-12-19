@@ -301,10 +301,10 @@
       "replacements": [
         "packages/ai-ui/src/composables/useGoalWorkflowEvents.spec.ts",
         "packages/ai-ui/src/composables/useAIGoalWorkflow.spec.ts",
-        "packages/ai/src/api/routes/workspace-sse.http.spec.ts"
+        "apps/api/src/runtime/compose-ai.spec.ts"
       ],
       "issue": "https://github.com/BakerSean168/memoflow/issues/625",
-      "coverageDisposition": "existing lower-layer contracts; user accepts loss of browser refresh/network/notification whole-system signal"
+      "coverageDisposition": "Web AI SSE retired in #1718. The API test checks removal of the route only."
     },
     {
       "path": "apps/web/e2e/notification/notification-inbox-loop.spec.ts",

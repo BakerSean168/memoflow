@@ -176,11 +176,6 @@ export {
   goalPanelSubmitOperationId,
 } from './server/permissions';
 export { createAiBusinessDataPresence } from './server/infrastructure/business-data-presence';
-export {
-  createAiPrismaPortableCapability,
-  createAiProfileImportCapabilities,
-} from './server/infrastructure/ai-profile-import';
-
 export type {
   AIWorkflowRuntimePort,
   ExternalWorkflowInvocation,

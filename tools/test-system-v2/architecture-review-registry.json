@@ -47,25 +47,6 @@
       "sourceSha256": "382e75edaca1ded73995f4de3345f74273e16faf2c60765aaf7fa1ed32a8014d"
     },
     {
-      "path": "packages/ai/src/api/routes/ai-provider-onboarding.routes.spec.ts",
-      "reviewScope": "representative-assertions",
-      "classification": {
-        "testType": null,
-        "testRole": "source-constraint"
-      },
-      "decision": "rework-source-assertions",
-      "behavior": "用源码字符串断言 Provider Onboarding 路由注册语句",
-      "assertionEvidence": [
-        "exposes catalog, probe and model-test under the canonical /api/v1/ai paths"
-      ],
-      "reason": "只检查字符串而非 HTTP 可调用性；拟用真实 Route Registry/HTTP 契约补充",
-      "replacement": {
-        "status": "none-verified",
-        "testFiles": []
-      },
-      "sourceSha256": "2b57db261fac032a638d7e2b0b58e1d05c69d309bbd8c68f40bed1a978b729a9"
-    },
-    {
       "path": "apps/api/src/__tests__/integration/express-auth-closure.integration.test.ts",
       "reviewScope": "representative-assertions",
       "classification": {

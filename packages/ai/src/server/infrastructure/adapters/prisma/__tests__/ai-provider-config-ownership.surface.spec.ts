@@ -16,10 +16,6 @@ describe('ai provider config ownership surface', () => {
     resolve(__dirname, '../ai-provider-config-prisma.repository.ts'),
     'utf8',
   );
-  const routes = readFileSync(
-    resolve(__dirname, '../../../../../api/routes/ai-provider.routes.ts'),
-    'utf8',
-  );
   const resolution = readFileSync(
     resolve(__dirname, '../../../../application/use-cases/commands/ai-provider-resolution.ts'),
     'utf8',
@@ -41,12 +37,6 @@ describe('ai provider config ownership surface', () => {
     expect(prisma).toContain(
       "throw new Error('Provider config not found for the current identity.');",
     );
-  });
-
-  it('HTTP routes pass the full canonical context into get/update/delete', () => {
-    expect(routes).toMatch(/controller\.get\(req\.params!\.id,\s*ctx\)/);
-    expect(routes).toMatch(/controller\.update\(req\.params!\.id,\s*req\.body,\s*ctx\)/);
-    expect(routes).toMatch(/controller\.delete\(req\.params!\.id,\s*ctx\)/);
   });
 
   it('provider resolution loads explicit providers via findByIdForIdentity', () => {

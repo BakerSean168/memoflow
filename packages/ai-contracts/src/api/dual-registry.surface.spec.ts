@@ -14,14 +14,6 @@ import { describe, expect, it } from 'vitest';
     const apiDir = __dirname;
     const responseSchemas = readFileSync(resolve(apiDir, 'response-schemas.ts'), 'utf8');
     const dto = readFileSync(resolve(apiDir, 'ai-chat.dto.ts'), 'utf8');
-    const chatRoutes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-chat.routes.ts'),
-      'utf8',
-    );
-    const streamRoutes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-assistant-stream.routes.ts'),
-      'utf8',
-    );
     const runtimeHandlers = readFileSync(
       resolve(apiDir, '../../../ai/src/electron/index.ts'),
       'utf8',
@@ -39,13 +31,7 @@ import { describe, expect, it } from 'vitest';
       expect(dto).not.toContain('MessageListRes');
     });
 
-    it('keeps legacy history unavailable over HTTP and Desktop IPC', () => {
-      expect(chatRoutes).toContain('ConversationListResSchema');
-      expect(chatRoutes).not.toContain('MessageListResSchema');
-      expect(streamRoutes).toContain("'/assistant/history'");
-      expect(streamRoutes.slice(streamRoutes.indexOf("'/assistant/history'"))).toContain(
-        'res.status(503)',
-      );
+    it('keeps legacy history unavailable over Desktop IPC', () => {
       expect(runtimeHandlers).not.toContain('registerAssistantRuntimeHandlers');
     });
   });
@@ -127,10 +113,6 @@ import { describe, expect, it } from 'vitest';
       'utf8',
     );
     const responseSchemas = readFileSync(resolve(apiDir, 'response-schemas.ts'), 'utf8');
-    const routes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-provider.routes.ts'),
-      'utf8',
-    );
 
     it('owns ClientDTO as z.infer of ClientDTOSchema in aggregates', () => {
       expect(aggregate).toContain('Residual 811');
@@ -154,12 +136,6 @@ import { describe, expect, it } from 'vitest';
       );
       expect(responseSchemas).toContain('data: z.array(AIProviderConfigClientDTOSchema)');
     });
-
-    it('OpenAPI provider routes use AIProviderConfigClientDTOSchema', () => {
-      expect(routes).toContain('AIProviderConfigClientDTOSchema');
-      const hits = routes.split('AIProviderConfigClientDTOSchema').length - 1;
-      expect(hits).toBeGreaterThanOrEqual(3);
-    });
   });
 }
 
@@ -180,7 +156,7 @@ import { describe, expect, it } from 'vitest';
     const expansion = readFileSync(resolve(apiDir, 'ai-knowledge-expansion.dto.ts'), 'utf8');
     const note = readFileSync(resolve(apiDir, 'ai-knowledge-note.dto.ts'), 'utf8');
 
-    it('exports response schemas used by OpenAPI routes', () => {
+    it('exports shared response schemas', () => {
       expect(responseSchemas).not.toContain('export const SendMessageResSchema');
       expect(responseSchemas).toContain('export const ListAIProviderConfigsResSchema');
       expect(responseSchemas).toContain('export const QueryAnalyticsResSchema');
@@ -222,30 +198,6 @@ import { describe, expect, it } from 'vitest';
       );
       expect(note).not.toMatch(/export interface CreateKnowledgeNoteRes\b/);
     });
-
-    it('AI transports reference the shared response schemas', () => {
-      const chatRoutes = readFileSync(
-        resolve(apiDir, '../../../ai/src/api/routes/ai-chat.routes.ts'),
-        'utf8',
-      );
-      const providerRoutes = readFileSync(
-        resolve(apiDir, '../../../ai/src/api/routes/ai-provider.routes.ts'),
-        'utf8',
-      );
-      const analyticsRoutes = readFileSync(
-        resolve(apiDir, '../../../ai/src/api/routes/ai-analytics-query.routes.ts'),
-        'utf8',
-      );
-      const knowledgeRoutes = readFileSync(
-        resolve(apiDir, '../../../ai/src/api/routes/ai-knowledge-query.routes.ts'),
-        'utf8',
-      );
-      expect(chatRoutes).not.toContain('SendMessageResSchema');
-      expect(providerRoutes).toContain('ListAIProviderConfigsResSchema');
-      expect(analyticsRoutes).toContain('QueryAnalyticsResSchema');
-      expect(knowledgeRoutes).toContain('QueryKnowledgeResSchema');
-      expect(knowledgeRoutes).toContain('ExpandKnowledgeResSchema');
-    });
   });
 }
 
@@ -258,10 +210,6 @@ import { describe, expect, it } from 'vitest';
   describe('ai conversation name request dual retired (residual 673)', () => {
     const apiDir = __dirname;
     const dto = readFileSync(resolve(apiDir, 'ai-chat.dto.ts'), 'utf8');
-    const routes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-chat.routes.ts'),
-      'utf8',
-    );
     const controller = readFileSync(
       resolve(apiDir, '../../../ai/src/server/transport/ai-chat.controller.ts'),
       'utf8',
@@ -280,16 +228,10 @@ import { describe, expect, it } from 'vitest';
       expect(dto).not.toMatch(/export const UpdateConversationSchema\b/);
     });
 
-    it('routes and controller parse ConversationNameSchema for create and update', () => {
-      expect(routes).toContain('ConversationNameSchema');
-      expect(routes).not.toContain('CreateConversationSchema');
-      expect(routes).not.toContain('UpdateConversationSchema');
+    it('controller parses ConversationNameSchema for create and update', () => {
       expect(controller).toContain('ConversationNameSchema');
       expect(controller).not.toContain('CreateConversationSchema');
       expect(controller).not.toContain('UpdateConversationSchema');
-      const routeHits = routes.split('schema: ConversationNameSchema').length - 1;
-      expect(routeHits).toBeGreaterThanOrEqual(1);
-      expect(routes).toContain('schema: ConversationUpdateSchema');
       const parseHits = controller.split('ConversationNameSchema.safeParse').length - 1;
       expect(parseHits).toBeGreaterThanOrEqual(1);
       expect(controller).toContain('ConversationUpdateSchema.safeParse');
@@ -395,10 +337,6 @@ import { describe, expect, it } from 'vitest';
     const apiDir = __dirname;
     const dto = readFileSync(resolve(apiDir, 'ai-provider-config.dto.ts'), 'utf8');
     const onboardingDto = readFileSync(resolve(apiDir, 'ai-provider-onboarding.dto.ts'), 'utf8');
-    const routes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-provider.routes.ts'),
-      'utf8',
-    );
     const controller = readFileSync(
       resolve(apiDir, '../../../ai/src/server/transport/ai-provider-config.controller.ts'),
       'utf8',
@@ -416,9 +354,7 @@ import { describe, expect, it } from 'vitest';
       expect(commitBlock).not.toContain('apiKey:');
     });
 
-    it('routes POST /providers through the one-time onboarding commit only', () => {
-      expect(routes).toContain('schema: CommitAIProviderOnboardingSchema');
-      expect(routes).not.toContain('CreateAIProviderConfigSchema');
+    it('controller uses the one-time onboarding commit only', () => {
       expect(controller).toContain('CommitAIProviderOnboardingSchema.safeParse(input)');
       expect(controller).not.toContain('CreateAIProviderConfigSchema');
     });
@@ -499,10 +435,6 @@ import { describe, expect, it } from 'vitest';
     const dto = readFileSync(resolve(apiDir, '../dtos/provider-test-result.dto.ts'), 'utf8');
     const responseSchemas = readFileSync(resolve(apiDir, 'response-schemas.ts'), 'utf8');
     const providerDto = readFileSync(resolve(apiDir, 'ai-provider-config.dto.ts'), 'utf8');
-    const routes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-provider.routes.ts'),
-      'utf8',
-    );
 
     it('exports TestAIProviderResultDTOSchema as sole test-result shape from dto module', () => {
       expect(dto).toContain('Residual 721');
@@ -516,7 +448,7 @@ import { describe, expect, it } from 'vitest';
       expect(dto).not.toMatch(/export interface TestAIProviderResultDTO\b/);
     });
 
-    it('response-schemas re-exports dto-owned schema; provider res + routes use it', () => {
+    it('response-schemas re-exports dto-owned schema; provider response uses it', () => {
       expect(responseSchemas).toContain('Residual 721');
       expect(responseSchemas).toContain("from '../dtos/provider-test-result.dto'");
       expect(responseSchemas).toContain('export { TestAIProviderResultDTOSchema }');
@@ -524,7 +456,6 @@ import { describe, expect, it } from 'vitest';
         /export const TestAIProviderResultDTOSchema = z\.object\(\{/,
       );
       expect(providerDto).toContain('export type TestAIProviderRes = TestAIProviderResultDTO');
-      expect(routes).toContain('TestAIProviderResultDTOSchema');
     });
   });
 }
@@ -538,10 +469,6 @@ import { describe, expect, it } from 'vitest';
   describe('reindex knowledge res dual retired (residual 761)', () => {
     const apiDir = __dirname;
     const dto = readFileSync(resolve(apiDir, 'ai-knowledge-query.dto.ts'), 'utf8');
-    const routes = readFileSync(
-      resolve(apiDir, '../../../ai/src/api/routes/ai-knowledge-query.routes.ts'),
-      'utf8',
-    );
 
     it('dto owns ReindexKnowledgeResSchema and z.infer Res alias', () => {
       expect(dto).toContain('Residual 761');
@@ -550,12 +477,6 @@ import { describe, expect, it } from 'vitest';
         'export type ReindexKnowledgeRes = z.infer<typeof ReindexKnowledgeResSchema>',
       );
       expect(dto).not.toMatch(/export interface ReindexKnowledgeRes\b/);
-    });
-
-    it('OpenAPI reindex route uses shared Res schema (no inline dual body)', () => {
-      expect(routes).toContain('ReindexKnowledgeResSchema');
-      expect(routes).toContain("successResponse(ReindexKnowledgeResSchema, '重建成功')");
-      expect(routes).not.toMatch(/successResponse\(\s*z\.object\(\{[\s\S]*indexedCount/);
     });
 
     it('result item schema remains nested under Res schema', () => {
