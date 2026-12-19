@@ -1,8 +1,5 @@
 import type {
-  BusinessApproval,
   BusinessApprovalDecision,
-  PermissionCommand,
-  PermissionSnapshot,
   AssistantRuntimeItemView,
   AssistantRuntimeMessageView,
   AIChatPermissionMode,
@@ -10,15 +7,9 @@ import type {
   LocalAgentDriver,
   LocalAgentStatus,
   LocalAgentModelOptions,
-  LocalMcpClient,
-  LocalMcpClientCreate,
-  LocalMcpClientCredential,
-  LocalMcpEndpoint,
-  LocalGatewayAuditRecord,
   AssistantRuntimeSelectedEntity,
   AssistantRuntimeAttachment,
 } from '@memoflow/ai-contracts';
-import type { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
 import { LocalAgentDriverSchema, LocalAgentStatusSchema } from '@memoflow/ai-contracts';
 import { z } from 'zod';
 import type { NativeAgentEvent, NativeAgentItem } from './native-events';
@@ -29,6 +20,18 @@ import type { HandoffItem } from './native-handoff';
 import { buildContextHandoff } from './native-handoff';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { nativeIdentity } from './native-identity';
+import type {
+  LocalAgentRuntimeStore,
+  LocalAgentToolBridgePort,
+  LocalAgentToolGrant,
+  LocalAgentCredentialPort,
+} from './runtime-ports';
+
+export type {
+  LocalAgentRuntimeStore,
+  LocalAgentToolBridgePort,
+  LocalAgentToolGrant,
+} from './runtime-ports';
 
 /**
  * Local-agent runtime types, host options, policy constants and shared
@@ -163,38 +166,6 @@ export function syncAssistantContent(assistant: AssistantRuntimeMessageView) {
   assistant.content = content;
 }
 
-export interface LocalAgentToolGrant {
-  url: string;
-  token: string;
-  toolNames?: readonly string[];
-  revoke(): void;
-}
-export interface LocalAgentToolBridgePort {
-  open(input: {
-    identityId: string;
-    connectionId: string;
-    conversationId: string;
-    runId: string;
-    handoffItems?: ReadonlyMap<string, HandoffItem>;
-    goalIntent?: string;
-    permissionMode?: AIChatPermissionMode;
-    requestApproval?: (
-      toolName: string,
-      signal: AbortSignal,
-      business?: BusinessApproval,
-    ) => Promise<boolean | BusinessApprovalDecision>;
-  }): Promise<LocalAgentToolGrant>;
-  permissions?(owner: string, command: PermissionCommand): Promise<PermissionSnapshot>;
-  /** Bind the Profile-local MCP host (not tied to a run). */
-  start?(): Promise<void>;
-  endpoint?(): Promise<LocalMcpEndpoint>;
-  listMcpClients?(owner: string): Promise<LocalMcpClient[]>;
-  createMcpClient?(owner: string, input: LocalMcpClientCreate): Promise<LocalMcpClientCredential>;
-  revokeMcpClient?(owner: string, id: string): Promise<LocalMcpClient>;
-  listGatewayAudit?(owner: string, limit?: number): Promise<LocalGatewayAuditRecord[]>;
-  dispose(): Promise<void>;
-}
-
 export interface ActiveRun {
   cleanupAttachments?: () => Promise<void>;
   identityId: string;
@@ -210,7 +181,7 @@ export interface ActiveRun {
 }
 
 export interface LocalAgentRuntimeOptions {
-  store: LocalAgentRepository;
+  store: LocalAgentRuntimeStore;
   cwd: string;
   isActive?: () => boolean;
   bridge?: LocalAgentToolBridgePort;
@@ -222,7 +193,7 @@ export interface LocalAgentRuntimeOptions {
    * never stored, logged or returned. Without it, a custom Agent that declares a
    * credential reports `login_required` instead of running unauthenticated.
    */
-  resolveCredential?: (identityId: string, credentialRef: string) => Promise<string | null>;
+  resolveCredential?: LocalAgentCredentialPort['resolve'];
   /**
    * Provider kinds this host can build. Defaults to the full built-in set; a
    * host or a test may supply a narrower registry, and an unregistered kind is

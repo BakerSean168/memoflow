@@ -1,4 +1,3 @@
-import type { ArchivedTitleQuery } from '../domain/repositories/i-ai-conversation-repository';
 import type {
   HandoffExpectation,
   LocalAgentConversation,
@@ -20,6 +19,7 @@ import {
   type ActiveRun,
   type ConversationInput,
   type HandoffPlan,
+  type ArchivedLocalAgentTitleQuery,
   type LocalAgentRuntimeOptions,
 } from './runtime-types';
 
@@ -53,7 +53,7 @@ import { executableFacts, loadCatalogConnection, readSnapshot } from './runtime-
 export async function listConversations(
   ctx: RuntimeSessionContext,
   identityId: string,
-  search?: ArchivedTitleQuery,
+  search?: ArchivedLocalAgentTitleQuery,
 ) {
   ctx.assertActive();
   return (

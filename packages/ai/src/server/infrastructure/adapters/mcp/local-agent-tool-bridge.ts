@@ -14,8 +14,8 @@ import {
   type PermissionSettings,
 } from '@memoflow/ai-contracts';
 import { writeToolDescriptors } from '@memoflow/agent-gateway';
-import { getPermissionOperation } from '../permissions/operation-catalog';
-import { PERMISSION_PRESETS } from '../permissions/permission-policy';
+import { getPermissionOperation } from '../../../permissions/operation-catalog';
+import { PERMISSION_PRESETS } from '../../../permissions/permission-policy';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
@@ -26,18 +26,21 @@ import { MEMOFLOW_WORKFLOW_INSTRUCTIONS } from '@memoflow/agent-gateway';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
-import type { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
+import type {
+  LocalAgentConnectionStorePort,
+  LocalAgentToolBridgePort,
+  LocalAgentToolGrant,
+} from '../../../t3-engine/runtime-ports';
 import type {
   LocalMcpClientRepository,
   McpClientCredentialRef,
-} from '../infrastructure/adapters/powersync/local-mcp-client.repository';
-import type { LocalAgentToolBridgePort, LocalAgentToolGrant } from './runtime-types';
-import type { LocalGatewayAuditRepository } from '../infrastructure/adapters/powersync/local-gateway-audit.repository';
-import { LocalAgentError } from '../../shared/local-agent-error';
-import type { PermissionRepository } from '../permissions/permission.repository';
-import { executeAuthorized, PermissionDeniedError } from '../permissions/authorize';
-import { migrateLegacyPermissions } from '../permissions/permission-migration';
-import { withAllowedBusinessAccess } from '../permissions/permission-grants';
+} from '../powersync/local-mcp-client.repository';
+import type { LocalGatewayAuditRepository } from '../powersync/local-gateway-audit.repository';
+import { LocalAgentError } from '../../../shared/local-agent-error';
+import type { PermissionRepository } from '../../../permissions/permission.repository';
+import { executeAuthorized, PermissionDeniedError } from '../../../permissions/authorize';
+import { migrateLegacyPermissions } from '../../../permissions/permission-migration';
+import { withAllowedBusinessAccess } from '../../../permissions/permission-grants';
 
 const LocalMcpBindingSchema = z
   .object({
@@ -163,7 +166,7 @@ interface Grant {
   controller: AbortController;
 }
 interface Options {
-  store: LocalAgentRepository;
+  store: LocalAgentConnectionStorePort;
   permissions: PermissionRepository;
   isActive: () => boolean;
   registerTools(server: McpServer, context: LocalToolContext): void | Promise<void>;
@@ -991,6 +994,20 @@ export class LocalAgentToolBridge implements LocalAgentToolBridgePort {
   dispose(): Promise<void> {
     this.disposal ??= this.disposeHost();
     return this.disposal;
+  }
+  callOwnerDraftTool(
+    grant: LocalAgentToolGrant,
+    name: 'task_draft_list' | 'task_draft_apply' | 'task_draft_discard',
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ) {
+    return callLocalAgentOwnerDraftTool(grant, name, args, signal);
+  }
+  verifyMcpConnectivity(
+    grant: LocalAgentToolGrant,
+    options?: { requiredWriteScopes?: readonly string[] },
+  ) {
+    return verifyLocalAgentMcpConnectivity(grant, options);
   }
   private async disposeHost(): Promise<void> {
     this.conversations.clear();

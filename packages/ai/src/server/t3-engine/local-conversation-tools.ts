@@ -3,7 +3,11 @@ import { GatewayReadError } from '@memoflow/agent-gateway';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { ASSISTANT_CONVERSATION_EXTERNAL_LIMITS } from '../application/services/assistant-conversation-external-projection';
 import type { AssistantConversationExternalReadPort } from '../application/ports/assistant-conversation-external-read.port';
-import type { LocalToolContext } from './local-tool-bridge';
+
+interface LocalConversationToolContext {
+  authorize(scope: string): Promise<void>;
+  track<T>(work: () => Promise<T>): Promise<T>;
+}
 
 /**
  * Hard field whitelist for locally exposed AI conversations.
@@ -110,7 +114,7 @@ const annotations = {
 export function registerLocalConversationReadTools(
   server: McpServer,
   port: AssistantConversationExternalReadPort,
-  context: LocalToolContext,
+  context: LocalConversationToolContext,
 ): void {
   async function read(work: () => Promise<Record<string, unknown>>) {
     try {

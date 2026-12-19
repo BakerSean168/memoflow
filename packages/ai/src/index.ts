@@ -165,7 +165,10 @@ export type {
 export type { GoalPlanMutationPort } from './server/application/ports/goal-plan-mutation.port';
 export type { TaskPlanMutationPort } from './server/application/ports/task-plan-mutation.port';
 
-export { LocalAgentToolBridge, type LocalToolContext } from './server/t3-engine/local-tool-bridge';
+export {
+  LocalAgentToolBridge,
+  type LocalToolContext,
+} from './server/infrastructure/adapters/mcp/local-agent-tool-bridge';
 export {
   PermissionLocalRepository,
   PermissionPrismaRepository,

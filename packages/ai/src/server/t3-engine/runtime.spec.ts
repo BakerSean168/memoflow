@@ -19,7 +19,7 @@ import {
 } from './runtime';
 import { NATIVE_CONTEXT_ENTRY_MAX_BYTES, NATIVE_CONTEXT_TOTAL_MAX_BYTES } from './native-context';
 import { LocalAgentError } from '../../shared/local-agent-error';
-import { LocalAgentToolBridge } from './local-tool-bridge';
+import { LocalAgentToolBridge } from '../infrastructure/adapters/mcp/local-agent-tool-bridge';
 import { AgentToolsService } from './mcp/agent-tools-service';
 import { LocalMcpClientRepository } from '../infrastructure/adapters/powersync/local-mcp-client.repository';
 import { PermissionLocalRepository } from '../permissions/permission-powersync.repository';
