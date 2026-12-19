@@ -150,9 +150,10 @@ import { useTaskDetailEditors } from '../composables/useTaskDetailEditors';
 import { useTaskDetailPlanEdits } from '../composables/useTaskDetailPlanEdits';
 import { useTaskDetailOccurrences } from '../composables/useTaskDetailOccurrences';
 import { useTaskDetailWorkspace } from '../composables/useTaskDetailWorkspace';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 
-const ProductDateTimePicker = taskUiHost.components['ProductDateTimePicker'];
+const taskHost = useTaskUiHost();
+const ProductDateTimePicker = taskHost.components['ProductDateTimePicker'];
 
 const router = useRouter();
 const { t } = useI18n();

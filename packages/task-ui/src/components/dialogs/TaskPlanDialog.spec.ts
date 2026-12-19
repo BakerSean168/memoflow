@@ -9,8 +9,6 @@ import type { TaskNativeEditSession } from '../../composables/taskNativeEditSess
 import { CreateTaskPlanSchema } from '@memoflow/task-contracts';
 import { createMockTaskPlan } from '@memoflow/task-contracts/test-support/task.mock';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 const confirmMock = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => {

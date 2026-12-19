@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import enTask from '@task-ui-test-host/locales/en-US/task';
 import { startOfDayMs } from '@task-ui-test-host/shared/utils/product-time';
+import { createTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
 import {
   countOpenTaskOccurrences,
   getTaskOccurrenceDueAt,
@@ -15,8 +16,6 @@ import {
   matchesTaskOccurrenceStatusFilter,
   sortTaskOccurrences,
 } from './task-occurrence-presentation';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 const i18n = createI18n({
   legacy: false,
@@ -24,6 +23,7 @@ const i18n = createI18n({
   messages: { 'en-US': { task: enTask } },
 });
 const t = i18n.global.t;
+const taskHost = createTaskUiHost();
 const day = startOfDayMs(new Date(2026, 7, 28, 12).getTime());
 const now = day + 12 * 60 * 60_000;
 
@@ -66,10 +66,10 @@ describe('task occurrence presentation', () => {
     });
     const tomorrow = occurrence('tomorrow', { dueAt: day + 86_400_000 + 9 * 60 * 60_000 });
 
-    expect(isTaskOccurrenceOnTodaySurface(today, now)).toBe(true);
-    expect(isTaskOccurrenceOnTodaySurface(todayLater, now)).toBe(true);
-    expect(isTaskOccurrenceOnTodaySurface(yesterdayOpen, now)).toBe(true);
-    expect(isTaskOccurrenceOnTodaySurface(yesterdayCompleted, now)).toBe(false);
+    expect(isTaskOccurrenceOnTodaySurface(today, taskHost, now)).toBe(true);
+    expect(isTaskOccurrenceOnTodaySurface(todayLater, taskHost, now)).toBe(true);
+    expect(isTaskOccurrenceOnTodaySurface(yesterdayOpen, taskHost, now)).toBe(true);
+    expect(isTaskOccurrenceOnTodaySurface(yesterdayCompleted, taskHost, now)).toBe(false);
     const overdueCompletedToday = occurrence('done-today', {
       dueAt: day - 86_400_000 + 9 * 60 * 60_000,
       status: 'Completed',
@@ -81,7 +81,7 @@ describe('task occurrence presentation', () => {
         rating: null,
       },
     });
-    expect(isTaskOccurrenceOnTodaySurface(overdueCompletedToday, now)).toBe(true);
+    expect(isTaskOccurrenceOnTodaySurface(overdueCompletedToday, taskHost, now)).toBe(true);
     const overdueCompletedYesterday = occurrence('done-yesterday', {
       dueAt: day - 2 * 86_400_000 + 9 * 60 * 60_000,
       status: 'Completed',
@@ -93,8 +93,8 @@ describe('task occurrence presentation', () => {
         rating: null,
       },
     });
-    expect(isTaskOccurrenceOnTodaySurface(overdueCompletedYesterday, now)).toBe(false);
-    expect(isTaskOccurrenceOnTodaySurface(tomorrow, now)).toBe(false);
+    expect(isTaskOccurrenceOnTodaySurface(overdueCompletedYesterday, taskHost, now)).toBe(false);
+    expect(isTaskOccurrenceOnTodaySurface(tomorrow, taskHost, now)).toBe(false);
   });
 
   it('derives due time and overdue status from the occurrence time config', () => {
@@ -163,7 +163,7 @@ describe('Today workbench overdue grouping', () => {
   it('keeps a historical unresolved occurrence in the overdue group, not in Today', () => {
     const history = occurrence('history', { dueAt: day - 4 * 86_400_000 + 9 * 60 * 60_000 });
     const laterToday = occurrence('later-today', { dueAt: day + 18 * 60 * 60_000 });
-    const grouped = groupTaskOccurrencesForToday([history, laterToday], now);
+    const grouped = groupTaskOccurrencesForToday([history, laterToday], taskHost, now);
 
     expect(grouped.overdue.map((item) => item.id)).toEqual(['history']);
     expect(grouped.today.map((item) => item.id)).toEqual(['later-today']);
@@ -174,7 +174,11 @@ describe('Today workbench overdue grouping', () => {
     const dueTodayPast = occurrence('due-today-past', { dueAt: day + 9 * 60 * 60_000 });
     const dueTodayLater = occurrence('due-today-later', { dueAt: day + 18 * 60 * 60_000 });
     // A merged read (bounded day + historical open) can return the same row twice.
-    const grouped = groupTaskOccurrencesForToday([dueTodayPast, dueTodayPast, dueTodayLater], now);
+    const grouped = groupTaskOccurrencesForToday(
+      [dueTodayPast, dueTodayPast, dueTodayLater],
+      taskHost,
+      now,
+    );
 
     expect(grouped.overdue.map((item) => item.id)).toEqual(['due-today-past']);
     expect(grouped.today.map((item) => item.id)).toEqual(['due-today-later']);
@@ -192,11 +196,13 @@ describe('Today workbench overdue grouping', () => {
 
     expect(isTaskOccurrenceOverdue(allDay, now)).toBe(false);
     expect(isTaskOccurrenceOverdue(allDay, afterMidnight)).toBe(true);
-    expect(groupTaskOccurrencesForToday([allDay], now).today.map((item) => item.id)).toEqual([
-      'all-day',
-    ]);
     expect(
-      groupTaskOccurrencesForToday([allDay], afterMidnight).overdue.map((item) => item.id),
+      groupTaskOccurrencesForToday([allDay], taskHost, now).today.map((item) => item.id),
+    ).toEqual(['all-day']);
+    expect(
+      groupTaskOccurrencesForToday([allDay], taskHost, afterMidnight).overdue.map(
+        (item) => item.id,
+      ),
     ).toEqual(['all-day']);
   });
 
@@ -207,7 +213,7 @@ describe('Today workbench overdue grouping', () => {
         status,
       });
       expect(isTaskOccurrenceInOverdueGroup(terminal, now)).toBe(false);
-      expect(groupTaskOccurrencesForToday([terminal], now).overdue).toEqual([]);
+      expect(groupTaskOccurrencesForToday([terminal], taskHost, now).overdue).toEqual([]);
     }
   });
 

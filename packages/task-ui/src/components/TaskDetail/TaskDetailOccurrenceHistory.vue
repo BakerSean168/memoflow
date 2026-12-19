@@ -53,9 +53,11 @@ import { useI18n } from 'vue-i18n';
 import { CalendarClock } from '@lucide/vue';
 import TaskOccurrenceRow from '../TaskOccurrenceRow.vue';
 import type { TaskDetailOccurrenceHistoryState } from './types';
-import { taskUiHost } from '../../task-ui-host';
+import { useTaskUiHost } from '../../task-ui-host';
 
-const AppEmptyState = taskUiHost.components['AppEmptyState'];
+const taskHost = useTaskUiHost();
+
+const AppEmptyState = taskHost.components['AppEmptyState'];
 
 defineProps<{ state: TaskDetailOccurrenceHistoryState }>();
 

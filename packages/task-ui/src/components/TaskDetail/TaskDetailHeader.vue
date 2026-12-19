@@ -62,9 +62,11 @@ import {
   DropdownMenuTrigger,
 } from '@memoflow/ui-vue-shadcn';
 import type { TaskPlanViewModel } from '../types';
-import { taskUiHost } from '../../task-ui-host';
+import { useTaskUiHost } from '../../task-ui-host';
 
-const ModuleHeader = taskUiHost.components['ModuleHeader'];
+const taskHost = useTaskUiHost();
+
+const ModuleHeader = taskHost.components['ModuleHeader'];
 
 defineProps<{ viewModel: TaskPlanViewModel | null }>();
 const emit = defineEmits<{

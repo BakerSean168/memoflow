@@ -4,10 +4,13 @@ import { useI18n } from 'vue-i18n';
 import { Button, Dialog } from '@memoflow/ui-vue-shadcn';
 import type { TaskOccurrenceClientDTO } from '@memoflow/task-contracts';
 import type { useTaskOccurrenceActionCoordinator } from '../../composables/useTaskOccurrenceActionCoordinator';
-import { taskUiHost } from '../../task-ui-host';
-const ProductDialogShell = taskUiHost.components['ProductDialogShell'];
+import { useTaskUiHost } from '../../task-ui-host';
+
+const taskHost = useTaskUiHost();
+
+const ProductDialogShell = taskHost.components['ProductDialogShell'];
 // 裁决二: the Goal composer is injected by the host (slot) — no direct goal-ui import.
-const GoalComposerSlot = taskUiHost.components['GoalRecordComposerSurface'];
+const GoalComposerSlot = taskHost.components['GoalRecordComposerSurface'];
 const props = defineProps<{ coordinator: ReturnType<typeof useTaskOccurrenceActionCoordinator> }>();
 const emit = defineEmits<{ completed: [occurrence: TaskOccurrenceClientDTO] }>();
 const { t } = useI18n();
@@ -28,7 +31,7 @@ watch(
   },
   { flush: 'sync' },
 );
-const { requestClose } = taskUiHost.useDialogCloseGuard({
+const { requestClose } = taskHost.useDialogCloseGuard({
   dirty,
   busy,
   onClose: () => props.coordinator.cancelMeasurement(),

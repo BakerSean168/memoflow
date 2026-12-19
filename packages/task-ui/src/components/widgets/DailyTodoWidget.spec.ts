@@ -6,8 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
 import { useTaskToday } from '../../composables/useTaskToday';
 import DailyTodoWidget from './DailyTodoWidget.vue';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 function expectProgress(progress: DOMWrapper<Element>, percent: number) {
   expect(progress.attributes('data-progress')).toBe(String(percent));

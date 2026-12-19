@@ -246,12 +246,15 @@ import type {
   TaskOccurrenceStatusFilter,
 } from '../utils/task-occurrence-presentation';
 import { TASK_OCCURRENCE_STATUS_FILTERS } from '../utils/task-occurrence-presentation';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 import type { LabelPickerOption } from '../task-ui-host';
-const LabelFilterPopover = taskUiHost.components['LabelFilterPopover'];
-const ProductSingleSelectFilter = taskUiHost.components['ProductSingleSelectFilter'];
-const ProductSurfaceHeader = taskUiHost.components['ProductSurfaceHeader'];
-const ResponsivePrimaryAction = taskUiHost.components['ResponsivePrimaryAction'];
+
+const taskHost = useTaskUiHost();
+
+const LabelFilterPopover = taskHost.components['LabelFilterPopover'];
+const ProductSingleSelectFilter = taskHost.components['ProductSingleSelectFilter'];
+const ProductSurfaceHeader = taskHost.components['ProductSurfaceHeader'];
+const ResponsivePrimaryAction = taskHost.components['ResponsivePrimaryAction'];
 
 type StatusFilter = TaskOccurrenceStatusFilter;
 

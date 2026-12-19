@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, watch } from 'vue';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 import { countOpenTaskOccurrences } from '../utils/task-occurrence-presentation';
 import { useTaskTodayRange } from './useTaskToday';
 
@@ -13,14 +13,15 @@ import { useTaskTodayRange } from './useTaskToday';
  * only a compensation for day rollover and missed invalidations (audit 12).
  */
 export function useTaskCapsuleCount() {
+  const taskHost = useTaskUiHost();
   const { instances, read: load } = useTaskTodayRange();
-  const runtime = taskUiHost.useServerStateRuntime();
-  const resolveIdentityScope = taskUiHost.useServerStateIdentityScope();
+  const runtime = taskHost.useServerStateRuntime();
+  const resolveIdentityScope = taskHost.useServerStateIdentityScope();
   // Same caliber as Today (#1305): unresolved occurrences only, deduped by id so a
   // merged read can never inflate the badge.
   const count = computed(() => countOpenTaskOccurrences(instances.value));
 
-  watch([resolveIdentityScope, taskUiHost.productTimeRevision], () => void load(), {
+  watch([resolveIdentityScope, taskHost.productTimeRevision], () => void load(), {
     immediate: true,
   });
 

@@ -295,14 +295,16 @@ import {
   type TaskOccurrenceSort,
   type TaskOccurrenceStatusFilter,
 } from '../utils/task-occurrence-presentation';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 import type { TaskPlanListQueryInput } from '../task-ui-host';
-const AppEmptyState = taskUiHost.components['AppEmptyState'];
+
+const taskHost = useTaskUiHost();
+const AppEmptyState = taskHost.components['AppEmptyState'];
 
 const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
-const nativeSurface = taskUiHost.useTaskNativeSurfaceRegistration();
+const nativeSurface = taskHost.useTaskNativeSurfaceRegistration();
 let unregisterSession: (() => void) | null = null;
 let surfaceActive = true;
 function handleSessionChange(session: TaskNativeEditSession | null) {
@@ -325,9 +327,9 @@ const fullCreateDirty = ref(false);
 const quickCreateDirty = ref(false);
 const fullCreateBusy = ref(false);
 
-const goalService = taskUiHost.useStrictInject(taskUiHost.GOAL_SERVICE_KEY, 'GoalService');
+const goalService = taskHost.useStrictInject(taskHost.GOAL_SERVICE_KEY, 'GoalService');
 
-const resolveIdentityScope = taskUiHost.useServerStateIdentityScope();
+const resolveIdentityScope = taskHost.useServerStateIdentityScope();
 const planPage = ref(1);
 
 const activeSurface = ref<TaskSurface>('today');
@@ -397,7 +399,7 @@ const {
   enabled: () => activeSurface.value === 'plans',
 });
 const { createPlanSafe, abandonPlanSafe, deletePlanSafe, isSaving } = useTaskPlanMutations();
-taskUiHost.usePanelSurfaceStatus(
+taskHost.usePanelSurfaceStatus(
   computed(() =>
     fullCreateBusy.value || isSaving.value
       ? 'busy'
@@ -442,7 +444,7 @@ const resolveTodayGroup = (
   if (occurrence.status === 'Completed') {
     return 'completedToday';
   }
-  const grouped = groupTaskOccurrencesForToday([occurrence], now.value);
+  const grouped = groupTaskOccurrencesForToday([occurrence], taskHost, now.value);
   return grouped.overdue.length > 0 ? 'overdue' : 'today';
 };
 
@@ -497,7 +499,7 @@ const templateById = computed(
     ),
 );
 const planViewModels = computed(() =>
-  templates.value.map((template) => mapTaskPlanDtoToViewModel(template, t)),
+  templates.value.map((template) => mapTaskPlanDtoToViewModel(template, t, taskHost)),
 );
 const availableLabels = computed(() => {
   const byId = new Map(
@@ -742,7 +744,7 @@ function closeQuickTaskDialog() {
 
 async function handleQuickSubmit({ title }: { title: string }) {
   quickSubmitError.value = '';
-  const saved = await createPlanSafe(buildQuickTaskRequest(title), 'quick');
+  const saved = await createPlanSafe(buildQuickTaskRequest(title, taskHost), 'quick');
   if (!saved) {
     quickSubmitError.value = t('task.error.operationFailed');
     return;

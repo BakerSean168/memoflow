@@ -7,8 +7,6 @@ import type { TaskOccurrenceClientDTO } from '@memoflow/task-contracts';
 import type { TaskPlanWorkspace } from '@memoflow/task-workspace-contracts';
 import enTask from '@task-ui-test-host/locales/en-US/task';
 import TaskOccurrenceInspectDialog from './TaskOccurrenceInspectDialog.vue';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
 
 const context = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('../../composables/useTaskPlanWorkspaceQuery', () => ({

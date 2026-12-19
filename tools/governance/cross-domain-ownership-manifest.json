@@ -183,6 +183,51 @@
       "forbiddenConfigurationReferences": []
     },
     {
+      "id": "task-ui",
+      "packagePath": "packages/task-ui",
+      "forbiddenProductionDependencies": [
+        "@memoflow/repository",
+        "@memoflow/repository-contracts",
+        "@memoflow/repository-client",
+        "@memoflow/repository-ui",
+        "@memoflow/goal",
+        "@memoflow/goal-client",
+        "@memoflow/goal-ui",
+        "@memoflow/task",
+        "@memoflow/task-ui",
+        "@memoflow/schedule-ui",
+        "@memoflow/notification",
+        "@memoflow/notification-contracts",
+        "@memoflow/notification-client",
+        "@memoflow/notification-ui",
+        "@memoflow/account-ui",
+        "@memoflow/routine-ui",
+        "@memoflow/ai-ui",
+        "@memoflow/setting-ui"
+      ],
+      "forbiddenProductionImports": [
+        "@memoflow/repository",
+        "@memoflow/repository-contracts",
+        "@memoflow/repository-client",
+        "@memoflow/repository-ui",
+        "@memoflow/goal",
+        "@memoflow/goal-client",
+        "@memoflow/goal-ui",
+        "@memoflow/task",
+        "@memoflow/task-ui",
+        "@memoflow/schedule-ui",
+        "@memoflow/notification",
+        "@memoflow/notification-contracts",
+        "@memoflow/notification-client",
+        "@memoflow/notification-ui",
+        "@memoflow/account-ui",
+        "@memoflow/routine-ui",
+        "@memoflow/ai-ui",
+        "@memoflow/setting-ui"
+      ],
+      "forbiddenConfigurationReferences": []
+    },
+    {
       "id": "schedule-orchestration",
       "packagePath": "packages/schedule-orchestration",
       "forbiddenProductionDependencies": ["@memoflow/schedule"],
@@ -328,6 +373,16 @@
     {
       "id": "setting-ui-host-binder",
       "token": "bindSettingUiHost",
+      "roots": ["apps", "packages"]
+    },
+    {
+      "id": "task-ui-host-module-singleton",
+      "token": "taskUiHost",
+      "roots": ["apps", "packages"]
+    },
+    {
+      "id": "task-ui-host-binder",
+      "token": "bindTaskUiHost",
       "roots": ["apps", "packages"]
     }
   ],

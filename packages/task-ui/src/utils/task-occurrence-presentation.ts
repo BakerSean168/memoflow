@@ -1,6 +1,6 @@
 import type { ComposerTranslation } from 'vue-i18n';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
-import { taskUiHost } from '../task-ui-host';
+import type { TaskUiProductTimePort } from '../task-ui-host';
 
 export type TaskOccurrenceSort = 'time' | 'status' | 'title';
 
@@ -49,9 +49,10 @@ export function isTaskOccurrenceOverdue(
 
 export function isTaskOccurrenceOnTodaySurface(
   instance: TaskOccurrenceClientDTO,
+  host: TaskUiProductTimePort,
   now = Date.now(),
 ): boolean {
-  if (taskUiHost.isSameDayMs(instance.dueAt, now) || isTaskOccurrenceOverdue(instance, now)) {
+  if (host.isSameDayMs(instance.dueAt, now) || isTaskOccurrenceOverdue(instance, now)) {
     return true;
   }
   // An overdue occurrence completed today belongs to the Today surface
@@ -60,7 +61,7 @@ export function isTaskOccurrenceOnTodaySurface(
   return (
     instance.status === 'Completed' &&
     instance.result?.kind === 'Completed' &&
-    taskUiHost.isSameDayMs(instance.result.recordedAt, now)
+    host.isSameDayMs(instance.result.recordedAt, now)
   );
 }
 
@@ -81,9 +82,12 @@ export function isTaskOccurrenceInOverdueGroup(
 /** Today section membership: on Today but not already claimed by the overdue group. */
 export function isTaskOccurrenceInTodayGroup(
   instance: TaskOccurrenceClientDTO,
+  host: TaskUiProductTimePort,
   now = Date.now(),
 ): boolean {
-  return isTaskOccurrenceOnTodaySurface(instance, now) && !isTaskOccurrenceOverdue(instance, now);
+  return (
+    isTaskOccurrenceOnTodaySurface(instance, host, now) && !isTaskOccurrenceOverdue(instance, now)
+  );
 }
 
 /**
@@ -94,6 +98,7 @@ export function isTaskOccurrenceInTodayGroup(
  */
 export function groupTaskOccurrencesForToday(
   occurrences: readonly TaskOccurrenceClientDTO[],
+  host: TaskUiProductTimePort,
   now = Date.now(),
 ): {
   overdue: TaskOccurrenceClientDTO[];
@@ -108,7 +113,7 @@ export function groupTaskOccurrencesForToday(
     if (isTaskOccurrenceInOverdueGroup(occurrence, now)) {
       seen.add(id);
       overdue.push(occurrence);
-    } else if (isTaskOccurrenceInTodayGroup(occurrence, now)) {
+    } else if (isTaskOccurrenceInTodayGroup(occurrence, host, now)) {
       seen.add(id);
       today.push(occurrence);
     }
@@ -157,8 +162,9 @@ export function getTaskOccurrenceStatusLabel(
 export function getTaskOccurrenceScheduleLabel(
   t: ComposerTranslation,
   instance: TaskOccurrenceClientDTO,
+  host: TaskUiProductTimePort,
 ): string {
-  const date = taskUiHost.formatProductYmd(instance.scheduleSnapshot.date);
+  const date = host.formatProductYmd(instance.scheduleSnapshot.date);
   const timing = instance.scheduleSnapshot.timing;
   if (timing.kind === 'At') {
     return t('task.occurrence.scheduleAt', { date, time: timing.time });

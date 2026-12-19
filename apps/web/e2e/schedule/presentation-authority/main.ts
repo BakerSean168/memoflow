@@ -39,6 +39,7 @@ import {
 import { installServerStateRuntime } from '@memoflow/app-vue/platform/server-state';
 // Provide the Schedule host port exactly as the production renderer does.
 import { installGoalUiHost } from '@memoflow/app-vue/di';
+import { installTaskUiHost } from '@memoflow/app-vue/di/task-ui-host';
 import { installScheduleUiHost } from '@memoflow/app-vue/di/schedule-ui-host';
 
 import '../../../src/styles/index.css';
@@ -376,6 +377,7 @@ const Root = defineComponent({
 const app = createApp(Root);
 installGoalUiHost(app);
 installScheduleUiHost(app);
+installTaskUiHost(app);
 app.use(createPinia());
 app.use(router);
 installServerStateRuntime(app, 'web', { identityScope: 'acceptance' });

@@ -16,7 +16,7 @@ import type { TaskReminderConfigDTO, UpdateTaskPlanReq } from '@memoflow/task-co
 import type { PlatformLabelCatalog } from '@memoflow/ui-host-contracts';
 import type { TaskPlanViewModel } from '../components/types';
 import { useTaskPlanMutations } from './useTaskPlanMutations';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 import {
   appendAbsoluteReminderTrigger,
   buildTaskPlanUpdateRequest,
@@ -40,6 +40,7 @@ export interface TaskDetailPlanEditOptions {
 }
 
 export function useTaskDetailPlanEdits(options: TaskDetailPlanEditOptions) {
+  const taskHost = useTaskUiHost();
   const { t } = useI18n();
   const {
     updatePlanSafe,
@@ -100,7 +101,7 @@ export function useTaskDetailPlanEdits(options: TaskDetailPlanEditOptions) {
     const next = appendAbsoluteReminderTrigger(
       options.reminderTriggers.value,
       value,
-      Number(taskUiHost.getProductTime().now()),
+      Number(taskHost.getProductTime().now()),
     );
     if (!next) return;
     await saveReminderConfig(next);

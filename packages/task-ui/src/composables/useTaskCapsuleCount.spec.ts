@@ -5,9 +5,9 @@ import type { TaskOccurrenceClientDTO } from '@memoflow/task-contracts';
 import { endOfDayMs, startOfDayMs } from '@task-ui-test-host/shared/utils/product-time';
 import { mountTaskComposable } from './taskQueryTestUtils';
 import { useTaskCapsuleCount } from './useTaskCapsuleCount';
-import { taskUiHost } from '../task-ui-host';
-import { installTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
-installTaskUiHost();
+import { createTaskUiHost } from '@task-ui-test-host/di/task-ui-host';
+
+const taskHost = createTaskUiHost();
 
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
@@ -117,7 +117,7 @@ describe('Task capsule badge count', () => {
 
     // Same patch updateInstanceProjection applies after completing in the panel.
     runtime.queryClient.setQueriesData<TaskOccurrenceClientDTO[]>(
-      { queryKey: taskUiHost.taskOccurrenceQueryKeys.ranges('identity-1') },
+      { queryKey: taskHost.taskOccurrenceQueryKeys.ranges('identity-1') },
       (current) =>
         current?.map((item) =>
           item.id === today.id ? { ...item, status: 'Completed' as const } : item,

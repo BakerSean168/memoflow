@@ -218,9 +218,12 @@ import { CalendarDays, Check, Clock3, Timer } from '@lucide/vue';
 import { requireYmd, type Ymd } from '@memoflow/shared-primitives';
 import { translateResultErrorMessage as translateResultError } from '@memoflow/transport-contracts/result';
 import { padTwoDigits } from '@memoflow/time';
-import { taskUiHost } from '../../../task-ui-host';
-const ProductDatePicker = taskUiHost.components['ProductDatePicker'];
-const ProductInlineValidation = taskUiHost.components['ProductInlineValidation'];
+import { useTaskUiHost } from '../../../task-ui-host';
+
+const taskHost = useTaskUiHost();
+
+const ProductDatePicker = taskHost.components['ProductDatePicker'];
+const ProductInlineValidation = taskHost.components['ProductInlineValidation'];
 
 const { t } = useI18n();
 

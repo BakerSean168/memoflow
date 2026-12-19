@@ -7,7 +7,7 @@
  * open/close transitions only; it never reads or writes the plan.
  */
 import { ref } from 'vue';
-import { taskUiHost } from '../task-ui-host';
+import { useTaskUiHost } from '../task-ui-host';
 
 /** Inline property editors opened from the metadata chips. */
 export type TaskDetailPropertyEditor =
@@ -28,13 +28,14 @@ export interface TaskDetailEditorContext {
 }
 
 export function useTaskDetailEditors(context: TaskDetailEditorContext) {
+  const taskHost = useTaskUiHost();
   const activeProperty = ref<TaskDetailPropertyEditor | null>(null);
   const labelsPopoverOpen = ref(false);
   const showGoalEditor = ref(false);
   const showLabelsEditor = ref(false);
   const showReminderEditor = ref(false);
   const customReminderPickerOpen = ref(false);
-  const customReminderMinValue = ref(Number(taskUiHost.getProductTime().now()));
+  const customReminderMinValue = ref(Number(taskHost.getProductTime().now()));
 
   function setPropertyOpen(property: TaskDetailPropertyEditor, open: boolean): void {
     if (open) {
@@ -69,7 +70,7 @@ export function useTaskDetailEditors(context: TaskDetailEditorContext) {
   }
 
   function openCustomReminderPicker(): void {
-    customReminderMinValue.value = Number(taskUiHost.getProductTime().now());
+    customReminderMinValue.value = Number(taskHost.getProductTime().now());
     customReminderPickerOpen.value = true;
   }
 

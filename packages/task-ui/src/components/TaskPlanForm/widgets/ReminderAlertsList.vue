@@ -114,7 +114,9 @@ import {
 } from '@memoflow/ui-vue-shadcn';
 import { Plus, Trash2 } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
-import { taskUiHost } from '../../../task-ui-host';
+import { useTaskUiHost } from '../../../task-ui-host';
+
+const taskHost = useTaskUiHost();
 
 const { t } = useI18n();
 
@@ -185,7 +187,7 @@ const errorMessage = computed(() => {
 const formatAbsoluteTimeInput = (alert: ReminderAlert): string => {
   const value = alert.timing.absoluteTime;
   if (!value) return '';
-  return String(taskUiHost.getProductTime().input.timeValue(value.getTime()));
+  return String(taskHost.getProductTime().input.timeValue(value.getTime()));
 };
 
 const handleAbsoluteTimeChange = (timeValue: string, alertIndex: number) => {
@@ -199,7 +201,7 @@ const handleAbsoluteTimeChange = (timeValue: string, alertIndex: number) => {
       return;
     }
 
-    const time = taskUiHost.getProductTime();
+    const time = taskHost.getProductTime();
     const ymd = time.calendar.toYmd(time.now());
     const hm = time.input.parseTimeValue(timeValue);
     if (hm == null) return;
