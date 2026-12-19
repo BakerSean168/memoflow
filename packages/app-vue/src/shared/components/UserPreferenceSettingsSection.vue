@@ -13,16 +13,19 @@ import {
 } from '@memoflow/setting-contracts';
 import AppearanceSettings from './AppearanceSettings.vue';
 import LocaleSettings from './LocaleSettings.vue';
-import { useSettingUiHost } from '../setting-ui-host';
+import { useSettingUiHost } from '@memoflow/setting-ui/host';
+import {
+  applyAccent,
+  applyThemeMode,
+  isPreferenceTablesChanged,
+  usePresentationPreferenceStore,
+  useSettingsSectionReset,
+  useUserPreferences,
+} from '@memoflow/setting-ui/sections';
+import { SettingsStatusBlock } from '../../components/shared/settings';
+import { setProductTimePreferences } from '../utils/product-time';
+
 const settingHost = useSettingUiHost();
-
-const { SettingsStatusBlock } = settingHost.components;
-
-import { useUserPreferences } from '../composables/useUserPreferences';
-import { isPreferenceTablesChanged } from '../composables/preferenceChangeEvent';
-import { useSettingsSectionReset } from '../composables/useSettingsSectionReset';
-import { applyAccent, applyThemeMode } from '../composables';
-import { usePresentationPreferenceStore } from '../stores/presentation-preference-store';
 
 const presentationStore = usePresentationPreferenceStore();
 const {
@@ -82,7 +85,7 @@ function hydrateCanonicalPreferences(): void {
   presentationStore.syncFromUserPreferenceProfile(profile);
   applyThemeMode(presentationValue.theme, settingHost);
   applyAccent(presentationStore.resolveActiveAccent());
-  settingHost.setProductTimePreferences(profile);
+  setProductTimePreferences(profile);
 }
 
 async function handleAppearanceUpdate(value: {

@@ -4,16 +4,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import type { PreferenceNamespace, UserPreferenceProfile } from '@memoflow/setting-contracts';
 import { createTestPinia } from '@memoflow/test-utils';
-import { SETTING_SERVICE_KEY } from '@setting-ui-test-host/di/keys';
-import { createI18nPlugin } from '@setting-ui-test-host/plugins/i18n';
-import enUS from '@setting-ui-test-host/locales/en-US';
+import { SETTING_SERVICE_KEY } from '../../di/keys';
+import { createI18nPlugin } from '../../plugins/i18n';
+import enUS from '../../locales/en-US';
 import UserPreferenceSettingsSection from './UserPreferenceSettingsSection.vue';
 import LocaleSettings from './LocaleSettings.vue';
-import { usePresentationPreferenceStore } from '../stores/presentation-preference-store';
+import { createSettingUiHost, SETTING_UI_HOST_KEY } from '../../di/setting-ui-host';
 import {
+  usePresentationPreferenceStore,
   createSettingsSectionResetRegistry,
   SETTINGS_SECTION_RESET_KEY,
-} from '../composables/useSettingsSectionReset';
+} from '@memoflow/setting-ui/sections';
 
 const canonicalProfile: UserPreferenceProfile = {
   presentation: {
@@ -99,6 +100,7 @@ function mountSection(service = createService()) {
     global: {
       plugins: [pinia, i18n],
       provide: {
+        [SETTING_UI_HOST_KEY as symbol]: createSettingUiHost(),
         [SETTING_SERVICE_KEY as symbol]: service,
         [SETTINGS_SECTION_RESET_KEY as symbol]: resetRegistry,
       },

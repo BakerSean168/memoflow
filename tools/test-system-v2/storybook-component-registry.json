@@ -558,17 +558,17 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/AppearanceSettings.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/AppearanceSettings.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/AppearanceSettings.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/AppearanceSettings.stories.ts",
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/LocaleSettings.vue",
-      "package": "@memoflow/setting-ui",
+      "path": "packages/app-vue/src/shared/components/LocaleSettings.vue",
+      "package": "@memoflow/app-vue",
       "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/LocaleSettings.stories.ts",
+      "storyPath": "packages/app-vue/src/shared/components/LocaleSettings.stories.ts",
       "status": "present"
     },
     {

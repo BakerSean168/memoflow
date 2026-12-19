@@ -19,11 +19,18 @@
  * section is eager because it is the default landing view.
  */
 import { defineAsyncComponent, defineComponent, h, type Component } from 'vue';
-import { Bot, Database, History, Palette, Plug, Puzzle, ShieldCheck, Wrench } from '@lucide/vue';
+import { Bot, Database, History, Plug, Puzzle, ShieldCheck, Wrench } from '@lucide/vue';
 import type { SettingsSectionDescriptor } from '@memoflow/ui-host-contracts';
-import UserPreferenceSettingsSection from './components/UserPreferenceSettingsSection.vue';
 
-export { useSettingsSectionReset } from './composables/useSettingsSectionReset';
+export { useUserPreferences } from './composables/useUserPreferences';
+export { isPreferenceTablesChanged } from './composables/preferenceChangeEvent';
+export { applyAccent, applyThemeMode } from './composables/useThemeSync';
+export { usePresentationPreferenceStore } from './stores/presentation-preference-store';
+export {
+  createSettingsSectionResetRegistry,
+  SETTINGS_SECTION_RESET_KEY,
+  useSettingsSectionReset,
+} from './composables/useSettingsSectionReset';
 
 /**
  * Read-only web fallback for the Knowledge section.
@@ -87,7 +94,7 @@ const PluginSettingsSection = lazySection(
 /**
  * The sections owned by the Settings hub, in their stable navigation order.
  *
- * The app-vue runtime owns `shortcuts`, `startup` and `updates`. The domain sections
+ * The app-vue runtime owns `appearance`, `shortcuts`, `startup` and `updates`. The domain sections
  * `notifications`, `account`/`account-devices`/`account-applications`/
  * `account-tokens` and `knowledge` are intentionally absent: the Notifications
  * section is owned by `@memoflow/notification-ui`, the Account group by
@@ -97,16 +104,6 @@ const PluginSettingsSection = lazySection(
  */
 export function createSettingHubSections(): readonly SettingsSectionDescriptor[] {
   return [
-    {
-      id: 'appearance',
-      labelKey: 'setting.groups.appearance',
-      order: 10,
-      group: 'general',
-      groupLabelKey: 'setting.categories.general',
-      icon: Palette,
-      component: UserPreferenceSettingsSection,
-    },
-
     {
       id: 'ai',
       labelKey: 'setting.groups.aiProviders',

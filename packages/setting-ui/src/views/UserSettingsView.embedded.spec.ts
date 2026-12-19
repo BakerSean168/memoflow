@@ -141,7 +141,6 @@ describe('UserSettingsView embedded mode', () => {
     expect(
       createSettingHubSections().map((section) => [section.id, section.labelKey, section.order]),
     ).toEqual([
-      ['appearance', 'setting.groups.appearance', 10],
       ['ai', 'setting.groups.aiProviders', 40],
       ['ai-tools', 'setting.groups.aiTools', 50],
       ['ai-mcp', 'setting.groups.aiMcp', 60],
@@ -151,7 +150,7 @@ describe('UserSettingsView embedded mode', () => {
       ['plugins', 'setting.groups.plugins', 150],
     ]);
 
-    // The composition root adds shortcuts, desktop services and the domain sections in navigation order.
+    // The composition root adds appearance, shortcuts, desktop services and the domain sections in navigation order.
     const { wrapper, storeSpy } = await mountView(
       '/settings',
       { initialTab: 'appearance' },

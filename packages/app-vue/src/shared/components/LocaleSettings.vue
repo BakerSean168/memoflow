@@ -9,7 +9,7 @@
               emit('update:modelValue', {
                 ...modelValue,
                 language: parseLanguageSelectValue(
-                  settingHost.normalizeSelectString(value) ?? modelValue.language,
+                  normalizeSelectString(value) ?? modelValue.language,
                 ),
               })
           "
@@ -33,7 +33,7 @@
               emit('update:modelValue', {
                 ...modelValue,
                 timeZone: parseTimeZoneSelectValue(
-                  settingHost.normalizeSelectString(value) ?? modelValue.timeZone,
+                  normalizeSelectString(value) ?? modelValue.timeZone,
                 ),
               })
           "
@@ -57,7 +57,7 @@
               emit('update:modelValue', {
                 ...modelValue,
                 dateStyle: DateStyleSchema.parse(
-                  settingHost.normalizeSelectString(value) ?? modelValue.dateStyle,
+                  normalizeSelectString(value) ?? modelValue.dateStyle,
                 ),
               })
           "
@@ -81,7 +81,7 @@
               emit('update:modelValue', {
                 ...modelValue,
                 timeStyle: TimeStyleSchema.parse(
-                  settingHost.normalizeSelectString(value) ?? modelValue.timeStyle,
+                  normalizeSelectString(value) ?? modelValue.timeStyle,
                 ),
               })
           "
@@ -102,7 +102,7 @@
           :model-value="String(modelValue.weekStartsOn)"
           @update:model-value="
             (value) => {
-              const normalized = settingHost.normalizeSelectString(value);
+              const normalized = normalizeSelectString(value);
               if (normalized !== null) {
                 emit('update:modelValue', {
                   ...modelValue,
@@ -141,10 +141,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@memoflow/ui-vue-shadcn';
-import { useSettingUiHost } from '../setting-ui-host';
-const settingHost = useSettingUiHost();
-
-const { SettingsPropertyRow, SettingsSection } = settingHost.components;
+import { SettingsPropertyRow, SettingsSection } from '../../components/shared/settings';
+import { normalizeSelectString } from '../utils/normalize-select-string';
 import {
   DateStyleSchema,
   TimeStyleSchema,
