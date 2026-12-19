@@ -28,7 +28,7 @@ jobs:
   android-selftest:
     name: Android x86_64 emulator SQLite self-test
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       CHECKPOINT_DISABLE: '1'
       PRISMA_DISABLE_TELEMETRY: '1'
@@ -37,6 +37,9 @@ jobs:
       CI: 'true'
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      # GitHub-hosted Linux runners have no /dev/kvm; allow the emulator's
+      # software TCG fallback instead of aborting with -accel off.
+      ANDROID_I_WANT_MY_TCG: 'yes'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -75,10 +78,11 @@ jobs:
       - name: Run emulator self-test (first launch + force-stop relaunch)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
-          api-level: 35
+          api-level: 30
           arch: x86_64
           target: google_apis
-          profile: pixel_6
+          profile: pixel_2
+          emulator-boot-timeout: 1200
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
@@ -90,7 +94,7 @@ jobs:
             adb logcat -c
             adb shell am start -n top.bakersean.memoflow/.MainActivity
             first_ok=0
-            for i in $(seq 1 75); do
+            for i in $(seq 1 150); do
               adb logcat -d -v brief > "$OUT/logcat-first.txt" || true
               if grep -q 'mobile-selftest] done passed=true' "$OUT/logcat-first.txt"; then
                 first_ok=1
@@ -109,7 +113,7 @@ jobs:
             adb logcat -c
             adb shell am start -n top.bakersean.memoflow/.MainActivity
             second_ok=0
-            for i in $(seq 1 75); do
+            for i in $(seq 1 150); do
               adb logcat -d -v brief > "$OUT/logcat-second.txt" || true
               if grep -q 'mobile-selftest] done passed=true' "$OUT/logcat-second.txt" && grep -q 'persistedMarkerBeforeWrite=true' "$OUT/logcat-second.txt"; then
                 second_ok=1
