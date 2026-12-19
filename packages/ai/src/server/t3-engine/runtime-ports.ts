@@ -1,6 +1,9 @@
 import type {
+  AIChatPermissionMode,
   AssistantRuntimeChoice,
   AssistantRuntimeMessageView,
+  BusinessApproval,
+  BusinessApprovalDecision,
   HandoffExpectation,
   LocalAgentConnection,
   LocalAgentConnectionInput,
@@ -15,7 +18,6 @@ import type {
   PermissionCommand,
   PermissionSnapshot,
 } from '@memoflow/ai-contracts';
-import type { HandoffItem } from './native-handoff';
 
 export interface LocalAgentConnectionStorePort {
   listConnections(owner: string): Promise<LocalAgentConnection[]>;
@@ -167,14 +169,14 @@ export interface LocalAgentToolBridgePort {
     connectionId: string;
     conversationId: string;
     runId: string;
-    handoffItems?: ReadonlyMap<string, HandoffItem>;
+    handoffItems?: ReadonlyMap<string, import('./native-handoff').HandoffItem>;
     goalIntent?: string;
-    permissionMode?: import('@memoflow/ai-contracts').AIChatPermissionMode;
+    permissionMode?: AIChatPermissionMode;
     requestApproval?: (
       toolName: string,
       signal: AbortSignal,
-      business?: import('@memoflow/ai-contracts').BusinessApproval,
-    ) => Promise<boolean | import('@memoflow/ai-contracts').BusinessApprovalDecision>;
+      business?: BusinessApproval,
+    ) => Promise<boolean | BusinessApprovalDecision>;
   }): Promise<LocalAgentToolGrant>;
   permissions?(owner: string, command: PermissionCommand): Promise<PermissionSnapshot>;
   start?(): Promise<void>;

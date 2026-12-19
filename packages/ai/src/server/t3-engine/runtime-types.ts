@@ -16,7 +16,6 @@ import type { NativeAgentEvent, NativeAgentItem } from './native-events';
 import type { McpProviderSessionTools } from './mcp/mcp-session';
 import type { Driver } from './provider-core/driver';
 import type { AgentProviderRegistry } from './provider-core/provider-registry';
-import type { HandoffItem } from './native-handoff';
 import { buildContextHandoff } from './native-handoff';
 import { LocalAgentError } from '../../shared/local-agent-error';
 import { nativeIdentity } from './native-identity';
