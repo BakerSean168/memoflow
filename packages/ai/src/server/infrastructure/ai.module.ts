@@ -59,8 +59,6 @@ import type {
 import { createLogger } from '@memoflow/utils/logger';
 import { normalizeContribution } from '@memoflow/utils/shared';
 import { AI_PROVIDER_CATALOG } from '@memoflow/ai-contracts';
-import type { AIWorkflowRuntimePort } from '../application/ports/workflow-runtime.port';
-import type { LocalAgentRuntime } from '../t3-engine/runtime';
 import { AgentInstanceRegistry } from '../application/agent-instance/agent-instance.registry';
 import type { IAgentInstanceRepository } from '../application/agent-instance/agent-instance.repository';
 import { assembleCapabilities } from '../shared/assemble-capabilities';
@@ -167,14 +165,8 @@ export interface AIModuleDependencies {
   /** Host-owned atomic Provider+onboarding persistence boundary. */
   readonly providerOnboardingCommitPort?: IAIProviderOnboardingCommitPort;
 
-  readonly localAgentRuntime?: LocalAgentRuntime;
   /** Host-selected external Agent title execution; never falls back to a built-in runtime. */
   readonly conversationTitleGenerator?: ConstructorParameters<typeof UpdateConversationUseCase>[1];
-  /**
-   * Canonical workflow runtime seam. The BYOA-only product composes no
-   * implementation, so transports fail closed when it is absent.
-   */
-  readonly workflowRuntime?: AIWorkflowRuntimePort;
 
   /**
    * Knowledge-note persistence is an external collaborator.
@@ -327,27 +319,14 @@ export interface AIModuleInstance {
   readonly evaluationOperations: AIEvaluationOperationsPort;
   readonly conversationAttentionPort: IConversationAttentionPort | null;
   readonly conversationEvents?: ConversationEventSource;
-  readonly localAgentRuntime?: LocalAgentRuntime | null;
-  /** Canonical workflow execution surface; null in the BYOA-only product. */
-  readonly workflowRuntime: AIWorkflowRuntimePort | null;
   start(): Promise<void> | void;
   dispose(): Promise<void> | void;
 }
 
-/** Narrow instance view shared by the API and Desktop transport composers. */
+/** Profile-scoped business operations available over Desktop IPC. */
 export type AITransportModuleInstance = Pick<
   AIModuleInstance,
-  | 'providerManagement'
-  | 'assistantConversation'
-  | 'knowledge'
-  | 'evaluationOperations'
-  | 'conversationAttentionPort'
-  | 'conversationEvents'
-  | 'localAgentRuntime'
-  | 'agentRegistry'
-  | 'workflowRuntime'
-  | 'start'
-  | 'dispose'
+  'knowledge' | 'evaluationOperations' | 'start' | 'dispose'
 >;
 
 async function getKnowledgeIndexDiagnostics(
@@ -572,7 +551,6 @@ type BusinessDependencies = Pick<
   | 'executionRecordPort'
   | 'evaluationReportPort'
   | 'agentInstanceRepository'
-  | 'localAgentRuntime'
 >;
 
 function createBusinessServices(
@@ -584,13 +562,7 @@ function createBusinessServices(
     dependencies.knowledgeIngestionPort ?? new DeterministicKnowledgeIngestionAdapter();
   const knowledgeQueryPort =
     dependencies.knowledgeQueryPort ??
-    new OpenAICompatibleKnowledgeQueryAdapter(
-      openAICompatibleGateway,
-      dependencies.localAgentRuntime
-        ? (identityId, prompt, selection) =>
-            dependencies.localAgentRuntime!.executeReadOnly(identityId, prompt, selection)
-        : undefined,
-    );
+    new OpenAICompatibleKnowledgeQueryAdapter(openAICompatibleGateway);
   const hasKnowledgeIndexStack = Boolean(
     dependencies.knowledgeIndexRepository && dependencies.knowledgeSourcePort,
   );
@@ -633,13 +605,8 @@ function createBusinessServices(
   const agentRegistry = dependencies.agentInstanceRepository
     ? new AgentInstanceRegistry(
         dependencies.agentInstanceRepository,
-        dependencies.localAgentRuntime ? 'desktop' : 'web',
-        dependencies.localAgentRuntime
-          ? {
-              cancelConnection: (owner: string, connectionId: string) =>
-                dependencies.localAgentRuntime!.cancelConnection(owner, connectionId),
-            }
-          : undefined,
+        'web',
+        undefined,
         // A user-added ACP Agent's credential is minted into this same host vault.
         dependencies.providerSecretVault,
       )
@@ -659,9 +626,6 @@ function createBusinessServices(
           dependencies.executionRecordPort,
           dependencies.providerSecretVault,
           agentRegistry ?? undefined,
-          dependencies.localAgentRuntime
-            ? (identityId) => dependencies.localAgentRuntime!.getDefaultChoice(identityId)
-            : undefined,
         ),
         expand: new ExpandKnowledgeUseCase(
           providerConfigRepository,
@@ -675,9 +639,6 @@ function createBusinessServices(
           dependencies.executionRecordPort,
           dependencies.providerSecretVault,
           agentRegistry ?? undefined,
-          dependencies.localAgentRuntime
-            ? (identityId) => dependencies.localAgentRuntime!.getDefaultChoice(identityId)
-            : undefined,
         ),
         reindex: new ReindexKnowledgeUseCase(
           new ReindexAllKnowledgeUseCase(
@@ -698,13 +659,7 @@ function createBusinessServices(
 
   const analyticsQueryPort =
     dependencies.analyticsQueryPort ??
-    new OpenAICompatibleAnalyticsQueryAdapter(
-      openAICompatibleGateway,
-      dependencies.localAgentRuntime
-        ? (identityId, prompt) =>
-            dependencies.localAgentRuntime!.executeReadOnly(identityId, prompt)
-        : undefined,
-    );
+    new OpenAICompatibleAnalyticsQueryAdapter(openAICompatibleGateway);
   const analyticsQueryService: AIAnalyticsQueryService = dependencies.analyticsReadPort
     ? {
         isAvailable: true,
@@ -767,7 +722,7 @@ function businessPorts(
 
 /** Desktop needs knowledge and analytics without a conversation store or Agent registry. */
 export function createAIBusinessModule(
-  dependencies: Omit<BusinessDependencies, 'agentInstanceRepository' | 'localAgentRuntime'>,
+  dependencies: Omit<BusinessDependencies, 'agentInstanceRepository'>,
 ): Pick<AIModuleInstance, 'knowledge' | 'evaluationOperations' | 'start' | 'dispose'> {
   const transport = new ProviderSafeFetch({ policy: new ProviderEndpointPolicy() });
   const { services } = createBusinessServices(
@@ -818,8 +773,6 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
     supportsKnowledgeNotes,
     supportsKnowledgeQuery,
     supportsAnalyticsQuery: Boolean(dependencies.analyticsReadPort),
-    supportsAssistantRuntime: Boolean(dependencies.localAgentRuntime),
-    supportsWorkflowRuntime: Boolean(dependencies.workflowRuntime),
     supportsEvaluationReports: Boolean(dependencies.evaluationReportPort),
   });
 
@@ -924,9 +877,7 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
     evaluationOperations,
     conversationAttentionPort: dependencies.conversationAttentionPort ?? null,
     conversationEvents: conversationRepository.events,
-    localAgentRuntime: dependencies.localAgentRuntime ?? null,
     agentRegistry,
-    workflowRuntime: dependencies.workflowRuntime ?? null,
     start(): Promise<void> | void {
       if (started) {
         return;
@@ -953,14 +904,6 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
       }
 
       started = true;
-      // The local MCP host belongs to this Profile generation: bind (and publish
-      // the discovery endpoint) before any run so external clients can connect.
-      // Contribution start above stays synchronous (a failure throws synchronously
-      // after rollback, per the partial-start contract); only the runtime bind is
-      // returned as a promise for callers that await start().
-      // Provider setup and business services stay available even when the
-      // Desktop local Agent host cannot bind.
-      return dependencies.localAgentRuntime?.start();
     },
     async dispose(): Promise<void> {
       if (!started) {
@@ -969,9 +912,8 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
 
       started = false;
       try {
-        await dependencies.localAgentRuntime?.dispose();
-      } finally {
         for (const contribution of [...runtimeContributions].reverse()) contribution.stop();
+      } finally {
         try {
           try {
             await dependencies.conversationAttentionPort?.events?.dispose();

@@ -16,7 +16,6 @@
 
 export {
   createAIBusinessModule,
-  createAIModule,
   createAIBusinessRepositories,
   createAIPowerSyncRepositories,
   createAIPrismaRepositories,
@@ -45,7 +44,6 @@ export type {
   GoalSurfaceLeaseGrant,
 } from './server/application/ports/goal-surface-lease.port';
 export { AIEvaluationReportFileAdapter } from './server/infrastructure';
-export { LocalAgentRuntime, type LocalAgentSnapshotChange } from './server/t3-engine/runtime';
 export { AgentInstanceRegistry } from './server/application/agent-instance/agent-instance.registry';
 export {
   AgentInstanceReadService,
@@ -179,10 +177,6 @@ export {
   goalPanelSubmitOperationId,
 } from './server/permissions';
 export { createAiBusinessDataPresence } from './server/infrastructure/business-data-presence';
-export type {
-  AIWorkflowRuntimePort,
-  ExternalWorkflowInvocation,
-} from './server/application/ports/workflow-runtime.port';
 
 export type {
   PlatformContextService,

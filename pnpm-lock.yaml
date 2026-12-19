@@ -1207,9 +1207,6 @@ importers:
       '@memoflow/account-ui':
         specifier: workspace:*
         version: link:../../packages/account-ui
-      '@memoflow/ai-client':
-        specifier: workspace:*
-        version: link:../../packages/ai-client
       '@memoflow/app-vue':
         specifier: workspace:*
         version: link:../../packages/app-vue
