@@ -27,10 +27,10 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type {
-  LocalAgentConnectionStorePort,
   LocalAgentToolBridgePort,
   LocalAgentToolGrant,
 } from '../../../t3-engine/runtime-ports';
+import type { LocalAgentRepository } from '../powersync/local-agent.repository';
 import type {
   LocalMcpClientRepository,
   McpClientCredentialRef,
@@ -166,7 +166,7 @@ interface Grant {
   controller: AbortController;
 }
 interface Options {
-  store: LocalAgentConnectionStorePort;
+  store: LocalAgentRepository;
   permissions: PermissionRepository;
   isActive: () => boolean;
   registerTools(server: McpServer, context: LocalToolContext): void | Promise<void>;

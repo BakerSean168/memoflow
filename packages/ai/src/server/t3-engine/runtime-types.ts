@@ -28,6 +28,7 @@ import type {
 } from './runtime-ports';
 
 export type {
+  ArchivedLocalAgentTitleQuery,
   LocalAgentRuntimeStore,
   LocalAgentToolBridgePort,
   LocalAgentToolGrant,

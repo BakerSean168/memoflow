@@ -43,6 +43,7 @@ export interface LocalAgentStoredCheckpoint {
 /** Private session state that the persistence adapter keeps off public DTOs. */
 export interface LocalAgentStoredConversation extends LocalAgentConversation {
   connectionFingerprint: string;
+  historyOrderVersion?: 1;
   checkpoints?: LocalAgentStoredCheckpoint[];
   nativeSessionId: string | null;
   accountFingerprint: string | null;
