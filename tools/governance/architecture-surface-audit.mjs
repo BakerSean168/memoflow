@@ -279,6 +279,11 @@ function auditAiRuntimeAuthority(manifest) {
         violations.push(`${rule.ruleId}: composition ref "${ref}" missing in ${composition.file}`);
       }
     }
+    for (const ref of composition.forbiddenRefs ?? []) {
+      if (source.includes(ref)) {
+        violations.push(`${rule.ruleId}: retired ref "${ref}" found in ${composition.file}`);
+      }
+    }
   }
 
   for (const retiredFile of rule.retiredFiles) {

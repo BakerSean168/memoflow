@@ -1,27 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { AIChannels, AIStreamChannels } from './ipc-channels';
 
-/** AI-VNEXT-07: only the canonical Mastra Assistant/Workflow IPC runtime survives. */
-describe('AIChannels / AIStreamChannels vNext surface', () => {
-  it('keeps canonical Mastra request channels and runtime push events', () => {
-    expect(AIChannels.RUNTIME_ASSISTANT_START).toBe('ai:runtime:assistant:start');
-    expect(AIChannels.RUNTIME_ASSISTANT_CANCEL).toBe('ai:runtime:assistant:cancel');
-    expect(AIChannels.RUNTIME_ASSISTANT_HISTORY).toBe('ai:runtime:assistant:history');
-    expect(AIChannels.RUNTIME_ASSISTANT_DELETE).toBe('ai:runtime:assistant:delete');
-    expect(AIChannels.RUNTIME_USAGE_GET).toBe('ai:runtime:usage:get');
-    expect(AIChannels.RUNTIME_WORKFLOW_START).toBe('ai:runtime:workflow:start');
-    expect(AIChannels.RUNTIME_WORKFLOW_RESUME).toBe('ai:runtime:workflow:resume');
-    expect(AIChannels.RUNTIME_WORKFLOW_GET).toBe('ai:runtime:workflow:get');
-    expect(AIChannels.RUNTIME_WORKFLOW_LIST).toBe('ai:runtime:workflow:list');
-    expect(AIChannels.RUNTIME_WORKFLOW_CANCEL).toBe('ai:runtime:workflow:cancel');
-    expect(AIChannels.RUNTIME_WORKFLOW_GOAL_SURFACE_LEASE).toBe(
-      'ai:runtime:workflow:goal-surface-lease',
-    );
-    expect(AIChannels.AGENT_TOOLS).toBe('ai:agent-tools');
-    expect(AIChannels.MCP_OAUTH).toBe('ai:mcp:oauth');
-    expect(AIStreamChannels.RUNTIME_ASSISTANT_EVENT).toBe('ai:runtime:assistant:event');
-    expect(AIStreamChannels.RUNTIME_ASSISTANT_ERROR).toBe('ai:runtime:assistant:error');
-    expect(AIStreamChannels.LOCAL_AGENT_CATALOG).toBe('ai:local-agent:catalog');
+describe('native T3 host channels', () => {
+  it('exposes view and settings intents without workflow polling or usage queries', () => {
+    expect(AIChannels.T3_VIEW).toBe('ai:t3:view');
+    expect(AIStreamChannels.T3_SETTINGS).toBe('ai:t3:settings');
+    expect(AIChannels).not.toHaveProperty('RUNTIME_USAGE_GET');
+    expect(AIChannels).not.toHaveProperty('RUNTIME_WORKFLOW_GET');
   });
 
   it('does not reintroduce legacy message-stream or AssistantFacade IPC channels', () => {

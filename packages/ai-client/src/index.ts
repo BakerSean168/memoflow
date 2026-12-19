@@ -173,22 +173,9 @@ export {
   type AssistantRuntimeHandlers,
   type AssistantRuntimeMessageCommand,
 } from './runtime-assistant';
-export {
-  WorkflowRuntimeHttpClient,
-  WorkflowRuntimeIpcClient,
-  createWorkflowRuntimeHttpClient,
-  createWorkflowRuntimeIpcClient,
-  type WorkflowRuntimeClient,
-  type WorkspaceEventStreamOptions,
-} from './runtime-workflow';
+export { type WorkflowRuntimeClient, type WorkspaceEventStreamOptions } from './runtime-workflow';
 
-export {
-  RuntimeUsageHttpClient,
-  RuntimeUsageIpcClient,
-  createRuntimeUsageHttpClient,
-  createRuntimeUsageIpcClient,
-  type RuntimeUsageClient,
-} from './runtime-usage';
+export { type RuntimeUsageClient } from './runtime-usage';
 export { createLocalAgentIpcClient, type LocalAgentClient } from './local-agent';
 export { createAgentToolsIpcClient, type AgentToolsClient } from './agent-tools';
 export {

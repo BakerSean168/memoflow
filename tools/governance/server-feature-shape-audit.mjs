@@ -94,7 +94,11 @@ export function auditPackageShape(pkg, srcDir) {
   if (!existsSync(srcDir)) return null;
 
   const srcContents = readdirSync(srcDir);
-  const missingRootDirs = SERVER_FIRST_REQUIRED_DIRS.filter((dir) => !srcContents.includes(dir));
+  // T3 is Desktop-only. MemoFlow exposes business IPC, never an AI HTTP API (#1718).
+  if (pkg === 'ai' && srcContents.includes('api')) return { package: pkg, forbidden: ['api'] };
+  const missingRootDirs = SERVER_FIRST_REQUIRED_DIRS.filter(
+    (dir) => !(pkg === 'ai' && dir === 'api') && !srcContents.includes(dir),
+  );
   const standaloneClient = STANDALONE_CLIENT_PACKAGES.get(pkg);
   if (
     standaloneClient &&

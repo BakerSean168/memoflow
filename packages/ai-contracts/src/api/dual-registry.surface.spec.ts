@@ -486,28 +486,13 @@ import { describe, expect, it } from 'vitest';
   });
 }
 
-// --- AI-VNEXT-07 canonical assistant runtime surface ---
-{
-  describe('AI Assistant runtime is the single stream surface', () => {
-    const apiDir = __dirname;
-    const eventMap = readFileSync(resolve(apiDir, '../protocol/ai-event-map.ts'), 'utf8');
-    const rpcMap = readFileSync(resolve(apiDir, '../protocol/ai-rpc-map.ts'), 'utf8');
-
-    it('projects canonical AssistantRuntimeEvent instead of legacy message-stream payloads', () => {
-      expect(eventMap).toContain('AssistantRuntimeEvent');
-      expect(eventMap).toContain("'ai:runtime:assistant:event'");
-      expect(eventMap).not.toContain('StreamMessageDonePayload');
-      expect(eventMap).not.toContain('SendMessageRes');
-    });
-
-    it('RPC map exposes Mastra assistant start/history and no legacy message stream start', () => {
-      expect(rpcMap).toContain("'ai:runtime:assistant:start'");
-      expect(rpcMap).toContain("'ai:runtime:assistant:history'");
-      expect(rpcMap).not.toContain("'ai:chat:message:stream:start'");
-      expect(rpcMap).not.toContain('StreamMessageDonePayload');
-    });
-  });
-}
+it('keeps chat and provider transport out of the business RPC and event maps', () => {
+  const rpc = readFileSync(resolve(__dirname, '../protocol/ai-rpc-map.ts'), 'utf8');
+  const events = readFileSync(resolve(__dirname, '../protocol/ai-event-map.ts'), 'utf8');
+  expect(rpc).toContain("'ai:knowledge:query'");
+  expect(rpc).not.toMatch(/ai:(chat|runtime|provider):/);
+  expect(events).not.toContain('ai:runtime:');
+});
 
 // --- merged from token-usage-dual.surface.spec.ts ---
 {

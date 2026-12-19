@@ -3676,22 +3676,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/ai-client/src/runtime-usage.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-client/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-client/src/runtime-workflow.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-client/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/ai-contracts/src/api/agent-instance.dto.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14247,7 +14231,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 9
+      "fileCount": 7
     },
     {
       "id": "packages/ai-contracts/vitest.config.ts",
@@ -15349,7 +15333,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1270,
+    "unit": 1268,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,

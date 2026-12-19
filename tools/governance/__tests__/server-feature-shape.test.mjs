@@ -28,6 +28,16 @@ afterEach(() => {
 });
 
 describe('server feature shape semantic core', () => {
+  it('keeps AI desktop-only while retaining the API requirement for other packages', () => {
+    const src = makeSourceRoot({ omit: ['api'] });
+    expect(auditPackageShape('ai', src)).toBeNull();
+    expect(auditPackageShape('goal', src)).toEqual({ package: 'goal', missing: ['api'] });
+    expect(auditPackageShape('ai', makeSourceRoot())).toEqual({
+      package: 'ai',
+      forbidden: ['api'],
+    });
+  });
+
   it('accepts Setting server/preferences without reviving an empty server/domain directory', () => {
     const src = makeSourceRoot({ semanticCore: 'preferences' });
     expect(auditPackageShape('setting', src)).toBeNull();

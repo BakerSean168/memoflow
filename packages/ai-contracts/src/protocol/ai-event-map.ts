@@ -5,9 +5,8 @@ import type { AIConversationUpdatedEvent } from '../domain/events/ai-conversatio
 import type { AIProviderConfigCreatedEvent } from '../domain/events/ai-provider-config-created.event';
 import type { AIProviderConfigModelsUpdatedEvent } from '../domain/events/ai-provider-config-models-updated.event';
 import type { AIProviderConfigSetDefaultEvent } from '../domain/events/ai-provider-config-set-default.event';
-import type { AssistantRuntimeEvent } from '../api/ai-runtime.dto';
 
-/** AI domain events plus the canonical BYOA Assistant transport projection. */
+/** AI domain events. */
 export type AIEventMap = {
   'ai:conversation-created': AIConversationCreatedEvent;
   'ai:conversation-updated': AIConversationUpdatedEvent;
@@ -16,13 +15,4 @@ export type AIEventMap = {
   'ai:provider-config-created': AIProviderConfigCreatedEvent;
   'ai:provider-config-models-updated': AIProviderConfigModelsUpdatedEvent;
   'ai:provider-config-set-default': AIProviderConfigSetDefaultEvent;
-  'ai:runtime:assistant:event': {
-    streamId: string;
-    event: AssistantRuntimeEvent;
-  };
-  'ai:runtime:assistant:error': {
-    streamId: string;
-    code: string;
-    message: string;
-  };
 };
