@@ -61,7 +61,7 @@ export { LocalConversationExternalReadSource } from './server/infrastructure/ada
 export {
   LOCAL_CONVERSATION_EXTERNAL_FIELD_WHITELIST,
   registerLocalConversationReadTools,
-} from './server/t3-engine/local-conversation-tools';
+} from './server/infrastructure/adapters/mcp/local-conversation-tools';
 export {
   projectAIOwnerActivity,
   mergeAIActivityItems,

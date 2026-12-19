@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { GatewayReadError } from '@memoflow/agent-gateway';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { ASSISTANT_CONVERSATION_EXTERNAL_LIMITS } from '../application/services/assistant-conversation-external-projection';
-import type { AssistantConversationExternalReadPort } from '../application/ports/assistant-conversation-external-read.port';
+import { ASSISTANT_CONVERSATION_EXTERNAL_LIMITS } from '../../../application/services/assistant-conversation-external-projection';
+import type { AssistantConversationExternalReadPort } from '../../../application/ports/assistant-conversation-external-read.port';
 
 interface LocalConversationToolContext extends ExecutionContext {
   authorize(scope: string): Promise<void>;
