@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { z } from 'zod';
-import { LocalAgentToolBridge } from './local-tool-bridge';
+import { LocalAgentToolBridge } from '../infrastructure/adapters/mcp/local-agent-tool-bridge';
 import { LocalAgentRepository } from '../infrastructure/adapters/powersync/local-agent.repository';
 import { LocalGatewayAuditRepository } from '../infrastructure/adapters/powersync/local-gateway-audit.repository';
 import { LocalMcpClientRepository } from '../infrastructure/adapters/powersync/local-mcp-client.repository';

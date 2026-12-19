@@ -51,7 +51,6 @@ import {
   type HandoffDigest,
   type HandoffPlan,
   type LocalAgentRuntimeOptions,
-  type LocalAgentToolGrant,
   type MessageInput,
 } from './runtime-types';
 import { MEMOFLOW_WORKFLOW_INSTRUCTIONS } from '@memoflow/agent-gateway';
@@ -117,13 +116,7 @@ export interface RuntimeRunContext {
     conversationId: string,
     work: () => Promise<T>,
   ): Promise<T>;
-  verifyMcpConnectivity?(
-    grant: LocalAgentToolGrant,
-    options?: unknown,
-  ): Promise<{ ok: boolean; tools?: readonly string[] }>;
 }
-
-import { verifyLocalAgentMcpConnectivity } from './local-tool-bridge';
 
 export async function* dispatchMessage(
   ctx: RuntimeRunContext,
@@ -422,10 +415,10 @@ export async function* streamAdmittedRun(
       run.grant &&
       (run.grant.url.startsWith('http://') || run.grant.url.startsWith('https://'))
     ) {
-      const check = await verifyLocalAgentMcpConnectivity(run.grant, {
+      const check = await ctx.options.bridge?.verifyMcpConnectivity?.(run.grant, {
         requiredWriteScopes: connection.writeScopes,
       });
-      if (!check.ok) {
+      if (!check?.ok) {
         throw new LocalAgentError('LOCAL_AGENT_TOOLS_UNAVAILABLE');
       }
       run.grant.toolNames = check.tools;
