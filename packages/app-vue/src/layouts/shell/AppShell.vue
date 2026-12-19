@@ -53,13 +53,16 @@ import {
   createConversationSelectionStore,
 } from './conversation-selection';
 import AIChatView from '@memoflow/ai-ui/views/AIChatView.vue';
-import type { ConversationSummary } from '@memoflow/ai-ui/composables/types';
 import { PanelLeft, SquarePen, X } from '@lucide/vue';
 import AIWorkspacePane from './AIWorkspacePane.vue';
 import ShellWorkspace from './ShellWorkspace.vue';
 import type { WindowHeaderCapsule } from './window-header-capsule';
 import type { CalendarEventItem } from '@memoflow/schedule-ui';
-import ConversationSidebar, { type ArchivedConversationEntry } from './ConversationSidebar.vue';
+import ConversationSidebar from './ConversationSidebar.vue';
+import {
+  useShellConversationSurface,
+  type ShellConversationChatView,
+} from './useShellConversationSurface';
 import { DialogDraftScopeKey } from './dialog-draft-store';
 import { useDesktopProfiles } from '../../shared/composables/useDesktopProfiles';
 import { z } from 'zod';
@@ -77,8 +80,6 @@ import { keyboard } from '../../shared/keyboard/runtime';
 import { keyboardModules } from '../../shared/keyboard/commands';
 import { nextTick } from 'vue';
 import { defaultModuleCapsules } from '../../di/navigation';
-import { getProductTime } from '../../shared/utils/product-time';
-
 const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
@@ -173,67 +174,23 @@ async function handleShellSidebarToggle() {
   aiWorkspaceRef.value?.toggle();
 }
 
-const conversationStatuses = computed(() => aiRef.value?.conversationStatuses ?? {});
-const conversations = computed<ConversationSummary[]>(
-  () => (aiRef.value?.conversationList ?? []) as ConversationSummary[],
-);
-
-function conversationTimestamp(item: ConversationSummary): number {
-  const raw =
-    (item as { updatedAt?: unknown }).updatedAt ?? (item as { createdAt?: unknown }).createdAt ?? 0;
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : 0;
-}
-
-/** 今天 / 近 7 天 / 更早（本地时区自然日边界，V2 §5）。 */
-const conversationGroups = computed(() => {
-  const time = getProductTime();
-  const todayMs = Number(time.calendar.startOfDay(Date.now()));
-  const weekMs = Number(time.calendar.addDays(todayMs, -6));
-
-  const buckets: Record<
-    'today' | 'last7Days' | 'earlier',
-    { id: string; title: string; timestamp: number }[]
-  > = {
-    today: [],
-    last7Days: [],
-    earlier: [],
-  };
-  for (const item of conversations.value.filter((item) => item.status !== 'Archived')) {
-    const ts = conversationTimestamp(item);
-    const entry = {
-      id: String(item.id),
-      title: (item as { name?: string }).name || t('common.untitled'),
-      timestamp: ts,
-    };
-    if (ts >= todayMs) buckets.today.push(entry);
-    else if (ts >= weekMs) buckets.last7Days.push(entry);
-    else buckets.earlier.push(entry);
-  }
-  for (const bucket of Object.values(buckets)) {
-    bucket.sort((a, b) => b.timestamp - a.timestamp);
-  }
-  return (
-    [
-      {
-        labelKey: 'shell.conversation.today',
-        items: buckets.today.map(({ id, title }) => ({ id, title })),
-      },
-      {
-        labelKey: 'shell.conversation.last7Days',
-        items: buckets.last7Days.map(({ id, title }) => ({ id, title })),
-      },
-      {
-        labelKey: 'shell.conversation.earlier',
-        items: buckets.earlier.map(({ id, title }) => ({ id, title })),
-      },
-    ] as const
-  ).filter((group) => group.items.length > 0);
+// ── 会话面（投影 / 动作在 useShellConversationSurface，数据经 defineExpose 上浮） ──
+const {
+  conversationStatuses,
+  conversationGroups,
+  archivedConversations,
+  activeConversationId,
+  selectConversation: handleSelectConversation,
+  newConversation: handleNewConversation,
+  archiveConversation: handleArchiveConversation,
+  restoreConversation: handleRestoreConversation,
+  bulkConversationAction: handleBulkConversationAction,
+  changeArchivePage: handleChangeArchivePage,
+  deleteConversation: handleDeleteConversation,
+} = useShellConversationSurface({
+  chatView: computed(() => aiRef.value as ShellConversationChatView | null),
+  closeOverlaySidebar,
 });
-
-const activeConversationId = computed<string | null>(
-  () => (aiRef.value?.chatConversationId as string | undefined) || null,
-);
 /**
  * 面板内的专注开关：视口强制的 focus 由面板改发 collapse-panel（#965），
  * 这里只处理几何允许时真正的 focus ⇄ split 切换。
@@ -242,63 +199,6 @@ function handleToggleWorkspaceFocus(): void {
   store.toggleFocus();
   // 用户偏好与 viewport 临时约束分开；窄屏仍需满足几何下限。
   onViewportGeometryChange();
-}
-
-async function handleSelectConversation(id: string) {
-  const summary = conversations.value.find((item) => String(item.id) === id);
-  if (!summary) return;
-  await aiRef.value?.selectConversation(summary);
-  closeOverlaySidebar();
-}
-
-/**
- * 已归档投影：侧栏专属分区与恢复动作共用 #804 的归档数据通路
- * （useConversationProjection 的 Archived 分页 + setConversationStatus）。
- */
-const archivedConversations = computed<ArchivedConversationEntry[]>(() => {
-  const time = getProductTime();
-  const search = aiRef.value?.archiveSearch;
-  const rows = search?.archiveSearchTitle.value.trim()
-    ? search.archiveSearchRows.value
-    : conversations.value;
-  return rows
-    .filter((item) => item.status === 'Archived')
-    .map((item) => {
-      const ts = conversationTimestamp(item);
-      return {
-        id: String(item.id),
-        title: item.name || t('common.untitled'),
-        time: ts ? time.format.relative(ts) : '',
-      };
-    });
-});
-function handleArchiveConversation(id: string) {
-  void aiRef.value?.archiveConversation(id);
-}
-function handleRestoreConversation(id: string) {
-  void aiRef.value?.restoreConversation(id);
-}
-async function handleBulkConversationAction(
-  action: 'archive' | 'restore' | 'delete',
-  ids: string[],
-) {
-  const view = aiRef.value;
-  if (!view) return ids.map((id) => ({ id, success: false }));
-  if (action === 'archive') return view.archiveConversations(ids);
-  if (action === 'delete') return view.deleteConversations(ids);
-  return view.restoreConversations(ids);
-}
-function handleChangeArchivePage(direction: number) {
-  void aiRef.value?.changeArchivePage(direction);
-}
-function handleDeleteConversation(id: string) {
-  void aiRef.value?.deleteConversation(id);
-}
-
-/** 会话生命周期只更新 AI 区域，保留业务工作区与草稿。 */
-function handleNewConversation() {
-  closeOverlaySidebar();
-  aiRef.value?.startNewConversation('chat');
 }
 
 // ── 用户 / 账户入口（顶部账户菜单，§9） ──
