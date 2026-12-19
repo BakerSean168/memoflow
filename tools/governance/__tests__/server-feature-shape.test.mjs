@@ -59,6 +59,18 @@ describe('server feature shape semantic core', () => {
     });
   });
 
+  it('accepts the AI package without an HTTP transport layer', () => {
+    // T3 is Desktop-only: AI business transport lives in `src/electron`, so the
+    // retired `server/transport` controllers must not be required back.
+    const src = makeSourceRoot({ omit: ['api', 'server/transport'] });
+    expect(auditPackageShape('ai', src)).toBeNull();
+    const goalSrc = makeSourceRoot({ omit: ['server/transport'] });
+    expect(auditPackageShape('goal', goalSrc)).toEqual({
+      package: 'goal',
+      missing: ['server/transport'],
+    });
+  });
+
   it('accepts an extracted standalone client package for the client root requirement', () => {
     // notification-client (#630) and task-client (#635) own the extracted client
     // surfaces, exactly like goal-client and schedule-client; packages without one
