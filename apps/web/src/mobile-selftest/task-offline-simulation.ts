@@ -126,7 +126,7 @@ async function composeTaskClient(
 
 async function pendingCount(db: PowerSyncDatabase): Promise<number> {
   const row = await db.get<{ count: number }>(
-    'SELECT COUNT(*) AS count FROM ps_crud WHERE json_extract(data, \'$.type\') IN (\'task_plans\', \'task_occurrences\', \'task_plan_history\')',
+    "SELECT COUNT(*) AS count FROM ps_crud WHERE json_extract(data, '$.type') IN ('task_plans', 'task_occurrences', 'task_plan_history')",
   );
   return typeof row?.count === 'number' ? row.count : 0;
 }
@@ -141,7 +141,12 @@ class WatchProbe {
   firstFrameMs = -1;
   private startedAt = performance.now();
   private controller = new AbortController();
-  private waiters: Array<{ target: number; resolve: () => void; reject: (e: Error) => void; timer: number }> = [];
+  private waiters: Array<{
+    target: number;
+    resolve: () => void;
+    reject: (e: Error) => void;
+    timer: number;
+  }> = [];
   private error: Error | null = null;
 
   constructor(
@@ -152,7 +157,9 @@ class WatchProbe {
   start(): void {
     void (async () => {
       try {
-        for await (const _frame of this.db.watch(this.sql, [], { signal: this.controller.signal })) {
+        for await (const _frame of this.db.watch(this.sql, [], {
+          signal: this.controller.signal,
+        })) {
           this.frames += 1;
           if (this.firstFrameMs < 0) this.firstFrameMs = performance.now() - this.startedAt;
           for (const waiter of this.waiters.slice()) {
@@ -287,7 +294,8 @@ async function run(): Promise<TaskOfflineEvidence> {
       if (!planId.startsWith('ITaskPlanId_')) throw new Error('plan id missing prefix');
       if (result.data.occurrenceCount < 1) throw new Error('expected generated occurrence');
       const list = await client.listPlans({});
-      if (!list.ok || list.data.plans.length !== 1) throw new Error('listPlans did not see local plan');
+      if (!list.ok || list.data.plans.length !== 1)
+        throw new Error('listPlans did not see local plan');
       return `planId=${planId} occurrenceCount=${result.data.occurrenceCount} listTotal=${list.data.total}`;
     });
 
@@ -349,7 +357,8 @@ async function run(): Promise<TaskOfflineEvidence> {
       const plan = list.data.plans[0]!;
       if (plan.name !== 'Offline Task Edited') throw new Error('edited name lost after reopen');
       const occ = await composedReopened.client.getOccurrence(occurrenceId);
-      if (!occ.ok || occ.data.status !== 'Completed') throw new Error('completion lost after reopen');
+      if (!occ.ok || occ.data.status !== 'Completed')
+        throw new Error('completion lost after reopen');
       const pendingAfterReopen = await pendingCount(reopened);
       return `name=${plan.name} occurrenceStatus=${occ.data.status} ps_crud_task_rows=${pendingAfterReopen} occurrences=${await countRow(reopened, 'task_occurrences')}`;
     });
@@ -358,7 +367,8 @@ async function run(): Promise<TaskOfflineEvidence> {
     await phase('connector-credentials-and-upload', async () => {
       const requests: Array<{ url: string; init?: RequestInit }> = [];
       const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
         requests.push({ url, init });
         if (url.endsWith('/powersync/token')) {
           return new Response(

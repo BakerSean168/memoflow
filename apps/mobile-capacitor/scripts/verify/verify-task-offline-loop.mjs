@@ -9,14 +9,7 @@
  * `apps/mobile-capacitor/.selftest-evidence/task-offline-loop.json` (git-ignored).
  */
 import { spawn } from 'node:child_process';
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 
@@ -32,7 +25,14 @@ const outFile = path.resolve(
 );
 const pageDir = path.join(appDir, '.selftest-evidence', 'task-offline-page');
 const port = Number(process.env.TASK_OFFLINE_PORT ?? 5176);
-const entry = path.join(repoRoot, 'apps', 'web', 'src', 'mobile-selftest', 'task-offline-simulation.ts');
+const entry = path.join(
+  repoRoot,
+  'apps',
+  'web',
+  'src',
+  'mobile-selftest',
+  'task-offline-simulation.ts',
+);
 
 function copyDir(source, destination) {
   cpSync(source, destination, { recursive: true });
