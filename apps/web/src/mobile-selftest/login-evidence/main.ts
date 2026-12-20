@@ -29,6 +29,7 @@ import { readPresentationPreferenceState } from '../../auth/presentation';
 import { getWebRuntime, initWebRuntime } from '../../platform/mobile/runtime';
 import { isCapacitorNative } from '../../platform/mobile/capacitor';
 import { writeServerSelection } from '../../platform/mobile/server-selection';
+import { loadWebAuthCapabilities } from '../../auth/capabilities';
 import '../../styles/index.css';
 
 interface PhaseOutcome {
@@ -173,6 +174,22 @@ async function bootstrapAuthPage(serverUrl: string): Promise<void> {
   // resolves, so the bundled login page shows it (never the production default).
   writeServerSelection({ kind: 'self-hosted', baseUrl: serverUrl });
   await initWebRuntime();
+  const bridgeWindow = window as unknown as {
+    CapacitorWebFetch?: unknown;
+    Capacitor?: { getServerUrl?: () => string };
+  };
+  const rawFetch = bridgeWindow.CapacitorWebFetch;
+  const patchedFetch =
+    typeof rawFetch === 'function' && String(window.fetch).includes('CapacitorWebFetch');
+  log(
+    `[login-evidence] bridge rawFetch=${typeof rawFetch} patchedFetch=${patchedFetch} serverBase=${String(
+      bridgeWindow.Capacitor?.getServerUrl?.() ?? 'none',
+    )} authBase=${getWebRuntime().authBaseUrl}`,
+  );
+  if (patchedFetch && typeof rawFetch === 'function') {
+    log('[login-evidence] restoring raw WebView fetch (bridge fetch patch detected)');
+    window.fetch = rawFetch as typeof fetch;
+  }
   log(`[login-evidence] runtime mode=${getWebRuntime().mode} native=${isCapacitorNative()}`);
   // Warm the async server-picker chunk and surface a real (non-`[object Object]`)
   // reason in logcat if the old WebView cannot execute it.
@@ -206,7 +223,23 @@ async function phaseServerEntry(serverUrl: string): Promise<string> {
   return `footer="${text}" target="${serverUrl}"`;
 }
 
-async function phaseGithubEntry(): Promise<string> {
+async function phaseGithubEntry(serverUrl: string): Promise<string> {
+  log(
+    `[login-evidence] github phase runtime=${getWebRuntime().mode}/${getWebRuntime().authBaseUrl}`,
+  );
+  try {
+    const caps = await loadWebAuthCapabilities();
+    log(`[login-evidence] capabilities loader probe github=${String(caps.github)}`);
+  } catch (error) {
+    log(`[login-evidence] capabilities loader probe failed: ${errorText(error)}`);
+  }
+  try {
+    const direct = await fetch(`${serverUrl}/api/auth/capabilities`, { credentials: 'omit' });
+    const body = await direct.text();
+    log(`[login-evidence] capabilities plain probe -> HTTP ${direct.status} ${body.slice(0, 80)}`);
+  } catch (error) {
+    log(`[login-evidence] capabilities plain probe failed: ${errorText(error)}`);
+  }
   const button = await waitFor('[data-testid="login-github-button"]', 30000);
   const label = normalize(button.textContent);
   check(label.length > 0, `GitHub entry has no visible label: "${label}"`);
@@ -222,12 +255,23 @@ async function phaseDeviceAuthorization(serverUrl: string): Promise<string> {
   } catch (error) {
     log(`[login-evidence] healthz probe failed: ${errorText(error)}`);
   }
-  const response = await fetch(`${serverUrl}/api/auth/device/code`, {
-    method: 'POST',
-    credentials: 'omit',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ client_id: 'memoflow-mobile' }),
-  });
+  const postCode = (requestFetch: typeof fetch) =>
+    requestFetch(`${serverUrl}/api/auth/device/code`, {
+      method: 'POST',
+      credentials: 'omit',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ client_id: 'memoflow-mobile' }),
+    });
+  let response: Response;
+  try {
+    response = await postCode(fetch);
+  } catch (error) {
+    log(`[login-evidence] device/code fetch failed: ${errorText(error)}`);
+    const rawFetch = (window as unknown as { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch;
+    if (typeof rawFetch !== 'function') throw error;
+    log('[login-evidence] device/code retrying with raw WebView fetch');
+    response = await postCode(rawFetch);
+  }
   const body = await response.text();
   check(
     response.ok,
@@ -279,16 +323,18 @@ async function phaseServerSwitch(): Promise<string> {
     footer.querySelector<HTMLElement>('[aria-haspopup]') ??
     footer.querySelector<HTMLElement>('button');
   if (!trigger) throw new Error('server footer has no trigger');
+  const innerButton = trigger.querySelector<HTMLElement>('button');
   log(
-    `[login-evidence] picker trigger tag=${String(trigger.tagName)} disabled=${String(trigger.getAttribute('disabled'))} haspopup=${String(trigger.getAttribute('aria-haspopup'))}`,
+    `[login-evidence] picker trigger tag=${String(trigger.tagName)} disabled=${String(trigger.getAttribute('disabled'))} haspopup=${String(trigger.getAttribute('aria-haspopup'))} inner=${innerButton !== null}`,
   );
   const isOpen = () => String(trigger.getAttribute('aria-expanded')) === 'true';
   const findOfficial = () =>
     document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
   let official = findOfficial();
-  for (let attempt = 0; attempt < 10 && !official; attempt += 1) {
+  for (let attempt = 0; attempt < 12 && !official; attempt += 1) {
+    const target = attempt % 2 === 0 ? trigger : (innerButton ?? trigger);
     if (!isOpen()) {
-      trigger.click();
+      target.click();
       await sleep(400);
     }
     for (let i = 0; i < 12 && !official; i += 1) {
@@ -296,13 +342,16 @@ async function phaseServerSwitch(): Promise<string> {
       official = findOfficial();
     }
     if (!official && !isOpen()) {
-      trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0, detail: 1 }));
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0, detail: 1 }));
       await sleep(400);
       for (let i = 0; i < 12 && !official; i += 1) {
         await sleep(250);
         official = findOfficial();
       }
     }
+    log(
+      `[login-evidence] picker attempt=${attempt} targetTag=${String(target.tagName)} expanded=${String(trigger.getAttribute('aria-expanded'))} official=${official !== null}`,
+    );
   }
   if (!official) {
     throw new Error(
@@ -389,7 +438,7 @@ async function runEvidence(): Promise<void> {
     // The real login page mounts asynchronously; wait for its root first.
     await waitFor('[data-testid="web-auth-page"]', 30000);
     await record('server-entry', '① 首启登录页服务器入口可见', () => phaseServerEntry(serverUrl));
-    await record('github-entry', '③ GitHub 登录入口可见', () => phaseGithubEntry());
+    await record('github-entry', '③ GitHub 登录入口可见', () => phaseGithubEntry(serverUrl));
     await record('device-auth', '③ 设备授权端点可用（无真实账号/凭据）', () =>
       phaseDeviceAuthorization(serverUrl),
     );
