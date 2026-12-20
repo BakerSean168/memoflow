@@ -214,6 +214,14 @@ async function phaseGithubEntry(): Promise<string> {
 }
 
 async function phaseDeviceAuthorization(serverUrl: string): Promise<string> {
+  // Diagnostic: prove whether the device can read a simple same-origin-allowed GET
+  // from the throwaway backend (distinguishes network/cleartext from CORS preflight).
+  try {
+    const probe = await fetch(`${serverUrl}/healthz`, { credentials: 'omit' });
+    log(`[login-evidence] healthz probe -> HTTP ${probe.status}`);
+  } catch (error) {
+    log(`[login-evidence] healthz probe failed: ${errorText(error)}`);
+  }
   const response = await fetch(`${serverUrl}/api/auth/device/code`, {
     method: 'POST',
     credentials: 'omit',
