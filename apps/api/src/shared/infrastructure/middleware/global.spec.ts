@@ -8,8 +8,12 @@ import { applyGlobalMiddleware } from './global';
 
 // api:test shares a module cache. Load the host with this file's env mock
 // and discard the mocked modules before the next suite imports them.
-vi.hoisted(() => { vi.resetModules(); });
-afterAll(() => { vi.resetModules(); });
+vi.hoisted(() => {
+  vi.resetModules();
+});
+afterAll(() => {
+  vi.resetModules();
+});
 
 vi.mock('../config/env.js', () => ({
   env: { MEMOFLOW_WEB_URL: 'https://app.example.test', EAG_READ_PILOT_ENABLED: false },
