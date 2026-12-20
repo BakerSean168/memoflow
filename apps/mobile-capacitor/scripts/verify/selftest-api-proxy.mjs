@@ -102,13 +102,21 @@ const server = createServer(async (request, response) => {
     const responseHeaders = {};
     upResponse.headers.forEach((value, key) => {
       const lower = key.toLowerCase();
+      // Drop upstream CORS/CSP/transport headers: the WebView rejects a response
+      // carrying TWO Access-Control-Allow-Origin values (upstream's `*` plus our
+      // echoed origin), which surfaces as `TypeError: Failed to fetch`. We set a
+      // single, explicit allow-origin below.
       if (
+        lower.startsWith('access-control-') ||
         [
           'content-encoding',
           'content-length',
           'transfer-encoding',
           'connection',
           'keep-alive',
+          'vary',
+          'content-security-policy',
+          'content-security-policy-report-only',
         ].includes(lower)
       ) {
         return;
@@ -116,6 +124,8 @@ const server = createServer(async (request, response) => {
       responseHeaders[key] = value;
     });
     responseHeaders['Access-Control-Allow-Origin'] = origin || 'http://localhost';
+    responseHeaders['Access-Control-Allow-Credentials'] = 'true';
+    responseHeaders['Access-Control-Expose-Headers'] = 'X-Request-Id';
     responseHeaders['Vary'] = 'Origin';
 
     const responseBody = await upResponse.bytes();

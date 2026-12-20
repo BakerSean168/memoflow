@@ -318,44 +318,56 @@ async function phaseEmailRegisterSignIn(serverUrl: string): Promise<string> {
 }
 
 async function phaseServerSwitch(): Promise<string> {
-  const footer = await waitFor('[data-testid="auth-server-selection"]', 10000);
-  const trigger =
-    footer.querySelector<HTMLElement>('[aria-haspopup]') ??
-    footer.querySelector<HTMLElement>('button');
-  if (!trigger) throw new Error('server footer has no trigger');
-  const innerButton = trigger.querySelector<HTMLElement>('button');
-  log(
-    `[login-evidence] picker trigger tag=${String(trigger.tagName)} disabled=${String(trigger.getAttribute('disabled'))} haspopup=${String(trigger.getAttribute('aria-haspopup'))} inner=${innerButton !== null}`,
-  );
-  const isOpen = () => String(trigger.getAttribute('aria-expanded')) === 'true';
+  const getFooter = () =>
+    document.querySelector<HTMLElement>('[data-testid="auth-server-selection"]');
+  const getTrigger = (): HTMLElement | null => {
+    const footer = getFooter();
+    if (!footer) return null;
+    return (
+      footer.querySelector<HTMLElement>('[aria-haspopup]') ??
+      footer.querySelector<HTMLElement>('button')
+    );
+  };
   const findOfficial = () =>
     document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
+  await waitFor('[data-testid="auth-server-selection"]', 10000);
+  let trigger = getTrigger();
+  if (!trigger) throw new Error('server footer has no trigger');
+  let captured = 0;
+  trigger.addEventListener('click', () => {
+    captured += 1;
+  });
+  log(
+    `[login-evidence] picker trigger tag=${String(trigger.tagName)} disabled=${String(trigger.getAttribute('disabled'))} haspopup=${String(trigger.getAttribute('aria-haspopup'))} inner=${trigger.querySelector('button') !== null}`,
+  );
+  const expandedNow = () => String(getTrigger()?.getAttribute('aria-expanded')) === 'true';
   let official = findOfficial();
-  for (let attempt = 0; attempt < 12 && !official; attempt += 1) {
-    const target = attempt % 2 === 0 ? trigger : (innerButton ?? trigger);
-    if (!isOpen()) {
-      target.click();
-      await sleep(400);
+  for (let attempt = 0; attempt < 10 && !official; attempt += 1) {
+    trigger = getTrigger();
+    if (!trigger) throw new Error('server footer has no trigger');
+    if (!expandedNow()) {
+      trigger.click();
+      await sleep(600);
     }
-    for (let i = 0; i < 12 && !official; i += 1) {
+    for (let i = 0; i < 8 && !official; i += 1) {
       await sleep(250);
       official = findOfficial();
     }
-    if (!official && !isOpen()) {
-      target.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0, detail: 1 }));
-      await sleep(400);
-      for (let i = 0; i < 12 && !official; i += 1) {
+    if (!official && !expandedNow()) {
+      trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0, detail: 1 }));
+      await sleep(600);
+      for (let i = 0; i < 8 && !official; i += 1) {
         await sleep(250);
         official = findOfficial();
       }
     }
     log(
-      `[login-evidence] picker attempt=${attempt} targetTag=${String(target.tagName)} expanded=${String(trigger.getAttribute('aria-expanded'))} official=${official !== null}`,
+      `[login-evidence] picker attempt=${attempt} expanded=${String(getTrigger()?.getAttribute('aria-expanded'))} official=${official !== null} captured=${captured}`,
     );
   }
   if (!official) {
     throw new Error(
-      `server picker menu did not open (aria-expanded=${String(trigger.getAttribute('aria-expanded'))}); ${describeDom()}`,
+      `server picker menu did not open (aria-expanded=${String(getTrigger()?.getAttribute('aria-expanded'))}, captured=${captured}); ${describeDom()}`,
     );
   }
   const altUrl = 'https://alt-selftest.memoflow.test';
@@ -378,12 +390,15 @@ async function phaseServerSwitch(): Promise<string> {
   const discover = document.querySelector<HTMLElement>('[data-testid="auth-server-discover"]');
   if (!discover) throw new Error('server picker has no discover/connect button');
   discover.click();
-  const form = footer.querySelector('form');
+  const form = document.querySelector<HTMLElement>('form');
   if (form) {
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   }
   await poll(
-    () => normalize(footer.textContent).includes(altUrl),
+    () => {
+      const footer = getFooter();
+      return footer ? normalize(footer.textContent).includes(altUrl) : false;
+    },
     20000,
     `footer did not switch to ${altUrl}; ${describeDom()}`,
   );
