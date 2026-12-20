@@ -9,6 +9,7 @@ import type { T3ProfileConnection } from '../runtime/t3-profile';
 
 const layout = z.strictObject({
   profileId: ProfileIdSchema,
+  captureOnly: z.literal(true).optional(),
   preload: z.literal(true).optional(),
   surface: z.enum(['chat', 'providers', 'tools']),
   language: z.enum(['en', 'zh']).optional(),
@@ -86,6 +87,12 @@ export function createViews(
   owner.webContents.on('did-start-navigation', onNavigate);
   owner.once('closed', destroy);
   connection.signal.addEventListener('abort', destroy, { once: true });
+  async function captureChat() {
+    const web = pages.get('chat')?.webContents;
+    if (!web || !isActive(web)) return null;
+    const frame = await web.capturePage(undefined, { stayHidden: true });
+    return frame.isEmpty() ? null : frame.toDataURL();
+  }
   function hide() {
     active = undefined;
     cancelPopup?.();
@@ -243,6 +250,7 @@ export function createViews(
     owner,
     connection,
     hide,
+    captureChat,
     prepare,
     show,
     destroy,
@@ -282,10 +290,20 @@ export function registerT3ProfileIpc(
     const denied = () => fail({ code: 'PROFILE_CHANGED', message: '当前账户不可用' });
     if (!owner) return fail({ code: 'T3_WINDOW_PENDING', message: '主窗口尚未就绪' });
     if (!allowed()) return denied();
-    const { preload } = input.data;
+    const { preload, captureOnly } = input.data;
+    if (captureOnly && (preload || bounds || surface !== 'chat')) return denied();
     if (preload && (surface !== 'chat' || bounds)) return denied();
     if (!preload) {
       if (!bounds && requested !== surface) return ok(null);
+      if (captureOnly) {
+        const request = revision;
+        const target = views;
+        if (!target || target.owner !== owner) return denied();
+        const image = await target.captureChat().catch(() => null);
+        if (request !== revision || target.disposed || target !== views || !allowed())
+          return denied();
+        return ok(image);
+      }
       revision++;
       if (requested !== surface || !bounds) views?.hide();
       requested = bounds ? surface : undefined;

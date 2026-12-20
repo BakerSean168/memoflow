@@ -1,7 +1,6 @@
 // The pinned T3 sidebar keeps its search and actions mounted even in a narrow sheet.
 export const chatCss = `
-  [data-app-sidebar] div:has(> [data-slot="sidebar-trigger"]) + div,
-  [data-app-sidebar] [data-slot="sidebar-footer"] [data-slot="sidebar-menu-item"]:has(> button[data-size="icon"]) {
+  [data-app-sidebar] div:has(> [data-slot="sidebar-trigger"]) + div {
     display: none !important;
   }
   [data-app-sidebar] div:has(> div > [data-slot="sidebar-trigger"]) {

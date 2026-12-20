@@ -15,12 +15,14 @@ const bridge = inject(DESKTOP_BRIDGE_KEY, null);
 const slot = ref<HTMLElement>();
 const failure = ref('');
 const ready = ref(false);
+const snapshot = ref('');
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let attempts = 0;
 const delays = [100, 250, 500, 1000, 2000];
 let frame = 0;
 let last = '';
 let revision = 0;
+let covering = false;
 let active: { profileId: string; surface: string } | undefined;
 const profile = computed(() =>
   access?.value?.unlockState === 'UNLOCKED' ? access.value.profile?.profileId : undefined,
@@ -33,26 +35,31 @@ const language = computed(() => {
 
 // The settings dialog owns its native surface. A nested modal masks the entire
 // window, but floating controls in the business pane only mask their own bounds.
-function isCovered(el: HTMLElement, rect: DOMRect) {
-  if (el.closest('[inert], [role="dialog"][data-state="closed"]')) return true;
+function coverage(el: HTMLElement, rect: DOMRect) {
+  if (el.closest('[inert], [role="dialog"][data-state="closed"]')) return 'modal';
   const layers = document.querySelectorAll(
     'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-side][data-state]',
   );
+  let overlaps = false;
   for (const layer of layers) {
     if (layer.contains(el)) continue;
     const box = layer.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0) continue;
-    if (layer.matches('dialog[open], [role="alertdialog"], [role="dialog"]:not([data-side])'))
-      return true;
+    if (
+      layer.matches(
+        'dialog[open], [role="alertdialog"], [role="dialog"]:not([data-side]):not([aria-modal="false"]):not([data-capsule-preview-content])',
+      )
+    )
+      return 'modal';
     if (
       box.left < rect.right &&
       box.right > rect.left &&
       box.top < rect.bottom &&
       box.bottom > rect.top
     )
-      return true;
+      overlaps = true;
   }
-  return false;
+  return overlaps ? 'overlap' : null;
 }
 
 function publish() {
@@ -60,7 +67,16 @@ function publish() {
   const profileId = profile.value;
   if (!el || !bridge || !profileId || props.hidden || document.hidden) return hide();
   const rect = el.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0 || isCovered(el, rect)) return hide();
+  if (rect.width <= 0 || rect.height <= 0) return hide();
+  const covered = coverage(el, rect);
+  if (covered === 'overlap' && props.surface === 'chat' && ready.value) return coverChat();
+  if (covered) return hide();
+  if (covering) {
+    // The popover closed before the native view had to yield.
+    covering = false;
+    revision++;
+    snapshot.value = '';
+  }
   const bounds = {
     x: rect.left,
     y: rect.top,
@@ -87,6 +103,7 @@ function publish() {
         ok?: boolean;
         error?: { code?: string; stage?: string };
       };
+      snapshot.value = '';
       if (reply?.ok) {
         ready.value = true;
         attempts = 0;
@@ -120,8 +137,42 @@ function schedule() {
       publish();
     });
 }
-function hide() {
-  ready.value = false;
+function coverChat() {
+  if (!active || covering) return;
+  // A rapid reopen can interrupt restoration while the previous frame is still painted.
+  if (snapshot.value) return hide(true);
+  covering = true;
+  const current = ++revision;
+  void bridge
+    ?.invoke(AIChannels.T3_VIEW, { ...active, bounds: null, captureOnly: true })
+    .then((result) => {
+      if (current !== revision) return;
+      const reply = result as { ok?: boolean; data?: string };
+      if (reply?.ok && reply.data) snapshot.value = reply.data;
+      else hide(true);
+    })
+    .catch(() => {
+      if (current === revision) hide(true);
+    });
+}
+function onFrameLoaded() {
+  // Leave one paint between loading the image and removing the native view above it.
+  const current = revision;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (current !== revision || !covering) return;
+      const el = slot.value;
+      if (el && coverage(el, el.getBoundingClientRect()) === 'overlap') hide(true);
+      else publish();
+    }),
+  );
+}
+function hide(keepFrame = false) {
+  covering = false;
+  if (!keepFrame) {
+    ready.value = false;
+    snapshot.value = '';
+  }
   clearTimeout(retryTimer);
   attempts = 0;
   revision++;
@@ -174,7 +225,15 @@ onMounted(() => {
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['inert', 'data-state', 'data-side', 'aria-hidden', 'hidden', 'open'],
+    attributeFilter: [
+      'inert',
+      'aria-modal',
+      'data-state',
+      'data-side',
+      'aria-hidden',
+      'hidden',
+      'open',
+    ],
   });
   window.addEventListener('resize', schedule);
   document.addEventListener('scroll', schedule, true);
@@ -208,6 +267,15 @@ function retry() {
     :data-t3-surface="surface"
   >
     <Button v-if="failure" type="button" @click="retry">{{ failure }}，点击重试</Button>
+    <img
+      v-else-if="snapshot"
+      :src="snapshot"
+      @load="onFrameLoaded"
+      @error="covering && hide(true)"
+      alt=""
+      draggable="false"
+      class="pointer-events-none h-full min-h-0 w-full min-w-0 object-fill"
+    />
     <span
       v-else-if="!ready && !hidden && profile"
       role="status"

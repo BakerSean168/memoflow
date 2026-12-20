@@ -23,6 +23,10 @@ vi.mock('electron', () => ({
       close: vi.fn(),
       loadURL: vi.fn(),
       insertCSS: vi.fn(),
+      capturePage: vi.fn(async () => ({
+        isEmpty: () => false,
+        toDataURL: () => 'data:image/png;base64,AA==',
+      })),
       executeJavaScript: vi.fn(async () => true),
     });
   },
@@ -137,6 +141,22 @@ describe('T3 native view', () => {
       expect.stringContaining('const language = "en"'),
     );
     expect(pages).toHaveLength(1);
+  });
+  it('temporarily covers chat without reloading or hiding a newer request', async () => {
+    const { send, pages } = fixture();
+    await send();
+    const chat = pages[0]![0];
+    const cover = { bounds: null, captureOnly: true };
+    expect(await send(cover)).toMatchObject({ ok: true, data: 'data:image/png;base64,AA==' });
+    expect(chat.setVisible).toHaveBeenLastCalledWith(true);
+    await send({ bounds: null });
+    expect(chat.setVisible).toHaveBeenLastCalledWith(false);
+    await send();
+    const pending = send(cover);
+    await send();
+    expect((await pending).ok).toBe(false);
+    expect(chat.setVisible).toHaveBeenLastCalledWith(true);
+    expect(chat.webContents.loadURL).toHaveBeenCalledOnce();
   });
   it('retains chat across focus and settings, closes pages on lock', async () => {
     const { send, controller, connection, pages } = fixture();
