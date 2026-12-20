@@ -18,7 +18,10 @@ export class DesktopCloudConnectionService {
   constructor(
     private readonly runtime: DesktopProfileRuntimeManager,
     private readonly sessions: CloudSessionStore,
-    private readonly cloudChecks: Pick<DesktopCloudConnectionManager, 'runAuthentication'>,
+    private readonly cloudChecks: Pick<
+      DesktopCloudConnectionManager,
+      'runAuthentication' | 'activateAuthenticated'
+    >,
     private readonly fetchImpl: typeof fetch = fetch,
   ) {}
 
@@ -89,16 +92,13 @@ export class DesktopCloudConnectionService {
       const passwordRequired = await this.runtime.hasCredential(targetProfileId);
       this.assertOrigin(originProfileId, generation, signal);
       // This atomic save is the commit point. A cancellation after it must not revoke the adopted session.
-      await this.sessions.save(
-        targetProfileId,
-        {
-          token,
-          sessionId: auth.session.id,
-          account: auth.account,
-          expiresAt: auth.session.expiresAt,
-        },
-        { persist: true },
-      );
+      const session = {
+        token,
+        sessionId: auth.session.id,
+        account: auth.account,
+        expiresAt: auth.session.expiresAt,
+      };
+      await this.sessions.save(targetProfileId, session, { persist: true });
       committed = true;
       if (isNewTarget && request.intent === 'add_account') {
         try {
@@ -113,13 +113,7 @@ export class DesktopCloudConnectionService {
       }
       signal.throwIfAborted();
       if (targetProfileId === originProfileId) {
-        await this.runtime.enableCloudSync({
-          getAccessToken: async () => {
-            if (this.runtime.getActiveProfileId() !== target.profileId) return null;
-            const token = await this.sessions.getValidToken(target.profileId);
-            return this.runtime.getActiveProfileId() === target.profileId ? token : null;
-          },
-        });
+        await this.cloudChecks.activateAuthenticated(targetProfileId, session);
         signal.throwIfAborted();
         return ok({ targetProfileId, activation: 'active' });
       }
