@@ -12,7 +12,7 @@ pnpm nx run web:serve
 pnpm nx run desktop:serve-safe
 ```
 
-Use `pnpm nx run desktop:serve` only when dependency builds and native Electron modules are ready.
+`desktop:serve-safe` builds the pinned T3 runtime alongside the workspace dependencies and native Electron modules. Use `pnpm nx run desktop:serve` for subsequent starts while those outputs are current.
 
 ### T3 Code source
 

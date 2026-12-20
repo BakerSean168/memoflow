@@ -1,9 +1,7 @@
 import { z } from 'zod';
-import type { PlatformContextService, LocalToolContext, LocalAgentToolBridge } from '@memoflow/ai';
+import type { PlatformContextService, LocalToolContext } from '@memoflow/ai';
 
-type McpServer = Parameters<
-  ConstructorParameters<typeof LocalAgentToolBridge>[0]['registerTools']
->[0];
+import type { McpServer } from '@modelcontextprotocol/server';
 
 /** Context tools join the existing MemoFlow endpoint; plugins never publish a second server. */
 export function registerContextTools(

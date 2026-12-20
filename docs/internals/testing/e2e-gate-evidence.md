@@ -91,9 +91,8 @@ updated: 2026-10-29T00:00:00+08:00
 
 ### AI-APPROVAL
 
-- 断言位置：`packages/ai/src/server/mastra/runtime/mastra-workflow.runtime.spec.ts`、`packages/ai/src/server/t3-engine/drivers/*/*.spec.ts`、`assistant-history.service.spec.ts`
-- 门禁：`ci.yml` `Test Server (Unit)` / `Test Server (1-3/3)`
-- 收据：run 40804738576 @ `9a97c9130`，上述 job 全部 success
+- Windows 打包验收由 `desktop-update-e2e.yml` 运行 `apps/desktop/e2e/packaged-runtime/provider-layout-window.spec.ts`，使用隔离 ACP Agent 验证原生 T3 工具审批、拒绝和问答。
+- `apps/desktop/src/main/runtime/t3-business-tools.spec.ts` 覆盖业务工具授权。旧引擎的服务端测试收据不再代表 Desktop 验收结果。
 
 ### AI-EVAL-QUALITY
 

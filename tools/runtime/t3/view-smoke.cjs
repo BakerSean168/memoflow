@@ -103,6 +103,12 @@ async function run() {
   }
   views.hide();
   await views.show('chat', bounds, () => true);
+  const web = chat.webContents;
+  const draft = web.getURL();
+  await web.executeJavaScript("history.pushState(null, '', '/settings/providers')");
+  for (let i = 0; i < 60 && web.getURL() !== draft; i++)
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  if (web.getURL() !== draft) throw new Error('Settings did not return to the same draft');
   if (!chat.getVisible() || chat.getBounds().y !== 50) throw new Error('Chat was not restored');
 }
 run()

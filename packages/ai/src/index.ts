@@ -9,9 +9,8 @@
  * factories and port types. Client / API / Electron seams use dedicated
  * subpaths.
  *
- * AI execution is BYOA-only: external Agents run through the Desktop host and
- * the single aggregated MCP server. The retired built-in runtime and its
- * model/workflow adapters are not exported.
+ * Desktop delegates Agent execution and MCP to the pinned T3 runtime.
+ * This package contributes business tools and their permission checks.
  */
 
 export {
@@ -48,17 +47,6 @@ export {
 export { AgentRegistryError } from './server/application/agent-instance/agent-instance.repository';
 export { LocalAgentRepository } from './server/infrastructure/adapters/powersync/local-agent.repository';
 export {
-  LocalMcpClientRepository,
-  type McpClientCredentialRef,
-  type StoredMcpClient,
-} from './server/infrastructure/adapters/powersync/local-mcp-client.repository';
-export { LocalGatewayAuditRepository } from './server/infrastructure/adapters/powersync/local-gateway-audit.repository';
-export { LocalConversationExternalReadSource } from './server/infrastructure/adapters/powersync/local-conversation-external-read.source';
-export {
-  LOCAL_CONVERSATION_EXTERNAL_FIELD_WHITELIST,
-  registerLocalConversationReadTools,
-} from './server/infrastructure/adapters/mcp/local-conversation-tools';
-export {
   projectAIOwnerActivity,
   mergeAIActivityItems,
   type AIOwnerActivityGoalFact,
@@ -81,26 +69,6 @@ export {
   projectSelectedGoalContext,
   projectSelectedTaskContext,
 } from './server/application/services/selected-entity-owner-projection';
-export {
-  ASSISTANT_CONVERSATION_EXTERNAL_LIMITS,
-  createAssistantConversationExternalReadPort,
-} from './server/application/services/assistant-conversation-external-projection';
-export type {
-  AssistantConversationExternalAttachment,
-  AssistantConversationExternalAttachmentFact,
-  AssistantConversationExternalListQuery,
-  AssistantConversationExternalMessage,
-  AssistantConversationExternalMessageFact,
-  AssistantConversationExternalReadPort,
-  AssistantConversationExternalReadSource,
-  AssistantConversationExternalRole,
-  AssistantConversationExternalShellFact,
-  AssistantConversationExternalStatus,
-  AssistantConversationExternalSummary,
-  AssistantConversationExternalSummaryPage,
-  AssistantConversationExternalTranscript,
-  AssistantConversationExternalTranscriptQuery,
-} from './server/application/ports/assistant-conversation-external-read.port';
 // Host capability ports are re-exported through the package root so desktop
 // composers import only `@memoflow/ai` (no `/ports` subpath).
 export type {
@@ -154,10 +122,7 @@ export type {
 export type { GoalPlanMutationPort } from './server/application/ports/goal-plan-mutation.port';
 export type { TaskPlanMutationPort } from './server/application/ports/task-plan-mutation.port';
 
-export {
-  LocalAgentToolBridge,
-  type LocalToolContext,
-} from './server/infrastructure/adapters/mcp/local-agent-tool-bridge';
+export type { LocalToolContext } from './server/application/ports/local-tool-context';
 export {
   PermissionLocalRepository,
   PermissionPrismaRepository,
@@ -179,10 +144,4 @@ export type {
 } from './server/context/application/platform-context-service';
 export { ContextServiceError } from './server/context/application/platform-context-service';
 export { MarkdownContextService } from './server/context/infrastructure/markdown-context-service';
-export {
-  AgentToolsService,
-  type AgentToolsServiceOptions,
-} from './server/t3-engine/mcp/agent-tools-service';
-export type { McpSecretStorePort } from './server/t3-engine/mcp/mcp-server-secrets';
-export type { McpProviderSessionTools } from './server/t3-engine/mcp/mcp-session';
 export { executeAuthorized, PermissionDeniedError } from './server/permissions/authorize';

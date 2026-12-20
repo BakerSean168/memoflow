@@ -31,5 +31,24 @@ export function createIsolatedNativeAgentEnvironment(runtimeRoot: string): NodeJ
     sanitized[name] = home;
   }
 
+  // T3 also discovers configuration outside provider-specific homes.
+  sanitized.HOME = runtimeRoot;
+  sanitized.USERPROFILE = runtimeRoot;
+  if (process.platform === 'win32') {
+    // Electron resolves Windows known folders relative to USERPROFILE before app startup.
+    for (const folder of ['Roaming', 'Local'])
+      fs.mkdirSync(path.join(runtimeRoot, 'AppData', folder), { recursive: true });
+  }
+  for (const name of [
+    'APPDATA',
+    'LOCALAPPDATA',
+    'XDG_CONFIG_HOME',
+    'XDG_DATA_HOME',
+    'XDG_CACHE_HOME',
+  ]) {
+    const dir = path.join(runtimeRoot, name);
+    fs.mkdirSync(dir, { recursive: true });
+    sanitized[name] = dir;
+  }
   return sanitized;
 }

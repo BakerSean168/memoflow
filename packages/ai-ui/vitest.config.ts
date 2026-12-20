@@ -30,7 +30,7 @@ export default mergeConfig(
   {
     plugins: [vue()],
     test: {
-      include: ['src/**/*.{test,spec}.{ts,tsx}', 'tests/t3-parity/adapters/compare.test.mjs'],
+      include: ['src/**/*.{test,spec}.{ts,tsx}'],
     },
   },
 );

@@ -20,7 +20,7 @@ export async function loadExecutionEvidence(root, inventory) {
       /pnpm exec playwright test ([\s\S]*?) --config playwright\.config\.ts --workers=1/u,
     )?.[1] ?? '';
   const windowsInstalledSpecs = new Set(
-    [...installedCommand.matchAll(/e2e\/[a-z0-9/_-]+\.spec\.mts/gu)].map(
+    [...installedCommand.matchAll(/e2e\/[a-z0-9/_-]+\.spec\.m?ts/gu)].map(
       (match) => 'apps/desktop/' + match[0],
     ),
   );
