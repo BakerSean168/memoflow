@@ -1,6 +1,9 @@
 import { getWebRuntime } from '../platform/mobile/runtime';
+import { OFFICIAL_SERVER_URL } from '../platform/mobile/server-selection';
+
 export interface WebAuthCapabilities {
   github: boolean;
+  probeFailed?: boolean;
 }
 
 const UNAVAILABLE_CAPABILITIES: WebAuthCapabilities = Object.freeze({ github: false });
@@ -42,6 +45,7 @@ async function requestWebAuthCapabilities(
       providers?: { github?: unknown };
     };
 
+    if (typeof payload.providers?.github !== 'boolean') return { kind: 'terminal-error' };
     return {
       kind: 'ok',
       capabilities: {
@@ -70,6 +74,9 @@ export async function loadWebAuthCapabilities(): Promise<WebAuthCapabilities> {
     const result = await requestWebAuthCapabilities(origin);
 
     if (result.kind === 'ok') return result.capabilities;
+    // The official device flow is known. A blocked probe is not an explicit opt-out.
+    if (origin === OFFICIAL_SERVER_URL) return { github: true };
+    if (origin) return { github: false, probeFailed: true };
     if (result.kind === 'terminal-error') return UNAVAILABLE_CAPABILITIES;
   }
 

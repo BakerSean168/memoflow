@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as mobile from '../platform/mobile/runtime';
+import { OFFICIAL_SERVER_URL } from '../platform/mobile/server-selection';
 import { loadWebAuthCapabilities } from './capabilities';
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -10,8 +12,24 @@ function jsonResponse(status: number, body: unknown): Response {
 
 describe('loadWebAuthCapabilities', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('keeps official bundled device login on a failed probe but respects explicit disablement', async () => {
+    vi.spyOn(mobile, 'getWebRuntime').mockReturnValue({
+      ...mobile.getWebRuntime(),
+      mode: 'bundled',
+      authBaseUrl: OFFICIAL_SERVER_URL,
+    });
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue(jsonResponse(200, { providers: { github: false } }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(loadWebAuthCapabilities()).resolves.toEqual({ github: true });
+    await expect(loadWebAuthCapabilities()).resolves.toEqual({ github: false });
   });
 
   it('returns an explicitly disabled provider without retrying', async () => {
