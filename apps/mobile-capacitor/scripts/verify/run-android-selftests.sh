@@ -19,7 +19,7 @@ echo "[android-selftests] starting throwaway e2e test backend (apps/web/e2e/help
 export E2E_PREBUILT_ARTIFACT=1
 (
   cd apps/web
-  nohup corepack pnpm exec tsx ./e2e/helpers/start-api-server.ts \
+  nohup pnpm exec tsx ./e2e/helpers/start-api-server.ts \
     > "$ROOT/$API_LOG" 2>&1 &
   echo $! > "$ROOT/$OUT/api-server.pid"
 )
