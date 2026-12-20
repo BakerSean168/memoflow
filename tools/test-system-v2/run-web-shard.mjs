@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* eslint-disable @nx/enforce-module-boundaries -- the runner executes the Web-owned spec list */
 import { readFile, mkdir, writeFile, rm } from 'node:fs/promises';
-import { spawn } from 'node:child_process';
+import spawn from 'cross-spawn';
 import { pathToFileURL } from 'node:url';
 import { validateDeliveryManifest } from '../ci-cd-platform/lib/contracts.mjs';
 import { executedWebSpecs } from './lib/web-shards.mjs';
@@ -57,7 +57,6 @@ async function main() {
     const child = spawn('pnpm', args, {
       cwd: process.cwd(),
       stdio: 'inherit',
-      shell: process.platform === 'win32',
       env: process.env,
     });
     child.on('close', (code) => resolve(code ?? 1));

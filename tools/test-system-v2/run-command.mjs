@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import spawn from 'cross-spawn';
 import { classifyFailure } from './lib/failure-classification.mjs';
 import { collectTestReportSummaries } from './lib/test-report-summary.mjs';
 // The execution adapter is the single intentional consumer of the versioned CI/CD contracts.
@@ -23,7 +24,7 @@ if (separator < 0 || separator === process.argv.length - 1) {
 const [requestedCommand, ...requestedArgs] = process.argv.slice(separator + 1);
 const reportName = process.env.TEST_REPORT_NAME ?? 'command';
 const reportsDir = process.env.TEST_REPORTS_DIR ?? 'reports/test-system-v2';
-const bootstrap = path.resolve('tools/ci/node-process-bootstrap.cjs');
+const bootstrap = fileURLToPath(new URL('../ci/node-process-bootstrap.cjs', import.meta.url));
 
 async function readLaneContext() {
   if (!process.env.DELIVERY_LANE || !process.env.DELIVERY_MANIFEST_PATH) return null;
@@ -63,9 +64,9 @@ async function run(attempt) {
         ...process.env,
         ...(laneContext?.manifest.base ? { NX_BASE: laneContext.manifest.base } : {}),
         ...(laneContext?.manifest.head ? { NX_HEAD: laneContext.manifest.head } : {}),
-        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require=${bootstrap}`.trim(),
+        NODE_OPTIONS:
+          `${process.env.NODE_OPTIONS ?? ''} --require=${JSON.stringify(bootstrap)}`.trim(),
       },
-      shell: process.platform === 'win32',
     });
     child.stdout?.on('data', (chunk) => {
       chunks.push(chunk);
@@ -195,4 +196,10 @@ if (process.env.GITHUB_STEP_SUMMARY) {
 console.log(
   `[test-system-v2] ${reportName}: ${report.result}; ${final.classification}; ${executionMs}ms`,
 );
-process.exitCode = succeeded ? 0 : final.exitCode > 0 ? final.exitCode : 1;
+process.exitCode = succeeded
+  ? 0
+  : final.classification === 'process-crash'
+    ? 1
+    : final.exitCode > 0
+      ? final.exitCode
+      : 1;

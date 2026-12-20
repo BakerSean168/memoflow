@@ -6,7 +6,12 @@ export function classifyFailure({
   spawnError = null,
 } = {}) {
   if (timedOut) return 'timeout';
-  if (signal) return 'process-crash';
+  // Windows reports native exceptions as exit statuses rather than POSIX signals.
+  if (
+    signal ||
+    [0xc0000005, 0xc000001d, 0xc000013a, 0xc0000409, 0x40000015].includes(exitCode >>> 0)
+  )
+    return 'process-crash';
   if (spawnError) return 'infrastructure';
   // Test names and fixtures are descriptive text, not evidence of process failure.
   if (exitCode === 0) return 'success';
