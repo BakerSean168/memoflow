@@ -17,19 +17,13 @@ API_LOG="$OUT/api-server.log"
 
 echo "[android-selftests] starting throwaway e2e test backend (apps/web/e2e/helpers/start-api-server.ts)"
 export E2E_PREBUILT_ARTIFACT=1
-# Ensure the throwaway backend trusts the bundled selftest WebView origin and its
-# IPv4 loopback API/auth URLs even if the emulator-runner step does not propagate
-# step env to this script.
-export CORS_ORIGIN="*"
-# The throwaway e2e backend runs on :3002 behind our self-test proxy on :3000.
-# The proxy answers CORS preflight with a minimal explicit allowlist (the old
-# emulator WebView rejects the standard backend preflight response) and logs
-# every device request for the evidence artifact.
+# Keep localhost out of the env allowlist to exercise the built-in bundled origins.
+export CORS_ORIGIN=http://localhost:5173
 export API_HOST=0.0.0.0
 export API_PORT=3002
 export E2E_API_BASE_URL=http://127.0.0.1:3002
 export AUTH_BASE_URL="${AUTH_BASE_URL:-http://127.0.0.1:3000/api/auth}"
-export MEMOFLOW_WEB_URL="${MEMOFLOW_WEB_URL:-https://localhost}"
+export MEMOFLOW_WEB_URL="${MEMOFLOW_WEB_URL:-http://localhost:5173}"
 echo "[android-selftests] backend CORS_ORIGIN=$CORS_ORIGIN"
 (
   cd apps/web
@@ -56,7 +50,7 @@ if [ "$ready" -ne 1 ]; then
   exit 1
 fi
 echo "[android-selftests] throwaway test backend ready"
-echo "[android-selftests] starting self-test CORS proxy on :3000 -> :3002"
+echo "[android-selftests] starting request logger on :3000 -> :3002"
 PROXY_LOG="$OUT/api-proxy.log"
 nohup node ./apps/mobile-capacitor/scripts/verify/selftest-api-proxy.mjs 3000 3002 \
   > "$ROOT/$PROXY_LOG" 2>&1 &
@@ -70,37 +64,18 @@ for _ in $(seq 1 30); do
   sleep 1
 done
 if [ "$proxy_ready" -ne 1 ]; then
-  echo "[android-selftests] self-test CORS proxy did not become ready on :3000"
+  echo "[android-selftests] request logger did not become ready on :3000"
   tail -100 "$PROXY_LOG" || true
   exit 1
 fi
-echo "[android-selftests] self-test CORS proxy ready"
-# Verify the proxy actually trusts the bundled WebView origin before spending
-# the emulator run on it. (Fail fast with the response headers on mismatch.)
-CORS_PROBE="$(curl -isS -X OPTIONS http://127.0.0.1:3000/api/auth/device/code \
-  -H 'Origin: http://localhost' \
-  -H 'Access-Control-Request-Method: POST' \
-  -H 'Access-Control-Request-Headers: content-type' 2>&1 || true)"
-if ! echo "$CORS_PROBE" | grep -qi 'Access-Control-Allow-Origin: http://localhost'; then
-  echo "[android-selftests] proxy preflight does not allow http://localhost:"
-  echo "$CORS_PROBE" | head -30
-  exit 1
-fi
-if ! echo "$CORS_PROBE" | grep -qi 'Access-Control-Allow-Headers:.*content-type'; then
-  echo "[android-selftests] proxy preflight does not allow content-type:"
-  echo "$CORS_PROBE" | head -30
-  exit 1
-fi
-echo "[android-selftests] proxy CORS allowlist OK for http://localhost"
-curl -fsS http://127.0.0.1:3000/api/auth/capabilities ||
-  curl -fsS http://localhost:3000/api/auth/capabilities ||
-  true
-echo
-
+echo "[android-selftests] request logger ready"
 echo "[android-selftests] === PowerSync / SQLite self-test ==="
 bash apps/mobile-capacitor/scripts/verify/android-emulator-selftest.sh
 
 echo "[android-selftests] === bundled login-page evidence ==="
 bash apps/mobile-capacitor/scripts/verify/android-emulator-login-evidence.sh
 
+for method in OPTIONS POST; do
+  grep -E "^$method /api/auth/sign-up/email https://localhost 2[0-9]{2}$" "$PROXY_LOG"
+done
 echo "[android-selftests] all Android emulator self-tests passed"

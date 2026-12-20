@@ -19,17 +19,7 @@
  * The page is only used by the self-test build (`build-login-evidence-page.mjs`);
  * the production web app never imports it.
  */
-import {
-  createApp,
-  effect,
-  getCurrentInstance,
-  h,
-  nextTick,
-  onMounted,
-  reactive,
-  ref,
-  version,
-} from 'vue';
+import { createApp } from 'vue';
 import { createPinia } from 'pinia';
 import { createCloudAuthHttpClient } from '@memoflow/cloud-auth';
 import AuthApp from '../../AuthApp.vue';
@@ -64,7 +54,6 @@ declare global {
     __loginEvidenceResult?: LoginEvidenceResult;
     __loginEvidenceError?: string;
     __LOGIN_EVIDENCE_SERVER__?: string;
-    __promiseTracker?: Array<{ thenCalls: number; thenFired: number }>;
   }
 }
 
@@ -180,139 +169,11 @@ function installServerInfoStub(altUrl: string): void {
   window.fetch = stubFetch as typeof window.fetch;
 }
 
-function promoseTrackerText(): string {
-  const tracker = window.__promiseTracker ?? [];
-  return Array.prototype.map.call(tracker, (r) => r.thenCalls + ':' + r.thenFired).join(',');
-}
-
-function mountRuntimeProbe(): void {
-  // (a) raw reactivity/effect probe (no component)
-  try {
-    const state = reactive({ n: 0 });
-    let runs = 0;
-    const runner = effect(() => {
-      void state.n;
-      runs += 1;
-    });
-    state.n = 1;
-    log('[login-evidence] effect-probe runs-after-set=' + String(runs));
-    runner();
-  } catch (error) {
-    log('[login-evidence] effect-probe threw: ' + errorText(error));
-  }
-
-  // (b) component mount/update/onMounted probe
-  const clicks = ref(0);
-  let hooks = 0;
-  let probeInstance: {
-    m?: unknown[];
-    u?: unknown[];
-    bu?: unknown[];
-    isMounted?: unknown;
-    suspense?: { pendingBranch?: unknown };
-  } | null = null;
-  const hookDescriptions = (): string => {
-    if (!probeInstance) return 'instance=null';
-    const i = probeInstance;
-    return (
-      'm=' +
-      String(i.m?.length ?? 0) +
-      ' u=' +
-      String(i.u?.length ?? 0) +
-      ' bu=' +
-      String(i.bu?.length ?? 0) +
-      ' isMounted=' +
-      String(i.isMounted) +
-      ' suspense=' +
-      String(!!i.suspense) +
-      ' pending=' +
-      String(!!i.suspense?.pendingBranch)
-    );
-  };
-  const Probe = {
-    setup() {
-      probeInstance = getCurrentInstance() as unknown as typeof probeInstance;
-      onMounted(() => {
-        hooks += 1;
-        log('[login-evidence] probe onMounted fired');
-      });
-      log(
-        '[login-evidence] probe setup currentInstance=' +
-          String(probeInstance !== null) +
-          ' vue=' +
-          version,
-      );
-      return () =>
-        h(
-          'button',
-          {
-            id: 'login-evidence-probe-button',
-            onClick: () => {
-              clicks.value += 1;
-              log(
-                '[login-evidence] probe on-click count=' +
-                  String(clicks.value) +
-                  ' ' +
-                  hookDescriptions(),
-              );
-            },
-          },
-          'probe-' + String(clicks.value),
-        );
-    },
-  };
-  const host = document.createElement('div');
-  host.id = 'login-evidence-probe';
-  host.setAttribute('style', 'display:none');
-  document.body.append(host);
-  const probeApp = createApp(Probe);
-  probeApp.config.errorHandler = (error) => {
-    log('[login-evidence] probe errorHandler: ' + errorText(error));
-  };
-  probeApp.mount('#login-evidence-probe');
-  const mounted = document.getElementById('login-evidence-probe-button');
-  log(
-    '[login-evidence] probe after-mount hooks=' +
-      String(hooks) +
-      ' text=' +
-      String(mounted?.textContent ?? 'none') +
-      ' ' +
-      hookDescriptions() +
-      ' tracker=[' +
-      promoseTrackerText() +
-      ']',
-  );
-}
-
 async function bootstrapAuthPage(serverUrl: string): Promise<void> {
   // Persist the throwaway CI backend as the selected server BEFORE the runtime
   // resolves, so the bundled login page shows it (never the production default).
   writeServerSelection({ kind: 'self-hosted', baseUrl: serverUrl });
   await initWebRuntime();
-  const bridgeWindow = window as unknown as {
-    CapacitorWebFetch?: unknown;
-    Capacitor?: { getServerUrl?: () => string };
-  };
-  const rawFetch = bridgeWindow.CapacitorWebFetch;
-  const patchedFetch =
-    typeof rawFetch === 'function' && String(window.fetch).includes('CapacitorWebFetch');
-  log(
-    `[login-evidence] bridge rawFetch=${typeof rawFetch} patchedFetch=${patchedFetch} serverBase=${String(
-      bridgeWindow.Capacitor?.getServerUrl?.() ?? 'none',
-    )} authBase=${getWebRuntime().authBaseUrl}`,
-  );
-  if (patchedFetch && typeof rawFetch === 'function') {
-    log('[login-evidence] restoring raw WebView fetch (bridge fetch patch detected)');
-    window.fetch = rawFetch as typeof fetch;
-  }
-  log(`[login-evidence] runtime mode=${getWebRuntime().mode} native=${isCapacitorNative()}`);
-  // Warm the async server-picker chunk and surface a real (non-`[object Object]`)
-  // reason in logcat if the old WebView cannot execute it.
-  try {
-    await import('../../auth/MobileServerPicker.vue');
-  } catch (error) {
-    log(`[login-evidence] preload MobileServerPicker failed: ${errorText(error)}`);
-  }
   const presentation = readPresentationPreferenceState();
   const app = createApp(AuthApp);
   app.config.errorHandler = (error, _instance, info) => {
@@ -323,11 +184,6 @@ async function bootstrapAuthPage(serverUrl: string): Promise<void> {
   app.use(installAuthServices);
   app.mount('#app');
   log(`[login-evidence] mounted url=${window.location.href} ${describeDom()}`);
-  try {
-    mountRuntimeProbe();
-  } catch (error) {
-    log(`[login-evidence] prope mount failed: ${errorText(error)}`);
-  }
 }
 
 async function phaseServerEntry(serverUrl: string): Promise<string> {
@@ -361,6 +217,7 @@ async function phaseGithubEntry(serverUrl: string): Promise<string> {
     log(`[login-evidence] capabilities plain probe failed: ${errorText(error)}`);
   }
   const button = await waitFor('[data-testid="login-github-button"]', 30000);
+  check(button.getClientRects().length > 0, 'GitHub entry has no layout box');
   const label = normalize(button.textContent);
   check(label.length > 0, `GitHub entry has no visible label: "${label}"`);
   return `login-github-button visible label="${label}"`;
@@ -448,76 +305,12 @@ async function phaseServerSwitch(): Promise<string> {
       footer.querySelector<HTMLElement>('button')
     );
   };
-  const findOfficial = () =>
-    document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
   await waitFor('[data-testid="auth-server-selection"]', 10000);
-  const probeButton = document.getElementById('login-evidence-probe-button');
-  log('[login-evidence] probe button present=' + String(probeButton !== null));
-  if (probeButton instanceof HTMLElement) {
-    const before = probeButton.textContent;
-    probeButton.click();
-    await sleep(250);
-    await nextTick();
-    log(
-      '[login-evidence] probe rerender before=' +
-        String(before) +
-        ' after=' +
-        String(probeButton.textContent),
-    );
-  }
-  const forgotLink = document.querySelector<HTMLElement>('[data-testid="login-forgot-link"]');
-  if (forgotLink) {
-    forgotLink.click();
-    await sleep(300);
-    let switched = document.querySelector('[data-testid="forgot-form"]') !== null;
-    if (!switched) {
-      forgotLink.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0, detail: 1 }));
-      await sleep(300);
-      switched = document.querySelector('[data-testid="forgot-form"]') !== null;
-    }
-    log(`[login-evidence] forgot-link click worked=${switched}`);
-  } else {
-    log('[login-evidence] forgot-link absent');
-  }
-  let trigger = getTrigger();
-  if (!trigger) throw new Error('server footer has no trigger');
-  let captured = 0;
-  trigger.addEventListener('click', () => {
-    captured += 1;
-  });
-  log(
-    `[login-evidence] picker trigger tag=${String(trigger.tagName)} disabled=${String(trigger.getAttribute('disabled'))} haspopup=${String(trigger.getAttribute('aria-haspopup'))} inner=${trigger.querySelector('button') !== null}`,
-  );
-  const expandedNow = () => String(getTrigger()?.getAttribute('aria-expanded')) === 'true';
-  let official = findOfficial();
-  for (let attempt = 0; attempt < 10 && !official; attempt += 1) {
-    trigger = getTrigger();
-    if (!trigger) throw new Error('server footer has no trigger');
-    if (!expandedNow()) {
-      trigger.click();
-      await sleep(600);
-    }
-    for (let i = 0; i < 8 && !official; i += 1) {
-      await sleep(250);
-      official = findOfficial();
-    }
-    if (!official && !expandedNow()) {
-      trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0, detail: 1 }));
-      await sleep(600);
-      for (let i = 0; i < 8 && !official; i += 1) {
-        await sleep(250);
-        official = findOfficial();
-      }
-    }
-    log(
-      `[login-evidence] picker attempt=${attempt} expanded=${String(getTrigger()?.getAttribute('aria-expanded'))} official=${official !== null} captured=${captured}`,
-    );
-  }
-  if (!official) {
-    throw new Error(
-      `server picker menu did not open (aria-expanded=${String(getTrigger()?.getAttribute('aria-expanded'))}, captured=${captured}); ${describeDom()}`,
-    );
-  }
+  const trigger = getTrigger();
+  if (!trigger || !trigger.getClientRects().length) throw new Error('server trigger not visible');
+  trigger.click();
+  await waitFor('[data-testid="auth-server-official"]', 15000);
+  log('[login-evidence] server picker menu rendered after click');
   const altUrl = 'https://alt-selftest.memoflow.test';
   installServerInfoStub(altUrl);
   const selfHosted = document.querySelector<HTMLElement>('[data-testid="auth-server-self-hosted"]');
@@ -538,10 +331,6 @@ async function phaseServerSwitch(): Promise<string> {
   const discover = document.querySelector<HTMLElement>('[data-testid="auth-server-discover"]');
   if (!discover) throw new Error('server picker has no discover/connect button');
   discover.click();
-  const form = document.querySelector<HTMLElement>('form');
-  if (form) {
-    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  }
   await poll(
     () => {
       const footer = getFooter();
@@ -643,10 +432,3 @@ window.addEventListener('error', (event) => {
 window.addEventListener('unhandledrejection', (event) => {
   log(`[login-evidence] unhandled-rejection ${errorText(event.reason)}`);
 });
-
-Promise.resolve().then(() => {
-  log('[login-evidence] microtask-probe fired');
-});
-window.setTimeout(() => {
-  log('[login-evidence] timeout-probe fired');
-}, 0);

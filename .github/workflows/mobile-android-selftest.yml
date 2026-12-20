@@ -103,7 +103,6 @@ jobs:
       - name: Build bundled-login Debug APK
         env:
           CAPACITOR_SELFTEST_DIR: ./dist-login-evidence
-          CAPACITOR_SCHEME: 'http'
         run: |
           node ./apps/mobile-capacitor/scripts/android-gradle.mjs debug
           cp apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app-login-debug.apk"
@@ -122,10 +121,10 @@ jobs:
           API_HOST: 0.0.0.0
           API_PORT: '3000'
           AUTH_BASE_URL: http://localhost:3000/api/auth
-          MEMOFLOW_WEB_URL: https://localhost
-          CORS_ORIGIN: http://localhost,https://localhost
+          MEMOFLOW_WEB_URL: http://localhost:5173
+          CORS_ORIGIN: http://localhost:5173
         with:
-          api-level: 30
+          api-level: 35
           arch: x86_64
           target: google_apis
           profile: pixel_2

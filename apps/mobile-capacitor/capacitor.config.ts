@@ -24,11 +24,6 @@ import type { CapacitorConfig } from '@capacitor/cli';
  */
 const selfTestDir = process.env.CAPACITOR_SELFTEST_DIR;
 const selfTestStaticUrl = process.env.CAPACITOR_SELFTEST_STATIC_URL;
-// Bundled origin scheme. Default `https` (production / normal bundled builds).
-// The login-evidence self-test APK sets `CAPACITOR_SCHEME=http` so its WebView
-// origin is `http://localhost`, matching the throwaway http test backend and
-// avoiding mixed-content blocking on the older API-30 emulator WebView.
-const bundledScheme = process.env.CAPACITOR_SCHEME === 'http' ? 'http' : 'https';
 const mode = process.env.CAPACITOR_MODE === 'bundled' ? 'bundled' : 'remote';
 const serverUrl = process.env.CAPACITOR_SERVER_URL ?? 'https://memoflow.bakersean.top';
 
@@ -68,7 +63,7 @@ const config: CapacitorConfig = {
       }
     : mode === 'bundled'
       ? {
-          androidScheme: bundledScheme,
+          androidScheme: 'https',
         }
       : {
           url: serverUrl,
