@@ -9,7 +9,7 @@ import T3Surface from './T3Surface.vue';
 
 installShellTestCleanup();
 
-function mountSurface(surface: 'chat' | 'providers' = 'chat') {
+function mountSurface(surface: 'chat' | 'providers' = 'chat', initialError?: string) {
   let pending: FrameRequestCallback | undefined;
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     pending = callback;
@@ -26,6 +26,10 @@ function mountSurface(surface: 'chat' | 'providers' = 'chat') {
   onTestFinished(() => host.remove());
   const access = ref({ unlockState: 'UNLOCKED', profile: { profileId: 'p_A' } });
   const invoke = vi.fn(async (_channel: string, _layout: unknown) => ({ ok: true }));
+  if (initialError) {
+    const reply = { ok: false, error: { code: initialError } };
+    invoke.mockResolvedValueOnce(reply);
+  }
   const wrapper = mount(T3Surface, {
     attachTo: host,
     props: { surface },
@@ -46,6 +50,39 @@ function mountSurface(surface: 'chat' | 'providers' = 'chat') {
 }
 
 describe('T3 native surface layout', () => {
+  it('retries an unchanged layout after the main window becomes ready', async () => {
+    vi.useFakeTimers();
+    const { frame, invoke, wrapper } = mountSurface('chat', 'T3_WINDOW_PENDING');
+    await vi.advanceTimersByTimeAsync(500);
+    frame();
+    await nextTick();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('button').exists()).toBe(false);
+  });
+
+  it('cancels pending retries on hide and leaves session failures for manual retry', async () => {
+    vi.useFakeTimers();
+    const { frame, invoke, wrapper } = mountSurface('chat', 'T3_WINDOW_PENDING');
+    await nextTick();
+    await wrapper.setProps({ hidden: true });
+    await vi.advanceTimersByTimeAsync(5000);
+    frame();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    const failure = { ok: false, error: { code: 'T3_UNAVAILABLE', stage: 'session' } };
+    invoke.mockResolvedValueOnce(failure);
+    await wrapper.setProps({ hidden: false });
+    frame();
+    await vi.advanceTimersByTimeAsync(5000);
+    frame();
+    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(wrapper.text()).toContain('AI 服务启动失败');
+    await wrapper.get('button').trigger('click');
+    frame();
+    await nextTick();
+    await nextTick();
+    expect(wrapper.find('button').exists()).toBe(false);
+  });
+
   it('ignores unrelated menus, hides for overlapping popovers and restores on dismissal', () => {
     const { host, invoke, bounds, frame } = mountSurface();
     const menu = document.createElement('div');

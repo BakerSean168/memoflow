@@ -21,7 +21,7 @@ vi.mock('electron', () => ({
     });
   },
 }));
-function fixture() {
+function fixture(ready = true) {
   const mainFrame = {};
   const sender = Object.assign(new EventEmitter(), {
     mainFrame,
@@ -49,7 +49,7 @@ function fixture() {
   };
   vi.mocked(ipcMain.handle).mockClear();
   vi.mocked(shell.openExternal).mockClear();
-  registerT3ProfileIpc(profiles, () => owner as unknown as BrowserWindow);
+  registerT3ProfileIpc(profiles, () => (ready ? (owner as unknown as BrowserWindow) : null));
   const [channel, handle] = vi.mocked(ipcMain.handle).mock.calls[0]!;
   expect(channel).toBe(AIChannels.T3_VIEW);
   const layout = {
@@ -68,6 +68,23 @@ function fixture() {
   };
 }
 describe('T3 native view', () => {
+  it('reports a pending main window without opening a session', async () => {
+    const { send, profiles } = fixture(false);
+    expect(await send()).toMatchObject({ ok: false, error: { code: 'T3_WINDOW_PENDING' } });
+    expect(profiles.openT3Session).not.toHaveBeenCalled();
+  });
+  it('distinguishes startup and view failures without forwarding exception details', async () => {
+    const { send, profiles, connection } = fixture();
+    profiles.openT3Session.mockRejectedValueOnce(new Error('private path'));
+    const startup = await send();
+    expect(startup).toMatchObject({ ok: false, error: { stage: 'session' } });
+    expect(JSON.stringify(startup)).not.toContain('private path');
+    connection.authenticate.mockRejectedValueOnce(new Error('private data'));
+    const view = await send();
+    expect(view).toMatchObject({ ok: false, error: { stage: 'view' } });
+    expect(JSON.stringify(view)).not.toContain('private data');
+    expect((await send()).ok).toBe(true);
+  });
   it('clips zoomed content to the window', () => {
     expect(
       clipBounds({ x: 10, y: 20, width: 400, height: 300 }, 1.5, {

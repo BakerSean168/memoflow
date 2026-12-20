@@ -230,16 +230,19 @@ export function registerT3ProfileIpc(
       profiles.getActiveProfileId() === profileId &&
       profiles.getProfileGeneration() === generation;
     const denied = () => fail({ code: 'PROFILE_CHANGED', message: '当前账户不可用' });
-    if (!owner || !allowed()) return denied();
+    if (!owner) return fail({ code: 'T3_WINDOW_PENDING', message: '主窗口尚未就绪' });
+    if (!allowed()) return denied();
     if (!bounds && requested !== surface) return ok(null);
     const id = ++revision;
     if (requested !== surface || !bounds) views?.hide();
     requested = bounds ? surface : undefined;
     if (!bounds) return ok(null);
     const current = () => id === revision && allowed();
+    let stage = 'session';
     try {
       const connection = await profiles.openT3Session(profileId);
       if (!current() || connection.signal.aborted) return denied();
+      stage = 'view';
       if (!views || views.disposed || views.owner !== owner || views.connection !== connection) {
         views?.destroy();
         views = createViews(owner, connection, allowed);
@@ -260,7 +263,7 @@ export function registerT3ProfileIpc(
       await display;
       return current() ? ok(null) : denied();
     } catch {
-      return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面' });
+      return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面', stage });
     }
   });
 }
