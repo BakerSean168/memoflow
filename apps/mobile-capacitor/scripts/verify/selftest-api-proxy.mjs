@@ -49,8 +49,7 @@ const server = createServer(async (request, response) => {
     log(
       `OPTIONS ${url} origin="${origin}" reqMethod="${requestedMethod}" reqHeaders="${requestedHeaders}" ct="${contentTypes}"`,
     );
-    const allowHeaders =
-      (requestedHeaders ? requestedHeaders + ',' : '') + ALLOWED_HEADERS;
+    const allowHeaders = (requestedHeaders ? requestedHeaders + ',' : '') + ALLOWED_HEADERS;
     response.writeHead(204, {
       'Access-Control-Allow-Origin': origin || 'http://localhost',
       Vary: 'Origin',
@@ -130,9 +129,7 @@ const server = createServer(async (request, response) => {
       'content-type': 'application/json',
       'Access-Control-Allow-Origin': origin || 'http://localhost',
     });
-    response.end(
-      JSON.stringify({ ok: false, error: { code: 'UPSTREAM_UNAVAILABLE', message } }),
-    );
+    response.end(JSON.stringify({ ok: false, error: { code: 'UPSTREAM_UNAVAILABLE', message } }));
   }
 });
 
