@@ -7,7 +7,7 @@ identities. No branch-protection or `CI Check` condition is bypassed.
 
 ## Canonical format
 
-- `.oxfmtrc.json`, `oxfmt@0.74.0` are the formatter source of truth.
+- `.oxfmtrc.json`, `oxfmt@0.83.0` are the formatter source of truth.
 - `pnpm format:check`, `pnpm format`, and `pnpm format:changed` retain the
   Git-managed file selection, `.prettierignore` (supported natively by Oxfmt),
   `--all` / `--changed` / `--write`, strict exit codes, and the versioned

@@ -140,8 +140,6 @@
     "electron-builder-squirrel-windows": "26.16.1",
     "electron-log": "^5.4.4",
     "electron-updater": "6.8.9",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-prettier": "^5.5.6",
     "node-machine-id": "1.1.12",
     "pinia": "^4.0.3",
     "pinia-plugin-persistedstate": "^4.7.1",
