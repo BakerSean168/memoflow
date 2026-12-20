@@ -372,7 +372,7 @@ test('desktop release aggregation selects only platform assets from mixed run ar
 });
 
 test('desktop packaging has one stable product identity and one native rebuild owner', async () => {
-  const [packageText, builder, projectText, workflow, nativeRebuildHelper] = await Promise.all([
+  const [packageText, builderText, projectText, workflow, nativeRebuildHelper] = await Promise.all([
     readRepoFile('apps/desktop/package.json'),
     readRepoFile('apps/desktop/electron-builder.json5'),
     readRepoFile('apps/desktop/project.json'),
@@ -386,19 +386,22 @@ test('desktop packaging has one stable product identity and one native rebuild o
   assert.equal(packageJson.desktopName, 'memoflow.desktop');
   assert.equal(packageJson.dependencies['dotenv-expand'], '13.0.0');
   assert.equal(packageJson.devDependencies['@electron/rebuild'], undefined);
-  assert.match(builder, /"appId": "com\.memoflow\.app"/);
-  assert.match(builder, /"productName": "MemoFlow"/);
-  assert.match(builder, /"executableName": "memoflow"/);
-  assert.match(builder, /"desktopName": "memoflow\.desktop"/);
-  assert.match(builder, /"syncDesktopName": true/);
-  assert.match(builder, /"npmRebuild": false/);
-  assert.match(builder, /\.\.\/\.\.\/packages\/assets\/dist\/images\/logos\/MemoFlow\.ico/);
-  assert.match(builder, /\.\.\/\.\.\/packages\/assets\/dist\/images\/logos\/MemoFlow-512\.png/);
+  // Keep the standalone NSIS harness independent of workspace dependencies.
+  const { getStaticJSONValue, parseJSON } = await import('jsonc-eslint-parser');
+  const builder = getStaticJSONValue(parseJSON(builderText, { jsonSyntax: 'JSON5' }));
+  assert.equal(builder.appId, 'com.memoflow.app');
+  assert.equal(builder.productName, packageJson.productName);
+  assert.equal(builder.executableName, 'memoflow');
+  assert.equal(builder.extraMetadata.desktopName, packageJson.desktopName);
+  assert.equal(builder.linux.syncDesktopName, true);
+  assert.equal(builder.npmRebuild, false);
+  assert.equal(builder.win.icon, '../../packages/assets/dist/images/logos/MemoFlow.ico');
+  assert.equal(builder.linux.icon, '../../packages/assets/dist/images/logos/MemoFlow-512.png');
   // Tray and window icons must ship as real files. @memoflow/assets is bundled
   // into the Electron main chunk, so its dist/ tree never reaches app.asar and
   // the packaged runtime silently fell back to an inline SVG tray icon.
-  assert.match(builder, /"from": "\.\.\/\.\.\/packages\/assets\/src\/images\/logos"/);
-  assert.match(builder, /"to": "assets\/images\/logos"/);
+  const logos = builder.extraResources.find((entry) => entry.to === 'assets/images/logos');
+  assert.equal(logos?.from, '../../packages/assets/src/images/logos');
   for (const iconFile of [
     'MemoFlow.ico',
     'MemoFlow-Tray-Windows-16.png',
@@ -407,13 +410,16 @@ test('desktop packaging has one stable product identity and one native rebuild o
     'MemoFlow-512.png',
   ]) {
     assert.ok(
-      builder.includes(`"${iconFile}"`),
+      logos?.filter.includes(iconFile),
       `packaged tray/window icon resource missing from electron-builder config: ${iconFile}`,
     );
   }
-  assert.match(builder, /"from": "\.\.\/\.\.\/packages\/database"/);
-  assert.match(builder, /"to": "node_modules\/@memoflow\/database"/);
-  assert.match(builder, /"from": "\.\.\/\.\.\/node_modules\/dotenv-expand"/);
+  for (const [from, to] of [
+    ['../../packages/database', 'node_modules/@memoflow/database'],
+    ['../../node_modules/dotenv-expand', 'node_modules/dotenv-expand'],
+  ]) {
+    assert.ok(builder.files.some((entry) => entry.from === from && entry.to === to), from);
+  }
   // The packaged app stages the pinned T3 runtime next to the product build;
   // the native rebuild owner stays a single separate target.
   assert.ok(project.targets['prepare-dev'].dependsOn.includes('t3-build'));
