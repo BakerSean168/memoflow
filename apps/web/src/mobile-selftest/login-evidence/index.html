@@ -58,6 +58,45 @@
   <body>
     <div id="app"></div>
     <div id="login-evidence-panel" data-collapsed="false">正在启动登录页证据自检…</div>
+    <script>
+      // The API-30 emulator WebView is an older Chromium (~83). The Vite build
+      // transpiles syntax, but a few built-ins newer than that WebView may still
+      // be reached by the app bundle; provide tiny, self-test-only shims.
+      (function () {
+        if (!String.prototype.replaceAll) {
+          String.prototype.replaceAll = function (search, replacement) {
+            return this.split(search).join(replacement);
+          };
+        }
+        if (!Object.hasOwn) {
+          Object.hasOwn = function (target, key) {
+            return Object.prototype.hasOwnProperty.call(target, key);
+          };
+        }
+        if (!Array.prototype.at) {
+          Array.prototype.at = function (index) {
+            var i = Math.trunc(index) || 0;
+            if (i < 0) i += this.length;
+            return this[i];
+          };
+        }
+        if (typeof window.structuredClone !== 'function') {
+          window.structuredClone = function (value) {
+            return JSON.parse(JSON.stringify(value));
+          };
+        }
+        if (typeof crypto !== 'undefined' && !crypto.randomUUID) {
+          crypto.randomUUID = function () {
+            return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, function (c) {
+              return (
+                Number(c) ^
+                (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))
+              ).toString(16);
+            });
+          };
+        }
+      })();
+    </script>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

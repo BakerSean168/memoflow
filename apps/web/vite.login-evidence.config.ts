@@ -34,6 +34,10 @@ export default defineConfig(async (configEnv) => {
       sourcemap: false,
       minify: true,
       reportCompressedSize: false,
+      // The API-30 emulator WebView is an older Chromium (~83). Keep the same
+      // conservative target the existing SQLite self-test page uses so logical
+      // assignment / class fields are transpiled instead of crashing the page.
+      target: ['es2020', 'chrome83'],
     },
   } satisfies UserConfig;
 });
