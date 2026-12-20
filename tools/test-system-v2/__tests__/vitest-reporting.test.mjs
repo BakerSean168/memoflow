@@ -35,7 +35,8 @@ test('browser harnesses resolve extracted Task imports from source without packa
             specifier,
             path.resolve('packages/task-ui/src/components/TaskPlanForm/TaskPlanForm.stories.ts'),
           );
-          assert.equal(resolved?.id, path.resolve(expected), name + ': ' + specifier);
+          assert.ok(resolved?.id, name + ': ' + specifier);
+          assert.equal(path.normalize(resolved.id), path.resolve(expected), name + ': ' + specifier);
         }
       } finally {
         await server.close();

@@ -94,7 +94,14 @@ for (const [script, classification, count, status] of [
   ["console.error('ECONNREFUSED'); process.exit(17)", 'infrastructure', 2, 17],
   ["console.error('AssertionError'); process.exit(17)", 'assertion', 1, 17],
   ["console.error('known flaky test'); process.exit(17)", 'flaky', 1, 17],
-  ["process.kill(process.pid, 'SIGTERM')", 'process-crash', 2, 1],
+  [
+    process.platform === 'win32'
+      ? 'process.exit(0xc0000005)'
+      : "process.kill(process.pid, 'SIGTERM')",
+    'process-crash',
+    2,
+    1,
+  ],
 ]) {
   test(`runner preserves failed ${classification} evidence and bounded attempts`, (t) => {
     const { result, report } = runCommand(t, [process.execPath, '-e', script]);
@@ -103,8 +110,8 @@ for (const [script, classification, count, status] of [
     assert.equal(report.attempts.length, count);
     assert.ok(report.attempts.every((attempt) => attempt.classification === classification));
     if (classification === 'process-crash') {
-      assert.equal(report.attempts[0].signal, 'SIGTERM');
-      assert.equal(report.attempts[0].exitCode, null);
+      assert.equal(report.attempts[0].signal, process.platform === 'win32' ? null : 'SIGTERM');
+      assert.equal(report.attempts[0].exitCode, process.platform === 'win32' ? 0xc0000005 : null);
     }
   });
 }
@@ -156,4 +163,31 @@ test('runner retains first failure when infrastructure recovers on its one retry
   const junit = readFileSync(path.join(root, 'outcome.junit.xml'), 'utf8');
   assert.ok(junit.includes(`time="${totalSeconds}"`));
   assert.ok(junit.includes('failures="0"'));
+});
+
+test('native Windows exception statuses are crashes, including signed representations', () => {
+  for (const code of [0xc0000005, 0xc000001d, 0xc000013a, 0xc0000409, 0x40000015]) {
+    assert.equal(classifyFailure({ exitCode: code }), 'process-crash');
+    assert.equal(classifyFailure({ exitCode: code | 0 }), 'process-crash');
+  }
+});
+
+test('runner preserves literal quotes, Unicode and shell metacharacters', (t) => {
+  const values = [
+    'a b',
+    '中文',
+    '"quoted"',
+    '%PATH%',
+    '& echo unexpected',
+    '|',
+    '<input>',
+    '^',
+    '$HOME',
+    'C:\\path with spaces\\file',
+  ];
+  const script = 'console.log(JSON.stringify(process.argv.slice(1)))';
+  const { result, report } = runCommand(t, [process.execPath, '-e', script, ...values]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(report.result, 'success');
+  assert.deepEqual(JSON.parse(result.stdout.split('\n')[0]), values);
 });
