@@ -91,6 +91,7 @@ describe('independent cloud Profile commit', () => {
   it('cancels a pending sync connection without revoking the already committed session', async () => {
     const { service, runtime, fetchImpl } = reauthenticationFixture();
     const attempt = new AbortController();
+    const schedule = vi.spyOn(globalThis, 'setTimeout');
     let finishConnect!: () => void;
     runtime.enableCloudSync.mockImplementationOnce(
       () =>
@@ -110,7 +111,12 @@ describe('independent cloud Profile commit', () => {
       finishConnect();
     });
     attempt.abort();
-    await expect(connecting).resolves.toMatchObject({
+    schedule.mockClear();
+    const result = await connecting;
+    const scheduled = schedule.mock.calls.length;
+    schedule.mockRestore();
+    expect(scheduled).toBe(0);
+    expect(result).toMatchObject({
       ok: true,
       data: { activation: 'sync_pending' },
     });
