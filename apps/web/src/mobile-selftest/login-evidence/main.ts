@@ -180,8 +180,7 @@ function installServerInfoStub(altUrl: string): void {
 }
 
 function mountRuntimeProbe(): void {
-  // (a) raw reactivity/effect probe (no component): does dependency tracking +
-  //     effect re-run work at all in this WebView?
+  // (a) raw reactivity/effect probe (no component)
   try {
     const state = reactive({ n: 0 });
     let runs = 0;
@@ -199,16 +198,41 @@ function mountRuntimeProbe(): void {
   // (b) component mount/update/onMounted probe
   const clicks = ref(0);
   let hooks = 0;
+  let probeInstance: {
+    m?: unknown[];
+    u?: unknown[];
+    bu?: unknown[];
+    isMounted?: unknown;
+    suspense?: { pendingBranch?: unknown };
+  } | null = null;
+  const hookDescriptions = (): string => {
+    if (!probeInstance) return 'instance=null';
+    const i = probeInstance;
+    return (
+      'm=' +
+      String(i.m?.length ?? 0) +
+      ' u=' +
+      String(i.u?.length ?? 0) +
+      ' bu=' +
+      String(i.bu?.length ?? 0) +
+      ' isMounted=' +
+      String(i.isMounted) +
+      ' suspense=' +
+      String(!!i.suspense) +
+      ' pending=' +
+      String(!!i.suspense?.pendingBranch)
+    );
+  };
   const Probe = {
     setup() {
-      const instance = getCurrentInstance();
+      probeInstance = getCurrentInstance() as unknown as typeof probeInstance;
       onMounted(() => {
         hooks += 1;
         log('[login-evidence] probe onMounted fired');
       });
       log(
         '[login-evidence] probe setup currentInstance=' +
-          String(instance !== null) +
+          String(probeInstance !== null) +
           ' vue=' +
           version,
       );
@@ -219,7 +243,12 @@ function mountRuntimeProbe(): void {
             id: 'login-evidence-probe-button',
             onClick: () => {
               clicks.value += 1;
-              log('[login-evidence] probe on-click count=' + String(clicks.value));
+              log(
+                '[login-evidence] probe on-click count=' +
+                  String(clicks.value) +
+                  ' ' +
+                  hookDescriptions(),
+              );
             },
           },
           'probe-' + String(clicks.value),
@@ -240,7 +269,9 @@ function mountRuntimeProbe(): void {
     '[login-evidence] probe after-mount hooks=' +
       String(hooks) +
       ' text=' +
-      String(mounted?.textContent ?? 'none'),
+      String(mounted?.textContent ?? 'none') +
+      ' ' +
+      hookDescriptions(),
   );
 }
 
