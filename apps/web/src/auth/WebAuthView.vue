@@ -113,6 +113,8 @@ const {
   loginByEmail,
   registerByEmail,
   startGithubLogin,
+  deviceCode,
+  cancelGithub,
   isLoading,
   errorMessage,
   successMessage,
@@ -209,6 +211,7 @@ async function focusField<T extends string>(field: T | null, ids: Record<T, stri
 }
 
 async function submitLogin() {
+  if (isLoading.value) return;
   const errors = validateLogin({ email: email.value, password: password.value });
   replaceErrors(loginErrors, errors);
   const invalid = firstInvalidField(errors, ['email', 'password']);
@@ -224,6 +227,7 @@ async function submitLogin() {
 }
 
 async function submitRegistration() {
+  if (isLoading.value) return;
   const errors = validateRegistration({
     email: email.value,
     password: password.value,
@@ -351,7 +355,10 @@ watch(
   },
 );
 
-onBeforeUnmount(clearReceiptRequestIdCopiedTimer);
+onBeforeUnmount(() => {
+  clearReceiptRequestIdCopiedTimer();
+  cancelGithub?.();
+});
 
 async function handleGithubLogin() {
   action.value = 'github';
@@ -406,6 +413,7 @@ watch([newPassword, confirmNewPassword], () => {
       role="group"
       :aria-label="t('auth.page.languageSelector')"
       data-testid="auth-language-selector"
+      :style="isBundled ? { top: 'calc(16px + env(safe-area-inset-top))' } : undefined"
       class="fixed right-4 top-4 flex border border-white/10 bg-neutral-900 p-0.5"
     >
       <Button
@@ -560,6 +568,7 @@ watch([newPassword, confirmNewPassword], () => {
           type="button"
           variant="link"
           class="h-auto justify-self-end p-0 text-xs text-white/55 hover:text-white"
+          :disabled="isLoading"
           @click="switchScene('forgot')"
         >
           {{ t('auth.login.forgotLink') }}
@@ -569,7 +578,7 @@ watch([newPassword, confirmNewPassword], () => {
           {{ t(isLoading && action === 'login' ? 'auth.login.submitting' : 'auth.login.submit') }}
         </Button>
         <Button
-          v-if="githubLoginAvailable && !isBundled"
+          v-if="githubLoginAvailable && !deviceCode"
           data-testid="login-github-button"
           type="button"
           variant="outline"
@@ -578,6 +587,11 @@ watch([newPassword, confirmNewPassword], () => {
         >
           {{ t('auth.login.github', 'Continue with GitHub') }}
         </Button>
+        <div v-if="deviceCode" role="status" class="grid gap-2 text-center text-sm">
+          <p>请在系统浏览器核对授权码并允许连接</p>
+          <strong class="tracking-widest">{{ deviceCode }}</strong>
+          <Button type="button" variant="outline" @click="cancelGithub">取消登录</Button>
+        </div>
       </form>
 
       <form
@@ -750,6 +764,7 @@ watch([newPassword, confirmNewPassword], () => {
           type="button"
           variant="link"
           class="h-auto p-0 text-inherit"
+          :disabled="isLoading"
           @click="switchScene('register')"
         >
           {{ t('auth.login.registerLink') }}

@@ -47,7 +47,7 @@ async function choose(kind: 'official' | 'self-hosted') {
 <template>
   <div
     data-testid="auth-server-selection"
-    class="fixed inset-x-0 bottom-0 flex justify-center bg-neutral-950 px-4 pt-2 pb-[calc(12px+env(safe-area-inset-bottom))]"
+    class="fixed inset-x-0 bottom-0 flex justify-center bg-neutral-950 px-4 pt-2 server-footer pb-3"
   >
     <Popover
       :open="open"
@@ -78,7 +78,8 @@ async function choose(kind: 'official' | 'self-hosted') {
       </PopoverTrigger>
       <PopoverContent
         side="top"
-        class="grid max-h-[60dvh] w-80 max-w-[calc(100vw-32px)] gap-2 overflow-y-auto border-white/10 bg-neutral-900 p-3 text-white"
+        :collision-padding="16"
+        class="grid server-menu w-80 gap-2 overflow-y-auto border-white/10 bg-neutral-900 p-3 text-white"
         aria-label="选择服务器"
       >
         <Button
@@ -127,3 +128,13 @@ async function choose(kind: 'official' | 'self-hosted') {
     </Popover>
   </div>
 </template>
+
+<style scoped>
+.server-footer {
+  bottom: env(safe-area-inset-bottom, 0px);
+}
+.server-menu {
+  max-height: var(--reka-popover-content-available-height);
+  max-width: var(--reka-popover-content-available-width);
+}
+</style>

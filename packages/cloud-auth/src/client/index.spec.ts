@@ -90,6 +90,37 @@ describe('CloudAuthHttpClient', () => {
     );
   });
 
+  it('distinguishes an unrecognized bundled Bearer session from pending email verification', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          token: 'new-session',
+          user: { id: 'u', email: 'u@test.org', name: 'U', emailVerified: false },
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse(null));
+    vi.stubGlobal('fetch', request);
+    let saved: string | null = null;
+    const client = createCloudAuthHttpClient({
+      baseUrl: 'https://self.example.com',
+      credentials: 'omit',
+      tokenProvider: { getAccessToken: () => saved },
+      onTokenReceived: (token) => {
+        saved = token;
+      },
+    });
+    const result = await client.signUp({ email: 'u@test.org', password: 'password' });
+    expect(request).toHaveBeenLastCalledWith(
+      'https://self.example.com/api/auth/get-session',
+      expect.objectContaining({
+        headers: { authorization: 'Bearer new-session' },
+        credentials: 'omit',
+      }),
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: 'SESSION_NOT_FOUND' } });
+  });
+
   it('maps unauthorized and network failures without exposing transport details', async () => {
     const fetchMock = vi
       .fn()

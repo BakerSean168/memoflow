@@ -142,23 +142,32 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
     }
   }
 
-  async signIn(request: CloudSignInRequest): Promise<Result<CloudAuthResponse>> {
-    const result = await this.request<BetterAuthSignInResponse>('/sign-in/email', request);
-    if (!result.ok) return result;
-    if (result.data.token) {
+  private async completeEmailAuth(
+    data: BetterAuthSignInResponse,
+  ): Promise<Result<CloudAuthResponse>> {
+    if (data.token) {
       try {
-        await this.options.onTokenReceived?.(result.data.token);
+        await this.options.onTokenReceived?.(data.token);
       } catch {
         return fail({ code: 'TOKEN_STORAGE_FAILED', message: '无法写入安全存储' });
       }
     }
-    const session = result.data.token ? await this.getSession() : null;
+    const session = data.token ? await this.getSession() : null;
     if (session && !session.ok) return session;
+    if (session && !session.data.session && this.options.credentials === 'omit') {
+      return fail({ code: 'SESSION_NOT_FOUND', message: '服务器未识别刚签发的会话' });
+    }
     return ok({
-      account: account(result.data.user),
+      account: account(data.user),
       session: session?.data.session ?? null,
-      requiresEmailVerification: !result.data.token,
+      requiresEmailVerification: !data.token,
     });
+  }
+
+  async signIn(request: CloudSignInRequest): Promise<Result<CloudAuthResponse>> {
+    const result = await this.request<BetterAuthSignInResponse>('/sign-in/email', request);
+    if (!result.ok) return result;
+    return this.completeEmailAuth(result.data);
   }
 
   async signUp(request: CloudSignUpRequest): Promise<Result<CloudAuthResponse>> {
@@ -168,20 +177,7 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
       callbackURL: this.webCallbackUrl('/auth'),
     });
     if (!result.ok) return result;
-    if (result.data.token) {
-      try {
-        await this.options.onTokenReceived?.(result.data.token);
-      } catch {
-        return fail({ code: 'TOKEN_STORAGE_FAILED', message: '无法写入安全存储' });
-      }
-    }
-    const session = result.data.token ? await this.getSession() : null;
-    if (session && !session.ok) return session;
-    return ok({
-      account: account(result.data.user),
-      session: session?.data.session ?? null,
-      requiresEmailVerification: !result.data.token,
-    });
+    return this.completeEmailAuth(result.data);
   }
 
   async signOut() {

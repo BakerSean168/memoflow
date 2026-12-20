@@ -1,3 +1,4 @@
+import { startMobileGithub } from '../../auth/mobile-github';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { discoverServer, normalizeServerUrl } from './discovery';
 import {
@@ -29,6 +30,7 @@ afterEach(() => {
   delete (globalThis as { Capacitor?: unknown }).Capacitor;
   resetWebRuntimeForTests();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -47,6 +49,49 @@ it('loads capabilities from the selected server without WebView cookies', async 
     expect.objectContaining({ credentials: 'omit' }),
   );
 });
+
+it.each(['approved', 'denied', 'cancelled'])(
+  'keeps device secrets out of the browser and only stores approved sessions (%s)',
+  async (outcome) => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const origin = 'https://self.example.com';
+    const runtime = { authBaseUrl: origin, persistToken: vi.fn() } as unknown as WebRuntime;
+    const browser = vi.fn();
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({
+          user_code: 'ABCD1234',
+          device_code: 'private',
+          interval: 5,
+          expires_in: 600,
+          verification_uri_complete: origin + '/auth/device?user_code=ABCD1234',
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ error: 'authorization_pending' }, { status: 400 }))
+      .mockResolvedValueOnce(
+        outcome === 'approved'
+          ? Response.json({ access_token: 'session' })
+          : Response.json({ error: 'access_denied' }, { status: 400 }),
+      );
+    vi.stubGlobal('fetch', request);
+    const result = startMobileGithub(runtime, controller.signal, vi.fn(), browser);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(browser).toHaveBeenCalledWith(origin + '/auth/device?user_code=ABCD1234&client=mobile');
+    expect(request).toHaveBeenLastCalledWith(
+      origin + '/api/auth/device/token',
+      expect.objectContaining({ credentials: 'omit', body: expect.stringContaining('private') }),
+    );
+    if (outcome === 'cancelled') controller.abort();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await result).kind).toBe(
+      outcome === 'approved' ? 'authenticated' : outcome === 'denied' ? 'failed' : 'cancelled',
+    );
+    if (outcome === 'approved') expect(runtime.persistToken).toHaveBeenCalledWith('session');
+    else expect(runtime.persistToken).not.toHaveBeenCalled();
+  },
+);
 
 describe('discovery', () => {
   it('normalizes a bare host to an https origin', () => {

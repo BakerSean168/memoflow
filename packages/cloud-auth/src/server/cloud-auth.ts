@@ -260,7 +260,8 @@ export function createCloudAuth(
         expiresIn: '10m',
         interval: '5s',
         verificationUri: options.deviceVerificationUrl,
-        validateClient: (clientId) => clientId === DESKTOP_DEVICE_CLIENT_ID,
+        validateClient: (clientId) =>
+          clientId === DESKTOP_DEVICE_CLIENT_ID || clientId === 'memoflow-mobile',
         schema: {
           deviceCode: { modelName: 'cloudAuthDeviceCode' },
         },
