@@ -11,14 +11,22 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { assertBoundaryPolicyMatches } from './oxlint-policy.mjs';
+import {
+  boundaryAllowOverrides,
+  boundaryDisabledFiles,
+  moduleBoundaryOptions,
+} from './nx-boundary-policy.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-// The root ESLint config is a workspace policy document, not a project import.
-const eslintConfig = (await import(pathToFileURL(path.join(root, 'eslint.config.ts')).href))
-  .default;
+// The boundary policy is a dependency-free module, so the runtime gate no longer
+// imports the ESLint plugin graph just to validate the Oxlint bridge.
 const config = JSON.parse(await readFile(path.join(root, '.oxlintrc.json'), 'utf8'));
 console.log(
-  `[Oxlint policy] ${assertBoundaryPolicyMatches(config, eslintConfig)} dependency constraints verified`,
+  `[Oxlint policy] ${assertBoundaryPolicyMatches(config, {
+    moduleBoundaryOptions,
+    boundaryAllowOverrides,
+    boundaryDisabledFiles,
+  })} dependency constraints verified`,
 );
 
 async function run(label, command, args) {
