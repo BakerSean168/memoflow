@@ -1,27 +1,14 @@
 import { enterLocalWorkspace, LOCAL_PASSWORD } from './support/profile-access';
+import { expectT3Surface } from './support/t3-surface';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { _electron as electron } from 'playwright';
 import type { GoalMutationReceipt } from '@memoflow/goal-contracts';
-import { AIChannels, AIStreamChannels, GoalChannels } from '@memoflow/desktop-contracts';
+import { AIChannels, GoalChannels } from '@memoflow/desktop-contracts';
 import { createIsolatedNativeAgentEnvironment } from './packaged-runtime/isolated-native-env';
 import { verifyInstalledNativeBinary } from './support/installed-native-provenance';
-
-type WorkspaceQaEnvelope = {
-  streamId: string;
-  event: {
-    type: string;
-    cursor: string;
-    eventId?: string;
-    resourceVersion?: number;
-    reason?: string;
-    data?: {
-      conversation?: { name: string } | null;
-    };
-  };
-};
 
 type WorkspaceQaWindow = {
   electronAPI: {
@@ -33,14 +20,12 @@ type WorkspaceQaWindow = {
       data?: unknown;
       error?: { code: string };
     }>;
-    on(channel: string, callback: (payload: WorkspaceQaEnvelope) => void): void;
   };
-  __qaWorkspaceEvents: WorkspaceQaEnvelope[];
 };
 
-test('real Windows Electron Workspace IPC authenticates start, ack, stop, cursor recovery and Conversation events, Goal creation and retired workflow rejection', async () => {
+test('native T3 workspace isolates views, drafts and Goal ownership across Profile switches', async () => {
   test.skip(process.platform !== 'win32', 'Real Windows Electron Workspace IPC acceptance');
-  test.setTimeout(90_000);
+  test.setTimeout(240_000);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'memoflow-workspace-ipc-qa-'));
   const sanitized = createIsolatedNativeAgentEnvironment(root);
   const installedExecutable = process.env.MEMOFLOW_PACKAGED_EXECUTABLE;
@@ -56,6 +41,7 @@ test('real Windows Electron Workspace IPC authenticates start, ack, stop, cursor
       cwd: process.cwd(),
       env: {
         ...sanitized,
+        MEMOFLOW_API_URL: 'http://127.0.0.1:59999/api/v1',
         NODE_ENV: 'test',
         MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: path.join(root, 'user-data'),
         ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
@@ -63,7 +49,7 @@ test('real Windows Electron Workspace IPC authenticates start, ack, stop, cursor
     });
     const main = await enterLocalWorkspace(app);
     await expect(main.getByTestId('app-shell')).toBeVisible({ timeout: 30000 });
-    let preload = path.resolve('dist-electron/preload.cjs');
+    const chat = await expectT3Surface(app, main, 'chat');
     if (installedExecutable) {
       const receipt = await verifyInstalledNativeBinary(
         app,
@@ -71,7 +57,6 @@ test('real Windows Electron Workspace IPC authenticates start, ack, stop, cursor
         process.env.MEMOFLOW_QA_EXPECTED_EXE_SHA256!,
         process.env.MEMOFLOW_QA_EXPECTED_VERSION!,
       );
-      preload = receipt.preloadPath;
       await test.info().attach('installed-workspace-provenance', {
         body: Buffer.from(
           JSON.stringify({
@@ -84,297 +69,39 @@ test('real Windows Electron Workspace IPC authenticates start, ack, stop, cursor
         contentType: 'application/json',
       });
     }
-    const probeId = await app.evaluate(async ({ BrowserWindow }, preloadPath) => {
-      const win = new BrowserWindow({
-        show: false,
-        webPreferences: {
-          preload: preloadPath,
-          contextIsolation: true,
-          nodeIntegration: false,
-          sandbox: false,
-        },
-      });
-      await win.loadURL('data:text/html;charset=utf-8,<html><body>Workspace IPC QA</body></html>');
-      return win.id;
-    }, preload);
-    expect(probeId).toBeGreaterThan(0);
-    // Packaged Desktop may own auxiliary windows; require the QA inspector
-    // itself rather than assuming the total BrowserWindow count is exactly 2.
-    await expect
-      .poll(
-        async () => (await app!.windows()).some((win) => win.url().startsWith('data:text/html')),
-        {
-          timeout: 12000,
-        },
-      )
-      .toBe(true);
-    const inspector = (await app.windows()).find((p) => p.url().startsWith('data:text/html'));
-    expect(inspector, 'test-only Window must exist').toBeDefined();
-    const probe = inspector!;
-    const bridgeAvailable = await probe.evaluate(() =>
-      Boolean((window as unknown as WorkspaceQaWindow).electronAPI?.invoke),
-    );
-    expect(bridgeAvailable, 'preload bridge must work in test-only webContents').toBe(true);
-    await probe.evaluate((channel) => {
-      (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents = [];
-      (window as unknown as WorkspaceQaWindow).electronAPI.on(
-        channel,
-        (payload: WorkspaceQaEnvelope) =>
-          (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.push(payload),
+    for (const channel of [
+      AIChannels.RUNTIME_WORKSPACE_START,
+      AIChannels.CONVERSATION_CREATE,
+      AIChannels.RUNTIME_WORKFLOW_START,
+    ]) {
+      await expect(
+        main.evaluate(
+          (name) => (window as unknown as WorkspaceQaWindow).electronAPI.invoke(name, {}),
+          channel,
+        ),
+      ).rejects.toThrow('is not allowed');
+    }
+    const draft = 'Private draft for profile A';
+    const readDraft = (id: number) =>
+      app!.evaluate(
+        ({ webContents }, viewId) =>
+          webContents
+            .fromId(viewId)!
+            .executeJavaScript(`document.querySelector('[contenteditable="true"]').textContent`),
+        id,
       );
-    }, AIStreamChannels.RUNTIME_WORKSPACE_EVENT);
-    const streamId = 'qa-ws-1';
-    const start = await probe.evaluate(
-      ({ channel, streamId }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, { streamId }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_START, streamId },
-    );
-    expect(start).toMatchObject({ ok: true, data: { accepted: true } });
-    await probe.waitForFunction(
-      (id) =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.some(
-          (e: WorkspaceQaEnvelope) => e.streamId === id && e.event?.type === 'stream.ready',
+    await app.evaluate(
+      ({ webContents }, { id, text }) =>
+        webContents.fromId(id)!.executeJavaScript(
+          `document.querySelector('[contenteditable="true"]').focus();
+        document.execCommand('insertText',false,${JSON.stringify(text)})`,
         ),
-      streamId,
-      { timeout: 12000 },
+      { id: chat, text: draft },
     );
-    const cursor = await probe.evaluate(
-      (id) =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.find(
-          (e: WorkspaceQaEnvelope) => e.streamId === id && e.event?.type === 'stream.ready',
-        ).event.cursor,
-      streamId,
-    );
-    expect(cursor.length).toBeGreaterThan(10);
-    const badAck = await probe.evaluate(
-      ({ channel, streamId }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          streamId,
-          cursor: 'wrong',
-        }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_ACK, streamId },
-    );
-    expect(badAck).toMatchObject({ ok: true, data: { accepted: false } });
-    const ack = await probe.evaluate(
-      ({ channel, streamId, cursor }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, { streamId, cursor }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_ACK, streamId, cursor },
-    );
-    expect(ack).toMatchObject({ ok: true, data: { accepted: true } });
-    const duplicate = await probe.evaluate(
-      ({ channel }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          streamId: 'qa-ws-duplicate',
-        }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_START },
-    );
-    expect(duplicate).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
-    const create = await probe.evaluate(
-      ({ channel }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          name: 'QA454 Workspace event smoke',
-        }),
-      { channel: AIChannels.CONVERSATION_CREATE },
-    );
-    expect(create).toMatchObject({ ok: true });
-    const createdConversation = create.data as
-      | { id?: string; conversation?: { id?: string } }
-      | undefined;
-    const workflowConversationId = createdConversation?.id ?? createdConversation?.conversation?.id;
-    expect(workflowConversationId, 'native owner-created Conversation id must exist').toBeTruthy();
-    await probe.waitForFunction(
-      (id) =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.some(
-          (e: WorkspaceQaEnvelope) => e.streamId === id && e.event?.type === 'conversation.updated',
-        ),
-      streamId,
-      { timeout: 12000 },
-    );
-    const changed = await probe.evaluate(
-      (id) =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.find(
-          (e: WorkspaceQaEnvelope) => e.streamId === id && e.event?.type === 'conversation.updated',
-        ),
-      streamId,
-    );
-    expect(changed.event.resourceVersion).toBeGreaterThan(0);
-    expect(changed.event.data.conversation?.name).toBe('QA454 Workspace event smoke');
-    const changeAck = await probe.evaluate(
-      ({ channel, streamId, cursor }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, { streamId, cursor }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_ACK, streamId, cursor: changed.event.cursor },
-    );
-    expect(changeAck).toMatchObject({ ok: true, data: { accepted: true } });
-    const stop = await probe.evaluate(
-      ({ channel, streamId }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, { streamId }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_STOP, streamId },
-    );
-    expect(stop).toMatchObject({ ok: true, data: { accepted: true } });
-    // Wait for stream ownership release (asynchronous), then test owner-bound invalid resume cursor.
-    await expect
-      .poll(
-        async () => {
-          const r = await probe.evaluate(
-            ({ channel }) =>
-              (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-                streamId: 'qa-ws-2',
-                cursor: 'invalid-cursor',
-              }),
-            { channel: AIChannels.RUNTIME_WORKSPACE_START },
-          );
-          return r.ok ? true : false;
-        },
-        { timeout: 12000, intervals: [200, 300, 500] },
-      )
-      .toBe(true);
-    await probe.waitForFunction(
-      () =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.some(
-          (e: WorkspaceQaEnvelope) =>
-            e.streamId === 'qa-ws-2' && e.event?.type === 'stream.reset_required',
-        ),
-      undefined,
-      { timeout: 12000 },
-    );
-    const reset = await probe.evaluate(
-      () =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.find(
-          (e: WorkspaceQaEnvelope) =>
-            e.streamId === 'qa-ws-2' && e.event?.type === 'stream.reset_required',
-        ).event,
-    );
-    expect(reset.reason).toBe('invalid');
-    const resetAck = await probe.evaluate(
-      ({ channel, cursor }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          streamId: 'qa-ws-2',
-          cursor,
-        }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_ACK, cursor: reset.cursor },
-    );
-    expect(resetAck).toMatchObject({ ok: true, data: { accepted: true } });
-    // The first cursor predates the conversation mutation. A new stream must replay it.
-    await expect
-      .poll(
-        async () => {
-          const result = await probe.evaluate(
-            ({ channel, cursor }) =>
-              (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-                streamId: 'qa-ws-replay',
-                cursor,
-              }),
-            { channel: AIChannels.RUNTIME_WORKSPACE_START, cursor },
-          );
-          return result.ok === true;
-        },
-        { timeout: 12000, intervals: [200, 300, 500] },
-      )
-      .toBe(true);
-    await probe.waitForFunction(
-      () =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.some(
-          (e: WorkspaceQaEnvelope) =>
-            e.streamId === 'qa-ws-replay' && e.event?.type === 'stream.ready',
-        ),
-      undefined,
-      { timeout: 12000 },
-    );
-    const replayReady = await probe.evaluate(
-      () =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.find(
-          (e: WorkspaceQaEnvelope) =>
-            e.streamId === 'qa-ws-replay' && e.event?.type === 'stream.ready',
-        ).event.cursor,
-    );
-    const replayReadyAck = await probe.evaluate(
-      ({ channel, cursor }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          streamId: 'qa-ws-replay',
-          cursor,
-        }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_ACK, cursor: replayReady },
-    );
-    expect(replayReadyAck).toMatchObject({ ok: true, data: { accepted: true } });
-    await probe.waitForFunction(
-      () =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.some(
-          (e: WorkspaceQaEnvelope) =>
-            e.streamId === 'qa-ws-replay' && e.event?.type === 'conversation.updated',
-        ),
-      undefined,
-      { timeout: 12000 },
-    );
-    const replayed = await probe.evaluate(
-      () =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.find(
-          (e: WorkspaceQaEnvelope) =>
-            e.streamId === 'qa-ws-replay' && e.event?.type === 'conversation.updated',
-        ).event,
-    );
-    expect(replayed.eventId).toBe(changed.event.eventId);
-    expect(replayed.data.conversation?.name).toBe('QA454 Workspace event smoke');
-    const replayAck = await probe.evaluate(
-      ({ channel, cursor }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          streamId: 'qa-ws-replay',
-          cursor,
-        }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_ACK, cursor: replayed.cursor },
-    );
-    expect(replayAck).toMatchObject({ ok: true, data: { accepted: true } });
-    await probe.evaluate(
-      ({ channel }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          streamId: 'qa-ws-replay',
-        }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_STOP },
-    );
-    // Keep the Workspace subscription lifecycle covered around real Goal owner
-    // mutations. ACK readiness before proceeding with authenticated owner IPC.
-    await expect
-      .poll(
-        async () => {
-          const result = await probe.evaluate(
-            ({ channel, cursor }) =>
-              (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-                streamId: 'qa-goal',
-                cursor,
-              }),
-            { channel: AIChannels.RUNTIME_WORKSPACE_START, cursor: replayed.cursor },
-          );
-          return result.ok && (result.data as { accepted?: boolean })?.accepted === true;
-        },
-        { timeout: 12000, intervals: [200, 300, 500] },
-      )
-      .toBe(true);
-    await probe.waitForFunction(
-      () =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.some(
-          (e: WorkspaceQaEnvelope) => e.streamId === 'qa-goal' && e.event?.type === 'stream.ready',
-        ),
-      undefined,
-      { timeout: 12000 },
-    );
-    const goalReady = await probe.evaluate(
-      () =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.find(
-          (e: WorkspaceQaEnvelope) => e.streamId === 'qa-goal' && e.event?.type === 'stream.ready',
-        ).event.cursor,
-    );
-    const goalReadyAck = await probe.evaluate(
-      ({ channel, cursor }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          streamId: 'qa-goal',
-          cursor,
-        }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_ACK, cursor: goalReady },
-    );
-    expect(goalReadyAck).toMatchObject({ ok: true, data: { accepted: true } });
-
+    await expect.poll(() => readDraft(chat)).toContain(draft);
     // Business writes belong to the Goal owner and need no signed-in AI provider.
     const goalName = 'QA Workspace Goal without a signed-in Native Provider';
-    const goalCreate = await probe.evaluate(
+    const goalCreate = await main.evaluate(
       ({ channel, name }) =>
         (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, { name }),
       { channel: GoalChannels.CREATE, name: goalName },
@@ -384,7 +111,7 @@ test('real Windows Electron Workspace IPC authenticates start, ack, stop, cursor
     expect(goalReceipt.goalId, 'real owner-created Goal id must exist').toBeTruthy();
     expect(goalReceipt.goalVersion).toBeGreaterThan(0);
     expect(goalReceipt.readModel).toMatchObject({ id: goalReceipt.goalId, name: goalName });
-    const goalRead = await probe.evaluate(
+    const goalRead = await main.evaluate(
       ({ channel, goalId }) =>
         (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, goalId),
       { channel: GoalChannels.GET, goalId: goalReceipt.goalId },
@@ -393,35 +120,6 @@ test('real Windows Electron Workspace IPC authenticates start, ack, stop, cursor
       ok: true,
       data: { id: goalReceipt.goalId, name: goalName },
     });
-
-    // ADR-127 retired the built-in workflow runtime. Its retained IPC channel
-    // must fail closed even with a valid owner-created Conversation.
-    const workflowStart = await probe.evaluate(
-      ({ channel, conversationId, idea }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          kind: 'goal.create',
-          conversationId,
-          input: { idea },
-          locale: 'zh-CN',
-        }),
-      {
-        channel: AIChannels.RUNTIME_WORKFLOW_START,
-        conversationId: workflowConversationId!,
-        idea: goalName,
-      },
-    );
-    expect(workflowStart).toMatchObject({
-      ok: false,
-      error: { code: 'SERVICE_UNAVAILABLE' },
-    });
-    const goalStop = await probe.evaluate(
-      ({ channel }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          streamId: 'qa-goal',
-        }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_STOP },
-    );
-    expect(goalStop).toMatchObject({ ok: true, data: { accepted: true } });
 
     // The same Electron instance switches to a new isolated Guest, without copying any app data.
     await main.getByTestId('shell-account-card').click();
@@ -451,77 +149,21 @@ test('real Windows Electron Workspace IPC authenticates start, ack, stop, cursor
     await expect(secondMain.getByTestId('app-shell')).toBeVisible({
       timeout: 18000,
     });
-    // Old cursor belongs to Guest A. Guest B must fail closed with reset_required invalid.
+    const secondChat = await expectT3Surface(app, secondMain, 'chat');
+    expect(secondChat).not.toBe(chat);
     await expect
-      .poll(
-        async () => {
-          const result = await probe.evaluate(
-            ({ channel, cursor }) =>
-              (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-                streamId: 'qa-ws-other-owner',
-                cursor,
-              }),
-            { channel: AIChannels.RUNTIME_WORKSPACE_START, cursor: changed.event.cursor },
-          );
-          return result.ok === true;
-        },
-        { timeout: 12000, intervals: [200, 300, 500] },
-      )
+      .poll(() => app!.evaluate(({ webContents }, id) => !webContents.fromId(id), chat))
       .toBe(true);
-    await probe.waitForFunction(
-      () =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.some(
-          (e: WorkspaceQaEnvelope) =>
-            e.streamId === 'qa-ws-other-owner' && e.event?.type === 'stream.reset_required',
-        ),
-      undefined,
-      { timeout: 12000 },
+    expect(await readDraft(secondChat)).not.toContain(draft);
+    const foreignGoal = await secondMain.evaluate(
+      ({ channel, goalId }) =>
+        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, goalId),
+      { channel: GoalChannels.GET, goalId: goalReceipt.goalId },
     );
-    const foreignReset = await probe.evaluate(
-      () =>
-        (window as unknown as WorkspaceQaWindow).__qaWorkspaceEvents.find(
-          (e: WorkspaceQaEnvelope) =>
-            e.streamId === 'qa-ws-other-owner' && e.event?.type === 'stream.reset_required',
-        ).event,
-    );
-    expect(foreignReset.reason).toBe('invalid');
-    const otherList = await probe.evaluate(
-      ({ channel }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          page: 1,
-          pageSize: 20,
-        }),
-      { channel: AIChannels.CONVERSATION_LIST },
-    );
-    expect(JSON.stringify(otherList)).not.toContain('QA454 Workspace event smoke');
-    await probe.evaluate(
-      ({ channel, cursor }) =>
-        (window as unknown as WorkspaceQaWindow).electronAPI.invoke(channel, {
-          streamId: 'qa-ws-other-owner',
-          cursor,
-        }),
-      { channel: AIChannels.RUNTIME_WORKSPACE_ACK, cursor: foreignReset.cursor },
-    );
-    console.log(
-      'WORKSPACE_IPC_REAL_WINDOWS_QA=' +
-        JSON.stringify({
-          ready: true,
-          badAckRejected: true,
-          validAck: true,
-          duplicateRejected: true,
-          conversationEvent: true,
-          conversationEventVersion: changed.event.resourceVersion,
-          cancelled: true,
-          invalidCursorReset: true,
-          cursorReplay: true,
-          nativeGoalCreated: true,
-          retiredWorkflowRejected: true,
-          profileIsolation: true,
-          foreignCursorRejected: true,
-        }),
-    );
+    expect(foreignGoal.ok).toBe(false);
+    expect(JSON.stringify(foreignGoal)).not.toContain(goalName);
   } finally {
     if (app) await app.close();
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
   }
 });

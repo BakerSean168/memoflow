@@ -161,7 +161,12 @@ export function createViews(
             AIStreamChannels.T3_SETTINGS,
             path === '/settings/tools' ? 'tools' : 'providers',
           );
-          if (web.navigationHistory.canGoBack()) web.navigationHistory.goBack();
+          // Chromium's Back action may skip a draft when the SPA opened settings
+          // without a user gesture. Restore the exact preceding local entry.
+          const history = web.navigationHistory;
+          const previous = history.getActiveIndex() - 1;
+          const entry = previous >= 0 ? history.getEntryAtIndex(previous) : null;
+          if (entry && isLocal(entry.url)) history.goToIndex(previous);
         });
       }
       try {

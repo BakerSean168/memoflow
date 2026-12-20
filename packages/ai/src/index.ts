@@ -9,9 +9,8 @@
  * factories and port types. Client / API / Electron seams use dedicated
  * subpaths.
  *
- * AI execution is BYOA-only: external Agents run through the Desktop host and
- * the single aggregated MCP server. The retired built-in runtime and its
- * model/workflow adapters are not exported.
+ * Desktop delegates Agent execution and MCP to the pinned T3 runtime.
+ * This package contributes business tools and their permission checks.
  */
 
 export {
@@ -179,10 +178,4 @@ export type {
 } from './server/context/application/platform-context-service';
 export { ContextServiceError } from './server/context/application/platform-context-service';
 export { MarkdownContextService } from './server/context/infrastructure/markdown-context-service';
-export {
-  AgentToolsService,
-  type AgentToolsServiceOptions,
-} from './server/t3-engine/mcp/agent-tools-service';
-export type { McpSecretStorePort } from './server/t3-engine/mcp/mcp-server-secrets';
-export type { McpProviderSessionTools } from './server/t3-engine/mcp/mcp-session';
 export { executeAuthorized, PermissionDeniedError } from './server/permissions/authorize';

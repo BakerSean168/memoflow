@@ -331,11 +331,9 @@ test('release Windows updater uses selected immutable source tests while standal
   for (const name of [
     'run-windows-update-e2e.ps1',
     'workspace-ipc.spec.mts',
-    'workspace-attention.spec.mts',
-    'antigravity-composer.spec.mts',
-    'native-codex-unconfigured-installed.spec.mts',
-    'native-goal-panel-installed.spec.mts',
-    'native-codex-goal-integrated-installed.spec.mts',
+    'packaged-runtime/provider-layout-window.spec.ts',
+    'packaged-runtime/isolated-native-env.ts',
+    'support/t3-surface.ts',
     'profile-access.ts',
     'installed-native-provenance.ts',
   ]) {
@@ -418,6 +416,8 @@ test('desktop packaging has one stable product identity and one native rebuild o
   assert.match(builder, /"from": "\.\.\/\.\.\/node_modules\/dotenv-expand"/);
   // The packaged app stages the pinned T3 runtime next to the product build;
   // the native rebuild owner stays a single separate target.
+  assert.ok(project.targets['prepare-dev'].dependsOn.includes('t3-build'));
+  assert.deepEqual(project.targets['package-developer'].dependsOn, ['build', 't3-build']);
   assert.deepEqual(project.targets.package.dependsOn, ['build', 't3-build']);
   assert.deepEqual(project.targets.dist.dependsOn, ['build', 't3-build']);
   assert.match(project.targets.package.options.commands[0], /rebuild-native-dependencies\.mjs/);
@@ -856,25 +856,13 @@ test('Windows release uses one exact-installed Native and Workspace acceptance p
   assert.ok(packageAt >= 0 && packageAt < updaterAt && updaterAt < receiptAt);
   assert.ok(receiptAt < acceptanceAt);
   const installed = workflowStep(workflow, acceptanceName);
-  const nativeCodex = workflowStep(
-    workflow,
-    'Install isolated pinned native Codex for Goal MCP acceptance',
-  );
-  assert.match(nativeCodex, /@openai\/codex@0\.163\.0/u);
-  assert.match(nativeCodex, /codex-cli 0\.163\.0/u);
-  assert.match(nativeCodex, /MEMOFLOW_QA_NATIVE_CODEX_EXE/u);
+  assert.ok(installed.includes("$env:MEMOFLOW_T3_SMOKE = '1'"));
   assert.match(installed, /MEMOFLOW_PACKAGED_EXECUTABLE = \$report\.installedExecutable/u);
   assert.match(installed, /MEMOFLOW_QA_EXPECTED_EXE_SHA256 = \$report\.installedExecutableSha256/u);
   assert.match(installed, /MEMOFLOW_QA_EXPECTED_VERSION = \$report\.expectedVersion/u);
-  for (const spec of [
-    'workspace-ipc',
-    'workspace-attention',
-    'antigravity-composer',
-    'native-codex-unconfigured-installed',
-    'native-goal-panel-installed',
-    'native-codex-goal-integrated-installed',
-  ]) {
-    assert.ok(installed.includes('e2e/' + spec + '.spec.mts'), 'missing installed test: ' + spec);
+  const specs = ['workspace-ipc.spec.mts', 'packaged-runtime/provider-layout-window.spec.ts'];
+  for (const spec of specs) {
+    assert.ok(installed.includes('e2e/' + spec), 'missing installed test: ' + spec);
   }
   assert.doesNotMatch(installed, /live-dsh-operator\.spec|native-codex-account-operator\.spec/u);
   assert.match(
@@ -894,16 +882,8 @@ test('Windows release uses one exact-installed Native and Workspace acceptance p
       workflow.indexOf('- name: Upload exact unsigned Windows operator QA installer'),
   );
 
-  const specs = [
-    'workspace-ipc',
-    'workspace-attention',
-    'antigravity-composer',
-    'native-codex-unconfigured-installed',
-    'native-goal-panel-installed',
-    'native-codex-goal-integrated-installed',
-  ];
   for (const spec of specs) {
-    const source = await readRepoFile('apps/desktop/e2e/' + spec + '.spec.mts');
+    const source = await readRepoFile('apps/desktop/e2e/' + spec);
     assert.match(source, /verifyInstalledNativeBinary/u);
     assert.match(source, /MEMOFLOW_PACKAGED_EXECUTABLE/u);
     assert.match(source, /MEMOFLOW_QA_EXPECTED_EXE_SHA256/u);

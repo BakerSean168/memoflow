@@ -13,6 +13,11 @@ vi.mock('electron', () => ({
     webContents = Object.assign(new EventEmitter(), {
       setWindowOpenHandler: vi.fn(),
       getURL: vi.fn(() => 'http://127.0.0.1:4001/settings/providers'),
+      navigationHistory: {
+        getActiveIndex: () => 2,
+        getEntryAtIndex: vi.fn(() => ({ url: 'http://127.0.0.1:4001/draft/one' })),
+        goToIndex: vi.fn(),
+      },
       session: {},
       isDestroyed: () => false,
       close: vi.fn(),
@@ -124,6 +129,18 @@ describe('T3 native view', () => {
     expect(connection.authenticate).toHaveBeenCalledTimes(1);
     controller.abort();
     for (const [page] of pages) expect(page.webContents.close).toHaveBeenCalledOnce();
+  });
+  it('restores the exact local chat entry after a settings handoff', async () => {
+    const { send, pages } = fixture();
+    await send();
+    const web = pages[0]![0].webContents;
+    const history = web.navigationHistory;
+    const open = () => web.emit('did-navigate-in-page', {}, web.getURL(), true);
+    open();
+    expect(history.goToIndex).toHaveBeenCalledExactlyOnceWith(1);
+    history.getEntryAtIndex.mockReturnValueOnce({ url: 'https://other.example/' });
+    open();
+    expect(history.goToIndex).toHaveBeenCalledTimes(1);
   });
   it('hands off the first HTTPS navigation from the upstream reserved tab', async () => {
     const { send, pages } = fixture();
