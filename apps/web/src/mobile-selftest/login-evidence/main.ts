@@ -275,7 +275,7 @@ async function phaseServerSwitch(): Promise<string> {
     await sleep(300);
     official = document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
     if (official) break;
-    trigger.dispatchEvent(new MouseEvent('click', { bubles: true }));
+    trigger.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await sleep(300);
     official = document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
   }
