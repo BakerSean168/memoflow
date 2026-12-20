@@ -12,7 +12,9 @@ describe('T3 development storage', () => {
     expect(path.relative(repo, dir).split(path.sep)[0]).toBe('..');
     expect(resolveT3ProfileDir(path.join(profile, '../p_B'), repo)).not.toBe(dir);
     const other = path.resolve('other');
-    expect(resolveT3ProfileDir(path.join(other, '.desktop-dev/data/profiles/p_A'), other)).not.toBe(dir);
+    expect(resolveT3ProfileDir(path.join(other, '.desktop-dev/data/profiles/p_A'), other)).not.toBe(
+      dir,
+    );
   });
   it('keeps isolated test and external profiles in their own directories', () => {
     const isolated = path.resolve('temporary/data/profiles/p_A');
