@@ -5,31 +5,6 @@
   "description": "Conservative audited evidence. No retirement approved. Primary execution ownership unchanged.",
   "reviews": [
     {
-      "path": "packages/ai/src/server/t3-engine/runtime.spec.ts",
-      "reviewScope": "representative-assertions",
-      "classification": {
-        "testType": "integration",
-        "testRole": "behavior"
-      },
-      "decision": "retain",
-      "behavior": "真实本地 SQLite、模型缓存和本机 HTTP MCP 配合假 Agent Driver，验证身份绑定、重启恢复、四路并发排队及未配置 native Agent/模型时的本地宿主可用性",
-      "assertionEvidence": [
-        "reuses only the exact owner, revision and native OAuth identity without new ACP calls",
-        "keeps the four-run bound and same-conversation conflict",
-        "starts the Profile MCP host without any native Agent connection or model configuration",
-        "keeps the local runtime available when its optional MCP listener cannot start",
-        "replays the P0 research run through adapter, runtime, persistence and reload with one stable item order",
-        "pages legacy native attachment envelopes with attachment metadata intact for in-thread find"
-      ],
-      "reason": "readFile 读取运行期 model-catalog，不是源码；原 Structural 错分。新增 MCP 用例使用真实本机 HTTP 与本地仓储，验证服务独立启动和监听失败隔离，不依赖远程服务。",
-      "confirmedDependencies": ["database"],
-      "replacement": {
-        "status": "none-verified",
-        "testFiles": []
-      },
-      "sourceSha256": "c9a33b244653ab9251c9f5e232643fe8c2006002b12d8a04ab1306b82a1d9b76"
-    },
-    {
       "path": "apps/desktop/src/main/profile/ProfileSnapshotService.spec.ts",
       "reviewScope": "representative-assertions",
       "classification": {

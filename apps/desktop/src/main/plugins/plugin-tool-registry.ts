@@ -1,11 +1,9 @@
 import { z } from 'zod';
-import type { LocalAgentToolBridge, LocalToolContext } from '@memoflow/ai';
+import type { LocalToolContext } from '@memoflow/ai';
 import type { PluginManifest } from '@memoflow/plugin-contracts';
 import { hostOnlyContributionExports } from './plugin-contributions';
 
-type McpServer = Parameters<
-  ConstructorParameters<typeof LocalAgentToolBridge>[0]['registerTools']
->[0];
+import type { McpServer } from '@modelcontextprotocol/server';
 export interface PluginTool {
   readonly name: string;
   readonly description: string;

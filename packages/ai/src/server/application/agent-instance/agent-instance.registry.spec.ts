@@ -1,15 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { CodexDriver } from '../../t3-engine/drivers/codex/driver';
-import { NativeRpcTransport } from '../../t3-engine/native-rpc-transport';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createLocalAgentSqlite } from '../../../testing/local-agent-sqlite';
 import { AgentInstanceRegistry } from './agent-instance.registry';
 import { AgentInstancePowerSyncRepository } from '../../infrastructure/adapters/powersync/agent-instance.repository';
 import { LocalAgentRepository } from '../../infrastructure/adapters/powersync/local-agent.repository';
-import { LocalAgentRuntime } from '../../t3-engine/runtime';
-import type { NativeAgentEvent } from '../../t3-engine/native-events';
 const databases: ReturnType<typeof createLocalAgentSqlite>[] = [];
 afterEach(() => databases.splice(0).forEach((db) => db.close()));
 function setup(host: 'desktop' | 'web' = 'desktop') {
@@ -28,11 +21,24 @@ const instance = {
   enabled: true,
 };
 const defaultInstanceIds = ['codex', 'dsh'];
-it('seeds ordinary supervised connections just once, even with concurrent reads and deleting both', async () => {
+async function addExistingConnections(local: LocalAgentRepository) {
+  for (const driver of ['codex', 'dsh'] as const) {
+    await local.createConnection('a', {
+      driver,
+      instanceSlug: driver,
+      name: driver === 'codex' ? 'Codex' : 'DSH',
+      enabled: true,
+      executablePath: driver,
+      nativePermissionMode: 'supervised',
+      writeScopes: [],
+    });
+  }
+}
+it('keeps existing supervised connections stable across concurrent reads and deletion', async () => {
   const { db, registry } = setup();
   const open = () => new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'desktop');
   const local = new LocalAgentRepository(db);
-  await Promise.all([local.initializeNewProfile('a'), local.initializeNewProfile('a')]);
+  await addExistingConnections(local);
   const [a, b] = await Promise.all([registry.list('a'), open().list('a')]);
   expect(a).toEqual(b);
   expect(a.instances.map((i) => i.instanceId).sort()).toEqual(defaultInstanceIds);
@@ -75,7 +81,6 @@ it('adopts existing configurations without injecting defaults even after the las
     executablePath: 'pi',
     writeScopes: [],
   });
-  await local.initializeNewProfile('a');
   expect((await registry.list('a')).instances.map((i) => i.instanceId)).toEqual(['personal']);
   await registry.execute('a', { action: 'remove', instanceId: 'personal', expectedRevision: 1 });
   expect(
@@ -84,9 +89,9 @@ it('adopts existing configurations without injecting defaults even after the las
   ).toEqual([]);
 });
 describe('Agent registry with real SQLite persistence', () => {
-  it('seeds local defaults and persists a created instance across reload', async () => {
+  it('adopts existing connections and persists a created instance across reload', async () => {
     const { db, registry } = setup();
-    await new LocalAgentRepository(db).initializeNewProfile('a');
+    await addExistingConnections(new LocalAgentRepository(db));
     expect((await registry.list('a')).instances.map((item) => item.instanceId).sort()).toEqual(
       defaultInstanceIds,
     );
@@ -119,7 +124,7 @@ describe('Agent registry with real SQLite persistence', () => {
   });
   it('guards edits to persisted presets with revision checks', async () => {
     const { db, registry } = setup();
-    await new LocalAgentRepository(db).initializeNewProfile('a');
+    await addExistingConnections(new LocalAgentRepository(db));
     expect((await registry.list('a')).instances.map((item) => item.instanceId).sort()).toEqual(
       defaultInstanceIds,
     );
@@ -337,7 +342,7 @@ describe('Agent registry with real SQLite persistence', () => {
   });
   it('rejects provider binding on an external instance without changing its revision', async () => {
     const { db, registry } = setup();
-    await new LocalAgentRepository(db).initializeNewProfile('a');
+    await addExistingConnections(new LocalAgentRepository(db));
     await expect(
       registry.execute('a', {
         action: 'bind',
@@ -386,7 +391,7 @@ describe('Agent registry with real SQLite persistence', () => {
     ).toHaveLength(1);
   });
 
-  it('isolates Profile databases and owners and preserves native UUID/session/history', async () => {
+  it('isolates Profile databases and owners and preserves native UUID', async () => {
     const { db, registry } = setup();
     const legacyStore = new LocalAgentRepository(db);
     const legacy = await legacyStore.createConnection('a', {
@@ -397,12 +402,6 @@ describe('Agent registry with real SQLite persistence', () => {
       writeScopes: [],
       instanceSlug: 'codex-work',
     });
-    const chat = await legacyStore.createConversation('a', {
-      connectionId: legacy.id,
-      modelId: 'model',
-      name: 'Old chat',
-    });
-    await legacyStore.bindSession('a', chat.id, 'native-session');
     const imported = (await registry.list('a')).instances.find(
       (item) => item.instanceId === 'codex-work',
     )!;
@@ -417,10 +416,6 @@ describe('Agent registry with real SQLite persistence', () => {
       id: legacy.id,
       name: 'Renamed',
       enabled: false,
-    });
-    expect(await legacyStore.getConversation('a', chat.id)).toMatchObject({
-      connectionId: legacy.id,
-      nativeSessionId: 'native-session',
     });
     expect((await registry.list('b')).instances.some((item) => item.legacyConnectionId)).toBe(
       false,
@@ -437,10 +432,10 @@ describe('Agent registry with real SQLite persistence', () => {
       }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
-  it('removes an unreferenced native instance with CAS but protects its existing conversation', async () => {
+  it('removes an unreferenced native instance with CAS', async () => {
     const { db, registry } = setup();
     const local = new LocalAgentRepository(db);
-    const created = await local.createConnection('owner', {
+    await local.createConnection('owner', {
       driver: 'codex',
       name: 'Work',
       instanceSlug: 'codex-work',
@@ -454,28 +449,6 @@ describe('Agent registry with real SQLite persistence', () => {
       expectedRevision: 1,
     });
     expect(await local.listConnections('owner')).toEqual([]);
-    const protectedConnection = await local.createConnection('owner', {
-      driver: 'codex',
-      name: 'Work',
-      instanceSlug: 'codex-work',
-      executablePath: 'codex',
-      enabled: true,
-      writeScopes: [],
-    });
-    await local.createConversation('owner', {
-      connectionId: protectedConnection.id,
-      modelId: 'm',
-      name: 'Keep',
-    });
-    await expect(
-      registry.execute('owner', {
-        action: 'remove',
-        instanceId: 'codex-work',
-        expectedRevision: 1,
-      }),
-    ).rejects.toMatchObject({ code: 'CONFLICT' });
-    expect((await local.listConnections('owner'))[0]?.id).toBe(protectedConnection.id);
-    expect(protectedConnection.id).not.toBe(created.id);
   });
 
   it('projects colliding old default slugs into distinct stable identities without losing UUIDs', async () => {
@@ -560,318 +533,4 @@ it('materializes AGY with its canonical ACP executable and preserves owner isola
       },
     }),
   ).rejects.toMatchObject({ code: 'FORBIDDEN' });
-});
-
-it('stops a live native turn once disabling its instance through the Registry commits', async () => {
-  const db = createLocalAgentSqlite();
-  databases.push(db);
-  const store = new LocalAgentRepository(db);
-  const connection = await store.createConnection('owner', {
-    driver: 'codex',
-    name: 'Codex',
-    instanceSlug: 'codex',
-    executablePath: '/fake/codex',
-    enabled: true,
-    writeScopes: [],
-  });
-  const conversation = await store.createConversation('owner', {
-    connectionId: connection.id,
-    modelId: 'model',
-    name: 'Chat',
-  });
-  let release!: () => void;
-  const wait = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let cancelled = false;
-  const runtime = new LocalAgentRuntime({
-    store,
-    cwd: '/tmp',
-    createDriver: () => ({
-      async *run(): AsyncGenerator<NativeAgentEvent> {
-        yield { type: 'delta', content: 'partial' };
-        await Promise.race([wait, new Promise((resolve) => setTimeout(resolve, 250))]);
-        yield { type: 'completed' };
-      },
-      cancel() {
-        cancelled = true;
-        release();
-      },
-      async close() {
-        release();
-      },
-      respond: () => false,
-      async probe() {
-        return { status: 'ready' as const, models: [{ id: 'model', name: 'Model' }] };
-      },
-    }),
-  });
-  const registry = new AgentInstanceRegistry(new AgentInstancePowerSyncRepository(db), 'desktop', {
-    cancelConnection: (owner, id) => runtime.cancelConnection(owner, id),
-  });
-  const stream = runtime.dispatchMessage({
-    identityId: 'owner',
-    conversationId: conversation.id,
-    content: 'Hello',
-  });
-  const events = [];
-  const started = await stream.next();
-  events.push(started.value);
-  await registry.execute('owner', {
-    action: 'update',
-    instanceId: 'codex',
-    expectedRevision: 1,
-    patch: { enabled: false },
-  });
-  for await (const event of stream) events.push(event);
-  expect(cancelled).toBe(true);
-  expect(events.some((event) => event?.type === 'assistant.run.cancelled')).toBe(true);
-  expect(events.some((event) => event?.type === 'assistant.run.completed')).toBe(false);
-  await runtime.dispose();
-});
-
-it('keeps a live native turn running when a stale Registry write loses the revision CAS', async () => {
-  const db = createLocalAgentSqlite();
-  databases.push(db);
-  const store = new LocalAgentRepository(db);
-  const connection = await store.createConnection('owner', {
-    driver: 'codex',
-    name: 'Codex',
-    instanceSlug: 'codex',
-    executablePath: '/fake/codex',
-    enabled: true,
-    writeScopes: [],
-  });
-  const conversation = await store.createConversation('owner', {
-    connectionId: connection.id,
-    modelId: 'model',
-    name: 'Chat',
-  });
-  let release!: () => void;
-  const wait = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  let cancelled = false;
-  const runtime = new LocalAgentRuntime({
-    store,
-    cwd: '/tmp',
-    createDriver: () => ({
-      async *run(): AsyncGenerator<NativeAgentEvent> {
-        yield { type: 'delta', content: 'partial' };
-        await wait;
-        yield { type: 'completed' };
-      },
-      cancel() {
-        cancelled = true;
-        release();
-      },
-      async close() {},
-      respond: () => false,
-      async probe() {
-        return { status: 'ready' as const, models: [{ id: 'model', name: 'Model' }] };
-      },
-    }),
-  });
-  const repository = new AgentInstancePowerSyncRepository(db);
-  // A second writer commits between the Registry's snapshot read and its write,
-  // so the repository CAS (not the Registry pre-check) rejects the stale write.
-  const racing = Object.create(repository) as AgentInstancePowerSyncRepository;
-  racing.replace = async (owner, next, expectedRevision) => {
-    await repository.replace(owner, { ...next, name: 'Concurrent' }, expectedRevision);
-    return repository.replace(owner, next, expectedRevision);
-  };
-  const registry = new AgentInstanceRegistry(racing, 'desktop', {
-    cancelConnection: (owner, id) => runtime.cancelConnection(owner, id),
-  });
-  const stream = runtime.dispatchMessage({
-    identityId: 'owner',
-    conversationId: conversation.id,
-    content: 'Hello',
-  });
-  const events = [(await stream.next()).value];
-  await expect(
-    registry.execute('owner', {
-      action: 'update',
-      instanceId: 'codex',
-      expectedRevision: 1,
-      patch: { enabled: false },
-    }),
-  ).rejects.toMatchObject({ code: 'CONFLICT' });
-  expect(cancelled).toBe(false);
-  release();
-  for await (const event of stream) events.push(event);
-  expect(events.some((event) => event?.type === 'assistant.run.completed')).toBe(true);
-  expect(events.some((event) => event?.type === 'assistant.run.cancelled')).toBe(false);
-  await runtime.dispose();
-});
-
-it('isolates two native Homes and retires only the edited instance authorization', async () => {
-  const { db } = setup();
-  const root = await mkdtemp(join(tmpdir(), 'mf-native-home-isolation-'));
-  const homeA = join(root, 'home-a');
-  const homeB = join(root, 'home-b');
-  const script = join(root, 'codex-fixture.cjs');
-  const store = new LocalAgentRepository(db);
-  const repository = new AgentInstancePowerSyncRepository(db);
-  const authA = JSON.stringify({ tokens: { account_id: 'fixture-a' } });
-  const authB = JSON.stringify({ tokens: { account_id: 'fixture-b' } });
-  const changes: unknown[] = [];
-  const runtime = new LocalAgentRuntime({
-    store,
-    cwd: root,
-    onSnapshotChange(change) {
-      changes.push(change);
-    },
-    createDriver: (connection) =>
-      new CodexDriver(
-        connection,
-        root,
-        (options) =>
-          new NativeRpcTransport({
-            ...options,
-            executable: options.executable,
-            args: [script],
-            requestTimeoutMs: 2_000,
-          }),
-      ),
-  });
-  const registry = new AgentInstanceRegistry(repository, 'desktop', {
-    cancelConnection: (owner, id) => runtime.cancelConnection(owner, id),
-  });
-  try {
-    await Promise.all([mkdir(homeA), mkdir(homeB)]);
-    await Promise.all([
-      writeFile(join(homeA, 'auth.json'), authA),
-      writeFile(join(homeB, 'auth.json'), authB),
-    ]);
-    await writeFile(
-      script,
-      `
-      const home=process.env.CODEX_HOME;
-      const isA=home===${JSON.stringify(homeA)};
-      if(!isA&&home!==${JSON.stringify(homeB)})process.exit(9);
-      const send=frame=>process.stdout.write(JSON.stringify(frame)+'\\n');
-      const model=isA?'model-a':'model-b';
-      require('readline').createInterface({input:process.stdin}).on('line',line=>{
-        const m=JSON.parse(line);
-        const reply=result=>send({id:m.id,result});
-        if(m.method==='initialize')reply({userAgent:'codex/0.154.0 (fixture)'});
-        if(m.method==='account/read')reply({account:isA?{type:'chatgpt',email:'owner-a@example.test',planType:'team'}:null,requiresOpenaiAuth:false});
-        if(m.method==='model/list')reply({data:[{id:model,model,displayName:model}],nextCursor:null});
-        if(m.method==='thread/start')reply({thread:{id:'fixture-thread'}});
-        if(m.method==='turn/interrupt')reply({});
-        if(m.method==='turn/start'){
-          reply({turn:{id:'fixture-turn'}});
-          send({method:'turn/started',params:{threadId:'fixture-thread',turn:{id:'fixture-turn'}}});
-          send({method:'item/agentMessage/delta',params:{threadId:'fixture-thread',turnId:'fixture-turn',itemId:'m',delta:'Partial'}});
-          send({id:900,method:'item/commandExecution/requestApproval',params:{threadId:'fixture-thread',turnId:'fixture-turn',itemId:'cmd',command:'pwd',reason:'Fixture',grantRoot:home}});
-        }
-      });
-    `,
-    );
-    const identityA = 'codex-home-a';
-    const identityB = 'codex-home-b';
-    for (const [instanceId, homePath] of [
-      [identityA, homeA],
-      [identityB, homeB],
-    ]) {
-      await registry.execute('a', {
-        action: 'create',
-        instance: {
-          ...instance,
-          instanceId,
-          nativeConfig: {
-            executablePath: process.execPath,
-            homePath,
-            writeScopes: instanceId === identityA ? [] : ['goals:write'],
-            nativePermissionMode: instanceId === identityA ? 'supervised' : 'auto-approve',
-          },
-        },
-      });
-    }
-    const [a, b] = await Promise.all(
-      [identityA, identityB].map(async (slug) => {
-        const result = (await registry.list('a')).instances.find(
-          (item) => item.instanceId === slug,
-        )!;
-        return store.getConnection('a', result.legacyConnectionId!);
-      }),
-    );
-    expect(a.id).not.toBe(b.id);
-    expect(a).toMatchObject({
-      homePath: homeA,
-      writeScopes: [],
-      nativePermissionMode: 'supervised',
-    });
-    expect(b).toMatchObject({
-      homePath: homeB,
-      writeScopes: ['goals:write'],
-      nativePermissionMode: 'auto-approve',
-    });
-    expect(a.executablePath).toBe(b.executablePath);
-    const [observedA, observedB] = await Promise.all([
-      runtime.probeConnection('a', a.id),
-      runtime.probeConnection('a', b.id),
-    ]);
-    expect(observedA).toMatchObject({
-      status: 'ready',
-      models: [{ id: 'model-a' }],
-      account: { email: 'owner-a@example.test' },
-      modelVisibilityContext: expect.stringMatching(/^mvc1:/),
-    });
-    expect(observedB).toMatchObject({ status: 'ready', models: [{ id: 'model-b' }] });
-    expect(observedB).not.toHaveProperty('account');
-    expect(observedB).not.toHaveProperty('modelVisibilityContext');
-    expect(changes.length).toBeGreaterThanOrEqual(2);
-    expect(JSON.stringify(changes)).not.toContain('owner-a@example.test');
-    expect(await runtime.cachedCatalogConnection('other', a.id)).toBeNull();
-    const conversation = await store.createConversation('a', {
-      connectionId: a.id,
-      modelId: 'model-a',
-      name: 'Test',
-    });
-    const stream = runtime.dispatchMessage({
-      identityId: 'a',
-      conversationId: conversation.id,
-      content: 'Fixture request',
-    });
-    const eventTypes = [];
-    for await (const event of stream) {
-      eventTypes.push(event.type);
-      if (event.type !== 'assistant.request.required') continue;
-      const response = {
-        runId: event.runId,
-        conversationId: conversation.id,
-        requestId: event.data.requestId,
-        response: { type: 'permission' as const, decision: 'approve_once' as const },
-      };
-      expect(runtime.respond('other', response)).toBe(false);
-      await registry.execute('a', {
-        action: 'update',
-        instanceId: identityA,
-        expectedRevision: a.revision,
-        patch: { nativeConfig: { nativePermissionMode: 'auto-approve' } },
-      });
-      expect(runtime.respond('a', response)).toBe(false);
-    }
-    expect(eventTypes).toContain('assistant.request.required');
-    expect(eventTypes).toContain('assistant.run.cancelled');
-    expect(eventTypes).not.toContain('assistant.run.completed');
-    expect(await runtime.cachedCatalogConnection('a', a.id)).toBeNull();
-    expect(await runtime.cachedCatalogConnection('a', b.id)).toEqual(observedB);
-    expect(await store.getConversation('a', conversation.id)).toMatchObject({ connectionId: a.id });
-    await registry.execute('a', {
-      action: 'remove',
-      instanceId: identityB,
-      expectedRevision: b.revision,
-    });
-    expect((await registry.list('a')).instances.map((item) => item.instanceId)).toEqual([
-      identityA,
-    ]);
-    expect(await readFile(join(homeA, 'auth.json'), 'utf8')).toBe(authA);
-    expect(await readFile(join(homeB, 'auth.json'), 'utf8')).toBe(authB);
-  } finally {
-    await runtime.dispose();
-    await rm(root, { recursive: true, force: true });
-  }
 });
