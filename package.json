@@ -33,7 +33,7 @@
     "test": "pnpm nx run-many -t test --all",
     "test:affected": "pnpm nx affected -t test",
     "test:file": "vitest run",
-    "check:changed": "node ./tools/quality/fmt.mjs --check --changed && node ./tools/quality/style-guard.mjs --changed && pnpm nx affected -t lint,typecheck,test,test:interaction,test:contract --parallel=3",
+    "check:changed": "node ./tools/quality/fmt.mjs --check --changed && node ./tools/quality/style-guard.mjs --changed && pnpm nx affected -t lint,typecheck,test,test:interaction,test:contract --parallel=2",
     "check:focus": "node ./tools/quality/fmt.mjs --check --changed && node ./tools/quality/lint-files.mjs",
     "style:check": "node ./tools/quality/style-guard.mjs --changed",
     "check:pre-push": "pnpm check:changed && pnpm test:targets:check && pnpm test:inventory:check",
