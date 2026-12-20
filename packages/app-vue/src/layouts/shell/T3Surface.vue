@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { LoaderCircle } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import { AIChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_ACCESS_SNAPSHOT_KEY, DESKTOP_BRIDGE_KEY } from '../../di/keys';
@@ -9,6 +10,7 @@ const access = inject(DESKTOP_ACCESS_SNAPSHOT_KEY, null);
 const bridge = inject(DESKTOP_BRIDGE_KEY, null);
 const slot = ref<HTMLElement>();
 const failure = ref('');
+const ready = ref(false);
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let attempts = 0;
 const delays = [100, 250, 500, 1000, 2000];
@@ -64,6 +66,7 @@ function publish() {
       if (current !== revision) return;
       const reply = result as { ok?: boolean; error?: { code?: string; stage?: string } };
       if (reply?.ok) {
+        ready.value = true;
         attempts = 0;
         failure.value = '';
         return;
@@ -96,6 +99,7 @@ function schedule() {
     });
 }
 function hide() {
+  ready.value = false;
   clearTimeout(retryTimer);
   attempts = 0;
   revision++;
@@ -103,6 +107,35 @@ function hide() {
   active = undefined;
   last = '';
 }
+// A collapsed chat column stays mounted. Warm it once per unlocked profile.
+watch(
+  profile,
+  (profileId, _, onCleanup) => {
+    if (!profileId || !bridge || props.surface !== 'chat' || !props.hidden) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    onCleanup(() => {
+      stopped = true;
+      clearTimeout(timer);
+    });
+    async function warm(attempt: number) {
+      if (stopped || !props.hidden) return;
+      const result = (await bridge
+        ?.invoke(AIChannels.T3_VIEW, {
+          profileId,
+          surface: 'chat',
+          bounds: null,
+          preload: true,
+        })
+        .catch(() => undefined)) as { error?: { code?: string } } | undefined;
+      const delay = delays[attempt];
+      if (!stopped && result?.error?.code === 'T3_WINDOW_PENDING' && delay !== undefined)
+        timer = setTimeout(() => void warm(attempt + 1), delay);
+    }
+    void warm(0);
+  },
+  { immediate: true },
+);
 watch([profile, () => props.hidden, () => props.surface], () => {
   hide();
   failure.value = '';
@@ -139,6 +172,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('animationend', schedule, true);
 });
 function retry() {
+  ready.value = false;
   failure.value = '';
   last = '';
   schedule();
@@ -151,5 +185,13 @@ function retry() {
     :data-t3-surface="surface"
   >
     <Button v-if="failure" type="button" @click="retry">{{ failure }}，点击重试</Button>
+    <span
+      v-else-if="!ready && !hidden && profile"
+      role="status"
+      aria-label="正在加载 AI 页面"
+      class="text-muted-foreground"
+    >
+      <LoaderCircle aria-hidden="true" class="h-5 w-5 animate-spin motion-reduce:animate-none" />
+    </span>
   </div>
 </template>

@@ -8,6 +8,7 @@ import type { T3ProfileConnection } from '../runtime/t3-profile';
 
 const layout = z.strictObject({
   profileId: ProfileIdSchema,
+  preload: z.literal(true).optional(),
   surface: z.enum(['chat', 'providers', 'tools']),
   bounds: z
     .strictObject({
@@ -88,11 +89,7 @@ export function createViews(
     cancelPopup?.();
     for (const page of pages.values()) page.setVisible(false);
   }
-  async function show(
-    surface: Layout['surface'],
-    bounds: Electron.Rectangle,
-    current: () => boolean,
-  ) {
+  async function prepare(surface: Layout['surface']) {
     let page = pages.get(surface);
     if (!page) {
       page = new WebContentsView({
@@ -179,7 +176,29 @@ export function createViews(
         await web.loadURL(
           connection.httpBaseUrl + (surface === 'chat' ? '/' : '/settings/' + surface),
         );
-        if (surface !== 'chat' && !disposed) await web.insertCSS(settingsCss);
+        if (disposed) return;
+        if (surface !== 'chat') await web.insertCSS(settingsCss);
+        // loadURL resolves while the upstream splash can still be the only content.
+        // Keep the native view hidden until React mounts the requested workspace.
+        const selector =
+          surface === 'chat'
+            ? '[data-workspace-area="composer"], [contenteditable="true"]'
+            : '[data-workspace-area="settings"]';
+        const ready = await web.executeJavaScript(`new Promise(resolve => {
+          const observer = new MutationObserver(check);
+          const timeout = setTimeout(() => finish(false), 30000);
+          function finish(value) {
+            clearTimeout(timeout);
+            observer.disconnect();
+            resolve(value);
+          }
+          function check() {
+            if (!document.getElementById('boot-shell') && document.querySelector(${JSON.stringify(selector)})) finish(true);
+          }
+          observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['contenteditable', 'data-workspace-area'] });
+          check();
+        })`);
+        if (!ready) throw new Error('AI workspace readiness timed out');
       } catch (error) {
         if (!disposed) {
           pages.delete(surface);
@@ -189,7 +208,15 @@ export function createViews(
         throw error;
       }
     }
-    if (disposed || !current()) return;
+    return page;
+  }
+  async function show(
+    surface: Layout['surface'],
+    bounds: Electron.Rectangle,
+    current: () => boolean,
+  ) {
+    const page = await prepare(surface);
+    if (!page || disposed || !current()) return;
     if (active !== page.webContents) hide();
     active = page.webContents;
     page.setBounds(bounds);
@@ -199,6 +226,7 @@ export function createViews(
     owner,
     connection,
     hide,
+    prepare,
     show,
     destroy,
     get disposed() {
@@ -237,12 +265,17 @@ export function registerT3ProfileIpc(
     const denied = () => fail({ code: 'PROFILE_CHANGED', message: '当前账户不可用' });
     if (!owner) return fail({ code: 'T3_WINDOW_PENDING', message: '主窗口尚未就绪' });
     if (!allowed()) return denied();
-    if (!bounds && requested !== surface) return ok(null);
-    const id = ++revision;
-    if (requested !== surface || !bounds) views?.hide();
-    requested = bounds ? surface : undefined;
-    if (!bounds) return ok(null);
-    const current = () => id === revision && allowed();
+    const { preload } = input.data;
+    if (preload && (surface !== 'chat' || bounds)) return denied();
+    if (!preload) {
+      if (!bounds && requested !== surface) return ok(null);
+      revision++;
+      if (requested !== surface || !bounds) views?.hide();
+      requested = bounds ? surface : undefined;
+      if (!bounds) return ok(null);
+    }
+    const id = revision;
+    const current = () => (preload || id === revision) && allowed();
     let stage = 'session';
     try {
       const connection = await profiles.openT3Session(profileId);
@@ -256,6 +289,10 @@ export function registerT3ProfileIpc(
       const target = views;
       const display = loading.then(async () => {
         if (!current() || target.disposed) return;
+        if (!bounds) {
+          await target.prepare('chat');
+          return;
+        }
         const clipped = clipBounds(
           bounds,
           owner.webContents.getZoomFactor(),

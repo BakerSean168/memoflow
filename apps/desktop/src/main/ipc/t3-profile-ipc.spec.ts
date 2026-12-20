@@ -23,6 +23,7 @@ vi.mock('electron', () => ({
       close: vi.fn(),
       loadURL: vi.fn(),
       insertCSS: vi.fn(),
+      executeJavaScript: vi.fn(async () => true),
     });
   },
 }));
@@ -110,6 +111,18 @@ describe('T3 native view', () => {
     ])
       expect(reply.ok).toBe(false);
     expect(profiles.openT3Session).not.toHaveBeenCalled();
+  });
+  it('preloads chat without displaying it or hiding settings, then reuses the page', async () => {
+    const { send, pages } = fixture();
+    await send({ surface: 'tools' });
+    expect((await send({ bounds: null, preload: true })).ok).toBe(true);
+    const chat = pages[1]![0];
+    expect(chat.setVisible).not.toHaveBeenCalledWith(true);
+    expect(pages[0]![0].setVisible).toHaveBeenLastCalledWith(true);
+    await send();
+    expect(chat.webContents.loadURL).toHaveBeenCalledOnce();
+    expect(chat.webContents.executeJavaScript).toHaveBeenCalledOnce();
+    expect(chat.setVisible).toHaveBeenLastCalledWith(true);
   });
   it('retains chat across focus and settings, closes pages on lock', async () => {
     const { send, controller, connection, pages } = fixture();

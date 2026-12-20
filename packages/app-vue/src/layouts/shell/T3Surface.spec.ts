@@ -50,6 +50,14 @@ function mountSurface(surface: 'chat' | 'providers' = 'chat', initialError?: str
 }
 
 describe('T3 native surface layout', () => {
+  it('shows a spinner from the first frame until the native page is ready', async () => {
+    const { wrapper } = mountSurface();
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+    await nextTick();
+    await nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+  });
+
   it('retries an unchanged layout after the main window becomes ready', async () => {
     vi.useFakeTimers();
     const { frame, invoke, wrapper } = mountSurface('chat', 'T3_WINDOW_PENDING');
