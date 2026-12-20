@@ -11,16 +11,16 @@ overrides:
   '@electron/rebuild': 4.2.0
   '@internationalized/date': 3.12.4
   '@types/node': 24.13.3
-  '@typescript-eslint/eslint-plugin': 8.70.1
-  '@typescript-eslint/parser': 8.70.1
-  '@typescript-eslint/project-service': 8.70.1
-  '@typescript-eslint/scope-manager': 8.70.1
-  '@typescript-eslint/tsconfig-utils': 8.70.1
-  '@typescript-eslint/type-utils': 8.70.1
-  '@typescript-eslint/types': 8.70.1
-  '@typescript-eslint/typescript-estree': 8.70.1
-  '@typescript-eslint/utils': 8.70.1
-  '@typescript-eslint/visitor-keys': 8.70.1
+  '@typescript-eslint/eslint-plugin': 8.76.0
+  '@typescript-eslint/parser': 8.76.0
+  '@typescript-eslint/project-service': 8.76.0
+  '@typescript-eslint/scope-manager': 8.76.0
+  '@typescript-eslint/tsconfig-utils': 8.76.0
+  '@typescript-eslint/type-utils': 8.76.0
+  '@typescript-eslint/types': 8.76.0
+  '@typescript-eslint/typescript-estree': 8.76.0
+  '@typescript-eslint/utils': 8.76.0
+  '@typescript-eslint/visitor-keys': 8.76.0
   jiti: 2.7.0
   node-abi: 4.33.0
   # Keep Vite and Rolldown aligned: Vite 8.4.4 requires Rolldown ~1.5.0.
