@@ -23,9 +23,12 @@ export E2E_PREBUILT_ARTIFACT=1
 export CORS_ORIGIN="http://localhost,https://localhost${CORS_ORIGIN:+,$CORS_ORIGIN}"
 export AUTH_BASE_URL="${AUTH_BASE_URL:-http://127.0.0.1:3000/api/auth}"
 export MEMOFLOW_WEB_URL="${MEMOFLOW_WEB_URL:-https://localhost}"
+echo "[android-selftests] backend CORS_ORIGIN=$CORS_ORIGIN"
 (
   cd apps/web
-  nohup pnpm exec tsx ./e2e/helpers/start-api-server.ts \
+  # Invoke the built-in tsx directly (not through pnpm exec) so the exported
+  # env above reaches the API process untouched.
+  nohup node ../../node_modules/tsx/dist/cli.mjs ./e2e/helpers/start-api-server.ts \
     > "$ROOT/$API_LOG" 2>&1 &
   echo $! > "$ROOT/$OUT/api-server.pid"
 )
@@ -46,6 +49,18 @@ if [ "$ready" -ne 1 ]; then
   exit 1
 fi
 echo "[android-selftests] throwaway test backend ready"
+# Verify the backend actually trusts the bundled WebView origin before spending
+# the emulator run on it. (Fail fast with the response headers on mismatch.)
+CORS_PROBE="$(curl -isS -X OPTIONS http://127.0.0.1:3000/api/auth/device/code \
+  -H 'Origin: http://localhost' \
+  -H 'Access-Control-Request-Method: POST' \
+  -H 'Access-Control-Request-Headers: content-type' 2>&1 || true)"
+if ! echo "$CORS_PROBE" | grep -qi 'Access-Control-Allow-Origin: http://localhost'; then
+  echo "[android-selftests] backend preflight does not allow http://localhost:"
+  echo "$CORS_PROBE" | head -30
+  exit 1
+fi
+echo "[android-selftests] backend CORS allowlist OK for http://localhost"
 curl -fsS http://127.0.0.1:3000/api/auth/capabilities ||
   curl -fsS http://localhost:3000/api/auth/capabilities ||
   true

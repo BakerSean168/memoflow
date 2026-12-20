@@ -269,8 +269,17 @@ async function phaseServerSwitch(): Promise<string> {
   const footer = await waitFor('[data-testid="auth-server-selection"]', 10000);
   const trigger = footer.querySelector('button');
   if (!trigger) throw new Error('server footer has no trigger button');
-  trigger.click();
-  await waitFor('[data-testid="auth-server-official"]', 10000);
+  let official = document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
+  for (let attempt = 0; attempt < 12 && !official; attempt += 1) {
+    trigger.click();
+    await sleep(300);
+    official = document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
+    if (official) break;
+    trigger.dispatchEvent(new MouseEvent('click', { bubles: true }));
+    await sleep(300);
+    official = document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
+  }
+  if (!official) throw new Error(`server picker menu did not open; ${describeDom()}`);
   const altUrl = 'https://alt-selftest.memoflow.test';
   installServerInfoStub(altUrl);
   const selfHosted = document.querySelector<HTMLElement>('[data-testid="auth-server-self-hosted"]');
