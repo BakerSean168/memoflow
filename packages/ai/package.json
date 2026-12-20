@@ -39,7 +39,7 @@
     "@memoflow/task-contracts": "workspace:*",
     "pg": "8.23.0",
     "@opentelemetry/api": "^1.9.1",
-    "zod": "^4.6.7",
+    "zod": "^4.6.5",
     "@memoflow/ai-contracts": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",
     "@memoflow/host-runtime": "workspace:*",

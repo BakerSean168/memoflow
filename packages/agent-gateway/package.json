@@ -27,7 +27,7 @@
     "@memoflow/shared-primitives": "workspace:*",
     "@modelcontextprotocol/node": "2.1.1",
     "@modelcontextprotocol/server": "2.4.0",
-    "zod": "4.6.7",
+    "zod": "4.6.5",
     "@memoflow/routine-contracts": "workspace:*",
     "@memoflow/schedule-contracts": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",

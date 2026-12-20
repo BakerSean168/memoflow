@@ -21,6 +21,6 @@
   "dependencies": {
     "@memoflow/data-portability-contracts": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",
-    "zod": "^4.6.7"
+    "zod": "^4.6.5"
   }
 }
