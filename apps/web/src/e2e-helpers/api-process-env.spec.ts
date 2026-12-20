@@ -12,6 +12,16 @@ describe('createApiProcessEnv', () => {
     });
   });
 
+  it('lets the isolated Android self-test throwaway backend opt into immediate sessions', () => {
+    expect(
+      createApiProcessEnv({ E2E_IMMEDIATE_AUTH_SESSION: '1' }, 'e2e', '/tmp/api-logs'),
+    ).toMatchObject({
+      RUNTIME_LANE: 'e2e',
+      LOCAL_VALIDATION: '1',
+      AUTH_REQUIRE_EMAIL_VERIFICATION: '0',
+    });
+  });
+
   it('disables local validation controls for the real OAuth host-dev process', () => {
     expect(
       createApiProcessEnv(
