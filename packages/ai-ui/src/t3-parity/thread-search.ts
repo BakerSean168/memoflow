@@ -2,10 +2,7 @@
 const FOLDABLE_CHARACTER = /[ς‘’“”]/;
 const foldCharacters = (text: string) =>
   FOLDABLE_CHARACTER.test(text)
-    ? text
-        .replace(/ς/g, 'σ')
-        .replace(/[‘’]/g, "'")
-        .replace(/[“”]/g, '"')
+    ? text.replace(/ς/g, 'σ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
     : text;
 
 function foldThreadSearchCase(text: string): string {
