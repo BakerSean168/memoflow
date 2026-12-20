@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { startVitest } from 'vitest/node';
 
 const root = fileURLToPath(new URL('../../packages/ai-ui/', import.meta.url));
-const directories = ['src/t3-parity', 'tests/t3-parity'];
+const directories = ['src/t3-parity'];
 const include = directories
   .filter((directory) => {
     const exists = existsSync(path.join(root, directory));

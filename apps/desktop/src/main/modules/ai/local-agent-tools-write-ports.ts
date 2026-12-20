@@ -45,7 +45,7 @@ import {
 } from '@memoflow/goal';
 import { createTaskPowerSyncAgentMutations } from '@memoflow/task';
 import { createRoutinePowerSyncAgentMutations } from '@memoflow/routine';
-import { assertGoalIntentCanCommit, assertGoalDirectWriteAllowed } from '@memoflow/ai-contracts';
+import { assertGoalIntentCanCommit } from '@memoflow/ai-contracts';
 import { BindGoalKnowledgeNoteReqSchema } from '@memoflow/relation-contracts';
 import { assertRelationWriteVisible } from '@memoflow/agent-gateway/server';
 import type { LocalToolContext } from '@memoflow/ai';
@@ -55,7 +55,6 @@ import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/
 import { ownerResult } from './local-agent-tools-domains';
 import type { DesktopLocalAgentToolsDomains } from './local-agent-tools-domains';
 import type { LocalAgentOwnerReadPorts } from './local-agent-tools-read-ports';
-import type { IDesktopNativePanelBridge } from './desktop-native-panel-bridge';
 
 export interface OwnerMutationAuthority {
   connectionId: string;
@@ -69,7 +68,6 @@ export interface LocalAgentWritePortsOptions {
   readonly domains: DesktopLocalAgentToolsDomains | undefined;
   readonly reads: LocalAgentOwnerReadPorts;
   readonly context: LocalToolContext;
-  readonly panelBridge?: IDesktopNativePanelBridge;
 }
 
 export interface LocalAgentWritePorts {
@@ -98,7 +96,6 @@ export function createLocalAgentWritePorts(
   options: LocalAgentWritePortsOptions,
 ): LocalAgentWritePorts {
   const { db, time, domains, reads, context } = options;
-  const panels = options.panelBridge;
   const goalWrites = createGoalPowerSyncAgentMutations(db);
   const taskWrites = createTaskPowerSyncAgentMutations(
     db,
@@ -122,9 +119,7 @@ export function createLocalAgentWritePorts(
   const goalCreationAuthority = () => ({
     ...mutationAuthority('goals:write'),
     assertCreateAllowed(goal: unknown) {
-      if (context.origin !== 'run') return;
       assertGoalIntentCanCommit(context.goalIntent ?? JSON.stringify(goal));
-      if (panels) assertGoalDirectWriteAllowed(context.goalIntent);
     },
   });
   // Notification lifecycle calls have no owner transaction boundary in the
@@ -242,18 +237,13 @@ export function createLocalAgentWritePorts(
         mutationAuthority('routines:write'),
       );
     },
-    // Permanent deletion always needs a fresh user approval. External
-    // persistent-token clients have no interactive approval channel, so
-    // do not advertise an operation they can never safely complete.
-    routineDelete:
-      context.origin === 'client'
-        ? undefined
-        : (input, cx) =>
-            routineWrites.delete(
-              GatewayRoutineDeleteSchema.parse(input),
-              cx,
-              mutationAuthority('routines:write'),
-            ),
+    routineDelete(input, cx) {
+      return routineWrites.delete(
+        GatewayRoutineDeleteSchema.parse(input),
+        cx,
+        mutationAuthority('routines:write'),
+      );
+    },
     routinePause(input, cx) {
       return routineWrites.pause(
         GatewayRoutinePauseSchema.parse(input),
@@ -350,19 +340,15 @@ export function createLocalAgentWritePorts(
           });
         }
       : undefined,
-    // Permanent deletion needs a fresh user approval every time. External
-    // persistent-token clients have no interactive approval channel, so the
-    // tool is not advertised to them at all.
-    scheduleDelete:
-      scheduleEventApi && context.origin !== 'client'
-        ? async (input, cx, authority) => {
-            const parsed = ScheduleDeleteInputSchema.parse(input);
-            await scheduleWrite(authority, () =>
-              scheduleEventApi.deleteEvent(parsed.id, cx, parsed.expectedVersion),
-            );
-            return ScheduleDeleteReceiptSchema.parse({ id: parsed.id, deleted: true });
-          }
-        : undefined,
+    scheduleDelete: scheduleEventApi
+      ? async (input, cx, authority) => {
+          const parsed = ScheduleDeleteInputSchema.parse(input);
+          await scheduleWrite(authority, () =>
+            scheduleEventApi.deleteEvent(parsed.id, cx, parsed.expectedVersion),
+          );
+          return ScheduleDeleteReceiptSchema.parse({ id: parsed.id, deleted: true });
+        }
+      : undefined,
   };
   const writeAuthority: GatewayWriteAuthority = {
     connectionId: context.connectionId,

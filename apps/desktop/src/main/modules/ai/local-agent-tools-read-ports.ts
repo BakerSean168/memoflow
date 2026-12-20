@@ -6,10 +6,6 @@
  * clients, so an identity can never observe data its owner would refuse.
  */
 import { randomBytes } from 'node:crypto';
-import {
-  createAssistantConversationExternalReadPort,
-  LocalConversationExternalReadSource,
-} from '@memoflow/ai';
 import type {
   GoalReadPort,
   NotificationReadPort,
@@ -54,7 +50,6 @@ export interface LocalAgentOwnerReadPorts {
   readonly schedule?: ScheduleReadPort;
   readonly scheduleEventApi?: ScheduleEventApplicationPort;
   readonly cursorSecret: string;
-  readonly assistantConversations: ReturnType<typeof createAssistantConversationExternalReadPort>;
 }
 
 export function createLocalAgentOwnerReadPorts(
@@ -142,9 +137,6 @@ export function createLocalAgentOwnerReadPorts(
       ? (domains.schedules as ScheduleEventApplicationPort)
       : undefined;
   const cursorSecret = randomBytes(32).toString('base64url');
-  const assistantConversations = createAssistantConversationExternalReadPort(
-    new LocalConversationExternalReadSource(db),
-  );
   return {
     goal,
     task,
@@ -156,6 +148,5 @@ export function createLocalAgentOwnerReadPorts(
     schedule,
     scheduleEventApi,
     cursorSecret,
-    assistantConversations,
   };
 }

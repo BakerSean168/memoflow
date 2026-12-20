@@ -2,7 +2,9 @@
 
 ## First checkout
 
-MemoFlow's primary development host is native Windows, with repository at `D:\home\baker\projects\memoflow`. WSL checkouts are retained for existing work and are not the daily Windows source directory. GCP Dev has been retired. Use the Node/pnpm versions pinned by the repository, install dependencies with `pnpm install --frozen-lockfile`, and inspect [runtime ports](./runtime.md) before starting services.
+Use the Node.js and pnpm versions pinned by the repository. Run `pnpm install --frozen-lockfile` in each checkout and inspect [runtime ports](./runtime.md) before starting services.
+
+In a WSL worktree, use Linux Node.js and pnpm for development, tests and quality checks. For Windows Desktop development, packaging and native verification, use Windows Node.js and pnpm from PowerShell in a Windows checkout at the same revision. Keep dependencies and native build outputs separate across platforms.
 
 Run explicitly named Nx targets rather than inventing root `dev:*` wrappers:
 
@@ -12,7 +14,7 @@ pnpm nx run web:serve
 pnpm nx run desktop:serve-safe
 ```
 
-Use `pnpm nx run desktop:serve` only when dependency builds and native Electron modules are ready.
+`desktop:serve-safe` builds the pinned T3 runtime alongside the workspace dependencies and native Electron modules. Use `pnpm nx run desktop:serve` for subsequent starts while those outputs are current.
 
 ### T3 Code source
 

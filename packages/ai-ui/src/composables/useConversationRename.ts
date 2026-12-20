@@ -4,7 +4,7 @@ import { onBeforeUnmount, ref } from 'vue';
  * Vue translation of ThreadRenameInput (apps/web/src/components/sidebar/SidebarThreadRow.tsx)
  * and commitThreadRename (apps/web/src/components/Sidebar.tsx), pingdotgg/t3code
  * f2cb0959d8b78014f3f003d84b206569dbb4af05. MIT © 2026 T3 Tools Inc.
- * License: packages/ai-ui/tests/t3-parity/LICENSE.
+ * License: packages/ai-ui/src/t3-parity/LICENSE.
  */
 export function useConversationRename(rename: (id: string, title: string) => void) {
   const editingId = ref<string | null>(null);

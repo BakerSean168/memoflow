@@ -8,6 +8,7 @@ export async function expectT3Surface(
 ) {
   const slot = page.locator('[data-t3-surface="' + surface + '"]');
   await expect(slot).toBeVisible();
+  const owner = await app.browserWindow(page);
   let id = 0;
   await expect
     .poll(
@@ -33,7 +34,7 @@ export async function expectT3Surface(
             .catch(() => false);
           return { ready, path: url.pathname, id: web.id, bounds: view.getBounds() };
         });
-        if (!state?.ready) return 'loading';
+        if (!state?.ready) return (await slot.textContent())?.trim() || 'loading';
         id = state.id;
         if (
           surface === 'chat'
@@ -41,8 +42,10 @@ export async function expectT3Surface(
             : state.path !== '/settings/' + surface
         )
           return state.path;
+        const zoom = await owner.evaluate((win) => win.webContents.getZoomFactor());
         for (const key of ['x', 'y', 'width', 'height'] as const)
-          if (Math.abs(state.bounds[key] - box[key]) > 2) return { box, actual: state.bounds };
+          if (Math.abs(state.bounds[key] - box[key] * zoom) > 2)
+            return { box, actual: state.bounds };
         return 'ready';
       },
       { timeout: 75000 },

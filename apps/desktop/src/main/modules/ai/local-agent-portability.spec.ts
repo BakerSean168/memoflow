@@ -18,24 +18,14 @@ it('blocks the native Agent connection from a V3 copy and retains a guest contai
       enabled: true,
       writeScopes: [],
     });
-    const conversation = await store.createConversation('owner', {
-      connectionId: connection.id,
-      modelId: 'model',
-      name: 'Local history',
-    });
-    await store.bindSession('owner', conversation.id, 'native-private', 'account-digest');
-    await store.saveMessage(
-      'owner',
-      {
-        id: 'message',
-        conversationId: conversation.id,
-        role: 'assistant',
-        content: 'Local content',
-        createdAt: 1,
-        attachments: [],
-      },
-      true,
-    );
+    // Seed opaque legacy rows without reviving the old conversation runtime.
+    for (const table of ['ai_local_conversations', 'ai_local_conversation_items']) {
+      await f.db.execute(`INSERT INTO ${table} (id, identity_id, record_json) VALUES (?, ?, ?)`, [
+        'legacy',
+        'owner',
+        '{}',
+      ]);
+    }
     const inventory = await inspectProfileSource(f.db, root);
     // T3 owns the new history: the retired local conversation tables are
     // skipped, while the native Agent connection stays unsupported user data.
@@ -51,9 +41,7 @@ it('blocks the native Agent connection from a V3 copy and retains a guest contai
         field,
       });
     }
-    expect((await store.getConversation('owner', conversation.id)).nativeSessionId).toBe(
-      'native-private',
-    );
+    expect(await store.getConnection('owner', connection.id)).toEqual(connection);
   } finally {
     f.close();
     await rm(root, { recursive: true, force: true });

@@ -173,7 +173,7 @@ import { describe, expect, it } from 'vitest';
       const files = await productionTypeScriptFiles(root);
       const violators: string[] = [];
       for (const file of files) {
-        if (file.endsWith('/packages/transport-contracts/src/execution-context.ts')) {
+        if (file === join(root, 'packages/transport-contracts/src/execution-context.ts')) {
           continue;
         }
         const source = await readFile(file, 'utf8');

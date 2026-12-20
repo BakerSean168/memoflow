@@ -8,7 +8,10 @@ const props = defineProps<{ surface: 'chat' | 'providers' | 'tools'; hidden?: bo
 const access = inject(DESKTOP_ACCESS_SNAPSHOT_KEY, null);
 const bridge = inject(DESKTOP_BRIDGE_KEY, null);
 const slot = ref<HTMLElement>();
-const failed = ref(false);
+const failure = ref('');
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let attempts = 0;
+const delays = [100, 250, 500, 1000, 2000];
 let frame = 0;
 let last = '';
 let revision = 0;
@@ -51,16 +54,38 @@ function publish() {
   const data = { profileId, surface: props.surface, bounds };
   const key = JSON.stringify(data);
   if (key === last) return;
+  clearTimeout(retryTimer);
   last = key;
   active = { profileId, surface: props.surface };
   const current = ++revision;
   void bridge
     .invoke(AIChannels.T3_VIEW, data)
     .then((result) => {
-      if (current === revision) failed.value = !(result as { ok?: boolean })?.ok;
+      if (current !== revision) return;
+      const reply = result as { ok?: boolean; error?: { code?: string; stage?: string } };
+      if (reply?.ok) {
+        attempts = 0;
+        failure.value = '';
+        return;
+      }
+      const error = reply?.error;
+      const delay = delays[attempts];
+      if (error?.code === 'T3_WINDOW_PENDING' && delay !== undefined) {
+        attempts++;
+        retryTimer = setTimeout(retry, delay);
+        return;
+      }
+      failure.value =
+        error?.stage === 'session'
+          ? 'AI 服务启动失败'
+          : error?.code === 'PROFILE_CHANGED'
+            ? '当前账户不可用'
+            : error?.code === 'T3_WINDOW_PENDING'
+              ? '主窗口尚未就绪'
+              : 'AI 页面加载失败';
     })
     .catch(() => {
-      if (current === revision) failed.value = true;
+      if (current === revision) failure.value = 'AI 页面通信失败';
     });
 }
 function schedule() {
@@ -71,6 +96,8 @@ function schedule() {
     });
 }
 function hide() {
+  clearTimeout(retryTimer);
+  attempts = 0;
   revision++;
   if (active) void bridge?.invoke(AIChannels.T3_VIEW, { ...active, bounds: null }).catch(() => {});
   active = undefined;
@@ -78,7 +105,7 @@ function hide() {
 }
 watch([profile, () => props.hidden, () => props.surface], () => {
   hide();
-  failed.value = false;
+  failure.value = '';
   if (!props.hidden && profile.value) schedule();
 });
 let resize: ResizeObserver;
@@ -112,6 +139,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('animationend', schedule, true);
 });
 function retry() {
+  failure.value = '';
   last = '';
   schedule();
 }
@@ -122,6 +150,6 @@ function retry() {
     class="flex h-full min-h-0 w-full flex-1 items-center justify-center"
     :data-t3-surface="surface"
   >
-    <Button v-if="failed" type="button" @click="retry">AI 页面加载失败，点击重试</Button>
+    <Button v-if="failure" type="button" @click="retry">{{ failure }}，点击重试</Button>
   </div>
 </template>

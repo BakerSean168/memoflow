@@ -24,7 +24,7 @@ const repositoryArchitecture = await buildTestArchitecture(repositoryRoot, {
   inventory: repositoryInventory,
 });
 // One active review-registry checkpoint, rather than six scattered magic counts.
-const REVIEWED_FILE_SAMPLE_COUNT = 170;
+const REVIEWED_FILE_SAMPLE_COUNT = 169;
 
 test('classifies explicit boundary and measurement file names', () => {
   assert.equal(classifyTest('apps/desktop/src/main/ipc/system-handlers.spec.ts'), 'boundary-ipc');
@@ -403,7 +403,6 @@ test('T2 sampled review corrects false structural and contract classification wi
   assert.equal(repositoryArchitecture.summary.review.warnings, 0);
   const byPath = (path) => repositoryArchitecture.entries.find((entry) => entry.path === path);
   for (const [path, correctedType] of [
-    ['packages/ai/src/server/t3-engine/runtime.spec.ts', 'integration'],
     ['apps/desktop/src/main/profile/ProfileSnapshotService.spec.ts', 'unit'],
   ]) {
     const entry = byPath(path);
@@ -550,11 +549,7 @@ test('T2 stale source digest removes review override and downgrades reviewed ris
 test('release Windows installed-E2E is distinct from PR/Nightly phase metadata', () => {
   const expected = [
     'apps/desktop/e2e/workspace-ipc.spec.mts',
-    'apps/desktop/e2e/workspace-attention.spec.mts',
-    'apps/desktop/e2e/antigravity-composer.spec.mts',
-    'apps/desktop/e2e/native-codex-unconfigured-installed.spec.mts',
-    'apps/desktop/e2e/native-goal-panel-installed.spec.mts',
-    'apps/desktop/e2e/native-codex-goal-integrated-installed.spec.mts',
+    'apps/desktop/e2e/packaged-runtime/provider-layout-window.spec.ts',
   ];
   const declared = repositoryArchitecture.entries
     .filter((entry) => entry.executionPhases.release.status === 'conditional')

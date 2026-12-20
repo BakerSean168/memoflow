@@ -1,14 +1,3 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-// Test-only seam: the AI feature's native-agent fixture stands in for the real
-// transport. Production sources in this package never import the AI scope.
-// eslint-disable-next-line @nx/enforce-module-boundaries
-import { createNativeAgentFlowFixture, type NativeProbeFailure } from '@memoflow/ai/testing';
-// eslint-disable-next-line @nx/enforce-module-boundaries
-import { createLocalAgentIpcClient } from '@memoflow/ai-client';
-// eslint-disable-next-line @nx/enforce-module-boundaries
-import { createAgentRegistryIpcClient } from '@memoflow/ai-client/agent-instance';
 import { ref } from 'vue';
 import { mount, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
@@ -36,14 +25,6 @@ import {
   DESKTOP_BRIDGE_KEY,
 } from '@setting-ui-test-host/di/keys';
 import { productionLocaleMessages } from '@setting-ui-test-host/locales/production-messages';
-
-function nativeAgentClients(flow: ReturnType<typeof createNativeAgentFlowFixture>) {
-  const ipc = flow.ipc as unknown as Parameters<typeof createLocalAgentIpcClient>[0];
-  return {
-    local: createLocalAgentIpcClient(ipc),
-    registryClient: createAgentRegistryIpcClient(ipc),
-  };
-}
 
 const confirmMock = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => ({
@@ -1627,78 +1608,6 @@ it('keeps disabled row status focusable, selectable and its switch keyboard-oper
   expect(toggle.attributes('data-state')).toBe('checked');
 });
 
-// Source-side normalization is the privacy authority. The real IPC client parses
-// the DTO but that schema only bounds/validates shape; it is not a text scrubber.
-// Keep one full Runtime → DTO → UI connection test. The remaining failure
-// classes are asserted at their runtime owner in codex/driver.spec.ts.
-it.each([
-  ['rpc', 'login_required', 'Sign in using the Agent’s native login command, then refresh.', 401],
-] as const)(
-  'keeps %s/%s probe diagnostics private through Runtime, DTO, Tooltip and detail',
-  async (kind, status, message, code) => {
-    const directory = await mkdtemp(join(tmpdir(), 'memoflow-probe-privacy-'));
-    vi.stubEnv('CODEX_HOME', directory);
-    const flow = createNativeAgentFlowFixture(directory);
-    const { local, registryClient } = nativeAgentClients(flow);
-    const diagnostics =
-      'PRIVATE_STDERR_FIXTURE C:\\Users\\PRIVATE_HOME_FIXTURE user@PRIVATE_ACCOUNT_FIXTURE.test api_key=PRIVATE_KEY_FIXTURE';
-    const prefix = code === 401 ? '401 Unauthorized ' : 'Native startup or RPC failed ';
-    flow.setProbeFailure({
-      kind,
-      ...(code === undefined ? {} : { code }),
-      message: prefix + diagnostics,
-    } as NativeProbeFailure);
-    const logs = (['debug', 'info', 'log', 'warn', 'error'] as const).map((method) =>
-      vi.spyOn(console, method).mockImplementation(() => {}),
-    );
-    try {
-      const { wrapper, localClient } = await setup({ native: true, dom: true });
-      localClient.probeDefaultDriver.mockImplementation(async (driver) =>
-        driver === 'codex'
-          ? local.probeDefaultDriver(driver)
-          : {
-              status: 'not_installed',
-              message: 'Other fixture Agent not installed',
-            },
-      );
-      await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
-      await vi.waitFor(() => expect(localClient.probeDefaultDriver).toHaveBeenCalledWith('codex'));
-      const result = await local.probeDefaultDriver('codex');
-      expect(LocalAgentStatusSchema.parse(result)).toEqual({ status, message });
-      await vi.waitFor(() =>
-        expect(wrapper.get('[data-testid="ai-provider-select-agent:codex"]').text()).toContain(
-          message,
-        ),
-      );
-      const button = wrapper.get('[data-testid="ai-provider-select-agent:codex"]');
-      await button.trigger('click');
-      await flushPromises();
-      expect(wrapper.get('[data-testid="ai-provider-detail"]').text()).toContain(message);
-      (button.element as HTMLButtonElement).focus();
-      await vi.waitFor(() =>
-        expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(message),
-      );
-      for (const marker of [
-        'PRIVATE_STDERR_FIXTURE',
-        'PRIVATE_HOME_FIXTURE',
-        'PRIVATE_ACCOUNT_FIXTURE',
-        'PRIVATE_KEY_FIXTURE',
-      ]) {
-        expect(JSON.stringify(result)).not.toContain(marker);
-        expect(document.body.innerHTML).not.toContain(marker);
-        expect(JSON.stringify(logs.flatMap((log) => log.mock.calls))).not.toContain(marker);
-      }
-      expect(flow.requests.some(([method]) => method === 'turn/start')).toBe(false);
-    } finally {
-      wrappers.splice(0).forEach((wrapper) => wrapper.unmount());
-      await flow.close();
-      logs.forEach((log) => log.mockRestore());
-      vi.unstubAllEnvs();
-      await rm(directory, { recursive: true, force: true });
-    }
-  },
-);
-
 it('uses the renderer fallback when a rejected probe carries a private exception', async () => {
   const { wrapper, localClient } = await setup({ native: true, dom: true });
   localClient.probeDefaultDriver.mockRejectedValue(
@@ -2314,97 +2223,6 @@ it('loads the live ACP registry only after the wizard opens and reviews a regist
       }),
     }),
   });
-});
-
-it('saves the selected managed executable and asks that same Codex for its model catalog', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'memoflow-managed-flow-'));
-  vi.stubEnv('CODEX_HOME', directory);
-  const flow = createNativeAgentFlowFixture(directory);
-  const { local, registryClient } = nativeAgentClients(flow);
-  const executable = join(directory, 'managed-codex', '0.177.4', 'codex');
-  try {
-    const { wrapper, registry, localClient, bridge } = await setup({
-      native: true,
-    });
-    const original = (await registry.list()).instances.find((item) => item.instanceId === 'codex')!;
-    await registryClient.execute({
-      action: 'create',
-      instance: {
-        instanceId: original.instanceId,
-        driver: original.driver,
-        name: original.name,
-        accentColor: original.accentColor,
-        enabled: original.enabled,
-        nativeConfig: original.nativeConfig,
-      },
-    });
-    registry.list.mockImplementation(() => registryClient.list());
-    registry.execute.mockImplementation(
-      (raw) =>
-        registryClient.execute(AgentRegistryCommandSchema.parse(raw)) as ReturnType<
-          typeof registry.execute
-        >,
-    );
-    localClient.listConnections.mockImplementation(() => local.listConnections());
-    localClient.probeConnection.mockImplementation((...args: unknown[]) =>
-      local.probeConnection(String(args[0])),
-    );
-    localClient.cachedCatalogConnection.mockImplementation((id) =>
-      local.cachedCatalogConnection(id),
-    );
-    await wrapper.get('[data-testid="ai-provider-recheck"]').trigger('click');
-    await flushPromises();
-    const summary = wrapper
-      .findAll('summary')
-      .find((item) => item.text().includes('MemoFlow · Codex CLI'))!;
-    const panel = summary.element.closest('details')!;
-    bridge.invoke.mockResolvedValueOnce(
-      ok({
-        releases: [
-          {
-            version: '0.177.4',
-            state: 'installed',
-            source: 'codex-fixture.zst',
-            recommended: true,
-          },
-        ],
-      }),
-    );
-    panel.open = true;
-    panel.dispatchEvent(new Event('toggle'));
-    await flushPromises();
-    bridge.invoke.mockResolvedValue(ok({ stage: 'done', path: executable }));
-    const button = (text: string) =>
-      wrapper
-        .findAll('button')
-        .find((item) => panel.contains(item.element) && item.text() === text)!;
-    await vi.waitFor(() => expect(button('Use').attributes('disabled')).toBeUndefined());
-    await button('Use').trigger('click');
-    await flushPromises();
-    expect(wrapper.get('[data-testid="ai-native-executable"]').element).toHaveProperty(
-      'value',
-      executable,
-    );
-    await wrapper.get('[data-testid="ai-provider-detail"]').trigger('submit');
-    await flushPromises();
-    const saved = (await registryClient.list()).instances.find(
-      (item) => item.instanceId === 'codex',
-    );
-    expect(saved?.nativeConfig?.executablePath).toBe(executable);
-    const refresh = wrapper
-      .findAll('button')
-      .find((item) => item.text().includes('Refresh models'))!;
-    await refresh.trigger('click');
-    await vi.waitFor(() => expect(wrapper.html()).toContain('fixture-model'));
-    expect(flow.modelListExecutables).toContain(executable);
-    expect(flow.requests.some(([method]) => method === 'model/list')).toBe(true);
-    expect(flow.requests.some(([method]) => method === 'turn/start')).toBe(false);
-  } finally {
-    wrappers.splice(0).forEach((wrapper) => wrapper.unmount());
-    await flow.close();
-    vi.unstubAllEnvs();
-    await rm(directory, { recursive: true, force: true });
-  }
 });
 
 it('configures a manual local ACP command with arguments and a vaulted key', async () => {

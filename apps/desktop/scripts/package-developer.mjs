@@ -56,7 +56,6 @@ const packager = new DeveloperPackager({
       'dist-renderer/**/*',
       'dist-electron/**/*',
       'package.json',
-      '!node_modules/@anthropic-ai/claude-agent-sdk-*/**/*',
       {
         from: path.join(appDir, 'node_modules/is-stream'),
         to: 'node_modules/winston/node_modules/is-stream',

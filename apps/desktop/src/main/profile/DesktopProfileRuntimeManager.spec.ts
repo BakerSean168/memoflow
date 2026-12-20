@@ -208,7 +208,7 @@ describe('DesktopProfileRuntimeManager', () => {
     expect(openDesktopT3).toHaveBeenCalledTimes(2);
   });
 
-  it('seeds only pending Profiles, never ready Profiles with an empty provider list', async () => {
+  it('never seeds legacy providers when opening new or existing Profiles', async () => {
     const first = await createLocal('Fresh');
     const existing = await seedRegistered('existing');
     await registry.markReady(existing.profileId);
@@ -217,13 +217,10 @@ describe('DesktopProfileRuntimeManager', () => {
         sql.includes('INSERT INTO ai_local_agent_connections'),
       );
     await runtime.openProfile(first.profileId, LOCAL_PASSWORD);
-    expect(inserts().map(([, args]) => [args[1], JSON.parse(args[2]).driver])).toEqual([
-      [first.localOwnerId, 'codex'],
-      [first.localOwnerId, 'dsh'],
-    ]);
+    expect(inserts()).toHaveLength(0);
     await runtime.openProfile(existing.profileId);
     await runtime.openProfile(first.profileId, LOCAL_PASSWORD);
-    expect(inserts()).toHaveLength(2);
+    expect(inserts()).toHaveLength(0);
   }, 15000);
 
   it('requires the old password, invalidates it and disables remembered unlock after change', async () => {

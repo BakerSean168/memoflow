@@ -500,6 +500,8 @@ export default tseslint.config(
     {
       ignores: [
         '**/dist/**',
+        'apps/mobile-capacitor/selftest-dist/**',
+        'apps/mobile-capacitor/android/app/src/main/assets/public/**',
         '**/build/**',
         '**/node_modules/**',
         '**/coverage/**',
@@ -812,24 +814,6 @@ export default tseslint.config(
             allow: [
               ...moduleBoundaryOptions.allow,
               '@memoflow/ai/server/infrastructure/ai-profile-import',
-            ],
-          },
-        ],
-      },
-    },
-    {
-      // Native integration fixture composes real clients with the server runtime.
-      files: ['packages/ai/src/testing/native-agent-flow.ts'],
-      rules: {
-        '@nx/enforce-module-boundaries': [
-          'error',
-          {
-            ...moduleBoundaryOptions,
-            allow: [
-              ...moduleBoundaryOptions.allow,
-              '@memoflow/ai-client/local-agent',
-              '@memoflow/ai-client/agent-instance',
-              '@memoflow/ai-client/runtime-assistant',
             ],
           },
         ],

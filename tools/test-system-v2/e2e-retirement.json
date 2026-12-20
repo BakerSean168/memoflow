@@ -247,7 +247,7 @@
       "sourceSha256": "47920079a35a50289ca68bf5616686afdff7e95c2b271e704a9f91c99bc723c5",
       "replacements": [
         "packages/app-vue/src/layouts/shell/AppShell.spec.ts",
-        "packages/ai-ui/src/composables/useAIChatView.lifecycle.spec.ts"
+        "apps/desktop/e2e/packaged-runtime/provider-layout-window.spec.ts"
       ],
       "issue": "https://github.com/BakerSean168/memoflow/issues/625",
       "coverageDisposition": "lower-layer coverage; accepted loss of whole-system UI journey signal"

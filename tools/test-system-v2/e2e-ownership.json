@@ -108,62 +108,12 @@
         "kind": "manual",
         "command": "pnpm exec playwright test --config apps/web/playwright.conversation-selection.config.ts"
       }
-    },
-    "apps/web/playwright.runtime-permissions.config.ts": {
-      "lane": "reference",
-      "lifecycle": "active",
-      "execution": {
-        "kind": "manual",
-        "command": "pnpm exec playwright test --config apps/web/playwright.runtime-permissions.config.ts"
-      }
     }
   },
   "specs": {
-    "apps/desktop/e2e/antigravity-composer.spec.mts": {
-      "surface": "ai-workspace",
-      "role": "supplemental",
-      "lifecycle": "active",
-      "primaryCollector": "apps/desktop/playwright.config.ts"
-    },
-    "apps/desktop/e2e/antigravity-login.spec.mts": {
-      "surface": "ai-workspace",
-      "role": "supplemental",
-      "lifecycle": "active",
-      "primaryCollector": "apps/desktop/playwright.config.ts"
-    },
     "apps/desktop/e2e/authentication/desktop-auth-flow.spec.mts": {
       "surface": "authentication",
       "role": "canonical",
-      "lifecycle": "active",
-      "primaryCollector": "apps/desktop/playwright.config.ts"
-    },
-    "apps/desktop/e2e/live-dsh-operator.spec.mts": {
-      "surface": "ai-workspace",
-      "role": "supplemental",
-      "lifecycle": "active",
-      "primaryCollector": "apps/desktop/playwright.config.ts"
-    },
-    "apps/desktop/e2e/native-codex-goal-integrated-installed.spec.mts": {
-      "surface": "goal-native-owner",
-      "role": "supplemental",
-      "lifecycle": "active",
-      "primaryCollector": "apps/desktop/playwright.config.ts"
-    },
-    "apps/desktop/e2e/native-codex-account-operator.spec.mts": {
-      "surface": "ai-workspace",
-      "role": "supplemental",
-      "lifecycle": "active",
-      "primaryCollector": "apps/desktop/playwright.config.ts"
-    },
-    "apps/desktop/e2e/native-codex-unconfigured-installed.spec.mts": {
-      "surface": "ai-workspace",
-      "role": "supplemental",
-      "lifecycle": "active",
-      "primaryCollector": "apps/desktop/playwright.config.ts"
-    },
-    "apps/desktop/e2e/native-goal-panel-installed.spec.mts": {
-      "surface": "goal-native-owner",
-      "role": "supplemental",
       "lifecycle": "active",
       "primaryCollector": "apps/desktop/playwright.config.ts"
     },
@@ -194,12 +144,6 @@
     "apps/desktop/e2e/notification-attention.spec.mts": {
       "surface": "notification-attention",
       "role": "canonical",
-      "lifecycle": "active",
-      "primaryCollector": "apps/desktop/playwright.config.ts"
-    },
-    "apps/desktop/e2e/workspace-attention.spec.mts": {
-      "surface": "ai-workspace",
-      "role": "supplemental",
       "lifecycle": "active",
       "primaryCollector": "apps/desktop/playwright.config.ts"
     },
@@ -377,23 +321,11 @@
       "lifecycle": "active",
       "primaryCollector": "apps/web/playwright.visual-regression.config.ts"
     },
-    "apps/desktop/e2e/model-picker-catalog.spec.mts": {
-      "surface": "ai",
-      "role": "supplemental",
-      "lifecycle": "active",
-      "primaryCollector": "apps/desktop/playwright.config.ts"
-    },
     "apps/web/e2e/conversation/selection/conversation-selection.spec.ts": {
       "surface": "ai-workspace",
       "role": "reference",
       "lifecycle": "active",
       "primaryCollector": "apps/web/playwright.conversation-selection.config.ts"
-    },
-    "apps/web/e2e/ai/runtime-permissions/runtime-permissions.spec.ts": {
-      "surface": "ai",
-      "role": "reference",
-      "lifecycle": "active",
-      "primaryCollector": "apps/web/playwright.runtime-permissions.config.ts"
     }
   }
 }

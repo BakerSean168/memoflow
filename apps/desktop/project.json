@@ -59,7 +59,7 @@
     "prepare-dev": {
       "executor": "nx:noop",
       "outputs": [],
-      "dependsOn": ["^build", "native-rebuild"],
+      "dependsOn": ["^build", "native-rebuild", "t3-build"],
       "cache": false
     },
     "serve-safe": {

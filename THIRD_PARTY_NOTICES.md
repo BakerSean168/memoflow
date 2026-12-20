@@ -125,7 +125,6 @@ MemoFlow includes the complete [T3 Code repository](https://github.com/pingdotgg
   - Reused `normalizeCustomModelSlug` and adapted `readCustomModelEntries`, its test and `providerModelsFromSettings` from `packages/shared/src/model.ts`, `model.test.ts` and `packages/provider-core/src/server/snapshotProbe.ts`. Native model identifiers use `id` and only reported options are exposed.
   - Reused `countSegments` and `selectMatch` from `apps/server/src/orchestration-v2/ThreadFind.ts` and adapted the reading-position test in `ThreadFind.test.ts` for Vue.
 - Source for model preferences, queued messages and in-thread find: [pingdotgg/t3code at e783df705](https://github.com/pingdotgg/t3code/tree/e783df705d01577366c19e6bb2743c1386b07261) (MIT, Copyright (c) 2026 T3 Tools Inc., license below).
-  - Ported history rendering, serialized cost, omission metadata and selection from `packages/provider-core/src/server/handoffBudget.ts` into `packages/ai/src/server/t3-engine/handoff-budget.ts` with local types and ES2020 array operations.
   - Copied the shared search ranking, thread search, block tags, client-runtime model search and associated tests into `packages/ai-ui/src/t3-parity` with local imports, Vitest and formatting. The web model ordering module uses the existing Effect 3 API names and string instance IDs.
   - Copied the title matcher and its test from `packages/client-runtime/src/state/threadSearch.ts` and `threadSearch.test.ts`, with the string helpers from `packages/shared/src/path.ts` and `paletteSearch.ts`, for the conversation sidebar.
   - Translated queue disclosure, reordering, the edit-latest shortcut and the open-question guard from `QueuedRunsControl.tsx`, `queuedRunEdit.ts` and the shared keybindings into the local Vue composer.
@@ -170,7 +169,7 @@ SOFTWARE.
 ## T3 Code P1 parity test assets (#1165)
 
 - Source: https://github.com/pingdotgg/t3code/tree/59c38681cac474c9e627559c501ee8d7d59e6ed5
-- License: MIT, Copyright (c) 2026 T3 Tools Inc.; complete license retained in `packages/ai-ui/tests/t3-parity/LICENSE`.
+- License: MIT, Copyright (c) 2026 T3 Tools Inc.; complete license retained in `packages/ai-ui/src/t3-parity/LICENSE`.
 - Use: original test execution exports from `MessagesTimeline.logic.test.ts` and public-summary replay inputs adapted from `CodexAdapterV2.test.ts`; source hashes and changes are recorded in the parity assets and canonical port ledger. No React or Effect runtime is embedded in MemoFlow.
 
 ## T3 Code Tools & MCP subsystem (#1701)
@@ -187,7 +186,3 @@ SOFTWARE.
 - Use: Provider add/edit UI components translated to Vue 3 SFCs and workflow logic ported from `apps/web/src/components/settings/{AddProviderInstanceDialog.tsx,AddProviderInstanceDialog.logic.ts,AddProviderInstanceWizardSteps.tsx,ProviderWizardAuthenticationStep.tsx,ProviderSettingsPanel.tsx,ProviderSettingsPanel.logic.ts,ProviderSettingsForm.tsx,ProviderSetupSection.tsx,ProviderAuthenticationSection.tsx,ProviderModelsSection.tsx}` into `packages/setting-ui/src/components/` and `packages/ai-ui/src/components/ProviderModelsSection.vue`. Provider settings form metadata annotations were added to the Slice 1 `packages/ai-contracts/src/settings.ts` schemas. Upstream path and baseline SHA `41f850fdd9ecfa85bd321955c8bf7ffa20e204c5` are recorded in each ported file header. T3 host server layers (orchestration-v2, SQLite persistence, auth/cloud/relay, git/pullRequest/issue/terminal/preview/speech/scheduledTasks) remain excluded; MemoFlow maps the UI onto its local Agent registry and safeStorage host ports.
 
 ## T3 Code Provider runtime engine (#1718 Slice 3)
-
-- Source: https://github.com/pingdotgg/t3code/tree/41f850fdd9ecfa85bd321955c8bf7ffa20e204c5
-- License: MIT, Copyright (c) 2026 T3 Tools Inc.
-- Use: Provider runtime drivers and protocol boundaries consolidated into `packages/ai/src/server/t3-engine/` from `packages/effect-acp/src/*`, `packages/effect-codex-app-server/src/*`, `packages/provider-core/src/*`, `packages/provider-acp/src/server/*`, `packages/provider-acp-registry/src/server/*`, `packages/provider-pi/src/server/*`, `apps/server/src/provider/{builtInDrivers.ts,Drivers/*,acp/*}`, `apps/server/src/orchestration-v2/Adapters/{CodexAdapterV2,ClaudeAdapterV2}.ts`, and `apps/server/src/mcp/*`. The Effect runtime and `@effect/platform-node` are not embedded; ACP wire encoding uses `@agentclientprotocol/sdk` 1.9.0 and Codex/Pi framing uses MemoFlow's bounded Node stdio transport. Legacy `acp-driver.ts` and `local-agent-runtime*.ts` retired. T3 host layers (orchestration-v2, SQLite persistence, auth/cloud/relay, git/pullRequest/issue/terminal/preview/speech/scheduledTasks) remain excluded; MemoFlow business ownership and local Profile/safeStorage boundaries are preserved. Upstream paths and baseline SHA `41f850fdd9ecfa85bd321955c8bf7ffa20e204c5` are recorded in file headers and `packages/ai/src/server/t3-engine/THIRD_PARTY_NOTICES.md`.

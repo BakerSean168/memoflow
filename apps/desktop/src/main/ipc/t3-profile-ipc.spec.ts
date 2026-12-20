@@ -13,6 +13,11 @@ vi.mock('electron', () => ({
     webContents = Object.assign(new EventEmitter(), {
       setWindowOpenHandler: vi.fn(),
       getURL: vi.fn(() => 'http://127.0.0.1:4001/settings/providers'),
+      navigationHistory: {
+        getActiveIndex: () => 2,
+        getEntryAtIndex: vi.fn(() => ({ url: 'http://127.0.0.1:4001/draft/one' })),
+        goToIndex: vi.fn(),
+      },
       session: {},
       isDestroyed: () => false,
       close: vi.fn(),
@@ -21,7 +26,7 @@ vi.mock('electron', () => ({
     });
   },
 }));
-function fixture() {
+function fixture(ready = true) {
   const mainFrame = {};
   const sender = Object.assign(new EventEmitter(), {
     mainFrame,
@@ -49,7 +54,7 @@ function fixture() {
   };
   vi.mocked(ipcMain.handle).mockClear();
   vi.mocked(shell.openExternal).mockClear();
-  registerT3ProfileIpc(profiles, () => owner as unknown as BrowserWindow);
+  registerT3ProfileIpc(profiles, () => (ready ? (owner as unknown as BrowserWindow) : null));
   const [channel, handle] = vi.mocked(ipcMain.handle).mock.calls[0]!;
   expect(channel).toBe(AIChannels.T3_VIEW);
   const layout = {
@@ -68,6 +73,23 @@ function fixture() {
   };
 }
 describe('T3 native view', () => {
+  it('reports a pending main window without opening a session', async () => {
+    const { send, profiles } = fixture(false);
+    expect(await send()).toMatchObject({ ok: false, error: { code: 'T3_WINDOW_PENDING' } });
+    expect(profiles.openT3Session).not.toHaveBeenCalled();
+  });
+  it('distinguishes startup and view failures without forwarding exception details', async () => {
+    const { send, profiles, connection } = fixture();
+    profiles.openT3Session.mockRejectedValueOnce(new Error('private path'));
+    const startup = await send();
+    expect(startup).toMatchObject({ ok: false, error: { stage: 'session' } });
+    expect(JSON.stringify(startup)).not.toContain('private path');
+    connection.authenticate.mockRejectedValueOnce(new Error('private data'));
+    const view = await send();
+    expect(view).toMatchObject({ ok: false, error: { stage: 'view' } });
+    expect(JSON.stringify(view)).not.toContain('private data');
+    expect((await send()).ok).toBe(true);
+  });
   it('clips zoomed content to the window', () => {
     expect(
       clipBounds({ x: 10, y: 20, width: 400, height: 300 }, 1.5, {
@@ -107,6 +129,18 @@ describe('T3 native view', () => {
     expect(connection.authenticate).toHaveBeenCalledTimes(1);
     controller.abort();
     for (const [page] of pages) expect(page.webContents.close).toHaveBeenCalledOnce();
+  });
+  it('restores the exact local chat entry after a settings handoff', async () => {
+    const { send, pages } = fixture();
+    await send();
+    const web = pages[0]![0].webContents;
+    const history = web.navigationHistory;
+    const open = () => web.emit('did-navigate-in-page', {}, web.getURL(), true);
+    open();
+    expect(history.goToIndex).toHaveBeenCalledExactlyOnceWith(1);
+    history.getEntryAtIndex.mockReturnValueOnce({ url: 'https://other.example/' });
+    open();
+    expect(history.goToIndex).toHaveBeenCalledTimes(1);
   });
   it('hands off the first HTTPS navigation from the upstream reserved tab', async () => {
     const { send, pages } = fixture();

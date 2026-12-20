@@ -13,8 +13,7 @@
       "sharedGlobals",
       "!{projectRoot}/.tmp-*",
       "!{projectRoot}/**/.tmp-*",
-      "!{projectRoot}/**/*.tmp",
-      "{workspaceRoot}/packages/ai/src/server/t3-engine/__fixtures__/reasoning-completed.json"
+      "!{projectRoot}/**/*.tmp"
     ]
   },
   "targets": {

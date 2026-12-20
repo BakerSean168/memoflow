@@ -12,6 +12,8 @@ updated: 2026-12-16T00:00:00+08:00
 
 # Agent Provider × T3 Code 映射
 
+> #1718 已将 Desktop 聊天与提供商设置切换到原生 T3 Code。下文保留移植前的对照基线，旧引擎路径和测试仅对应当时的提交。
+>
 > 本页为 #1325 的 Provider 调研与落点记录：第 1 片（注册表骨架）、第 2 片（Provider 设置 UI）与第 3 片（会话内切换 + 自定义 ACP Agent 后端）的对应关系都记在这里。它记录 T3 Code 的实际实现与 MemoFlow 的对应位置，不是实施计划；实施批次由 GitHub Issue 持有。
 >
 > 审查基准：T3 Code `7faf301d`（`/home/baker/projects/t3code`，2026-12-10 拉取）；MemoFlow 主干 `f0239ac2`。只读 TypeScript 源码，不含构建产物。

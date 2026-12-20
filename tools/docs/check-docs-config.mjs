@@ -47,6 +47,7 @@ const SKIP_DIRS = new Set([
   'build',
   'coverage',
   'dist',
+  'dist-developer',
   'dist-electron',
   'dist-package',
   'dist-renderer',

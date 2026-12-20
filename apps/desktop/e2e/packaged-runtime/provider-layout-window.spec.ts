@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { registerLocalProfile, unlockLocalProfile } from '../support/profile-access';
+import { verifyInstalledNativeBinary } from '../support/installed-native-provenance';
 import { expectT3Surface } from '../support/t3-surface';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,6 +10,19 @@ import { _electron as electron, type ElectronApplication } from 'playwright';
 import { createIsolatedNativeAgentEnvironment } from './isolated-native-env';
 
 test.skip(process.platform !== 'win32', 'Windows native window layout acceptance');
+
+async function verifyUpdaterCandidate(app: ElectronApplication) {
+  const { MEMOFLOW_QA_EXPECTED_EXE_SHA256: hash, MEMOFLOW_QA_EXPECTED_VERSION: version } =
+    process.env;
+  if (hash || version) {
+    await verifyInstalledNativeBinary(
+      app,
+      process.env.MEMOFLOW_PACKAGED_EXECUTABLE!,
+      hash!,
+      version!,
+    );
+  }
+}
 
 test('T3 chat and settings follow the desktop layout and preserve the draft', async () => {
   test.setTimeout(240_000);
@@ -27,12 +41,12 @@ test('T3 chat and settings follow the desktop layout and preserve the draft', as
       ],
       env: {
         ...createIsolatedNativeAgentEnvironment(root),
-        HOME: root,
         MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: path.join(root, 'profile'),
         MEMOFLOW_API_URL: 'http://127.0.0.1:59999/api/v1',
         ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
       },
     });
+    await verifyUpdaterCandidate(app);
     const page = await registerLocalProfile(app, await app.firstWindow({ timeout: 45000 }));
     const chat = await expectT3Surface(app, page, 'chat');
     await app.evaluate(
@@ -79,9 +93,25 @@ test('T3 chat and settings follow the desktop layout and preserve the draft', as
     await focus.click();
     await expect(shell).toHaveAttribute('data-shell-state', 'split');
     expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
-    await page.evaluate(() => {
-      location.hash = '#/settings?tab=ai';
+    const owner = await app.browserWindow(page);
+    // Keep the CSS viewport above the forced business-only breakpoint at 125%.
+    await owner.evaluate((win) => {
+      win.unmaximize();
+      win.setContentSize(1500, 900);
     });
+    for (const zoom of [1.25, 1]) {
+      await owner.evaluate((win, factor) => win.webContents.setZoomFactor(factor), zoom);
+      expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
+    }
+    // Exercise the upstream SPA navigation handoff from the native chat view.
+    await app.evaluate(
+      ({ webContents }, id) =>
+        webContents
+          .fromId(id)!
+          .executeJavaScript("history.pushState(null, '', '/settings/providers')", true),
+      chat,
+    );
+    await expect(page.getByTestId('shell-settings-dialog')).toBeVisible();
     for (const width of [840, 1280, 1600]) {
       await app.evaluate(({ BrowserWindow }, width) => {
         const win = BrowserWindow.getAllWindows().find((w) => w.contentView.children.length)!;
@@ -122,7 +152,6 @@ test('T3 MCP approvals and question reach the isolated ACP agent', async () => {
       args: ['--disable-gpu', '--lang=zh-CN'],
       env: {
         ...createIsolatedNativeAgentEnvironment(root),
-        HOME: root,
         GIT_CONFIG_NOSYSTEM: '1',
         GIT_CONFIG_GLOBAL: path.join(root, 'gitconfig'),
         MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: profile,
@@ -133,6 +162,7 @@ test('T3 MCP approvals and question reach the isolated ACP agent', async () => {
   let app: ElectronApplication | undefined;
   try {
     app = await launch();
+    await verifyUpdaterCandidate(app);
     const page = await registerLocalProfile(app, await app.firstWindow());
     await expectT3Surface(app, page, 'chat');
     await app.close();
@@ -173,6 +203,7 @@ test('T3 MCP approvals and question reach the isolated ACP agent', async () => {
       }),
     );
     app = await launch();
+    await verifyUpdaterCandidate(app);
     const next = await unlockLocalProfile(app, await app.firstWindow());
     const id = await expectT3Surface(app, next, 'chat');
     const evaluate = (script: string) =>
