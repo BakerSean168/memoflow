@@ -418,7 +418,10 @@ test('desktop packaging has one stable product identity and one native rebuild o
     ['../../packages/database', 'node_modules/@memoflow/database'],
     ['../../node_modules/dotenv-expand', 'node_modules/dotenv-expand'],
   ]) {
-    assert.ok(builder.files.some((entry) => entry.from === from && entry.to === to), from);
+    assert.ok(
+      builder.files.some((entry) => entry.from === from && entry.to === to),
+      from,
+    );
   }
   // The packaged app stages the pinned T3 runtime next to the product build;
   // the native rebuild owner stays a single separate target.
