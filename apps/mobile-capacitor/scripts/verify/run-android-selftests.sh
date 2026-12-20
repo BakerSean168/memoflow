@@ -25,7 +25,8 @@ export E2E_PREBUILT_ARTIFACT=1
 )
 ready=0
 for _ in $(seq 1 150); do
-  if curl -fsS http://127.0.0.1:3000/healthz >/dev/null 2>&1; then
+  if curl -fsS http://127.0.0.1:3000/healthz >/dev/null 2>&1 ||
+    curl -fsS http://localhost:3000/healthz >/dev/null 2>&1; then
     ready=1
     break
   fi
@@ -33,11 +34,15 @@ for _ in $(seq 1 150); do
 done
 if [ "$ready" -ne 1 ]; then
   echo "[android-selftests] throwaway test backend did not become ready on :3000"
+  (command -v ss >/dev/null 2>&1 && ss -ltnp | grep ':3000' || true)
+  curl -v --max-time 5 http://127.0.0.1:3000/healthz 2>&1 || true
   tail -100 "$API_LOG" || true
   exit 1
 fi
 echo "[android-selftests] throwaway test backend ready"
-curl -fsS http://127.0.0.1:3000/api/auth/capabilities || true
+curl -fsS http://127.0.0.1:3000/api/auth/capabilities ||
+  curl -fsS http://localhost:3000/api/auth/capabilities ||
+  true
 echo
 
 echo "[android-selftests] === PowerSync / SQLite self-test ==="
