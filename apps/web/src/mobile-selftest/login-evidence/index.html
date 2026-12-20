@@ -63,6 +63,38 @@
       // transpiles syntax, but a few built-ins newer than that WebView may still
       // be reached by the app bundle; provide tiny, self-test-only shims.
       (function () {
+        // Track Promise.resolve() then-ability: the Vue runtime captures a
+        // resolved promise (`resolvedPromise = Promise.resolve()`) at module
+        // evaluation and schedules its flush with `.then(flushJobs)`. If that
+        // `.then` is registered/fired differently in the old WebView we need
+        // to see it in the device log.
+        (function () {
+          var origResolve = Promise.resolve;
+          if (!origResolve || Promise.__resolveTracked) return;
+          Promise.__resolveTracked = true;
+          var tracker = [];
+          window.__promiseTracker = tracker;
+          Promise.resolve = function (value) {
+            var promise = origResolve.call(Promise, value);
+            var record = { thenCalls: 0, thenFired: 0 };
+            tracker.push(record);
+            var origThen = promise.then;
+            promise.then = function (onFulfilled, onRejected) {
+              record.thenCalls += 1;
+              return origThen.call(
+                this,
+                function (resolvedValue) {
+                  record.thenFired += 1;
+                  return typeof onFulfilled === 'function'
+                    ? onFulfilled.call(this, resolvedValue)
+                    : resolvedValue;
+                },
+                onRejected,
+              );
+            };
+            return promise;
+          };
+        })();
         // Capacitor's console bridge stringifies non-primitive console args as
         // `[object Object]`, which hides the stack of an Error logged with
         // `console.error(err)`. Serialize Stacks/Errors to text so the real

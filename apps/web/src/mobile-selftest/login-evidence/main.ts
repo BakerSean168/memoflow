@@ -64,6 +64,7 @@ declare global {
     __loginEvidenceResult?: LoginEvidenceResult;
     __loginEvidenceError?: string;
     __LOGIN_EVIDENCE_SERVER__?: string;
+    __promiseTracker?: Array<{ thenCalls: number; thenFired: number }>;
   }
 }
 
@@ -179,6 +180,11 @@ function installServerInfoStub(altUrl: string): void {
   window.fetch = stubFetch as typeof window.fetch;
 }
 
+function promoseTrackerText(): string {
+  const tracker = window.__promiseTracker ?? [];
+  return Array.prototype.map.call(tracker, (r) => r.thenCalls + ':' + r.thenFired).join(',');
+}
+
 function mountRuntimeProbe(): void {
   // (a) raw reactivity/effect probe (no component)
   try {
@@ -271,7 +277,10 @@ function mountRuntimeProbe(): void {
       ' text=' +
       String(mounted?.textContent ?? 'none') +
       ' ' +
-      hookDescriptions(),
+      hookDescriptions() +
+      ' tracker=[' +
+      promoseTrackerText() +
+      ']',
   );
 }
 
