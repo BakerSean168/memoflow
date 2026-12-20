@@ -19,7 +19,7 @@
  * The page is only used by the self-test build (`build-login-evidence-page.mjs`);
  * the production web app never imports it.
  */
-import { createApp, h, onMounted, ref } from 'vue';
+import { createApp, getCurrentInstance, h, nextTick, onMounted, ref, version } from 'vue';
 import { createPinia } from 'pinia';
 import { createCloudAuthHttpClient } from '@memoflow/cloud-auth';
 import AuthApp from '../../AuthApp.vue';
@@ -171,9 +171,20 @@ function installServerInfoStub(altUrl: string): void {
 
 function mountRuntimeProbe(): void {
   const clicks = ref(0);
-  const Prope = {
+  let hooks = 0;
+  const Probe = {
     setup() {
-      onMounted(() => log('[login-evidence] prope onMounted fired'));
+      const instance = getCurrentInstance();
+      log(
+        '[login-evidence] probe setup currentInstance=' +
+          String(instance !== null) +
+          ' vue=' +
+          version,
+      );
+      onMounted(() => {
+        hooks += 1;
+        log('[login-evidence] probe onMounted fired');
+      });
       return () =>
         h(
           'button',
@@ -181,10 +192,10 @@ function mountRuntimeProbe(): void {
             id: 'login-evidence-probe-button',
             onClick: () => {
               clicks.value += 1;
-              log(`[login-evidence] prope on-click count=${clicks.value}`);
+              log('[login-evidence] probe on-click count=' + String(clicks.value));
             },
           },
-          `prope-${clicks.value}`,
+          'probe-' + String(clicks.value),
         );
     },
   };
@@ -192,8 +203,15 @@ function mountRuntimeProbe(): void {
   host.id = 'login-evidence-probe';
   host.setAttribute('style', 'display:none');
   document.body.append(host);
-  const propeApp = createApp(Prope);
-  propeApp.mount('#login-evidence-probe');
+  const probeApp = createApp(Probe);
+  probeApp.mount('#login-evidence-probe');
+  const mounted = document.getElementById('login-evidence-probe-button');
+  log(
+    '[login-evidence] probe after-mount hooks=' +
+      String(hooks) +
+      ' text=' +
+      String(mounted?.textContent ?? 'none'),
+  );
 }
 
 async function bootstrapAuthPage(serverUrl: string): Promise<void> {
@@ -364,10 +382,18 @@ async function phaseServerSwitch(): Promise<string> {
     document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
   await waitFor('[data-testid="auth-server-selection"]', 10000);
   const probeButton = document.getElementById('login-evidence-probe-button');
-  log(`[login-evidence] ruteime prope button present=${probeButton !== null}`);
+  log('[login-evidence] probe button present=' + String(probeButton !== null));
   if (probeButton instanceof HTMLElement) {
+    const before = probeButton.textContent;
     probeButton.click();
     await sleep(250);
+    await nextTick();
+    log(
+      '[login-evidence] probe rerender before=' +
+        String(before) +
+        ' after=' +
+        String(probeButton.textContent),
+    );
   }
   const forgotLink = document.querySelector<HTMLElement>('[data-testid="login-forgot-link"]');
   if (forgotLink) {
