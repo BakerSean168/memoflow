@@ -19,7 +19,7 @@
  * The page is only used by the self-test build (`build-login-evidence-page.mjs`);
  * the production web app never imports it.
  */
-import { createApp } from 'vue';
+import { createApp, h, onMounted, ref } from 'vue';
 import { createPinia } from 'pinia';
 import { createCloudAuthHttpClient } from '@memoflow/cloud-auth';
 import AuthApp from '../../AuthApp.vue';
@@ -169,6 +169,33 @@ function installServerInfoStub(altUrl: string): void {
   window.fetch = stubFetch as typeof window.fetch;
 }
 
+function mountRuntimeProbe(): void {
+  const clicks = ref(0);
+  const Prope = {
+    setup() {
+      onMounted(() => log('[login-evidence] prope onMounted fired'));
+      return () =>
+        h(
+          'button',
+          {
+            id: 'login-evidence-probe-button',
+            onClick: () => {
+              clicks.value += 1;
+              log(`[login-evidence] prope on-click count=${clicks.value}`);
+            },
+          },
+          `prope-${clicks.value}`,
+        );
+    },
+  };
+  const host = document.createElement('div');
+  host.id = 'login-evidence-probe';
+  host.setAttribute('style', 'display:none');
+  document.body.append(host);
+  const propeApp = createApp(Prope);
+  propeApp.mount('#login-evidence-probe');
+}
+
 async function bootstrapAuthPage(serverUrl: string): Promise<void> {
   // Persist the throwaway CI backend as the selected server BEFORE the runtime
   // resolves, so the bundled login page shows it (never the production default).
@@ -208,6 +235,11 @@ async function bootstrapAuthPage(serverUrl: string): Promise<void> {
   app.use(installAuthServices);
   app.mount('#app');
   log(`[login-evidence] mounted url=${window.location.href} ${describeDom()}`);
+  try {
+    mountRuntimeProbe();
+  } catch (error) {
+    log(`[login-evidence] prope mount failed: ${errorText(error)}`);
+  }
 }
 
 async function phaseServerEntry(serverUrl: string): Promise<string> {
@@ -331,6 +363,26 @@ async function phaseServerSwitch(): Promise<string> {
   const findOfficial = () =>
     document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
   await waitFor('[data-testid="auth-server-selection"]', 10000);
+  const probeButton = document.getElementById('login-evidence-probe-button');
+  log(`[login-evidence] ruteime prope button present=${probeButton !== null}`);
+  if (probeButton instanceof HTMLElement) {
+    probeButton.click();
+    await sleep(250);
+  }
+  const forgotLink = document.querySelector<HTMLElement>('[data-testid="login-forgot-link"]');
+  if (forgotLink) {
+    forgotLink.click();
+    await sleep(300);
+    let switched = document.querySelector('[data-testid="forgot-form"]') !== null;
+    if (!switched) {
+      forgotLink.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0, detail: 1 }));
+      await sleep(300);
+      switched = document.querySelector('[data-testid="forgot-form"]') !== null;
+    }
+    log(`[login-evidence] forgot-link click worked=${switched}`);
+  } else {
+    log('[login-evidence] forgot-link absent');
+  }
   let trigger = getTrigger();
   if (!trigger) throw new Error('server footer has no trigger');
   let captured = 0;

@@ -117,6 +117,8 @@ wait "$LOGCAT_PID" 2>/dev/null || true
 if [ "$ok" -ne 1 ]; then
   echo "[login-evidence] self-test did not pass"
   grep -E 'login-evidence|Capacitor/Console|AndroidRuntime' "$LOG_FILE" | tail -120 || true
+  echo "[login-evidence] api-proxy.log tail:"
+  tail -40 "$OUT/api-proxy.log" 2>/dev/null || true
   exit 1
 fi
 
