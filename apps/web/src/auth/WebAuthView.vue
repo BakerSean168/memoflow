@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import {
+  defineAsyncComponent,
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import { APP_DISPLAY_NAME, logo128 } from '@memoflow/assets';
 import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
@@ -7,12 +16,9 @@ import { Input } from '@memoflow/ui-vue-shadcn/components/ui/input';
 import { Label } from '@memoflow/ui-vue-shadcn/components/ui/label';
 import { Loader2 } from '@lucide/vue';
 import { usePassword, useAuthenticationStore } from '@memoflow/account-ui';
-import type { ServerInfo } from '@memoflow/cloud-auth-contracts';
 import { loadWebAuthCapabilities } from './capabilities';
 import { useWebAuth } from './useWebAuth';
 import { getWebRuntime } from '../platform/mobile/runtime';
-import { discoverServer } from '../platform/mobile/discovery';
-import { OFFICIAL_SERVER_URL, type ServerKind } from '../platform/mobile/server-selection';
 import {
   applyAuthLocale,
   applyAuthTheme,
@@ -83,62 +89,19 @@ const githubLoginAvailable = ref(false);
 // shell. A browser tab keeps the same-origin cookie lane and never shows this.
 const runtime = getWebRuntime();
 const isBundled = runtime.mode === 'bundled';
-const serverKind = ref<ServerKind>(runtime.selection.kind);
-const serverInput = ref(
-  runtime.selection.kind === 'self-hosted' ? (runtime.selection.baseUrl ?? '') : '',
-);
-const discovering = ref(false);
-const discoveryError = ref<string | null>(null);
-const discoveredInfo = ref<ServerInfo | null>(runtime.serverInfo);
-
-async function applyServerSelection(kind: ServerKind) {
-  serverKind.value = kind;
-  discoveryError.value = null;
-  if (kind === 'official') {
-    discoveredInfo.value = null;
-    await runtime.configureServer({ kind: 'official', baseUrl: OFFICIAL_SERVER_URL }, null);
-  } else if (kind === 'guest') {
-    discoveredInfo.value = null;
-    await runtime.configureServer({ kind: 'guest', baseUrl: null }, null);
-  } else {
-    // Self-hosted waits for an explicit, successful discovery.
-    discoveredInfo.value = null;
-  }
+const MobileServerPicker = defineAsyncComponent(() => import('./MobileServerPicker.vue'));
+let generation = 0;
+async function refreshCapabilities() {
+  const current = ++generation;
+  githubLoginAvailable.value = false;
+  const capabilities = await loadWebAuthCapabilities();
+  if (current === generation) githubLoginAvailable.value = capabilities.github;
 }
-
-async function discoverSelfHosted() {
-  discoveryError.value = null;
-  discovering.value = true;
-  try {
-    const result = await discoverServer(serverInput.value);
-    if (!result.ok) {
-      discoveredInfo.value = null;
-      discoveryError.value = result.error.message;
-      return;
-    }
-    discoveredInfo.value = result.data.info;
-    serverInput.value = result.data.baseUrl;
-    await runtime.configureServer(
-      { kind: 'self-hosted', baseUrl: result.data.baseUrl },
-      result.data.info,
-    );
-  } finally {
-    discovering.value = false;
-  }
-}
-
-/** Block login when the bundled server choice is not yet usable. */
-function ensureBundledServerReady(): boolean {
-  if (!isBundled) return true;
-  if (serverKind.value === 'guest') {
-    discoveryError.value = '访客离线模式将在 M1-B 提供，请先选择官方或自建服务器登录。';
-    return false;
-  }
-  if (serverKind.value === 'self-hosted' && !discoveredInfo.value) {
-    discoveryError.value = '请先输入自建服务器地址并点「发现」确认。';
-    return false;
-  }
-  return true;
+function serverChanged() {
+  password.value = '';
+  confirmPassword.value = '';
+  switchScene(scene.value);
+  void refreshCapabilities();
 }
 
 const loginErrors = reactive<ValidationErrors<LoginField>>({});
@@ -170,11 +133,7 @@ const receipt = computed(() => authStore.passwordMutationError);
 const passwordLoading = computed(() => passwordActions.isLoading.value);
 const localSuccessMessage = ref<string | null>(null);
 
-onMounted(() => {
-  void loadWebAuthCapabilities().then((capabilities) => {
-    githubLoginAvailable.value = capabilities.github;
-  });
-});
+onMounted(refreshCapabilities);
 
 const INPUT_CLASS =
   'h-10 rounded-md border-white/10 bg-white/[0.05] px-3 text-sm text-white placeholder:text-white/25 focus-visible:border-blue-400/60 focus-visible:ring-1 focus-visible:ring-blue-400/40 aria-[invalid=true]:border-red-400/70';
@@ -254,7 +213,6 @@ async function submitLogin() {
   replaceErrors(loginErrors, errors);
   const invalid = firstInvalidField(errors, ['email', 'password']);
   if (invalid) return focusField(invalid, { email: 'email', password: 'password' });
-  if (!ensureBundledServerReady()) return;
 
   action.value = 'login';
   const outcome = await loginByEmail(
@@ -281,7 +239,6 @@ async function submitRegistration() {
     });
   }
 
-  if (!ensureBundledServerReady()) return;
   action.value = 'register';
   const outcome = await registerByEmail(
     {
@@ -435,6 +392,14 @@ watch([newPassword, confirmNewPassword], () => {
 <template>
   <main
     data-testid="web-auth-page"
+    :style="
+      isBundled
+        ? {
+            paddingBottom: 'calc(64px + env(safe-area-inset-bottom))',
+            paddingTop: 'calc(64px + env(safe-area-inset-top))',
+          }
+        : undefined
+    "
     class="flex min-h-screen flex-col items-center justify-center overflow-x-hidden overflow-y-auto bg-neutral-950 px-4 py-16 text-white"
   >
     <div
@@ -463,87 +428,6 @@ watch([newPassword, confirmNewPassword], () => {
         <h1 id="auth-title" class="text-2xl font-semibold">{{ title }}</h1>
         <p class="mt-2 text-sm leading-6 text-white/55">{{ description }}</p>
       </header>
-
-      <div
-        v-if="isBundled"
-        data-testid="auth-server-selection"
-        class="mb-5 grid gap-2 rounded-md border border-white/10 bg-white/[0.03] p-3"
-      >
-        <p class="text-xs text-white/55">{{ t('auth.server.heading', '选择服务器') }}</p>
-        <div class="grid grid-cols-3 gap-2">
-          <Button
-            type="button"
-            size="sm"
-            data-testid="auth-server-official"
-            :variant="serverKind === 'official' ? 'default' : 'outline'"
-            @click="applyServerSelection('official')"
-          >
-            {{ t('auth.server.official', '官方服务器') }}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            data-testid="auth-server-self-hosted"
-            :variant="serverKind === 'self-hosted' ? 'default' : 'outline'"
-            @click="applyServerSelection('self-hosted')"
-          >
-            {{ t('auth.server.selfHosted', '自建服务器') }}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            data-testid="auth-server-guest"
-            :variant="serverKind === 'guest' ? 'default' : 'outline'"
-            @click="applyServerSelection('guest')"
-          >
-            {{ t('auth.server.guest', '访客') }}
-          </Button>
-        </div>
-        <div v-if="serverKind === 'self-hosted'" class="grid gap-2">
-          <div class="flex gap-2">
-            <Input
-              v-model="serverInput"
-              data-testid="auth-server-input"
-              placeholder="https://memo.example.com"
-              :class="INPUT_CLASS"
-            />
-            <Button
-              type="button"
-              size="sm"
-              data-testid="auth-server-discover"
-              :disabled="discovering"
-              @click="discoverSelfHosted"
-            >
-              {{ discovering ? '…' : t('auth.server.discover', '发现') }}
-            </Button>
-          </div>
-          <p v-if="discoveryError" data-testid="auth-server-error" class="text-xs text-red-300">
-            {{ discoveryError }}
-          </p>
-          <p
-            v-else-if="discoveredInfo"
-            data-testid="auth-server-ok"
-            class="text-xs text-emerald-300"
-          >
-            {{ t('auth.server.connected', '已连接') }} {{ discoveredInfo.apiBase }}
-          </p>
-        </div>
-        <p
-          v-else-if="serverKind === 'guest'"
-          data-testid="auth-server-guest-note"
-          class="text-xs text-white/45"
-        >
-          {{
-            t(
-              'auth.server.guestNote',
-              '访客离线模式将在 M1-B 提供；当前请使用官方或自建服务器登录。',
-            )
-          }}
-        </p>
-        <p v-else-if="discoveryError" data-testid="auth-server-error" class="text-xs text-red-300">
-          {{ discoveryError }}
-        </p>
-      </div>
 
       <p
         v-if="errorMessage"
@@ -907,5 +791,10 @@ watch([newPassword, confirmNewPassword], () => {
       >
       <span>{{ t('auth.page.legalNoticeSuffix') }}</span>
     </footer>
+    <MobileServerPicker
+      v-if="isBundled && (scene === 'login' || scene === 'register' || scene === 'forgot')"
+      :disabled="isLoading || passwordLoading"
+      @changed="serverChanged"
+    />
   </main>
 </template>

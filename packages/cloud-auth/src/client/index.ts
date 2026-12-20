@@ -108,18 +108,50 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
         if (this.requiresActingIdentity(path) && [401, 409].includes(response.status)) {
           this.options.onUnauthorized?.();
         }
-        return fail(mapBetterAuthFailure(payload, response.status));
+        const failure = mapBetterAuthFailure(payload, response.status);
+        if (this.options.credentials === 'omit') {
+          return fail({
+            ...failure,
+            context: {
+              status: response.status,
+              requestId: response.headers.get('x-request-id'),
+              path,
+            },
+          });
+        }
+        return fail(failure);
+      }
+      if (
+        (path === '/sign-up/email' || path === '/sign-in/email') &&
+        (!payload || typeof payload !== 'object' || !('user' in payload) || !payload.user)
+      ) {
+        return fail({
+          code: 'INVALID_AUTH_RESPONSE',
+          message: '认证接口未返回用户信息',
+          context: { status: response.status, path },
+        });
       }
       return ok(payload as T);
     } catch (cause) {
-      return fail({ code: 'NETWORK_ERROR', message: '无法连接认证服务器', cause });
+      return fail({
+        code: 'NETWORK_ERROR',
+        message: '无法连接认证服务器',
+        context: { path },
+        cause,
+      });
     }
   }
 
   async signIn(request: CloudSignInRequest): Promise<Result<CloudAuthResponse>> {
     const result = await this.request<BetterAuthSignInResponse>('/sign-in/email', request);
     if (!result.ok) return result;
-    if (result.data.token) await this.options.onTokenReceived?.(result.data.token);
+    if (result.data.token) {
+      try {
+        await this.options.onTokenReceived?.(result.data.token);
+      } catch {
+        return fail({ code: 'TOKEN_STORAGE_FAILED', message: '无法写入安全存储' });
+      }
+    }
     const session = result.data.token ? await this.getSession() : null;
     if (session && !session.ok) return session;
     return ok({
@@ -136,7 +168,13 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
       callbackURL: this.webCallbackUrl('/auth'),
     });
     if (!result.ok) return result;
-    if (result.data.token) await this.options.onTokenReceived?.(result.data.token);
+    if (result.data.token) {
+      try {
+        await this.options.onTokenReceived?.(result.data.token);
+      } catch {
+        return fail({ code: 'TOKEN_STORAGE_FAILED', message: '无法写入安全存储' });
+      }
+    }
     const session = result.data.token ? await this.getSession() : null;
     if (session && !session.ok) return session;
     return ok({
@@ -235,6 +273,8 @@ class CloudAuthHttpClient implements CloudAuthWebClientPort, CloudAccountSecurit
   }
 
   private webCallbackUrl(path: string): string {
+    if (this.options.credentials === 'omit')
+      return new URL(path, this.resolvedBaseUrl()).toString();
     return typeof window === 'undefined' ? path : new URL(path, window.location.origin).toString();
   }
 

@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { startGithubPopupSignIn } from './github-popup-sign-in';
 import { translateAuthResultError } from './result-error';
+import { getWebRuntime } from '../platform/mobile/runtime';
 import { useAuthService } from './service';
 
 export type AuthSuccessOutcome = 'authenticated' | 'needs-email-verification';
@@ -15,14 +16,35 @@ export function useWebAuth() {
   const error = ref<ResultError | null>(null);
   const successMessage = ref<string | null>(null);
   const pendingVerificationEmail = ref<string | null>(null);
-  const errorMessage = computed(() =>
-    error.value
+  const attemptedEmail = ref('');
+  const errorMessage = computed(() => {
+    const runtime = getWebRuntime();
+    const failure = error.value;
+    if (runtime.mode === 'bundled' && failure) {
+      const { status, requestId, path } = failure.context ?? {};
+      const url = runtime.authBaseUrl + '/api/auth' + (path ?? '');
+      const detail = [url, status && 'HTTP ' + status, requestId && '请求 ID ' + requestId]
+        .filter(Boolean)
+        .join(' · ');
+      if (failure.code === 'NETWORK_ERROR')
+        return `无法连接 ${url}。请检查服务器地址、TLS 证书及反向代理是否允许来自 ${window.location.origin} 的跨域请求。`;
+      if (failure.code === 'TOKEN_STORAGE_FAILED')
+        return '无法写入系统安全存储，请检查安装包是否包含 SecureStoragePlugin，修复后重新登录。';
+      if (failure.code === 'INVALID_AUTH_RESPONSE')
+        return `认证接口未返回用户信息，请检查反向代理是否将 /api/auth 转发到 API。${detail}`;
+      if (failure.code === 'USER_ALREADY_EXISTS')
+        return `${attemptedEmail.value} 已注册，请登录或重置密码。${detail}`;
+      if (status === 403)
+        return `服务器拒绝请求，请核对受信任来源 ${window.location.origin} 和回调地址。${detail}`;
+      if (status) return translateAuthResultError(failure, t, { scope: 'auth' }) + ' · ' + detail;
+    }
+    return error.value
       ? translateAuthResultError(error.value, t, {
           scope: 'auth',
           fallbackKey: 'auth.errors.UNKNOWN',
         })
-      : null,
-  );
+      : null;
+  });
 
   async function run<T>(
     operation: () => Promise<{ ok: true; data: T } | { ok: false; error: ResultError }>,
@@ -73,6 +95,7 @@ export function useWebAuth() {
     input: CloudSignUpRequest,
     successUrl = '/',
   ): Promise<AuthSuccessOutcome | false> {
+    attemptedEmail.value = input.email;
     const data = await run(() => service.signUp(input));
     if (!data) return false;
     if (!data.session) {

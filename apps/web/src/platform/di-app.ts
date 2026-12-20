@@ -145,6 +145,7 @@ export function installAppServices(app: App): void {
   app.provide(
     EXTERNAL_AGENT_SERVICE_KEY,
     createExternalAgentHttpClient(runtime.authBaseUrl, {
+      baseUrlProvider: () => runtime.authBaseUrl,
       expectedIdentityProvider: webExpectedIdentity,
       tokenProvider: runtime.tokenProvider,
       credentials: runtime.withCredentials ? 'include' : 'omit',

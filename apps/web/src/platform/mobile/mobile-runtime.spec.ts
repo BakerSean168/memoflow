@@ -14,7 +14,8 @@ import {
 } from './token-store';
 import { createAuthorizedEventSource } from './fetch-event-source';
 import { mobileDatabaseFilename } from './offline/db-filename';
-import type { WebRuntime } from './runtime';
+import { loadWebAuthCapabilities } from '../../auth/capabilities';
+import { initWebRuntime, resetWebRuntimeForTests, type WebRuntime } from './runtime';
 
 const SERVER_INFO = {
   apiBase: 'https://self.example.com',
@@ -26,7 +27,25 @@ const SERVER_INFO = {
 
 afterEach(() => {
   delete (globalThis as { Capacitor?: unknown }).Capacitor;
+  resetWebRuntimeForTests();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+it('loads capabilities from the selected server without WebView cookies', async () => {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+  const runtime = await initWebRuntime();
+  await runtime.configureServer(
+    { kind: 'self-hosted', baseUrl: 'https://self.example.com' },
+    SERVER_INFO,
+  );
+  const request = vi.fn().mockResolvedValue(Response.json({ providers: { github: true } }));
+  vi.stubGlobal('fetch', request);
+  expect(await loadWebAuthCapabilities()).toEqual({ github: true });
+  expect(request).toHaveBeenCalledWith(
+    'https://self.example.com/api/auth/capabilities',
+    expect.objectContaining({ credentials: 'omit' }),
+  );
 });
 
 describe('discovery', () => {
@@ -184,7 +203,7 @@ describe('token store', () => {
   async function createCapacitorSecureTokenStoreWith(plugin: unknown) {
     (globalThis as { Capacitor?: unknown }).Capacitor = {
       isNativePlatform: () => true,
-      Plugins: { SecureStorage: plugin },
+      Plugins: { SecureStoragePlugin: plugin },
     };
     return createCapacitorSecureTokenStore(tokenKeyFor('https://self.example.com'));
   }

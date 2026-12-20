@@ -35,6 +35,7 @@ function failureCodeForStatus(status: number, path: string): ExternalAgentFailur
 
 interface ExternalAgentRequestContext {
   origin: string;
+  baseUrlProvider?: () => string;
   /** Web cookie sessions; the desktop main process authenticates with a bearer token. */
   credentials?: RequestCredentials;
   /** Extra headers resolved per request (desktop: bearer token + trusted Web Origin). */
@@ -46,7 +47,6 @@ function normalizeOrigin(baseUrl: string): string {
 }
 
 function createExternalAgentClient(context: ExternalAgentRequestContext): ExternalAgentClientPort {
-  const origin = normalizeOrigin(context.origin);
   async function request<T>(
     path: string,
     schema: z.ZodType<T>,
@@ -55,6 +55,7 @@ function createExternalAgentClient(context: ExternalAgentRequestContext): Extern
     extraHeaders?: Record<string, string>,
   ): Promise<ExternalAgentResult<T>> {
     try {
+      const origin = normalizeOrigin(context.baseUrlProvider?.() ?? context.origin);
       const extra = { ...context.headers?.(), ...extraHeaders };
       const headers: Record<string, string> = {};
       if (body !== undefined) headers['content-type'] = 'application/json';
@@ -126,6 +127,7 @@ function createExternalAgentClient(context: ExternalAgentRequestContext): Extern
 }
 
 export interface ExternalAgentHttpClientOptions {
+  readonly baseUrlProvider?: () => string;
   /** The identity the page believes it is acting as. */
   readonly expectedIdentityProvider?: () => string | null | undefined;
   /** Bearer token source for the cookie-less bundled mobile lane. */
@@ -141,6 +143,7 @@ export function createExternalAgentHttpClient(
 ): ExternalAgentClientPort {
   return createExternalAgentClient({
     origin: baseUrl,
+    baseUrlProvider: options.baseUrlProvider,
     credentials: options.credentials ?? 'include',
     headers: (): Record<string, string> => {
       const headers: Record<string, string> = {};
