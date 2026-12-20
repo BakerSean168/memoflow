@@ -145,7 +145,19 @@ export function listAffectedProjects({
 } = {}) {
   const result = spawnSync(
     process.execPath,
-    [nxBin(), 'show', 'projects', '--affected', `--base=${base}`, `--head=${head}`, '--json'],
+    [
+      nxBin(),
+      'show',
+      'projects',
+      '--affected',
+      `--base=${base}`,
+      `--head=${head}`,
+      // Pin the scope to the projects Nx would actually lint. Without this,
+      // dependents that `nx affected -t lint` never runs would widen the
+      // residual scope to most of the workspace.
+      '--with-target=lint',
+      '--json',
+    ],
     {
       cwd: root,
       encoding: 'utf8',
