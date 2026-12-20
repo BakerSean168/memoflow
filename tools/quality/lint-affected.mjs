@@ -39,19 +39,17 @@ const eslintBin = () =>
 
 /** Fail-closed when a scope hits a project the lane cannot classify. */
 export function summarizeProjects(graph, names = []) {
-  return [...new Set(names)]
-    .sort()
-    .map((name) => {
-      const node = graph?.nodes?.[name];
-      const targets = node?.data?.targets ?? {};
-      return {
-        name,
-        root: node?.data?.root ?? null,
-        unknown: !node,
-        oxlint: Boolean(targets['lint-oxc']),
-        eslint: Boolean(targets.lint),
-      };
-    });
+  return [...new Set(names)].sort().map((name) => {
+    const node = graph?.nodes?.[name];
+    const targets = node?.data?.targets ?? {};
+    return {
+      name,
+      root: node?.data?.root ?? null,
+      unknown: !node,
+      oxlint: Boolean(targets['lint-oxc']),
+      eslint: Boolean(targets.lint),
+    };
+  });
 }
 
 /**
@@ -140,7 +138,11 @@ async function fullHybridFallback() {
 }
 
 /** Affected projects come from Nx itself so the scope matches `nx affected`. */
-export function listAffectedProjects({ root = process.cwd(), base = 'origin/main', head = 'HEAD' } = {}) {
+export function listAffectedProjects({
+  root = process.cwd(),
+  base = 'origin/main',
+  head = 'HEAD',
+} = {}) {
   const result = spawnSync(
     process.execPath,
     [nxBin(), 'show', 'projects', '--affected', `--base=${base}`, `--head=${head}`, '--json'],
@@ -262,7 +264,9 @@ async function main() {
   // Accept both "--base X" and "--base=X" so CI and shells can use either.
   const argv = process.argv
     .slice(2)
-    .flatMap((arg) => (arg.startsWith('--') && arg.includes('=') ? arg.split(/=(.*)/su).slice(0, 2) : [arg]))
+    .flatMap((arg) =>
+      arg.startsWith('--') && arg.includes('=') ? arg.split(/=(.*)/su).slice(0, 2) : [arg],
+    )
     .filter((arg) => arg !== '');
   let base = 'origin/main';
   let head = 'HEAD';
