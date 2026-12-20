@@ -27,7 +27,8 @@ export function useWebAuth() {
       const detail = [url, status && 'HTTP ' + status, requestId && '请求 ID ' + requestId]
         .filter(Boolean)
         .join(' · ');
-      if (failure.code === 'MOBILE_GITHUB_FAILED') return failure.message;
+      if (failure.code === 'MOBILE_GITHUB_FAILED')
+        return translateAuthResultError(failure, t, { scope: 'auth' });
       if (failure.code === 'NETWORK_ERROR')
         return `无法连接 ${url}。请检查服务器地址、TLS 证书及反向代理是否允许来自 ${window.location.origin} 的跨域请求。`;
       if (failure.code === 'SESSION_NOT_FOUND')
