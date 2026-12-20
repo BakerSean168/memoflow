@@ -7,6 +7,7 @@ describe('createApiProcessEnv', () => {
       NODE_ENV: 'test',
       RUNTIME_LANE: 'e2e',
       LOCAL_VALIDATION: '1',
+      AUTH_REQUIRE_EMAIL_VERIFICATION: '1',
       LOG_DIR: '/tmp/api-logs',
     });
   });
@@ -22,6 +23,7 @@ describe('createApiProcessEnv', () => {
       NODE_ENV: 'test',
       RUNTIME_LANE: 'host-dev',
       LOCAL_VALIDATION: '0',
+      AUTH_REQUIRE_EMAIL_VERIFICATION: '0',
       LOG_DIR: '/custom/logs',
     });
   });
