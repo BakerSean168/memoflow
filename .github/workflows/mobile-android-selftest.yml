@@ -116,7 +116,7 @@ jobs:
         env:
           SELFTEST_APK: ${{ runner.temp }}/app-selftest-debug.apk
           LOGIN_APK: ${{ runner.temp }}/app-login-debug.apk
-          LOGIN_EVIDENCE_BACKEND_URL: http://localhost:3000
+          LOGIN_EVIDENCE_BACKEND_URL: http://127.0.0.1:3000
           # The throwaway e2e API must bind IPv4 so `adb reverse` (host 127.0.0.1) and the
           # readiness probe are reachable; Node's `localhost` can resolve to ::1 on the runner.
           API_HOST: 0.0.0.0

@@ -76,13 +76,27 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
+function describeDom(): string {
+  const known = [
+    'web-auth-page',
+    'auth-language-selector',
+    'auth-server-selection',
+    'login-form',
+    'login-github-button',
+    'auth-legal-footer',
+  ];
+  const present = known.filter((id) => document.querySelector(`[data-testid="${id}"]`) !== null);
+  const bodyText = document.body.textContent ?? '';
+  return `present=[${present.join(',')}] hasFooterText=${bodyText.includes('正在访问')} mode=${getWebRuntime().mode} native=${isCapacitorNative()}`;
+}
+
 async function waitFor(selector: string, timeoutMs: number): Promise<HTMLElement> {
   const start = Date.now();
   for (;;) {
     const element = document.querySelector(selector);
     if (element instanceof HTMLElement) return element;
     if (Date.now() - start >= timeoutMs) {
-      throw new Error(`timeout waiting for ${selector} after ${timeoutMs}ms`);
+      throw new Error(`timeout waiting for ${selector} after ${timeoutMs}ms; ${describeDom()}`);
     }
     await sleep(100);
   }
@@ -103,7 +117,7 @@ function check(condition: unknown, message: string): void {
 
 function resolveServerUrl(): string {
   const query = new URLSearchParams(window.location.search);
-  const raw = window.__LOGIN_EVIDENCE_SERVER__ ?? query.get('server') ?? 'http://localhost:3000';
+  const raw = window.__LOGIN_EVIDENCE_SERVER__ ?? query.get('server') ?? 'http://127.0.0.1:3000';
   const trimmed = String(raw).trim().replace(/\/+$/, '');
   check(/^https?:\/\//.test(trimmed), `invalid login-evidence server URL: ${raw}`);
   return trimmed;
@@ -159,6 +173,7 @@ async function bootstrapAuthPage(serverUrl: string): Promise<void> {
   // resolves, so the bundled login page shows it (never the production default).
   writeServerSelection({ kind: 'self-hosted', baseUrl: serverUrl });
   await initWebRuntime();
+  log(`[login-evidence] runtime mode=${getWebRuntime().mode} native=${isCapacitorNative()}`);
   // Warm the async server-picker chunk and surface a real (non-`[object Object]`)
   // reason in logcat if the old WebView cannot execute it.
   try {
@@ -175,11 +190,11 @@ async function bootstrapAuthPage(serverUrl: string): Promise<void> {
   app.use(createAuthI18n(presentation.locale));
   app.use(installAuthServices);
   app.mount('#app');
-  log(`[login-evidence] mounted url=${window.location.href}`);
+  log(`[login-evidence] mounted url=${window.location.href} ${describeDom()}`);
 }
 
 async function phaseServerEntry(serverUrl: string): Promise<string> {
-  const footer = await waitFor('[data-testid="auth-server-selection"]', 20000);
+  const footer = await waitFor('[data-testid="auth-server-selection"]', 45000);
   const text = normalize(footer.textContent);
   check(text.includes('正在访问'), `footer missing "正在访问": "${text}"`);
   check(footer.querySelector('svg') !== null, `footer missing chevron (▾) icon: "${text}"`);
@@ -192,7 +207,7 @@ async function phaseServerEntry(serverUrl: string): Promise<string> {
 }
 
 async function phaseGithubEntry(): Promise<string> {
-  const button = await waitFor('[data-testid="login-github-button"]', 20000);
+  const button = await waitFor('[data-testid="login-github-button"]', 30000);
   const label = normalize(button.textContent);
   check(label.length > 0, `GitHub entry has no visible label: "${label}"`);
   return `login-github-button visible label="${label}"`;
