@@ -32,7 +32,7 @@
     "@tanstack/vue-query": "5.103.2",
     "@vueuse/core": "15.0.0",
     "pinia": "^4.0.3",
-    "vue": "^3.5.43",
+    "vue": "^3.5.48",
     "vue-i18n": "^11.4.12",
     "vue-router": "^5.3.1",
     "vue-sonner": "^2.0.8",
@@ -41,13 +41,13 @@
     "@memoflow/routine-contracts": "workspace:*"
   },
   "peerDependencies": {
-    "vue": "^3.5.39"
+    "vue": "^3.5.48"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "6.0.9",
+    "@vitejs/plugin-vue": "6.1.2",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vite": "8.3.1",
-    "vite-plugin-dts": "5.1.1",
+    "vite": "8.4.4",
+    "vite-plugin-dts": "5.1.2",
     "@memoflow/setting-contracts": "workspace:*",
     "@memoflow/test-utils": "workspace:*"
   }
