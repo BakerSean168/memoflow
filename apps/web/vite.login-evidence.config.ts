@@ -14,7 +14,7 @@ import baseConfigFactory from './vite.config';
  */
 const webAppRoot = import.meta.dirname;
 const harnessRoot = path.resolve(webAppRoot, 'src/mobile-selftest/login-evidence');
-const outDir = path.resolve(webAppRoot, '../../apps/mobile-capacitor/login-evidence-dist');
+const outDir = path.resolve(webAppRoot, '../../apps/mobile-capacitor/dist-login-evidence');
 
 export default defineConfig(async (configEnv) => {
   const factory = baseConfigFactory as unknown as (env: {

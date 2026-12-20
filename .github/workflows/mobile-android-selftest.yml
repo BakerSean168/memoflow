@@ -102,7 +102,7 @@ jobs:
         run: pnpm nx run mobile-capacitor:build-login-evidence-page
       - name: Build bundled-login Debug APK
         env:
-          CAPACITOR_SELFTEST_DIR: ./login-evidence-dist
+          CAPACITOR_SELFTEST_DIR: ./dist-login-evidence
           CAPACITOR_SCHEME: 'http'
         run: |
           node ./apps/mobile-capacitor/scripts/android-gradle.mjs debug

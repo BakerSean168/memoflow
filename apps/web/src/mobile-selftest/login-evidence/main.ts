@@ -65,7 +65,9 @@ function normalize(value: string | null | undefined): string {
 }
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  if (!(error instanceof Error)) return String(error);
+  const { name, message } = error;
+  return name ? `${name}: ${message}` : message;
 }
 
 function sleep(ms: number): Promise<void> {
