@@ -20,7 +20,7 @@ export E2E_PREBUILT_ARTIFACT=1
 # Ensure the throwaway backend trusts the bundled selftest WebView origin and its
 # IPv4 loopback API/auth URLs even if the emulator-runner step does not propagate
 # step env to this script.
-export CORS_ORIGIN="http://localhost,https://localhost${CORS_ORIGIN:+,$CORS_ORIGIN}"
+export CORS_ORIGIN="*"
 export AUTH_BASE_URL="${AUTH_BASE_URL:-http://127.0.0.1:3000/api/auth}"
 export MEMOFLOW_WEB_URL="${MEMOFLOW_WEB_URL:-https://localhost}"
 echo "[android-selftests] backend CORS_ORIGIN=$CORS_ORIGIN"

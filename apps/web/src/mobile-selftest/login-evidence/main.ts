@@ -267,24 +267,49 @@ async function phaseEmailRegisterSignIn(serverUrl: string): Promise<string> {
 
 async function phaseServerSwitch(): Promise<string> {
   const footer = await waitFor('[data-testid="auth-server-selection"]', 10000);
-  const trigger = footer.querySelector('button');
-  if (!trigger) throw new Error('server footer has no trigger button');
-  let official = document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
-  for (let attempt = 0; attempt < 12 && !official; attempt += 1) {
-    trigger.click();
-    await sleep(300);
-    official = document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
-    if (official) break;
-    trigger.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await sleep(300);
-    official = document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
+  const trigger =
+    footer.querySelector<HTMLElement>('[aria-haspopup]') ??
+    footer.querySelector<HTMLElement>('button');
+  if (!trigger) throw new Error('server footer has no trigger');
+  log(
+    `[login-evidence] picker trigger tag=${String(trigger.tagName)} disabled=${String(trigger.getAttribute('disabled'))} haspopup=${String(trigger.getAttribute('aria-haspopup'))}`,
+  );
+  const isOpen = () => String(trigger.getAttribute('aria-expanded')) === 'true';
+  const findOfficial = () =>
+    document.querySelector<HTMLElement>('[data-testid="auth-server-official"]');
+  let official = findOfficial();
+  for (let attempt = 0; attempt < 10 && !official; attempt += 1) {
+    if (!isOpen()) {
+      trigger.click();
+      await sleep(400);
+    }
+    for (let i = 0; i < 12 && !official; i += 1) {
+      await sleep(250);
+      official = findOfficial();
+    }
+    if (!official && !isOpen()) {
+      trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0, detail: 1 }));
+      await sleep(400);
+      for (let i = 0; i < 12 && !official; i += 1) {
+        await sleep(250);
+        official = findOfficial();
+      }
+    }
   }
-  if (!official) throw new Error(`server picker menu did not open; ${describeDom()}`);
+  if (!official) {
+    throw new Error(
+      `server picker menu did not open (aria-expanded=${String(trigger.getAttribute('aria-expanded'))}); ${describeDom()}`,
+    );
+  }
   const altUrl = 'https://alt-selftest.memoflow.test';
   installServerInfoStub(altUrl);
   const selfHosted = document.querySelector<HTMLElement>('[data-testid="auth-server-self-hosted"]');
   if (!selfHosted) throw new Error('server picker has no self-hosted option');
   selfHosted.click();
+  await sleep(300);
+  if (document.querySelector('[data-testid="auth-server-input"]') === null) {
+    selfHosted.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0, detail: 1 }));
+  }
   const input = await waitFor('[data-testid="auth-server-input"]', 10000);
   const editable = input as HTMLInputElement;
   editable.value = altUrl;
@@ -292,14 +317,18 @@ async function phaseServerSwitch(): Promise<string> {
   editable.dispatchEvent(new Event('change', { bubbles: true }));
   // The shadcn Input wraps `useVModel(passive)` which flushes its emit on the next
   // tick; give it a beat so the picker reads the typed address, not the old value.
-  await sleep(250);
+  await sleep(400);
   const discover = document.querySelector<HTMLElement>('[data-testid="auth-server-discover"]');
   if (!discover) throw new Error('server picker has no discover/connect button');
   discover.click();
+  const form = footer.querySelector('form');
+  if (form) {
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  }
   await poll(
     () => normalize(footer.textContent).includes(altUrl),
     20000,
-    `footer did not switch to ${altUrl}`,
+    `footer did not switch to ${altUrl}; ${describeDom()}`,
   );
   return `footer switched to "${altUrl}"`;
 }
