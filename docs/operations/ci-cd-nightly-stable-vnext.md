@@ -103,7 +103,7 @@ Nightly Audit 是扩展测试，不等于 Nightly Release；Main CI 成功也不
 3. 在与历史 Release 兼容且可恢复的条件下关闭旧 Candidate/Release 自动触发；确保 Main CI 到此结束。
 4. 用真实 PR CI 验证 P1 调度，记录关键路径和 runner-minutes；业务包 Server/UI 拆分留到后续独立优化。
 
-每个切片须分别取得测试、YAML parse、Prettier/Governance、GitHub PR CI 证据。发布和生产部署动作始终需要独立授权。
+每个切片须分别取得测试、YAML parse、Oxfmt/Governance、GitHub PR CI 证据。发布和生产部署动作始终需要独立授权。
 
 ## P1 选择与执行证据
 
