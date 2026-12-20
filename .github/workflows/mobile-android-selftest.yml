@@ -125,7 +125,10 @@ jobs:
           MEMOFLOW_WEB_URL: https://localhost
           CORS_ORIGIN: http://localhost,https://localhost
         with:
-          api-level: 30
+          # UI evidence needs a modern WebView: the API 30 TCG image ships Chromium 83,
+          # where the Vue runtime flush/onMounted pipeline does not run. Real Android
+          # devices carry an updated WebView, so test against a current system image.
+          api-level: 33
           arch: x86_64
           target: google_apis
           profile: pixel_2
