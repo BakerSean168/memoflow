@@ -87,7 +87,7 @@ const ALLOWED_PRODUCTION_DEPENDENCIES = new Map([
 const ALLOWED_TEST_DEPENDENCIES = new Map([
   [
     'packages/ai-ui:@memoflow/goal-ui',
-    'Test-only vi.mock of goal-ui in useAIChatView.lifecycle.spec / useAIGoalWorkflow.spec; resolved via vitest.shared.ts alias. Declaring it would create a devDependency build cycle through app-vue.',
+    'Test-only vi.mock of goal-ui in useAIGoalWorkflow.spec; resolved via vitest.shared.ts alias. Declaring it would create a devDependency build cycle through app-vue.',
   ],
   [
     'packages/schedule-ui:@memoflow/task-ui',

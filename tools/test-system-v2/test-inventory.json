@@ -996,34 +996,6 @@
       ]
     },
     {
-      "path": "apps/desktop/e2e/antigravity-composer.spec.mts",
-      "primarySuite": "e2e",
-      "collectors": [
-        "apps/desktop/playwright.config.ts"
-      ],
-      "measurementCollectors": [],
-      "e2eOwnership": {
-        "surface": "ai-workspace",
-        "role": "supplemental",
-        "lifecycle": "active",
-        "primaryCollector": "apps/desktop/playwright.config.ts"
-      }
-    },
-    {
-      "path": "apps/desktop/e2e/antigravity-login.spec.mts",
-      "primarySuite": "e2e",
-      "collectors": [
-        "apps/desktop/playwright.config.ts"
-      ],
-      "measurementCollectors": [],
-      "e2eOwnership": {
-        "surface": "ai-workspace",
-        "role": "supplemental",
-        "lifecycle": "active",
-        "primaryCollector": "apps/desktop/playwright.config.ts"
-      }
-    },
-    {
       "path": "apps/desktop/e2e/authentication/desktop-auth-flow.spec.mts",
       "primarySuite": "e2e",
       "collectors": [
@@ -1033,90 +1005,6 @@
       "e2eOwnership": {
         "surface": "authentication",
         "role": "canonical",
-        "lifecycle": "active",
-        "primaryCollector": "apps/desktop/playwright.config.ts"
-      }
-    },
-    {
-      "path": "apps/desktop/e2e/live-dsh-operator.spec.mts",
-      "primarySuite": "e2e",
-      "collectors": [
-        "apps/desktop/playwright.config.ts"
-      ],
-      "measurementCollectors": [],
-      "e2eOwnership": {
-        "surface": "ai-workspace",
-        "role": "supplemental",
-        "lifecycle": "active",
-        "primaryCollector": "apps/desktop/playwright.config.ts"
-      }
-    },
-    {
-      "path": "apps/desktop/e2e/model-picker-catalog.spec.mts",
-      "primarySuite": "e2e",
-      "collectors": [
-        "apps/desktop/playwright.config.ts"
-      ],
-      "measurementCollectors": [],
-      "e2eOwnership": {
-        "surface": "ai",
-        "role": "supplemental",
-        "lifecycle": "active",
-        "primaryCollector": "apps/desktop/playwright.config.ts"
-      }
-    },
-    {
-      "path": "apps/desktop/e2e/native-codex-account-operator.spec.mts",
-      "primarySuite": "e2e",
-      "collectors": [
-        "apps/desktop/playwright.config.ts"
-      ],
-      "measurementCollectors": [],
-      "e2eOwnership": {
-        "surface": "ai-workspace",
-        "role": "supplemental",
-        "lifecycle": "active",
-        "primaryCollector": "apps/desktop/playwright.config.ts"
-      }
-    },
-    {
-      "path": "apps/desktop/e2e/native-codex-goal-integrated-installed.spec.mts",
-      "primarySuite": "e2e",
-      "collectors": [
-        "apps/desktop/playwright.config.ts"
-      ],
-      "measurementCollectors": [],
-      "e2eOwnership": {
-        "surface": "goal-native-owner",
-        "role": "supplemental",
-        "lifecycle": "active",
-        "primaryCollector": "apps/desktop/playwright.config.ts"
-      }
-    },
-    {
-      "path": "apps/desktop/e2e/native-codex-unconfigured-installed.spec.mts",
-      "primarySuite": "e2e",
-      "collectors": [
-        "apps/desktop/playwright.config.ts"
-      ],
-      "measurementCollectors": [],
-      "e2eOwnership": {
-        "surface": "ai-workspace",
-        "role": "supplemental",
-        "lifecycle": "active",
-        "primaryCollector": "apps/desktop/playwright.config.ts"
-      }
-    },
-    {
-      "path": "apps/desktop/e2e/native-goal-panel-installed.spec.mts",
-      "primarySuite": "e2e",
-      "collectors": [
-        "apps/desktop/playwright.config.ts"
-      ],
-      "measurementCollectors": [],
-      "e2eOwnership": {
-        "surface": "goal-native-owner",
-        "role": "supplemental",
         "lifecycle": "active",
         "primaryCollector": "apps/desktop/playwright.config.ts"
       }
@@ -1187,20 +1075,6 @@
       "e2eOwnership": {
         "surface": "plugin-ui",
         "role": "canonical",
-        "lifecycle": "active",
-        "primaryCollector": "apps/desktop/playwright.config.ts"
-      }
-    },
-    {
-      "path": "apps/desktop/e2e/workspace-attention.spec.mts",
-      "primarySuite": "e2e",
-      "collectors": [
-        "apps/desktop/playwright.config.ts"
-      ],
-      "measurementCollectors": [],
-      "e2eOwnership": {
-        "surface": "ai-workspace",
-        "role": "supplemental",
         "lifecycle": "active",
         "primaryCollector": "apps/desktop/playwright.config.ts"
       }
@@ -1484,87 +1358,7 @@
       "measurementCollectors": []
     },
     {
-      "path": "apps/desktop/src/main/modules/ai/desktop-native-panel-bridge.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "apps/desktop/src/main/modules/ai/local-agent-domains.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "apps/desktop/src/main/modules/ai/local-agent-goal-plan.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "apps/desktop/src/main/modules/ai/local-agent-knowledge-local-reads.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "apps/desktop/src/main/modules/ai/local-agent-knowledge.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "apps/desktop/src/main/modules/ai/local-agent-panel-tools.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "apps/desktop/src/main/modules/ai/local-agent-portability.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "apps/desktop/src/main/modules/ai/local-agent-tools.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "apps/desktop/src/main/modules/ai/local-agent-writes.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "apps/desktop/src/main/modules/ai/native-codex-panel-mcp-operator.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "apps/desktop/src/main/modules/ai/native-goal-create-routing.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/desktop/vitest.config.ts"
@@ -2396,14 +2190,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "apps/desktop/src/renderer/platform/local-mcp-governance-desktop.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/desktop/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "apps/desktop/src/renderer/platform/server-state.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -2499,20 +2285,6 @@
         "role": "supplemental",
         "lifecycle": "active",
         "primaryCollector": "apps/web/playwright.config.ts"
-      }
-    },
-    {
-      "path": "apps/web/e2e/ai/runtime-permissions/runtime-permissions.spec.ts",
-      "primarySuite": "e2e",
-      "collectors": [
-        "apps/web/playwright.runtime-permissions.config.ts"
-      ],
-      "measurementCollectors": [],
-      "e2eOwnership": {
-        "surface": "ai",
-        "role": "reference",
-        "lifecycle": "active",
-        "primaryCollector": "apps/web/playwright.runtime-permissions.config.ts"
       }
     },
     {
@@ -3860,14 +3632,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/ai-ui/src/components/AIBusinessPermissionFlow.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/ai-ui/src/components/AIComposerControls.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4068,14 +3832,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/ai-ui/src/composables/useAIChatView.lifecycle.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/ai-ui/src/composables/useAIGoalWorkflow.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4244,14 +4000,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/ai-ui/src/t3-parity/baseline-trace.parity.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/ai-ui/src/t3-parity/threadFind.test.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4261,14 +4009,6 @@
     },
     {
       "path": "packages/ai-ui/src/t3-parity/threadSearch.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/tests/t3-parity/adapters/compare.test.mjs",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai-ui/vitest.config.ts"
@@ -4367,16 +4107,6 @@
     },
     {
       "path": "packages/ai/src/server/application/services/agent-instance-read.service.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/application/services/assistant-conversation-external-projection.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -4756,36 +4486,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/infrastructure/adapters/powersync/local-conversation-external-read.source.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/adapters/powersync/local-gateway-audit.repository.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/adapters/powersync/local-mcp-client.repository.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/infrastructure/adapters/powersync/powersync-ai-rows-affected.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5015,306 +4715,6 @@
     },
     {
       "path": "packages/ai/src/server/shared/deterministic-entity-id.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/codex-app-server-transport.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/conversation-switch.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/custom-acp-agent.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/drivers/antigravity-driver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/drivers/antigravity-login-process.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/drivers/antigravity-login.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/drivers/claude/driver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/drivers/codex/adapter.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/drivers/codex/driver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/drivers/pi/driver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/dsh-driver.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/local-agent-snapshot.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/local-tool-bridge-audit.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/local-tool-bridge.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/native-executable.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/native-failure.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/native-identity.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/native-model-catalog.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/native-rpc-transport-acp.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/provider-acp-registry/provider-differential.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/provider-acp/adapter.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/provider-acp/antigravity-v2-verification.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/provider-acp/elicitation-form.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/provider-acp/session-config.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/provider-core/provider-registry.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/provider-core/sanitize-trace.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/provider-core/trace-differential.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/runtime.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/selected-knowledge.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/t3-engine/snapshot-cheap-check.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -13592,7 +12992,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 104
+      "fileCount": 70
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -13718,7 +13118,7 @@
       "type": "primary",
       "suite": "e2e",
       "runner": "playwright",
-      "fileCount": 16,
+      "fileCount": 7,
       "e2eOwnership": {
         "lane": "desktop",
         "lifecycle": "active",
@@ -13814,21 +13214,6 @@
         "execution": {
           "kind": "nx",
           "target": "web:e2e:oauth-real"
-        }
-      }
-    },
-    {
-      "id": "apps/web/playwright.runtime-permissions.config.ts",
-      "type": "primary",
-      "suite": "e2e",
-      "runner": "playwright",
-      "fileCount": 1,
-      "e2eOwnership": {
-        "lane": "reference",
-        "lifecycle": "active",
-        "execution": {
-          "kind": "manual",
-          "command": "pnpm exec playwright test --config apps/web/playwright.runtime-permissions.config.ts"
         }
       }
     },
@@ -14065,7 +13450,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 124
+      "fileCount": 113
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14135,14 +13520,14 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 54
+      "fileCount": 50
     },
     {
       "id": "packages/ai/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 104
+      "fileCount": 70
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -14680,7 +14065,6 @@
       "packages/ai/src/server/application/ai-application-capabilities.surface.spec.ts",
       "packages/ai/src/server/application/ports/knowledge-source-note.surface.spec.ts",
       "packages/ai/src/server/application/services/agent-instance-read.service.spec.ts",
-      "packages/ai/src/server/application/services/assistant-conversation-external-projection.spec.ts",
       "packages/ai/src/server/application/services/conversation-attention-observer.spec.ts",
       "packages/ai/src/server/application/services/owner-activity-projection.spec.ts",
       "packages/ai/src/server/application/use-cases/commands/__tests__/ai-provider-config-service.test.ts",
@@ -14718,9 +14102,6 @@
       "packages/ai/src/server/infrastructure/adapters/powersync/ai-provider-onboarding-commit-powersync.adapter.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/attention-events.powersync.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/local-agent.repository.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/powersync/local-conversation-external-read.source.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/powersync/local-gateway-audit.repository.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/powersync/local-mcp-client.repository.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/powersync-ai-rows-affected.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/prisma/__tests__/ai-knowledge-index-prisma.repository.test.ts",
       "packages/ai/src/server/infrastructure/adapters/prisma/__tests__/ai-provider-config-ownership.surface.spec.ts",
@@ -14744,36 +14125,6 @@
       "packages/ai/src/server/permissions/permission-prisma.repository.spec.ts",
       "packages/ai/src/server/shared/__tests__/assemble-capabilities.spec.ts",
       "packages/ai/src/server/shared/deterministic-entity-id.spec.ts",
-      "packages/ai/src/server/t3-engine/codex-app-server-transport.spec.ts",
-      "packages/ai/src/server/t3-engine/conversation-switch.spec.ts",
-      "packages/ai/src/server/t3-engine/custom-acp-agent.spec.ts",
-      "packages/ai/src/server/t3-engine/drivers/antigravity-driver.spec.ts",
-      "packages/ai/src/server/t3-engine/drivers/antigravity-login-process.spec.ts",
-      "packages/ai/src/server/t3-engine/drivers/antigravity-login.spec.ts",
-      "packages/ai/src/server/t3-engine/drivers/claude/driver.spec.ts",
-      "packages/ai/src/server/t3-engine/drivers/codex/adapter.spec.ts",
-      "packages/ai/src/server/t3-engine/drivers/codex/driver.spec.ts",
-      "packages/ai/src/server/t3-engine/drivers/pi/driver.spec.ts",
-      "packages/ai/src/server/t3-engine/dsh-driver.spec.ts",
-      "packages/ai/src/server/t3-engine/local-agent-snapshot.spec.ts",
-      "packages/ai/src/server/t3-engine/local-tool-bridge-audit.spec.ts",
-      "packages/ai/src/server/t3-engine/local-tool-bridge.spec.ts",
-      "packages/ai/src/server/t3-engine/native-executable.spec.ts",
-      "packages/ai/src/server/t3-engine/native-failure.spec.ts",
-      "packages/ai/src/server/t3-engine/native-identity.spec.ts",
-      "packages/ai/src/server/t3-engine/native-model-catalog.spec.ts",
-      "packages/ai/src/server/t3-engine/native-rpc-transport-acp.spec.ts",
-      "packages/ai/src/server/t3-engine/provider-acp-registry/provider-differential.spec.ts",
-      "packages/ai/src/server/t3-engine/provider-acp/adapter.spec.ts",
-      "packages/ai/src/server/t3-engine/provider-acp/antigravity-v2-verification.spec.ts",
-      "packages/ai/src/server/t3-engine/provider-acp/elicitation-form.spec.ts",
-      "packages/ai/src/server/t3-engine/provider-acp/session-config.spec.ts",
-      "packages/ai/src/server/t3-engine/provider-core/provider-registry.spec.ts",
-      "packages/ai/src/server/t3-engine/provider-core/sanitize-trace.spec.ts",
-      "packages/ai/src/server/t3-engine/provider-core/trace-differential.spec.ts",
-      "packages/ai/src/server/t3-engine/runtime.spec.ts",
-      "packages/ai/src/server/t3-engine/selected-knowledge.spec.ts",
-      "packages/ai/src/server/t3-engine/snapshot-cheap-check.spec.ts",
       "packages/app-vue/src/components/shared/ActionableWrapper.spec.ts",
       "packages/app-vue/src/components/shared/ModuleHeader.spec.ts",
       "packages/app-vue/src/components/shared/settings/SettingsPresentationPrimitives.spec.ts",
@@ -15212,12 +14563,12 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1257,
+    "unit": 1208,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,
     "boundary-main": 21,
-    "e2e": 46,
+    "e2e": 36,
     "perf": 2,
     "governance": 94
   },
@@ -15225,10 +14576,10 @@
     "version": 2,
     "issues": [],
     "countsByLane": {
-      "desktop": 16,
+      "desktop": 7,
       "local-validation": 6,
       "nightly": 7,
-      "reference": 8,
+      "reference": 7,
       "secure-acceptance": 1,
       "specialized": 5,
       "visual-artifact": 3
@@ -15236,8 +14587,8 @@
     "countsByRole": {
       "artifact": 3,
       "canonical": 6,
-      "reference": 8,
-      "supplemental": 29
+      "reference": 7,
+      "supplemental": 20
     },
     "automatedCollectorCount": 3,
     "automationBindingCount": 4

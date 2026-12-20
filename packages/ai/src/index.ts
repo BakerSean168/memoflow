@@ -47,17 +47,6 @@ export {
 export { AgentRegistryError } from './server/application/agent-instance/agent-instance.repository';
 export { LocalAgentRepository } from './server/infrastructure/adapters/powersync/local-agent.repository';
 export {
-  LocalMcpClientRepository,
-  type McpClientCredentialRef,
-  type StoredMcpClient,
-} from './server/infrastructure/adapters/powersync/local-mcp-client.repository';
-export { LocalGatewayAuditRepository } from './server/infrastructure/adapters/powersync/local-gateway-audit.repository';
-export { LocalConversationExternalReadSource } from './server/infrastructure/adapters/powersync/local-conversation-external-read.source';
-export {
-  LOCAL_CONVERSATION_EXTERNAL_FIELD_WHITELIST,
-  registerLocalConversationReadTools,
-} from './server/infrastructure/adapters/mcp/local-conversation-tools';
-export {
   projectAIOwnerActivity,
   mergeAIActivityItems,
   type AIOwnerActivityGoalFact,
@@ -80,26 +69,6 @@ export {
   projectSelectedGoalContext,
   projectSelectedTaskContext,
 } from './server/application/services/selected-entity-owner-projection';
-export {
-  ASSISTANT_CONVERSATION_EXTERNAL_LIMITS,
-  createAssistantConversationExternalReadPort,
-} from './server/application/services/assistant-conversation-external-projection';
-export type {
-  AssistantConversationExternalAttachment,
-  AssistantConversationExternalAttachmentFact,
-  AssistantConversationExternalListQuery,
-  AssistantConversationExternalMessage,
-  AssistantConversationExternalMessageFact,
-  AssistantConversationExternalReadPort,
-  AssistantConversationExternalReadSource,
-  AssistantConversationExternalRole,
-  AssistantConversationExternalShellFact,
-  AssistantConversationExternalStatus,
-  AssistantConversationExternalSummary,
-  AssistantConversationExternalSummaryPage,
-  AssistantConversationExternalTranscript,
-  AssistantConversationExternalTranscriptQuery,
-} from './server/application/ports/assistant-conversation-external-read.port';
 // Host capability ports are re-exported through the package root so desktop
 // composers import only `@memoflow/ai` (no `/ports` subpath).
 export type {

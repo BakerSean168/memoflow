@@ -8,7 +8,7 @@
   "description": "知行 (MemoFlow) desktop application",
   "dependencies": {
     "@memoflow/plugin-contracts": "workspace:*",
-    "@modelcontextprotocol/client": "2.3.1",
+    "@modelcontextprotocol/server": "2.4.0",
     "file-uri-to-path": "2.0.0",
     "@prisma/adapter-pg": "7.10.0",
     "@memoflow/schedule": "workspace:*",
@@ -35,7 +35,6 @@
     "@memoflow/notification-contracts": "workspace:*",
     "async-mutex": "^0.5.0",
     "pg-pool": "3.14.0",
-    "@anthropic-ai/claude-agent-sdk": "0.3.295",
     "postgres-array": "3.0.4",
     "@memoflow/powersync-schema": "workspace:*",
     "@memoflow/relation-contracts": "workspace:*",

@@ -92,14 +92,12 @@ export function createT3BusinessTools(deps: Dependencies) {
       agentRunId: caller?.runId,
       threadId: caller?.threadId,
       goalIntent: caller?.goalIntent,
-      origin: 'run',
       source: 'ipc',
       requestId,
       traceId: requestId,
       startedAt,
       deadlineAt: startedAt + 120_000,
       signal,
-      grantSignal: caller?.signal ?? signal,
       writeScopes,
       async authorize(scope) {
         check();
