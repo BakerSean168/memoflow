@@ -284,12 +284,15 @@ async function phaseEmailRegisterSignIn(serverUrl: string): Promise<string> {
   const email = `ci-login-evidence-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`;
   const password = 'Ci-Evidence-Passw0rd!';
   const signUp = await client.signUp({ email, password, name: 'CI Login Evidence' });
-  check(signUp.ok, `sign-up failed: ${JSON.stringify(signUp).slice(0, 300)}`);
-  const upSession = signUp.ok ? signUp.data.session : null;
-  check(upSession, `sign-up returned no session: ${JSON.stringify(signUp).slice(0, 200)}`);
+  if (!signUp.ok) throw new Error(`sign-up failed: ${signUp.error.code}`);
+  const upSession = signUp.data.session;
+  check(
+    upSession,
+    `sign-up returned no session (requiresEmailVerification=${signUp.data.requiresEmailVerification})`,
+  );
   const signIn = await client.signIn({ email, password });
-  check(signIn.ok, `sign-in failed: ${JSON.stringify(signIn).slice(0, 300)}`);
-  const inSession = signIn.ok ? signIn.data.session : null;
+  if (!signIn.ok) throw new Error(`sign-in failed: ${signIn.error.code}`);
+  const inSession = signIn.data.session;
   check(inSession, 'sign-in returned no session');
   return `email=${email} signUpSession=${String(upSession?.id).slice(0, 8)} signInSession=${String(inSession?.id).slice(0, 8)}`;
 }
