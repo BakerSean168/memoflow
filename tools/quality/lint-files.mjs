@@ -43,7 +43,7 @@ const CONFIG_PATTERNS = [
   /(?:^|\/)nx\.json$/u,
   /(?:^|\/)project\.json$/u,
   /(?:^|\/)tsconfig(?:\.[\w.-]+)?\.json$/u,
-  /^tools\/quality\/(?:nx-boundary-policy|oxlint-policy|eslint-residual|lint-files|lint-hybrid)\.mjs$/u,
+  /^tools\/quality\/(?:nx-boundary-policy|oxlint-policy|eslint-residual|lint-files|lint-hybrid|lint-affected)\.mjs$/u,
 ];
 
 const git = (root, args) =>
@@ -84,7 +84,7 @@ export function detectFallback({ skipped = {}, untracked = [], candidates = [] }
   return reasons;
 }
 
-function listUntrackedLintable(root, patterns) {
+export function listUntrackedLintable(root, patterns) {
   return git(root, ['ls-files', '-z', '--others', '--exclude-standard'])
     .split('\0')
     .filter((file) => file && isLintable(file, patterns))

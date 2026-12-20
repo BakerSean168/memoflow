@@ -9,6 +9,7 @@ import { isResidual, listResidualFiles } from '../eslint-residual.mjs';
 import { assertBoundaryPolicyMatches } from '../oxlint-policy.mjs';
 import { runHybridLint } from '../lint-hybrid.mjs';
 import { classifyTargets, detectFallback, runFileLint } from '../lint-files.mjs';
+import { planAffectedLint, residualInScope, runAffectedLint } from '../lint-affected.mjs';
 import {
   boundaryAllowOverrides,
   boundaryDisabledFiles,
@@ -467,6 +468,218 @@ test('file-level lane passes a clean non-residual file with real engines', async
     'export const answer = 42;\n',
     async (file) => {
       const code = await runFileLint({ root, mode: 'files', files: [file] });
+      assert.equal(code, 0);
+    },
+  );
+});
+
+// ============ #1752 片 B: affected/project Oxlint-first + ESLint residual ============
+
+const affectedGraph = {
+  nodes: {
+    'app-react': { data: { root: 'packages/app-react', targets: { lint: {}, 'lint-oxc': {} } } },
+    time: { data: { root: 'packages/time', targets: { lint: {}, 'lint-oxc': {} } } },
+    mobile: { data: { root: 'apps/mobile', targets: { lint: {} } } },
+    memoflow: { data: { root: '.', targets: { 'docs-check': {} } } },
+    'ai-ui': { data: { root: 'packages/ai-ui', targets: { lint: {}, 'lint-oxc': {} } } },
+  },
+};
+
+const cleanGraph = async () => ({ nodes: {} });
+
+test('affected plan keeps Oxlint projects apart from legacy ESLint-only projects', () => {
+  const plan = planAffectedLint({
+    root,
+    mode: 'project',
+    projects: ['time', 'app-react', 'mobile', 'memoflow'],
+    graph: affectedGraph,
+  });
+  assert.deepEqual(plan.oxlintProjects, ['app-react', 'time']);
+  // A project without the Oxlint target keeps whole-project ESLint; the root
+  // project has no lint target at all and is skipped, as before.
+  assert.deepEqual(plan.eslintOnlyProjects, ['mobile']);
+  assert.deepEqual(plan.projects, ['app-react', 'memoflow', 'mobile', 'time']);
+  assert.ok(plan.residualFiles.length > 0);
+  assert.ok(
+    plan.residualFiles.every(
+      (file) => file.startsWith('packages/app-react/') || file.startsWith('packages/time/'),
+    ),
+    'residual scope must stay inside the affected projects',
+  );
+  assert.ok(
+    !plan.residualFiles.some((file) => file.startsWith('packages/ai-ui/')),
+    'an unaffected residual project must not leak into scope',
+  );
+});
+
+test('residual scope never widens to the workspace root project', () => {
+  assert.deepEqual(residualInScope(root, ['.']), []);
+  assert.deepEqual(residualInScope(root, []), []);
+  const scoped = residualInScope(root, ['packages/time']);
+  assert.ok(scoped.every((file) => file.startsWith('packages/time/')));
+});
+
+test('affected plan fails closed on a project missing from the graph', () => {
+  const plan = planAffectedLint({
+    root,
+    base: 'HEAD~1',
+    head: 'HEAD',
+    projects: ['__quality_unknown_project__'],
+    graph: affectedGraph,
+  });
+  assert.ok(plan.fallback.reasons.some((reason) => reason.kind === 'unknown-project'));
+});
+
+test('explicit project scope never falls back on a structural change set', () => {
+  const plan = planAffectedLint({
+    root,
+    mode: 'project',
+    projects: ['time'],
+    graph: affectedGraph,
+  });
+  assert.equal(plan.fallback.triggered, false);
+});
+
+test('affected runner calls Oxlint first, then ESLint only on residual files', async () => {
+  const calls = [];
+  const code = await runAffectedLint({
+    root,
+    plan: {
+      oxlintProjects: ['time'],
+      eslintOnlyProjects: [],
+      residualFiles: ['packages/app-react/src/a.ts'],
+      fallback: { triggered: false, reasons: [] },
+    },
+    prepareGraph: cleanGraph,
+    execute: (label, executable, args) => {
+      calls.push({ label, args });
+      return { status: 0 };
+    },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(
+    calls.map((call) => call.label),
+    ['Oxlint', 'ESLint residual'],
+  );
+  assert.ok(calls[0].args.includes('lint-oxc'));
+  assert.ok(calls[0].args.includes('--projects=time'));
+  assert.deepEqual(calls[1].args.slice(1), ['packages/app-react/src/a.ts']);
+});
+
+test('affected runner blocks on an ESLint-only error even when Oxlint passes', async () => {
+  const code = await runAffectedLint({
+    root,
+    plan: {
+      oxlintProjects: ['time'],
+      eslintOnlyProjects: [],
+      residualFiles: ['packages/app-react/src/a.ts'],
+      fallback: { triggered: false, reasons: [] },
+    },
+    prepareGraph: cleanGraph,
+    execute: (label) => ({ status: label === 'ESLint residual' ? 2 : 0 }),
+  });
+  assert.equal(code, 2);
+});
+
+test('affected runner keeps whole-project ESLint for a project without Oxlint coverage', async () => {
+  const calls = [];
+  const code = await runAffectedLint({
+    root,
+    plan: {
+      oxlintProjects: [],
+      eslintOnlyProjects: ['mobile'],
+      residualFiles: [],
+      fallback: { triggered: false, reasons: [] },
+    },
+    prepareGraph: cleanGraph,
+    execute: (label, executable, args) => {
+      calls.push({ label, args });
+      return { status: 0 };
+    },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(
+    calls.map((call) => call.label),
+    ['ESLint legacy project'],
+  );
+  assert.ok(calls[0].args.includes('--projects=mobile'));
+});
+
+test('affected runner skips both engines when the scope holds nothing lintable', async () => {
+  const code = await runAffectedLint({
+    root,
+    plan: {
+      oxlintProjects: [],
+      eslintOnlyProjects: [],
+      residualFiles: [],
+      fallback: { triggered: false, reasons: [] },
+    },
+    prepareGraph: cleanGraph,
+    execute: () => {
+      throw new Error('engines must not run on an empty scope');
+    },
+  });
+  assert.equal(code, 0);
+});
+
+test('affected runner routes structural change sets to the full lint fallback', async () => {
+  let fellBack = false;
+  const code = await runAffectedLint({
+    root,
+    plan: {
+      oxlintProjects: ['time'],
+      eslintOnlyProjects: [],
+      residualFiles: [],
+      fallback: { triggered: true, reasons: [{ kind: 'untracked', files: ['new.ts'] }] },
+    },
+    prepareGraph: cleanGraph,
+    execute: () => {
+      throw new Error('engines must not run on a structural change set');
+    },
+    fallback: async () => {
+      fellBack = true;
+      return 0;
+    },
+  });
+  assert.equal(code, 0);
+  assert.equal(fellBack, true);
+});
+
+test('affected lane still blocks an ESLint-only residual error with real engines', async () => {
+  await probe(
+    'packages/app-react/src/__quality_affected_time_deny.ts',
+    'export const y = new Date().toLocaleDateString();\n',
+    async (file) => {
+      const code = await runAffectedLint({
+        root,
+        plan: {
+          oxlintProjects: [],
+          eslintOnlyProjects: [],
+          residualFiles: [file],
+          fallback: { triggered: false, reasons: [] },
+        },
+        prepareGraph: cleanGraph,
+      });
+      assert.equal(code, 1, 'an ESLint-only residual error must fail the affected lane');
+    },
+  );
+});
+
+test('affected lane passes a clean residual file with real engines', async () => {
+  await probe(
+    'packages/app-react/src/__quality_affected_clean.ts',
+    'export const answer = 42;\n',
+    async (file) => {
+      const code = await runAffectedLint({
+        root,
+        plan: {
+          oxlintProjects: [],
+          eslintOnlyProjects: [],
+          residualFiles: [file],
+          fallback: { triggered: false, reasons: [] },
+        },
+        prepareGraph: cleanGraph,
+      });
       assert.equal(code, 0);
     },
   );
