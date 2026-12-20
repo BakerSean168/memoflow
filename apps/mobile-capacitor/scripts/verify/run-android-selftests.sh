@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Orchestrates the whole Android emulator self-test run in one emulator session:
+#   1. start the repository's throwaway e2e test backend (reuses
+#      apps/web/e2e/helpers/start-api-server.ts — the same lane `web:e2e` uses),
+#   2. run the existing PowerSync/SQLite self-test APK,
+#   3. run the bundled-login evidence APK against that backend.
+#
+# Invoked by reactivecircus/android-emulator-runner as its single `script`.
+# Required env (set by the workflow step): SELFTEST_APK, LOGIN_APK, and the backend
+# env used by the e2e lane (DATABASE_URL, JWT_SECRET, AUTH_BASE_URL, MEMOFLOW_WEB_URL, ...).
+set -euo pipefail
+
+ROOT="$(pwd)"
+OUT="apps/mobile-capacitor/.selftest-evidence/android-ci"
+mkdir -p "$OUT"
+API_LOG="$OUT/api-server.log"
+
+echo "[android-selftests] starting throwaway e2e test backend (apps/web/e2e/helpers/start-api-server.ts)"
+export E2E_PREBUILT_ARTIFACT=1
+(
+  cd apps/web
+  nohup corepack pnpm exec tsx ./e2e/helpers/start-api-server.ts \
+    > "$ROOT/$API_LOG" 2>&1 &
+  echo $! > "$ROOT/$OUT/api-server.pid"
+)
+ready=0
+for _ in $(seq 1 150); do
+  if curl -fsS http://127.0.0.1:3000/healthz >/dev/null 2>&1; then
+    ready=1
+    break
+  fi
+  sleep 2
+done
+if [ "$ready" -ne 1 ]; then
+  echo "[android-selftests] throwaway test backend did not become ready on :3000"
+  tail -100 "$API_LOG" || true
+  exit 1
+fi
+echo "[android-selftests] throwaway test backend ready"
+curl -fsS http://127.0.0.1:3000/api/auth/capabilities || true
+echo
+
+echo "[android-selftests] === PowerSync / SQLite self-test ==="
+bash apps/mobile-capacitor/scripts/verify/android-emulator-selftest.sh
+
+echo "[android-selftests] === bundled login-page evidence ==="
+bash apps/mobile-capacitor/scripts/verify/android-emulator-login-evidence.sh
+
+echo "[android-selftests] all Android emulator self-tests passed"

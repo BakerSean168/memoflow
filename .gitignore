@@ -63,6 +63,7 @@ tsconfig.tsbuildinfo
 
 # #1688 mobile SQLite verification package: local self-test page build
 apps/mobile-capacitor/selftest-dist/
+apps/mobile-capacitor/login-evidence-dist/
 
 # Test and debug files
 test-*.mjs
