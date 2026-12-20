@@ -101,7 +101,7 @@
     "@memoflow/repository-ui": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",
     "@memoflow/task-contracts": "workspace:*",
-    "vue": "^3.5.43",
+    "vue": "^3.5.48",
     "@memoflow/ai-ui": "workspace:*",
     "@memoflow/setting-ui": "workspace:*",
     "@memoflow/task-client": "workspace:*",
@@ -159,7 +159,7 @@
   },
   "name": "@memoflow/app-vue",
   "peerDependencies": {
-    "vue": "^3.5.39"
+    "vue": "^3.5.48"
   },
   "private": true,
   "main": "dist/index.js",
