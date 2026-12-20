@@ -422,7 +422,7 @@ describe('AppShell right-panel integration', () => {
     expect(document.activeElement).toBe(dialogButton);
   });
 
-  describe.sequential('cleanup after an aborted case', () => {
+  describe('cleanup after an aborted case', () => {
     let abandoned: Awaited<ReturnType<typeof mountShell>>;
     let host: HTMLDivElement;
     let originalMatchMedia: typeof window.matchMedia;
