@@ -53,8 +53,7 @@ if (!existsSync(path.join(outDir, 'index.html'))) {
   process.exit(1);
 }
 const assetsDir = path.join(outDir, 'assets');
-const hasJs =
-  existsSync(assetsDir) && readdirSync(assetsDir).some((name) => name.endsWith('.js'));
+const hasJs = existsSync(assetsDir) && readdirSync(assetsDir).some((name) => name.endsWith('.js'));
 if (!hasJs) {
   console.error('[login-evidence] build output has no JS bundle in assets/');
   process.exit(1);

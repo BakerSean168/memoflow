@@ -193,7 +193,10 @@ async function phaseDeviceAuthorization(serverUrl: string): Promise<string> {
     body: JSON.stringify({ client_id: 'memoflow-mobile' }),
   });
   const body = await response.text();
-  check(response.ok, `POST /api/auth/device/code -> HTTP ${response.status}: ${body.slice(0, 200)}`);
+  check(
+    response.ok,
+    `POST /api/auth/device/code -> HTTP ${response.status}: ${body.slice(0, 200)}`,
+  );
   let payload: { user_code?: unknown; verification_uri_complete?: unknown };
   try {
     payload = JSON.parse(body) as typeof payload;
@@ -270,7 +273,7 @@ function renderPanel(result: LoginEvidenceResult): void {
   const passedCount = result.phases.filter((phase) => phase.passed).length;
   const rows = result.phases
     .map((phase) => {
-      const detail = phase.passed ? phase.evidence : phase.error ?? 'failed';
+      const detail = phase.passed ? phase.evidence : (phase.error ?? 'failed');
       const cls = phase.passed ? 'phase-passed' : 'phase-failed';
       return `<div class="${cls}">${phase.passed ? '✓' : '✗'} ${phase.key} (${phase.ms}ms) — ${detail}</div>`;
     })
@@ -294,7 +297,14 @@ async function runEvidence(): Promise<void> {
       log(`[login-evidence] phase ${key} passed: ${evidence}`);
     } catch (error) {
       const message = errorText(error);
-      phases.push({ key, label, passed: false, evidence: '', error: message, ms: Date.now() - start });
+      phases.push({
+        key,
+        label,
+        passed: false,
+        evidence: '',
+        error: message,
+        ms: Date.now() - start,
+      });
       log(`[login-evidence] phase ${key} FAILED: ${message}`);
     }
   };
@@ -312,7 +322,9 @@ async function runEvidence(): Promise<void> {
     await record('email-flow', '④ 邮箱注册/登录对临时测试后端跑通', () =>
       phaseEmailRegisterSignIn(serverUrl),
     );
-    await record('server-switch', '② 打开服务器选择并切换后入口目标变化', () => phaseServerSwitch());
+    await record('server-switch', '② 打开服务器选择并切换后入口目标变化', () =>
+      phaseServerSwitch(),
+    );
   } catch (error) {
     window.__loginEvidenceError = errorText(error);
     log(`[login-evidence] bootstrap/error: ${window.__loginEvidenceError}`);
