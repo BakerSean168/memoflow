@@ -1,14 +1,5 @@
 <script setup lang="ts">
-import {
-  defineAsyncComponent,
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  reactive,
-  ref,
-  watch,
-} from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { APP_DISPLAY_NAME, logo128 } from '@memoflow/assets';
 import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
@@ -16,6 +7,7 @@ import { Input } from '@memoflow/ui-vue-shadcn/components/ui/input';
 import { Label } from '@memoflow/ui-vue-shadcn/components/ui/label';
 import { Loader2 } from '@lucide/vue';
 import { usePassword, useAuthenticationStore } from '@memoflow/account-ui';
+import MobileServerPicker from './MobileServerPicker.vue';
 import { loadWebAuthCapabilities } from './capabilities';
 import { useWebAuth } from './useWebAuth';
 import { getWebRuntime } from '../platform/mobile/runtime';
@@ -89,7 +81,6 @@ const githubLoginAvailable = ref(false);
 // shell. A browser tab keeps the same-origin cookie lane and never shows this.
 const runtime = getWebRuntime();
 const isBundled = runtime.mode === 'bundled';
-const MobileServerPicker = defineAsyncComponent(() => import('./MobileServerPicker.vue'));
 let generation = 0;
 async function refreshCapabilities() {
   const current = ++generation;
