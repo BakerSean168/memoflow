@@ -29,7 +29,7 @@
     "@memoflow/ipc-client": "workspace:*",
     "argon2": "0.45.1",
     "better-auth": "1.7.6",
-    "express": "^5.2.1",
+    "express": "^5.3.0",
     "nodemailer": "^10.0.10",
     "@better-auth/cimd": "1.7.6",
     "@better-auth/mcp": "1.7.6",
