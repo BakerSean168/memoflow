@@ -19,6 +19,12 @@ const seenPackages = new Set();
 const seenNativePackages = new Set();
 const requiredUnpackedPackages = new Set(powerSyncRuntimePackages);
 const requiredRuntimeLoaderPackages = new Set(nativeLoaderRuntimePackages);
+// These two modules are compiled for the Electron ABI by
+// rebuild-native-dependencies.mjs (the sole ABI owner under npmRebuild: false).
+// Their package.json can ship while the .node binding is missing, which only
+// fails at runtime the first time SQLite or argon2 is touched, so assert the
+// compiled binding is actually present and unpacked from app.asar.
+const requiredNativeBinaries = ['argon2', 'better-sqlite3'];
 // Tray and window icons ship as unpacked extra resources next to app.asar.
 // The runtime resolves them from <resources>/assets/images/logos; without the
 // real files the Windows tray falls back to an inline SVG that reads as a dark
@@ -319,6 +325,25 @@ for (const asarPath of packagedAsars) {
       return !files.has(`node_modules/${packageName}/package.json`);
     })
     .sort();
+
+  const nativeBindingPaths = new Set([...unpackedFiles, ...resourceNodeModulesFiles]);
+  const missingNativeBindings = requiredNativeBinaries.filter(
+    (packageName) =>
+      ![...nativeBindingPaths].some(
+        (filePath) =>
+          filePath.startsWith(`node_modules/${packageName}/`) && filePath.endsWith('.node'),
+      ),
+  );
+  if (missingNativeBindings.length > 0) {
+    throw new Error(
+      [
+        `Packaged Desktop is missing compiled native bindings in ${asarPath}`,
+        ...missingNativeBindings.map(
+          (packageName) => `- ${packageName}: no .node in app.asar.unpacked`,
+        ),
+      ].join('\n'),
+    );
+  }
 
   const missingUnpackedPackages = [...requiredUnpackedPackages]
     .filter((packageName) => !unpackedFiles.has(`node_modules/${packageName}/package.json`))
