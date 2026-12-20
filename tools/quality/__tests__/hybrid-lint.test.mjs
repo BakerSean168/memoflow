@@ -9,7 +9,12 @@ import { isResidual, listResidualFiles } from '../eslint-residual.mjs';
 import { assertBoundaryPolicyMatches } from '../oxlint-policy.mjs';
 import { runHybridLint } from '../lint-hybrid.mjs';
 import { classifyTargets, detectFallback, runFileLint } from '../lint-files.mjs';
-import { planAffectedLint, residualInScope, runAffectedLint } from '../lint-affected.mjs';
+import {
+  affectedProjectsArgs,
+  planAffectedLint,
+  residualInScope,
+  runAffectedLint,
+} from '../lint-affected.mjs';
 import {
   boundaryAllowOverrides,
   boundaryDisabledFiles,
@@ -510,6 +515,15 @@ test('affected plan keeps Oxlint projects apart from legacy ESLint-only projects
     !plan.residualFiles.some((file) => file.startsWith('packages/ai-ui/')),
     'an unaffected residual project must not leak into scope',
   );
+});
+
+test('affected resolution pins the scope to the Nx lint target', () => {
+  const args = affectedProjectsArgs({ base: 'origin/main', head: 'HEAD' }).slice(2);
+  // Without --with-target=lint, every dependent project would widen the
+  // residual scope far beyond what "nx affected -t lint" ever linted.
+  assert.ok(args.includes('--with-target=lint'));
+  assert.ok(args.includes('--base=origin/main'));
+  assert.ok(args.includes('--head=HEAD'));
 });
 
 test('residual scope never widens to the workspace root project', () => {

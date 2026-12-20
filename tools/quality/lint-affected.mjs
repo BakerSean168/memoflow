@@ -137,34 +137,37 @@ async function fullHybridFallback() {
   }
 }
 
+/**
+ * Arguments that resolve the affected project set. `--with-target=lint` pins
+ * the scope to the projects Nx would actually lint: without it, dependents
+ * that `nx affected -t lint` never runs widen the residual scope to most of
+ * the workspace (measured 1047 residual files instead of 73).
+ */
+export function affectedProjectsArgs({ base = 'origin/main', head = 'HEAD' } = {}) {
+  return [
+    nxBin(),
+    'show',
+    'projects',
+    '--affected',
+    `--base=${base}`,
+    `--head=${head}`,
+    '--with-target=lint',
+    '--json',
+  ];
+}
+
 /** Affected projects come from Nx itself so the scope matches `nx affected`. */
 export function listAffectedProjects({
   root = process.cwd(),
   base = 'origin/main',
   head = 'HEAD',
 } = {}) {
-  const result = spawnSync(
-    process.execPath,
-    [
-      nxBin(),
-      'show',
-      'projects',
-      '--affected',
-      `--base=${base}`,
-      `--head=${head}`,
-      // Pin the scope to the projects Nx would actually lint. Without this,
-      // dependents that `nx affected -t lint` never runs would widen the
-      // residual scope to most of the workspace.
-      '--with-target=lint',
-      '--json',
-    ],
-    {
-      cwd: root,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-      env: { ...process.env, NX_DAEMON: 'false' },
-    },
-  );
+  const result = spawnSync(process.execPath, affectedProjectsArgs({ base, head }), {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, NX_DAEMON: 'false' },
+  });
   if (result.error || result.status !== 0) {
     throw new Error(
       `nx show projects --affected failed: ${result.error ?? result.stderr ?? result.status}`,
