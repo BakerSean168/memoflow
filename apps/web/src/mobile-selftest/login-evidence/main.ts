@@ -19,7 +19,17 @@
  * The page is only used by the self-test build (`build-login-evidence-page.mjs`);
  * the production web app never imports it.
  */
-import { createApp, getCurrentInstance, h, nextTick, onMounted, ref, version } from 'vue';
+import {
+  createApp,
+  effect,
+  getCurrentInstance,
+  h,
+  nextTick,
+  onMounted,
+  reactive,
+  ref,
+  version,
+} from 'vue';
 import { createPinia } from 'pinia';
 import { createCloudAuthHttpClient } from '@memoflow/cloud-auth';
 import AuthApp from '../../AuthApp.vue';
@@ -170,21 +180,38 @@ function installServerInfoStub(altUrl: string): void {
 }
 
 function mountRuntimeProbe(): void {
+  // (a) raw reactivity/effect probe (no component): does dependency tracking +
+  //     effect re-run work at all in this WebView?
+  try {
+    const state = reactive({ n: 0 });
+    let runs = 0;
+    const runner = effect(() => {
+      void state.n;
+      runs += 1;
+    });
+    state.n = 1;
+    log('[login-evidence] effect-probe runs-after-set=' + String(runs));
+    runner();
+  } catch (error) {
+    log('[login-evidence] effect-probe threw: ' + errorText(error));
+  }
+
+  // (b) component mount/update/onMounted probe
   const clicks = ref(0);
   let hooks = 0;
   const Probe = {
     setup() {
       const instance = getCurrentInstance();
+      onMounted(() => {
+        hooks += 1;
+        log('[login-evidence] probe onMounted fired');
+      });
       log(
         '[login-evidence] probe setup currentInstance=' +
           String(instance !== null) +
           ' vue=' +
           version,
       );
-      onMounted(() => {
-        hooks += 1;
-        log('[login-evidence] probe onMounted fired');
-      });
       return () =>
         h(
           'button',
@@ -204,6 +231,9 @@ function mountRuntimeProbe(): void {
   host.setAttribute('style', 'display:none');
   document.body.append(host);
   const probeApp = createApp(Probe);
+  probeApp.config.errorHandler = (error) => {
+    log('[login-evidence] probe errorHandler: ' + errorText(error));
+  };
   probeApp.mount('#login-evidence-probe');
   const mounted = document.getElementById('login-evidence-probe-button');
   log(

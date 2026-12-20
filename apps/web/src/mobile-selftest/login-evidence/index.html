@@ -63,6 +63,39 @@
       // transpiles syntax, but a few built-ins newer than that WebView may still
       // be reached by the app bundle; provide tiny, self-test-only shims.
       (function () {
+        // Capacitor's console bridge stringifies non-primitive console args as
+        // `[object Object]`, which hides the stack of an Error logged with
+        // `console.error(err)`. Serialize Stacks/Errors to text so the real
+        // exception survives into logcat during self-test diagnosis.
+        (function () {
+          var serialize = function (value) {
+            if (value && typeof value === 'object') {
+              if (value instanceof Error || typeof value.stack === 'string') {
+                return (
+                  String(value.name || 'Error') +
+                  ': ' +
+                  String(value.message) +
+                  '\n' +
+                  String(value.stack)
+                );
+              }
+              try {
+                return JSON.stringify(value);
+              } catch (error) {
+                return String(value);
+              }
+            }
+            return String(value);
+          };
+          ['error', 'warn'].forEach(function (level) {
+            var original = console[level] ? console[level].bind(console) : function () {};
+            console[level] = function () {
+              var args = Array.prototype.map.call(arguments, serialize);
+              args.unshift('[serialized]');
+              original.apply(null, args);
+            };
+          });
+        })();
         if (!String.prototype.replaceAll) {
           String.prototype.replaceAll = function (search, replacement) {
             return this.split(search).join(replacement);
