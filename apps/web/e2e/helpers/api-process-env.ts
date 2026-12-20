@@ -10,6 +10,11 @@ export function createApiProcessEnv(
     RUNTIME_LANE: runtimeLane,
     NODE_ENV: baseEnv.NODE_ENV ?? 'test',
     LOCAL_VALIDATION: runtimeLane === 'e2e' ? '1' : '0',
+    // E2E accounts are created through the real sign-up flow and then verified
+    // through the captured mailbox. Keep that contract explicit: the production
+    // default is optional verification, but the Playwright lane still needs the
+    // verification email to be issued.
+    AUTH_REQUIRE_EMAIL_VERIFICATION: runtimeLane === 'e2e' ? '1' : '0',
     LOG_DIR: baseEnv.LOG_DIR || logDir,
   };
 }
