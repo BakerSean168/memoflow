@@ -547,3 +547,10 @@ window.addEventListener('error', (event) => {
 window.addEventListener('unhandledrejection', (event) => {
   log(`[login-evidence] unhandled-rejection ${errorText(event.reason)}`);
 });
+
+Promise.resolve().then(() => {
+  log('[login-evidence] microtask-probe fired');
+});
+window.setTimeout(() => {
+  log('[login-evidence] timeout-probe fired');
+}, 0);
