@@ -3,7 +3,9 @@
  * Scope Constraint Audit
  *
  * Ensures every feature/app scope tag has a corresponding
- * @nx/enforce-module-boundaries depConstraint sourceTag entry in eslint.config.ts.
+ * @nx/enforce-module-boundaries depConstraint sourceTag entry. The boundary
+ * policy lives in the single-source tools/quality/nx-boundary-policy.mjs
+ * (consumed by eslint.config.ts), so both sources are scanned.
  * Prevents "new feature package without isolation rule" regressions (ADR-033 M3).
  */
 
@@ -18,6 +20,7 @@ import {
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
 const ESLINT_CONFIG = path.join(ROOT, 'eslint.config.ts');
+const BOUNDARY_POLICY = path.join(ROOT, 'tools', 'quality', 'nx-boundary-policy.mjs');
 
 function readProjectJson(filePath) {
   try {
@@ -70,7 +73,10 @@ function main() {
   const projects = collectProjects();
   const scopes = collectScopedProjects(projects);
   const requiredScopes = filterRequiredFeatureScopes(scopes);
-  const eslintSource = readFileSync(ESLINT_CONFIG, 'utf8');
+  const eslintSource =
+    readFileSync(ESLINT_CONFIG, 'utf8') +
+    '\n' +
+    (existsSync(BOUNDARY_POLICY) ? readFileSync(BOUNDARY_POLICY, 'utf8') : '');
   const configuredSourceTags = extractSourceTagsFromEslint(eslintSource);
   const { missing } = findMissingScopeConstraints({
     requiredScopes,
@@ -84,7 +90,7 @@ function main() {
       console.error(`  - ${scope}`);
     }
     console.error(
-      '  Add a depConstraint in eslint.config.ts (featureScopeConstraints / moduleBoundaryDepConstraints).',
+      '  Add a depConstraint in tools/quality/nx-boundary-policy.mjs (featureScopeConstraints / moduleBoundaryDepConstraints).',
     );
     process.exit(1);
   }
