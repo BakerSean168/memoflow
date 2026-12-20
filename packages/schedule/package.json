@@ -34,7 +34,7 @@
     "@memoflow/time": "workspace:*",
     "@memoflow/utils": "workspace:*",
     "cron-parser": "^5.10.1",
-    "express": "^5.2.1",
+    "express": "^5.3.0",
     "zod": "^4.6.5",
     "@memoflow/transport-contracts": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",
