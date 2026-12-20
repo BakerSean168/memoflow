@@ -18,6 +18,9 @@ API_LOG="$OUT/api-server.log"
 echo "[android-selftests] starting throwaway e2e test backend (apps/web/e2e/helpers/start-api-server.ts)"
 export E2E_PREBUILT_ARTIFACT=1
 # This throwaway lane asserts immediate sessions for both sign-up and sign-in.
+# The shared e2e lane pins verification=1 for captured-mailbox flows (#1781);
+# opt this isolated backend into immediate sessions explicitly.
+export E2E_IMMEDIATE_AUTH_SESSION=1
 export AUTH_REQUIRE_EMAIL_VERIFICATION=0
 # Keep localhost out of the env allowlist to exercise the built-in bundled origins.
 export CORS_ORIGIN=http://localhost:5173
