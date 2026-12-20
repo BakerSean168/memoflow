@@ -159,12 +159,23 @@ async function bootstrapAuthPage(serverUrl: string): Promise<void> {
   // resolves, so the bundled login page shows it (never the production default).
   writeServerSelection({ kind: 'self-hosted', baseUrl: serverUrl });
   await initWebRuntime();
+  // Warm the async server-picker chunk and surface a real (non-`[object Object]`)
+  // reason in logcat if the old WebView cannot execute it.
+  try {
+    await import('../../auth/MobileServerPicker.vue');
+  } catch (error) {
+    log(`[login-evidence] preload MobileServerPicker failed: ${errorText(error)}`);
+  }
   const presentation = readPresentationPreferenceState();
   const app = createApp(AuthApp);
+  app.config.errorHandler = (error, _instance, info) => {
+    log(`[login-evidence] vue-error info=${info} ${errorText(error)}`);
+  };
   app.use(createPinia());
   app.use(createAuthI18n(presentation.locale));
   app.use(installAuthServices);
   app.mount('#app');
+  log(`[login-evidence] mounted url=${window.location.href}`);
 }
 
 async function phaseServerEntry(serverUrl: string): Promise<string> {
@@ -352,3 +363,10 @@ async function runEvidence(): Promise<void> {
 }
 
 void runEvidence();
+
+window.addEventListener('error', (event) => {
+  log(`[login-evidence] window-error ${event.message} @ ${event.filename}:${event.lineno}`);
+});
+window.addEventListener('unhandledrejection', (event) => {
+  log(`[login-evidence] unhandled-rejection ${errorText(event.reason)}`);
+});

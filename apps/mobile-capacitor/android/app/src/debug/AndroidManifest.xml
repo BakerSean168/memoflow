@@ -6,5 +6,9 @@
   capacitor.config.json / Release build. Release builds never include this file.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:debuggable="true" />
+    <!-- Debug-only: the emulator login-evidence self-test talks to a throwaway
+         `http://localhost:3000` e2e backend through `adb reverse`. Android blocks
+         cleartext for targetSdk 28+ unless this debug overlay allows it; release
+         builds never include this file. -->
+    <application android:debuggable="true" android:usesCleartextTraffic="true" />
 </manifest>
