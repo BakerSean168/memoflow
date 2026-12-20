@@ -38,6 +38,7 @@ function runtimeFixture() {
     getActiveProfileDescriptorSync: vi.fn<() => ProfileDescriptor | null>(() =>
       profile('account-1'),
     ),
+    getActiveProfileId: () => 'profile-1',
     enableCloudSync: vi.fn(),
     disableCloudSync: vi.fn(),
   };
@@ -380,7 +381,59 @@ describe('DesktopCloudConnectionManager', () => {
     expect(onSessionRestored).not.toHaveBeenCalled();
   });
 
-  it('times out a response body that never completes and clears its deadline', async () => {
+  it('coalesces rejected uploads and cancels renewal after switching profiles', async () => {
+    vi.useFakeTimers();
+    const runtime = runtimeFixture();
+    const sessions = { load: vi.fn().mockResolvedValue(stored), refresh: vi.fn() };
+    const fetchImpl = vi.fn(async () => remoteSession());
+    const manager = new DesktopCloudConnectionManager(
+      sessions as never,
+      runtime as never,
+      fetchImpl,
+    );
+    await manager.restore(profile('account-1'));
+    const provider = runtime.enableCloudSync.mock.calls[0]![0];
+    provider.onUnauthorized();
+    await vi.advanceTimersByTimeAsync(10_000);
+    provider.onUnauthorized();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(runtime.enableCloudSync).toHaveBeenCalledOnce();
+    runtime.getActiveProfileDescriptorSync.mockReturnValue(profile('account-2'));
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('recovers stale local expiry after an offline start and stops on server rejection', async () => {
+    vi.useFakeTimers();
+    const sessions = {
+      load: vi.fn().mockResolvedValue({ ...stored, expiresAt: new Date(0).toISOString() }),
+      refresh: vi.fn(),
+    };
+    const runtime = runtimeFixture();
+    const fetchImpl = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(remoteSession())
+      .mockResolvedValueOnce(new Response(null, { status: 401 }));
+    const manager = new DesktopCloudConnectionManager(
+      sessions as never,
+      runtime as never,
+      fetchImpl,
+    );
+    expect(await manager.restore(profile('account-1'))).toBe('OFFLINE');
+    expect(runtime.enableCloudSync).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sessions.refresh).toHaveBeenCalledOnce();
+    expect(runtime.enableCloudSync).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(runtime.disableCloudSync).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('times out a response body and cancels the pending retry on teardown', async () => {
     vi.useFakeTimers();
     const response = new Response(new ReadableStream());
     const sessions = { load: vi.fn().mockResolvedValue(stored), refresh: vi.fn() };
@@ -395,6 +448,8 @@ describe('DesktopCloudConnectionManager', () => {
     await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledOnce());
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await pending).toBe('OFFLINE');
+    expect(vi.getTimerCount()).toBe(1);
+    await manager.cancel();
     expect(vi.getTimerCount()).toBe(0);
     expect(runtime.enableCloudSync).not.toHaveBeenCalled();
   });

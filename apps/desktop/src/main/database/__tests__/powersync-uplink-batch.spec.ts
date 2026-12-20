@@ -108,6 +108,31 @@ describe('batched PowerSync CRUD uplink', () => {
       'SELECT COUNT(*) AS rows, COUNT(DISTINCT tx_id) AS transactions FROM ps_crud',
     ))!;
 
+  it('signals a rejected session and preserves local edits until the retry succeeds', async () => {
+    const onUnauthorized = vi.fn();
+    const client = new DesktopPowerSyncConnector(
+      { getAccessToken: async () => 'test', onUnauthorized },
+      new AbortController().signal,
+    );
+    await db.execute(
+      "INSERT INTO task_plans(id,identity_id,title) VALUES ('plan','owner','offline')",
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 401 }))
+        .mockResolvedValueOnce(new Response(null, { status: 401 }))
+        .mockImplementation(async (_url: unknown, init: RequestInit) => acceptedUpload(init)),
+    );
+    await expect(client.fetchCredentials()).rejects.toThrow(/401/);
+    await expect(client.uploadData(db)).rejects.toThrow(/401/);
+    expect(onUnauthorized).toHaveBeenCalledTimes(2);
+    expect((await queueSize()).rows).toBe(1);
+    await client.uploadData(db);
+    expect((await queueSize()).rows).toBe(0);
+  });
+
   it('atomically rebinds a winning label, later edits and both link keys before retrying the original transactions', async () => {
     const identityId = 'owner';
     await db.writeTransaction(async (tx) => {

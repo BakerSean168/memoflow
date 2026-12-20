@@ -75,6 +75,7 @@ const syncLogger = createLogger('DesktopPowerSync');
 
 export interface CloudCredentialProvider {
   getAccessToken(): Promise<string | null>;
+  onUnauthorized?(): void;
 }
 
 // ──────────────────────────────────────────────
@@ -254,6 +255,7 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
     });
 
     if (!response.ok) {
+      if (response.status === 401) this.credentialProvider.onUnauthorized?.();
       // Do not include response bodies: upstream errors can contain credentials.
       throw new Error(`[PowerSync] Credential request rejected (HTTP ${response.status})`);
     }
@@ -398,6 +400,7 @@ export class DesktopPowerSyncConnector implements PowerSyncBackendConnector {
           }),
         });
 
+        if (response.status === 401) this.credentialProvider.onUnauthorized?.();
         // A gateway may impose a lower body limit. Retry a strictly shorter
         // prefix without acknowledging anything. A single local transaction
         // is indivisible: propagate its 413 and preserve the entire queue.

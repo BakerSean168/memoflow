@@ -115,6 +115,32 @@ function createRepository(initial: readonly ScheduledInvocationState[]) {
 }
 
 describe('ScheduledInvocationSchedulingAdapter', () => {
+  it('returns empty and unchanged receipts but only persists changes', async () => {
+    const owner = { identityId: 'identity-1', type: 'task-plan', id: 'plan-1' };
+    const fixture = createRepository([]);
+    const port = createScheduledInvocationSchedulingPort(fixture.repository);
+    const intent = makeIntent(owner);
+    expect(await port.reconcile(owner, [])).toMatchObject({ status: 'succeeded', desiredCount: 0 });
+    const created = await port.reconcile(owner, [intent]);
+    expect(await port.reconcile(owner, [intent])).toMatchObject({ unchangedCount: 1 });
+    const deleted = await port.removeOwner(owner);
+    expect(deleted.deletedCount).toBe(1);
+    expect(fixture.receipts).toEqual([created, deleted]);
+  });
+
+  it('records a failed transaction without syncing the raw error', async () => {
+    const fixture = createRepository([]);
+    vi.mocked(fixture.repository.findByOwner).mockRejectedValueOnce(new Error('private detail'));
+    const port = createScheduledInvocationSchedulingPort(fixture.repository);
+    await expect(
+      port.reconcile({ identityId: 'i', type: 'task-plan', id: 'p' }, []),
+    ).rejects.toThrow('private detail');
+    expect(fixture.receipts).toMatchObject([
+      { status: 'failed', failure: { code: 'TRANSACTION_FAILED' } },
+    ]);
+    expect(JSON.stringify(fixture.receipts)).not.toContain('private detail');
+  });
+
   it('rejects duplicate desired scheduling keys before writing', async () => {
     const withTransaction = vi.fn();
     const repository = { withTransaction } as unknown as IScheduledInvocationRepository;
