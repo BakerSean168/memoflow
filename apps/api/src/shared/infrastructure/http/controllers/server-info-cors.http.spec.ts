@@ -9,7 +9,16 @@
  */
 import express from 'express';
 import request from 'supertest';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+// api:test shares a module cache. Load the host with this file's env mock
+// and discard the mocked modules before the next suite imports them.
+vi.hoisted(() => {
+  vi.resetModules();
+});
+afterAll(() => {
+  vi.resetModules();
+});
 
 vi.mock('../../config/env.js', () => ({
   env: {

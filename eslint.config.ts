@@ -500,6 +500,8 @@ export default tseslint.config(
     {
       ignores: [
         '**/dist/**',
+        'apps/mobile-capacitor/selftest-dist/**',
+        'apps/mobile-capacitor/android/app/src/main/assets/public/**',
         '**/build/**',
         '**/node_modules/**',
         '**/coverage/**',
