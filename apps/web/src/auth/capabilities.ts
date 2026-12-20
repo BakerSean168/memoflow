@@ -1,3 +1,4 @@
+import { getWebRuntime } from '../platform/mobile/runtime';
 export interface WebAuthCapabilities {
   github: boolean;
 }
@@ -16,16 +17,18 @@ function isTransientStatus(status: number): boolean {
   return status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
-async function requestWebAuthCapabilities(): Promise<
+async function requestWebAuthCapabilities(
+  origin: string,
+): Promise<
   | { kind: 'ok'; capabilities: WebAuthCapabilities }
   | { kind: 'terminal-error' }
   | { kind: 'transient-error' }
 > {
   try {
-    const response = await fetch('/api/auth/capabilities', {
+    const response = await fetch(`${origin}/api/auth/capabilities`, {
       method: 'GET',
       headers: { Accept: 'application/json' },
-      credentials: 'same-origin',
+      credentials: origin ? 'omit' : 'same-origin',
       cache: 'no-store',
     });
 
@@ -59,9 +62,12 @@ async function requestWebAuthCapabilities(): Promise<
  * without requiring a manual refresh.
  */
 export async function loadWebAuthCapabilities(): Promise<WebAuthCapabilities> {
+  const runtime = getWebRuntime();
+  const origin = runtime.mode === 'bundled' ? runtime.authBaseUrl : '';
   for (const delayMs of RETRY_DELAYS_MS) {
     await sleep(delayMs);
-    const result = await requestWebAuthCapabilities();
+    if (origin && runtime.authBaseUrl !== origin) break;
+    const result = await requestWebAuthCapabilities(origin);
 
     if (result.kind === 'ok') return result.capabilities;
     if (result.kind === 'terminal-error') return UNAVAILABLE_CAPABILITIES;

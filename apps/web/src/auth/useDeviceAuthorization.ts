@@ -18,7 +18,7 @@ function normalizeUserCode(value: string): string {
   return value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 }
 
-export function useDeviceAuthorization(initialUserCode: string) {
+export function useDeviceAuthorization(initialUserCode: string, mobile = false) {
   const service = useAuthService();
   const userCode = ref(normalizeUserCode(initialUserCode));
   const state = ref<DeviceApprovalState>('loading');
@@ -90,6 +90,20 @@ export function useDeviceAuthorization(initialUserCode: string) {
 
   async function startGithubLogin() {
     error.value = null;
+    if (mobile) {
+      state.value = 'loading';
+      const callback = new URL('/auth/device', window.location.origin);
+      callback.searchParams.set('client', 'mobile');
+      callback.searchParams.set('user_code', userCode.value);
+      const redirect = await service.beginGithubSignIn(callback.href);
+      if (!redirect.ok) {
+        error.value = redirect.error;
+        state.value = 'failed';
+        return;
+      }
+      window.location.assign(redirect.data.url);
+      return;
+    }
     const result = await startGithubPopupSignIn(service);
     if (result.kind === 'failed') {
       error.value = result.error;

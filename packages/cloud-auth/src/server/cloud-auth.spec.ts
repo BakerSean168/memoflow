@@ -117,37 +117,40 @@ describe('cloud auth contract', () => {
     );
   });
 
-  it('issues a short-lived device authorization for the Desktop public client', async () => {
-    const { auth, createDeviceCode } = createFixture();
+  it.each(['memoflow-desktop', 'memoflow-mobile'])(
+    'issues a short-lived device authorization for %s',
+    async (clientId) => {
+      const { auth, createDeviceCode } = createFixture();
 
-    const response = await auth.handler(
-      new Request('https://api.memo.test/api/auth/device/code', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ client_id: 'memoflow-desktop' }),
-      }),
-    );
-    const payload = (await response.json()) as Record<string, unknown>;
-
-    expect(response.status).toBe(200);
-    expect(payload).toMatchObject({
-      verification_uri: 'https://app.memo.test/auth/device',
-      expires_in: 600,
-      interval: 5,
-    });
-    expect(payload.verification_uri_complete).toBe(
-      `https://app.memo.test/auth/device?user_code=${payload.user_code}`,
-    );
-    expect(createDeviceCode).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          clientId: 'memoflow-desktop',
-          status: 'pending',
-          pollingInterval: 5_000,
+      const response = await auth.handler(
+        new Request('https://api.memo.test/api/auth/device/code', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ client_id: clientId }),
         }),
-      }),
-    );
-  });
+      );
+      const payload = (await response.json()) as Record<string, unknown>;
+
+      expect(response.status).toBe(200);
+      expect(payload).toMatchObject({
+        verification_uri: 'https://app.memo.test/auth/device',
+        expires_in: 600,
+        interval: 5,
+      });
+      expect(payload.verification_uri_complete).toBe(
+        `https://app.memo.test/auth/device?user_code=${payload.user_code}`,
+      );
+      expect(createDeviceCode).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            clientId,
+            status: 'pending',
+            pollingInterval: 5_000,
+          }),
+        }),
+      );
+    },
+  );
 
   it('rejects unknown device authorization clients before persisting a code', async () => {
     const { auth, createDeviceCode } = createFixture();

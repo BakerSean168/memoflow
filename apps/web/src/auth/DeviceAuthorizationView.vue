@@ -7,8 +7,10 @@ import { Loader2 } from '@lucide/vue';
 import { useDeviceAuthorization } from './useDeviceAuthorization';
 
 const query = new URLSearchParams(window.location.search);
+const mobile = query.get('client') === 'mobile';
+const clientName = mobile ? 'MemoFlow 手机端' : 'MemoFlow Desktop';
 const enteredCode = ref(query.get('user_code') ?? '');
-const auth = useDeviceAuthorization(enteredCode.value);
+const auth = useDeviceAuthorization(enteredCode.value, mobile);
 const displayCode = computed(() => auth.userCode.value.replace(/(.{4})(?=.)/g, '$1-'));
 const loginReturnTo = computed(
   () =>
@@ -31,9 +33,13 @@ onMounted(auth.load);
     <section class="w-full max-w-sm" aria-labelledby="device-auth-title">
       <header class="mb-6 text-center">
         <img :src="logo128" :alt="APP_DISPLAY_NAME" class="mx-auto mb-4 h-16 w-16" />
-        <h1 id="device-auth-title" class="text-2xl font-semibold">连接 MemoFlow Desktop</h1>
+        <h1 id="device-auth-title" class="text-2xl font-semibold">连接 {{ clientName }}</h1>
         <p class="mt-2 text-sm leading-6 text-white/55">
-          确认这次连接请求后，桌面端将能够同步你的云端数据。
+          {{
+            mobile
+              ? '请核对手机端显示的授权码。仅批准你本人刚发起的登录请求。'
+              : '确认这次连接请求后，桌面端将能够同步你的云端数据。'
+          }}
         </p>
       </header>
 
@@ -66,7 +72,9 @@ onMounted(auth.load);
         <p class="text-center text-sm text-white/65">授权码</p>
         <strong class="text-center text-2xl tracking-widest">{{ displayCode }}</strong>
         <Button type="button" @click="auth.startGithubLogin">使用 GitHub 登录并继续</Button>
-        <Button as-child variant="outline"><a :href="loginReturnTo">使用邮箱登录</a></Button>
+        <Button v-if="!mobile" as-child variant="outline"
+          ><a :href="loginReturnTo">使用邮箱登录</a></Button
+        >
       </section>
 
       <section
@@ -76,7 +84,7 @@ onMounted(auth.load);
       >
         <div class="border border-white/10 bg-white/[0.03] p-4 text-sm">
           <p class="text-white/55">正在连接</p>
-          <p class="mt-1 font-medium">MemoFlow Desktop</p>
+          <p class="mt-1 font-medium">{{ clientName }}</p>
           <p class="mt-4 text-white/55">当前账号</p>
           <p class="mt-1 break-all">{{ auth.account.value?.email }}</p>
           <p class="mt-4 text-white/55">授权码</p>
@@ -95,7 +103,10 @@ onMounted(auth.load);
         data-testid="device-auth-approved"
         class="border border-emerald-400/20 bg-emerald-400/10 p-4 text-center text-sm text-emerald-100"
       >
-        已允许连接。你可以关闭此页面并返回 MemoFlow Desktop。
+        <Button v-if="mobile" as-child
+          ><a href="memoflow://auth/device-complete">已允许连接，返回 MemoFlow 手机端</a></Button
+        >
+        <template v-else>已允许连接。你可以关闭此页面并返回 MemoFlow Desktop。</template>
       </section>
 
       <section
@@ -112,7 +123,7 @@ onMounted(auth.load);
         class="border border-red-400/20 bg-red-400/10 p-4 text-center text-sm text-red-100"
         role="alert"
       >
-        授权码已过期。请返回 MemoFlow Desktop 重新发起连接。
+        授权码已过期。请返回 {{ clientName }} 重新发起连接。
       </section>
 
       <section

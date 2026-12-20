@@ -16,7 +16,7 @@ function selectRow(row: MemoryRow | undefined, select?: Record<string, boolean>)
   return Object.fromEntries(Object.entries(row).filter(([key]) => select[key]));
 }
 
-function createAuthFlowFixture() {
+function createAuthFlowFixture(requireEmailVerification = true) {
   const memory: MemoryDB = {
     cloudAuthUser: [],
     cloudAuthSession: [],
@@ -79,7 +79,8 @@ function createAuthFlowFixture() {
       secret: SECRET,
       baseUrl: BASE_URL,
       deviceVerificationUrl: 'https://app.memo.test/auth/device',
-      trustedOrigins: ['https://app.memo.test'],
+      trustedOrigins: ['https://app.memo.test', 'https://localhost', 'capacitor://localhost'],
+      requireEmailVerification,
       userProvisioner: { provision: vi.fn() },
       emailDelivery: {
         send: vi.fn(async (email) => {
@@ -117,6 +118,40 @@ describe('email and password auth flow', () => {
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({ code });
   });
+
+  it.each([true, false])(
+    'registers from bundled Android with requireEmailVerification=%s',
+    async (required) => {
+      const fixture = createAuthFlowFixture(required);
+      const response = await fixture.request('/sign-up/email', {
+        method: 'POST',
+        headers: {
+          origin: 'https://localhost',
+          'content-type': 'application/json',
+          'sec-fetch-site': 'cross-site',
+          'sec-fetch-mode': 'cors',
+        },
+        body: JSON.stringify({
+          name: 'Person',
+          email: 'person@example.com',
+          password: PASSWORD,
+          callbackURL: 'https://api.memo.test/auth',
+        }),
+      });
+      expect(response.status).toBe(200);
+      const payload = (await response.json()) as { token: string | null };
+      if (required) {
+        expect(payload.token).toBeNull();
+        expect(fixture.sentEmails[0]?.kind).toBe('email-verification');
+      } else {
+        expect(payload.token).toBeTruthy();
+        const session = await fixture.request('/get-session', {
+          headers: { authorization: 'Bearer ' + payload.token, origin: 'https://localhost' },
+        });
+        expect(await session.json()).toMatchObject({ user: { email: 'person@example.com' } });
+      }
+    },
+  );
 
   it('preserves Better Auth native duplicate-email signup privacy behavior', async () => {
     const fixture = createAuthFlowFixture();

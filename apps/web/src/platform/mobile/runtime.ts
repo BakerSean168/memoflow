@@ -108,23 +108,29 @@ class BundledRuntime implements WebRuntime {
   }
 
   async persistToken(token: string | null): Promise<void> {
+    if (token) {
+      if (!this.selectionValue.baseUrl) throw new Error('Missing server');
+      await this.tokenStore.save(token);
+    } else await this.tokenStore.clear();
     this.tokenValue = token;
-    if (token) await this.tokenStore.save(token).catch(() => undefined);
-    else await this.tokenStore.clear().catch(() => undefined);
   }
 
   private async resolveTokenStore(baseUrl: string): Promise<TokenStore> {
     try {
       return await createTokenStore(baseUrl, this.profile);
     } catch {
-      // Native secure storage is unavailable (e.g. plugin not bundled in this
-      // build). Keep the session in memory so the app still works, but never
-      // fall back to plaintext persistence.
-      return createMemoryTokenStore();
+      // Boot can still show the login form, but navigation must never lose a session.
+      return {
+        ...createMemoryTokenStore(),
+        async save() {
+          throw new Error('Secure storage unavailable');
+        },
+      };
     }
   }
 
   async configureServer(selection: ServerSelection, info: ServerInfo | null): Promise<void> {
+    this.tokenValue = null;
     this.selectionValue = selection;
     this.serverInfoValue = info;
     writeServerSelection(selection);
@@ -160,7 +166,9 @@ export async function initWebRuntime(profile = 'default'): Promise<WebRuntime> {
     currentRuntime = createWebRuntime();
     return currentRuntime;
   }
-  const selection = readServerSelection();
+  const stored = readServerSelection();
+  const selection =
+    stored.kind === 'guest' ? { kind: 'official' as const, baseUrl: OFFICIAL_SERVER_URL } : stored;
   const runtime = new BundledRuntime(selection, null, profile);
   await runtime.hydrate(selection);
   currentRuntime = runtime;

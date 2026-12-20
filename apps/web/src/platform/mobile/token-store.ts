@@ -43,22 +43,10 @@ export function createMemoryTokenStore(initial: string | null = null): TokenStor
 }
 
 async function loadSecureStoragePlugin(): Promise<SecureStoragePluginApi | null> {
-  // Prefer the native bridge Capacitor already exposes; fall back to the plugin
-  // module. A non-literal specifier keeps the plugin out of the plain web
-  // bundle while still resolving it inside the Capacitor WebView.
-  const bridged = getCapacitorGlobal()?.Plugins?.SecureStorage as
+  const plugin = getCapacitorGlobal()?.Plugins?.SecureStoragePlugin as
     | SecureStoragePluginApi
     | undefined;
-  if (bridged && typeof bridged.get === 'function') return bridged;
-  try {
-    const specifier = 'capacitor-secure-storage-plugin';
-    const mod = (await import(/* @vite-ignore */ specifier)) as {
-      SecureStoragePlugin?: SecureStoragePluginApi;
-    };
-    return mod.SecureStoragePlugin ?? null;
-  } catch {
-    return null;
-  }
+  return plugin && typeof plugin.get === 'function' ? plugin : null;
 }
 
 export async function createCapacitorSecureTokenStore(key: string): Promise<TokenStore> {
