@@ -282,19 +282,19 @@
       "decision": "retain",
       "behavior": "专项断言或执行条件说明，源码行为仍由原测试验证。",
       "assertionEvidence": [
-        "Conditional test.skip(process.platform !== 'win32') protects Windows-only Desktop native execution; legitimate guard, not a disabled case."
+        "Windows-only layout and draft checks run on win32. The isolated ACP approval and question case also requires MEMOFLOW_T3_SMOKE=1, set by desktop-update-e2e.yml."
       ],
       "reason": "已检查当前测试源码及相关 Helper 或显式 skip 条件，不能仅凭 AST 词法信号判断无效。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "1383561c523611dfbf9ca4e7c4a0b026660da9706fbbdb438c26b1bf811c05da",
+      "sourceSha256": "1023326f33f80283316577791dff5939d582354d3d1733a1ba7dd377ec2028aa",
       "resolvedFindings": [
         {
           "id": "runtime-conditional-skip",
           "disposition": "expected-behavior",
-          "evidence": "Conditional test.skip(process.platform !== 'win32') protects Windows-only Desktop native execution; legitimate guard, not a disabled case."
+          "evidence": "Windows-only layout and draft checks run on win32. The isolated ACP approval and question case also requires MEMOFLOW_T3_SMOKE=1, set by desktop-update-e2e.yml."
         }
       ]
     },
