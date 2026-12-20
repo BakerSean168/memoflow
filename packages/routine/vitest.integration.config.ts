@@ -11,6 +11,8 @@ export default defineConfig({
     alias: createPackageResolveAliases('routine'),
   },
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'routine-integration',
     ...createVitestReportConfig(import.meta.dirname, 'routine-integration'),
     root: import.meta.dirname,

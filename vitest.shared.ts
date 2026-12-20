@@ -405,6 +405,11 @@ export function createSharedConfig(options: SharedConfigOptions) {
     test: {
       globals: true,
       environment,
+      // Vitest 5 defaults `clearMocks` to true. Repository suites assume the Vitest 4
+      // default (false) where mock call counts accumulate across tests unless a suite
+      // clears them explicitly. Pin the V4 semantics here; per-project opt-in to
+      // `clearMocks: true` stays a separate evaluation.
+      clearMocks: false,
       // Local development runs share CPU and memory with desktop apps and other agents.
       // Keep local worker fan-out bounded; CI runners retain their own parallelism policy.
       ...(!process.env.CI ? { maxWorkers: 2 } : {}),
@@ -483,6 +488,8 @@ export function createPackageVitestConfig(options: PackageVitestConfigOptions) {
 export default defineConfig({
   test: {
     globals: true,
+    // Vitest 5 defaults `clearMocks` to true; keep the Vitest 4 semantics.
+    clearMocks: false,
     passWithNoTests: false,
   },
 });

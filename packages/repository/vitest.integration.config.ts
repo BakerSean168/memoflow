@@ -11,6 +11,8 @@ export default defineConfig({
     alias: createPackageResolveAliases('repository'),
   },
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'repository-integration',
     ...createVitestReportConfig(import.meta.dirname, 'repository-integration'),
     root: import.meta.dirname,

@@ -3,6 +3,8 @@ import { createVitestReportConfig } from '../../vitest.shared.ts';
 
 export default defineConfig({
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'governance-tools',
     ...createVitestReportConfig(import.meta.dirname, 'governance-tools'),
     root: import.meta.dirname,
