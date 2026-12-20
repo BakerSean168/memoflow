@@ -45,7 +45,11 @@ function mountSurface(surface: 'chat' | 'providers' = 'chat', initialError?: str
     () => new DOMRect(bounds.x, bounds.y, bounds.width, bounds.height),
   );
   frame();
-  expect(invoke).toHaveBeenCalledWith(AIChannels.T3_VIEW, { surface, profileId: 'p_A', bounds });
+  expect(invoke).toHaveBeenCalledWith(AIChannels.T3_VIEW, {
+    surface,
+    profileId: 'p_A',
+    bounds,
+  });
   return { host, wrapper, access, invoke, bounds, frame };
 }
 

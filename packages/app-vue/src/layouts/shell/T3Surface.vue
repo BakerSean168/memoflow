@@ -5,7 +5,11 @@ import { Button } from '@memoflow/ui-vue-shadcn';
 import { AIChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_ACCESS_SNAPSHOT_KEY, DESKTOP_BRIDGE_KEY } from '../../di/keys';
 
-const props = defineProps<{ surface: 'chat' | 'providers' | 'tools'; hidden?: boolean }>();
+const props = defineProps<{
+  surface: 'chat' | 'providers' | 'tools';
+  hidden?: boolean;
+  language?: 'en' | 'zh';
+}>();
 const access = inject(DESKTOP_ACCESS_SNAPSHOT_KEY, null);
 const bridge = inject(DESKTOP_BRIDGE_KEY, null);
 const slot = ref<HTMLElement>();
@@ -21,6 +25,11 @@ let active: { profileId: string; surface: string } | undefined;
 const profile = computed(() =>
   access?.value?.unlockState === 'UNLOCKED' ? access.value.profile?.profileId : undefined,
 );
+const language = computed(() => {
+  if (props.language) return props.language;
+  const value = document.documentElement.lang.toLowerCase();
+  return value.startsWith('zh') ? 'zh' : value.startsWith('en') ? 'en' : undefined;
+});
 
 // The settings dialog owns its native surface. A nested modal masks the entire
 // window, but floating controls in the business pane only mask their own bounds.
@@ -52,8 +61,18 @@ function publish() {
   if (!el || !bridge || !profileId || props.hidden || document.hidden) return hide();
   const rect = el.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0 || isCovered(el, rect)) return hide();
-  const bounds = { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
-  const data = { profileId, surface: props.surface, bounds };
+  const bounds = {
+    x: rect.left,
+    y: rect.top,
+    width: rect.width,
+    height: rect.height,
+  };
+  const data = {
+    profileId,
+    surface: props.surface,
+    bounds,
+    ...(language.value ? { language: language.value } : {}),
+  };
   const key = JSON.stringify(data);
   if (key === last) return;
   clearTimeout(retryTimer);
@@ -64,7 +83,10 @@ function publish() {
     .invoke(AIChannels.T3_VIEW, data)
     .then((result) => {
       if (current !== revision) return;
-      const reply = result as { ok?: boolean; error?: { code?: string; stage?: string } };
+      const reply = result as {
+        ok?: boolean;
+        error?: { code?: string; stage?: string };
+      };
       if (reply?.ok) {
         ready.value = true;
         attempts = 0;
@@ -125,6 +147,7 @@ watch(
           profileId,
           surface: 'chat',
           bounds: null,
+          ...(language.value ? { language: language.value } : {}),
           preload: true,
         })
         .catch(() => undefined)) as { error?: { code?: string } } | undefined;
@@ -136,7 +159,7 @@ watch(
   },
   { immediate: true },
 );
-watch([profile, () => props.hidden, () => props.surface], () => {
+watch([profile, language, () => props.hidden, () => props.surface], () => {
   hide();
   failure.value = '';
   if (!props.hidden && profile.value) schedule();

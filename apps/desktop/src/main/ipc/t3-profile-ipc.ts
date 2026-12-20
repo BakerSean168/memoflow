@@ -11,6 +11,7 @@ const layout = z.strictObject({
   profileId: ProfileIdSchema,
   preload: z.literal(true).optional(),
   surface: z.enum(['chat', 'providers', 'tools']),
+  language: z.enum(['en', 'zh']).optional(),
   bounds: z
     .strictObject({
       x: z.number(),
@@ -90,7 +91,19 @@ export function createViews(
     cancelPopup?.();
     for (const page of pages.values()) page.setVisible(false);
   }
-  async function prepare(surface: Layout['surface']) {
+  async function syncLanguage(web: Electron.WebContents, language: Layout['language']) {
+    if (!language) return;
+    await web.executeJavaScript(`(() => {
+      const key = 't3code:client-settings:v1';
+      const language = ${JSON.stringify(language)};
+      let settings = {};
+      try { settings = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch {}
+      if (settings.language === language) return;
+      localStorage.setItem(key, JSON.stringify({ ...settings, language }));
+      window.dispatchEvent(new CustomEvent('t3code:local_storage_change', { detail: { key } }));
+    })()`);
+  }
+  async function prepare(surface: Layout['surface'], language?: Layout['language']) {
     let page = pages.get(surface);
     if (!page) {
       page = new WebContentsView({
@@ -179,6 +192,7 @@ export function createViews(
         );
         if (disposed) return;
         await web.insertCSS(surface === 'chat' ? chatCss : settingsCss);
+        await syncLanguage(web, language);
         // loadURL resolves while the upstream splash can still be the only content.
         // Keep the native view hidden until React mounts the requested workspace.
         const selector =
@@ -210,6 +224,7 @@ export function createViews(
         throw error;
       }
     }
+    await syncLanguage(page.webContents, language);
     return page;
   }
   async function show(
@@ -292,7 +307,7 @@ export function registerT3ProfileIpc(
       const display = loading.then(async () => {
         if (!current() || target.disposed) return;
         if (!bounds) {
-          await target.prepare('chat');
+          await target.prepare('chat', input.data.language);
           return;
         }
         const clipped = clipBounds(
@@ -301,7 +316,10 @@ export function registerT3ProfileIpc(
           owner.getContentBounds(),
         );
         if (!clipped) target.hide();
-        else await target.show(surface, clipped, current);
+        else {
+          await target.prepare(surface, input.data.language);
+          await target.show(surface, clipped, current);
+        }
       });
       loading = display.catch(() => {});
       await display;

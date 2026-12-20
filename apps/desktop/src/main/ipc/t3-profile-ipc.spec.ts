@@ -124,6 +124,20 @@ describe('T3 native view', () => {
     expect(chat.webContents.executeJavaScript).toHaveBeenCalledOnce();
     expect(chat.setVisible).toHaveBeenLastCalledWith(true);
   });
+  it('applies the MemoFlow language before showing T3 and updates a reused page', async () => {
+    const { send, pages } = fixture();
+    await send({ language: 'zh' });
+    const chat = pages[0]![0];
+    expect(chat.webContents.executeJavaScript).toHaveBeenCalledWith(
+      expect.stringContaining('const language = "zh"'),
+    );
+    expect(chat.setVisible).toHaveBeenLastCalledWith(true);
+    await send({ language: 'en' });
+    expect(chat.webContents.executeJavaScript).toHaveBeenLastCalledWith(
+      expect.stringContaining('const language = "en"'),
+    );
+    expect(pages).toHaveLength(1);
+  });
   it('retains chat across focus and settings, closes pages on lock', async () => {
     const { send, controller, connection, pages } = fixture();
     expect((await send()).ok).toBe(true);
