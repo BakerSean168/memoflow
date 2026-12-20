@@ -11,6 +11,8 @@ export default defineConfig({
     alias: createPackageResolveAliases('scheduler'),
   },
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'scheduler-pgboss-poc',
     ...createVitestReportConfig(import.meta.dirname, 'scheduler-pgboss-poc'),
     root: import.meta.dirname,

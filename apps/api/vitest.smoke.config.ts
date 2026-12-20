@@ -24,6 +24,8 @@ export default defineConfig({
     ],
   },
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'api-smoke',
     ...createVitestReportConfig(import.meta.dirname, 'api-smoke'),
     root: import.meta.dirname,

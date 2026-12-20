@@ -33,7 +33,7 @@
     "@memoflow/transport-contracts": "workspace:*",
     "tsup": "^8.5.1",
     "typescript": "npm:@typescript/typescript6@6.0.2",
-    "vitest": "4.1.11",
+    "vitest": "5.1.2",
     "@memoflow/powersync-schema": "workspace:*"
   },
   "files": [

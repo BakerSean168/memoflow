@@ -9,6 +9,8 @@ export default defineConfig({
   plugins: [domainResolveAtAlias],
   resolve: { alias: createPackageResolveAliases('label') },
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'label-integration',
     ...createVitestReportConfig(import.meta.dirname, 'label-integration'),
     root: import.meta.dirname,

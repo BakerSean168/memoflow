@@ -11,6 +11,8 @@ export default defineConfig({
     alias: createPackageResolveAliases('ai'),
   },
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'ai-integration',
     ...createVitestReportConfig(import.meta.dirname, 'ai-integration'),
     root: import.meta.dirname,
