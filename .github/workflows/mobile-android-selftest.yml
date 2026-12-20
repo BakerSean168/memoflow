@@ -54,9 +54,6 @@ jobs:
       AI_PROVIDER_ENCRYPTION_KEY: e2e-ai-provider-encryption-key-32-bytes
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      # GitHub-hosted Linux runners have no /dev/kvm; allow the emulator's
-      # software TCG fallback instead of aborting with -accel off.
-      ANDROID_I_WANT_MY_TCG: 'yes'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -74,7 +71,7 @@ jobs:
         run: |
           SDKMANAGER=/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" > /dev/null
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" "emulator" > /dev/null
           corepack enable
           pnpm install --frozen-lockfile --ignore-scripts --reporter=append-only
       - name: Build self-test page and Debug APK
@@ -110,6 +107,12 @@ jobs:
         run: |
           pnpm exec nx run database:prisma-generate
           pnpm exec nx run api:build
+      - name: Enable KVM for the hosted runner
+        run: |
+          # Without access the action silently uses TCG, where WebView's renderer crashed.
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Run emulator self-tests (SQLite + bundled login evidence)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
@@ -124,6 +127,7 @@ jobs:
           MEMOFLOW_WEB_URL: http://localhost:5173
           CORS_ORIGIN: http://localhost:5173
         with:
+          disable-linux-hw-accel: false
           api-level: 35
           arch: x86_64
           target: google_apis
