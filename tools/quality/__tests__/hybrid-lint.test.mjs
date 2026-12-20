@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isResidual, listResidualFiles } from '../eslint-residual.mjs';
 import { assertBoundaryPolicyMatches } from '../oxlint-policy.mjs';
 import { runHybridLint } from '../lint-hybrid.mjs';
+import { classifyTargets, detectFallback, runFileLint } from '../lint-files.mjs';
 import {
   boundaryAllowOverrides,
   boundaryDisabledFiles,
@@ -316,4 +317,157 @@ test('patterns JSON residual: @nx/dependency-checks deny/allow, Oxlint cannot li
   const ox = runOx('packages/patterns/package.json');
   assert.notEqual(ox.status, 0, 'Oxlint must not claim JSON dependency coverage');
   assert.match(ox.stdout + ox.stderr, /No files found to lint/u);
+});
+
+// ============ #1752 片 A: file-level Oxlint-first + ESLint residual ============
+
+test('file-level classify splits the OXC batch from the ESLint residual batch', () => {
+  const { lintable, oxlintTargets, eslintTargets } = classifyTargets([
+    'packages/time/src/a.ts',
+    'packages/ai-ui/src/components/B.vue',
+    'packages/app-react/src/hooks/useTime.tsx',
+    'packages/patterns/package.json',
+    'docs/readme.md',
+    'packages/ai/src/server/x.ts',
+  ]);
+  // Docs are not lintable; the residual JSON owner survives even though it is
+  // not an ESLint/JS extension and would otherwise be dropped.
+  assert.deepEqual(lintable, [
+    'packages/ai-ui/src/components/B.vue',
+    'packages/ai/src/server/x.ts',
+    'packages/app-react/src/hooks/useTime.tsx',
+    'packages/patterns/package.json',
+    'packages/time/src/a.ts',
+  ]);
+  assert.deepEqual(oxlintTargets, [
+    'packages/ai-ui/src/components/B.vue',
+    'packages/ai/src/server/x.ts',
+    'packages/app-react/src/hooks/useTime.tsx',
+    'packages/time/src/a.ts',
+  ]);
+  assert.deepEqual(eslintTargets, [
+    'packages/ai-ui/src/components/B.vue',
+    'packages/app-react/src/hooks/useTime.tsx',
+    'packages/patterns/package.json',
+  ]);
+});
+
+test('fallback reasons cover untracked, deleted, renamed, config and empty sets', () => {
+  const kinds = (input) => detectFallback(input).map((reason) => reason.kind);
+  assert.deepEqual(kinds({ skipped: {}, candidates: ['a.ts'] }), []);
+  assert.deepEqual(kinds({ skipped: { deleted: ['x.ts'] }, candidates: ['a.ts'] }), ['deleted']);
+  assert.deepEqual(
+    kinds({ skipped: { renamed: [{ from: 'a.ts', to: 'b.ts' }] }, candidates: ['b.ts'] }),
+    ['renamed'],
+  );
+  assert.deepEqual(kinds({ skipped: {}, untracked: ['new.ts'], candidates: ['a.ts'] }), [
+    'untracked',
+  ]);
+  assert.deepEqual(kinds({ skipped: {}, candidates: ['nx.json'] }), ['config']);
+  assert.deepEqual(kinds({ skipped: {}, candidates: ['tools/quality/nx-boundary-policy.mjs'] }), [
+    'config',
+  ]);
+  assert.deepEqual(kinds({ skipped: {}, candidates: [] }), ['empty']);
+});
+
+test('file-level runner calls Oxlint first, then ESLint only on residual files', async () => {
+  const calls = [];
+  const code = await runFileLint({
+    root: process.cwd(),
+    plan: {
+      targets: ['a.ts', 'b.vue'],
+      oxlintTargets: ['a.ts', 'b.vue'],
+      eslintTargets: ['b.vue'],
+      fallback: { triggered: false, reasons: [] },
+    },
+    execute: (label, executable, args) => {
+      calls.push({ label, args });
+      return { status: 0 };
+    },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(
+    calls.map((call) => call.label),
+    ['Oxlint', 'ESLint residual'],
+  );
+  assert.deepEqual(calls[0].args, ['a.ts', 'b.vue']);
+  assert.ok(calls[1].args.includes('b.vue'));
+  assert.ok(!calls[1].args.includes('a.ts'), 'ESLint must not re-check non-residual files');
+});
+
+test('file-level runner skips ESLint when the change set has no residual files', async () => {
+  const labels = [];
+  const code = await runFileLint({
+    root: process.cwd(),
+    plan: {
+      targets: ['a.ts'],
+      oxlintTargets: ['a.ts'],
+      eslintTargets: [],
+      fallback: { triggered: false, reasons: [] },
+    },
+    execute: (label) => {
+      labels.push(label);
+      return { status: 0 };
+    },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(labels, ['Oxlint']);
+});
+
+test('file-level runner blocks on an ESLint-only error even when Oxlint passes', async () => {
+  const code = await runFileLint({
+    root: process.cwd(),
+    plan: {
+      targets: ['b.vue'],
+      oxlintTargets: ['b.vue'],
+      eslintTargets: ['b.vue'],
+      fallback: { triggered: false, reasons: [] },
+    },
+    execute: (label) => ({ status: label === 'ESLint residual' ? 2 : 0 }),
+  });
+  assert.equal(code, 2);
+});
+
+test('file-level runner routes structural change sets to the full lint fallback', async () => {
+  let fellBack = false;
+  const code = await runFileLint({
+    root: process.cwd(),
+    plan: {
+      targets: ['a.ts'],
+      oxlintTargets: ['a.ts'],
+      eslintTargets: [],
+      fallback: { triggered: true, reasons: [{ kind: 'untracked', files: ['new.ts'] }] },
+    },
+    execute: () => {
+      throw new Error('engines must not run on a structural change set');
+    },
+    fallback: async () => {
+      fellBack = true;
+      return 0;
+    },
+  });
+  assert.equal(code, 0);
+  assert.equal(fellBack, true);
+});
+
+test('file-level lane still blocks an ESLint-only residual error with real engines', async () => {
+  await probe(
+    'packages/app-react/src/__quality_file_lint_time_deny.ts',
+    'export const y = new Date().toLocaleDateString();\n',
+    async (file) => {
+      const code = await runFileLint({ root, mode: 'files', files: [file] });
+      assert.equal(code, 1, 'ESLint-only residual error must fail the file-level lane');
+    },
+  );
+});
+
+test('file-level lane passes a clean non-residual file with real engines', async () => {
+  await probe(
+    'packages/time/src/__quality_file_lint_clean.ts',
+    'export const answer = 42;\n',
+    async (file) => {
+      const code = await runFileLint({ root, mode: 'files', files: [file] });
+      assert.equal(code, 0);
+    },
+  );
 });

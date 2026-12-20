@@ -44,6 +44,43 @@ boundary blocks. A negative-control test suite covers forbidden imports,
 allowed engine exceptions, Vue `v-for :key`, product-time restrictions, and
 Storybook.
 
+## File-level fast feedback (`check:focus`, #1752 slice A)
+
+`pnpm check:focus` is the local pre-commit smoke, not a merge gate. It runs
+`fmt --check --changed` and then `tools/quality/lint-files.mjs`, which is
+**Oxlint-first**:
+
+1. Every changed, lintable file (JS/TS/JSX/Vue and the `packages/patterns/*.json`
+   residual owner) is batched through `oxlint@1.98.0`.
+2. ESLint then re-checks **only the residual files** whose owner rules Oxlint
+   cannot cover (`isResidual` in `eslint-residual.mjs`: Vue SFCs, Storybook,
+   product-time AST, application-test seams, patterns JSON).
+
+Both engines are mandatory. An ESLint-only error still fails the run with a
+non-zero exit code, and Oxlint failure is never swallowed.
+
+A per-file list cannot prove a structural change, so the runner **falls back to
+the authoritative full hybrid lint** (`lint-hybrid.mjs`) for:
+
+- untracked files (raw Oxlint would otherwise miss them, and it lacks the Nx
+  project graph needed for reliable module-boundary checks on new files),
+- deletions and renames (the project graph moved),
+- config/boundary-source edits (`eslint.config.*`, `.oxlintrc.json`,
+  `oxlint.config.*`, `nx.json`, any `project.json`, `tsconfig*.json`, and the
+  `tools/quality` policy/residual/entry modules),
+- an empty change set (avoids a false green when change detection yields
+  nothing).
+
+Deliberate divergence from Nx affected: the file-level lane is a git-file-set
+smoke. It runs neither typecheck nor tests and does not consult the project
+graph; structural fallback runs the full **lint** only. `check:changed` and the
+CI `Lint` job (`nx affected -t lint,typecheck,test,…`) remain authoritative and
+unchanged. On a pure tracked-modification set the non-residual fast path runs
+Oxlint only (~1 s for a handful of files, ~1.1 s for 20 files vs ~1.4 s for the
+old ESLint-only lane locally); residual files pay the Oxlint batch on top of
+ESLint (~0.9 s extra) in exchange for faster generic checks and full residual
+coverage.
+
 ## Residual coverage matrix (#1753 S0)
 
 Re-measured against the current versions above (`oxlint@1.98.0`,
@@ -102,6 +139,8 @@ Useful commands:
 pnpm lint
 pnpm lint:oxc
 pnpm lint:residual
+pnpm check:focus
+node ./tools/quality/lint-files.mjs --files <paths…>  # explicit file-level run
 pnpm format:check
 node --test tools/quality/__tests__/*.test.mjs
 ```
