@@ -1,3 +1,4 @@
+import { chatCss, installChatControls } from './t3-chat-chrome';
 import { randomUUID } from 'node:crypto';
 import { ipcMain, shell, WebContentsView, type BrowserWindow } from 'electron';
 import { AIChannels, AIStreamChannels, ProfileIdSchema } from '@memoflow/desktop-contracts';
@@ -177,7 +178,7 @@ export function createViews(
           connection.httpBaseUrl + (surface === 'chat' ? '/' : '/settings/' + surface),
         );
         if (disposed) return;
-        if (surface !== 'chat') await web.insertCSS(settingsCss);
+        await web.insertCSS(surface === 'chat' ? chatCss : settingsCss);
         // loadURL resolves while the upstream splash can still be the only content.
         // Keep the native view hidden until React mounts the requested workspace.
         const selector =
@@ -185,6 +186,7 @@ export function createViews(
             ? '[data-workspace-area="composer"], [contenteditable="true"]'
             : '[data-workspace-area="settings"]';
         const ready = await web.executeJavaScript(`new Promise(resolve => {
+          ${surface === 'chat' ? installChatControls : ''}
           const observer = new MutationObserver(check);
           const timeout = setTimeout(() => finish(false), 30000);
           function finish(value) {
