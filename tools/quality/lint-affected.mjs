@@ -259,7 +259,11 @@ export async function runAffectedLint({
 }
 
 async function main() {
-  const argv = process.argv.slice(2);
+  // Accept both "--base X" and "--base=X" so CI and shells can use either.
+  const argv = process.argv
+    .slice(2)
+    .flatMap((arg) => (arg.startsWith('--') && arg.includes('=') ? arg.split(/=(.*)/su).slice(0, 2) : [arg]))
+    .filter((arg) => arg !== '');
   let base = 'origin/main';
   let head = 'HEAD';
   let root = process.cwd();
