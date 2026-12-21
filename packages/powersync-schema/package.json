@@ -16,7 +16,7 @@
     "dist"
   ],
   "dependencies": {
-    "@powersync/common": "2.3.0"
+    "@powersync/common": "2.5.1"
   },
   "devDependencies": {
     "tsup": "^8.3.5",

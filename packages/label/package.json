@@ -28,7 +28,7 @@
     "@memoflow/utils": "workspace:*"
   },
   "devDependencies": {
-    "@powersync/node": "1.1.0",
+    "@powersync/node": "1.4.1",
     "@memoflow/test-utils": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*",
     "tsup": "^8.5.1",

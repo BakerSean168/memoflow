@@ -45,7 +45,7 @@
   },
   "devDependencies": {
     "@memoflow/test-utils": "workspace:*",
-    "@powersync/node": "1.1.0",
+    "@powersync/node": "1.4.1",
     "@types/express": "^5.0.0",
     "pg-boss": "12.34.0",
     "@memoflow/powersync-schema": "workspace:*"
