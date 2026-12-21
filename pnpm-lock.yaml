@@ -19,7 +19,7 @@ overrides:
   '@typescript-eslint/utils': 8.76.0
   '@typescript-eslint/visitor-keys': 8.76.0
   jiti: 2.7.0
-  node-abi: 4.33.0
+  node-abi: 4.35.0
   rolldown: 1.5.1
   vite: 8.4.4
   vue-eslint-parser: 10.4.1
@@ -219,8 +219,8 @@ importers:
         specifier: 24.7.0
         version: 24.7.0(@swc/core@1.16.2(@swc/helpers@0.5.23))(@types/node@24.13.3)(@typescript/typescript6@6.0.2)(supports-color@10.2.2)
       electron:
-        specifier: 44.13.3
-        version: 44.13.3(supports-color@10.2.2)
+        specifier: 45.8.2
+        version: 45.8.2(supports-color@10.2.2)
       esbuild:
         specifier: 0.28.1
         version: 0.28.1
@@ -950,8 +950,8 @@ importers:
         specifier: 3.12.1
         version: 3.12.1
       electron:
-        specifier: 44.13.3
-        version: 44.13.3(supports-color@10.2.2)
+        specifier: 45.8.2
+        version: 45.8.2(supports-color@10.2.2)
       electron-builder:
         specifier: 26.18.0
         version: 26.18.0(electron-builder-squirrel-windows@26.18.0)(supports-color@10.2.2)
@@ -12240,8 +12240,8 @@ packages:
     resolution: {integrity: sha512-bO3y10YikuUwUuDUQRM4KfwNkKhnpVO7IPdbsrejwN9/AABJzzTQ4GeHwyzNSrVO+tEH3/Np255a3sVZpZDjvg==}
     engines: {node: '>=8.0.0'}
 
-  electron@44.13.3:
-    resolution: {integrity: sha512-VFCku/rEz2AcJHoHpN0uFPrgP73fYndX8QlDyG+EDJ/9i2Bv0sUHMmkEwgcbfjKgB6cmaKmXiP9ozX/HEHflNg==}
+  electron@45.8.2:
+    resolution: {integrity: sha512-m8Nk0X0bvjDBzMiFaOAW55ZuL/Bd8E76RpWfKCLDnQSNck+pVjAVybLfSAd5ju6boPpZsetOKpTs/7/RND9mTQ==}
     engines: {node: '>= 22.12.0'}
     hasBin: true
 
@@ -15312,8 +15312,8 @@ packages:
   neo-async@2.6.2:
     resolution: {integrity: sha512-Yd3UES5mWCSqR+qNT93S3UoYUkqAZ9lLg8a7g9rimsWmYGK8cVToA4/sF3RrshdyV3sAGMXVUmpMYOw+dLpOuw==}
 
-  node-abi@4.33.0:
-    resolution: {integrity: sha512-vLBWCKb+7LWsX+TbfzWOkw0W81m377tyx3hOweBTjO43CXZnRGS1/JPWs20fr0PgZyDXk6ROYrylsEycK8raDA==}
+  node-abi@4.35.0:
+    resolution: {integrity: sha512-ymk4aIzxdPopw2giv8Fs1Ec6vybGkjmyxUwVqhkI4MCy2tVfXdkOGGWieWVjL0THgH+7a8lRdevyupoYj3Js/Q==}
     engines: {node: '>=22.12.0'}
 
   node-addon-api@7.1.1:
@@ -20355,7 +20355,7 @@ snapshots:
     dependencies:
       '@malept/cross-spawn-promise': 2.0.0
       debug: 4.4.3(supports-color@10.2.2)
-      node-abi: 4.33.0
+      node-abi: 4.35.0
       node-api-version: 0.2.1
       node-gyp: 12.4.0
       read-binary-file-arch: 1.0.6(supports-color@10.2.2)
@@ -28464,7 +28464,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron@44.13.3(supports-color@10.2.2):
+  electron@45.8.2(supports-color@10.2.2):
     dependencies:
       '@electron-internal/extract-zip': 1.0.4
       '@electron/get': 5.0.0(supports-color@10.2.2)
@@ -32293,9 +32293,9 @@ snapshots:
 
   neo-async@2.6.2: {}
 
-  node-abi@4.33.0:
+  node-abi@4.35.0:
     dependencies:
-      semver: 7.8.5
+      semver: 7.7.3
 
   node-addon-api@7.1.1:
     optional: true
