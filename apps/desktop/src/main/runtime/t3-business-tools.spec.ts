@@ -25,6 +25,7 @@ function fixture() {
     signal: controller.signal,
     ask,
   };
+  const bind = vi.fn();
   const listRelevantNotes = vi.fn(async () => []);
   const listSchedules = vi.fn(async () => ({ items: [], hasMore: false }));
   const tools = createT3BusinessTools({
@@ -43,11 +44,12 @@ function fixture() {
       getNoteBySource: vi.fn(),
     },
     knowledgeNoteWrites: { writeKnowledgeNote: vi.fn() },
-    bindKnowledgeNote: { bind: vi.fn(), ensureIdentity: vi.fn() },
+    bindKnowledgeNote: { bind, ensureIdentity: vi.fn() },
     schedules: { listSchedules, getSchedule: vi.fn() },
   });
   return {
     ...tools,
+    bind,
     db,
     sql,
     isActive,
@@ -180,6 +182,135 @@ describe('T3 built-in business tools', () => {
     ).resolves.toMatchObject({ receiptId: expect.any(String) });
     expect(ask).toHaveBeenCalledWith('task.plan.create');
     expect(sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toMatchObject({ n: 1 });
+  });
+
+  it('checks the calendar owner before listing schedules', async () => {
+    const { invoke, caller, db, listSchedules } = fixture();
+    const permissions = new PermissionLocalRepository(db);
+    await permissions.saveRule(identityId, {
+      id: 'deny-calendar',
+      agentId: caller.agentId,
+      object: 'schedule',
+      action: 'read',
+      effect: 'deny',
+      source: 'user',
+    });
+    await expect(invoke('schedule_list', { startTime: 0, endTime: 10 }, caller)).rejects.toThrow(
+      'PERMISSION_DENIED',
+    );
+    expect(listSchedules).not.toHaveBeenCalled();
+    expect(await permissions.listAudit(identityId)).toMatchObject([
+      { operationId: 'schedule.read', decision: 'deny' },
+    ]);
+    await permissions.removeRule(identityId, 'deny-calendar');
+    await expect(
+      invoke('schedule_list', { startTime: 0, endTime: 10 }, caller),
+    ).resolves.toMatchObject({ items: [] });
+  });
+
+  it('denies an approval after revocation and keeps only attribution in the audit', async () => {
+    const { invoke, caller, db, sql } = fixture();
+    const permissions = new PermissionLocalRepository(db);
+    await expect(
+      invoke('goal_create', input, {
+        ...caller,
+        requestId: 'revoke-1',
+        goalIntent: 'private prompt',
+        ask: async () => {
+          await permissions.saveSettings(identityId, {
+            preset: 'read_only',
+            revision: 1,
+            agentPresets: {},
+          });
+          return 'allow';
+        },
+      }),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    const audit = await permissions.listAudit(identityId);
+    expect(audit).toMatchObject([
+      {
+        requestId: 'revoke-1',
+        runId: caller.runId,
+        agentId: caller.agentId,
+        conversationId: caller.threadId,
+        decision: 'deny',
+        execution: 'not_started',
+      },
+    ]);
+    expect(JSON.stringify(audit)).not.toMatch(/private prompt|Original/);
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 0 });
+  });
+
+  it('keeps a timed-out approval separate from a concurrent successful write', async () => {
+    const { invoke, caller, db, sql } = fixture();
+    const pending = Promise.withResolvers<'timeout'>();
+    const requested = Promise.withResolvers<void>();
+    const denied = invoke('goal_create', input, {
+      ...caller,
+      requestId: 'first',
+      ask: () => {
+        requested.resolve();
+        return pending.promise;
+      },
+    });
+    await requested.promise;
+    try {
+      await invoke(
+        'goal_create',
+        { ...input, idempotencyKey: 'other' },
+        {
+          ...caller,
+          threadId: 'thread-2',
+          runId: 'run-2',
+          requestId: 'second',
+        },
+      );
+    } finally {
+      pending.resolve('timeout');
+    }
+    await expect(denied).rejects.toThrow('PERMISSION_DENIED');
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 1 });
+    expect(await new PermissionLocalRepository(db).listAudit(identityId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          requestId: 'first',
+          runId: 'run-1',
+          decidedBy: 'timeout',
+          execution: 'not_started',
+        }),
+        expect.objectContaining({
+          requestId: 'second',
+          runId: 'run-2',
+          conversationId: 'thread-2',
+          execution: 'succeeded',
+        }),
+      ]),
+    );
+  });
+
+  it('does not return an invalid binding receipt to T3', async () => {
+    const { invoke, caller, bind } = fixture();
+    bind.mockResolvedValueOnce({ privateBody: 'not a receipt' });
+    await expect(
+      invoke(
+        'knowledge_note_bind',
+        {
+          goalId: 'IGoalId_550e8400-e29b-41d4-a716-446655440000',
+          requestId: 'bind-1',
+          candidate: { bindingId: 'vault', relativePath: 'Test.md', contentHash: 'a'.repeat(64) },
+        },
+        caller,
+      ),
+    ).rejects.toThrow('INTERNAL_ERROR');
+    expect(bind).toHaveBeenCalledOnce();
+  });
+
+  it('rejects incomplete binding and empty search input before dispatch', async () => {
+    const { invoke, caller } = fixture();
+    await expect(invoke('knowledge_note_bind', {}, caller)).rejects.toThrow('VALIDATION_ERROR');
+    await expect(invoke('knowledge_search', { query: '' }, caller)).rejects.toThrow(
+      'VALIDATION_ERROR',
+    );
   });
 
   it('rejects a late approval after a profile change and suppresses aborted reads', async () => {

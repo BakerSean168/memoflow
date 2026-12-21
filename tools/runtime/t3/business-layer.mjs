@@ -97,7 +97,11 @@ const memoFlowLayer = !process.send
                       );
                       if (answer !== 'accepted') return false;
                       const current = await run(BusinessAccess.readCaller(), { signal });
+                      await run(BusinessAccess.assertLiveCaller(current), { signal });
+                      await run(assertLocalBusiness(current, 'access MemoFlow data'), { signal });
                       return (
+                        current.scope.thread?.threadId === identity.threadId &&
+                        current.scope.thread?.providerInstanceId === identity.agentId &&
                         current.caller?.activeRunId === runId &&
                         current.limits.interactionMode === 'default'
                       );

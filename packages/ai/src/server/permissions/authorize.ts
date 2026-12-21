@@ -12,6 +12,8 @@ import {
 
 export interface AuthorizeInput {
   owner: string;
+  requestId?: string;
+  runId?: string;
   agentId: string;
   conversationId?: string | null;
   operationId: string;
@@ -36,35 +38,39 @@ export async function authorize(
   repository: PermissionRepository,
   input: AuthorizeInput,
 ): Promise<PermissionAuditRecord> {
-  let settings: PermissionSettings | null = null;
-  let rules: PermissionRule[] = [];
-  let storageUnavailable = false;
-  try {
-    [settings, rules] = await Promise.all([
-      repository.getSettings(input.owner),
-      repository.listRules(input.owner),
-    ]);
-  } catch (error) {
-    if (!(error instanceof PermissionStorageUnavailableError)) throw error;
-    storageUnavailable = true;
+  async function readPolicy() {
+    let settings: PermissionSettings | null = null;
+    let rules: PermissionRule[] = [];
+    let storageUnavailable = false;
+    try {
+      [settings, rules] = await Promise.all([
+        repository.getSettings(input.owner),
+        repository.listRules(input.owner),
+      ]);
+    } catch (error) {
+      if (!(error instanceof PermissionStorageUnavailableError)) throw error;
+      storageUnavailable = true;
+    }
+    // One MemoFlow business policy for every Agent. Native permission modes stay provider-owned.
+    const preset = (settings?.preset ?? 'confirm_each') as PermissionPreset;
+    const result = evaluatePermission({
+      agentId: input.agentId,
+      operationId: input.operationId,
+      preset,
+      globalRules: rules.filter((rule) => rule.agentId === null),
+      agentRules: rules.filter((rule) => rule.agentId === input.agentId),
+      conversationRules: input.conversationRules,
+      customMatrix: settings?.customMatrix,
+      now: input.now,
+      itemCount: input.itemCount,
+      // The user's stored threshold is the default; a per-call value overrides
+      // it, and evaluatePermission falls back to DEFAULT_BULK_THRESHOLD when
+      // neither exists (settings written before the field existed).
+      bulkThreshold: input.bulkThreshold ?? settings?.bulkThreshold,
+    });
+    return { result, storageUnavailable };
   }
-  // One MemoFlow business policy for every Agent. Native permission modes stay provider-owned.
-  const preset = (settings?.preset ?? 'confirm_each') as PermissionPreset;
-  const result = evaluatePermission({
-    agentId: input.agentId,
-    operationId: input.operationId,
-    preset,
-    globalRules: rules.filter((rule) => rule.agentId === null),
-    agentRules: rules.filter((rule) => rule.agentId === input.agentId),
-    conversationRules: input.conversationRules,
-    customMatrix: settings?.customMatrix,
-    now: input.now,
-    itemCount: input.itemCount,
-    // The user's stored threshold is the default; a per-call value overrides
-    // it, and evaluatePermission falls back to DEFAULT_BULK_THRESHOLD when
-    // neither exists (settings written before the field existed).
-    bulkThreshold: input.bulkThreshold ?? settings?.bulkThreshold,
-  });
+  let { result, storageUnavailable } = await readPolicy();
   const auditId = randomUUID();
   // Missing policy storage can never grant a data mutation, even a create.
   let decision =
@@ -87,9 +93,19 @@ export async function authorize(
     const response = await input.ask(auditId);
     decision = response === 'allow' ? 'allow' : 'deny';
     decidedBy = response === 'timeout' ? 'timeout' : 'user';
+    // Approval can outlive a grant. Re-evaluate current rules without asking twice.
+    if (decision === 'allow') {
+      ({ result, storageUnavailable } = await readPolicy());
+      if (storageUnavailable || result.decision === 'deny') {
+        decision = 'deny';
+        decidedBy = storageUnavailable ? 'system' : result.ruleId ? 'rule' : 'preset';
+      }
+    }
   }
   const record = {
     id: auditId,
+    ...(input.requestId && { requestId: input.requestId }),
+    ...(input.runId && { runId: input.runId }),
     occurredAt: input.now ?? Date.now(),
     agentId: input.agentId,
     conversationId: input.conversationId ?? null,

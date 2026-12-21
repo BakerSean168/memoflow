@@ -50,15 +50,30 @@ globalThis.probeBusiness = async (clientApi, run, sessionId) => {
     await client.connect(transport);
     step = 'list';
     const { tools } = await client.listTools();
-    const direct = tools.some((t) => t.name === 'goal_create');
-    assert.ok(direct || tools.some((t) => t.name === 'tool_call'));
+    const visible = new Set(tools.map((tool) => tool.name));
+    const discovered = new Set();
+    const routed = visible.has('tool_call');
+    async function discover(name) {
+      if (visible.has(name) || discovered.has(name)) return;
+      step = 'discover ' + name;
+      assert.ok(visible.has('tool_search'));
+      const result = await client.callTool({ name: 'tool_search', arguments: { query: name } });
+      assert.ok(
+        !result.isError && result.structuredContent.tools.some((tool) => tool.name === name),
+      );
+      discovered.add(name);
+    }
+    if (!interactive) {
+      for (const name of JSON.parse(process.env.MEMOFLOW_PROBE_TOOLS)) await discover(name);
+    }
     const call = async (name, args) => {
+      await discover(name);
       step = name + ' ' + confirmations;
       const request = { name, arguments: args };
       const result = await client.callTool(
-        direct ? request : { name: 'tool_call', arguments: request },
+        visible.has(name) || !routed ? request : { name: 'tool_call', arguments: request },
       );
-      if (result.isError) step += ' ' + result.content[0]?.text?.slice(0, 150);
+      if (result.isError) step += ' failed';
       return result;
     };
     const input = { idempotencyKey: 'probe', goal: { name: 'Original' } };
@@ -83,6 +98,27 @@ globalThis.probeBusiness = async (clientApi, run, sessionId) => {
     const read = await call('goal_get', { id: goalId });
     assert.equal(read.structuredContent.goal.name, 'Edited');
     assert.equal(confirmations, 3);
+    if (!interactive) {
+      const task = await call('task_plan_create', {
+        idempotencyKey: 'probe-task',
+        plan: {
+          name: 'Read a book',
+          importance: 'Moderate',
+          schedule: {
+            kind: 'OneTime',
+            date: new Date().toISOString().slice(0, 10),
+            timing: { kind: 'AllDay' },
+          },
+        },
+      });
+      assert.ok(!task.isError);
+      const plan = await call('task_plan_get', { id: task.structuredContent.result.plan.id });
+      assert.equal(plan.structuredContent.plan.name, 'Read a book');
+      const schedules = await call('schedule_list', { startTime: 0, endTime: 10 });
+      assert.deepEqual(schedules.structuredContent.items, []);
+      const notes = await call('knowledge_search', { query: 'fixture' });
+      assert.deepEqual(notes.structuredContent.items, []);
+    }
     if (interactive) {
       step = 'question';
       const reply = await run(

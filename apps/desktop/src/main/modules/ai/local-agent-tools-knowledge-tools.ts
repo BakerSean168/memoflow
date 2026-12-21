@@ -22,7 +22,10 @@ import {
   KnowledgeDocumentIdSchema,
   KnowledgeDocumentIdWireSchema,
 } from '@memoflow/repository-contracts';
-import { BindGoalKnowledgeNoteReqSchema } from '@memoflow/relation-contracts';
+import {
+  BindGoalKnowledgeNoteReqSchema,
+  BindGoalKnowledgeNoteResSchema,
+} from '@memoflow/relation-contracts';
 import type { BindGoalKnowledgeNoteService } from '../relation/bind-goal-knowledge-note';
 
 export interface KnowledgeToolOptions {
@@ -191,6 +194,7 @@ function registerKnowledgeNoteBindTool(
       description:
         'Reference an existing whole Vault note and bind it to a Goal. Writes only a stable frontmatter identity marker; preserves the body. Retry the same requestId and candidate idempotently; partial results require retry.',
       inputSchema: BindGoalKnowledgeNoteReqSchema.shape,
+      outputSchema: BindGoalKnowledgeNoteResSchema,
     },
     (input) =>
       writeCall('knowledge_note_bind', 'knowledge:write', async () => {
