@@ -1,3 +1,7 @@
+import { workspaceWindows, tabKey } from '../runtime/t3-workspace-tabs';
+import path from 'node:path';
+import { resolvePreloadPath } from '../utils/resolve-preload-path';
+import { bindReferences } from './t3-references';
 import { chatCss, installChatControls } from './t3-chat-chrome';
 import { randomUUID } from 'node:crypto';
 import { ipcMain, shell, WebContentsView, type BrowserWindow } from 'electron';
@@ -49,6 +53,7 @@ export function createViews(
   owner: BrowserWindow,
   connection: T3ProfileConnection,
   isCurrentProfile: () => boolean = () => true,
+  currentIdentity: () => string | null = () => null,
 ) {
   const partition = 't3-' + randomUUID();
   const pages = new Map<Layout['surface'], WebContentsView>();
@@ -71,6 +76,7 @@ export function createViews(
   function destroy() {
     if (disposed) return;
     disposed = true;
+    workspaceWindows.delete(connection);
     cancelPopup?.();
     connection.signal.removeEventListener('abort', destroy);
     owner.removeListener('closed', destroy);
@@ -117,6 +123,14 @@ export function createViews(
       page = new WebContentsView({
         webPreferences: {
           partition,
+          ...(surface === 'chat'
+            ? {
+                preload: path.join(
+                  path.dirname(resolvePreloadPath(__dirname)),
+                  't3-references.cjs',
+                ),
+              }
+            : {}),
           sandbox: true,
           contextIsolation: true,
           nodeIntegration: false,
@@ -172,6 +186,34 @@ export function createViews(
         if (!isLocal(url)) event.preventDefault();
       });
       if (surface === 'chat') {
+        workspaceWindows.set(connection, {
+          isLive(threadId) {
+            if (!connection.environmentId || !isActive(web)) return false;
+            const path = new URL(web.getURL()).pathname;
+            return (
+              path ===
+              '/' +
+                encodeURIComponent(connection.environmentId) +
+                '/' +
+                encodeURIComponent(threadId)
+            );
+          },
+          async snapshot(operation) {
+            const action = operation === 'workspace_get_active_tab' ? 'activeKeys' : 'tabKeys';
+            const identity = currentIdentity();
+            if (!identity || !isActive(web)) throw new Error('FORBIDDEN');
+            const keys = await owner.webContents.executeJavaScript(
+              'window.memoFlowReferenceLookup?.(' +
+                JSON.stringify({ action }) +
+                ',' +
+                JSON.stringify(identity) +
+                ')',
+            );
+            if (identity !== currentIdentity() || !isActive(web)) throw new Error('FORBIDDEN');
+            return z.array(tabKey).max(30).parse(keys);
+          },
+        });
+        bindReferences(web, owner.webContents, () => isActive(web), currentIdentity);
         web.on('did-navigate-in-page', (_event, url, main) => {
           if (!isActive(web) || !isLocal(url)) return;
           const path = new URL(url).pathname;
@@ -263,7 +305,7 @@ export function createViews(
 export function registerT3ProfileIpc(
   profiles: Pick<
     DesktopProfileRuntimeManager,
-    'getActiveProfileId' | 'getProfileGeneration' | 'openT3Session'
+    'getCurrentIdentityId' | 'getActiveProfileId' | 'getProfileGeneration' | 'openT3Session'
   >,
   mainWindow: () => BrowserWindow | null,
 ) {
@@ -318,7 +360,7 @@ export function registerT3ProfileIpc(
       stage = 'view';
       if (!views || views.disposed || views.owner !== owner || views.connection !== connection) {
         views?.destroy();
-        views = createViews(owner, connection, allowed);
+        views = createViews(owner, connection, allowed, () => profiles.getCurrentIdentityId());
         loading = Promise.resolve();
       }
       const target = views;

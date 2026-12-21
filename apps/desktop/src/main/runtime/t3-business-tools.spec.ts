@@ -163,7 +163,9 @@ describe('T3 built-in business tools', () => {
         'knowledge_note_bind',
       ]),
     );
-    expect(names.every((name) => /^(goal|task|schedule|knowledge)_/.test(name))).toBe(true);
+    expect(names.every((name) => /^(goal|task|schedule|knowledge|workspace)_/.test(name))).toBe(
+      true,
+    );
     expect(definitions.find((tool) => tool.name === 'goal_create')).toMatchObject({
       readOnly: false,
       inputSchema: {
@@ -182,6 +184,39 @@ describe('T3 built-in business tools', () => {
       expect.anything(),
     );
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('requires live tab approval before enumeration and checks each owner independently', async () => {
+    const { invoke, caller, db } = fixture();
+    const id = GatewayGoalReceiptSchema.parse(await invoke('goal_create', input, caller)).result
+      .goalId;
+    const snapshot = vi.fn(async () => [{ kind: 'goal' as const, id }]);
+    const live = {
+      ...caller,
+      workspace: { isLive: (thread: string) => thread === caller.threadId, snapshot },
+    };
+    await expect(
+      invoke('workspace_list_tabs', {}, { ...live, ask: async () => 'deny' }),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    await expect(invoke('workspace_get_active_tab', { windowId: 1 }, live)).rejects.toThrow(
+      'VALIDATION_ERROR',
+    );
+    await expect(
+      invoke('workspace_get_active_tab', {}, { ...live, threadId: 'other' }),
+    ).rejects.toThrow('FORBIDDEN');
+    expect(snapshot).not.toHaveBeenCalled();
+    await expect(invoke('workspace_get_active_tab', {}, live)).resolves.toEqual({
+      tabs: [{ kind: 'goal', id, name: 'Original', source: 'tab' }],
+    });
+    await new PermissionLocalRepository(db).saveRule(identityId, {
+      id: 'deny-goal',
+      agentId: caller.agentId,
+      object: 'goal',
+      action: 'read',
+      effect: 'deny',
+      source: 'user',
+    });
+    await expect(invoke('workspace_list_tabs', {}, live)).rejects.toThrow('PERMISSION_DENIED');
   });
 
   it('commits through Goal, replays the receipt and edits against the returned version', async () => {
