@@ -52,11 +52,7 @@ Maintain one product line rather than permanent Dev/Release code branches: itera
 
 ## Issue → PR
 
-1. Read the Issue, relevant code and this repository's [AGENTS.md](../../AGENTS.md).
-2. Implement one focused change. Iterate with the nearest test, then `pnpm check:changed` before pushing.
-3. Open a PR with a short problem/fix explanation and actual test evidence; include before/after screenshots for visual changes.
-4. Follow required PR checks and review comments. Resolve any reported conflicts and run affected checks.
-5. Merge through GitHub once required checks pass. Main CI is a post-merge observation, not a requirement to delay independent work. Ordinary feature development does not trigger a Release.
+Follow the [agent workflow](../../AGENTS.md#verify-and-deliver) for local verification and PR delivery. See [Testing](testing.md) for focused commands. Ordinary feature development does not trigger a release.
 
 GitHub Issues contain active plans, decisions and interruption checkpoints. No task-level Markdown plans in the repo. See [Testing](./testing.md) and [Release](./release.md) for their own boundaries. The actual required PR checks are defined by GitHub Actions and the [ruleset](../../.github/rulesets/main.json).
 
