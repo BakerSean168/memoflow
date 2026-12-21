@@ -111,6 +111,7 @@ export function createViews(
     })()`);
   }
   async function prepare(surface: Layout['surface'], language?: Layout['language']) {
+    if (disposed || !isCurrentProfile()) return;
     let page = pages.get(surface);
     if (!page) {
       page = new WebContentsView({
@@ -193,13 +194,15 @@ export function createViews(
           throw error;
         });
         await authenticated;
-        if (disposed) return;
+        if (disposed || !isCurrentProfile()) return destroy();
         await web.loadURL(
           connection.httpBaseUrl + (surface === 'chat' ? '/' : '/settings/' + surface),
         );
-        if (disposed) return;
+        if (disposed || !isCurrentProfile()) return destroy();
         await web.insertCSS(surface === 'chat' ? chatCss : settingsCss);
+        if (disposed || !isCurrentProfile()) return destroy();
         await syncLanguage(web, language);
+        if (disposed || !isCurrentProfile()) return destroy();
         // loadURL resolves while the upstream splash can still be the only content.
         // Keep the native view hidden until React mounts the requested workspace.
         const selector =
@@ -231,15 +234,12 @@ export function createViews(
         throw error;
       }
     }
+    if (disposed || !isCurrentProfile()) return destroy();
     await syncLanguage(page.webContents, language);
     return page;
   }
-  async function show(
-    surface: Layout['surface'],
-    bounds: Electron.Rectangle,
-    current: () => boolean,
-  ) {
-    const page = await prepare(surface);
+  function show(surface: Layout['surface'], bounds: Electron.Rectangle, current: () => boolean) {
+    const page = pages.get(surface);
     if (!page || disposed || !current()) return;
     if (active !== page.webContents) hide();
     active = page.webContents;
@@ -336,12 +336,12 @@ export function registerT3ProfileIpc(
         if (!clipped) target.hide();
         else {
           await target.prepare(surface, input.data.language);
-          await target.show(surface, clipped, current);
+          target.show(surface, clipped, current);
         }
       });
       loading = display.catch(() => {});
       await display;
-      return current() ? ok(null) : denied();
+      return current() && !target.disposed ? ok(null) : denied();
     } catch {
       return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面', stage });
     }
