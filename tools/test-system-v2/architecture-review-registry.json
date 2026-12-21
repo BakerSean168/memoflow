@@ -68,14 +68,14 @@
         "testRole": "behavior"
       },
       "decision": "retain",
-      "behavior": "Migrator URL 合成、SQL 目录探测、命令顺序与基础索引参数",
+      "behavior": "Migrator URL 合成、SQL 目录探测、命令顺序与退役索引命令缺失检查",
       "assertionEvidence": ["keeps schema reconciliation and smoke verification ordered"],
       "reason": "没有执行真实 SQL migration，不能代替数据库迁移 E2E",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "c3e73c0385b6f0cb99f6015cf70e18b8bbccbe56c5e3ee451d82045bcdfb8975"
+      "sourceSha256": "a6d5d4f41805501890ed692040d82039ac4c64367dd5e2fd78a360fd83d04c48"
     },
     {
       "path": "packages/database/src/schema/account-setting-cutover.integration.test.ts",
@@ -93,7 +93,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "3379039076c5cce56d1f5eefe841f17e75d84dfb96a823cac418c455a93f1d68"
+      "sourceSha256": "8cb36de38a8b38a4ce8fe92cde17c9c4f29d38fac4a79e9199d18b664e211def"
     },
     {
       "path": "packages/database/src/schema/task-shared-label-migration.spec.ts",
@@ -458,7 +458,7 @@
       "decision": "retain",
       "behavior": "Desktop 确认写入保留 KnowledgeDocumentId；临时来源引用不冒充稳定身份；API 不再装配已退役的知识写入器。",
       "assertionEvidence": [
-        "uses the reviewed KnowledgeDocumentId for Desktop confirmed persisted refs",
+        "uses the stable KnowledgeDocumentId for Desktop direct persisted refs",
         "does not compose the retired API note writer",
         "does not turn temporary source references into durable document identities"
       ],
@@ -467,7 +467,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "47588342389a16714c9857cca4641521682b50366757d5419b7a6deba994780b"
+      "sourceSha256": "a37cfb3ff49e63a3f76550d7c43e98c44029c77cb8546fa05b007b41125d6361"
     },
     {
       "path": "apps/desktop/src/main/runtime/compose-goal.surface.spec.ts",
@@ -533,15 +533,13 @@
       },
       "decision": "retain",
       "behavior": "Note-based AI port replaces retired Resource API with stable knowledgeDocumentId",
-      "assertionEvidence": [
-        "API and Desktop adapters implement listRelevantNotes/getNoteById; sourceContentHash and document ID explicit"
-      ],
-      "reason": "PR #602 single-file assertion review: needs cross-host port/schema equivalence test. Never retire before equivalent replacement and target CI evidence.",
+      "assertionEvidence": ["Desktop implements note methods only"],
+      "reason": "Desktop 工具按稳定文档 ID 或来源快照读取笔记。此处仅验证端口与字段，运行行为由 Vault 适配器测试覆盖。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "9ccd09e7ef73c5b5e90014aeb96023d28da5a49e970c506362f668d9e5e52dd3"
+      "sourceSha256": "4ca033b7854bf8ad5a597af77f93c57d8076e71fa1178f456df3d8e049566f1e"
     },
     {
       "path": "apps/web/e2e/desktop-screenshots/thesis-capture.spec.ts",
@@ -1488,14 +1486,14 @@
         "testRole": "behavior"
       },
       "decision": "retain",
-      "behavior": "AI Runtime Mode 只接受 Mastra 并要求产品能力位显式存在",
+      "behavior": "AI Runtime Mode 只接受 BYOA 并要求产品能力位显式存在",
       "assertionEvidence": ["AIRuntimeModeSchema.parse"],
       "reason": "能力 Schema 不能直接证明后端 Provider ready。 代表性源码/断言已审，不代表运行依赖已验证。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "ed7acd2d6f04ab31b297362e9d4aec535ffd5b1cfbd2b5a48de9f11175103456"
+      "sourceSha256": "ce06af1845091138456596b8b832cf9f84882e3fcf6c9488058f2694b866ca9c"
     },
     {
       "path": "packages/ai-contracts/src/api/ai-goal-research.dto.test.ts",
@@ -2145,7 +2143,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "5fc1847f285fe5ddaf97530c054979f03e6b2435119afbd5884480324b2c0fac"
+      "sourceSha256": "9644dfefed299d42733a137b16b45c60602326ae5e41e4a4f890fa8a7afac963"
     },
     {
       "path": "packages/powersync-schema/src/index.spec.ts",
@@ -2165,7 +2163,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "270a67d7053c6c10341797e9218d3f91d3be41bb1e3acae81e824495b1eca6c2"
+      "sourceSha256": "20cd94e683dec3749f8290fc1bc74687d2db7d89b6072df0fa88f9eef9052e8a"
     },
     {
       "path": "apps/desktop/src/main/__tests__/bootstrap.spec.ts",

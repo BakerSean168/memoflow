@@ -104,7 +104,7 @@ legacy compose 曾定义以下服务：
 | `web`       | `${REGISTRY}/${IMAGE_NAMESPACE}/memoflow-web`              | 前端站点                   | ACR immutable image   |
 | `caddy`     | `${CADDY_IMAGE:-caddy:2-alpine}`                           | HTTPS 入口                 | ACR digest mirror     |
 
-已有 pgvector 实例需先停旧写入、验证备份，保留原镜像运行新版 Migrator，确认派生索引表和扩展已移除后再切换标准 PostgreSQL 18。其他扩展依赖会阻止卸载，禁止级联删除。详见[升级和回滚顺序](../../packages/database/README.md)。
+使用标准 PostgreSQL 18 和新版 Migrator 初始化数据库。旧 AI 派生索引直接移除，无需转换或重建。若有其他对象依赖向量扩展，升级会中止，禁止级联删除。
 
 其中：
 
