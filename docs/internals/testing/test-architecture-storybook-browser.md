@@ -4,7 +4,7 @@
 
 ## 实施结论
 
-Storybook 10.6.3 与 `@storybook/addon-vitest@10.6.3` 在 MemoFlow 已完成 Browser Mode 迁移。仍使用 Vitest 4.1.11、Vite 8.3.1，无需升级 Storybook 11 Alpha。
+Storybook 10.6.3 与 `@storybook/addon-vitest@10.6.3` 在 MemoFlow 已完成 Browser Mode 迁移。当前工具链为 Vitest 5.1.2、Vite 8.4.4（见 #1759 升级），无需升级 Storybook 11 Alpha。
 
 - **单一 Storybook 测试 Owner**：`ui-storybook:test:interaction` 调用 `tools/test/run-storybook-browser.mjs`；旧 `@storybook/test-runner`、Jest 专用配置和测试入口已退休。
 - **真实 Chromium**：`apps/storybook/vitest.config.ts` 使用 `@storybook/addon-vitest/vitest-plugin` + `@vitest/browser-playwright`。现有 GoalDialog 3、TaskPlanForm 3、BrowserInteraction 6，合计 **3 个 Story 文件、12 个交互用例**。

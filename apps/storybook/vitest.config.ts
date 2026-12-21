@@ -25,6 +25,8 @@ export default defineConfig({
     },
   ],
   test: {
+    // Vitest 5 defaults `clearMocks` to true; keep the Vitest 4 semantics.
+    clearMocks: false,
     projects: [
       {
         extends: true,
@@ -37,6 +39,8 @@ export default defineConfig({
         ],
         test: {
           name: 'storybook',
+          // Vitest 5 defaults `clearMocks` to true; keep the Vitest 4 semantics.
+          clearMocks: false,
           browser: {
             enabled: true,
             api: { host: '127.0.0.1', port: 63315 },

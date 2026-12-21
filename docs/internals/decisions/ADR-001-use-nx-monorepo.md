@@ -41,7 +41,7 @@ MemoFlow 项目包含多个应用（Web、Desktop、API）和多个共享包（c
 
 ✅ **统一的工具链**
 
-- 所有项目使用相同的 TypeScript、ESLint、Prettier 配置
+- 所有项目使用相同的 TypeScript、ESLint、Oxfmt 配置
 - 一次配置，全局生效
 
 ✅ **原子化提交**

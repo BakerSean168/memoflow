@@ -3,6 +3,8 @@ import { createVitestReportConfig } from '../../vitest.shared';
 
 export default defineConfig({
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'database-integration',
     ...createVitestReportConfig(import.meta.dirname, 'database-integration'),
     root: import.meta.dirname,

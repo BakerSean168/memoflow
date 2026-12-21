@@ -6,10 +6,15 @@ on:
     paths:
       - '.github/workflows/mobile-android-selftest.yml'
       - 'apps/mobile-capacitor/**'
+      - 'apps/web/src/auth/**'
       - 'apps/web/src/mobile-selftest/**'
       - 'apps/web/src/platform/mobile/**'
       - 'apps/web/src/platform/di-app.ts'
       - 'apps/web/src/bootstrap/app.ts'
+      - 'apps/web/src/bootstrap/auth.ts'
+      - 'apps/web/vite.login-evidence.config.ts'
+      - 'packages/cloud-auth/**'
+      - 'packages/account-ui/**'
       - 'packages/task/**'
       - 'packages/powersync-schema/**'
       - 'packages/shared-primitives/**'
@@ -26,20 +31,29 @@ concurrency:
 
 jobs:
   android-selftest:
-    name: Android x86_64 emulator SQLite self-test
+    name: Android x86_64 emulator SQLite + login evidence self-test
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.5-pg18
+        env: { POSTGRES_USER: test_user, POSTGRES_PASSWORD: test_pass, POSTGRES_DB: memoflow_test }
+        ports: ['5433:5432']
+        options: --health-cmd "pg_isready -U test_user -d memoflow_test" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       CHECKPOINT_DISABLE: '1'
       PRISMA_DISABLE_TELEMETRY: '1'
       DO_NOT_TRACK: '1'
       NO_UPDATE_NOTIFIER: '1'
       CI: 'true'
+      NX_TUI: 'false'
+      NX_DEFAULT_OUTPUT_STYLE: stream
+      TZ: UTC
+      DATABASE_URL: postgresql://test_user:test_pass@127.0.0.1:5433/memoflow_test
+      JWT_SECRET: test-jwt-secret-not-for-production-use-2
+      AI_PROVIDER_ENCRYPTION_KEY: e2e-ai-provider-encryption-key-32-bytes
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      # GitHub-hosted Linux runners have no /dev/kvm; allow the emulator's
-      # software TCG fallback instead of aborting with -accel off.
-      ANDROID_I_WANT_MY_TCG: 'yes'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -57,7 +71,7 @@ jobs:
         run: |
           SDKMANAGER=/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" > /dev/null
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" "emulator" > /dev/null
           corepack enable
           pnpm install --frozen-lockfile --ignore-scripts --reporter=append-only
       - name: Build self-test page and Debug APK
@@ -75,10 +89,46 @@ jobs:
           grep -q 'lib/x86_64/libsqlcipher.so' apk-contents.txt
           unzip -p "$APK" assets/capacitor.plugins.json > capacitor.plugins.json
           node -e "const p=JSON.parse(require('fs').readFileSync('capacitor.plugins.json','utf8')); if(!Array.isArray(p)||!p.some(e=>e.pkg==='@powersync/capacitor')) { console.error('PowerSync plugin missing from APK plugins.json'); process.exit(1); }"
-      - name: Run emulator self-test (first launch + force-stop relaunch)
+          # GitHub device-authorization callback deep link must stay wired in the manifest.
+          grep -q 'memoflow' apps/mobile-capacitor/android/app/src/main/AndroidManifest.xml
+          grep -q '/device-complete' apps/mobile-capacitor/android/app/src/main/AndroidManifest.xml
+      - name: Stage SQLite self-test APK
+        run: |
+          cp apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app-selftest-debug.apk"
+      - name: Build bundled-login evidence page (real AuthApp + Vite)
+        run: pnpm nx run mobile-capacitor:build-login-evidence-page
+      - name: Build bundled-login Debug APK
+        env:
+          CAPACITOR_SELFTEST_DIR: ./dist-login-evidence
+        run: |
+          node ./apps/mobile-capacitor/scripts/android-gradle.mjs debug
+          cp apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app-login-debug.apk"
+      - name: Build throwaway test backend (API dist, used by existing e2e lane)
+        run: |
+          pnpm exec nx run database:prisma-generate
+          pnpm exec nx run api:build
+      - name: Enable KVM for the hosted runner
+        run: |
+          # Without access the action silently uses TCG, where WebView's renderer crashed.
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Run emulator self-tests (SQLite + bundled login evidence)
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          SELFTEST_APK: ${{ runner.temp }}/app-selftest-debug.apk
+          LOGIN_APK: ${{ runner.temp }}/app-login-debug.apk
+          LOGIN_EVIDENCE_BACKEND_URL: http://127.0.0.1:3000
+          # The throwaway e2e API must bind IPv4 so `adb reverse` (host 127.0.0.1) and the
+          # readiness probe are reachable; Node's `localhost` can resolve to ::1 on the runner.
+          API_HOST: 0.0.0.0
+          API_PORT: '3000'
+          AUTH_BASE_URL: http://localhost:3000/api/auth
+          MEMOFLOW_WEB_URL: http://localhost:5173
+          CORS_ORIGIN: http://localhost:5173
         with:
-          api-level: 30
+          disable-linux-hw-accel: false
+          api-level: 35
           arch: x86_64
           target: google_apis
           profile: pixel_2
@@ -86,7 +136,7 @@ jobs:
           emulator-boot-timeout: 1200
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 3072
-          script: bash apps/mobile-capacitor/scripts/verify/android-emulator-selftest.sh
+          script: bash apps/mobile-capacitor/scripts/verify/run-android-selftests.sh
       - name: Upload emulator evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7

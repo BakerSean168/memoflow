@@ -52,6 +52,9 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (hasReleaseSigning) {
                 signingConfig signingConfigs.release
+            } else if (project.findProperty('memoflowQualificationSigning') == 'true') {
+                // Opt-in sideload builds only. Never distribute this as an official release.
+                signingConfig signingConfigs.debug
             }
         }
     }

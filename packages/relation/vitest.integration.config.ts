@@ -9,6 +9,8 @@ export default defineConfig({
   plugins: [domainResolveAtAlias],
   resolve: { alias: createPackageResolveAliases('relation') },
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'relation-integration',
     ...createVitestReportConfig(import.meta.dirname, 'relation-integration'),
     root: import.meta.dirname,

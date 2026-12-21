@@ -11,6 +11,8 @@ export default defineConfig({
     alias: createPackageResolveAliases('notification'),
   },
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'notification-integration',
     ...createVitestReportConfig(import.meta.dirname, 'notification-integration'),
     root: import.meta.dirname,

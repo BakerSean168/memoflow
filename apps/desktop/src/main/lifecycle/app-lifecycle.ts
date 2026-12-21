@@ -107,13 +107,11 @@ async function handleAppReady(
       if (process.platform === 'win32') {
         systemNotices.publish(win, { id: 'tray-unavailable' });
       }
-    } else if (
-      !(
-        process.platform === 'win32' &&
-        process.argv.includes('--hidden') &&
-        lifecyclePreference.startHidden
-      )
-    ) {
+    } else if (!(
+      process.platform === 'win32' &&
+      process.argv.includes('--hidden') &&
+      lifecyclePreference.startHidden
+    )) {
       windowManager.focusActiveWindow();
     }
 

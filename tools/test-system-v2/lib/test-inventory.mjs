@@ -122,7 +122,7 @@ function normalizeCollectedFile(root, cwd, value) {
   return normalizePath(path.relative(root, absolute));
 }
 
-async function normalizeListedFiles(root, cwd, values) {
+export async function normalizeListedFiles(root, cwd, values) {
   const candidates = await fg('**/*.{test,spec,bench}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}', {
     cwd,
     ignore: ['**/node_modules/**', '**/.venv/**', '**/dist/**', '**/coverage/**'],
@@ -144,6 +144,21 @@ async function normalizeListedFiles(root, cwd, values) {
   });
 }
 
+const LIST_LINE_PATTERN = /^(?:\[[^\]]+\]\s+)?(.+\.(?:test|spec|bench)\.[cm]?[jt]sx?)$/u;
+
+/**
+ * Parse `vitest list --filesOnly` stdout into the raw test-file paths it prints.
+ * Handles both the bare line (single-project configs, e.g. `src/a.spec.ts`) and
+ * the `[project] path` line (multi-project configs) formats, and ignores
+ * reporter noise such as Vite config-loader warnings.
+ */
+export function parseListStdout(stdout) {
+  return stdout
+    .split(/\r?\n/u)
+    .map((line) => line.match(LIST_LINE_PATTERN)?.[1])
+    .filter(Boolean);
+}
+
 async function listVitestFiles(root, configPath) {
   const cwd = path.dirname(configPath);
   const vitestCli = path.resolve(root, 'node_modules/vitest/vitest.mjs');
@@ -162,11 +177,7 @@ async function listVitestFiles(root, configPath) {
       timeout: 30_000,
     },
   );
-  const listed = stdout
-    .split(/\r?\n/u)
-    .map((line) => line.match(/^(?:\[[^\]]+\]\s+)?(.+\.(?:test|spec|bench)\.[cm]?[jt]sx?)$/u)?.[1])
-    .filter(Boolean);
-  return (await normalizeListedFiles(root, cwd, listed)).sort();
+  return (await normalizeListedFiles(root, cwd, parseListStdout(stdout))).sort();
 }
 
 async function listPlaywrightFiles(root, configPath) {

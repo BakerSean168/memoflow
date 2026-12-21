@@ -47,11 +47,12 @@ export class GetTaskPlanUseCase {
       return occurrences;
     };
 
-    let stats: TaskPlanOccurrenceStats | undefined = ((await this.occurrenceRepository.getPlanStats(
-      [id],
-      identityId,
-      { windowStart, asOf: asOfDate },
-    )) ?? {})[id];
+    let stats: TaskPlanOccurrenceStats | undefined = (
+      (await this.occurrenceRepository.getPlanStats([id], identityId, {
+        windowStart,
+        asOf: asOfDate,
+      })) ?? {}
+    )[id];
 
     if (!stats) {
       stats = this.calculateStats(id, await loadOccurrences(), windowStart, asOfDate);

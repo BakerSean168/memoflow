@@ -1,14 +1,5 @@
 <script setup lang="ts">
-import {
-  defineAsyncComponent,
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  reactive,
-  ref,
-  watch,
-} from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { APP_DISPLAY_NAME, logo128 } from '@memoflow/assets';
 import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
@@ -16,6 +7,8 @@ import { Input } from '@memoflow/ui-vue-shadcn/components/ui/input';
 import { Label } from '@memoflow/ui-vue-shadcn/components/ui/label';
 import { Loader2 } from '@lucide/vue';
 import { usePassword, useAuthenticationStore } from '@memoflow/account-ui';
+import MobileServerPicker from './MobileServerPicker.vue';
+import { OFFICIAL_SERVER_URL } from '../platform/mobile/server-selection';
 import { loadWebAuthCapabilities } from './capabilities';
 import { useWebAuth } from './useWebAuth';
 import { getWebRuntime } from '../platform/mobile/runtime';
@@ -83,19 +76,24 @@ const name = ref('');
 const newPassword = ref('');
 const confirmNewPassword = ref('');
 const action = ref<Scene | 'github' | null>(null);
-const githubLoginAvailable = ref(false);
+
+const probeFailed = ref(false);
 
 // Bitwarden-style server selection, only meaningful in the bundled Capacitor
 // shell. A browser tab keeps the same-origin cookie lane and never shows this.
 const runtime = getWebRuntime();
 const isBundled = runtime.mode === 'bundled';
-const MobileServerPicker = defineAsyncComponent(() => import('./MobileServerPicker.vue'));
+const hasKnownGithubProvider = () => isBundled && runtime.authBaseUrl === OFFICIAL_SERVER_URL;
+const githubLoginAvailable = ref(hasKnownGithubProvider());
 let generation = 0;
 async function refreshCapabilities() {
   const current = ++generation;
-  githubLoginAvailable.value = false;
+  githubLoginAvailable.value = hasKnownGithubProvider();
+  probeFailed.value = false;
   const capabilities = await loadWebAuthCapabilities();
-  if (current === generation) githubLoginAvailable.value = capabilities.github;
+  if (current !== generation) return;
+  githubLoginAvailable.value = capabilities.github;
+  probeFailed.value = !!capabilities.probeFailed;
 }
 function serverChanged() {
   password.value = '';
@@ -576,6 +574,9 @@ watch([newPassword, confirmNewPassword], () => {
         <Button data-testid="login-submit-button" type="submit" :disabled="isLoading">
           <Loader2 v-if="isLoading && action === 'login'" class="mr-2 h-4 w-4 animate-spin" />
           {{ t(isLoading && action === 'login' ? 'auth.login.submitting' : 'auth.login.submit') }}
+        </Button>
+        <Button v-if="probeFailed" type="button" variant="outline" @click="refreshCapabilities">
+          无法获取 GitHub 登录状态，点击重试
         </Button>
         <Button
           v-if="githubLoginAvailable && !deviceCode"

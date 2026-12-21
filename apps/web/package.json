@@ -11,7 +11,7 @@
     "pg": "8.23.0",
     "shadcn": "4.21.0",
     "tailwindcss-animate": "^1.0.7",
-    "vue-tsc": "3.4.4",
+    "vue-tsc": "3.4.3",
     "@memoflow/repository-ui": "workspace:*",
     "@memoflow/setting-ui": "workspace:*",
     "@memoflow/task-ui": "workspace:*",

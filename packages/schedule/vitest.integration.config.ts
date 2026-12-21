@@ -11,6 +11,8 @@ export default defineConfig({
     alias: createPackageResolveAliases('schedule'),
   },
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'schedule-integration',
     ...createVitestReportConfig(import.meta.dirname, 'schedule-integration'),
     root: import.meta.dirname,

@@ -455,8 +455,12 @@
               "@memoflow/test-utils/*",
               "@memoflow/routine-ui/composables/routineUpcomingCache"
             ],
-            "checkDynamicDependenciesExceptions": ["@memoflow/database"],
+            "checkDynamicDependenciesExceptions": ["@memoflow/database", "@memoflow/app-vue"],
             "depConstraints": [
+              {
+                "sourceTag": "contracts:workspace",
+                "onlyDependOnLibsWithTags": ["contracts:workspace-leaf"]
+              },
               {
                 "sourceTag": "layer:shared",
                 "onlyDependOnLibsWithTags": ["layer:shared"]
@@ -497,6 +501,15 @@
                 "onlyDependOnLibsWithTags": ["layer:shared"]
               },
               {
+                "sourceTag": "platform:server",
+                "notDependOnLibsWithTags": [
+                  "tier:client",
+                  "tier:ui",
+                  "scope:app-vue",
+                  "scope:app-react"
+                ]
+              },
+              {
                 "sourceTag": "tier:platform-contracts",
                 "onlyDependOnLibsWithTags": ["platform:contract-foundation"],
                 "notDependOnLibsWithTags": ["tier:core", "tier:client", "tier:server"]
@@ -528,7 +541,15 @@
               },
               {
                 "sourceTag": "scope:ai",
-                "onlyDependOnLibsWithTags": ["scope:shared", "scope:patterns", "scope:ai"]
+                "onlyDependOnLibsWithTags": [
+                  "scope:shared",
+                  "scope:patterns",
+                  "scope:ai",
+                  "scope:ui",
+                  "scope:repository",
+                  "scope:goal",
+                  "scope:task"
+                ]
               },
               {
                 "sourceTag": "scope:authentication",
@@ -591,7 +612,12 @@
               },
               {
                 "sourceTag": "scope:setting",
-                "onlyDependOnLibsWithTags": ["scope:shared", "scope:patterns", "scope:setting"]
+                "onlyDependOnLibsWithTags": [
+                  "scope:shared",
+                  "scope:patterns",
+                  "scope:setting",
+                  "scope:ui"
+                ]
               },
               {
                 "sourceTag": "scope:task",
@@ -599,7 +625,8 @@
                   "scope:shared",
                   "scope:patterns",
                   "scope:task",
-                  "scope:scheduler"
+                  "scope:scheduler",
+                  "scope:ui"
                 ]
               },
               {
@@ -1143,8 +1170,12 @@
               "@memoflow/repository-ui",
               "@memoflow/task-ui"
             ],
-            "checkDynamicDependenciesExceptions": ["@memoflow/database"],
+            "checkDynamicDependenciesExceptions": ["@memoflow/database", "@memoflow/app-vue"],
             "depConstraints": [
+              {
+                "sourceTag": "contracts:workspace",
+                "onlyDependOnLibsWithTags": ["contracts:workspace-leaf"]
+              },
               {
                 "sourceTag": "layer:shared",
                 "onlyDependOnLibsWithTags": ["layer:shared"]
@@ -1183,6 +1214,15 @@
               {
                 "sourceTag": "layer:service",
                 "onlyDependOnLibsWithTags": ["layer:shared"]
+              },
+              {
+                "sourceTag": "platform:server",
+                "notDependOnLibsWithTags": [
+                  "tier:client",
+                  "tier:ui",
+                  "scope:app-vue",
+                  "scope:app-react"
+                ]
               },
               {
                 "sourceTag": "tier:platform-contracts",
@@ -1515,13 +1555,14 @@
               "./generated/prisma/**",
               "@memoflow/test-utils",
               "@memoflow/test-utils/*",
-              "@memoflow/ai/testing",
-              "@memoflow/ai/server/infrastructure/ai-profile-import",
-              "@memoflow/repository-ui",
-              "@memoflow/task-ui"
+              "@memoflow/ai/server/infrastructure/ai-profile-import"
             ],
-            "checkDynamicDependenciesExceptions": ["@memoflow/database"],
+            "checkDynamicDependenciesExceptions": ["@memoflow/database", "@memoflow/app-vue"],
             "depConstraints": [
+              {
+                "sourceTag": "contracts:workspace",
+                "onlyDependOnLibsWithTags": ["contracts:workspace-leaf"]
+              },
               {
                 "sourceTag": "layer:shared",
                 "onlyDependOnLibsWithTags": ["layer:shared"]
@@ -1560,6 +1601,15 @@
               {
                 "sourceTag": "layer:service",
                 "onlyDependOnLibsWithTags": ["layer:shared"]
+              },
+              {
+                "sourceTag": "platform:server",
+                "notDependOnLibsWithTags": [
+                  "tier:client",
+                  "tier:ui",
+                  "scope:app-vue",
+                  "scope:app-react"
+                ]
               },
               {
                 "sourceTag": "tier:platform-contracts",

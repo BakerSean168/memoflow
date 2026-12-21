@@ -261,7 +261,7 @@ async function compareCase({
   const touchedFiles =
     files !== undefined
       ? calculateFileChanges(files, { files }, () => null)
-      : calculateFileChanges(parseFiles({ base, head }).files, { base, head });
+      : calculateFileChanges((await parseFiles({ base, head })).files, { base, head });
   const fileChangeArgs = files !== undefined ? { files } : { base, head, files: [] };
   const changedFiles = touchedFiles.map((change) => change.file);
 
