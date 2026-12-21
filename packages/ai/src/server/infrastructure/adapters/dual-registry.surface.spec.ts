@@ -106,7 +106,7 @@ import type { KnowledgeIndexedNote } from '../../application/ports';
 {
   /**
    * Residual 1195: scoreIndexedResource dual retired onto knowledge-index-value-helpers sole.
-   * Prisma hybrid path passes semanticScore; PowerSync uses default 0 lexical scoring.
+   * Prisma and PowerSync both use the default lexical scoring path.
    * Soft residual 969: toStringArray/toNumberArray/tokenize/toChunkArray duals already retired.
    * Soft residual 1153: API repository-knowledge-source tokenize CJK keep-boundary remains separate.
    * Does not flip §13.2 checkboxes.
@@ -158,7 +158,7 @@ import type { KnowledgeIndexedNote } from '../../application/ports';
         expect(source, label).toContain("from '../knowledge-index-value-helpers'");
         expect(source, label).not.toMatch(/function scoreIndexedResource\b/);
       }
-      expect(prisma).toContain('scoreIndexedResource(resource, query, Math.max');
+      expect(prisma).toContain('scoreIndexedResource(resource, trimmedQuery)');
       expect(powersync).toContain('scoreIndexedResource(resource, query)');
     });
 

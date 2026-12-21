@@ -58,7 +58,7 @@ export function toChunkArray(value: unknown): KnowledgeIndexedChunk[] {
 
 /**
  * Residual 1195: sole knowledge-index scoreIndexedResource.
- * Lexical keyword/path/title/summary scoring; optional semanticScore boost (Prisma hybrid).
+ * Lexical keyword/path/title/summary scoring; optional semanticScore boost.
  * Empty query → semanticScore if > 0 else 1.
  */
 export function scoreIndexedResource(
