@@ -224,6 +224,8 @@ describe('API runtime image boundary', () => {
   it('deploys isolated API and migrator production closures', () => {
     const dockerfile = readFileSync(resolve(process.cwd(), 'Dockerfile.api'), 'utf8');
 
+    const [installInputs] = dockerfile.split('pnpm --config.node-linker=isolated');
+    assert.ok(installInputs.includes('COPY patches ./patches'));
     assert.doesNotMatch(dockerfile, /RUN[^\n]*pnpm fetch/);
     assert.ok(
       dockerfile.indexOf('COPY apps/api/package.json') <
