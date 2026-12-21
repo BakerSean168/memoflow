@@ -13508,7 +13508,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 117
+      "fileCount": 118
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14622,7 +14622,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1213,
+    "unit": 1214,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,
