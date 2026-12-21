@@ -135,11 +135,11 @@ T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得�
 
 ### 3.6 Knowledge / Notes
 
-| Action (tool)                         | Owner port / command                        | Input → output                      | Permission         | Audit     | Local native                    | Local client | Hosted                               |
-| ------------------------------------- | ------------------------------------------- | ----------------------------------- | ------------------ | --------- | ------------------------------- | ------------ | ------------------------------------ |
-| `knowledge_search`                    | `IKnowledgeSourcePort.listRelevantNotes`    | 本地 zod → 引用列表（≤20，≤120 KB） | `knowledge.search` | call+perm | supported（Knowledge 源已绑定） | supported    | blocked（ADR-126：Web 无本地 Vault） |
-| `knowledge_get`                       | `IKnowledgeSourcePort.getNoteBySource/ById` | 本地 zod → 全文 ≤100 KiB 或来源范围分页     | `knowledge.get`    | call+perm | supported（同前提）             | supported    | blocked（同上）                      |
-| 任意 Markdown/路径写入、自动 Git 推送 | —                                           | —                                   | —                  | —         | blocked                         | blocked      | blocked                              |
+| Action (tool)                         | Owner port / command                        | Input → output                          | Permission         | Audit     | Local native                    | Local client | Hosted                               |
+| ------------------------------------- | ------------------------------------------- | --------------------------------------- | ------------------ | --------- | ------------------------------- | ------------ | ------------------------------------ |
+| `knowledge_search`                    | `IKnowledgeSourcePort.listRelevantNotes`    | 本地 zod → 引用列表（≤20，≤120 KB）     | `knowledge.search` | call+perm | supported（Knowledge 源已绑定） | supported    | blocked（ADR-126：Web 无本地 Vault） |
+| `knowledge_get`                       | `IKnowledgeSourcePort.getNoteBySource/ById` | 本地 zod → 全文 ≤100 KiB 或来源范围分页 | `knowledge.get`    | call+perm | supported（同前提）             | supported    | blocked（同上）                      |
+| 任意 Markdown/路径写入、自动 Git 推送 | —                                           | —                                       | —                  | —         | blocked                         | blocked      | blocked                              |
 
 搜索返回当前绑定、相对路径、全文 SHA-256、可用的文档 ID、回跳 URL 和整篇关联所需的 candidate。matchLines 为最多五个从 1 开始的正文命中行，excerpt 只截取首个命中行。仅标题或路径命中时行号为空，摘要不作为命中证据。
 
