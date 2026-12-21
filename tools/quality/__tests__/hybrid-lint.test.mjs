@@ -29,7 +29,9 @@ const policy = { moduleBoundaryOptions, boundaryAllowOverrides, boundaryDisabled
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const oxlint = path.join(root, 'node_modules', '.bin', 'oxlint');
 const eslint = path.join(root, 'node_modules', 'eslint', 'bin', 'eslint.js');
-const runOx = (file) => spawnSync(oxlint, ['--quiet', file], { cwd: root, encoding: 'utf8' });
+// GitHub annotations omit the help text asserted by the parity probes.
+const runOx = (file) =>
+  spawnSync(oxlint, ['--quiet', '--format=default', file], { cwd: root, encoding: 'utf8' });
 const runEs = (file) =>
   spawnSync(process.execPath, [eslint, file], { cwd: root, encoding: 'utf8' });
 
