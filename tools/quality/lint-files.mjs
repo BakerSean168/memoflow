@@ -4,8 +4,7 @@
  *
  * Oxlint-first: every changed, lintable file goes through the fast OXC engine.
  * ESLint then re-checks only the residual files Oxlint cannot cover (Vue
- * templates, Storybook stories, product-time AST, application-test seams and
- * patterns JSON). Both engines are mandatory: an ESLint-only error still fails
+ * templates and patterns JSON). An ESLint-only error still fails
  * the run with a non-zero exit code.
  *
  * A per-file list cannot prove structural changes, so untracked files,
@@ -43,7 +42,7 @@ const CONFIG_PATTERNS = [
   /(?:^|\/)nx\.json$/u,
   /(?:^|\/)project\.json$/u,
   /(?:^|\/)tsconfig(?:\.[\w.-]+)?\.json$/u,
-  /^tools\/quality\/(?:nx-boundary-policy|oxlint-policy|eslint-residual|lint-files|lint-hybrid|lint-affected)\.mjs$/u,
+  /^tools\/quality\/(?:nx-boundary-policy|product-time|oxlint-policy|eslint-residual|lint-files|lint-hybrid|lint-affected)\.mjs$/u,
 ];
 
 const git = (root, args) =>
