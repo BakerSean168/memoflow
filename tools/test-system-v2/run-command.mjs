@@ -196,10 +196,7 @@ if (process.env.GITHUB_STEP_SUMMARY) {
 console.log(
   `[test-system-v2] ${reportName}: ${report.result}; ${final.classification}; ${executionMs}ms`,
 );
-process.exitCode = succeeded
-  ? 0
-  : final.classification === 'process-crash'
-    ? 1
-    : final.exitCode > 0
-      ? final.exitCode
-      : 1;
+// Output-based crash classification affects retries, not the child's exit status.
+// Map signals and Windows exception codes outside the portable exit range to 1.
+const failureCode = final.exitCode > 0 && final.exitCode <= 255 ? final.exitCode : 1;
+process.exitCode = succeeded ? 0 : failureCode;

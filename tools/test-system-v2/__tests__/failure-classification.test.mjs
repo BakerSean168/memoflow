@@ -191,3 +191,13 @@ test('runner preserves literal quotes, Unicode and shell metacharacters', (t) =>
   assert.equal(report.result, 'success');
   assert.deepEqual(JSON.parse(result.stdout.split('\n')[0]), values);
 });
+
+test('runner preserves a normal exit status when output mentions a crash', (t) => {
+  const { result, report } = runCommand(t, [
+    process.execPath,
+    '-e',
+    "console.error('SIGSEGV'); process.exit(17)",
+  ]);
+  assert.equal(report.attempts[0].classification, 'process-crash');
+  assert.equal(result.status, 17);
+});
