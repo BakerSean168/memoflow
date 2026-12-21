@@ -2006,6 +2006,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/runtime/t3-workspace-tabs.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/services/custom-notification.manager.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5131,6 +5139,16 @@
     },
     {
       "path": "packages/app-vue/src/layouts/shell/useShellScene.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
+      "path": "packages/app-vue/src/layouts/shell/useT3References.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -12884,6 +12902,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "tools/runtime/t3/reference-message.test.mjs",
+      "primarySuite": "governance",
+      "collectors": [
+        "memoflow:test:governance"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "tools/test-system-v2/__tests__/e2e-governance.test.mjs",
       "primarySuite": "governance",
       "collectors": [
@@ -13015,7 +13041,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 106
+      "fileCount": 107
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -13319,7 +13345,7 @@
       "type": "primary",
       "suite": "governance",
       "runner": "node-test",
-      "fileCount": 4
+      "fileCount": 5
     },
     {
       "id": "quality:test",
@@ -13466,7 +13492,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 115
+      "fileCount": 116
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -13550,7 +13576,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 106
+      "fileCount": 107
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14181,6 +14207,7 @@
       "packages/app-vue/src/layouts/shell/usePanelWidth.spec.ts",
       "packages/app-vue/src/layouts/shell/useShellRouterSync.spec.ts",
       "packages/app-vue/src/layouts/shell/useShellScene.spec.ts",
+      "packages/app-vue/src/layouts/shell/useT3References.spec.ts",
       "packages/app-vue/src/layouts/shell/useTaskNativeSurface.spec.ts",
       "packages/app-vue/src/locales/localePresentation.spec.ts",
       "packages/app-vue/src/locales/setting-updates-locale.spec.ts",
@@ -14579,14 +14606,14 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1210,
+    "unit": 1212,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,
     "boundary-main": 21,
     "e2e": 36,
     "perf": 2,
-    "governance": 94
+    "governance": 95
   },
   "e2eGovernance": {
     "version": 2,

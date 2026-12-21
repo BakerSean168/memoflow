@@ -1,3 +1,4 @@
+import { workspaceWindows } from './t3-workspace-tabs';
 import type { T3BusinessTools } from './t3-business-tools';
 import { app } from 'electron';
 import path from 'node:path';
@@ -5,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 /** The native page owns the T3 client. Credentials never cross renderer IPC. */
 export interface T3ProfileConnection {
+  readonly environmentId: string;
   readonly httpBaseUrl: string;
   readonly signal: AbortSignal;
   readonly closed: Promise<void>;
@@ -39,14 +41,23 @@ export async function openDesktopT3(profileDir: string, signal: AbortSignal, db:
     : path.resolve(__dirname, '../../../dist/t3');
   const url = pathToFileURL(path.join(root, 'adapter.mjs')).href;
   const adapter: T3Host = await import(/* @vite-ignore */ url);
-  return adapter.openProfile({
+  const connection: T3ProfileConnection = await adapter.openProfile({
     profileDir: app.isPackaged
       ? profileDir
       : resolveT3ProfileDir(profileDir, path.resolve(root, '../..')),
-    businessTools,
+    businessTools: {
+      definitions: businessTools.definitions,
+      invoke(name, input, caller) {
+        return businessTools.invoke(name, input, {
+          ...caller,
+          workspace: workspaceWindows.get(connection),
+        });
+      },
+    },
     signal,
     env: process.env,
     executable: path.join(root, process.platform === 'win32' ? 'node.exe' : 'node'),
     entry: path.join(root, 'server', 'bin.mjs'),
   });
+  return connection;
 }
