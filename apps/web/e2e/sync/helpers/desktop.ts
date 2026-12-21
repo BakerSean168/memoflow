@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
-import { _electron as electron, type ElectronApplication } from 'playwright';
+import { _electron as electron, type ConsoleMessage, type ElectronApplication } from 'playwright';
 // The identity window is the only way into a workspace (#785/#788). This local
 // helper mirrors the desktop suite's gate traversal; see profile-access.ts.
 import { registerLocalProfile, selectRememberedProfile } from './profile-access';
@@ -64,7 +64,7 @@ export class DesktopAppController {
     // keyring check below rejects on Linux. The desktop authentication lane
     // strips those test-only switches through this loader; the collector asks
     // for it the same way it asks for the real Secret Service.
-    const launchArgs = [desktopMainEntrypoint];
+    const launchArgs = ['--disable-gpu', '--disable-dev-shm-usage', desktopMainEntrypoint];
     if (process.platform === 'linux' && process.env.MEMOFLOW_E2E_USE_GNOME_KEYRING === '1') {
       launchArgs.unshift(
         '-r',
@@ -81,12 +81,13 @@ export class DesktopAppController {
 
     this.electronApp = await electron.launch({
       args: launchArgs,
+      cwd: path.join(workspaceRoot, 'apps', 'desktop'),
       env: {
         ...process.env,
         MEMOFLOW_API_URL: this.apiBaseUrl,
         MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: this.userDataDir,
         ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
-        VITEST: 'true',
+        NODE_ENV: 'test',
       },
     });
 
@@ -106,7 +107,26 @@ export class DesktopAppController {
       }
     }
 
-    this.currentWindow = await this.electronApp.firstWindow({ timeout: 45_000 });
+    // Limit diagnostics to startup, before entering any account credentials.
+    const startupErrors: string[] = [];
+    const onConsole = (message: ConsoleMessage) => {
+      if (message.type() === 'error' && startupErrors.length < 5) {
+        startupErrors.push(message.text().slice(0, 500));
+      }
+    };
+    this.electronApp.on('console', onConsole);
+    try {
+      this.currentWindow = await this.electronApp.firstWindow({ timeout: 45_000 });
+    } catch (error) {
+      console.error('[sync] Desktop startup failed', {
+        exitCode: this.electronApp.process().exitCode,
+        windows: this.electronApp.windows().length,
+        startupErrors,
+      });
+      throw error;
+    } finally {
+      this.electronApp.off('console', onConsole);
+    }
     await this.currentWindow.waitForLoadState('domcontentloaded');
     this.currentWindow = await this.enterWorkspace(this.currentWindow, profileId);
     return this.currentWindow;
