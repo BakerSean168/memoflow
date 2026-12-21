@@ -27,10 +27,9 @@ fails:
    `enforce-module-boundaries` JS bridge.
 2. `tools/quality/eslint-residual.mjs` invokes the existing ESLint 10 config
    (`eslint@10.17.0`, `typescript-eslint@8.76.0`) on its uncovered rule owners
-   only: **all Vue SFCs**, Storybook story files, app-vue/app-react product time
-   formatting restrictions, application test seam restrictions, and patterns
-   JSON dependency governance. File selection includes all tracked and
-   non-ignored new local files. No artificial skip or `|| true` is permitted.
+   only. It selects all Vue SFCs and JSON files under `packages/patterns/`
+   from tracked and non-ignored new local files. Oxlint checks Storybook,
+   product-time TS/TSX and application-test imports as detailed below.
 
 The Nx boundary policy has **35 scoped/layered/tiered constraints**. The single
 source of truth is [`tools/quality/nx-boundary-policy.mjs`](../../tools/quality/nx-boundary-policy.mjs):
@@ -50,14 +49,13 @@ Storybook.
 `fmt --check --changed` and then `tools/quality/lint-files.mjs`, which is
 **Oxlint-first**:
 
-1. Every changed, lintable file (JS/TS/JSX/Vue and the `packages/patterns/*.json`
-   residual owner) is batched through `oxlint@1.98.0`.
-2. ESLint then re-checks **only the residual files** whose owner rules Oxlint
-   cannot cover (`isResidual` in `eslint-residual.mjs`: Vue SFCs, Storybook,
-   product-time AST, application-test seams, patterns JSON).
+1. Oxlint checks changed script files and Vue SFCs in one batch.
+2. ESLint checks Vue SFCs and JSON under `packages/patterns/`. JSON goes
+   directly to ESLint. Both steps skip empty batches and propagate failures.
 
-Both engines are mandatory. An ESLint-only error still fails the run with a
-non-zero exit code, and Oxlint failure is never swallowed.
+`pnpm lint:affected` uses the same residual selector within the selected
+projects. Projects with a `lint` target but no `lint-oxc` target still run
+ESLint on the whole project.
 
 A per-file list cannot prove a structural change, so the runner **falls back to
 the authoritative full hybrid lint** (`lint-hybrid.mjs`) for:
@@ -88,7 +86,7 @@ single slice A/B classifier — `planFileLint` / `planFiles` / `detectFallback`
 and `isResidual` — so there is no second scope judgement, and it is
 **Oxlint-first**:
 
-1. `oxlint --fix` repairs every changed, lintable file in one fast OXC pass.
+1. `oxlint --fix` processes the changed script and Vue files.
 2. `eslint --fix` then repairs **only the residual files** whose owner rules
    Oxlint cannot fix (the same `isResidual` set as the check lanes).
 
@@ -107,37 +105,40 @@ change. `pnpm lint:fix:all` keeps the pre-slice full ESLint fix
 (`nx run-many -t lint --all --fix`) as the explicit rollback entry; the CI
 `Lint` gate still runs the full hybrid **check** and is unchanged.
 
-## Residual coverage matrix (#1753 S0)
+## Rule coverage and ESLint retirement (#1753)
 
-Re-measured against the current versions above (`oxlint@1.98.0`,
-`eslint@10.17.0`, `typescript-eslint@8.76.0`, `@nx/*@24.1.1`). Each class has an
-allow and a deny sample in `tools/quality/__tests__/hybrid-lint.test.mjs`; both
-engines were run on the same file and their diagnostics/exit codes compared.
+The [hybrid lint tests](../../tools/quality/__tests__/hybrid-lint.test.mjs) compare
+representative inputs on the versions above. Each pair gives the CLI exit codes
+for the allowed sample first and the forbidden sample second.
 
-| Residual class         | ESLint owner rule                            | Oxlint 1.98 result                           | Conclusion |
-| ---------------------- | -------------------------------------------- | -------------------------------------------- | ---------- |
-| Vue SFC templates      | `vue/require-v-for-key` (eslint-plugin-vue)  | no SFC template parser → 0 diagnostics       | 无对应     |
-| Storybook stories      | `storybook/default-exports`                  | no Storybook plugin → 0 diagnostics          | 无对应     |
-| Product-time AST       | `no-restricted-syntax` (ADR-037 P9)          | no AST-selector rule → 0 diagnostics         | 无对应     |
-| Application-test seams | `no-restricted-imports` (repo/ai app-server) | scoped config exists only in ESLint → 0 diag | 无对应     |
-| patterns JSON deps     | `@nx/dependency-checks` (jsonc parser)       | cannot lint JSON (`No files found to lint`)  | 无对应     |
-| Nx module boundaries   | `@nx/enforce-module-boundaries`              | `@nx/oxlint/boundaries-plugin` bridge        | 等价       |
+| Rule                                | Allowed / forbidden                                                 | ESLint                                     | Oxlint                                               |
+| ----------------------------------- | ------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------- |
+| Vue template                        | `v-for` with / without `:key`                                       | 0 / 1 (`vue/require-v-for-key`)            | 0 / 0 (missed violation)                             |
+| Storybook                           | Valid story / missing default export                                | 0 / 1                                      | 0 / 1 (both report `storybook/default-exports`)      |
+| Product time                        | `@memoflow/time` / two private bindings and three `toLocale*` calls | 0 / 1 (five `no-restricted-syntax` errors) | 0 / 1 (five `product-time/no-private-format` errors) |
+| AI and repository application tests | Testing seam / private API or infrastructure import                 | 0 / 1                                      | 0 / 1 (both report `no-restricted-imports`)          |
+| patterns manifest                   | Original / extra unused dependency                                  | 0 / 1 (`@nx/dependency-checks`)            | No JSON input                                        |
 
-Oxlint 1.98 gained a `vue` plugin, but it still does not parse `.vue` templates,
-so the template rules stay ESLint-only. The Nx boundary row is equivalent by
-construction: the allow/deny probes agree and the deep-equal guard keeps both
-engines on the same constraint list. These results are why full ESLint
-retirement stays deferred (S2–S6).
+The Storybook JS plugin uses the ten recommended story rules. The tests compare
+that configuration and exercise the default export rule. The local
+[product-time plugin](../../tools/quality/product-time.mjs) checks TS/TSX in app-vue
+layouts, ai-ui and app-react. Tests, `*.stories.*` and the app-react product-time
+helper are exempt. Vue files still use ESLint for SFC-specific checks.
 
-The source ESLint Nx targets remain available for `pnpm lint:affected`,
-`pnpm lint:fix:all` (the full ESLint fix) and individual app/package checks.
-`pnpm lint:fix` is now the incremental Oxlint-first fix lane described above.
-Keeping the full ESLint fix entry is deliberate:
-Nx's Oxlint JS-plugin API is still experimental, so fallback remains possible.
-`pnpm lint:oxc` and `pnpm lint:residual` run each portion separately for
-troubleshooting; **neither alone is an adequate merge gate**.
+The JS plugins do not supply the missing template and JSON parser coverage.
+The manifest probe passes modified JSON to ESLint via `--stdin-filename` using
+`packages/patterns/package.json`. Reporting the injected dependency by name
+confirms that the [nested config](../../packages/patterns/eslint.config.mjs) loads
+with `jsonc-eslint-parser`. Oxlint exits nonzero on the original manifest with
+`No files found to lint`. That exit gives no dependency diagnosis.
 
-## Measured baseline (WSL, warm store, no Nx task cache)
+Keep ESLint and the full fix fallback. Reassess when a replacement catches the
+Vue violation and checks the nested manifest while accepting both clean inputs.
+Before removing dependencies, compare diagnostics and exits across file, affected,
+full, fix and CI runs. Compare edits and second-run idempotence for fixes too.
+The representative story probe does not establish fix parity for all ten rules.
+
+## Historical baseline (WSL, warm store, no Nx task cache)
 
 | Command                                            |          Observed |
 | -------------------------------------------------- | ----------------: |
@@ -154,12 +155,8 @@ real PR/Main runs only at identical revision/test scope and note cold cache.
 
 ## Intentional limitation
 
-The ESLint migration tool skipped 68 rules (primarily Vue templates, Storybook
-JS rules, custom syntax). The Oxlint native checks are not a complete
-substitute for ESLint; the strict residual is mandatory. If a new ESLint-only
-rule is introduced, extend the residual selection and characterization tests
-before relying on the fast lane alone. `oxlint` and Nx's JS-plugin bridge are
-experimental, so upgrades need complete negative-control and real CI runs.
+Extend the residual selection and characterization tests for new ESLint-only
+rules. Recheck the Nx JS bridge and the negative controls on tool upgrades.
 
 Useful commands:
 
