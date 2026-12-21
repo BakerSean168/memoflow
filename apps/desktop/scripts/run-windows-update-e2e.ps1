@@ -101,11 +101,13 @@ function Stop-And-Drain-MemoFlowProcesses([int]$TimeoutSeconds = 30) {
     # application samples. Wait for it to finish; never kill it mid-install.
     $installers = @(Get-MemoFlowUpdateInstallers)
     if ($installers.Count -gt 0) {
+      Write-Host "[update-e2e] Waiting for NSIS handoff installers=$($installers.Count)"
       $emptyPolls = 0
       Start-Sleep -Seconds 1
       continue
     }
     $running = @(Get-Process -Name 'memoflow' -ErrorAction SilentlyContinue)
+    Write-Host "[update-e2e] Draining NSIS handoff apps=$($running.Count) quietSamples=$emptyPolls"
     if ($running.Count -eq 0) {
       $emptyPolls += 1
       # Require two quiet samples: NSIS can spawn --updated after the first
