@@ -138,8 +138,12 @@ T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得�
 | Action (tool)                         | Owner port / command                        | Input → output                      | Permission         | Audit     | Local native                    | Local client | Hosted                               |
 | ------------------------------------- | ------------------------------------------- | ----------------------------------- | ------------------ | --------- | ------------------------------- | ------------ | ------------------------------------ |
 | `knowledge_search`                    | `IKnowledgeSourcePort.listRelevantNotes`    | 本地 zod → 引用列表（≤20，≤120 KB） | `knowledge.search` | call+perm | supported（Knowledge 源已绑定） | supported    | blocked（ADR-126：Web 无本地 Vault） |
-| `knowledge_get`                       | `IKnowledgeSourcePort.getNoteBySource/ById` | 本地 zod → 单篇（正文 ≤100 KB）     | `knowledge.get`    | call+perm | supported（同前提）             | supported    | blocked（同上）                      |
+| `knowledge_get`                       | `IKnowledgeSourcePort.getNoteBySource/ById` | 本地 zod → 全文 ≤100 KiB 或来源范围分页     | `knowledge.get`    | call+perm | supported（同前提）             | supported    | blocked（同上）                      |
 | 任意 Markdown/路径写入、自动 Git 推送 | —                                           | —                                   | —                  | —         | blocked                         | blocked      | blocked                              |
+
+搜索返回当前绑定、相对路径、全文 SHA-256、可用的文档 ID、回跳 URL 和整篇关联所需的 candidate。matchLines 为最多五个从 1 开始的正文命中行，excerpt 只截取首个命中行。仅标题或路径命中时行号为空，摘要不作为命中证据。
+
+范围读取必须带原 source 和 range（startLine、endLine 均含端点，从 1 开始）。原样保留换行，每页最多 16,000 个 UTF-16 码元，超长行以行内 startOffset 从 0 续读。用同一 source 和 nextRange 继续，null 表示本次范围结束。partial 为真时禁止用片段替换全文。来源失效需重新检索核对，拒绝或撤权即停止。范围只限制返回量，Repository 仍读取整篇，单文件上限 2 MiB。
 
 证据：`apps/desktop/src/main/modules/ai/local-agent-knowledge-local-reads.spec.ts`（真实 `LocalVaultRuntime` + `IKnowledgeNotePersistencePort` + 外部持久客户端；create/get/update/deliver、过期 revision、重复交付与 `knowledge_get` 回读）。
 

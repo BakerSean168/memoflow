@@ -2,12 +2,16 @@ import type { KnowledgeContextSource } from '@memoflow/ai-contracts';
 import type { KnowledgeDocumentIndexRef } from './knowledge-index.port';
 import type { KnowledgeSourceNote } from './knowledge-ingestion.port';
 
+interface KnowledgeSearchHit {
+  matches?: readonly { lineNumber: number; lineContent: string }[];
+}
+
 export interface IKnowledgeSourcePort {
   listRelevantNotes(
     identityId: string,
     query: string,
     limit: number,
-  ): Promise<KnowledgeSourceNote[]>;
+  ): Promise<(KnowledgeSourceNote & KnowledgeSearchHit)[]>;
   /** Bounded content and complete membership must describe the same snapshot. */
   readIndexSnapshot(
     identityId: string,
