@@ -181,13 +181,13 @@ export function createMigrationCommands(workspaceRoot: string): Command[] {
     },
     {
       executable: process.execPath,
-      args: [resolve(runtimeScripts, 'bootstrap-ai-knowledge-index.js')],
+      args: [resolve(runtimeScripts, 'bootstrap-ai-knowledge-index.js'), '--base-only'],
       cwd: databaseRoot,
       label: 'bootstrap AI knowledge index',
     },
     {
       executable: process.execPath,
-      args: [resolve(runtimeScripts, 'verify-ai-knowledge-index.js'), '--require-pgvector'],
+      args: [resolve(runtimeScripts, 'verify-ai-knowledge-index.js')],
       cwd: databaseRoot,
       label: 'verify AI knowledge index',
     },

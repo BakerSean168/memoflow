@@ -67,16 +67,21 @@ export const test = base.extend<SyncFixtures>({
     const userDataDir = testInfo.outputPath('desktop-user-data');
     const desktop = new DesktopAppController(userDataDir, credentials.apiBaseUrl);
 
-    await desktop.launch();
-    // A fresh Desktop starts as a guest Profile, which never syncs. Connect the
-    // real cloud account before the specs assert propagation.
-    await desktop.connectCloudProfile(credentials);
-    await use(desktop);
-    await desktop.close();
-    if (testInfo.status === testInfo.expectedStatus) {
-      fs.rmSync(userDataDir, { recursive: true, force: true });
-    } else {
-      console.log(`[sync-fixture] Preserving failed Desktop profile at ${userDataDir}`);
+    let connected = false;
+    try {
+      await desktop.launch();
+      // A fresh Desktop starts as a guest Profile, which never syncs. Connect the
+      // real cloud account before the specs assert propagation.
+      await desktop.connectCloudProfile(credentials);
+      connected = true;
+      await use(desktop);
+    } finally {
+      await desktop.close();
+      if (connected && testInfo.status === testInfo.expectedStatus) {
+        fs.rmSync(userDataDir, { recursive: true, force: true });
+      } else {
+        console.log(`[sync-fixture] Preserving failed Desktop profile at ${userDataDir}`);
+      }
     }
   },
 

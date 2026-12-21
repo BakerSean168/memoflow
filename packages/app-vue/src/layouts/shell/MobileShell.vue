@@ -237,7 +237,6 @@ async function selectSection(next: MobileShellSection): Promise<void> {
   // in-progress edit untouched. Route guards still run on the navigation, and
   // a rejected guard keeps the committed URL (and therefore selection) as is.
   // 窄屏业务壳没有桌面 Tab，surface 由调用方显式声明。
-  if (!(await canLeaveBusinessSurface(t, undefined, { surface: 'business' }))) return;
   await navigateBusinessSurface(router, target, t, true, { surface: 'business' });
 }
 </script>

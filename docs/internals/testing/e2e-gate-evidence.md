@@ -6,7 +6,7 @@ tags:
   - evidence
 description: MemoFlow 11 项业务风险的 E2E 执行责任、门禁归属与真实 Run 收据
 created: 2026-10-29T00:00:00+08:00
-updated: 2026-10-29T00:00:00+08:00
+updated: 2026-12-21T00:00:00+08:00
 ---
 
 # 关键 E2E 执行门禁与证据矩阵
@@ -96,15 +96,12 @@ updated: 2026-10-29T00:00:00+08:00
 
 ### AI-EVAL-QUALITY
 
-- 门禁：`nightly-audit.yml` `audit` job 的 `Run secure AI Provider acceptance`（`web:e2e:ai-provider`）
-- 收据：run 40285774452 @ `2e74840269645b553683598023cafa366e64972e`（schedule，main，2026-10-26，success），该 step success
-- **边界**：`provider-onboarding.spec.ts` 的 `[opt-in] direct compatible Endpoint credential and live catalogue` 在缺少 `E2E_MODEL_SERVICE_BASE_URL` / `E2E_MODEL_SERVICE_API_KEY` 时 `test.skip`。Nightly 只证明 Recorded Replay / 本地 mock 的确定性行为，**不等于真实 Provider 评测**；真实 Provider 无自动门禁
+- `packages/ai/src/evals/eval-runner.spec.ts` 覆盖离线回放评测框架。真实 Provider 质量仍缺自动门禁。
+- #1771 退役 Web AI 路由后，Nightly 的 `web:e2e:ai-provider` 检查设置深链和已登录用户访问旧 Agent Registry 读写端点时的 404 响应。历史运行 40285774452 只反映退役前的行为。
 
 ### OWNER-ISOLATION
 
-- 断言位置：`apps/web/e2e/ai/provider-onboarding.spec.ts` 的 `[P0] Agent Registry rejects native Web drivers, stale revisions and cross-owner mutation`
-- 收据：run 40285774452 @ `2e7484026`（Nightly，真实 Postgres + API），step success
-- 补充：跨 owner 的服务端约束另有 `packages/ai` 单元断言，随 `ci.yml` PR lane 执行
+- 账户关闭和跨账号隔离的候选证据见 `tools/test-system-v2/behavior-risk-matrix.json`。旧 Agent Registry 路由已移除，404 响应无法证明跨账号隔离。
 
 ### DATA-MIGRATION
 

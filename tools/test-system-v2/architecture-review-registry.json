@@ -68,14 +68,14 @@
         "testRole": "behavior"
       },
       "decision": "retain",
-      "behavior": "Migrator URL 合成、SQL 目录探测、命令顺序",
+      "behavior": "Migrator URL 合成、SQL 目录探测、命令顺序与基础索引参数",
       "assertionEvidence": ["keeps schema reconciliation and smoke verification ordered"],
       "reason": "没有执行真实 SQL migration，不能代替数据库迁移 E2E",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "55826273e8028d506273e7c8827e004c0178b523ea3fa552472e1e121e18236b"
+      "sourceSha256": "c3e73c0385b6f0cb99f6015cf70e18b8bbccbe56c5e3ee451d82045bcdfb8975"
     },
     {
       "path": "packages/database/src/schema/account-setting-cutover.integration.test.ts",
@@ -2784,7 +2784,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "fca160a52d875d14fdfd83ad5b5f600f47169c95b42d93d35cb50fe88bedc2ff"
+      "sourceSha256": "a32121e760afed8060d6698e3c39a5a85998474ff8584a5eaf3be6b2ce24c72a"
     },
     {
       "path": "packages/app-vue/src/layouts/shell/WindowHeader.spec.ts",

@@ -119,6 +119,8 @@
         "{workspaceRoot}/tools/governance/__tests__/cross-domain-ownership.test.mjs",
         "{workspaceRoot}/tools/test/fixtures/label-normalization.json",
         "{workspaceRoot}/tools/governance/workspace-dependency-hygiene-audit.mjs",
+        "{workspaceRoot}/apps/desktop/runtime-workspace-externals.json",
+        "{workspaceRoot}/apps/desktop/package.json",
         "{workspaceRoot}/apps/mobile-capacitor/capacitor.config.ts",
         "{workspaceRoot}/apps/mobile-capacitor/scripts/check-release-config.mjs",
         "{workspaceRoot}/apps/mobile-capacitor/scripts/check-plugin-registration.mjs",

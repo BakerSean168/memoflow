@@ -76,12 +76,14 @@ describe('AIKnowledgeIndexPrismaRepository', () => {
       select: { knowledgeSpaceId: true, knowledgeDocumentId: true },
     });
   });
-  it('projects stable identity and refreshed source metadata from pgvector rows', async () => {
+  it('projects stable identity and refreshed source metadata from JSON rows without probing pgvector', async () => {
     const prisma = {
-      $queryRaw: vi.fn(async () => [
-        indexedRow(createIndexedNote({ sourcePath: 'Archive/alpha.md' })),
-      ]),
-      aiKnowledgeIndexEntry: { findMany: vi.fn(async () => []) },
+      $queryRaw: vi.fn(),
+      aiKnowledgeIndexEntry: {
+        findMany: vi.fn(async () => [
+          indexedRow(createIndexedNote({ sourcePath: 'Archive/alpha.md' })),
+        ]),
+      },
     };
     const repository = new AIKnowledgeIndexPrismaRepository(prisma as unknown as PrismaClient);
 
@@ -93,8 +95,16 @@ describe('AIKnowledgeIndexPrismaRepository', () => {
         sourceContentHash: 'hash-1',
       }),
     ]);
-    expect(prisma.$queryRaw).toHaveBeenCalledOnce();
-    expect(prisma.aiKnowledgeIndexEntry.findMany).not.toHaveBeenCalled();
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    expect(prisma.aiKnowledgeIndexEntry.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { identityId: 'identity-1', status: 'indexed', deletedAt: null },
+      }),
+    );
+    await expect(repository.getDiagnostics()).resolves.toMatchObject({
+      vectorRecallBackend: 'local-js-hybrid',
+      vectorRecallStatus: 'fallback',
+    });
   });
 
   it('uses the space/document pair for lookup instead of a mutable path', async () => {
@@ -127,6 +137,7 @@ describe('AIKnowledgeIndexPrismaRepository', () => {
       createIndexedNote({ knowledgeDocumentId: DOC_B, sourcePath: 'docs/alpha.md' }),
     );
 
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
     expect(upsert.mock.calls[0]?.[0]).toEqual(
       expect.objectContaining({
         where: {
@@ -157,6 +168,7 @@ describe('AIKnowledgeIndexPrismaRepository', () => {
     await repository.upsert(createIndexedNote({ sourcePath: 'docs/before.md' }));
     await repository.upsert(createIndexedNote({ sourcePath: 'archive/after.md' }));
 
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
     expect(upsert.mock.calls[0]?.[0]).toEqual(
       expect.objectContaining({
         where: {
@@ -175,7 +187,7 @@ describe('AIKnowledgeIndexPrismaRepository', () => {
             knowledgeDocumentId: DOC_A,
           },
         },
-        update: expect.objectContaining({ sourcePath: 'archive/after.md' }),
+        update: expect.objectContaining({ sourcePath: 'archive/after.md', embedding: [0.1, 0.2] }),
       }),
     );
   });
@@ -190,6 +202,7 @@ describe('AIKnowledgeIndexPrismaRepository', () => {
       knowledgeDocumentId: DOC_A,
     });
 
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
     expect(updateMany).toHaveBeenCalledWith({
       where: {
         identityId: 'identity-1',
@@ -220,6 +233,7 @@ describe('AIKnowledgeIndexPrismaRepository', () => {
       error: 'embedding timeout',
     });
 
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
     expect(upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {

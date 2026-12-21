@@ -4,8 +4,8 @@
  *
  * Oxlint `--fix` is the primary engine: it repairs every changed, lintable file
  * in one fast OXC pass. ESLint then applies `--fix` only to the residual files
- * whose owner rules Oxlint cannot cover (Vue SFCs, Storybook, product-time AST,
- * application-test seams, patterns JSON), selected by the shared `isResidual`
+ * whose owner rules Oxlint cannot cover (Vue SFCs and patterns JSON),
+ * selected by the shared `isResidual`
  * predicate. There is exactly one judge: this module reuses `planFileLint` /
  * `planFiles` / `detectFallback` from slices A/B instead of re-deriving scope,
  * so the fix lane and the check lanes never drift.

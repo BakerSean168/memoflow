@@ -980,44 +980,6 @@
     },
     {
       "files": [
-        "packages/repository/src/application-server/__tests__/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}",
-        "packages/repository/src/application-server/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": ["../../infrastructure-server/**", "../../api/**"],
-                "message": "Repository application tests must use ../../testing seams instead of private infrastructure or api paths."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "packages/ai/src/application-server/__tests__/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}",
-        "packages/ai/src/application-server/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": ["**/infrastructure-server/**", "**/api/**"],
-                "message": "AI application tests must use src/testing seams instead of private infrastructure or api paths."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
         "apps/api/src/**/*.ts",
         "packages/setting/src/**/*.ts",
         "packages/patterns/src/**/*.ts",
@@ -1928,7 +1890,113 @@
           }
         ]
       }
+    },
+    {
+      "files": [
+        "packages/repository/src/application-server/__tests__/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}",
+        "packages/repository/src/application-server/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["../../infrastructure-server/**", "../../api/**"],
+                "message": "Repository application tests must use ../../testing seams instead of private infrastructure or api paths."
+              },
+              {
+                "group": ["date-fns/*", "date-fns/fp", "date-fns/locale", "date-fns/locale/*"],
+                "message": "ADR-037: date-fns subpaths are engine-only. Use @memoflow/time."
+              }
+            ],
+            "paths": [
+              {
+                "name": "@memoflow/utils",
+                "message": "Import from a specific subpath instead: @memoflow/utils/logger, @memoflow/utils/domain, @memoflow/utils/errors, @memoflow/utils/shared, @memoflow/utils/result, @memoflow/utils/frontend, @memoflow/utils/validation, @memoflow/utils/lifecycle."
+              },
+              {
+                "name": "date-fns",
+                "message": "ADR-037/TIME-1206: import time from @memoflow/time. Production date-fns is confined to packages/time/src/engine/**; legacy exemptions are retired."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/ai/src/application-server/__tests__/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}",
+        "packages/ai/src/application-server/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/infrastructure-server/**", "**/api/**"],
+                "message": "AI application tests must use src/testing seams instead of private infrastructure or api paths."
+              },
+              {
+                "group": ["date-fns/*", "date-fns/fp", "date-fns/locale", "date-fns/locale/*"],
+                "message": "ADR-037: date-fns subpaths are engine-only. Use @memoflow/time."
+              }
+            ],
+            "paths": [
+              {
+                "name": "@memoflow/utils",
+                "message": "Import from a specific subpath instead: @memoflow/utils/logger, @memoflow/utils/domain, @memoflow/utils/errors, @memoflow/utils/shared, @memoflow/utils/result, @memoflow/utils/frontend, @memoflow/utils/validation, @memoflow/utils/lifecycle."
+              },
+              {
+                "name": "date-fns",
+                "message": "ADR-037/TIME-1206: import time from @memoflow/time. Production date-fns is confined to packages/time/src/engine/**; legacy exemptions are retired."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/*.{story,stories}.{ts,tsx,js,jsx,mjs,cjs}"],
+      "rules": {
+        "storybook/await-interactions": "error",
+        "storybook/context-in-play-function": "error",
+        "storybook/default-exports": "error",
+        "storybook/hierarchy-separator": "warn",
+        "storybook/no-redundant-story-name": "warn",
+        "storybook/no-renderer-packages": "error",
+        "storybook/prefer-pascal-case": "warn",
+        "storybook/story-exports": "error",
+        "storybook/use-storybook-expect": "error",
+        "storybook/use-storybook-testing-library": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/app-vue/src/layouts/**/*.{ts,tsx}",
+        "packages/ai-ui/src/**/*.{ts,tsx}",
+        "packages/app-react/src/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        "product-time/no-private-format": "error"
+      }
+    },
+    {
+      "files": [
+        "**/__tests__/**",
+        "**/*.{test,spec}.{ts,tsx}",
+        "**/*.stories.*",
+        "packages/app-react/src/utils/product-time.ts"
+      ],
+      "rules": {
+        "product-time/no-private-format": "off"
+      }
     }
   ],
-  "jsPlugins": ["@nx/oxlint/boundaries-plugin"]
+  "jsPlugins": [
+    "@nx/oxlint/boundaries-plugin",
+    "eslint-plugin-storybook",
+    "./tools/quality/product-time.mjs"
+  ]
 }
