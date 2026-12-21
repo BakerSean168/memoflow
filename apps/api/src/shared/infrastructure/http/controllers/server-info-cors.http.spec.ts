@@ -73,6 +73,21 @@ function buildApp() {
 const CAPACITOR_ORIGIN = 'https://localhost';
 
 describe('M1-A server boundary over real HTTP', () => {
+  it('allows bundled email registration through the auth preflight', async () => {
+    const response = await request(buildApp())
+      .options('/api/auth/sign-up/email')
+      .set('Origin', CAPACITOR_ORIGIN)
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'content-type');
+    expect(response.status).toBe(204);
+    expect(response.headers['access-control-allow-origin']).toBe(CAPACITOR_ORIGIN);
+    expect(response.headers['access-control-allow-credentials']).toBe('true');
+    expect(response.headers['access-control-allow-methods']).toContain('POST');
+    expect(response.headers['access-control-allow-headers'].toLowerCase()).toContain(
+      'content-type',
+    );
+  });
+
   it('answers CORS preflight from the Capacitor https://localhost origin', async () => {
     const response = await request(buildApp())
       .options('/api/v1/ping')

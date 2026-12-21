@@ -14,7 +14,7 @@
     'node_modules/file-uri-to-path/**/*',
     'node_modules/undici/**/*',
   ],
-  electronVersion: '44.10.0',
+  electronVersion: '44.13.3',
   productName: 'MemoFlow',
   executableName: 'memoflow',
   extraMetadata: {

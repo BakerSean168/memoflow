@@ -11,6 +11,8 @@ export default defineConfig({
     alias: taskResolveAliases,
   },
   test: {
+    // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
+    clearMocks: false,
     name: 'task-integration',
     ...createVitestReportConfig(import.meta.dirname, 'task-integration'),
     root: import.meta.dirname,

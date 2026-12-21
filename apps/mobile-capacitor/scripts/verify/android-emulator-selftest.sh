@@ -6,7 +6,7 @@ set -euo pipefail
 
 OUT="apps/mobile-capacitor/.selftest-evidence/android-ci"
 mkdir -p "$OUT"
-APK="apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk"
+APK="${SELFTEST_APK:-apps/mobile-capacitor/android/app/build/outputs/apk/debug/app-debug.apk}"
 SERIAL="${ANDROID_SERIAL:-emulator-5554}"
 ADB=(adb -s "$SERIAL")
 

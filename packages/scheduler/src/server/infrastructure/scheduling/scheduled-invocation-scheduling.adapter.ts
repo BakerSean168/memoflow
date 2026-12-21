@@ -352,7 +352,10 @@ export class ScheduledInvocationSchedulingAdapter implements SchedulingPort {
             startedAt,
             finishedAt: this.now(),
           };
-          await repository.appendSchedulingReconcileReceipt(receipt);
+          // Startup sweeps visit every owner. A no-op must not enqueue a PowerSync PUT.
+          if (createdCount || updatedCount || deletedCount) {
+            await repository.appendSchedulingReconcileReceipt(receipt);
+          }
           return receipt;
         });
         return receipt;
@@ -375,6 +378,15 @@ export class ScheduledInvocationSchedulingAdapter implements SchedulingPort {
             retryable: failure.retryable,
           },
         };
+        // Record the failed attempt after rollback without syncing raw database errors.
+        try {
+          await this.repository.appendSchedulingReconcileReceipt({
+            ...receipt,
+            failure: { ...failure, message: failure.code },
+          });
+        } catch {
+          // Storage may itself be unavailable. Preserve the original exception.
+        }
         throw new SchedulingReconcileError(receipt, { cause: error });
       }
     });

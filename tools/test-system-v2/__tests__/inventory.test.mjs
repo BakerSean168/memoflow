@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import test from 'node:test';
 import {
   buildTestArchitecture,
@@ -13,6 +14,8 @@ import {
   buildInventory,
   classifyTest,
   collectTestFiles,
+  normalizeListedFiles,
+  parseListStdout,
 } from '../lib/test-inventory.mjs';
 
 const repositoryRoot = process.cwd();
@@ -635,4 +638,47 @@ test('inventory serialization is independent of filesystem collector order', () 
     analyzeInventory(files, collectors),
     analyzeInventory(files, [...collectors].reverse()),
   );
+});
+
+test('vitest list parsing accepts bare and project-prefixed lines and ignores reporter noise', () => {
+  // Old/single-project format is a bare path; multi-project format prefixes the
+  // project name in brackets. Reporter noise (e.g. Vitest 5 static Vite
+  // config-loader warnings) must never be mistaken for a test file.
+  const stdout = [
+    '[time] src/__tests__/facade.spec.ts',
+    'src/main.test.ts',
+    "(!) Your Vite config uses features that are unsupported by `configLoader: 'native'` (packages/task/vitest.integration.config.ts:4:58)",
+    '  - import "../test-utils/src/setup/database" without a file extension (packages/task/vitest.integration.config.ts:5:42).',
+    '',
+    ' Test Files  2 passed (2)',
+  ].join('\n');
+  assert.deepEqual(parseListStdout(stdout), ['src/__tests__/facade.spec.ts', 'src/main.test.ts']);
+});
+
+test('vitest list parsing tolerates empty output without inventing files', () => {
+  assert.deepEqual(parseListStdout(''), []);
+  assert.deepEqual(parseListStdout('\n\n'), []);
+});
+
+test('listed-file resolution stays within the config directory and never searches ancestors', async () => {
+  const timeDir = path.join(repositoryRoot, 'packages/time');
+
+  // Exact repo-relative path passes through unchanged.
+  assert.deepEqual(
+    await normalizeListedFiles(repositoryRoot, repositoryRoot, [
+      'packages/time/src/__tests__/facade.spec.ts',
+    ]),
+    ['packages/time/src/__tests__/facade.spec.ts'],
+  );
+  // A package-relative listing resolves against the config directory.
+  assert.deepEqual(
+    await normalizeListedFiles(repositoryRoot, timeDir, ['src/__tests__/facade.spec.ts']),
+    ['packages/time/src/__tests__/facade.spec.ts'],
+  );
+  // A bare name that only exists elsewhere in the repo must NOT be pulled in by
+  // searching ancestor/sibling directories; it stays unresolved under the
+  // config directory so a parsing drift fails the inventory instead of passing.
+  assert.deepEqual(await normalizeListedFiles(repositoryRoot, timeDir, ['inventory.test.mjs']), [
+    'packages/time/inventory.test.mjs',
+  ]);
 });

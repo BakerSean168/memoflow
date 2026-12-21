@@ -9,7 +9,12 @@ import type { CloudSessionStore, StoredCloudSession } from './cloud-session-stor
 
 const SESSION_CHECK_TIMEOUT_MS = 5_000;
 const cloudLogger = createLogger('DesktopCloudConnectionManager');
+const RETRY_MIN_MS = 15_000;
+const RETRY_MAX_MS = 5 * 60_000;
+const REFRESH_MAX_MS = 6 * 60 * 60_000;
 interface CloudCheck {
+  retryMs: number;
+  connected: boolean;
   profileId: string;
   accountId: string;
   controller: AbortController;
@@ -24,6 +29,7 @@ export interface DesktopCloudConnectionHooks {
 }
 
 export class DesktopCloudConnectionManager {
+  private timer?: ReturnType<typeof setTimeout>;
   private current: CloudCheck | null = null;
   private authentication: {
     profileId: string;
@@ -74,21 +80,83 @@ export class DesktopCloudConnectionManager {
       existing?.profileId === profile.profileId && existing.accountId === accountId;
     if (sameProfile && existing.task) return existing.task;
     if (!sameProfile) existing?.controller.abort();
-    const check: CloudCheck = sameProfile
-      ? existing
-      : {
-          profileId: profile.profileId,
-          accountId,
-          controller: new AbortController(),
-          token: null,
-          state: 'CHECKING',
-          task: null,
-        };
+    clearTimeout(this.timer);
+    const check = sameProfile ? existing : this.createCheck(profile.profileId, accountId);
     this.current = check;
     check.task = this.checkAndConnect(check).finally(() => {
       check.task = null;
     });
     return check.task;
+  }
+
+  private createCheck(profileId: string, accountId: string): CloudCheck {
+    return {
+      profileId,
+      accountId,
+      controller: new AbortController(),
+      token: null,
+      state: 'CHECKING',
+      task: null,
+      retryMs: RETRY_MIN_MS,
+      connected: false,
+    };
+  }
+
+  private schedule(check: CloudCheck, delay: number): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      if (!this.isCurrent(check)) return;
+      const profile = this.runtime.getActiveProfileDescriptorSync();
+      if (profile) void this.restore(profile);
+    }, delay);
+    this.timer.unref?.();
+  }
+
+  private scheduleRetry(check: CloudCheck): void {
+    this.schedule(check, check.retryMs);
+    check.retryMs = Math.min(RETRY_MAX_MS, check.retryMs * 2);
+  }
+
+  async activateAuthenticated(profileId: string, session: StoredCloudSession): Promise<void> {
+    const check = this.createCheck(profileId, session.account.id);
+    this.current = check;
+    check.token = session.token;
+    try {
+      await this.activate(check, session);
+    } catch (error) {
+      if (this.isCurrent(check)) {
+        check.state = 'OFFLINE';
+        this.scheduleRetry(check);
+      }
+      throw error;
+    }
+  }
+
+  private async activate(check: CloudCheck, session: StoredCloudSession): Promise<void> {
+    if (!this.isCurrent(check)) return;
+    if (!check.connected) {
+      await this.runtime.enableCloudSync({
+        getAccessToken: async () => {
+          if (!this.isCurrent(check)) return null;
+          const token = await this.sessions.getValidToken(check.profileId);
+          if (!this.isCurrent(check) || this.runtime.getActiveProfileId() !== check.profileId)
+            return null;
+          return token;
+        },
+        onUnauthorized: () => {
+          if (this.isCurrent(check) && !check.task && check.state === 'ONLINE') {
+            check.state = 'CHECKING';
+            this.schedule(check, RETRY_MIN_MS);
+          }
+        },
+      });
+      if (!this.isCurrent(check)) return;
+      check.connected = true;
+    }
+    check.state = 'ONLINE';
+    check.retryMs = RETRY_MIN_MS;
+    const remaining = Date.parse(session.expiresAt) - Date.now();
+    this.schedule(check, Math.max(RETRY_MIN_MS, Math.min(REFRESH_MAX_MS, remaining / 2)));
   }
 
   async cancel(): Promise<void> {
@@ -100,6 +168,7 @@ export class DesktopCloudConnectionManager {
   }
 
   private async stopBackgroundCheck(): Promise<void> {
+    clearTimeout(this.timer);
     const check = this.current;
     this.current = null;
     check?.controller.abort();
@@ -128,6 +197,9 @@ export class DesktopCloudConnectionManager {
     this.authentication = authentication;
     let cancellation: Promise<void> | null = null;
     const stopPendingSync = () => {
+      clearTimeout(this.timer);
+      this.current?.controller.abort();
+      this.current = null;
       cancellation = this.runtime.disableCloudSync();
       void cancellation.catch(() => undefined);
     };
@@ -200,7 +272,12 @@ export class DesktopCloudConnectionManager {
     try {
       const stored = await this.sessions.load(check.profileId);
       if (!this.isCurrent(check)) return 'OFFLINE';
-      if (!this.isValidLocalSession(stored, check.accountId)) {
+      // Only get-session may validate stale metadata. Sync needs a fresh expiry.
+      if (
+        !stored?.token ||
+        stored.account.id !== check.accountId ||
+        !Number.isFinite(Date.parse(stored.expiresAt))
+      ) {
         state = 'REAUTH_REQUIRED';
       } else {
         check.token = stored.token;
@@ -214,13 +291,7 @@ export class DesktopCloudConnectionManager {
           await this.sessions.refresh(check.profileId, remote);
           if (!this.isCurrent(check)) return 'OFFLINE';
           stage = 'power_sync_activation';
-          await this.runtime.enableCloudSync({
-            getAccessToken: async () => {
-              if (!this.isCurrent(check)) return null;
-              const token = await this.sessions.getValidToken(check.profileId);
-              return this.isCurrent(check) ? token : null;
-            },
-          });
+          await this.activate(check, remote);
           state = 'ONLINE';
         }
       }
@@ -240,6 +311,11 @@ export class DesktopCloudConnectionManager {
     }
     if (!this.isCurrent(check)) return 'OFFLINE';
     check.state = state;
+    if (state === 'OFFLINE') this.scheduleRetry(check);
+    else if (state !== 'ONLINE' && check.connected) {
+      check.connected = false;
+      await this.runtime.disableCloudSync();
+    }
     if (state === 'ONLINE') {
       try {
         this.hooks.onSessionRestored?.(check.profileId);

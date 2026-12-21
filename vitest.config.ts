@@ -57,6 +57,8 @@ export default defineConfig({
     // Global test settings.
     // Projects with no tests must be explicit exceptions in governance tooling.
     globals: true,
+    // Vitest 5 defaults `clearMocks` to true; keep the Vitest 4 semantics.
+    clearMocks: false,
     passWithNoTests: false,
 
     // Bail early in CI environments

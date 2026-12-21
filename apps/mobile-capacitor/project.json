@@ -22,6 +22,15 @@
         "cwd": "apps/mobile-capacitor"
       }
     },
+    "build-login-evidence-page": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["web:build"],
+      "options": {
+        "command": "node ./scripts/build-login-evidence-page.mjs",
+        "cwd": "apps/mobile-capacitor"
+      }
+    },
     "sync": {
       "executor": "nx:run-commands",
       "cache": false,

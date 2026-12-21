@@ -372,13 +372,16 @@ test('desktop release aggregation selects only platform assets from mixed run ar
 });
 
 test('desktop packaging has one stable product identity and one native rebuild owner', async () => {
-  const [packageText, builderText, projectText, workflow, nativeRebuildHelper] = await Promise.all([
-    readRepoFile('apps/desktop/package.json'),
-    readRepoFile('apps/desktop/electron-builder.json5'),
-    readRepoFile('apps/desktop/project.json'),
-    readRepoFile('.github/workflows/release-assets.yml'),
-    readRepoFile('apps/desktop/scripts/rebuild-native-dependencies.mjs'),
-  ]);
+  const [rootPackageText, packageText, builderText, projectText, workflow, nativeRebuildHelper] =
+    await Promise.all([
+      readRepoFile('package.json'),
+      readRepoFile('apps/desktop/package.json'),
+      readRepoFile('apps/desktop/electron-builder.json5'),
+      readRepoFile('apps/desktop/project.json'),
+      readRepoFile('.github/workflows/release-assets.yml'),
+      readRepoFile('apps/desktop/scripts/rebuild-native-dependencies.mjs'),
+    ]);
+  const rootPackageJson = JSON.parse(rootPackageText);
   const packageJson = JSON.parse(packageText);
   const project = JSON.parse(projectText);
 
@@ -395,6 +398,37 @@ test('desktop packaging has one stable product identity and one native rebuild o
   assert.equal(builder.extraMetadata.desktopName, packageJson.desktopName);
   assert.equal(builder.linux.syncDesktopName, true);
   assert.equal(builder.npmRebuild, false);
+  // Electron is pinned in three places. The release lanes check out
+  // release-tooling and release-source separately, so the packaging pin in
+  // electron-builder.json5 cannot be derived from a single package.json: drift
+  // between them silently packages the wrong runtime or rebuilds native modules
+  // against the wrong ABI. Every pin moves together in one commit or this fails.
+  const electronPins = {
+    'package.json devDependencies.electron': rootPackageJson.devDependencies?.electron,
+    'apps/desktop/package.json devDependencies.electron': packageJson.devDependencies?.electron,
+    'electron-builder.json5 electronVersion': builder.electronVersion,
+  };
+  const pinnedElectronVersions = new Set(Object.values(electronPins));
+  assert.equal(
+    pinnedElectronVersions.size,
+    1,
+    `Electron version pins drifted apart: ${JSON.stringify(electronPins)}`,
+  );
+  const [pinnedElectronVersion] = pinnedElectronVersions;
+  assert.match(pinnedElectronVersion, /^\d+\.\d+\.\d+$/u);
+  // electron-builder and its squirrel target are a paired pin: the app-builder-lib
+  // peer resolution breaks when only one of them moves.
+  assert.equal(
+    packageJson.devDependencies?.['electron-builder-squirrel-windows'],
+    packageJson.devDependencies?.['electron-builder'],
+  );
+  // better-sqlite3 is rebuilt for the Electron ABI, so it must stay an exact pin
+  // and stay inside the rebuild helper's module list.
+  const betterSqlite3Pin = packageJson.dependencies?.['better-sqlite3'];
+  assert.match(betterSqlite3Pin, /^\d+\.\d+\.\d+$/u);
+  // The native rebuild helper reads electronVersion from package.json instead of
+  // duplicating it, so it must not regress into its own literal.
+  assert.doesNotMatch(nativeRebuildHelper, /electronVersion\s*[:=]\s*['"]\d/u);
   assert.equal(builder.win.icon, '../../packages/assets/dist/images/logos/MemoFlow.ico');
   assert.equal(builder.linux.icon, '../../packages/assets/dist/images/logos/MemoFlow-512.png');
   // Tray and window icons must ship as real files. @memoflow/assets is bundled

@@ -14,6 +14,8 @@ export default defineConfig({
   },
   test: {
     environment: 'happy-dom',
+    // Vitest 5 defaults `clearMocks` to true; keep the Vitest 4 semantics.
+    clearMocks: false,
     include: ['src/**/*.spec.ts'],
   },
 });

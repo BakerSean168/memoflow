@@ -590,7 +590,7 @@ describe('local-v2 interaction upload immutability', () => {
     expect(routineInteraction.upsert).toHaveBeenLastCalledWith(
       expect.objectContaining({ where: { idempotencyKey: 'command-1' }, update: {} }),
     );
-    expect(routineInteraction.upsert.mock.results[0].value).resolves.toEqual(
+    await expect(routineInteraction.upsert.mock.results[0].value).resolves.toEqual(
       await routineInteraction.upsert.mock.results[1].value,
     );
   });
