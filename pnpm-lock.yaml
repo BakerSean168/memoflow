@@ -621,6 +621,9 @@ importers:
       '@memoflow/data-portability-contracts':
         specifier: workspace:*
         version: link:../../packages/data-portability-contracts
+      '@memoflow/database':
+        specifier: workspace:*
+        version: link:../../packages/database
       '@memoflow/desktop-contracts':
         specifier: workspace:*
         version: link:../../packages/desktop-contracts
