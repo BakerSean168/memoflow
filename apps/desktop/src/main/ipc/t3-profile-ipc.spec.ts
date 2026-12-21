@@ -256,6 +256,33 @@ describe('T3 native view', () => {
     expect(open({ url }).action).toBe('deny');
     expect(shell.openExternal).not.toHaveBeenCalled();
   });
+  it.each(['tools', 'chat'] as const)(
+    'does not recreate %s when locked during authentication',
+    async (surface) => {
+      const { send, connection, controller, pages } = fixture();
+      connection.authenticate.mockImplementationOnce(async () => controller.abort());
+      expect(await send({ surface })).toMatchObject({
+        ok: false,
+        error: { code: 'PROFILE_CHANGED' },
+      });
+      expect(pages).toHaveLength(1);
+      const page = pages[0]![0];
+      expect(page.webContents.close).toHaveBeenCalledOnce();
+      expect(page.webContents.loadURL).not.toHaveBeenCalled();
+      expect(page.setVisible).not.toHaveBeenCalledWith(true);
+    },
+  );
+
+  it('drops the old Tools page before loading it if the account changes during sign-in', async () => {
+    const { send, connection, profiles, pages } = fixture();
+    connection.authenticate.mockImplementationOnce(async () => {
+      profiles.getProfileGeneration.mockReturnValue(2);
+    });
+    expect((await send({ surface: 'tools' })).ok).toBe(false);
+    expect(pages[0]![0].webContents.loadURL).not.toHaveBeenCalled();
+    expect(pages[0]![0].webContents.close).toHaveBeenCalledOnce();
+  });
+
   it('drops a launch after switching accounts', async () => {
     const { send, profiles, pages } = fixture();
     const result = send();
