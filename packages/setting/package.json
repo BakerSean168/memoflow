@@ -38,7 +38,7 @@
     "@memoflow/transport-contracts": "workspace:*"
   },
   "devDependencies": {
-    "@powersync/node": "1.1.0",
+    "@powersync/node": "1.4.1",
     "@types/express": "^5.0.0",
     "@memoflow/powersync-schema": "workspace:*"
   }
