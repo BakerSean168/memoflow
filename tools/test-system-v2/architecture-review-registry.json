@@ -68,14 +68,14 @@
         "testRole": "behavior"
       },
       "decision": "retain",
-      "behavior": "Migrator URL 合成、SQL 目录探测、命令顺序",
+      "behavior": "Migrator URL 合成、SQL 目录探测、命令顺序与基础索引参数",
       "assertionEvidence": ["keeps schema reconciliation and smoke verification ordered"],
       "reason": "没有执行真实 SQL migration，不能代替数据库迁移 E2E",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "55826273e8028d506273e7c8827e004c0178b523ea3fa552472e1e121e18236b"
+      "sourceSha256": "c3e73c0385b6f0cb99f6015cf70e18b8bbccbe56c5e3ee451d82045bcdfb8975"
     },
     {
       "path": "packages/database/src/schema/account-setting-cutover.integration.test.ts",
