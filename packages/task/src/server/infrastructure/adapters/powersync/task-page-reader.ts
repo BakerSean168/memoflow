@@ -28,7 +28,7 @@ type Time = Awaited<ReturnType<UserTimeContextPort['getUserTimeContext']>>;
 const planColumns =
   'id, identity_id, name, status, outcome, completion_policy, importance, schedule, version, created_at, updated_at, deleted_at, archived_at, NULL AS description, NULL AS closed_at, NULL AS abandoned_reason, NULL AS reminder_config, NULL AS goal_id, NULL AS key_result_id, NULL AS goal_record_value, NULL AS goal_progress_trigger, NULL AS checklist';
 const occurrenceColumns =
-  "id, plan_id, identity_id, occurrence_key, schedule_date, schedule_timing, importance_snapshot, status, actual_start_at, version, created_at, updated_at, deleted_at, NULL AS result, '[]' AS checklist_state";
+  "id, plan_id, identity_id, occurrence_key, schedule_date, schedule_timing, importance_snapshot, status, actual_start_at, version, created_at, updated_at, deleted_at, '[]' AS checklist_state";
 /** Task owner read snapshots: bounded SQL, current Product Time, no occurrence generation. */
 export function createTaskPowerSyncReadQueries(
   db: IElectronDatabase,
@@ -93,15 +93,19 @@ export function createTaskPowerSyncReadQueries(
     time: Time,
     asOf?: number,
   ) {
-    const metadata = await tx.getAll<{ id: string; oversized: number }>(
-      `SELECT o.id, (length(CAST(o.schedule_timing AS BLOB)) > 32768) AS oversized FROM task_occurrences o JOIN task_plans p ON p.id = o.plan_id AND p.identity_id = o.identity_id AND p.deleted_at IS NULL WHERE o.identity_id = ? AND o.deleted_at IS NULL ${where} ORDER BY o.schedule_date ASC, o.id ASC LIMIT ?`,
+    const metadata = await tx.getAll<{ id: string; status: string; oversized: number }>(
+      `SELECT o.id, o.status, (length(CAST(o.schedule_timing AS BLOB)) > 32768) AS oversized FROM task_occurrences o JOIN task_plans p ON p.id = o.plan_id AND p.identity_id = o.identity_id AND p.deleted_at IS NULL WHERE o.identity_id = ? AND o.deleted_at IS NULL ${where} ORDER BY o.schedule_date ASC, o.id ASC LIMIT ?`,
       [owner, ...params, limit],
     );
     if (metadata.some((row) => row.oversized)) throw new ReadLimitError();
     const result = [];
-    for (const { id } of metadata) {
+    for (const { id, status } of metadata) {
+      // Terminal states require a result. Exclude private notes and Goal snapshots.
+      const resultColumn = ['Completed', 'Missed', 'Skipped'].includes(status)
+        ? "json_object('kind', json_extract(result, '$.kind'), 'recordedAt', json_extract(result, '$.recordedAt'))"
+        : 'NULL';
       const row = await tx.get<PowerSyncTaskOccurrenceRow>(
-        `SELECT ${occurrenceColumns} FROM task_occurrences WHERE identity_id = ? AND id = ?`,
+        `SELECT ${occurrenceColumns}, ${resultColumn} AS result FROM task_occurrences WHERE identity_id = ? AND id = ?`,
         [owner, id],
       );
       result.push(
