@@ -33,6 +33,9 @@
     ]
   },
   "targetDefaults": {
+    "lint-oxc": {
+      "inputs": ["...", { "externalDependencies": ["@nx/oxlint", "eslint-plugin-storybook"] }]
+    },
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["production", "^production"],
