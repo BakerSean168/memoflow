@@ -1,3 +1,9 @@
+import {
+  createWorkspaceTabReader,
+  tabKey,
+  tabOperations,
+  type WorkspaceWindow,
+} from './t3-workspace-tabs';
 import { randomUUID } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -33,6 +39,7 @@ type Dependencies = Pick<
 
 /** Supplied by the authenticated T3 host, never by tool arguments. */
 export interface T3BusinessCaller {
+  workspace?: WorkspaceWindow;
   threadId: string;
   runId: string;
   agentId: string;
@@ -194,6 +201,42 @@ export function createT3BusinessTools(deps: Dependencies) {
       knowledgeNoteWrites,
       writeCall,
     });
+    for (const name of tabOperations) {
+      const active = name === 'workspace_get_active_tab';
+      const operation = active ? 'workspace.active_tab' : 'workspace.list_tabs';
+      tools.set(name, {
+        description: active
+          ? 'Ask to read the current visible Goal or Task tab, not the message references.'
+          : 'Ask to list open Goal and Task tabs only when the user requests them. Never use to restore removed references.',
+        readOnly: true,
+        inputSchema: z.strictObject({}),
+        outputSchema: z.strictObject({
+          tabs: z
+            .array(tabKey.extend({ name: z.string().min(1).max(160), source: z.literal('tab') }))
+            .max(active ? 1 : 30),
+        }),
+        async call() {
+          const window = caller?.workspace;
+          if (!caller || !window || !window.isLive(caller.threadId))
+            throw new GatewayReadError('FORBIDDEN');
+          const read = createWorkspaceTabReader({
+            isLive: (c) => !signal.aborted && deps.isActive() && window.isLive(c.threadId),
+            snapshot: (_, op) => window.snapshot(op),
+            readOwnedTitle: async (_, key) =>
+              context.executeAuthorized(key.kind + '.read', name, async () => {
+                const budget = { signal, deadlineAt: context.deadlineAt };
+                const row =
+                  key.kind === 'goal'
+                    ? await reads.goal.getGoal(key.id, context, budget)
+                    : await reads.task.getTaskPlan(key.id, context, budget);
+                return row?.id === key.id ? row.name : null;
+              }),
+          });
+          const tabs = await context.executeAuthorized(operation, name, () => read(name, caller));
+          return { content: [], structuredContent: { tabs } };
+        },
+      });
+    }
     return { tools, check };
   }
 
@@ -217,7 +260,8 @@ export function createT3BusinessTools(deps: Dependencies) {
     if (!tool) throw new GatewayReadError('FORBIDDEN');
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) throw new GatewayReadError('VALIDATION_ERROR');
-    const result = await tool.call(parsed.data).catch(() => {
+    const result = await tool.call(parsed.data).catch((error) => {
+      if (error instanceof GatewayReadError) throw error;
       throw new GatewayReadError('INTERNAL_ERROR');
     });
     check();

@@ -319,11 +319,8 @@ export default defineConfig(({ command, mode }) => {
             },
           },
         },
-        preload: {
-          input: {
-            preload: path.resolve(configDir, 'src/preload/preload.ts'),
-            't3-references': path.resolve(configDir, 'src/preload/t3-references.ts'),
-          },
+        preload: ['preload', 't3-references'].map((name) => ({
+          input: { [name]: path.resolve(configDir, 'src/preload', name + '.ts') },
           vite: {
             build: {
               outDir: 'dist-electron',
@@ -332,8 +329,7 @@ export default defineConfig(({ command, mode }) => {
               rolldownOptions: {
                 external: nativeModules,
                 output: {
-                  format: 'cjs',
-                  inlineDynamicImports: false,
+                  format: 'cjs' as const,
                   entryFileNames: '[name].cjs',
                 },
               },
@@ -342,7 +338,7 @@ export default defineConfig(({ command, mode }) => {
               exclude: [...nativeModules, ...workspacePkgs],
             },
           },
-        },
+        })),
         renderer: process.env.NODE_ENV === 'test' ? undefined : {},
       }),
       nxReadySignal(),

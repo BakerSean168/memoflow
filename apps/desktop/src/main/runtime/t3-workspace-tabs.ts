@@ -1,12 +1,22 @@
+import { z } from 'zod';
 import type { T3BusinessCaller } from './t3-business-tools';
 
-type TabKey = { kind: 'goal' | 'task' | 'schedule' | 'note'; id: string };
-type Operation = 'workspace_get_active_tab' | 'workspace_list_tabs';
+export const tabKey = z.strictObject({
+  kind: z.enum(['goal', 'task']),
+  id: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+});
+type TabKey = z.infer<typeof tabKey>;
+export const tabOperations = ['workspace_get_active_tab', 'workspace_list_tabs'] as const;
+type Operation = (typeof tabOperations)[number];
+export interface WorkspaceWindow {
+  isLive(threadId: string): boolean;
+  snapshot(operation: Operation): Promise<readonly TabKey[]>;
+}
+export const workspaceWindows = new WeakMap<object, WorkspaceWindow>();
 
-/** The host supplies a window bound to this live caller, never a renderer-supplied window id. */
+/** Called inside the authorized operation. The host supplies a window bound to this live caller, never a renderer-supplied window id. */
 export function createWorkspaceTabReader(ports: {
   isLive(caller: T3BusinessCaller): boolean;
-  authorize(caller: T3BusinessCaller, operation: Operation): Promise<boolean>;
   snapshot(caller: T3BusinessCaller, operation: Operation): Promise<readonly TabKey[]>;
   readOwnedTitle(caller: T3BusinessCaller, key: TabKey): Promise<string | null>;
 }) {
@@ -14,8 +24,6 @@ export function createWorkspaceTabReader(ports: {
     const check = () => {
       if (caller.signal.aborted || !ports.isLive(caller)) throw new Error('FORBIDDEN');
     };
-    check();
-    if (!(await ports.authorize(caller, operation))) throw new Error('FORBIDDEN');
     check();
     const keys = await ports.snapshot(caller, operation);
     check();

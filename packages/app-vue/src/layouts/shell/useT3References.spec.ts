@@ -63,6 +63,9 @@ describe('T3 references', () => {
         }
       ).memoFlowReferenceLookup(r, 'owner');
     const key = { kind: 'goal', id: 'g-1' };
+    expect(await lookup({ action: 'tabKeys' })).toEqual([key]);
+    expect(await lookup({ action: 'activeKeys' })).toEqual([key]);
+    expect(getGoal).not.toHaveBeenCalled();
     const goal = { ...key, name: '发布', source: 'tab' };
     expect(await lookup({ action: 'active' })).toEqual([goal]);
     expect(await lookup({ action: 'search', query: '发布' })).toEqual([

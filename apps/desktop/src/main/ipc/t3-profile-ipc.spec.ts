@@ -1,3 +1,4 @@
+import { workspaceWindows } from '../runtime/t3-workspace-tabs';
 import { EventEmitter } from 'node:events';
 import { ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
@@ -48,6 +49,7 @@ function fixture(ready = true) {
   });
   const controller = new AbortController();
   const connection = {
+    environmentId: 'local',
     httpBaseUrl: 'http://127.0.0.1:4001',
     signal: controller.signal,
     closed: Promise.resolve(),
@@ -321,4 +323,20 @@ it('limits reference requests to the active chat frame and drops replies after a
   profiles.getProfileGeneration.mockReturnValue(2);
   expect(await pending).toBeNull();
   expect(await handle(event, request)).toBeNull();
+});
+
+it('binds workspace keys to the active local chat only', async () => {
+  const { send, pages, connection, sender, controller } = fixture();
+  await send();
+  const web = pages[0]![0].webContents;
+  const view = workspaceWindows.get(connection)!;
+  web.getURL.mockReturnValue('http://127.0.0.1:4001/local/thread-1');
+  expect(view.isLive('thread-1')).toBe(true);
+  expect(view.isLive('thread-2')).toBe(false);
+  sender.executeJavaScript.mockResolvedValueOnce([{ kind: 'goal', id: 'g' }]);
+  expect(await view.snapshot('workspace_list_tabs')).toEqual([{ kind: 'goal', id: 'g' }]);
+  web.getURL.mockReturnValue('http://127.0.0.1:4001/remote/thread-1');
+  expect(view.isLive('thread-1')).toBe(false);
+  controller.abort();
+  expect(workspaceWindows.has(connection)).toBe(false);
 });

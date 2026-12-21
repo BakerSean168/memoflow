@@ -12,6 +12,8 @@ import type { useShellRouterSync } from './useShellRouterSync';
 type Key = { kind: 'goal' | 'task' | 'schedule' | 'note'; id: string };
 type Item = Key & { name: string; source: 'tab' | 'search' };
 type Request =
+  | { action: 'activeKeys' }
+  | { action: 'tabKeys' }
   | { action: 'active' }
   | { action: 'search'; query: string }
   | { action: 'resolve'; keys: Key[] }
@@ -43,11 +45,20 @@ export function useT3References(sync: ReturnType<typeof useShellRouterSync>) {
     access?.value?.unlockState === 'UNLOCKED' && access.value.profile?.profileId;
   const active = () =>
     store.rightPanelOpen && store.panelSurface === 'business' ? tabObject(store.activeTab) : null;
-  async function lookup(request: Request, identity: string): Promise<(Item | null)[] | null> {
+  async function lookup(request: Request, identity: string): Promise<Key[] | null> {
     const owner = profile();
     const valid = (): boolean =>
       !!owner && owner === profile() && host.memoFlowReferenceLookup === lookup;
     if (!valid() || !identity) return null;
+    if (request.action === 'activeKeys') {
+      const key = active();
+      return key ? [key] : [];
+    }
+    if (request.action === 'tabKeys')
+      return store.tabs
+        .map(tabObject)
+        .filter((k): k is Key => !!k)
+        .slice(0, 30);
     const owned = (row: { identityId: string; deletedAt?: number | null }) =>
       row.identityId === identity && row.deletedAt == null;
     let scan: ReturnType<NonNullable<typeof notes>['scanLocalVault']> | undefined;
@@ -91,7 +102,7 @@ export function useT3References(sync: ReturnType<typeof useShellRouterSync>) {
         await sync.openModule(kind, routes[kind] + encodeURIComponent(id));
         if (valid()) store.showBusinessSurface();
       }
-      return valid() ? refs : null;
+      return valid() ? refs.filter((ref): ref is Item => !!ref) : null;
     }
     const query = request.query.trim();
     const matches = (ref: Item) => ref.name.toLowerCase().includes(query.toLowerCase());

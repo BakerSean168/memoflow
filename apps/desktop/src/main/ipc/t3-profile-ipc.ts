@@ -1,3 +1,4 @@
+import { workspaceWindows, tabKey } from '../runtime/t3-workspace-tabs';
 import path from 'node:path';
 import { resolvePreloadPath } from '../utils/resolve-preload-path';
 import { bindReferences } from './t3-references';
@@ -75,6 +76,7 @@ export function createViews(
   function destroy() {
     if (disposed) return;
     disposed = true;
+    workspaceWindows.delete(connection);
     cancelPopup?.();
     connection.signal.removeEventListener('abort', destroy);
     owner.removeListener('closed', destroy);
@@ -184,6 +186,33 @@ export function createViews(
         if (!isLocal(url)) event.preventDefault();
       });
       if (surface === 'chat') {
+        workspaceWindows.set(connection, {
+          isLive(threadId) {
+            if (!connection.environmentId || !isActive(web)) return false;
+            const path = new URL(web.getURL()).pathname;
+            return (
+              path ===
+              '/' +
+                encodeURIComponent(connection.environmentId) +
+                '/' +
+                encodeURIComponent(threadId)
+            );
+          },
+          async snapshot(operation) {
+            const action = operation === 'workspace_get_active_tab' ? 'activeKeys' : 'tabKeys';
+            const identity = currentIdentity();
+            if (!identity || !isActive(web)) throw new Error('FORBIDDEN');
+            const keys = await owner.webContents.executeJavaScript(
+              'window.memoFlowReferenceLookup?.(' +
+                JSON.stringify({ action }) +
+                ',' +
+                JSON.stringify(identity) +
+                ')',
+            );
+            if (identity !== currentIdentity() || !isActive(web)) throw new Error('FORBIDDEN');
+            return z.array(tabKey).max(30).parse(keys);
+          },
+        });
         bindReferences(web, owner.webContents, () => isActive(web), currentIdentity);
         web.on('did-navigate-in-page', (_event, url, main) => {
           if (!isActive(web) || !isLocal(url)) return;
