@@ -432,6 +432,8 @@ async function mountAppShaped(initialPath = '/') {
 }
 
 beforeEach(() => {
+  confirmState.calls.length = 0;
+  confirmState.answer = false;
   hostState.desktop = false;
   badgeState.goal = 0;
   badgeState.task = 0;
@@ -644,35 +646,61 @@ describe('MobileShell slice 2 — three-entry bottom bar', () => {
     expect(wrapper.find('[data-testid="goal-route-probe"]').exists()).toBe(true);
   });
 
+  it('asks once for an approved dirty section switch', async () => {
+    confirmState.answer = true;
+    const { wrapper, router, store } = await mountHost('/goals');
+    store.setSurfaceStatus('dirty');
+    await wrapper.get('[data-testid="mobile-tab-me"]').trigger('click');
+    await flushPromises();
+    expect(confirmState.calls).toHaveLength(1);
+    expect(router.currentRoute.value.fullPath).toBe(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
+  });
+
   it('replaces history on a first-level switch so repeated taps never stack entries', async () => {
     const { wrapper, router } = await mountHost('/');
-    const meTab = wrapper.get('[data-testid="mobile-tab-me"]');
-    const aiTab = wrapper.get('[data-testid="mobile-tab-ai"]');
-    const businessTab = wrapper.get('[data-testid="mobile-tab-business"]');
+    const history = router.options.history;
+    const push = vi.spyOn(history, 'push');
+    const replace = vi.spyOn(history, 'replace');
 
-    await meTab.trigger('click');
-    await flushPromises();
+    // trigger() only waits for Vue's next tick. During a burst earlier
+    // navigations can be cancelled, so wait for the successful commit.
+    async function switchTabs(...tabs: string[]): Promise<void> {
+      const committed = new Promise<void>((resolve) => {
+        const stop = router.afterEach((_to, _from, failure) => {
+          if (failure) return;
+          stop();
+          resolve();
+        });
+      });
+      for (const tab of tabs) {
+        await wrapper.get(`[data-testid="mobile-tab-${tab}"]`).trigger('click');
+      }
+      await committed;
+      await nextTick();
+    }
+
+    await switchTabs('me');
     expect(router.currentRoute.value.fullPath).toBe(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
     expect(wrapper.get('[data-testid="mobile-shell"]').attributes('data-mobile-section')).toBe(
       'me',
     );
 
-    await aiTab.trigger('click');
-    await flushPromises();
+    await switchTabs('ai');
     expect(router.currentRoute.value.fullPath).toBe(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
 
-    await meTab.trigger('click');
-    await aiTab.trigger('click');
-    await businessTab.trigger('click');
-    await flushPromises();
+    await switchTabs('me', 'ai', 'business');
     expect(router.currentRoute.value.fullPath).toBe('/');
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalled();
 
-    // Re-tapping the selected root is a no-op and never adds a history entry.
-    const before = router.currentRoute.value.fullPath;
+    // Re-tapping the selected root is a no-op.
+    const navigate = vi.spyOn(router, 'replace');
+    const businessTab = wrapper.get('[data-testid="mobile-tab-business"]');
     await businessTab.trigger('click');
     await businessTab.trigger('click');
     await flushPromises();
-    expect(router.currentRoute.value.fullPath).toBe(before);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.fullPath).toBe('/');
   });
 
   it('keeps one mounted page at a time — the previous route is swapped, not cached', async () => {

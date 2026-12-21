@@ -54,6 +54,7 @@ async function run() {
     await views.show(surface, bounds, () => true);
     const [view] = owner.contentView.children.filter((child) => child.getVisible());
     if (surface === 'chat') chat = view;
+    view.webContents.setBackgroundThrottling(false);
     const web = view.webContents;
     let state;
     for (let i = 0; i < 60; i++) {
@@ -67,6 +68,41 @@ async function run() {
           (state.path === route && state.settings))
       )
         break;
+    }
+    if (surface === 'chat') {
+      // The preloaded view may initially use the narrow sidebar sheet.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await web.executeJavaScript(`(() => {
+        const toggle = document.querySelector('[data-sidebar-control] [data-sidebar="trigger"]');
+        if (toggle?.ariaPressed === 'false') toggle.click();
+      })()`);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const compact = await web.executeJavaScript(`(() => {
+        const toggle = document.querySelector('[data-sidebar-control] [data-sidebar="trigger"]');
+        const search = document.querySelector('[data-app-sidebar] input[type="search"]');
+        const visible = el => el.getClientRects().length > 0;
+        const center = el => el.getBoundingClientRect().top + el.offsetHeight / 2;
+        if (!toggle || !search || toggle.ariaPressed !== "true") return false;
+        if (Math.abs(center(toggle) - center(search)) > 2) return false;
+        if ([...document.querySelectorAll('[data-app-sidebar] a[href="/"]')].some(visible)) return false;
+        const footer = document.querySelectorAll('[data-app-sidebar] [data-slot="sidebar-footer"] button[data-size="icon"]');
+        if ([...footer].filter(visible).length !== 4) return false;
+        const glyph = document.querySelector('[data-app-sidebar] [data-slot="combobox-trigger"] > .lucide-list-filter');
+        if (!glyph || !visible(glyph) || [...glyph.querySelectorAll('path')].filter(visible).length !== 3) return false;
+        toggle.click();
+        return true;
+      })()`);
+      if (!compact) throw new Error('Unexpected chat sidebar layout');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const collapsed = await web.executeJavaScript(`(() => {
+        const toggle = document.querySelector('[data-sidebar-control] [data-sidebar="trigger"]');
+        const create = document.querySelector('[data-mf-new-thread]');
+        if (!create?.offsetWidth || create.disabled || toggle.ariaPressed !== 'false') return false;
+        const rect = create.getBoundingClientRect();
+        if (rect.left < toggle.getBoundingClientRect().right || rect.left > 100) return false;
+        return true;
+      })()`);
+      if (!collapsed) throw new Error('Missing collapsed chat controls');
     }
     console.log(route, state);
     if (surface === 'providers') {

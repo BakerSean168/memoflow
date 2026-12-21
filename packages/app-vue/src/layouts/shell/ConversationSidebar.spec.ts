@@ -103,8 +103,11 @@ const groups = [
 
 /** 右键菜单内容渲染在 body 的 portal 里（reka ContextMenu）。 */
 async function openRowMenu(wrapper: ReturnType<typeof mount>, id: string) {
-  await wrapper.get(`[data-keyboard-item="${id}"]`).trigger('contextmenu');
-  await flushPromises();
+  const row = wrapper.get(`[data-keyboard-item="${id}"]`);
+  row.element.dispatchEvent(
+    new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }),
+  );
+  await vi.waitFor(() => expect(menuItem('conversation-context-delete')).not.toBeNull());
 }
 function menuItem(testId: string): HTMLElement | null {
   return document.body.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
@@ -154,7 +157,7 @@ describe('ConversationSidebar attention', () => {
       // 运行中的会话不出现归档主操作，保留状态图标（T3 同款单槽位）。
       expect(rows[0]!.find('[data-testid="conversation-archive"]').exists()).toBe(false);
       expect(rows[0]!.find('[data-testid="shell-conversation-status"]').exists()).toBe(true);
-      const archive = rows[1]!.get('[data-testid="conversation-archive"]');
+      const archive = rows[1]!.get<HTMLButtonElement>('[data-testid="conversation-archive"]');
       expect(archive.classes()).toEqual(
         expect.arrayContaining([
           'opacity-0',
@@ -165,7 +168,8 @@ describe('ConversationSidebar attention', () => {
         ]),
       );
       expect(archive.attributes('aria-label')).toBe('Archive');
-      await archive.trigger('click');
+      expect(archive.element.disabled).toBe(false);
+      archive.element.click();
       expect(wrapper.emitted('archive-conversation')).toEqual([['b']]);
       expect(wrapper.emitted('select-conversation')).toBeUndefined();
       expect(confirm).not.toHaveBeenCalled();

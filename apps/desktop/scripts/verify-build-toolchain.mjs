@@ -2,10 +2,21 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { electronExternalWorkspacePackages } from '../runtime-external.config.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = path.resolve(scriptDir, '../../..');
 const require = createRequire(import.meta.url);
+
+// Vite leaves these imports in main.cjs. Unpacked launches rely on pnpm's
+// desktop links before electron-builder stages any workspace files.
+const desktopPackage = JSON.parse(await readFile(path.join(scriptDir, '../package.json'), 'utf8'));
+for (const name of electronExternalWorkspacePackages) {
+  if (!desktopPackage.dependencies?.[name]?.startsWith('workspace:')) {
+    throw new Error(`Desktop must declare external runtime dependency ${name} in dependencies`);
+  }
+  require.resolve(name);
+}
 
 const rootPackage = JSON.parse(await readFile(path.join(workspaceRoot, 'package.json'), 'utf8'));
 const workspaceConfig = await readFile(path.join(workspaceRoot, 'pnpm-workspace.yaml'), 'utf8');

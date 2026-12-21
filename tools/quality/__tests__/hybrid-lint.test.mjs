@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile, rm, readFile } from 'node:fs/promises';
+import { mkdir, writeFile, rm, rmdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import storybook from 'eslint-plugin-storybook';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isResidual, listResidualFiles } from '../eslint-residual.mjs';
 import { assertBoundaryPolicyMatches } from '../oxlint-policy.mjs';
@@ -28,7 +29,9 @@ const policy = { moduleBoundaryOptions, boundaryAllowOverrides, boundaryDisabled
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const oxlint = path.join(root, 'node_modules', '.bin', 'oxlint');
 const eslint = path.join(root, 'node_modules', 'eslint', 'bin', 'eslint.js');
-const runOx = (file) => spawnSync(oxlint, ['--quiet', file], { cwd: root, encoding: 'utf8' });
+// GitHub annotations omit the help text asserted by the parity probes.
+const runOx = (file) =>
+  spawnSync(oxlint, ['--quiet', '--format=default', file], { cwd: root, encoding: 'utf8' });
 const runEs = (file) =>
   spawnSync(process.execPath, [eslint, file], { cwd: root, encoding: 'utf8' });
 
@@ -95,9 +98,9 @@ async function probeIn(file, content, execute) {
     await rm(destination, { force: true });
     for (const dir of created) {
       try {
-        await rm(dir, { recursive: true, force: true });
+        await rmdir(dir);
       } catch {
-        // already gone: leave it for the next run
+        // Never delete files created concurrently.
       }
     }
   }
@@ -158,17 +161,17 @@ test('eslint.config.ts derives every boundary rule from the canonical policy mod
   }
 });
 
-test('residual selection retains Vue templates, Storybook, product time and JSON rule owners', () => {
+test('residual selection retains only Vue and nested JSON owners', () => {
   assert.equal(isResidual('packages/app-vue/src/modules/setting/components/AISettings.vue'), true);
-  assert.equal(isResidual('packages/ai-ui/src/composables/useAIChatView.ts'), true);
-  assert.equal(isResidual('packages/app-react/src/hooks/useTime.tsx'), true);
-  assert.equal(isResidual('apps/storybook/src/MyCard.stories.ts'), true);
+  assert.equal(isResidual('packages/ai-ui/src/composables/useAIChatView.ts'), false);
+  assert.equal(isResidual('packages/app-react/src/hooks/useTime.tsx'), false);
+  assert.equal(isResidual('apps/storybook/src/MyCard.stories.ts'), false);
   assert.equal(isResidual('packages/patterns/tsconfig.json'), true);
   assert.equal(isResidual('packages/ai/src/server/application/provider.ts'), false);
   const paths = listResidualFiles(root);
   assert.ok(paths.length > 500);
   assert.ok(paths.some((p) => p.endsWith('.vue')));
-  assert.ok(paths.some((p) => p.endsWith('.stories.ts')));
+  assert.ok(paths.every((p) => /\.(vue|json)$/u.test(p)));
 });
 
 test('Oxlint must reject AI client importing forbidden Task server package', async () => {
@@ -197,12 +200,20 @@ test('Oxlint must reject production test-only imports while allowing the test se
   assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
 });
 
-// ============ S0 coverage matrix: allow/deny samples per residual class ============
-// Deny cases assert the ESLint owner fails with its rule id; allow cases assert
-// the same owner passes. Each case also records the Oxlint outcome. Oxlint 1.98
-// still has no parser/rule for Vue templates, Storybook stories, the custom
-// product-time AST, application-test import seams or JSON dependency checks, so
-// the Oxlint side is 无对应 (no diagnostic / no files) rather than a false pass.
+// Run the same inputs through both CLIs. Vue and JSON deliberately differ.
+test('Storybook bridge follows the installed recommended story rules', async () => {
+  const config = JSON.parse(await readFile(path.join(root, '.oxlintrc.json'), 'utf8'));
+  const recommended = storybook.configs['flat/recommended'].find(
+    (item) => item.rules?.['storybook/default-exports'],
+  );
+  const bridge = config.overrides.find((item) => item.rules?.['storybook/default-exports']);
+  assert.deepEqual(
+    bridge.rules,
+    Object.fromEntries(
+      Object.entries(recommended.rules).filter(([key]) => key.startsWith('storybook/')),
+    ),
+  );
+});
 
 test('Vue template residual: deny v-for without key / allow with key (Oxlint 无对应)', async () => {
   await probe(
@@ -230,18 +241,18 @@ test('Vue template residual: deny v-for without key / allow with key (Oxlint 无
   );
 });
 
-test('Storybook residual: deny story without default export / allow valid story (Oxlint 无对应)', async () => {
+test('Storybook bridge: deny story without default export / allow valid story', async () => {
   await probe(
     'packages/ui-vue-shadcn/src/components/ui/button/__quality_story_deny.stories.ts',
     "export const Primary = { args: { label: 'Run' } };\n",
     (file) => {
-      assert.equal(isResidual(file), true);
+      assert.equal(isResidual(file), false);
       const es = runEs(file);
       assert.equal(es.status, 1, es.stdout + es.stderr);
       assert.match(es.stdout + es.stderr, /storybook\/default-exports/u);
       const ox = runOx(file);
-      assert.equal(ox.status, 0, ox.stdout + ox.stderr);
-      assert.doesNotMatch(ox.stdout + ox.stderr, /storybook\//u);
+      assert.equal(ox.status, 1, ox.stdout + ox.stderr);
+      assert.match(ox.stdout, /storybook\(default-exports\)/u);
     },
   );
   await probe(
@@ -256,17 +267,21 @@ test('Storybook residual: deny story without default export / allow valid story 
   );
 });
 
-test('product-time AST residual: deny toLocale* formatting / allow @memoflow/time (Oxlint 无对应)', async () => {
+test('product-time bridge: deny toLocale* formatting / allow @memoflow/time', async () => {
   await probe(
     'packages/app-react/src/__quality_time_deny.ts',
-    'export const x = new Date().toLocaleDateString();\n',
+    `export function formatDate() {}
+export const formatTimestamp = () => 0;
+export const x = [new Date().toLocaleDateString(), new Date().toLocaleTimeString(), new Date()?.toLocaleString()];
+`,
     (file) => {
-      assert.equal(isResidual(file), true);
+      assert.equal(isResidual(file), false);
       const es = runEs(file);
       assert.equal(es.status, 1, es.stdout + es.stderr);
-      assert.match(es.stdout + es.stderr, /no-restricted-syntax/u);
+      assert.equal(es.stdout.match(/no-restricted-syntax/gu)?.length, 5);
       const ox = runOx(file);
-      assert.equal(ox.status, 0, ox.stdout + ox.stderr);
+      assert.equal(ox.status, 1, ox.stdout + ox.stderr);
+      assert.equal(ox.stdout.match(/product-time\(no-private-format\)/gu)?.length, 5);
     },
   );
   await probe(
@@ -281,44 +296,63 @@ test('product-time AST residual: deny toLocale* formatting / allow @memoflow/tim
   );
 });
 
-test('application-test import seam residual: deny private infra / allow testing seam (Oxlint 无对应)', async () => {
-  await probeIn(
-    'packages/ai/src/application-server/__tests__/__quality_apptest_deny.test.ts',
-    "import { secret } from '../../infrastructure-server/private-store';\nexport const value = secret;\n",
-    (file) => {
-      assert.equal(isResidual(file), true);
-      const es = runEs(file);
-      assert.equal(es.status, 1, es.stdout + es.stderr);
-      assert.match(es.stdout + es.stderr, /no-restricted-imports/u);
-      const ox = runOx(file);
-      assert.equal(ox.status, 0, ox.stdout + ox.stderr);
-    },
-  );
-  await probeIn(
-    'packages/ai/src/application-server/__tests__/__quality_apptest_allow.test.ts',
-    "import { seam } from '../testing/seam';\nexport const value = seam;\n",
-    (file) => {
-      const es = runEs(file);
-      assert.equal(es.status, 0, es.stdout + es.stderr);
-      const ox = runOx(file);
-      assert.equal(ox.status, 0, ox.stdout + ox.stderr);
-    },
-  );
+test('product-time excludes tests and stories in both engines', async () => {
+  for (const ext of ['test.tsx', 'stories.ts']) {
+    await probe(
+      `packages/ai-ui/src/__quality_time_allow.${ext}`,
+      "export default { title: 'Probe' };\nexport const Primary = { args: { stamp: new Date().toLocaleString() } };\n",
+      (file) => {
+        for (const run of [runEs, runOx]) {
+          const result = run(file);
+          assert.equal(result.status, 0, result.stdout + result.stderr);
+        }
+      },
+    );
+  }
 });
+
+for (const [project, name, denied] of [
+  ['ai', '__tests__/nested/probe.ts', '../infrastructure-server/private-store'],
+  ['ai', 'probe.spec.ts', '../../api/private'],
+  ['repository', '__tests__/probe.ts', '../../api/private'],
+  ['repository', 'nested/probe.test.ts', '../../infrastructure-server/private-store'],
+]) {
+  test(`application-test imports agree for ${project}/${name}`, async () => {
+    const file = `packages/${project}/src/application-server/${name}`;
+    for (const [source, status] of [
+      [denied, 1],
+      ['../../testing/seam', 0],
+    ]) {
+      await probeIn(file, `import { value } from '${source}';\nexport { value };\n`, () => {
+        for (const run of [runEs, runOx]) {
+          const result = run(file);
+          const output = result.stdout + result.stderr;
+          assert.equal(result.status, status, output);
+          if (status) {
+            assert.match(output, /no-restricted-imports/u);
+            assert.match(output, /application tests must use/u);
+          }
+        }
+      });
+    }
+  });
+}
 
 test('patterns JSON residual: @nx/dependency-checks deny/allow, Oxlint cannot lint JSON (无对应)', async () => {
   const manifest = path.join(root, 'packages/patterns/package.json');
   const original = await readFile(manifest, 'utf8');
   const parsed = JSON.parse(original);
   parsed.dependencies.__quality_probe_unused_dep = '1.0.0';
-  await writeFile(manifest, `${JSON.stringify(parsed, null, 2)}\n`);
-  try {
-    const deny = runEs('packages/patterns/package.json');
-    assert.equal(deny.status, 1, deny.stdout + deny.stderr);
-    assert.match(deny.stdout + deny.stderr, /@nx\/dependency-checks/u);
-  } finally {
-    await writeFile(manifest, original);
-  }
+  // ESLint 10 resolves the nested config from the stdin filename. Keep the
+  // tracked manifest intact even if the test is interrupted.
+  const deny = spawnSync(process.execPath, [eslint, '--stdin', '--stdin-filename', manifest], {
+    cwd: root,
+    encoding: 'utf8',
+    input: JSON.stringify(parsed),
+  });
+  assert.equal(deny.status, 1, deny.stdout + deny.stderr);
+  assert.match(deny.stdout, /@nx\/dependency-checks/u);
+  assert.match(deny.stdout, /__quality_probe_unused_dep/u);
   const allow = runEs('packages/patterns/package.json');
   assert.equal(allow.status, 0, allow.stdout + allow.stderr);
   const ox = runOx('packages/patterns/package.json');
@@ -354,7 +388,6 @@ test('file-level classify splits the OXC batch from the ESLint residual batch', 
   ]);
   assert.deepEqual(eslintTargets, [
     'packages/ai-ui/src/components/B.vue',
-    'packages/app-react/src/hooks/useTime.tsx',
     'packages/patterns/package.json',
   ]);
 });
@@ -372,6 +405,9 @@ test('fallback reasons cover untracked, deleted, renamed, config and empty sets'
   ]);
   assert.deepEqual(kinds({ skipped: {}, candidates: ['nx.json'] }), ['config']);
   assert.deepEqual(kinds({ skipped: {}, candidates: ['tools/quality/nx-boundary-policy.mjs'] }), [
+    'config',
+  ]);
+  assert.deepEqual(kinds({ skipped: {}, candidates: ['tools/quality/product-time.mjs'] }), [
     'config',
   ]);
   assert.deepEqual(kinds({ skipped: {}, candidates: [] }), ['empty']);
@@ -459,8 +495,8 @@ test('file-level runner routes structural change sets to the full lint fallback'
 
 test('file-level lane still blocks an ESLint-only residual error with real engines', async () => {
   await probe(
-    'packages/app-react/src/__quality_file_lint_time_deny.ts',
-    'export const y = new Date().toLocaleDateString();\n',
+    'packages/ai-ui/src/__quality_file_lint_deny.vue',
+    '<template><span v-for="x in [1]">{{ x }}</span></template>\n',
     async (file) => {
       const code = await runFileLint({ root, mode: 'files', files: [file] });
       assert.equal(code, 1, 'ESLint-only residual error must fail the file-level lane');
@@ -497,23 +533,23 @@ test('affected plan keeps Oxlint projects apart from legacy ESLint-only projects
   const plan = planAffectedLint({
     root,
     mode: 'project',
-    projects: ['time', 'app-react', 'mobile', 'memoflow'],
+    projects: ['time', 'ai-ui', 'mobile', 'memoflow'],
     graph: affectedGraph,
   });
-  assert.deepEqual(plan.oxlintProjects, ['app-react', 'time']);
+  assert.deepEqual(plan.oxlintProjects, ['ai-ui', 'time']);
   // A project without the Oxlint target keeps whole-project ESLint; the root
   // project has no lint target at all and is skipped, as before.
   assert.deepEqual(plan.eslintOnlyProjects, ['mobile']);
-  assert.deepEqual(plan.projects, ['app-react', 'memoflow', 'mobile', 'time']);
+  assert.deepEqual(plan.projects, ['ai-ui', 'memoflow', 'mobile', 'time']);
   assert.ok(plan.residualFiles.length > 0);
   assert.ok(
     plan.residualFiles.every(
-      (file) => file.startsWith('packages/app-react/') || file.startsWith('packages/time/'),
+      (file) => file.startsWith('packages/ai-ui/') || file.startsWith('packages/time/'),
     ),
     'residual scope must stay inside the affected projects',
   );
   assert.ok(
-    !plan.residualFiles.some((file) => file.startsWith('packages/ai-ui/')),
+    !plan.residualFiles.some((file) => file.startsWith('packages/app-react/')),
     'an unaffected residual project must not leak into scope',
   );
 });
@@ -562,7 +598,7 @@ test('affected runner calls Oxlint first, then ESLint only on residual files', a
     plan: {
       oxlintProjects: ['time'],
       eslintOnlyProjects: [],
-      residualFiles: ['packages/app-react/src/a.ts'],
+      residualFiles: ['packages/ai-ui/src/a.vue'],
       fallback: { triggered: false, reasons: [] },
     },
     prepareGraph: cleanGraph,
@@ -578,7 +614,7 @@ test('affected runner calls Oxlint first, then ESLint only on residual files', a
   );
   assert.ok(calls[0].args.includes('lint-oxc'));
   assert.ok(calls[0].args.includes('--projects=time'));
-  assert.deepEqual(calls[1].args.slice(1), ['packages/app-react/src/a.ts']);
+  assert.deepEqual(calls[1].args.slice(1), ['packages/ai-ui/src/a.vue']);
 });
 
 test('affected runner blocks on an ESLint-only error even when Oxlint passes', async () => {
@@ -587,7 +623,7 @@ test('affected runner blocks on an ESLint-only error even when Oxlint passes', a
     plan: {
       oxlintProjects: ['time'],
       eslintOnlyProjects: [],
-      residualFiles: ['packages/app-react/src/a.ts'],
+      residualFiles: ['packages/ai-ui/src/a.vue'],
       fallback: { triggered: false, reasons: [] },
     },
     prepareGraph: cleanGraph,
@@ -662,8 +698,8 @@ test('affected runner routes structural change sets to the full lint fallback', 
 
 test('affected lane still blocks an ESLint-only residual error with real engines', async () => {
   await probe(
-    'packages/app-react/src/__quality_affected_time_deny.ts',
-    'export const y = new Date().toLocaleDateString();\n',
+    'packages/ai-ui/src/__quality_affected_deny.vue',
+    '<template><span v-for="x in [1]">{{ x }}</span></template>\n',
     async (file) => {
       const code = await runAffectedLint({
         root,
@@ -682,8 +718,8 @@ test('affected lane still blocks an ESLint-only residual error with real engines
 
 test('affected lane passes a clean residual file with real engines', async () => {
   await probe(
-    'packages/app-react/src/__quality_affected_clean.ts',
-    'export const answer = 42;\n',
+    'packages/ai-ui/src/__quality_affected_clean.vue',
+    '<template><span>OK</span></template>\n',
     async (file) => {
       const code = await runAffectedLint({
         root,

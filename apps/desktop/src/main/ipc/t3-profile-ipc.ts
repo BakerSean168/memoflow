@@ -1,3 +1,4 @@
+import { chatCss, installChatControls } from './t3-chat-chrome';
 import { randomUUID } from 'node:crypto';
 import { ipcMain, shell, WebContentsView, type BrowserWindow } from 'electron';
 import { AIChannels, AIStreamChannels, ProfileIdSchema } from '@memoflow/desktop-contracts';
@@ -8,7 +9,10 @@ import type { T3ProfileConnection } from '../runtime/t3-profile';
 
 const layout = z.strictObject({
   profileId: ProfileIdSchema,
+  captureOnly: z.literal(true).optional(),
+  preload: z.literal(true).optional(),
   surface: z.enum(['chat', 'providers', 'tools']),
+  language: z.enum(['en', 'zh']).optional(),
   bounds: z
     .strictObject({
       x: z.number(),
@@ -83,16 +87,30 @@ export function createViews(
   owner.webContents.on('did-start-navigation', onNavigate);
   owner.once('closed', destroy);
   connection.signal.addEventListener('abort', destroy, { once: true });
+  async function captureChat() {
+    const web = pages.get('chat')?.webContents;
+    if (!web || !isActive(web)) return null;
+    const frame = await web.capturePage(undefined, { stayHidden: true });
+    return frame.isEmpty() ? null : frame.toDataURL();
+  }
   function hide() {
     active = undefined;
     cancelPopup?.();
     for (const page of pages.values()) page.setVisible(false);
   }
-  async function show(
-    surface: Layout['surface'],
-    bounds: Electron.Rectangle,
-    current: () => boolean,
-  ) {
+  async function syncLanguage(web: Electron.WebContents, language: Layout['language']) {
+    if (!language) return;
+    await web.executeJavaScript(`(() => {
+      const key = 't3code:client-settings:v1';
+      const language = ${JSON.stringify(language)};
+      let settings = {};
+      try { settings = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch {}
+      if (settings.language === language) return;
+      localStorage.setItem(key, JSON.stringify({ ...settings, language }));
+      window.dispatchEvent(new CustomEvent('t3code:local_storage_change', { detail: { key } }));
+    })()`);
+  }
+  async function prepare(surface: Layout['surface'], language?: Layout['language']) {
     let page = pages.get(surface);
     if (!page) {
       page = new WebContentsView({
@@ -179,7 +197,31 @@ export function createViews(
         await web.loadURL(
           connection.httpBaseUrl + (surface === 'chat' ? '/' : '/settings/' + surface),
         );
-        if (surface !== 'chat' && !disposed) await web.insertCSS(settingsCss);
+        if (disposed) return;
+        await web.insertCSS(surface === 'chat' ? chatCss : settingsCss);
+        await syncLanguage(web, language);
+        // loadURL resolves while the upstream splash can still be the only content.
+        // Keep the native view hidden until React mounts the requested workspace.
+        const selector =
+          surface === 'chat'
+            ? '[data-workspace-area="composer"], [contenteditable="true"]'
+            : '[data-workspace-area="settings"]';
+        const ready = await web.executeJavaScript(`new Promise(resolve => {
+          ${surface === 'chat' ? installChatControls : ''}
+          const observer = new MutationObserver(check);
+          const timeout = setTimeout(() => finish(false), 30000);
+          function finish(value) {
+            clearTimeout(timeout);
+            observer.disconnect();
+            resolve(value);
+          }
+          function check() {
+            if (!document.getElementById('boot-shell') && document.querySelector(${JSON.stringify(selector)})) finish(true);
+          }
+          observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['contenteditable', 'data-workspace-area'] });
+          check();
+        })`);
+        if (!ready) throw new Error('AI workspace readiness timed out');
       } catch (error) {
         if (!disposed) {
           pages.delete(surface);
@@ -189,7 +231,16 @@ export function createViews(
         throw error;
       }
     }
-    if (disposed || !current()) return;
+    await syncLanguage(page.webContents, language);
+    return page;
+  }
+  async function show(
+    surface: Layout['surface'],
+    bounds: Electron.Rectangle,
+    current: () => boolean,
+  ) {
+    const page = await prepare(surface);
+    if (!page || disposed || !current()) return;
     if (active !== page.webContents) hide();
     active = page.webContents;
     page.setBounds(bounds);
@@ -199,6 +250,8 @@ export function createViews(
     owner,
     connection,
     hide,
+    captureChat,
+    prepare,
     show,
     destroy,
     get disposed() {
@@ -237,12 +290,27 @@ export function registerT3ProfileIpc(
     const denied = () => fail({ code: 'PROFILE_CHANGED', message: '当前账户不可用' });
     if (!owner) return fail({ code: 'T3_WINDOW_PENDING', message: '主窗口尚未就绪' });
     if (!allowed()) return denied();
-    if (!bounds && requested !== surface) return ok(null);
-    const id = ++revision;
-    if (requested !== surface || !bounds) views?.hide();
-    requested = bounds ? surface : undefined;
-    if (!bounds) return ok(null);
-    const current = () => id === revision && allowed();
+    const { preload, captureOnly } = input.data;
+    if (captureOnly && (preload || bounds || surface !== 'chat')) return denied();
+    if (preload && (surface !== 'chat' || bounds)) return denied();
+    if (!preload) {
+      if (!bounds && requested !== surface) return ok(null);
+      if (captureOnly) {
+        const request = revision;
+        const target = views;
+        if (!target || target.owner !== owner) return denied();
+        const image = await target.captureChat().catch(() => null);
+        if (request !== revision || target.disposed || target !== views || !allowed())
+          return denied();
+        return ok(image);
+      }
+      revision++;
+      if (requested !== surface || !bounds) views?.hide();
+      requested = bounds ? surface : undefined;
+      if (!bounds) return ok(null);
+    }
+    const id = revision;
+    const current = () => (preload || id === revision) && allowed();
     let stage = 'session';
     try {
       const connection = await profiles.openT3Session(profileId);
@@ -256,13 +324,20 @@ export function registerT3ProfileIpc(
       const target = views;
       const display = loading.then(async () => {
         if (!current() || target.disposed) return;
+        if (!bounds) {
+          await target.prepare('chat', input.data.language);
+          return;
+        }
         const clipped = clipBounds(
           bounds,
           owner.webContents.getZoomFactor(),
           owner.getContentBounds(),
         );
         if (!clipped) target.hide();
-        else await target.show(surface, clipped, current);
+        else {
+          await target.prepare(surface, input.data.language);
+          await target.show(surface, clipped, current);
+        }
       });
       loading = display.catch(() => {});
       await display;

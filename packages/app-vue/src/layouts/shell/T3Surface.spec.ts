@@ -10,15 +10,15 @@ import T3Surface from './T3Surface.vue';
 installShellTestCleanup();
 
 function mountSurface(surface: 'chat' | 'providers' = 'chat', initialError?: string) {
-  let pending: FrameRequestCallback | undefined;
+  let pending: FrameRequestCallback[] = [];
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
-    pending = callback;
+    pending.push(callback);
     return 1;
   });
   const frame = () => {
-    const callback = pending;
-    pending = undefined;
-    callback?.(0);
+    const callbacks = pending;
+    pending = [];
+    callbacks.forEach((callback) => callback(0));
   };
   const host = document.createElement('div');
   if (surface === 'providers') host.setAttribute('role', 'dialog');
@@ -45,11 +45,23 @@ function mountSurface(surface: 'chat' | 'providers' = 'chat', initialError?: str
     () => new DOMRect(bounds.x, bounds.y, bounds.width, bounds.height),
   );
   frame();
-  expect(invoke).toHaveBeenCalledWith(AIChannels.T3_VIEW, { surface, profileId: 'p_A', bounds });
+  expect(invoke).toHaveBeenCalledWith(AIChannels.T3_VIEW, {
+    surface,
+    profileId: 'p_A',
+    bounds,
+  });
   return { host, wrapper, access, invoke, bounds, frame };
 }
 
 describe('T3 native surface layout', () => {
+  it('shows a spinner from the first frame until the native page is ready', async () => {
+    const { wrapper } = mountSurface();
+    expect(wrapper.find('[role="status"]').exists()).toBe(true);
+    await nextTick();
+    await nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+  });
+
   it('retries an unchanged layout after the main window becomes ready', async () => {
     vi.useFakeTimers();
     const { frame, invoke, wrapper } = mountSurface('chat', 'T3_WINDOW_PENDING');
@@ -109,6 +121,100 @@ describe('T3 native surface layout', () => {
       profileId: 'p_A',
       bounds,
     });
+  });
+
+  it('keeps chat visible when a non-modal business dialog opens in its own pane', async () => {
+    const { host, wrapper, invoke, frame } = mountSurface();
+    await nextTick();
+    await nextTick();
+    const dialog = document.createElement('section');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'false');
+    host.append(dialog);
+    vi.spyOn(dialog, 'getBoundingClientRect').mockReturnValue(new DOMRect(620, 80, 420, 360));
+    window.dispatchEvent(new Event('resize'));
+    frame();
+    await nextTick();
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    dialog.remove();
+    window.dispatchEvent(new Event('resize'));
+    frame();
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the loaded chat behind an overlapping capsule preview until dismissal', async () => {
+    const { host, wrapper, invoke, frame, bounds } = mountSurface();
+    await nextTick();
+    await nextTick();
+    const preview = document.createElement('div');
+    preview.setAttribute('role', 'dialog');
+    preview.dataset.capsulePreviewContent = 'task';
+    preview.dataset.side = 'bottom';
+    preview.dataset.state = 'open';
+    host.append(preview);
+    vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 50, 400, 360));
+    const snapshot = { ok: true, data: 'data:image/png;base64,AA==' };
+    invoke.mockResolvedValueOnce(snapshot);
+    window.dispatchEvent(new Event('resize'));
+    frame();
+    await nextTick();
+    await nextTick();
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
+    expect(wrapper.get('img').attributes('src')).toBe(snapshot.data);
+    window.dispatchEvent(new Event('resize'));
+    frame();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke).toHaveBeenLastCalledWith(AIChannels.T3_VIEW, {
+      surface: 'chat',
+      profileId: 'p_A',
+      bounds: null,
+      captureOnly: true,
+    });
+    await wrapper.get('img').trigger('load');
+    frame();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    frame();
+    expect(invoke).toHaveBeenLastCalledWith(AIChannels.T3_VIEW, {
+      surface: 'chat',
+      profileId: 'p_A',
+      bounds: null,
+    });
+    preview.remove();
+    window.dispatchEvent(new Event('resize'));
+    frame();
+    await nextTick();
+    await nextTick();
+    expect(invoke).toHaveBeenLastCalledWith(AIChannels.T3_VIEW, {
+      surface: 'chat',
+      profileId: 'p_A',
+      bounds,
+    });
+    expect(wrapper.find('img').exists()).toBe(false);
+  });
+
+  it('does not hide chat if the preview closes before the snapshot paints', async () => {
+    const { host, wrapper, invoke, frame } = mountSurface();
+    await nextTick();
+    await nextTick();
+    const preview = document.createElement('div');
+    preview.setAttribute('role', 'menu');
+    host.append(preview);
+    vi.spyOn(preview, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 50, 400, 360));
+    const snapshot = { ok: true, data: 'data:image/png;base64,AA==' };
+    invoke.mockResolvedValueOnce(snapshot);
+    window.dispatchEvent(new Event('resize'));
+    frame();
+    await nextTick();
+    await nextTick();
+    await wrapper.get('img').trigger('load');
+    frame();
+    preview.remove();
+    frame();
+    await nextTick();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(wrapper.find('img').exists()).toBe(false);
+    expect(wrapper.find('[role="status"]').exists()).toBe(false);
   });
 
   it('shows inside its settings dialog but hides for nested modals and closing settings', () => {

@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 
 import type { PrismaClient } from '@memoflow/database';
-import { Prisma } from '@memoflow/database/prisma';
+import type { Prisma } from '@memoflow/database/prisma';
 import { toPrismaJson } from './to-prisma-json';
 import type {
   IKnowledgeIndexRepository,
@@ -20,8 +20,6 @@ import {
   toNumberArray,
   toStringArray,
   scoreIndexedResource,
-  buildRetrievalEmbedding,
-  toVectorLiteral,
 } from '../knowledge-index-value-helpers';
 
 type KnowledgeIndexEntryRow = {
@@ -44,10 +42,6 @@ type KnowledgeIndexEntryRow = {
   error: string | null;
   indexedAt: Date;
   lastRequestedAt: Date | null;
-};
-
-type KnowledgeVectorMatchRow = KnowledgeIndexEntryRow & {
-  retrievalScore: number | null;
 };
 
 function toObjectRecord(value: unknown): Record<string, unknown> {
@@ -84,15 +78,7 @@ function mapEntryRowToIndexedResource(row: KnowledgeIndexEntryRow): KnowledgeInd
 
 /** Soft residual 1195: scoreIndexedResource dual retired onto knowledge-index-value-helpers sole. */
 
-function buildRetrievalEmbeddingSource(resource: KnowledgeIndexedNote): string {
-  return [resource.title ?? '', resource.sourcePath, resource.summary, resource.keywords.join(' ')]
-    .filter((value) => value.length > 0)
-    .join(' ');
-}
-
 export class AIKnowledgeIndexPrismaRepository implements IKnowledgeIndexRepository {
-  private vectorSupportState: 'unknown' | 'enabled' | 'disabled' = 'unknown';
-
   constructor(private readonly prisma: PrismaClient) {}
 
   async listDocumentRefs(identityId: string): Promise<KnowledgeDocumentIndexRef[]> {
@@ -103,25 +89,13 @@ export class AIKnowledgeIndexPrismaRepository implements IKnowledgeIndexReposito
   }
 
   async getDiagnostics(): Promise<KnowledgeIndexDiagnostics> {
-    const vectorRecallStatus =
-      this.vectorSupportState === 'enabled'
-        ? 'enabled'
-        : this.vectorSupportState === 'disabled'
-          ? 'fallback'
-          : 'unknown';
-
     return {
       persistenceBackend: 'prisma-index-table',
       persistenceStatus: 'enabled',
-      vectorRecallBackend:
-        vectorRecallStatus === 'enabled' ? 'pgvector-ivfflat' : 'local-js-hybrid',
-      vectorRecallStatus,
+      vectorRecallBackend: 'local-js-hybrid',
+      vectorRecallStatus: 'fallback',
       vectorRecallReason:
-        vectorRecallStatus === 'fallback'
-          ? 'pgvector retrieval is unavailable, so indexed recall is falling back to lexical or JSON-backed hybrid ranking.'
-          : vectorRecallStatus === 'unknown'
-            ? 'pgvector availability has not been probed yet in this process.'
-            : undefined,
+        'Indexed recall ranks JSON-backed notes locally without a database vector query.',
     };
   }
 
@@ -136,17 +110,6 @@ export class AIKnowledgeIndexPrismaRepository implements IKnowledgeIndexReposito
 
     const trimmedQuery = query.trim();
     const scanLimit = trimmedQuery.length === 0 ? limit : Math.min(Math.max(limit * 4, 40), 200);
-
-    if (trimmedQuery.length > 0) {
-      const vectorResults = await this.findRelevantWithVectorQuery(
-        identityId,
-        trimmedQuery,
-        scanLimit,
-      );
-      if (vectorResults.length > 0) {
-        return vectorResults.slice(0, limit);
-      }
-    }
 
     const rows = (await this.prisma.aiKnowledgeIndexEntry.findMany({
       where: {
@@ -248,7 +211,6 @@ export class AIKnowledgeIndexPrismaRepository implements IKnowledgeIndexReposito
         deletedAt: null,
       },
     });
-    await this.updateRetrievalVector(resource);
   }
 
   async markRequested(
@@ -323,7 +285,6 @@ export class AIKnowledgeIndexPrismaRepository implements IKnowledgeIndexReposito
         deletedAt: null,
       },
     });
-    await this.clearRetrievalVector(record.knowledgeSpaceId, record.knowledgeDocumentId);
   }
 
   async removeByDocumentRef(
@@ -339,125 +300,5 @@ export class AIKnowledgeIndexPrismaRepository implements IKnowledgeIndexReposito
       },
       data: { deletedAt: new Date() },
     });
-    await this.clearRetrievalVector(documentRef.knowledgeSpaceId, documentRef.knowledgeDocumentId);
-  }
-
-  private async findRelevantWithVectorQuery(
-    identityId: string,
-    query: string,
-    scanLimit: number,
-  ): Promise<KnowledgeIndexedNote[]> {
-    if (this.vectorSupportState === 'disabled') {
-      return [];
-    }
-
-    try {
-      const queryVector = toVectorLiteral(buildRetrievalEmbedding(query));
-      const rows = await this.prisma.$queryRaw<KnowledgeVectorMatchRow[]>(Prisma.sql`
-        SELECT
-          id,
-          identity_id AS "identityId",
-          repository_id AS "repositoryId",
-          knowledge_space_id AS "knowledgeSpaceId",
-          knowledge_document_id AS "knowledgeDocumentId",
-          source_path AS "sourcePath",
-          title,
-          mime_type AS "mimeType",
-          source_content_hash AS "sourceContentHash",
-          source_version AS "sourceVersion",
-          status,
-          summary,
-          keywords,
-          embedding,
-          chunks,
-          metadata,
-          error,
-          indexed_at AS "indexedAt",
-          last_requested_at AS "lastRequestedAt",
-          1 - (retrieval_vector <=> ${queryVector}::vector) AS "retrievalScore"
-        FROM ai_knowledge_index_entries
-        WHERE identity_id = ${identityId}
-          AND status = 'indexed'
-          AND deleted_at IS NULL
-          AND retrieval_vector IS NOT NULL
-        ORDER BY retrieval_vector <=> ${queryVector}::vector ASC
-        LIMIT ${scanLimit}
-      `);
-      this.vectorSupportState = 'enabled';
-
-      return rows
-        .map((row) => {
-          const resource = mapEntryRowToIndexedResource(row);
-          if (!resource) {
-            return null;
-          }
-
-          return {
-            resource,
-            score: scoreIndexedResource(resource, query, Math.max(row.retrievalScore ?? 0, 0)),
-          };
-        })
-        .filter(
-          (
-            item,
-          ): item is {
-            resource: KnowledgeIndexedNote;
-            score: number;
-          } => item !== null && item.score > 0.35,
-        )
-        .sort((left, right) => right.score - left.score)
-        .map(({ resource }) => resource);
-    } catch {
-      this.vectorSupportState = 'disabled';
-      return [];
-    }
-  }
-
-  private async updateRetrievalVector(resource: KnowledgeIndexedNote): Promise<void> {
-    if (this.vectorSupportState === 'disabled') {
-      return;
-    }
-
-    try {
-      const retrievalVector = toVectorLiteral(
-        buildRetrievalEmbedding(buildRetrievalEmbeddingSource(resource)),
-      );
-      await this.prisma.$executeRaw(
-        Prisma.sql`
-          UPDATE ai_knowledge_index_entries
-          SET retrieval_vector = ${retrievalVector}::vector
-          WHERE knowledge_space_id = ${resource.knowledgeSpaceId}
-            AND knowledge_document_id = ${resource.knowledgeDocumentId}
-        `,
-      );
-      this.vectorSupportState = 'enabled';
-    } catch {
-      this.vectorSupportState = 'disabled';
-      // The vector column is optional. If pgvector is unavailable, keep the JSON-backed path.
-    }
-  }
-
-  private async clearRetrievalVector(
-    knowledgeSpaceId: string,
-    knowledgeDocumentId: string,
-  ): Promise<void> {
-    if (this.vectorSupportState === 'disabled') {
-      return;
-    }
-
-    try {
-      await this.prisma.$executeRaw(
-        Prisma.sql`
-          UPDATE ai_knowledge_index_entries
-          SET retrieval_vector = NULL
-          WHERE knowledge_space_id = ${knowledgeSpaceId}
-            AND knowledge_document_id = ${knowledgeDocumentId}
-        `,
-      );
-      this.vectorSupportState = 'enabled';
-    } catch {
-      this.vectorSupportState = 'disabled';
-      // The vector column is optional. If pgvector is unavailable, keep the JSON-backed path.
-    }
   }
 }

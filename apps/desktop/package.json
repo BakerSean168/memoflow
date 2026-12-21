@@ -7,6 +7,7 @@
   "type": "commonjs",
   "description": "知行 (MemoFlow) desktop application",
   "dependencies": {
+    "@memoflow/database": "workspace:*",
     "@memoflow/plugin-contracts": "workspace:*",
     "@modelcontextprotocol/server": "2.4.0",
     "file-uri-to-path": "2.0.0",

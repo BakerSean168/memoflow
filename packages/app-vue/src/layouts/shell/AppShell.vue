@@ -22,11 +22,13 @@ import { useShellNavigation } from './useShellNavigation';
 import { useShellSettingsSurface } from './useShellSettingsSurface';
 import { DialogDraftScopeKey } from './dialog-draft-store';
 import { z } from 'zod';
+import { usePresentationPreferenceStore } from '@memoflow/setting-ui';
 import { useShellScene } from './useShellScene';
 import { useShellPanelResize } from './useShellPanelResize';
 import { DESKTOP_BRIDGE_KEY, PROFILE_EDITOR_INTENT_KEY } from '../../di/keys';
 
 const store = useAppShellStore();
+const presentation = usePresentationPreferenceStore();
 const hasT3Host = inject('memoflow.t3Views', false) && inject('memoflow.aiControlsAvailable', true);
 
 const {
@@ -40,6 +42,9 @@ const {
 } = storeToRefs(store);
 
 const layout = computed(() => (hasT3Host ? storedLayout.value : ('focus' as const)));
+const t3Language = computed(
+  () => (presentation.resolvedLocale.startsWith('zh') ? 'zh' : 'en') as 'zh' | 'en',
+);
 const rightPanelOpen = computed(() => !hasT3Host || storedPanelOpen.value);
 
 provide(DialogDraftScopeKey, activeTabId);
@@ -336,7 +341,10 @@ onBeforeUnmount(() => {
     :on-update-cloud-connection-open="(open: boolean) => (cloudConnectionOpen = open)"
   >
     <template #ai-column
-      ><T3Surface surface="chat" :hidden="shellState === 'focus' || settingsDialogOpen"
+      ><T3Surface
+        surface="chat"
+        :language="t3Language"
+        :hidden="shellState === 'focus' || settingsDialogOpen"
     /></template>
     <template #profile-editor-dialog>
       <AccountProfileEditorDialog v-model:open="profileEditorOpen" />

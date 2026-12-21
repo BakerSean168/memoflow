@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
-import { _electron as electron, type ElectronApplication } from 'playwright';
+import { _electron as electron, type ConsoleMessage, type ElectronApplication } from 'playwright';
 // The identity window is the only way into a workspace (#785/#788). This local
 // helper mirrors the desktop suite's gate traversal; see profile-access.ts.
 import { registerLocalProfile, selectRememberedProfile } from './profile-access';
@@ -64,7 +64,7 @@ export class DesktopAppController {
     // keyring check below rejects on Linux. The desktop authentication lane
     // strips those test-only switches through this loader; the collector asks
     // for it the same way it asks for the real Secret Service.
-    const launchArgs = [desktopMainEntrypoint];
+    const launchArgs = ['--disable-gpu', '--disable-dev-shm-usage', desktopMainEntrypoint];
     if (process.platform === 'linux' && process.env.MEMOFLOW_E2E_USE_GNOME_KEYRING === '1') {
       launchArgs.unshift(
         '-r',
@@ -81,32 +81,60 @@ export class DesktopAppController {
 
     this.electronApp = await electron.launch({
       args: launchArgs,
+      cwd: path.join(workspaceRoot, 'apps', 'desktop'),
       env: {
         ...process.env,
         MEMOFLOW_API_URL: this.apiBaseUrl,
         MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: this.userDataDir,
         ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
-        VITEST: 'true',
+        NODE_ENV: 'test',
       },
     });
 
-    if (process.platform === 'linux') {
-      const storage = await this.electronApp.evaluate(({ safeStorage }) => ({
-        encryptionAvailable: safeStorage.isEncryptionAvailable(),
-        backend: safeStorage.getSelectedStorageBackend(),
-      }));
-      if (
-        !storage.encryptionAvailable ||
-        storage.backend === 'basic_text' ||
-        storage.backend === 'unknown'
-      ) {
-        throw new Error(
-          `Electron sync E2E requires a real Linux Secret Service/keyring; backend=${storage.backend}, available=${storage.encryptionAvailable}`,
-        );
+    // Limit diagnostics to startup, before entering any account credentials.
+    const startupErrors: string[] = [];
+    const onConsole = (message: ConsoleMessage) => {
+      if (message.type() === 'error' && startupErrors.length < 5) {
+        startupErrors.push(message.text().slice(0, 500));
       }
-    }
+    };
+    this.electronApp.on('console', onConsole);
+    try {
+      if (process.platform === 'linux') {
+        const storage = await this.electronApp.evaluate(({ safeStorage }) => ({
+          encryptionAvailable: safeStorage.isEncryptionAvailable(),
+          backend: safeStorage.getSelectedStorageBackend(),
+        }));
+        if (
+          !storage.encryptionAvailable ||
+          storage.backend === 'basic_text' ||
+          storage.backend === 'unknown'
+        ) {
+          throw new Error(
+            `Electron sync E2E requires a real Linux Secret Service/keyring; backend=${storage.backend}, available=${storage.encryptionAvailable}`,
+          );
+        }
+      }
 
-    this.currentWindow = await this.electronApp.firstWindow({ timeout: 45_000 });
+      this.currentWindow = await this.electronApp.firstWindow({ timeout: 45_000 });
+    } catch (error) {
+      console.error('[sync] Desktop startup failed', {
+        exitCode: this.electronApp.process().exitCode,
+        windows: this.electronApp.windows().length,
+        startupErrors,
+        main: await this.electronApp
+          .evaluate(({ app, BrowserWindow }) => ({
+            ready: app.isReady(),
+            appPath: app.getAppPath(),
+            nativeWindows: BrowserWindow.getAllWindows().length,
+            storageConfigured: Boolean(process.env.LOG_DIR),
+          }))
+          .catch(() => null),
+      });
+      throw error;
+    } finally {
+      this.electronApp.off('console', onConsole);
+    }
     await this.currentWindow.waitForLoadState('domcontentloaded');
     this.currentWindow = await this.enterWorkspace(this.currentWindow, profileId);
     return this.currentWindow;
@@ -257,9 +285,19 @@ export class DesktopAppController {
       return;
     }
 
-    await this.electronApp.close();
-    this.electronApp = null;
-    this.currentWindow = null;
+    const app = this.electronApp;
+    // A failed startup can leave Electron waiting indefinitely for quit. Only
+    // bound that path so a normal restart still requires a clean shutdown.
+    const watchdog = !this.currentWindow
+      ? setTimeout(() => app.process().kill('SIGKILL'), 15_000)
+      : undefined;
+    try {
+      await app.close();
+    } finally {
+      clearTimeout(watchdog);
+      this.electronApp = null;
+      this.currentWindow = null;
+    }
   }
 
   private activeProfileIsCloudBound(): boolean {
