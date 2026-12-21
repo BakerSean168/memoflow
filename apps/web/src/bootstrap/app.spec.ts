@@ -1,3 +1,4 @@
+import type { CloudSessionClientPort } from '@memoflow/cloud-auth-contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
@@ -45,9 +46,12 @@ const mocks = vi.hoisted(() => {
     createPinia: vi.fn(() => pinia),
     createAppRouter: vi.fn(() => router),
     useAuthenticationStore: vi.fn(() => authStore),
-    getSession: vi.fn(async () => ({
+    getSession: vi.fn<CloudSessionClientPort['getSession']>(async () => ({
       ok: true,
-      data: { account: { id: 'cloud-1' }, session: { id: 'session-1' } },
+      data: {
+        account: { id: 'cloud-1', email: 'a@example.com', name: 'A', emailVerified: true },
+        session: { id: 'session-1', expiresAt: '2099-01-01T00:00:00.000Z' },
+      },
     })),
     usePresentationPreferenceStore: vi.fn(() => ({
       theme: 'dark',
@@ -146,6 +150,8 @@ vi.mock('@memoflow/ui-vue-shadcn/composables/useProgressBar', () => ({
 vi.mock('../App.vue', () => ({
   default: { name: 'WebAppRoot' },
 }));
+
+vi.mock('../platform/mobile/offline/runtime', () => ({ initMobileTaskOffline: vi.fn() }));
 
 vi.mock('../platform/di-app', () => ({
   installAppServices: { name: 'install-app-services' },
@@ -281,8 +287,49 @@ describe('bootstrapMainApp', () => {
     expect(document.title).toBe('Inbox - MemoFlow');
   }, 15_000);
 
+  it('opens Task after an offline bundled restart', async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('Capacitor', {
+      isNativePlatform: () => true,
+      Plugins: {
+        SecureStoragePlugin: {
+          get: async ({ key }: { key: string }) => ({ value: values.get(key) }),
+          set: async ({ key, value }: { key: string; value: string }) => {
+            values.set(key, value);
+          },
+          remove: async ({ key }: { key: string }) => {
+            values.delete(key);
+          },
+        },
+      },
+    });
+    try {
+      const { initWebRuntime } = await import('../platform/mobile/runtime');
+      const { initMobileTaskOffline } = await import('../platform/mobile/offline/runtime');
+      const { bootstrapMainApp } = await import('./app');
+      await (await initWebRuntime()).persistToken('session-a');
+      await bootstrapMainApp();
+      vi.clearAllMocks();
+      mocks.getSession.mockResolvedValueOnce({
+        ok: false,
+        error: { code: 'NETWORK_ERROR', message: 'offline' },
+      });
+      await bootstrapMainApp();
+      expect(mocks.authStore.hydrateCloudSession).toHaveBeenCalledWith(
+        expect.objectContaining({ account: expect.objectContaining({ id: 'cloud-1' }) }),
+      );
+      expect(vi.mocked(initMobileTaskOffline).mock.calls[0]?.[0].getIdentityId()).toBe('cloud-1');
+      expect(mocks.app.mount).toHaveBeenCalledWith('#app');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('does not install the server-state runtime when the cloud session fails', async () => {
-    mocks.getSession.mockResolvedValueOnce({ ok: false });
+    mocks.getSession.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'NETWORK_ERROR', message: 'offline' },
+    });
 
     const { bootstrapMainApp } = await import('./app');
     await bootstrapMainApp();

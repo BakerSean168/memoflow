@@ -35,6 +35,7 @@ import {
 import { createCloudAuthHttpClient } from '@memoflow/cloud-auth';
 import { getWebRuntime, initWebRuntime } from '../platform/mobile/runtime';
 import { createAuthorizedEventSource } from '../platform/mobile/fetch-event-source';
+import { resolveStartupSession } from '../platform/mobile/startup-session';
 import { initMobileTaskOffline } from '../platform/mobile/offline/runtime';
 
 export async function bootstrapMainApp() {
@@ -54,15 +55,16 @@ export async function bootstrapMainApp() {
 
   const authStore = useAuthenticationStore();
   authStore.setIsInitializing(true);
-  const cloudSession = await createCloudAuthHttpClient({
+  const authClient = createCloudAuthHttpClient({
     baseUrl: webRuntime.authBaseUrl,
     baseUrlProvider: () => getWebRuntime().authBaseUrl,
     tokenProvider: getWebRuntime().tokenProvider,
     credentials: webRuntime.withCredentials ? 'include' : 'omit',
-  }).getSession();
+  });
+  const cloudSession = await resolveStartupSession(webRuntime, authClient);
   const authSessionMs = Math.round((performance.now() - bootStartedAt) * 100) / 100;
-  if (cloudSession.ok) {
-    authStore.hydrateCloudSession(cloudSession.data);
+  if (cloudSession?.account && cloudSession.session) {
+    authStore.hydrateCloudSession(cloudSession);
     // 认证完成并取得 identity 后创建/安装 server-state runtime（§3.1：每个 renderer 恰好一个）。
     installWebServerStateRuntime(app);
   } else {
@@ -105,6 +107,7 @@ export async function bootstrapMainApp() {
     try {
       const offline = await initMobileTaskOffline({
         runtime: webRuntime,
+        profile: webRuntime.profile,
         getIdentityId: () => authStore.getIdentityId ?? '',
         bootStartedAt,
       });

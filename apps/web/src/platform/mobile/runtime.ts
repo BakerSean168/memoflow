@@ -15,13 +15,19 @@ import {
   writeServerSelection,
   type ServerSelection,
 } from './server-selection';
-import { createMemoryTokenStore, createTokenStore, type TokenStore } from './token-store';
+import {
+  createMemoryTokenStore,
+  createTokenStore,
+  sessionSnapshotStore,
+  type TokenStore,
+} from './token-store';
 
 export interface RuntimeTokenProvider {
   getAccessToken(): string | null;
 }
 
 export interface WebRuntime {
+  readonly profile?: string;
   readonly mode: 'web' | 'bundled';
   /** ResultHttpClient baseURL: `/api/v1` on web, `<origin>/api/v1` when bundled. */
   readonly apiBaseUrl: string;
@@ -76,7 +82,7 @@ class BundledRuntime implements WebRuntime {
   constructor(
     selection: ServerSelection,
     serverInfo: ServerInfo | null,
-    private readonly profile = 'default',
+    readonly profile = 'default',
   ) {
     this.selectionValue = selection;
     this.serverInfoValue = serverInfo;
@@ -113,6 +119,9 @@ class BundledRuntime implements WebRuntime {
       await this.tokenStore.save(token);
     } else await this.tokenStore.clear();
     this.tokenValue = token;
+    await sessionSnapshotStore(this.origin, this.profile)
+      .then((store) => store.clear())
+      .catch(() => undefined);
   }
 
   private async resolveTokenStore(baseUrl: string): Promise<TokenStore> {

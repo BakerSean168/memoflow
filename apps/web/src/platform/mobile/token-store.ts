@@ -86,3 +86,7 @@ export async function createTokenStore(baseUrl: string, profile = 'default'): Pr
   if (!isCapacitorNative()) return createMemoryTokenStore();
   return createCapacitorSecureTokenStore(tokenKeyFor(baseUrl, profile));
 }
+
+export function sessionSnapshotStore(origin: string, profile: string) {
+  return createCapacitorSecureTokenStore('session.' + tokenKeyFor(origin, profile));
+}
