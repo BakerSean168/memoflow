@@ -548,7 +548,11 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
       db,
       path: resolvedDbPath,
       phase: 'opening',
-      ready: Promise.resolve().then(() => db.waitForReady()),
+      ready: Promise.resolve().then(async () => {
+        await db.waitForReady();
+        // API snapshots omit the publisher's client ID. Repair previously installed copies too.
+        await db.execute("INSERT OR IGNORE INTO ps_kv (key, value) VALUES ('client_id', uuid())");
+      }),
       syncConnected: false,
       syncTail: Promise.resolve(),
       syncGeneration: 0,

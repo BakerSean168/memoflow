@@ -35,6 +35,7 @@ function database() {
     transaction,
     // Health projection reads the syncable upload queue straight from the db.
     get: vi.fn(async () => ({ count: 0 })),
+    execute: vi.fn(),
     waitForReady: vi.fn(async () => undefined),
     close: vi.fn(async () => undefined),
     disconnect: vi.fn(async () => undefined),
