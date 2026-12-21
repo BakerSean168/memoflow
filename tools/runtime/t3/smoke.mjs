@@ -90,6 +90,11 @@ export async function smoke(source, businessTools) {
                   ...(businessTools
                     ? [
                         {
+                          name: 'MEMOFLOW_PROBE_TOOLS',
+                          value: JSON.stringify(businessTools.definitions.map(({ name }) => name)),
+                          sensitive: false,
+                        },
+                        {
                           name: 'MEMOFLOW_PROBE_RESULT',
                           value: path.join(root, 'result'),
                           sensitive: false,

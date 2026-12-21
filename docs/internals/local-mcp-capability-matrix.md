@@ -9,6 +9,19 @@ updated: 2026-11-24T00:00:00Z
 
 **状态：事实基线，不是路线图。** 本页按真实 owner port 与已装配代码记录 Desktop Local MCP 每项能力的输入/输出契约、权限、审计和宿主可用性，用以取代“工具数量等于能力”的读法。Hosted Gateway 的协议与发行边界见 [External Agent Gateway](./external-agent-gateway.md)、[ADR-116](./decisions/ADR-116-external-agent-capability-and-gateway-boundary.md)；本地宿主的凭据与云边界见 [ADR-124](./decisions/ADR-124-local-mcp-host-credentials-and-cloud-boundary.md)；笔记以 Obsidian 为 source of truth 见 [ADR-126](./decisions/ADR-126-obsidian-knowledge-connection-and-read-only-web.md)。改动任一注册点时同步更新本页。
 
+## 当前 Desktop T3 入口
+
+下方旧宿主列记录历史能力。当前 Desktop 以解锁 Profile 的 `createT3BusinessTools().definitions` 为准。T3 按会话直接列出工具或通过 `tool_search` 按需发现。独立外部客户端看不到这些工具，跨环境调用和无活动运行的调用均被拒绝。MemoFlow 只接收 T3 子进程的继承 IPC 请求，不对外提供本地监听端口。
+
+| 业务域    | 已接入读取                       | 写入与限制                         |
+| --------- | -------------------------------- | ---------------------------------- |
+| Goal / KR | 搜索、详情                       | 创建和编辑，使用业务幂等键与版本   |
+| Task      | 计划搜索、实例列表与详情         | 创建和编辑计划、完成实例           |
+| Schedule  | 列表和详情均检查 `schedule.read` | 当前 T3 未装配写入端口             |
+| Knowledge | 当前 Vault 搜索与按来源读取      | 按可用端口注册创建、更新和目标绑定 |
+
+T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得用户身份，业务模块按所有者限定资源。默认读取放行，写入逐次确认，明确拒绝优先。确认后再次核对活动调用方、Profile 和权限规则。业务回执负责幂等，权限审计按用户保存在本地数据库，随本地库清除，不进入同步上传队列。审计通过请求、运行、线程与操作标识关联裁决和执行状态，不存提示词、参数、正文或凭据。注册前不可用、输入校验失败和到达权限检查前的取消不会产生业务裁决记录。
+
 ## 1. 读法
 
 宿主列：
@@ -105,8 +118,8 @@ updated: 2026-11-24T00:00:00Z
 
 | Action (tool)         | Owner port / command                                         | Input → output                                        | Permission                                               | Audit     | Local native            | Local client                                   | Hosted                                                  |
 | --------------------- | ------------------------------------------------------------ | ----------------------------------------------------- | -------------------------------------------------------- | --------- | ----------------------- | ---------------------------------------------- | ------------------------------------------------------- |
-| `schedule_get`        | `ScheduleReadPort` ← `ScheduleEventApplicationPort.getEvent` | `ScheduleGetInput → ScheduleGetOutput`                | `task.read`（现有映射）                                  | call+perm | supported               | supported                                      | missing（descriptor 存在，Host 未绑定 Schedule 读端口） |
-| `schedule_list`       | 同上 `.listEvents`                                           | `ScheduleListInput → ScheduleListOutput`              | `task.read`                                              | call+perm | supported               | supported                                      | missing（同上）                                         |
+| `schedule_get`        | `ScheduleReadPort` ← `ScheduleEventApplicationPort.getEvent` | `ScheduleGetInput → ScheduleGetOutput`                | `schedule.read`                                          | call+perm | supported               | supported                                      | missing（descriptor 存在，Host 未绑定 Schedule 读端口） |
+| `schedule_list`       | 同上 `.listEvents`                                           | `ScheduleListInput → ScheduleListOutput`              | `schedule.read`                                          | call+perm | supported               | supported                                      | missing（同上）                                         |
 | `schedule_create`     | `ScheduleEventApplicationPort.createEvent` → Schedule owner  | `ScheduleCreateInput → ScheduleWriteReceipt`          | `schedule.create` + `schedules:write`                    | call+perm | supported               | supported (scope)                              | supported (scope)                                       |
 | `schedule_update`     | 同上 `.updateEvent`（expectedVersion，仅元数据）             | `ScheduleUpdateInput → ScheduleWriteReceipt`          | `schedule.update` + `schedules:write`                    | call+perm | supported               | supported (scope)                              | supported (scope)                                       |
 | `schedule_reschedule` | 同上 `.updateEvent`（range + expectedVersion）               | `ScheduleRescheduleInput → ScheduleRescheduleReceipt` | `schedule.update` + `schedules:write`                    | call+perm | supported               | supported (scope)                              | supported (scope)                                       |

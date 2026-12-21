@@ -48,6 +48,7 @@ const publicError = z.union([GatewayFailureCodeSchema, GoalIntentCommitBlockCode
 type Tool = {
   description: string;
   inputSchema: z.ZodType;
+  outputSchema: z.ZodType;
   readOnly: boolean;
   call(input: unknown): Promise<{
     isError?: boolean;
@@ -117,6 +118,8 @@ export function createT3BusinessTools(deps: Dependencies) {
             permissions,
             {
               owner: identityId,
+              requestId,
+              runId: context.runId,
               agentId: context.connectionId,
               conversationId: context.conversationId,
               operationId,
@@ -145,12 +148,15 @@ export function createT3BusinessTools(deps: Dependencies) {
         definition: {
           description: string;
           inputSchema: z.ZodType | z.ZodRawShape;
+          outputSchema: z.ZodType | z.ZodRawShape;
           annotations?: { readOnlyHint?: boolean };
         },
         call: Tool['call'],
       ) {
         const schema = definition.inputSchema;
+        const output = definition.outputSchema;
         tools.set(name, {
+          outputSchema: output instanceof z.ZodType ? output : z.strictObject(output),
           description: definition.description,
           inputSchema: schema instanceof z.ZodType ? schema : z.strictObject(schema),
           readOnly: definition.annotations?.readOnlyHint === true,
@@ -219,7 +225,9 @@ export function createT3BusinessTools(deps: Dependencies) {
       const code = publicError.safeParse(result.content[0]?.text);
       throw new Error(code.success ? code.data : 'INTERNAL_ERROR');
     }
-    return result.structuredContent;
+    const output = tool.outputSchema.safeParse(result.structuredContent);
+    if (!output.success) throw new GatewayReadError('INTERNAL_ERROR');
+    return output.data as Record<string, unknown>;
   }
   return { definitions, invoke };
 }
