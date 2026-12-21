@@ -4,7 +4,7 @@ import type { WorkflowMode } from './types';
  * Conservative product-intent hinting for the unified composer.
  *
  * This is deliberately not a user-facing mode selector. It only promotes clear
- * create/capture/query requests into the existing durable workflows; ambiguous
+ * create/capture requests into the existing durable workflows; ambiguous
  * prompts stay in normal chat. The runtime remains the authority for workflow
  * validation and all persistent writes still stop at their HITL approval gate.
  */
@@ -30,6 +30,7 @@ export function inferWorkflowMode(message: string, previousMessage = ''): Workfl
       return 'chat';
     }
     const mode = inferInstructionMode(segment);
+    if (mode === null) return 'chat';
     if (mode !== 'chat') return mode;
     if (/(确认写入|确认创建|按.{0,12}方案.{0,6}(?:写入|创建))/u.test(segment)) {
       const context = `${unquoted}\n${previousMessage}`;
@@ -42,7 +43,7 @@ export function inferWorkflowMode(message: string, previousMessage = ''): Workfl
   return 'chat';
 }
 
-function inferInstructionMode(message: string): WorkflowMode {
+function inferInstructionMode(message: string): WorkflowMode | null {
   const text = message.trim().toLowerCase();
   if (!text) return 'chat';
 
@@ -61,7 +62,7 @@ function inferInstructionMode(message: string): WorkflowMode {
   const directRequest =
     /(帮我|请(?:帮我)?|我想|我要|替我|给我|直接|please|i\s+want|i['’]?d\s+like|can\s+you|could\s+you)/iu;
 
-  if (knowledgeNoun && queryVerb.test(text)) return 'knowledge-qa';
+  if (knowledgeNoun && queryVerb.test(text)) return null;
 
   // Questions about *how* to create/capture something are normal chat unless
   // the same message also contains an explicit request for MemoFlow to do it.

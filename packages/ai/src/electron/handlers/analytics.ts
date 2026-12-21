@@ -8,38 +8,18 @@ const withAuthenticatedValue = createAuthenticatedIpcWrapper({
 });
 
 /**
- * Knowledge note and analytics/evaluation channels.
- * 知识笔记与 analytics/evaluation 通道。
+ * analytics/evaluation channels.
+ * analytics/evaluation 通道。
  */
-export function registerKnowledgeAnalyticsHandlers(
+export function registerAnalyticsHandlers(
   ctx: IElectronModuleContext,
   deps: {
-    readonly instance: Pick<AITransportModuleInstance, 'knowledge' | 'evaluationOperations'>;
+    readonly instance: Pick<AITransportModuleInstance, 'evaluationOperations'>;
     readonly installed: string[];
   },
 ): void {
   const { instance: aiModule, installed } = deps;
-  const { knowledge, evaluationOperations } = aiModule;
-
-  // -- Knowledge Notes --
-  ipcMain.handle(AIChannels.KNOWLEDGE_QUERY, async (_, dto) =>
-    withAuthenticatedValue(ctx, async (requestContext) =>
-      knowledge.queryKnowledge(dto, requestContext),
-    ),
-  );
-  installed.push(AIChannels.KNOWLEDGE_QUERY);
-  ipcMain.handle(AIChannels.KNOWLEDGE_EXPAND, async (_, dto) =>
-    withAuthenticatedValue(ctx, async (requestContext) =>
-      knowledge.expandKnowledge(dto, requestContext),
-    ),
-  );
-  installed.push(AIChannels.KNOWLEDGE_EXPAND);
-  ipcMain.handle(AIChannels.KNOWLEDGE_REINDEX, async (_, dto) =>
-    withAuthenticatedValue(ctx, async (requestContext) =>
-      knowledge.reindexKnowledge(dto ?? {}, requestContext),
-    ),
-  );
-  installed.push(AIChannels.KNOWLEDGE_REINDEX);
+  const { evaluationOperations } = aiModule;
 
   // -- Evaluation & Operations --
   ipcMain.handle(AIChannels.ANALYTICS_QUERY, async (_, dto) =>

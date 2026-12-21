@@ -270,7 +270,6 @@ function createPanelProps(overrides: Partial<PanelProps> = {}): PanelProps {
     })),
     editableTasks: structuredClone(draft.tasks),
     editableKnowledge: structuredClone(draft.knowledge),
-    knowledgeAnswer: null,
     formatExecutionOutcome: (status: string) => status,
     ...overrides,
   };
@@ -417,38 +416,6 @@ describe('AIGoalWorkflowPanel — ADR-052 goal.create projection', () => {
     expect(wrapper.text()).toContain('success');
   });
 
-  it('renders grounded Knowledge Q&A evidence independently of goal workflow state', () => {
-    const wrapper = mountPanel({
-      toolMode: 'knowledge-qa',
-      goalWorkflowRun: null,
-      knowledgeAnswer: {
-        answer: 'Use grounded repository evidence.',
-        citations: [
-          {
-            documentRef: {
-              knowledgeSpaceId: 'KnowledgeSpaceId_550e8400-e29b-41d4-a716-446655440001',
-              documentId: 'kdoc_550e8400-e29b-41d4-a716-446655440000',
-            },
-            sourcePath: 'notes/grounded.md',
-            title: 'Grounded Note',
-            chunkIndex: 0,
-            excerpt: 'Repository evidence.',
-            score: 0.9,
-          },
-        ],
-        providerId: 'provider-1',
-        tokenUsage: { promptTokens: 12, completionTokens: 8, totalTokens: 20 },
-        processingTimeMs: 42,
-        matchedResourceCount: 1,
-        question: 'How should answers be grounded?',
-        evidenceStatus: 'grounded',
-      },
-    });
-
-    expect(wrapper.find('[data-testid="knowledge-answer-panel"]').exists()).toBe(true);
-    expect(wrapper.text()).toContain('Grounded Note');
-    expect(wrapper.find('[data-testid="goal-workflow-panel"]').exists()).toBe(false);
-  });
   it('renders supporting proposals as display-only workflow context', () => {
     const wrapper = mountPanel();
     const supporting = wrapper.get('[data-testid="goal-workflow-supporting-proposals"]');

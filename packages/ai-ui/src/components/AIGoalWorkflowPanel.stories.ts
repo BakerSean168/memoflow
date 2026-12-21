@@ -199,7 +199,6 @@ const baseProps: PanelProps = {
   })),
   editableTasks: draft.tasks,
   editableKnowledge: draft.knowledge,
-  knowledgeAnswer: null,
   formatExecutionOutcome: (status) => status,
 };
 

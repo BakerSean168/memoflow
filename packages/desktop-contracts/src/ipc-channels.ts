@@ -193,9 +193,6 @@ export const AIChannels = {
   RUNTIME_WORKSPACE_START: 'ai:runtime:workspace:start',
   RUNTIME_WORKSPACE_ACK: 'ai:runtime:workspace:ack',
   RUNTIME_WORKSPACE_STOP: 'ai:runtime:workspace:stop',
-  KNOWLEDGE_EXPAND: 'ai:knowledge:expand',
-  KNOWLEDGE_QUERY: 'ai:knowledge:query',
-  KNOWLEDGE_REINDEX: 'ai:knowledge:reindex',
   ANALYTICS_QUERY: 'ai:analytics:query',
   EVALUATION_OVERVIEW_GET: 'ai:evaluations:overview:get',
   /** T3 Tools & MCP settings, discovery, and OAuth/Gateway control (#1701). */

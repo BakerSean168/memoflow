@@ -7,8 +7,6 @@ describe('assembleCapabilities single-runtime projection', () => {
     expect(caps.runtimeMode).toBe('byoa');
     expect(caps.supportsChat).toBe(false);
     expect(caps.supportsKnowledgeNotes).toBe(false);
-    expect(caps.supportsKnowledgeQuery).toBe(false);
-    expect(caps.supportsKnowledgeReindex).toBe(false);
     expect(caps.supportsAnalyticsQuery).toBe(false);
     expect(caps.supportsAssistantRuntime).toBe(false);
     expect(caps.supportsWorkflowRuntime).toBe(false);
@@ -19,7 +17,6 @@ describe('assembleCapabilities single-runtime projection', () => {
   it('clears the optional-feature reason when the host supplies every capability', () => {
     const caps = assembleCapabilities('byoa', {
       supportsKnowledgeNotes: true,
-      supportsKnowledgeQuery: true,
       supportsAnalyticsQuery: true,
       supportsAssistantRuntime: true,
       supportsWorkflowRuntime: true,
@@ -27,6 +24,5 @@ describe('assembleCapabilities single-runtime projection', () => {
     });
     expect(caps.supportsChat).toBe(true);
     expect(caps.advancedFeaturesReason).toBeUndefined();
-    expect(caps.supportsKnowledgeReindex).toBe(true);
   });
 });

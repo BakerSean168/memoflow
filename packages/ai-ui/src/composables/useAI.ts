@@ -2,7 +2,6 @@ import { computed, inject, onScopeDispose, ref, watch } from 'vue';
 import type {
   AICapabilities,
   AIProviderConfigClientDTO,
-  ExpandKnowledgeReq,
   TestAIProviderReq,
   TestAIProviderRes,
   UpdateAIProviderConfigReq,
@@ -151,10 +150,6 @@ export function useAI() {
     return unwrap(await client.testProvider(request));
   }
 
-  async function expandKnowledge(request: ExpandKnowledgeReq) {
-    return unwrap(await client.expandKnowledge(request));
-  }
-
   return {
     service: client,
     invalidateConfiguration,
@@ -178,6 +173,5 @@ export function useAI() {
     setDefaultProvider,
     refreshProviderModels,
     testProvider,
-    expandKnowledge,
   };
 }

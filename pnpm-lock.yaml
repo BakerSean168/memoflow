@@ -344,9 +344,6 @@ importers:
       '@memoflow/ai':
         specifier: workspace:*
         version: link:../../packages/ai
-      '@memoflow/ai-contracts':
-        specifier: workspace:*
-        version: link:../../packages/ai-contracts
       '@memoflow/cloud-auth':
         specifier: workspace:*
         version: link:../../packages/cloud-auth
@@ -525,6 +522,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@memoflow/ai-contracts':
+        specifier: workspace:*
+        version: link:../../packages/ai-contracts
       '@memoflow/cloud-auth-contracts':
         specifier: workspace:*
         version: link:../../packages/cloud-auth-contracts

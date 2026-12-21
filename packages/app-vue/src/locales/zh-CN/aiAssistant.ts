@@ -448,10 +448,6 @@ export default {
         title: '开始生成目标',
         description: '先用对话补充目标背景、范围、成功标准和时间预期，整理好后再生成结构化草稿。',
       },
-      knowledgeQa: {
-        title: '查询知识库',
-        description: '基于已索引的个人知识库提问。有足够证据时，回答会展示引用来源。',
-      },
       knowledgeGenerate: {
         title: '开始创建知识笔记',
         description: '先把主题、来源和想保留的重点聊清楚，确认后会直接在后台创建 Markdown 笔记。',
@@ -485,10 +481,6 @@ export default {
         title: '捕获知识',
         prefill: '帮我把下面内容捕获为知识：',
       },
-      knowledgeQa: {
-        title: '问知识库',
-        prefill: '基于我的知识库，回答：',
-      },
       taskCreate: {
         title: '创建一个任务',
         prefill: '帮我创建一个任务：',
@@ -503,7 +495,6 @@ export default {
       noteCollectingHint: '继续通过对话整理笔记内容，确认后会直接创建到知识库。',
       noteDraftReadyHint: '知识笔记草稿已生成，可以先复核再保存。',
       noteCreatedHint: '知识笔记已创建到 {path}。',
-      knowledgeQaCollectingHint: '向个人知识库提问。有足够证据时，回答会展示引用来源。',
       generateGoalDraft: '生成目标草稿',
       submitGoalClarification: '提交补充信息',
       regenerateGoalDraft: '重新生成',
@@ -534,14 +525,12 @@ export default {
       tools: {
         chat: '普通对话',
         goalCreate: '创建目标',
-        knowledgeQa: '查询知识库',
         knowledgeCapture: '捕获知识',
         knowledgeGenerate: '创建知识笔记',
         taskCreate: '创建任务',
       },
       defaultConversationNames: {
         goalCreate: '目标规划',
-        knowledgeQa: '知识库问答',
         knowledgeCapture: '知识捕获',
         knowledgeGenerate: '知识笔记',
         taskCreate: '任务规划',
@@ -679,7 +668,6 @@ export default {
       durationSec: '{sec} 秒',
       typeLabels: {
         goalCreate: '目标智能体',
-        knowledgeQa: '知识问答智能体',
         knowledgeGenerate: '知识笔记智能体',
         taskCreate: '任务智能体',
       },
@@ -844,28 +832,6 @@ export default {
       saved: '扩写草稿已保存到仓库',
       defaultDraftName: 'AI 知识扩写草稿',
     },
-    knowledge: {
-      title: '查询知识库',
-      placeholder: '询问笔记、仓库知识，或已存储的参考材料...',
-      searching: '检索中...',
-      ask: '查询知识库',
-      refreshIndex: '刷新知识索引',
-      reindexing: '重建索引中...',
-      answer: '回答',
-      question: '问题',
-      citations: '引用',
-      relatedNotes: '相关笔记',
-      grounded: '已基于仓库引用回答',
-      insufficientEvidence: '当前知识库证据不足',
-      matchedResources: '匹配到 {count} 篇笔记，用时 {ms} ms。',
-      emptyState: '提问后，AI 会基于已索引的知识笔记作答并附上引用。',
-      queryCompleted: '知识库回答已生成',
-      queryFailed: '查询知识库失败',
-      openCitation: '打开来源',
-      refreshFailed: '刷新知识索引失败',
-      refreshed: '知识索引已刷新',
-      reindexSummary: '已索引 {indexedCount}，复用 {reusedCount}，失败 {failedCount}。',
-    },
     analytics: {
       title: '查询分析',
       placeholder: '询问目标、任务、提醒，或仪表盘趋势...',
@@ -906,18 +872,6 @@ export default {
   },
   diagnostics: {
     advancedFeatureNotice: '{reason} 当前模式：{mode}。',
-    knowledgeIndexNotice:
-      '知识索引当前使用 {persistenceLabel}。向量召回：{vectorLabel}（{status}）。{persistenceDetail}{vectorDetail}',
-    persistenceBackend: {
-      prismaIndexTable: '服务端知识索引表',
-      powersyncResourceMetadata: '桌面端元数据索引',
-      legacyResourceMetadata: '旧资源元数据索引',
-    },
-    vectorBackend: {
-      pgvectorIvfflat: 'pgvector 近邻召回',
-      localJsHybrid: '本地混合召回',
-      none: '未启用向量召回',
-    },
   },
   memory: {
     title: '上下文与记忆',

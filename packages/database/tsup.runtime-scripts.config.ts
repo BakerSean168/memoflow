@@ -3,7 +3,6 @@ import { defineConfig } from 'tsup';
 export default defineConfig({
   entry: [
     'scripts/prepare-account-setting-cutover.ts',
-    'scripts/prepare-ai-knowledge-index-pgvector.ts',
     'scripts/prepare-ai-vnext-runtime-state-retirement.ts',
     'scripts/prepare-goal-record-source-correlation.ts',
     'scripts/prepare-goal-record-authorship.ts',
@@ -16,8 +15,6 @@ export default defineConfig({
     'scripts/prepare-profile-import-owner-presence.ts',
     'scripts/prepare-knowledge-stable-document-identity-cutover.ts',
     'scripts/ensure-task-goal-binding-constraint.ts',
-    'scripts/bootstrap-ai-knowledge-index.ts',
-    'scripts/verify-ai-knowledge-index.ts',
   ],
   format: ['esm'],
   platform: 'node',

@@ -242,16 +242,12 @@ export async function registerBusinessModules(
       return editor.openExternal(uri);
     },
   });
-  // `aiComposed` is assigned later in this closure; the callback is invoked at
-  // release time, so the late reference matches the original main.ts ordering.
   const localVaultRuntime = createLocalVaultRuntime({
     bindingFilePath: profilePaths.localVaultBindingPath,
     writeLedgerFilePath: profilePaths.localVaultWriteLedgerPath,
     noteCollectionSettingsFilePath: profilePaths.localVaultNoteCollectionSettingsPath,
     localProfileId: profilePaths.profileId,
     platform: localVaultPlatform,
-    beforeReleaseBinding: (bindingId): Promise<void> =>
-      aiComposed.releaseVaultIndex(profileIdentityId, bindingId),
   });
 
   // Step D：宿主 runtime 负责 feature 装配。通知/提醒 composer 先于 schedule
@@ -832,7 +828,6 @@ export async function registerBusinessModules(
   const aiComposed = composeAI({
     db,
     contextRoot: path.join(profilePaths.storageDir, 'context'),
-    knowledgeSourcePort: knowledge,
     analyticsReadPort: analyticsReadAdapter,
   });
   const business = createT3BusinessTools({

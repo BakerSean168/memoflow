@@ -199,35 +199,6 @@ export const ai_provider_secrets = new Table(
   { localOnly: true },
 );
 
-/**
- * Device-local rebuildable AI index over the active knowledge source.
- * It is deliberately not synced: Web/API use the Prisma index table while
- * Desktop rebuilds this cache from the Local Vault.
- */
-export const ai_knowledge_index_entries_local = new Table(
-  {
-    identity_id: column.text,
-    repository_id: column.text,
-    knowledge_space_id: column.text,
-    knowledge_document_id: column.text,
-    source_path: column.text,
-    title: column.text,
-    mime_type: column.text,
-    source_content_hash: column.text,
-    source_version: column.text,
-    status: column.text,
-    summary: column.text,
-    keywords_json: column.text,
-    embedding_json: column.text,
-    chunks_json: column.text,
-    metadata_json: column.text,
-    error: column.text,
-    indexed_at: column.integer,
-    last_requested_at: column.integer,
-  },
-  { localOnly: true },
-);
-
 export function agentDraftTable() {
   return new Table(
     {

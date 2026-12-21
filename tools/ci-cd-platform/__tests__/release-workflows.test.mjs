@@ -567,7 +567,7 @@ test('release image publication carbon-copies one exact candidate to China ACR a
 test('production compose allows China-mirrored runtime dependencies without changing service contracts', async () => {
   const compose = await readRepoFile('docker-compose.prod.yml');
 
-  assert.match(compose, /image: \$\{POSTGRES_IMAGE:-pgvector\/pgvector:0\.8\.5-pg18\}/);
+  assert.match(compose, /image: \$\{POSTGRES_IMAGE:-postgres:18\}/);
   assert.match(compose, /image: \$\{REDIS_IMAGE:-redis:8-alpine\}/);
   assert.match(compose, /image: \$\{CADDY_IMAGE:-caddy:2-alpine\}/);
   assert.match(compose, /image: \$\{POWERSYNC_IMAGE:-journeyapps\/powersync-service:1\.25\.0\}/);

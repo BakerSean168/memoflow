@@ -22,17 +22,14 @@ vi.mock('@memoflow/ai/electron', () => ({ createAIElectronModule: vi.fn() }));
 
 const dependencies = {
   db: { tag: 'db' } as never,
-  knowledgeSourcePort: { tag: 'knowledge-source' } as never,
   analyticsReadPort: { tag: 'analytics' } as never,
 };
 const repositories = {
   providerConfigRepository: {},
   providerSecretVault: {},
-  knowledgeIndexRepository: { removeByBinding: vi.fn(async () => {}) },
   executionRecordPort: {},
 };
 const instance = {
-  knowledge: {},
   evaluationOperations: {},
   start: vi.fn(),
   dispose: vi.fn(),
@@ -50,19 +47,17 @@ beforeEach(() => {
 });
 
 describe('Desktop AI composition', () => {
-  it('retains knowledge and analytics without legacy history or another Agent host', async () => {
+  it('retains analytics without legacy history or another Agent host', async () => {
     const result = composeAI(dependencies);
     await result.module.register({} as never);
     expect(createAIBusinessRepositories).toHaveBeenCalledExactlyOnceWith(dependencies.db);
     expect(createAIBusinessModule).toHaveBeenCalledExactlyOnceWith({
       ...repositories,
       evaluationReportPort: expect.anything(),
-      knowledgeSourcePort: dependencies.knowledgeSourcePort,
       analyticsReadPort: dependencies.analyticsReadPort,
     });
     expect(createAIElectronModule).toHaveBeenCalledExactlyOnceWith({
       instance: {
-        knowledge: instance.knowledge,
         evaluationOperations: instance.evaluationOperations,
         start: expect.any(Function),
         dispose: expect.any(Function),
@@ -71,11 +66,6 @@ describe('Desktop AI composition', () => {
     expect(instance.start).toHaveBeenCalledOnce();
     expect(result).not.toHaveProperty('portableCapability');
     expect(MarkdownContextService).not.toHaveBeenCalled();
-    await result.releaseVaultIndex('owner', 'vault');
-    expect(repositories.knowledgeIndexRepository.removeByBinding).toHaveBeenCalledWith(
-      'owner',
-      'vault',
-    );
     await result.module.destroy?.();
     expect(instance.dispose).toHaveBeenCalledOnce();
   });

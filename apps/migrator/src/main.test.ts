@@ -26,25 +26,24 @@ describe('migrator interface', () => {
     expect(hasPrismaMigrations(root)).toBe(true);
   });
 
-  it.each([false, true])('boots with only the base knowledge index (migrations: %s)', (tracked) => {
-    const root = mkdtempSync(join(tmpdir(), 'memoflow-migrator-knowledge-'));
-    if (tracked) {
-      const migration = join(root, 'node_modules/@memoflow/database/prisma/migrations/001_init');
-      mkdirSync(migration, { recursive: true });
-      writeFileSync(join(migration, 'migration.sql'), 'SELECT 1;');
-    }
-    const commands = createMigrationCommands(root);
-    expect(commands.map((command) => command.label)).toContain(
-      tracked ? 'deploy Prisma migrations' : 'reconcile Prisma schema',
-    );
-    expect(commands[commands.length - 2]?.args).toEqual([
-      expect.stringMatching(/bootstrap-ai-knowledge-index\.js$/),
-      '--base-only',
-    ]);
-    expect(commands[commands.length - 1]?.args).toEqual([
-      expect.stringMatching(/verify-ai-knowledge-index\.js$/),
-    ]);
-  });
+  it.each([false, true])(
+    'boots without AI indexing or vector installation (migrations: %s)',
+    (tracked) => {
+      const root = mkdtempSync(join(tmpdir(), 'memoflow-migrator-knowledge-'));
+      if (tracked) {
+        const migration = join(root, 'node_modules/@memoflow/database/prisma/migrations/001_init');
+        mkdirSync(migration, { recursive: true });
+        writeFileSync(join(migration, 'migration.sql'), 'SELECT 1;');
+      }
+      const commands = createMigrationCommands(root);
+      expect(commands.map((command) => command.label)).toContain(
+        tracked ? 'deploy Prisma migrations' : 'reconcile Prisma schema',
+      );
+      expect(commands.flatMap((command) => command.args).join(' ')).not.toMatch(
+        /pgvector|ai-knowledge-index/,
+      );
+    },
+  );
 
   it('keeps schema reconciliation and smoke verification ordered', () => {
     const workspaceRoot = mkdtempSync(join(tmpdir(), 'memoflow-migrator-workspace-'));
@@ -55,7 +54,6 @@ describe('migrator interface', () => {
         ?.timeoutMs,
     ).toBe(60000);
     expect(labels).toEqual([
-      'prepare pgvector',
       'retire legacy AI runtime state',
       'prepare Goal start timeframe semantics',
       'prepare Account and Setting canonical cutover',
@@ -71,8 +69,6 @@ describe('migrator interface', () => {
       'prepare AI provider default invariant',
       'backfill synchronized Profile import owner presence',
       'ensure Task goal-binding constraint',
-      'bootstrap AI knowledge index',
-      'verify AI knowledge index',
     ]);
   });
 });

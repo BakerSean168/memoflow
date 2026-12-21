@@ -16,7 +16,7 @@ import {
   type IKnowledgeNoteWritePort,
   type LocalToolContext,
 } from '@memoflow/ai';
-import type { IKnowledgeSourcePort, KnowledgeSourceNote } from '@memoflow/ai/ports';
+import type { IKnowledgeSourcePort, KnowledgeSourceSummary } from '@memoflow/ai/ports';
 import { KnowledgeContextSourceSchema } from '@memoflow/ai-contracts';
 import {
   KnowledgeDocumentIdSchema,
@@ -57,7 +57,7 @@ function registerKnowledgeReadTools(
     excerpt: z.string(),
     contentHash: z.string(),
   });
-  function project(note: KnowledgeSourceNote) {
+  function project(note: KnowledgeSourceSummary) {
     if (note.identityId !== context.identityId) throw new GatewayReadError('FORBIDDEN');
     return reference.parse({
       documentId: note.knowledgeDocumentId,
@@ -74,7 +74,7 @@ function registerKnowledgeReadTools(
       spaceId: note.knowledgeSpaceId,
       path: note.sourcePath,
       title: note.title ?? note.sourcePath,
-      excerpt: note.content.slice(0, 2000),
+      excerpt: note.excerpt.slice(0, 2000),
       contentHash: note.sourceContentHash,
     });
   }

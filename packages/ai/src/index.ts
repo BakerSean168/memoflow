@@ -24,7 +24,6 @@ export {
   type AITransportModuleInstance,
   type AIModuleServices,
   type AIEvaluationOperationsPort,
-  type AIKnowledgePort,
   type AIProviderManagementPort,
   type AIModuleRuntimeContribution,
   type AIRuntimeContributionsInput,

@@ -146,7 +146,7 @@ function startDatabase() {
       '5s',
       '--health-retries',
       '30',
-      'pgvector/pgvector:0.8.5-pg18',
+      'postgres:18',
     ],
     { cwd: workspace },
   );

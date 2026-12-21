@@ -69,7 +69,6 @@ describe('ExportServerHeldDataDisclosureUseCase', () => {
           },
         ],
         knowledgeWriteRequests: [],
-        aiKnowledgeIndexEntries: [],
       }),
     };
     const useCase = new ExportServerHeldDataDisclosureUseCase(

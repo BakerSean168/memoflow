@@ -21,7 +21,6 @@ describe('ai repository factories surface', () => {
     'agentInstanceRepository',
     'conversationAttentionPort',
     'executionRecordPort',
-    'knowledgeIndexRepository',
     'providerConfigRepository',
     'providerOnboardingCommitPort',
     'providerOnboardingSessionRepository',
@@ -32,17 +31,11 @@ describe('ai repository factories surface', () => {
     const repositories = createAIBusinessRepositories(fakeElectronDb);
     expect(Object.keys(repositories).sort()).toEqual([
       'executionRecordPort',
-      'knowledgeIndexRepository',
       'providerConfigRepository',
       'providerSecretVault',
     ]);
     const business = createAIBusinessModule(repositories);
-    expect(Object.keys(business).sort()).toEqual([
-      'dispose',
-      'evaluationOperations',
-      'knowledge',
-      'start',
-    ]);
+    expect(Object.keys(business).sort()).toEqual(['dispose', 'evaluationOperations', 'start']);
     await business.start();
     await business.dispose();
   });
@@ -82,6 +75,7 @@ describe('ai repository factories surface', () => {
       expect(set).not.toHaveProperty('goalPlanningPort');
       expect(set).not.toHaveProperty('agentRuntimePort');
       expect(set).not.toHaveProperty('checkpointPort');
+      expect(set).not.toHaveProperty('knowledgeIndexRepository');
     }
   });
 
@@ -89,12 +83,10 @@ describe('ai repository factories surface', () => {
     const forbidden = [
       'PowerSyncAIConversationRepository',
       'PowerSyncAIProviderConfigRepository',
-      'AIKnowledgeIndexPowerSyncRepository',
       'AIExecutionRecordPowerSyncAdapter',
       'AIConversationPrismaRepository',
       'AIExecutionRecordPrismaAdapter',
       'AIProviderConfigPrismaRepository',
-      'AIKnowledgeIndexPrismaRepository',
       'AgentCheckpointPrismaAdapter',
       'LangGraphCheckpointPrismaAdapter',
     ];

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { brandedId } from '@memoflow/shared-primitives';
 import type { IdentityId } from '@memoflow/shared-primitives';
 import type { AiProviderConfigId, AiConversationId } from '../ids';
-import { KnowledgeDocumentIdSchema, KnowledgeDocumentRefSchema } from '../wire-projections';
+import { KnowledgeDocumentIdSchema } from '../wire-projections';
 import { TestAIProviderResultDTOSchema } from '../dtos/provider-test-result.dto';
 import { TokenUsageSchema } from '../value-objects/token-usage';
 import { ConversationStatus } from '../value-objects/conversation-status';
@@ -54,39 +54,6 @@ export const ConversationListResSchema = z.object({
 // Residual 721: TestAIProviderResultDTOSchema owned by provider-test-result.dto.ts
 // (re-exported for OpenAPI route consumers).
 export { TestAIProviderResultDTOSchema };
-
-// Residual 755: KnowledgeCitationSchema is the sole citation transport shape
-// (KnowledgeCitation is a z.infer alias on ai-knowledge-query.dto).
-export const KnowledgeCitationSchema = z.object({
-  documentRef: KnowledgeDocumentRefSchema,
-  sourcePath: z.string().min(1),
-  title: z.string().optional(),
-  chunkIndex: z.number().int().nonnegative(),
-  excerpt: z.string().min(1),
-  score: z.number().nonnegative(),
-});
-
-// Knowledge can target a native Agent connection/implicit slug or a BYOK provider ID.
-// The owner checks the selected identity against the registry or provider repository.
-const KnowledgeExecutionIdSchema = z.string().trim().min(1).max(512);
-
-export const QueryKnowledgeResSchema = z.object({
-  answer: z.string(),
-  citations: z.array(KnowledgeCitationSchema),
-  providerId: KnowledgeExecutionIdSchema,
-  tokenUsage: TokenUsageSchema,
-  processingTimeMs: z.number(),
-  matchedResourceCount: z.number(),
-});
-
-export const ExpandKnowledgeResSchema = z.object({
-  expandedContent: z.string(),
-  citations: z.array(KnowledgeCitationSchema),
-  providerId: KnowledgeExecutionIdSchema,
-  tokenUsage: TokenUsageSchema,
-  processingTimeMs: z.number(),
-  matchedResourceCount: z.number(),
-});
 
 // Residual 723: KnowledgeNotePersistedRefSchema is the sole persisted-note shape
 // (KnowledgeNotePersistedRef is a z.infer alias).

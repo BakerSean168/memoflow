@@ -3,7 +3,7 @@
  *
  * Runtime execution is intentionally split out into `AssistantRuntimeClient` and
  * `WorkflowRuntimeClient`. This product client only covers provider config,
- * conversation shell metadata, deterministic knowledge services, analytics and
+ * conversation shell metadata, analytics and
  * eval projections.
  */
 
@@ -17,16 +17,10 @@ import type {
   AIProviderConfigClientDTO,
   ConversationListRes,
   CreateConversationReq,
-  ExpandKnowledgeReq,
-  ExpandKnowledgeRes,
   GetAIEvaluationOverviewReq,
   GetAIEvaluationOverviewRes,
   QueryAnalyticsReq,
   QueryAnalyticsRes,
-  QueryKnowledgeReq,
-  QueryKnowledgeRes,
-  ReindexKnowledgeReq,
-  ReindexKnowledgeRes,
   TestAIProviderReq,
   TestAIProviderRes,
   UpdateAIProviderConfigReq,
@@ -99,9 +93,6 @@ export interface AIClientPort {
   getConversation(id: string): Promise<Result<AIConversationClientDTO>>;
   deleteConversation(id: string): Promise<Result<void>>;
 
-  queryKnowledge(request: QueryKnowledgeReq): Promise<Result<QueryKnowledgeRes>>;
-  expandKnowledge(request: ExpandKnowledgeReq): Promise<Result<ExpandKnowledgeRes>>;
-  reindexKnowledge(request: ReindexKnowledgeReq): Promise<Result<ReindexKnowledgeRes>>;
   queryAnalytics(request: QueryAnalyticsReq): Promise<Result<QueryAnalyticsRes>>;
 }
 
@@ -138,9 +129,6 @@ function createProductClient(adapters: AIHttpAdapters): AIClientPort {
     getConversation: (id) => adapters.conversation.getConversationById(id),
     deleteConversation: (id) => adapters.conversation.deleteConversation(id),
 
-    queryKnowledge: (request) => adapters.knowledge.queryKnowledge(request),
-    expandKnowledge: (request) => adapters.knowledge.expandKnowledge(request),
-    reindexKnowledge: (request) => adapters.knowledge.reindexKnowledge(request),
     queryAnalytics: (request) => adapters.analytics.queryAnalytics(request),
   };
 }

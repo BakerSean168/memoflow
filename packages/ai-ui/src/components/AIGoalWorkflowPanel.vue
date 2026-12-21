@@ -342,126 +342,6 @@
       </div>
     </div>
   </section>
-
-  <!-- Knowledge Q&A answer -->
-  <section
-    v-if="toolMode === 'knowledge-qa' && knowledgeAnswer"
-    class="rounded-3xl border bg-card p-5"
-    data-testid="knowledge-answer-panel"
-  >
-    <div class="space-y-4">
-      <div class="space-y-2">
-        <p class="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-          {{ t('aiAssistant.dialogs.knowledge.answer') }}
-        </p>
-        <span
-          class="inline-flex rounded-full border bg-muted px-3 py-1 text-xs text-muted-foreground"
-        >
-          {{
-            knowledgeAnswer.evidenceStatus === 'grounded'
-              ? t('aiAssistant.dialogs.knowledge.grounded')
-              : t('aiAssistant.dialogs.knowledge.insufficientEvidence')
-          }}
-        </span>
-      </div>
-
-      <div class="rounded-2xl border bg-muted/30 p-4">
-        <p class="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-          {{ t('aiAssistant.dialogs.knowledge.question') }}
-        </p>
-        <p class="mt-2 whitespace-pre-wrap text-sm leading-6 text-foreground">
-          {{ knowledgeAnswer.question }}
-        </p>
-      </div>
-
-      <div>
-        <p class="whitespace-pre-wrap text-sm leading-6 text-foreground">
-          {{ knowledgeAnswer.answer }}
-        </p>
-        <p class="mt-3 text-xs text-muted-foreground">
-          {{
-            t('aiAssistant.dialogs.knowledge.matchedResources', {
-              count: knowledgeAnswer.matchedResourceCount,
-              ms: knowledgeAnswer.processingTimeMs,
-            })
-          }}
-        </p>
-      </div>
-
-      <div v-if="getKnowledgeRelatedNotes(knowledgeAnswer).length">
-        <p class="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-          {{ t('aiAssistant.dialogs.knowledge.relatedNotes') }}
-        </p>
-        <div class="mt-2 grid gap-2 @sm/ai:grid-cols-2">
-          <div
-            v-for="note in getKnowledgeRelatedNotes(knowledgeAnswer)"
-            :key="`${note.documentRef.knowledgeSpaceId}:${note.documentRef.documentId}`"
-            class="rounded-2xl border bg-muted/20 p-4"
-          >
-            <div class="flex h-full flex-col gap-3">
-              <div class="min-w-0 flex-1">
-                <p class="text-sm font-medium text-foreground">
-                  {{ note.title || note.sourcePath }}
-                </p>
-                <p class="mt-1 break-words text-xs text-muted-foreground">
-                  {{ note.sourcePath }}
-                </p>
-                <p
-                  v-if="note.excerpt"
-                  class="mt-3 line-clamp-3 whitespace-pre-wrap text-sm leading-6 text-muted-foreground"
-                >
-                  {{ note.excerpt }}
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                class="self-start"
-                data-testid="knowledge-related-note-open"
-                @click="$emit('open-knowledge-citation', note.documentRef)"
-              >
-                {{ t('aiAssistant.dialogs.knowledge.openCitation') }}
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div v-if="knowledgeAnswer.citations.length">
-        <p class="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
-          {{ t('aiAssistant.dialogs.knowledge.citations') }}
-        </p>
-        <div class="mt-2 space-y-2">
-          <div
-            v-for="citation in knowledgeAnswer.citations"
-            :key="`${citation.documentRef.knowledgeSpaceId}:${citation.documentRef.documentId}-${citation.chunkIndex}`"
-            class="rounded-2xl border bg-muted/20 p-4"
-          >
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div class="min-w-0">
-                <p class="text-sm font-medium text-foreground">
-                  {{ citation.title || citation.sourcePath }}
-                </p>
-                <p class="mt-1 break-words text-xs text-muted-foreground">
-                  {{ citation.sourcePath }}
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                class="sm:shrink-0"
-                data-testid="knowledge-citation-open"
-                @click="$emit('open-knowledge-citation', citation.documentRef)"
-              >
-                {{ t('aiAssistant.dialogs.knowledge.openCitation') }}
-              </Button>
-            </div>
-            <p class="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-              {{ citation.excerpt }}
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
 </template>
 
 <script setup lang="ts">
@@ -477,7 +357,6 @@ import type {
   EditableGoalTask,
   EditableKeyResult,
   GoalClarificationView,
-  KnowledgeAnswer,
   WorkflowMode,
 } from '../composables';
 
@@ -498,13 +377,11 @@ const props = defineProps<{
   canRetryExecution?: boolean;
   canAcceptPartialExecution?: boolean;
   canCancelRemainingExecution?: boolean;
-  knowledgeAnswer: KnowledgeAnswer | null;
   formatExecutionOutcome: (status: 'success' | 'partial' | 'failed') => string;
 }>();
 
 defineEmits<{
   'open-native-review': [];
-  'open-knowledge-citation': [documentRef: KnowledgeRelatedNote['documentRef']];
   retry: [];
   'accept-partial': [];
   'cancel-remaining': [];
@@ -516,7 +393,6 @@ const publicFailureMessage = (failure: AIWorkflowExecutionFailure) =>
 /** Raw operation/code stay diagnosable in the tooltip, never as the headline. */
 const failureDiagnostic = (failure: AIWorkflowExecutionFailure) =>
   `${failure.operation} · ${failure.code}`;
-type KnowledgeRelatedNote = NonNullable<KnowledgeAnswer['relatedNotes']>[number];
 
 type OwnerDraft = { draftId: string; revision: number; input: { goal: { name: string } } };
 const ownerDrafts = ref<OwnerDraft[]>([]);
@@ -605,23 +481,5 @@ function appliedMutationCount(
   receipt: NonNullable<Extract<AIWorkflowRunView, { kind: 'goal.create' }>['result']>,
 ): number {
   return Object.keys(receipt.referenceMap).length + Object.keys(receipt.relationIds).length;
-}
-
-function getKnowledgeRelatedNotes(answer: KnowledgeAnswer | null): KnowledgeRelatedNote[] {
-  if (!answer) return [];
-  if (answer.relatedNotes?.length) return answer.relatedNotes;
-  const notesByDocumentRef = new Map<string, KnowledgeRelatedNote>();
-  for (const citation of answer.citations) {
-    const key = `${citation.documentRef.knowledgeSpaceId}\0${citation.documentRef.documentId}`;
-    if (notesByDocumentRef.has(key)) continue;
-    notesByDocumentRef.set(key, {
-      documentRef: citation.documentRef,
-      sourcePath: citation.sourcePath,
-      title: citation.title,
-      excerpt: citation.excerpt,
-      score: citation.score,
-    });
-  }
-  return [...notesByDocumentRef.values()];
 }
 </script>

@@ -19,7 +19,7 @@
 
 services:
   postgres:
-    image: pgvector/pgvector:0.8.5-pg18
+    image: postgres:18
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:?set DB_NAME}

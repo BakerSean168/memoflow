@@ -78,6 +78,7 @@ const forbiddenTables = [
   'ai_messages',
   'ai_generation_tasks',
   'ai_usage_quotas',
+  'ai_knowledge_index_entries',
   'knowledge_generation_tasks',
   'user_settings',
   'dashboard_configs',
@@ -115,8 +116,8 @@ try {
   await db.connect();
   try {
     const extension = await db.query(`SELECT extname FROM pg_extension WHERE extname = 'vector'`);
-    if (extension.rowCount !== 1)
-      throw new Error('pgvector extension is missing after production-like boot');
+    if (extension.rowCount !== 0)
+      throw new Error('unexpected vector extension after production-like boot');
 
     const tables = await db.query(
       `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`,
@@ -171,17 +172,18 @@ try {
     const taskGoalBindingDefinition = String(taskGoalBindingRow?.definition ?? '');
     if (
       taskGoalBinding.rowCount !== 1 ||
-      taskGoalBindingRow?.comment !== 'memoflow.task-goal-binding/v3' ||
+      taskGoalBindingRow?.comment !== 'memoflow.task-goal-binding/v4' ||
       !taskGoalBindingDefinition.includes('EachCompletion') ||
       !taskGoalBindingDefinition.includes('PlanCompletion') ||
+      !taskGoalBindingDefinition.includes('Prompt') ||
       taskGoalBindingDefinition.includes('PER_INSTANCE') ||
       taskGoalBindingDefinition.includes('ALL_INSTANCES_COMPLETED')
     ) {
-      throw new Error('task_plans has no canonical v3 Goal-binding constraint after boot');
+      throw new Error('task_plans has no canonical v4 Goal-binding constraint after boot');
     }
 
     console.log(
-      `[hard-7103-schema-boot] passed: fresh database booted through database:prisma-push; ${tables.rowCount} public tables; ${requiredTables.length} canonical tables + retired-table absence + pgvector + vNext uniqueness fences + Task Goal-binding v3 fence verified.`,
+      `[hard-7103-schema-boot] passed: fresh database booted through database:prisma-push; ${tables.rowCount} public tables; ${requiredTables.length} canonical tables + retired-table absence + no vector extension + vNext uniqueness fences + Task Goal-binding v4 fence verified.`,
     );
   } finally {
     await db.end();

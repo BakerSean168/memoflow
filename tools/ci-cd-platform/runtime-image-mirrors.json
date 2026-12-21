@@ -3,8 +3,8 @@
   "images": [
     {
       "name": "memoflow-postgres",
-      "source": "docker.io/pgvector/pgvector@sha256:12a379b47ad65289572ea0756efc11b7c241a6662833e8af7038cd3b73d647e0",
-      "tag": "0.8.5-pg18-12a379b47ad6",
+      "source": "docker.io/library/postgres@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579",
+      "tag": "18-5bf055c7e002",
       "platforms": ["linux/amd64", "linux/arm64"]
     },
     {

@@ -62,12 +62,6 @@ export function createMigrationCommands(workspaceRoot: string): Command[] {
   const commands: Command[] = [
     {
       executable: process.execPath,
-      args: [resolve(runtimeScripts, 'prepare-ai-knowledge-index-pgvector.js')],
-      cwd: databaseRoot,
-      label: 'prepare pgvector',
-    },
-    {
-      executable: process.execPath,
       args: [resolve(runtimeScripts, 'prepare-ai-vnext-runtime-state-retirement.js')],
       cwd: databaseRoot,
       label: 'retire legacy AI runtime state',
@@ -178,18 +172,6 @@ export function createMigrationCommands(workspaceRoot: string): Command[] {
       args: [resolve(runtimeScripts, 'ensure-task-goal-binding-constraint.js')],
       cwd: databaseRoot,
       label: 'ensure Task goal-binding constraint',
-    },
-    {
-      executable: process.execPath,
-      args: [resolve(runtimeScripts, 'bootstrap-ai-knowledge-index.js'), '--base-only'],
-      cwd: databaseRoot,
-      label: 'bootstrap AI knowledge index',
-    },
-    {
-      executable: process.execPath,
-      args: [resolve(runtimeScripts, 'verify-ai-knowledge-index.js')],
-      cwd: databaseRoot,
-      label: 'verify AI knowledge index',
     },
   );
 

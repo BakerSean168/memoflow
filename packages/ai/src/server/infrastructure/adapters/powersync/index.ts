@@ -1,5 +1,4 @@
 export { PowerSyncAIProviderConfigRepository } from './ai-provider-config-powersync.repository';
-export { AIKnowledgeIndexPowerSyncRepository } from './ai-knowledge-index-powersync.repository';
 export { AIExecutionRecordPowerSyncAdapter } from './ai-execution-record-powersync.adapter';
 export { ConversationAttentionPowerSyncAdapter } from './ai-conversation-attention-powersync.adapter';
 export * from './mappers';

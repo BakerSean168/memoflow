@@ -3,7 +3,7 @@ import { ipcMain } from 'electron';
 import type { IElectronModuleContext } from '@memoflow/desktop-contracts';
 import type { AITransportModuleInstance } from '../server/infrastructure';
 import { createLogger } from '@memoflow/utils/logger';
-import { registerKnowledgeAnalyticsHandlers } from './handlers/knowledge-analytics';
+import { registerAnalyticsHandlers } from './handlers/analytics';
 
 const logger = createLogger('AIElectron');
 
@@ -14,10 +14,7 @@ export interface AIElectronModuleDef {
 }
 
 export interface AIElectronModuleOptions {
-  readonly instance: Pick<
-    AITransportModuleInstance,
-    'knowledge' | 'evaluationOperations' | 'start' | 'dispose'
-  >;
+  readonly instance: Pick<AITransportModuleInstance, 'evaluationOperations' | 'start' | 'dispose'>;
 }
 
 export function createAIElectronModule(options: AIElectronModuleOptions): AIElectronModuleDef {
@@ -43,7 +40,7 @@ export function createAIElectronModule(options: AIElectronModuleOptions): AIElec
       }
       state = 'registered';
       try {
-        registerKnowledgeAnalyticsHandlers(ctx, { instance: aiModule, installed });
+        registerAnalyticsHandlers(ctx, { instance: aiModule, installed });
         await aiModule.start();
       } catch (error) {
         try {

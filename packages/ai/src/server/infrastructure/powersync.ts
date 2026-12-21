@@ -21,7 +21,6 @@ import type {
 import {
   AIExecutionRecordPowerSyncAdapter,
   ConversationAttentionPowerSyncAdapter,
-  AIKnowledgeIndexPowerSyncRepository,
   PowerSyncAIProviderConfigRepository,
   PowerSyncAIProviderOnboardingCommitAdapter,
   PowerSyncAIProviderOnboardingSessionRepository,
@@ -32,7 +31,6 @@ import type { IAIProviderConfigRepository } from '../domain/repositories/i-ai-pr
 export interface AIPowerSyncRepositorySet {
   readonly agentInstanceRepository: IAgentInstanceRepository;
   readonly providerConfigRepository: IAIProviderConfigRepository;
-  readonly knowledgeIndexRepository: AIKnowledgeIndexPowerSyncRepository;
   readonly executionRecordPort: IAIExecutionRecordPort & IAIUsageReadPort;
   readonly conversationAttentionPort: IConversationAttentionPort;
   readonly providerOnboardingSessionRepository: IAIProviderOnboardingSessionRepository;
@@ -48,7 +46,6 @@ export function createAIPowerSyncRepositories(db: IElectronDatabase): AIPowerSyn
   return {
     agentInstanceRepository: new AgentInstancePowerSyncRepository(db),
     providerConfigRepository: new PowerSyncAIProviderConfigRepository(db),
-    knowledgeIndexRepository: new AIKnowledgeIndexPowerSyncRepository(db),
     executionRecordPort: new AIExecutionRecordPowerSyncAdapter(db),
     conversationAttentionPort: new ConversationAttentionPowerSyncAdapter(
       db,
@@ -64,7 +61,6 @@ export function createAIBusinessRepositories(db: IElectronDatabase) {
   return {
     providerConfigRepository: new PowerSyncAIProviderConfigRepository(db),
     providerSecretVault: new PowerSyncAIProviderSecretVault(db),
-    knowledgeIndexRepository: new AIKnowledgeIndexPowerSyncRepository(db),
     executionRecordPort: new AIExecutionRecordPowerSyncAdapter(db),
   };
 }

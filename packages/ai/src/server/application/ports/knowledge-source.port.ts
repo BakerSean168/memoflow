@@ -1,29 +1,26 @@
 import type { KnowledgeContextSource } from '@memoflow/ai-contracts';
-import type { KnowledgeDocumentIndexRef } from './knowledge-index.port';
-import type { KnowledgeSourceNote } from './knowledge-ingestion.port';
+
+export interface KnowledgeSourceSummary {
+  identityId: string;
+  repositoryId: string;
+  knowledgeSpaceId: string;
+  knowledgeDocumentId: string | null;
+  sourcePath: string;
+  sourceContentHash: string;
+  title?: string;
+  excerpt: string;
+}
+
+export interface KnowledgeSourceNote extends KnowledgeSourceSummary {
+  content: string;
+}
 
 export interface IKnowledgeSourcePort {
   listRelevantNotes(
     identityId: string,
     query: string,
     limit: number,
-  ): Promise<KnowledgeSourceNote[]>;
-  /** Bounded content and complete membership must describe the same snapshot. */
-  readIndexSnapshot(
-    identityId: string,
-    limit: number,
-  ): Promise<{
-    repositoryId: string | null;
-    manifest: KnowledgeDocumentIndexRef[];
-    resources: KnowledgeSourceNote[];
-  }>;
-  /** Fence derived writes with the source owner, never holding its lock over ingestion. */
-  withIndexWrite(
-    repositoryId: string | null,
-    write: () => Promise<void>,
-    sourcePath?: string,
-  ): Promise<void>;
-  listIndexableNotes(identityId: string, limit: number): Promise<KnowledgeSourceNote[]>;
+  ): Promise<KnowledgeSourceSummary[]>;
   getNoteBySource(
     identityId: string,
     source: KnowledgeContextSource,

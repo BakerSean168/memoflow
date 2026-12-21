@@ -8,16 +8,10 @@ import type {
   AIProviderConfigClientDTO,
   ConversationListRes,
   CreateConversationReq,
-  ExpandKnowledgeReq,
-  ExpandKnowledgeRes,
   GetAIEvaluationOverviewReq,
   GetAIEvaluationOverviewRes,
   QueryAnalyticsReq,
   QueryAnalyticsRes,
-  QueryKnowledgeReq,
-  QueryKnowledgeRes,
-  ReindexKnowledgeReq,
-  ReindexKnowledgeRes,
   SetDefaultAIProviderReq,
   TestAIProviderReq,
   TestAIProviderRes,
@@ -97,12 +91,6 @@ export interface IAIProviderConfigApiClient {
     id: string,
     force?: boolean,
   ): Promise<Result<AIProviderModelCatalogSnapshot>>;
-}
-
-export interface AIKnowledgeQueryApiClient {
-  expandKnowledge(request: ExpandKnowledgeReq): Promise<Result<ExpandKnowledgeRes>>;
-  queryKnowledge(request: QueryKnowledgeReq): Promise<Result<QueryKnowledgeRes>>;
-  reindexKnowledge(request: ReindexKnowledgeReq): Promise<Result<ReindexKnowledgeRes>>;
 }
 
 export interface AIAnalyticsQueryApiClient {

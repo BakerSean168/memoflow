@@ -100,7 +100,6 @@ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $$
     ('public.knowledge_attachment_content_cache', NULL),
     ('public.knowledge_repository_leases', NULL),
     ('public.ai_goal_surface_leases', NULL),
-    ('public.ai_knowledge_index_entries', NULL),
     ('public.ai_agent_registry_migrations', NULL),
     -- operations and audit
     ('public.profile_import_operations', NULL),

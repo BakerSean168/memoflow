@@ -72,12 +72,8 @@
         "symbol": "IKnowledgeSourcePort",
         "file": "packages/ai/src/server/application/ports/knowledge-source.port.ts"
       },
-      "consumerDirs": ["packages/ai/src/server/application"],
+      "consumerDirs": ["packages/ai/src/server/application", "apps/desktop/src/main/modules/ai"],
       "providers": [
-        {
-          "file": "apps/api/src/modules/ai/repository-knowledge-source.adapter.ts",
-          "class": "RepositoryKnowledgeSourceAdapter"
-        },
         {
           "file": "apps/desktop/src/main/modules/ai/desktop-knowledge-source.adapter.ts",
           "class": "DesktopKnowledgeSourceAdapter"
@@ -85,12 +81,8 @@
       ],
       "injections": [
         {
-          "file": "apps/desktop/src/main/runtime/compose-ai.ts",
-          "refs": ["knowledgeSourcePort", "IKnowledgeSourcePort"]
-        },
-        {
           "file": "apps/desktop/src/main/runtime/profile-composition.ts",
-          "refs": ["new DesktopKnowledgeSourceAdapter(", "knowledgeSourcePort"]
+          "refs": ["new DesktopKnowledgeSourceAdapter(", "knowledge"]
         }
       ]
     }

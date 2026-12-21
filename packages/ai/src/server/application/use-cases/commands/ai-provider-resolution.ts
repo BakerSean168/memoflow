@@ -1,19 +1,9 @@
-import { AgentRegistryError } from '../../agent-instance/agent-instance.repository';
-import type { AgentInstanceRegistry } from '../../agent-instance/agent-instance.registry';
 import { AIExecutionError } from '../../../../shared/ai-execution-error';
 import { normalizeOpenAICompatibleModelId } from '../../../shared/openai-compatible-normalize';
-import type {
-  QueryKnowledgeReq,
-  AssistantRuntimeChoice,
-  AIProviderConfigServerDTO,
-} from '@memoflow/ai-contracts';
+import type { AIProviderConfigServerDTO } from '@memoflow/ai-contracts';
 
 import type { IAIProviderConfigRepository } from '../../../domain/repositories/i-ai-provider-config-repository';
-import type {
-  ChatExecutionProviderConfig,
-  IAIProviderSecretVault,
-  KnowledgeExecution,
-} from '../../ports';
+import type { ChatExecutionProviderConfig, IAIProviderSecretVault } from '../../ports';
 
 /**
  * Resolve the provider config that should be used for an AI operation.
@@ -122,125 +112,4 @@ export async function resolveProviderCredential(
       cause,
     });
   }
-}
-
-/** Reuse Registry authority for conversation-bound and standalone Knowledge operations. */
-export async function assertKnowledgeAgentSelection(
-  registry: Pick<AgentInstanceRegistry, 'assertModelBinding' | 'assertTurnSelection'> | undefined,
-  owner: string,
-  input: {
-    agentInstanceId?: string;
-    conversationId?: string;
-    providerId?: string;
-    modelId?: string;
-  },
-): Promise<void> {
-  if (!registry) {
-    if (input.agentInstanceId)
-      throw new AIExecutionError('configuration_required', 'Agent Registry unavailable');
-  }
-  if (registry)
-    try {
-      if (input.conversationId) {
-        await registry.assertTurnSelection({
-          owner,
-          conversationId: input.conversationId,
-          agentInstanceId: input.agentInstanceId,
-          providerId: input.providerId,
-          modelId: input.modelId,
-        });
-      } else if (input.agentInstanceId) {
-        await registry.assertModelBinding(
-          owner,
-          input.agentInstanceId,
-          input.providerId,
-          input.modelId,
-        );
-      }
-    } catch (cause) {
-      if (!(cause instanceof AgentRegistryError)) throw cause;
-      throw new AIExecutionError(
-        'configuration_required',
-        'Selected Agent instance is unavailable or its model is not bound',
-      );
-    }
-}
-
-type KnowledgeSelection = Pick<
-  QueryKnowledgeReq,
-  'agentInstanceId' | 'conversationId' | 'providerId' | 'modelId'
->;
-export type KnowledgeRegistry = Pick<
-  AgentInstanceRegistry,
-  'list' | 'assertModelBinding' | 'assertTurnSelection'
->;
-export type DefaultKnowledgeChoice = (owner: string) => Promise<AssistantRuntimeChoice>;
-
-/** Resolve exactly one runtime. A local selection must never disclose notes to an HTTP fallback. */
-export async function resolveKnowledgeExecution(
-  owner: string,
-  request: KnowledgeSelection,
-  providers: IAIProviderConfigRepository,
-  vault?: IAIProviderSecretVault,
-  registry?: KnowledgeRegistry,
-  defaultChoice?: DefaultKnowledgeChoice,
-): Promise<{ providerId: string; execution: KnowledgeExecution }> {
-  if (request.agentInstanceId) {
-    const snapshot = await registry?.list(owner);
-    const instance = snapshot?.instances.find(
-      (item) => item.instanceId === request.agentInstanceId,
-    );
-    if (
-      !instance?.enabled ||
-      !request.modelId?.trim() ||
-      !request.providerId ||
-      (instance.legacyConnectionId ?? instance.instanceId) !== request.providerId
-    )
-      throw new AIExecutionError(
-        'configuration_required',
-        'Selected Agent connection is unavailable',
-      );
-    // Only Codex currently offers an isolated, read-only execution channel.
-    if (instance.driver !== 'codex')
-      throw new AIExecutionError(
-        'capability_unsupported',
-        'Read-only knowledge execution unavailable',
-      );
-    await assertKnowledgeAgentSelection(registry, owner, request);
-    return {
-      providerId: request.providerId,
-      execution: {
-        kind: 'local_agent',
-        connectionId: instance.legacyConnectionId ?? 'implicit:codex',
-        modelId: request.modelId,
-      },
-    };
-  }
-  await assertKnowledgeAgentSelection(registry, owner, request);
-  if (!request.providerId && !request.modelId && defaultChoice) {
-    const choice = await defaultChoice(owner);
-    if (choice.runtimeKind === 'local_agent')
-      return {
-        providerId: choice.connectionId,
-        execution: {
-          kind: 'local_agent',
-          connectionId: choice.connectionId,
-          modelId: choice.modelId,
-        },
-      };
-  }
-  const provider = await resolveActiveProviderConfig(providers, owner, request.providerId);
-  if (!vault)
-    throw new AIExecutionError('provider_unavailable', 'Provider secret vault unavailable');
-  const credential = await resolveProviderCredential(vault, owner, provider);
-  return {
-    providerId: provider.id,
-    execution: {
-      kind: 'provider',
-      providerConfig: toChatExecutionProviderConfig(provider, credential, {
-        modelOverride: request.modelId,
-        temperature: 0.2,
-      }),
-    },
-  };
 }

@@ -8,7 +8,7 @@ tags:
   - workflow
   - knowledge
   - vnext
-description: AI vNext Model Convergence 北极星架构——保留 Mastra runtime，收敛 Conversation、Provider、Context、Workflow Draft、Knowledge Index 与 Execution Record
+description: AI vNext Model Convergence 北极星架构——采用 BYOA，收敛 Conversation、Provider、Context、Workflow Draft、Vault tools 与 Execution Record
 created: 2026-09-09T00:00:00+08:00
 updated: 2026-09-18T00:00:00+00:00
 ---
@@ -33,7 +33,7 @@ MemoFlow = Product truth / Provider ownership / Business apply authority
 3. 把 Provider 拆成 Definition / Connection / Secret / Model Catalog / Capability；
 4. 建立统一 `AIContextEnvelope`；
 5. 让 Goal/Task/Routine/Knowledge AI contract 跟随 owner-domain 新模型；
-6. 让 AI Knowledge Index 使用 stable `KnowledgeDocumentId`；
+6. 通过授权工具读取 Vault 笔记；
 7. 使用 `AIExecutionRecord` 作为 bounded operations projection；
 8. 删除无 current product consumer 的 legacy AI persistence，而不是继续维护假的 Domain aggregate。
 
@@ -151,7 +151,6 @@ AI module 可以拥有：
 AssistantConversationShell
 AIProviderConnection
 AIProviderOnboardingSession
-AIKnowledgeIndexEntry
 AIExecutionRecord
 ```
 
@@ -575,40 +574,9 @@ workflowRunId / revision / draftRef / operation
 
 Apply 不创建跨模块巨型数据库事务；采用 durable idempotent orchestration + owner-specific receipts。
 
-## 13. Knowledge index
+## 13. BYOA 笔记访问
 
-目标：
-
-```text
-AIKnowledgeIndexEntry
-├── identityId
-├── knowledgeSpaceId
-├── documentId: KnowledgeDocumentId
-├── sourceContentHash
-├── status
-├── summary
-├── keywords
-├── chunks
-├── embedding
-├── metadata
-├── indexedAt
-└── lastRequestedAt?
-```
-
-`resourcePath` 最多作为可更新 source/display snapshot，不是 identity。
-
-### 13.1 No index-status writeback truth
-
-```text
-Knowledge projection
-!= AI index
-```
-
-因此：
-
-- Repository/Knowledge 不保存 AI index 的第二份 authoritative status；
-- Workspace/read model 在查询时组合两个 owner projection；
-- reindex/delete 等 operation 通过 stable document identity 协调。
+外部 Agent 通过授权工具按需搜索和读取当前 Vault 的 Markdown。引用使用稳定文档 ID 或经过校验的来源快照。详见 ADR-127。
 
 ## 14. Memory boundary
 
@@ -680,7 +648,6 @@ AIUsageLedger / Entitlement / Budget
 ```text
 AIProviderManagementPort
 AssistantConversationPort
-AIKnowledgePort
 AIEvaluationOperationsPort
 ```
 
@@ -690,6 +657,8 @@ Settings 只依赖 Provider capability；Assistant workspace 不被迫依赖 Eva
 
 ## 17. Current persistence inventory
 
+Desktop BYOA Agents use the authorized `knowledge_search` and `knowledge_get` tools to read the active Local Vault. The tools use the repository search and Markdown source directly. No AI embedding, chunk store, or separate knowledge query service is required.
+
 AI product persistence is currently bounded to:
 
 ```text
@@ -698,7 +667,6 @@ ai_execution_records
 ai_provider_configs
 ai_provider_onboarding_sessions
 ai_provider_secrets
-ai_knowledge_index_entries
 ```
 
 Provider catalogs and capability evidence are resolved/verified through the ProviderDefinition,
@@ -734,14 +702,14 @@ Completed order:
 3. establish Provider secret/capability seams
 4. establish ContextAssembler + owner contract adapters
 5. migrate Goal/Task/Routine/Knowledge AI drafts/tools
-6. migrate Knowledge index identity
+6. verify Vault source references
 7. rename/rebuild execution record
 8. prove dead tables unused and delete
 9. update UI/product docs + portability
 10. full review / exact-head CI / archive
 ```
 
-The remaining direct provider gateways are bounded onboarding/Knowledge-QA adapters, not a
+The remaining direct provider gateways are bounded onboarding/analytics adapters, not a
 second Agent/Workflow runtime or state authority.
 
 ## 19. Protected contracts
@@ -786,7 +754,7 @@ Provider secret only resolves at execution edge
 Model capabilities gate workflow execution
 AI context has source/trust/sensitivity/token budget
 Goal/Task/Routine/Knowledge AI vocabulary follows owner domains
-AI index keys by stable KnowledgeDocumentId
+Durable note references use KnowledgeDocumentId
 ExecutionRecord != workflow state != billing ledger
 legacy AI tables removed after evidence
 Prisma/PowerSync/HTTP/IPC/UI/docs agree on one track

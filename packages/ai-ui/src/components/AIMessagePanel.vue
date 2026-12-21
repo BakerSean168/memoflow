@@ -622,7 +622,6 @@ const shortcutEntries = computed(() =>
       localeKey: 'knowledgeCapture',
       icon: NotebookPen,
     },
-    { mode: 'knowledge-qa' as const, localeKey: 'knowledgeQa', icon: Search },
   ].filter((entry) => entry.mode !== 'knowledge-capture' || props.canCaptureKnowledge),
 );
 

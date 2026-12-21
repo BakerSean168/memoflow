@@ -314,16 +314,6 @@
       ]
     },
     {
-      "path": "apps/api/src/modules/ai/repository-knowledge-source.adapter.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "apps/api/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "apps/api/vitest.config.ts"
-      ]
-    },
-    {
       "path": "apps/api/src/modules/ai/routine-command.adapter.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -3504,14 +3494,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/ai-contracts/src/api/ai-knowledge-query.dto.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-contracts/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/ai-contracts/src/api/ai-provider-onboarding.dto.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -3849,14 +3831,6 @@
     },
     {
       "path": "packages/ai-ui/src/composables/useAIKnowledgeCapture.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useAIKnowledgeQaWorkflow.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai-ui/vitest.config.ts"
@@ -4384,16 +4358,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/infrastructure/adapters/dual-registry.surface.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/infrastructure/adapters/fs/__tests__/ai-evaluation-report-file.adapter.test.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4454,16 +4418,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/infrastructure/adapters/powersync/ai-knowledge-index-powersync.repository.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/infrastructure/adapters/powersync/ai-provider-onboarding-commit-powersync.adapter.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4504,16 +4458,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/infrastructure/adapters/prisma/__tests__/ai-knowledge-index-prisma.repository.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/infrastructure/adapters/prisma/__tests__/ai-provider-config-ownership.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4544,16 +4488,6 @@
       ]
     },
     {
-      "path": "packages/ai/src/server/infrastructure/adapters/prisma/to-prisma-json-keep-boundary.surface.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
       "path": "packages/ai/src/server/infrastructure/adapters/provider-secret-vault.contract.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -4565,16 +4499,6 @@
     },
     {
       "path": "packages/ai/src/server/infrastructure/adapters/provider-web-research.adapter.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/ai/vitest.config.ts"
-      ]
-    },
-    {
-      "path": "packages/ai/src/server/infrastructure/adapters/tokenize-keep-boundary.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/ai/vitest.config.ts"
@@ -12986,7 +12910,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 77
+      "fileCount": 76
     },
     {
       "id": "packages/account/vitest.config.ts",
@@ -13000,7 +12924,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 70
+      "fileCount": 65
     },
     {
       "id": "packages/app-vue/vitest.store-coverage.config.ts",
@@ -13451,7 +13375,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 77
+      "fileCount": 76
     },
     {
       "id": "apps/desktop/vitest.config.ts",
@@ -13521,21 +13445,21 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 21
+      "fileCount": 20
     },
     {
       "id": "packages/ai-ui/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 50
+      "fileCount": 49
     },
     {
       "id": "packages/ai/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 70
+      "fileCount": 65
     },
     {
       "id": "packages/app-vue/vitest.config.ts",
@@ -13976,7 +13900,6 @@
       "apps/api/src/modules/ai/owner-activity-read.adapter.spec.ts",
       "apps/api/src/modules/ai/planner-read.adapter.spec.ts",
       "apps/api/src/modules/ai/repository-knowledge-cloud-data-purger.adapter.test.ts",
-      "apps/api/src/modules/ai/repository-knowledge-source.adapter.test.ts",
       "apps/api/src/modules/ai/routine-command.adapter.spec.ts",
       "apps/api/src/modules/goal/goal-workspace.module.spec.ts",
       "apps/api/src/modules/label/module.spec.ts",
@@ -14099,26 +14022,21 @@
       "packages/ai/src/server/infrastructure/adapters/__tests__/ai-conversation-attention-persistence.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/__tests__/ai-execution-record-usage.test.ts",
       "packages/ai/src/server/infrastructure/adapters/__tests__/ai-provider-config-repository.surface.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/dual-registry.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/fs/__tests__/ai-evaluation-report-file.adapter.test.ts",
       "packages/ai/src/server/infrastructure/adapters/fs/ai-evaluation-report-wire.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/mastra-vnext-native-ai-adapters.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/memory/__tests__/ai-provider-config-ownership.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/memory/__tests__/ai-provider-onboarding-session-memory.repository.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/ai-goal-surface-lease.powersync.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/powersync/ai-knowledge-index-powersync.repository.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/ai-provider-onboarding-commit-powersync.adapter.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/attention-events.powersync.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/local-agent.repository.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/powersync/powersync-ai-rows-affected.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/prisma/__tests__/ai-knowledge-index-prisma.repository.test.ts",
       "packages/ai/src/server/infrastructure/adapters/prisma/__tests__/ai-provider-config-ownership.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/prisma/__tests__/ai-provider-config-prisma.repository.test.ts",
       "packages/ai/src/server/infrastructure/adapters/prisma/attention-events.postgres.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/prisma/to-prisma-json-keep-boundary.surface.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/provider-secret-vault.contract.spec.ts",
       "packages/ai/src/server/infrastructure/adapters/provider-web-research.adapter.spec.ts",
-      "packages/ai/src/server/infrastructure/adapters/tokenize-keep-boundary.surface.spec.ts",
       "packages/ai/src/server/infrastructure/gateways/openai-compatible-model-catalog.gateway.spec.ts",
       "packages/ai/src/server/infrastructure/gateways/openai-compatible.gateway.spec.ts",
       "packages/ai/src/server/infrastructure/security/ai-secret-cipher.spec.ts",
@@ -14571,7 +14489,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1209,
+    "unit": 1201,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,

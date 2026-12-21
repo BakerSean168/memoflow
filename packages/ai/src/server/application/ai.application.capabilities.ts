@@ -7,16 +7,10 @@ import type {
   TestAIProviderReq,
   TestAIProviderRes,
   AIProviderConfigClientDTO,
-  ExpandKnowledgeReq,
-  ExpandKnowledgeRes,
   QueryAnalyticsReq,
   QueryAnalyticsRes,
   GetAIEvaluationOverviewReq,
   GetAIEvaluationOverviewRes,
-  QueryKnowledgeReq,
-  QueryKnowledgeRes,
-  ReindexKnowledgeReq,
-  ReindexKnowledgeRes,
   ListAIProviderCatalogRes,
   ProbeAIProviderConnectionReq,
   ProbeAIProviderConnectionRes,
@@ -78,19 +72,6 @@ export interface AIProviderManagementPort {
     cx: ExecutionContext,
     force?: boolean,
   ): Promise<Result<AIProviderModelCatalogSnapshot>>;
-}
-
-/** Knowledge QA, expansion, and index administration capability. */
-export interface AIKnowledgePort {
-  expandKnowledge(
-    req: ExpandKnowledgeReq,
-    cx: ExecutionContext,
-  ): Promise<Result<ExpandKnowledgeRes>>;
-  queryKnowledge(req: QueryKnowledgeReq, cx: ExecutionContext): Promise<Result<QueryKnowledgeRes>>;
-  reindexKnowledge(
-    req: ReindexKnowledgeReq,
-    cx: ExecutionContext,
-  ): Promise<Result<ReindexKnowledgeRes>>;
 }
 
 /** Evaluation and operational overview read capability. */

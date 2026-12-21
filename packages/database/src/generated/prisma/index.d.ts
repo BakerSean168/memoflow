@@ -111,11 +111,6 @@ export type AiProviderOnboardingSession = $Result.DefaultSelection<Prisma.$AiPro
  */
 export type AiProviderSecret = $Result.DefaultSelection<Prisma.$AiProviderSecretPayload>
 /**
- * Model AiKnowledgeIndexEntry
- *
- */
-export type AiKnowledgeIndexEntry = $Result.DefaultSelection<Prisma.$AiKnowledgeIndexEntryPayload>
-/**
  * Model AiAgentRegistryMigration
  *
  */
@@ -905,16 +900,6 @@ export class PrismaClient<
     * ```
     */
   get aiProviderSecret(): Prisma.AiProviderSecretDelegate<ExtArgs, ClientOptions>;
-
-  /**
-   * `prisma.aiKnowledgeIndexEntry`: Exposes CRUD operations for the **AiKnowledgeIndexEntry** model.
-    * Example usage:
-    * ```ts
-    * // Fetch zero or more AiKnowledgeIndexEntries
-    * const aiKnowledgeIndexEntries = await prisma.aiKnowledgeIndexEntry.findMany()
-    * ```
-    */
-  get aiKnowledgeIndexEntry(): Prisma.AiKnowledgeIndexEntryDelegate<ExtArgs, ClientOptions>;
 
   /**
    * `prisma.aiAgentRegistryMigration`: Exposes CRUD operations for the **AiAgentRegistryMigration** model.
@@ -2289,7 +2274,6 @@ export namespace Prisma {
     AiAgentConversationBinding: 'AiAgentConversationBinding',
     AiProviderOnboardingSession: 'AiProviderOnboardingSession',
     AiProviderSecret: 'AiProviderSecret',
-    AiKnowledgeIndexEntry: 'AiKnowledgeIndexEntry',
     AiAgentRegistryMigration: 'AiAgentRegistryMigration',
     AiAssistedWorkflow: 'AiAssistedWorkflow',
     CloudAuthUser: 'CloudAuthUser',
@@ -2396,7 +2380,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "account" | "accountAvatar" | "profileImportOwnerPresence" | "profileImportAccountRevision" | "aiConversation" | "aiGoalSurfaceLease" | "aiConversationAttention" | "aiExecutionRecord" | "aiPermissionSetting" | "aiPermissionRule" | "aiPermissionAudit" | "aiProviderConfig" | "aiAgentInstance" | "aiAgentInstanceBinding" | "aiAgentConversationBinding" | "aiProviderOnboardingSession" | "aiProviderSecret" | "aiKnowledgeIndexEntry" | "aiAgentRegistryMigration" | "aiAssistedWorkflow" | "cloudAuthUser" | "cloudAuthSession" | "cloudAuthProviderAccount" | "cloudAuthVerification" | "cloudAuthDeviceCode" | "externalAgentPat" | "externalAgentConnection" | "goal" | "goalReminderConsumption" | "keyResult" | "goalRecord" | "goalReview" | "keyResultWeightSnapshot" | "goalContributionRetraction" | "habit" | "habitOccurrence" | "habitCheckIn" | "habitStreakProjection" | "label" | "goalLabel" | "taskLabel" | "notification" | "notificationInteraction" | "notificationDeliveryDecisionRecord" | "notificationPreference" | "notificationDispatchOutbox" | "notificationSyncEvent" | "notificationDesktopCutover" | "jwks" | "oauthClient" | "oauthResource" | "oauthClientResource" | "oauthRefreshToken" | "oauthAccessToken" | "oauthConsent" | "oauthClientAssertion" | "profileImportOperation" | "profileImportArchive" | "profileImportArchiveChunk" | "profileImportSyncReceipt" | "relation" | "outboxMessage" | "inboxReceipt" | "projectionCursor" | "accountClosureOperation" | "operationAuditLog" | "externalMutationReceipt" | "externalAgentAuditEvent" | "routineDefinition" | "routinePreference" | "routineProfile" | "routineProfileMembership" | "routineProtocolDefinition" | "routineProtocolSession" | "routineOccurrence" | "routineInteraction" | "routineTemporaryOverride" | "routineLocalOccurrence" | "routineLocalRuntimeState" | "knowledgeRepositoryInstallationIntent" | "knowledgeSpace" | "knowledgeDocumentIdentity" | "knowledgeRemoteBinding" | "remoteRepositoryObservation" | "remoteHistoryFence" | "knowledgeProjectionCheckpoint" | "githubWebhookDelivery" | "knowledgeNoteProjection" | "knowledgeAttachmentProjection" | "knowledgeAttachmentContentCache" | "knowledgeWriteRequest" | "knowledgeRepositoryLease" | "schedule" | "scheduledInvocation" | "invocationAttempt" | "schedulingReconcileOperation" | "scheduleLease" | "scheduleRebuildOutbox" | "scheduleDomainEventOutbox" | "scheduleEventConsumerReceipt" | "scheduleEventDeliveryLog" | "userPreferenceRecord" | "taskPlan" | "taskOccurrence" | "taskGoalOutbox" | "taskPlanHistory" | "taskReminderConsumption" | "walletAccount" | "walletTransaction"
+      modelProps: "account" | "accountAvatar" | "profileImportOwnerPresence" | "profileImportAccountRevision" | "aiConversation" | "aiGoalSurfaceLease" | "aiConversationAttention" | "aiExecutionRecord" | "aiPermissionSetting" | "aiPermissionRule" | "aiPermissionAudit" | "aiProviderConfig" | "aiAgentInstance" | "aiAgentInstanceBinding" | "aiAgentConversationBinding" | "aiProviderOnboardingSession" | "aiProviderSecret" | "aiAgentRegistryMigration" | "aiAssistedWorkflow" | "cloudAuthUser" | "cloudAuthSession" | "cloudAuthProviderAccount" | "cloudAuthVerification" | "cloudAuthDeviceCode" | "externalAgentPat" | "externalAgentConnection" | "goal" | "goalReminderConsumption" | "keyResult" | "goalRecord" | "goalReview" | "keyResultWeightSnapshot" | "goalContributionRetraction" | "habit" | "habitOccurrence" | "habitCheckIn" | "habitStreakProjection" | "label" | "goalLabel" | "taskLabel" | "notification" | "notificationInteraction" | "notificationDeliveryDecisionRecord" | "notificationPreference" | "notificationDispatchOutbox" | "notificationSyncEvent" | "notificationDesktopCutover" | "jwks" | "oauthClient" | "oauthResource" | "oauthClientResource" | "oauthRefreshToken" | "oauthAccessToken" | "oauthConsent" | "oauthClientAssertion" | "profileImportOperation" | "profileImportArchive" | "profileImportArchiveChunk" | "profileImportSyncReceipt" | "relation" | "outboxMessage" | "inboxReceipt" | "projectionCursor" | "accountClosureOperation" | "operationAuditLog" | "externalMutationReceipt" | "externalAgentAuditEvent" | "routineDefinition" | "routinePreference" | "routineProfile" | "routineProfileMembership" | "routineProtocolDefinition" | "routineProtocolSession" | "routineOccurrence" | "routineInteraction" | "routineTemporaryOverride" | "routineLocalOccurrence" | "routineLocalRuntimeState" | "knowledgeRepositoryInstallationIntent" | "knowledgeSpace" | "knowledgeDocumentIdentity" | "knowledgeRemoteBinding" | "remoteRepositoryObservation" | "remoteHistoryFence" | "knowledgeProjectionCheckpoint" | "githubWebhookDelivery" | "knowledgeNoteProjection" | "knowledgeAttachmentProjection" | "knowledgeAttachmentContentCache" | "knowledgeWriteRequest" | "knowledgeRepositoryLease" | "schedule" | "scheduledInvocation" | "invocationAttempt" | "schedulingReconcileOperation" | "scheduleLease" | "scheduleRebuildOutbox" | "scheduleDomainEventOutbox" | "scheduleEventConsumerReceipt" | "scheduleEventDeliveryLog" | "userPreferenceRecord" | "taskPlan" | "taskOccurrence" | "taskGoalOutbox" | "taskPlanHistory" | "taskReminderConsumption" | "walletAccount" | "walletTransaction"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -3655,80 +3639,6 @@ export namespace Prisma {
           count: {
             args: Prisma.AiProviderSecretCountArgs<ExtArgs>
             result: $Utils.Optional<AiProviderSecretCountAggregateOutputType> | number
-          }
-        }
-      }
-      AiKnowledgeIndexEntry: {
-        payload: Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>
-        fields: Prisma.AiKnowledgeIndexEntryFieldRefs
-        operations: {
-          findUnique: {
-            args: Prisma.AiKnowledgeIndexEntryFindUniqueArgs<ExtArgs>
-            result: $Utils.PayloadToResult<Prisma.$AiKnowledgeIndexEntryPayload> | null
-          }
-          findUniqueOrThrow: {
-            args: Prisma.AiKnowledgeIndexEntryFindUniqueOrThrowArgs<ExtArgs>
-            result: $Utils.PayloadToResult<Prisma.$AiKnowledgeIndexEntryPayload>
-          }
-          findFirst: {
-            args: Prisma.AiKnowledgeIndexEntryFindFirstArgs<ExtArgs>
-            result: $Utils.PayloadToResult<Prisma.$AiKnowledgeIndexEntryPayload> | null
-          }
-          findFirstOrThrow: {
-            args: Prisma.AiKnowledgeIndexEntryFindFirstOrThrowArgs<ExtArgs>
-            result: $Utils.PayloadToResult<Prisma.$AiKnowledgeIndexEntryPayload>
-          }
-          findMany: {
-            args: Prisma.AiKnowledgeIndexEntryFindManyArgs<ExtArgs>
-            result: $Utils.PayloadToResult<Prisma.$AiKnowledgeIndexEntryPayload>[]
-          }
-          create: {
-            args: Prisma.AiKnowledgeIndexEntryCreateArgs<ExtArgs>
-            result: $Utils.PayloadToResult<Prisma.$AiKnowledgeIndexEntryPayload>
-          }
-          createMany: {
-            args: Prisma.AiKnowledgeIndexEntryCreateManyArgs<ExtArgs>
-            result: BatchPayload
-          }
-          createManyAndReturn: {
-            args: Prisma.AiKnowledgeIndexEntryCreateManyAndReturnArgs<ExtArgs>
-            result: $Utils.PayloadToResult<Prisma.$AiKnowledgeIndexEntryPayload>[]
-          }
-          delete: {
-            args: Prisma.AiKnowledgeIndexEntryDeleteArgs<ExtArgs>
-            result: $Utils.PayloadToResult<Prisma.$AiKnowledgeIndexEntryPayload>
-          }
-          update: {
-            args: Prisma.AiKnowledgeIndexEntryUpdateArgs<ExtArgs>
-            result: $Utils.PayloadToResult<Prisma.$AiKnowledgeIndexEntryPayload>
-          }
-          deleteMany: {
-            args: Prisma.AiKnowledgeIndexEntryDeleteManyArgs<ExtArgs>
-            result: BatchPayload
-          }
-          updateMany: {
-            args: Prisma.AiKnowledgeIndexEntryUpdateManyArgs<ExtArgs>
-            result: BatchPayload
-          }
-          updateManyAndReturn: {
-            args: Prisma.AiKnowledgeIndexEntryUpdateManyAndReturnArgs<ExtArgs>
-            result: $Utils.PayloadToResult<Prisma.$AiKnowledgeIndexEntryPayload>[]
-          }
-          upsert: {
-            args: Prisma.AiKnowledgeIndexEntryUpsertArgs<ExtArgs>
-            result: $Utils.PayloadToResult<Prisma.$AiKnowledgeIndexEntryPayload>
-          }
-          aggregate: {
-            args: Prisma.AiKnowledgeIndexEntryAggregateArgs<ExtArgs>
-            result: $Utils.Optional<AggregateAiKnowledgeIndexEntry>
-          }
-          groupBy: {
-            args: Prisma.AiKnowledgeIndexEntryGroupByArgs<ExtArgs>
-            result: $Utils.Optional<AiKnowledgeIndexEntryGroupByOutputType>[]
-          }
-          count: {
-            args: Prisma.AiKnowledgeIndexEntryCountArgs<ExtArgs>
-            result: $Utils.Optional<AiKnowledgeIndexEntryCountAggregateOutputType> | number
           }
         }
       }
@@ -10606,7 +10516,6 @@ export namespace Prisma {
     aiAgentConversationBinding?: AiAgentConversationBindingOmit
     aiProviderOnboardingSession?: AiProviderOnboardingSessionOmit
     aiProviderSecret?: AiProviderSecretOmit
-    aiKnowledgeIndexEntry?: AiKnowledgeIndexEntryOmit
     aiAgentRegistryMigration?: AiAgentRegistryMigrationOmit
     aiAssistedWorkflow?: AiAssistedWorkflowOmit
     cloudAuthUser?: CloudAuthUserOmit
@@ -10813,7 +10722,6 @@ export namespace Prisma {
     aiPermissionAudits: number
     aiGoalSurfaceLeases: number
     aiConversationAttention: number
-    aiKnowledgeIndexEntries: number
     aiProviderConfigs: number
     aiAgentInstances: number
     aiAgentInstanceBindings: number
@@ -10870,7 +10778,6 @@ export namespace Prisma {
     aiPermissionAudits?: boolean | AccountCountOutputTypeCountAiPermissionAuditsArgs
     aiGoalSurfaceLeases?: boolean | AccountCountOutputTypeCountAiGoalSurfaceLeasesArgs
     aiConversationAttention?: boolean | AccountCountOutputTypeCountAiConversationAttentionArgs
-    aiKnowledgeIndexEntries?: boolean | AccountCountOutputTypeCountAiKnowledgeIndexEntriesArgs
     aiProviderConfigs?: boolean | AccountCountOutputTypeCountAiProviderConfigsArgs
     aiAgentInstances?: boolean | AccountCountOutputTypeCountAiAgentInstancesArgs
     aiAgentInstanceBindings?: boolean | AccountCountOutputTypeCountAiAgentInstanceBindingsArgs
@@ -11145,13 +11052,6 @@ export namespace Prisma {
    */
   export type AccountCountOutputTypeCountAiConversationAttentionArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     where?: AiConversationAttentionWhereInput
-  }
-
-  /**
-   * AccountCountOutputType without action
-   */
-  export type AccountCountOutputTypeCountAiKnowledgeIndexEntriesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    where?: AiKnowledgeIndexEntryWhereInput
   }
 
   /**
@@ -12451,7 +12351,6 @@ export namespace Prisma {
     aiPermissionAudits?: boolean | Account$aiPermissionAuditsArgs<ExtArgs>
     aiGoalSurfaceLeases?: boolean | Account$aiGoalSurfaceLeasesArgs<ExtArgs>
     aiConversationAttention?: boolean | Account$aiConversationAttentionArgs<ExtArgs>
-    aiKnowledgeIndexEntries?: boolean | Account$aiKnowledgeIndexEntriesArgs<ExtArgs>
     aiProviderConfigs?: boolean | Account$aiProviderConfigsArgs<ExtArgs>
     aiAgentInstances?: boolean | Account$aiAgentInstancesArgs<ExtArgs>
     aiAgentInstanceBindings?: boolean | Account$aiAgentInstanceBindingsArgs<ExtArgs>
@@ -12547,7 +12446,6 @@ export namespace Prisma {
     aiPermissionAudits?: boolean | Account$aiPermissionAuditsArgs<ExtArgs>
     aiGoalSurfaceLeases?: boolean | Account$aiGoalSurfaceLeasesArgs<ExtArgs>
     aiConversationAttention?: boolean | Account$aiConversationAttentionArgs<ExtArgs>
-    aiKnowledgeIndexEntries?: boolean | Account$aiKnowledgeIndexEntriesArgs<ExtArgs>
     aiProviderConfigs?: boolean | Account$aiProviderConfigsArgs<ExtArgs>
     aiAgentInstances?: boolean | Account$aiAgentInstancesArgs<ExtArgs>
     aiAgentInstanceBindings?: boolean | Account$aiAgentInstanceBindingsArgs<ExtArgs>
@@ -12618,7 +12516,6 @@ export namespace Prisma {
       aiPermissionAudits: Prisma.$AiPermissionAuditPayload<ExtArgs>[]
       aiGoalSurfaceLeases: Prisma.$AiGoalSurfaceLeasePayload<ExtArgs>[]
       aiConversationAttention: Prisma.$AiConversationAttentionPayload<ExtArgs>[]
-      aiKnowledgeIndexEntries: Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>[]
       aiProviderConfigs: Prisma.$AiProviderConfigPayload<ExtArgs>[]
       aiAgentInstances: Prisma.$AiAgentInstancePayload<ExtArgs>[]
       aiAgentInstanceBindings: Prisma.$AiAgentInstanceBindingPayload<ExtArgs>[]
@@ -13080,7 +12977,6 @@ export namespace Prisma {
     aiPermissionAudits<T extends Account$aiPermissionAuditsArgs<ExtArgs> = {}>(args?: Subset<T, Account$aiPermissionAuditsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AiPermissionAuditPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     aiGoalSurfaceLeases<T extends Account$aiGoalSurfaceLeasesArgs<ExtArgs> = {}>(args?: Subset<T, Account$aiGoalSurfaceLeasesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AiGoalSurfaceLeasePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     aiConversationAttention<T extends Account$aiConversationAttentionArgs<ExtArgs> = {}>(args?: Subset<T, Account$aiConversationAttentionArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AiConversationAttentionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
-    aiKnowledgeIndexEntries<T extends Account$aiKnowledgeIndexEntriesArgs<ExtArgs> = {}>(args?: Subset<T, Account$aiKnowledgeIndexEntriesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     aiProviderConfigs<T extends Account$aiProviderConfigsArgs<ExtArgs> = {}>(args?: Subset<T, Account$aiProviderConfigsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AiProviderConfigPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     aiAgentInstances<T extends Account$aiAgentInstancesArgs<ExtArgs> = {}>(args?: Subset<T, Account$aiAgentInstancesArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AiAgentInstancePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
     aiAgentInstanceBindings<T extends Account$aiAgentInstanceBindingsArgs<ExtArgs> = {}>(args?: Subset<T, Account$aiAgentInstanceBindingsArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AiAgentInstanceBindingPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -14413,30 +14309,6 @@ export namespace Prisma {
     take?: number
     skip?: number
     distinct?: AiConversationAttentionScalarFieldEnum | AiConversationAttentionScalarFieldEnum[]
-  }
-
-  /**
-   * Account.aiKnowledgeIndexEntries
-   */
-  export type Account$aiKnowledgeIndexEntriesArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelect<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryInclude<ExtArgs> | null
-    where?: AiKnowledgeIndexEntryWhereInput
-    orderBy?: AiKnowledgeIndexEntryOrderByWithRelationInput | AiKnowledgeIndexEntryOrderByWithRelationInput[]
-    cursor?: AiKnowledgeIndexEntryWhereUniqueInput
-    take?: number
-    skip?: number
-    distinct?: AiKnowledgeIndexEntryScalarFieldEnum | AiKnowledgeIndexEntryScalarFieldEnum[]
   }
 
   /**
@@ -33091,1274 +32963,6 @@ export namespace Prisma {
      * Choose, which related nodes to fetch as well
      */
     include?: AiProviderSecretInclude<ExtArgs> | null
-  }
-
-
-  /**
-   * Model AiKnowledgeIndexEntry
-   */
-
-  export type AggregateAiKnowledgeIndexEntry = {
-    _count: AiKnowledgeIndexEntryCountAggregateOutputType | null
-    _min: AiKnowledgeIndexEntryMinAggregateOutputType | null
-    _max: AiKnowledgeIndexEntryMaxAggregateOutputType | null
-  }
-
-  export type AiKnowledgeIndexEntryMinAggregateOutputType = {
-    id: string | null
-    identityId: string | null
-    repositoryId: string | null
-    knowledgeSpaceId: string | null
-    knowledgeDocumentId: string | null
-    sourcePath: string | null
-    title: string | null
-    mimeType: string | null
-    sourceContentHash: string | null
-    sourceVersion: string | null
-    status: string | null
-    summary: string | null
-    error: string | null
-    indexedAt: Date | null
-    lastRequestedAt: Date | null
-    createdAt: Date | null
-    updatedAt: Date | null
-    deletedAt: Date | null
-  }
-
-  export type AiKnowledgeIndexEntryMaxAggregateOutputType = {
-    id: string | null
-    identityId: string | null
-    repositoryId: string | null
-    knowledgeSpaceId: string | null
-    knowledgeDocumentId: string | null
-    sourcePath: string | null
-    title: string | null
-    mimeType: string | null
-    sourceContentHash: string | null
-    sourceVersion: string | null
-    status: string | null
-    summary: string | null
-    error: string | null
-    indexedAt: Date | null
-    lastRequestedAt: Date | null
-    createdAt: Date | null
-    updatedAt: Date | null
-    deletedAt: Date | null
-  }
-
-  export type AiKnowledgeIndexEntryCountAggregateOutputType = {
-    id: number
-    identityId: number
-    repositoryId: number
-    knowledgeSpaceId: number
-    knowledgeDocumentId: number
-    sourcePath: number
-    title: number
-    mimeType: number
-    sourceContentHash: number
-    sourceVersion: number
-    status: number
-    summary: number
-    keywords: number
-    embedding: number
-    chunks: number
-    metadata: number
-    error: number
-    indexedAt: number
-    lastRequestedAt: number
-    createdAt: number
-    updatedAt: number
-    deletedAt: number
-    _all: number
-  }
-
-
-  export type AiKnowledgeIndexEntryMinAggregateInputType = {
-    id?: true
-    identityId?: true
-    repositoryId?: true
-    knowledgeSpaceId?: true
-    knowledgeDocumentId?: true
-    sourcePath?: true
-    title?: true
-    mimeType?: true
-    sourceContentHash?: true
-    sourceVersion?: true
-    status?: true
-    summary?: true
-    error?: true
-    indexedAt?: true
-    lastRequestedAt?: true
-    createdAt?: true
-    updatedAt?: true
-    deletedAt?: true
-  }
-
-  export type AiKnowledgeIndexEntryMaxAggregateInputType = {
-    id?: true
-    identityId?: true
-    repositoryId?: true
-    knowledgeSpaceId?: true
-    knowledgeDocumentId?: true
-    sourcePath?: true
-    title?: true
-    mimeType?: true
-    sourceContentHash?: true
-    sourceVersion?: true
-    status?: true
-    summary?: true
-    error?: true
-    indexedAt?: true
-    lastRequestedAt?: true
-    createdAt?: true
-    updatedAt?: true
-    deletedAt?: true
-  }
-
-  export type AiKnowledgeIndexEntryCountAggregateInputType = {
-    id?: true
-    identityId?: true
-    repositoryId?: true
-    knowledgeSpaceId?: true
-    knowledgeDocumentId?: true
-    sourcePath?: true
-    title?: true
-    mimeType?: true
-    sourceContentHash?: true
-    sourceVersion?: true
-    status?: true
-    summary?: true
-    keywords?: true
-    embedding?: true
-    chunks?: true
-    metadata?: true
-    error?: true
-    indexedAt?: true
-    lastRequestedAt?: true
-    createdAt?: true
-    updatedAt?: true
-    deletedAt?: true
-    _all?: true
-  }
-
-  export type AiKnowledgeIndexEntryAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Filter which AiKnowledgeIndexEntry to aggregate.
-     */
-    where?: AiKnowledgeIndexEntryWhereInput
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
-     *
-     * Determine the order of AiKnowledgeIndexEntries to fetch.
-     */
-    orderBy?: AiKnowledgeIndexEntryOrderByWithRelationInput | AiKnowledgeIndexEntryOrderByWithRelationInput[]
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
-     *
-     * Sets the start position
-     */
-    cursor?: AiKnowledgeIndexEntryWhereUniqueInput
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
-     * Take `±n` AiKnowledgeIndexEntries from the position of the cursor.
-     */
-    take?: number
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
-     * Skip the first `n` AiKnowledgeIndexEntries.
-     */
-    skip?: number
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
-     *
-     * Count returned AiKnowledgeIndexEntries
-    **/
-    _count?: true | AiKnowledgeIndexEntryCountAggregateInputType
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
-     *
-     * Select which fields to find the minimum value
-    **/
-    _min?: AiKnowledgeIndexEntryMinAggregateInputType
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
-     *
-     * Select which fields to find the maximum value
-    **/
-    _max?: AiKnowledgeIndexEntryMaxAggregateInputType
-  }
-
-  export type GetAiKnowledgeIndexEntryAggregateType<T extends AiKnowledgeIndexEntryAggregateArgs> = {
-        [P in keyof T & keyof AggregateAiKnowledgeIndexEntry]: P extends '_count' | 'count'
-      ? T[P] extends true
-        ? number
-        : GetScalarType<T[P], AggregateAiKnowledgeIndexEntry[P]>
-      : GetScalarType<T[P], AggregateAiKnowledgeIndexEntry[P]>
-  }
-
-
-
-
-  export type AiKnowledgeIndexEntryGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    where?: AiKnowledgeIndexEntryWhereInput
-    orderBy?: AiKnowledgeIndexEntryOrderByWithAggregationInput | AiKnowledgeIndexEntryOrderByWithAggregationInput[]
-    by: AiKnowledgeIndexEntryScalarFieldEnum[] | AiKnowledgeIndexEntryScalarFieldEnum
-    having?: AiKnowledgeIndexEntryScalarWhereWithAggregatesInput
-    take?: number
-    skip?: number
-    _count?: AiKnowledgeIndexEntryCountAggregateInputType | true
-    _min?: AiKnowledgeIndexEntryMinAggregateInputType
-    _max?: AiKnowledgeIndexEntryMaxAggregateInputType
-  }
-
-  export type AiKnowledgeIndexEntryGroupByOutputType = {
-    id: string
-    identityId: string
-    repositoryId: string
-    knowledgeSpaceId: string
-    knowledgeDocumentId: string
-    sourcePath: string
-    title: string | null
-    mimeType: string
-    sourceContentHash: string
-    sourceVersion: string | null
-    status: string
-    summary: string | null
-    keywords: JsonValue
-    embedding: JsonValue | null
-    chunks: JsonValue | null
-    metadata: JsonValue
-    error: string | null
-    indexedAt: Date
-    lastRequestedAt: Date | null
-    createdAt: Date
-    updatedAt: Date
-    deletedAt: Date | null
-    _count: AiKnowledgeIndexEntryCountAggregateOutputType | null
-    _min: AiKnowledgeIndexEntryMinAggregateOutputType | null
-    _max: AiKnowledgeIndexEntryMaxAggregateOutputType | null
-  }
-
-  type GetAiKnowledgeIndexEntryGroupByPayload<T extends AiKnowledgeIndexEntryGroupByArgs> = Prisma.PrismaPromise<
-    Array<
-      PickEnumerable<AiKnowledgeIndexEntryGroupByOutputType, T['by']> &
-        {
-          [P in ((keyof T) & (keyof AiKnowledgeIndexEntryGroupByOutputType))]: P extends '_count'
-            ? T[P] extends boolean
-              ? number
-              : GetScalarType<T[P], AiKnowledgeIndexEntryGroupByOutputType[P]>
-            : GetScalarType<T[P], AiKnowledgeIndexEntryGroupByOutputType[P]>
-        }
-      >
-    >
-
-
-  export type AiKnowledgeIndexEntrySelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
-    id?: boolean
-    identityId?: boolean
-    repositoryId?: boolean
-    knowledgeSpaceId?: boolean
-    knowledgeDocumentId?: boolean
-    sourcePath?: boolean
-    title?: boolean
-    mimeType?: boolean
-    sourceContentHash?: boolean
-    sourceVersion?: boolean
-    status?: boolean
-    summary?: boolean
-    keywords?: boolean
-    embedding?: boolean
-    chunks?: boolean
-    metadata?: boolean
-    error?: boolean
-    indexedAt?: boolean
-    lastRequestedAt?: boolean
-    createdAt?: boolean
-    updatedAt?: boolean
-    deletedAt?: boolean
-    account?: boolean | AccountDefaultArgs<ExtArgs>
-  }, ExtArgs["result"]["aiKnowledgeIndexEntry"]>
-
-  export type AiKnowledgeIndexEntrySelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
-    id?: boolean
-    identityId?: boolean
-    repositoryId?: boolean
-    knowledgeSpaceId?: boolean
-    knowledgeDocumentId?: boolean
-    sourcePath?: boolean
-    title?: boolean
-    mimeType?: boolean
-    sourceContentHash?: boolean
-    sourceVersion?: boolean
-    status?: boolean
-    summary?: boolean
-    keywords?: boolean
-    embedding?: boolean
-    chunks?: boolean
-    metadata?: boolean
-    error?: boolean
-    indexedAt?: boolean
-    lastRequestedAt?: boolean
-    createdAt?: boolean
-    updatedAt?: boolean
-    deletedAt?: boolean
-    account?: boolean | AccountDefaultArgs<ExtArgs>
-  }, ExtArgs["result"]["aiKnowledgeIndexEntry"]>
-
-  export type AiKnowledgeIndexEntrySelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
-    id?: boolean
-    identityId?: boolean
-    repositoryId?: boolean
-    knowledgeSpaceId?: boolean
-    knowledgeDocumentId?: boolean
-    sourcePath?: boolean
-    title?: boolean
-    mimeType?: boolean
-    sourceContentHash?: boolean
-    sourceVersion?: boolean
-    status?: boolean
-    summary?: boolean
-    keywords?: boolean
-    embedding?: boolean
-    chunks?: boolean
-    metadata?: boolean
-    error?: boolean
-    indexedAt?: boolean
-    lastRequestedAt?: boolean
-    createdAt?: boolean
-    updatedAt?: boolean
-    deletedAt?: boolean
-    account?: boolean | AccountDefaultArgs<ExtArgs>
-  }, ExtArgs["result"]["aiKnowledgeIndexEntry"]>
-
-  export type AiKnowledgeIndexEntrySelectScalar = {
-    id?: boolean
-    identityId?: boolean
-    repositoryId?: boolean
-    knowledgeSpaceId?: boolean
-    knowledgeDocumentId?: boolean
-    sourcePath?: boolean
-    title?: boolean
-    mimeType?: boolean
-    sourceContentHash?: boolean
-    sourceVersion?: boolean
-    status?: boolean
-    summary?: boolean
-    keywords?: boolean
-    embedding?: boolean
-    chunks?: boolean
-    metadata?: boolean
-    error?: boolean
-    indexedAt?: boolean
-    lastRequestedAt?: boolean
-    createdAt?: boolean
-    updatedAt?: boolean
-    deletedAt?: boolean
-  }
-
-  export type AiKnowledgeIndexEntryOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "identityId" | "repositoryId" | "knowledgeSpaceId" | "knowledgeDocumentId" | "sourcePath" | "title" | "mimeType" | "sourceContentHash" | "sourceVersion" | "status" | "summary" | "keywords" | "embedding" | "chunks" | "metadata" | "error" | "indexedAt" | "lastRequestedAt" | "createdAt" | "updatedAt" | "deletedAt", ExtArgs["result"]["aiKnowledgeIndexEntry"]>
-  export type AiKnowledgeIndexEntryInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    account?: boolean | AccountDefaultArgs<ExtArgs>
-  }
-  export type AiKnowledgeIndexEntryIncludeCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    account?: boolean | AccountDefaultArgs<ExtArgs>
-  }
-  export type AiKnowledgeIndexEntryIncludeUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    account?: boolean | AccountDefaultArgs<ExtArgs>
-  }
-
-  export type $AiKnowledgeIndexEntryPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    name: "AiKnowledgeIndexEntry"
-    objects: {
-      account: Prisma.$AccountPayload<ExtArgs>
-    }
-    scalars: $Extensions.GetPayloadResult<{
-      id: string
-      identityId: string
-      repositoryId: string
-      knowledgeSpaceId: string
-      knowledgeDocumentId: string
-      sourcePath: string
-      title: string | null
-      mimeType: string
-      sourceContentHash: string
-      sourceVersion: string | null
-      status: string
-      summary: string | null
-      keywords: Prisma.JsonValue
-      embedding: Prisma.JsonValue | null
-      chunks: Prisma.JsonValue | null
-      metadata: Prisma.JsonValue
-      error: string | null
-      indexedAt: Date
-      lastRequestedAt: Date | null
-      createdAt: Date
-      updatedAt: Date
-      deletedAt: Date | null
-    }, ExtArgs["result"]["aiKnowledgeIndexEntry"]>
-    composites: {}
-  }
-
-  type AiKnowledgeIndexEntryGetPayload<S extends boolean | null | undefined | AiKnowledgeIndexEntryDefaultArgs> = $Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload, S>
-
-  type AiKnowledgeIndexEntryCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
-    Omit<AiKnowledgeIndexEntryFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
-      select?: AiKnowledgeIndexEntryCountAggregateInputType | true
-    }
-
-  export interface AiKnowledgeIndexEntryDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
-    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['AiKnowledgeIndexEntry'], meta: { name: 'AiKnowledgeIndexEntry' } }
-    /**
-     * Find zero or one AiKnowledgeIndexEntry that matches the filter.
-     * @param {AiKnowledgeIndexEntryFindUniqueArgs} args - Arguments to find a AiKnowledgeIndexEntry
-     * @example
-     * // Get one AiKnowledgeIndexEntry
-     * const aiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.findUnique({
-     *   where: {
-     *     // ... provide filter here
-     *   }
-     * })
-     */
-    findUnique<T extends AiKnowledgeIndexEntryFindUniqueArgs>(args: SelectSubset<T, AiKnowledgeIndexEntryFindUniqueArgs<ExtArgs>>): Prisma__AiKnowledgeIndexEntryClient<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
-
-    /**
-     * Find one AiKnowledgeIndexEntry that matches the filter or throw an error with `error.code='P2025'`
-     * if no matches were found.
-     * @param {AiKnowledgeIndexEntryFindUniqueOrThrowArgs} args - Arguments to find a AiKnowledgeIndexEntry
-     * @example
-     * // Get one AiKnowledgeIndexEntry
-     * const aiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.findUniqueOrThrow({
-     *   where: {
-     *     // ... provide filter here
-     *   }
-     * })
-     */
-    findUniqueOrThrow<T extends AiKnowledgeIndexEntryFindUniqueOrThrowArgs>(args: SelectSubset<T, AiKnowledgeIndexEntryFindUniqueOrThrowArgs<ExtArgs>>): Prisma__AiKnowledgeIndexEntryClient<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
-
-    /**
-     * Find the first AiKnowledgeIndexEntry that matches the filter.
-     * Note, that providing `undefined` is treated as the value not being there.
-     * Read more here: https://pris.ly/d/null-undefined
-     * @param {AiKnowledgeIndexEntryFindFirstArgs} args - Arguments to find a AiKnowledgeIndexEntry
-     * @example
-     * // Get one AiKnowledgeIndexEntry
-     * const aiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.findFirst({
-     *   where: {
-     *     // ... provide filter here
-     *   }
-     * })
-     */
-    findFirst<T extends AiKnowledgeIndexEntryFindFirstArgs>(args?: SelectSubset<T, AiKnowledgeIndexEntryFindFirstArgs<ExtArgs>>): Prisma__AiKnowledgeIndexEntryClient<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
-
-    /**
-     * Find the first AiKnowledgeIndexEntry that matches the filter or
-     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
-     * Note, that providing `undefined` is treated as the value not being there.
-     * Read more here: https://pris.ly/d/null-undefined
-     * @param {AiKnowledgeIndexEntryFindFirstOrThrowArgs} args - Arguments to find a AiKnowledgeIndexEntry
-     * @example
-     * // Get one AiKnowledgeIndexEntry
-     * const aiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.findFirstOrThrow({
-     *   where: {
-     *     // ... provide filter here
-     *   }
-     * })
-     */
-    findFirstOrThrow<T extends AiKnowledgeIndexEntryFindFirstOrThrowArgs>(args?: SelectSubset<T, AiKnowledgeIndexEntryFindFirstOrThrowArgs<ExtArgs>>): Prisma__AiKnowledgeIndexEntryClient<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
-
-    /**
-     * Find zero or more AiKnowledgeIndexEntries that matches the filter.
-     * Note, that providing `undefined` is treated as the value not being there.
-     * Read more here: https://pris.ly/d/null-undefined
-     * @param {AiKnowledgeIndexEntryFindManyArgs} args - Arguments to filter and select certain fields only.
-     * @example
-     * // Get all AiKnowledgeIndexEntries
-     * const aiKnowledgeIndexEntries = await prisma.aiKnowledgeIndexEntry.findMany()
-     *
-     * // Get first 10 AiKnowledgeIndexEntries
-     * const aiKnowledgeIndexEntries = await prisma.aiKnowledgeIndexEntry.findMany({ take: 10 })
-     *
-     * // Only select the `id`
-     * const aiKnowledgeIndexEntryWithIdOnly = await prisma.aiKnowledgeIndexEntry.findMany({ select: { id: true } })
-     *
-     */
-    findMany<T extends AiKnowledgeIndexEntryFindManyArgs>(args?: SelectSubset<T, AiKnowledgeIndexEntryFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
-
-    /**
-     * Create a AiKnowledgeIndexEntry.
-     * @param {AiKnowledgeIndexEntryCreateArgs} args - Arguments to create a AiKnowledgeIndexEntry.
-     * @example
-     * // Create one AiKnowledgeIndexEntry
-     * const AiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.create({
-     *   data: {
-     *     // ... data to create a AiKnowledgeIndexEntry
-     *   }
-     * })
-     *
-     */
-    create<T extends AiKnowledgeIndexEntryCreateArgs>(args: SelectSubset<T, AiKnowledgeIndexEntryCreateArgs<ExtArgs>>): Prisma__AiKnowledgeIndexEntryClient<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
-
-    /**
-     * Create many AiKnowledgeIndexEntries.
-     * @param {AiKnowledgeIndexEntryCreateManyArgs} args - Arguments to create many AiKnowledgeIndexEntries.
-     * @example
-     * // Create many AiKnowledgeIndexEntries
-     * const aiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.createMany({
-     *   data: [
-     *     // ... provide data here
-     *   ]
-     * })
-     *
-     */
-    createMany<T extends AiKnowledgeIndexEntryCreateManyArgs>(args?: SelectSubset<T, AiKnowledgeIndexEntryCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
-
-    /**
-     * Create many AiKnowledgeIndexEntries and returns the data saved in the database.
-     * @param {AiKnowledgeIndexEntryCreateManyAndReturnArgs} args - Arguments to create many AiKnowledgeIndexEntries.
-     * @example
-     * // Create many AiKnowledgeIndexEntries
-     * const aiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.createManyAndReturn({
-     *   data: [
-     *     // ... provide data here
-     *   ]
-     * })
-     *
-     * // Create many AiKnowledgeIndexEntries and only return the `id`
-     * const aiKnowledgeIndexEntryWithIdOnly = await prisma.aiKnowledgeIndexEntry.createManyAndReturn({
-     *   select: { id: true },
-     *   data: [
-     *     // ... provide data here
-     *   ]
-     * })
-     * Note, that providing `undefined` is treated as the value not being there.
-     * Read more here: https://pris.ly/d/null-undefined
-     *
-     */
-    createManyAndReturn<T extends AiKnowledgeIndexEntryCreateManyAndReturnArgs>(args?: SelectSubset<T, AiKnowledgeIndexEntryCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
-
-    /**
-     * Delete a AiKnowledgeIndexEntry.
-     * @param {AiKnowledgeIndexEntryDeleteArgs} args - Arguments to delete one AiKnowledgeIndexEntry.
-     * @example
-     * // Delete one AiKnowledgeIndexEntry
-     * const AiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.delete({
-     *   where: {
-     *     // ... filter to delete one AiKnowledgeIndexEntry
-     *   }
-     * })
-     *
-     */
-    delete<T extends AiKnowledgeIndexEntryDeleteArgs>(args: SelectSubset<T, AiKnowledgeIndexEntryDeleteArgs<ExtArgs>>): Prisma__AiKnowledgeIndexEntryClient<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
-
-    /**
-     * Update one AiKnowledgeIndexEntry.
-     * @param {AiKnowledgeIndexEntryUpdateArgs} args - Arguments to update one AiKnowledgeIndexEntry.
-     * @example
-     * // Update one AiKnowledgeIndexEntry
-     * const aiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.update({
-     *   where: {
-     *     // ... provide filter here
-     *   },
-     *   data: {
-     *     // ... provide data here
-     *   }
-     * })
-     *
-     */
-    update<T extends AiKnowledgeIndexEntryUpdateArgs>(args: SelectSubset<T, AiKnowledgeIndexEntryUpdateArgs<ExtArgs>>): Prisma__AiKnowledgeIndexEntryClient<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
-
-    /**
-     * Delete zero or more AiKnowledgeIndexEntries.
-     * @param {AiKnowledgeIndexEntryDeleteManyArgs} args - Arguments to filter AiKnowledgeIndexEntries to delete.
-     * @example
-     * // Delete a few AiKnowledgeIndexEntries
-     * const { count } = await prisma.aiKnowledgeIndexEntry.deleteMany({
-     *   where: {
-     *     // ... provide filter here
-     *   }
-     * })
-     *
-     */
-    deleteMany<T extends AiKnowledgeIndexEntryDeleteManyArgs>(args?: SelectSubset<T, AiKnowledgeIndexEntryDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
-
-    /**
-     * Update zero or more AiKnowledgeIndexEntries.
-     * Note, that providing `undefined` is treated as the value not being there.
-     * Read more here: https://pris.ly/d/null-undefined
-     * @param {AiKnowledgeIndexEntryUpdateManyArgs} args - Arguments to update one or more rows.
-     * @example
-     * // Update many AiKnowledgeIndexEntries
-     * const aiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.updateMany({
-     *   where: {
-     *     // ... provide filter here
-     *   },
-     *   data: {
-     *     // ... provide data here
-     *   }
-     * })
-     *
-     */
-    updateMany<T extends AiKnowledgeIndexEntryUpdateManyArgs>(args: SelectSubset<T, AiKnowledgeIndexEntryUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
-
-    /**
-     * Update zero or more AiKnowledgeIndexEntries and returns the data updated in the database.
-     * @param {AiKnowledgeIndexEntryUpdateManyAndReturnArgs} args - Arguments to update many AiKnowledgeIndexEntries.
-     * @example
-     * // Update many AiKnowledgeIndexEntries
-     * const aiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.updateManyAndReturn({
-     *   where: {
-     *     // ... provide filter here
-     *   },
-     *   data: [
-     *     // ... provide data here
-     *   ]
-     * })
-     *
-     * // Update zero or more AiKnowledgeIndexEntries and only return the `id`
-     * const aiKnowledgeIndexEntryWithIdOnly = await prisma.aiKnowledgeIndexEntry.updateManyAndReturn({
-     *   select: { id: true },
-     *   where: {
-     *     // ... provide filter here
-     *   },
-     *   data: [
-     *     // ... provide data here
-     *   ]
-     * })
-     * Note, that providing `undefined` is treated as the value not being there.
-     * Read more here: https://pris.ly/d/null-undefined
-     *
-     */
-    updateManyAndReturn<T extends AiKnowledgeIndexEntryUpdateManyAndReturnArgs>(args: SelectSubset<T, AiKnowledgeIndexEntryUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
-
-    /**
-     * Create or update one AiKnowledgeIndexEntry.
-     * @param {AiKnowledgeIndexEntryUpsertArgs} args - Arguments to update or create a AiKnowledgeIndexEntry.
-     * @example
-     * // Update or create a AiKnowledgeIndexEntry
-     * const aiKnowledgeIndexEntry = await prisma.aiKnowledgeIndexEntry.upsert({
-     *   create: {
-     *     // ... data to create a AiKnowledgeIndexEntry
-     *   },
-     *   update: {
-     *     // ... in case it already exists, update
-     *   },
-     *   where: {
-     *     // ... the filter for the AiKnowledgeIndexEntry we want to update
-     *   }
-     * })
-     */
-    upsert<T extends AiKnowledgeIndexEntryUpsertArgs>(args: SelectSubset<T, AiKnowledgeIndexEntryUpsertArgs<ExtArgs>>): Prisma__AiKnowledgeIndexEntryClient<$Result.GetResult<Prisma.$AiKnowledgeIndexEntryPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
-
-
-    /**
-     * Count the number of AiKnowledgeIndexEntries.
-     * Note, that providing `undefined` is treated as the value not being there.
-     * Read more here: https://pris.ly/d/null-undefined
-     * @param {AiKnowledgeIndexEntryCountArgs} args - Arguments to filter AiKnowledgeIndexEntries to count.
-     * @example
-     * // Count the number of AiKnowledgeIndexEntries
-     * const count = await prisma.aiKnowledgeIndexEntry.count({
-     *   where: {
-     *     // ... the filter for the AiKnowledgeIndexEntries we want to count
-     *   }
-     * })
-    **/
-    count<T extends AiKnowledgeIndexEntryCountArgs>(
-      args?: Subset<T, AiKnowledgeIndexEntryCountArgs>,
-    ): Prisma.PrismaPromise<
-      T extends $Utils.Record<'select', any>
-        ? T['select'] extends true
-          ? number
-          : GetScalarType<T['select'], AiKnowledgeIndexEntryCountAggregateOutputType>
-        : number
-    >
-
-    /**
-     * Allows you to perform aggregations operations on a AiKnowledgeIndexEntry.
-     * Note, that providing `undefined` is treated as the value not being there.
-     * Read more here: https://pris.ly/d/null-undefined
-     * @param {AiKnowledgeIndexEntryAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
-     * @example
-     * // Ordered by age ascending
-     * // Where email contains prisma.io
-     * // Limited to the 10 users
-     * const aggregations = await prisma.user.aggregate({
-     *   _avg: {
-     *     age: true,
-     *   },
-     *   where: {
-     *     email: {
-     *       contains: "prisma.io",
-     *     },
-     *   },
-     *   orderBy: {
-     *     age: "asc",
-     *   },
-     *   take: 10,
-     * })
-    **/
-    aggregate<T extends AiKnowledgeIndexEntryAggregateArgs>(args: Subset<T, AiKnowledgeIndexEntryAggregateArgs>): Prisma.PrismaPromise<GetAiKnowledgeIndexEntryAggregateType<T>>
-
-    /**
-     * Group by AiKnowledgeIndexEntry.
-     * Note, that providing `undefined` is treated as the value not being there.
-     * Read more here: https://pris.ly/d/null-undefined
-     * @param {AiKnowledgeIndexEntryGroupByArgs} args - Group by arguments.
-     * @example
-     * // Group by city, order by createdAt, get count
-     * const result = await prisma.user.groupBy({
-     *   by: ['city', 'createdAt'],
-     *   orderBy: {
-     *     createdAt: true
-     *   },
-     *   _count: {
-     *     _all: true
-     *   },
-     * })
-     *
-    **/
-    groupBy<
-      T extends AiKnowledgeIndexEntryGroupByArgs,
-      HasSelectOrTake extends Or<
-        Extends<'skip', Keys<T>>,
-        Extends<'take', Keys<T>>
-      >,
-      OrderByArg extends True extends HasSelectOrTake
-        ? { orderBy: AiKnowledgeIndexEntryGroupByArgs['orderBy'] }
-        : { orderBy?: AiKnowledgeIndexEntryGroupByArgs['orderBy'] },
-      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
-      ByFields extends MaybeTupleToUnion<T['by']>,
-      ByValid extends Has<ByFields, OrderFields>,
-      HavingFields extends GetHavingFields<T['having']>,
-      HavingValid extends Has<ByFields, HavingFields>,
-      ByEmpty extends T['by'] extends never[] ? True : False,
-      InputErrors extends ByEmpty extends True
-      ? `Error: "by" must not be empty.`
-      : HavingValid extends False
-      ? {
-          [P in HavingFields]: P extends ByFields
-            ? never
-            : P extends string
-            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
-            : [
-                Error,
-                'Field ',
-                P,
-                ` in "having" needs to be provided in "by"`,
-              ]
-        }[HavingFields]
-      : 'take' extends Keys<T>
-      ? 'orderBy' extends Keys<T>
-        ? ByValid extends True
-          ? {}
-          : {
-              [P in OrderFields]: P extends ByFields
-                ? never
-                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
-            }[OrderFields]
-        : 'Error: If you provide "take", you also need to provide "orderBy"'
-      : 'skip' extends Keys<T>
-      ? 'orderBy' extends Keys<T>
-        ? ByValid extends True
-          ? {}
-          : {
-              [P in OrderFields]: P extends ByFields
-                ? never
-                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
-            }[OrderFields]
-        : 'Error: If you provide "skip", you also need to provide "orderBy"'
-      : ByValid extends True
-      ? {}
-      : {
-          [P in OrderFields]: P extends ByFields
-            ? never
-            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
-        }[OrderFields]
-    >(args: SubsetIntersection<T, AiKnowledgeIndexEntryGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetAiKnowledgeIndexEntryGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
-  /**
-   * Fields of the AiKnowledgeIndexEntry model
-   */
-  readonly fields: AiKnowledgeIndexEntryFieldRefs;
-  }
-
-  /**
-   * The delegate class that acts as a "Promise-like" for AiKnowledgeIndexEntry.
-   * Why is this prefixed with `Prisma__`?
-   * Because we want to prevent naming conflicts as mentioned in
-   * https://github.com/prisma/prisma-client-js/issues/707
-   */
-  export interface Prisma__AiKnowledgeIndexEntryClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
-    readonly [Symbol.toStringTag]: "PrismaPromise"
-    account<T extends AccountDefaultArgs<ExtArgs> = {}>(args?: Subset<T, AccountDefaultArgs<ExtArgs>>): Prisma__AccountClient<$Result.GetResult<Prisma.$AccountPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | Null, Null, ExtArgs, GlobalOmitOptions>
-    /**
-     * Attaches callbacks for the resolution and/or rejection of the Promise.
-     * @param onfulfilled The callback to execute when the Promise is resolved.
-     * @param onrejected The callback to execute when the Promise is rejected.
-     * @returns A Promise for the completion of which ever callback is executed.
-     */
-    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
-    /**
-     * Attaches a callback for only the rejection of the Promise.
-     * @param onrejected The callback to execute when the Promise is rejected.
-     * @returns A Promise for the completion of the callback.
-     */
-    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
-    /**
-     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
-     * resolved value cannot be modified from the callback.
-     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
-     * @returns A Promise for the completion of the callback.
-     */
-    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
-  }
-
-
-
-
-  /**
-   * Fields of the AiKnowledgeIndexEntry model
-   */
-  interface AiKnowledgeIndexEntryFieldRefs {
-    readonly id: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly identityId: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly repositoryId: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly knowledgeSpaceId: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly knowledgeDocumentId: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly sourcePath: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly title: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly mimeType: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly sourceContentHash: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly sourceVersion: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly status: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly summary: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly keywords: FieldRef<"AiKnowledgeIndexEntry", 'Json'>
-    readonly embedding: FieldRef<"AiKnowledgeIndexEntry", 'Json'>
-    readonly chunks: FieldRef<"AiKnowledgeIndexEntry", 'Json'>
-    readonly metadata: FieldRef<"AiKnowledgeIndexEntry", 'Json'>
-    readonly error: FieldRef<"AiKnowledgeIndexEntry", 'String'>
-    readonly indexedAt: FieldRef<"AiKnowledgeIndexEntry", 'DateTime'>
-    readonly lastRequestedAt: FieldRef<"AiKnowledgeIndexEntry", 'DateTime'>
-    readonly createdAt: FieldRef<"AiKnowledgeIndexEntry", 'DateTime'>
-    readonly updatedAt: FieldRef<"AiKnowledgeIndexEntry", 'DateTime'>
-    readonly deletedAt: FieldRef<"AiKnowledgeIndexEntry", 'DateTime'>
-  }
-
-
-  // Custom InputTypes
-  /**
-   * AiKnowledgeIndexEntry findUnique
-   */
-  export type AiKnowledgeIndexEntryFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelect<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryInclude<ExtArgs> | null
-    /**
-     * Filter, which AiKnowledgeIndexEntry to fetch.
-     */
-    where: AiKnowledgeIndexEntryWhereUniqueInput
-  }
-
-  /**
-   * AiKnowledgeIndexEntry findUniqueOrThrow
-   */
-  export type AiKnowledgeIndexEntryFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelect<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryInclude<ExtArgs> | null
-    /**
-     * Filter, which AiKnowledgeIndexEntry to fetch.
-     */
-    where: AiKnowledgeIndexEntryWhereUniqueInput
-  }
-
-  /**
-   * AiKnowledgeIndexEntry findFirst
-   */
-  export type AiKnowledgeIndexEntryFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelect<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryInclude<ExtArgs> | null
-    /**
-     * Filter, which AiKnowledgeIndexEntry to fetch.
-     */
-    where?: AiKnowledgeIndexEntryWhereInput
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
-     *
-     * Determine the order of AiKnowledgeIndexEntries to fetch.
-     */
-    orderBy?: AiKnowledgeIndexEntryOrderByWithRelationInput | AiKnowledgeIndexEntryOrderByWithRelationInput[]
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
-     *
-     * Sets the position for searching for AiKnowledgeIndexEntries.
-     */
-    cursor?: AiKnowledgeIndexEntryWhereUniqueInput
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
-     * Take `±n` AiKnowledgeIndexEntries from the position of the cursor.
-     */
-    take?: number
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
-     * Skip the first `n` AiKnowledgeIndexEntries.
-     */
-    skip?: number
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
-     *
-     * Filter by unique combinations of AiKnowledgeIndexEntries.
-     */
-    distinct?: AiKnowledgeIndexEntryScalarFieldEnum | AiKnowledgeIndexEntryScalarFieldEnum[]
-  }
-
-  /**
-   * AiKnowledgeIndexEntry findFirstOrThrow
-   */
-  export type AiKnowledgeIndexEntryFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelect<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryInclude<ExtArgs> | null
-    /**
-     * Filter, which AiKnowledgeIndexEntry to fetch.
-     */
-    where?: AiKnowledgeIndexEntryWhereInput
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
-     *
-     * Determine the order of AiKnowledgeIndexEntries to fetch.
-     */
-    orderBy?: AiKnowledgeIndexEntryOrderByWithRelationInput | AiKnowledgeIndexEntryOrderByWithRelationInput[]
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
-     *
-     * Sets the position for searching for AiKnowledgeIndexEntries.
-     */
-    cursor?: AiKnowledgeIndexEntryWhereUniqueInput
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
-     * Take `±n` AiKnowledgeIndexEntries from the position of the cursor.
-     */
-    take?: number
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
-     * Skip the first `n` AiKnowledgeIndexEntries.
-     */
-    skip?: number
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
-     *
-     * Filter by unique combinations of AiKnowledgeIndexEntries.
-     */
-    distinct?: AiKnowledgeIndexEntryScalarFieldEnum | AiKnowledgeIndexEntryScalarFieldEnum[]
-  }
-
-  /**
-   * AiKnowledgeIndexEntry findMany
-   */
-  export type AiKnowledgeIndexEntryFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelect<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryInclude<ExtArgs> | null
-    /**
-     * Filter, which AiKnowledgeIndexEntries to fetch.
-     */
-    where?: AiKnowledgeIndexEntryWhereInput
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
-     *
-     * Determine the order of AiKnowledgeIndexEntries to fetch.
-     */
-    orderBy?: AiKnowledgeIndexEntryOrderByWithRelationInput | AiKnowledgeIndexEntryOrderByWithRelationInput[]
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
-     *
-     * Sets the position for listing AiKnowledgeIndexEntries.
-     */
-    cursor?: AiKnowledgeIndexEntryWhereUniqueInput
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
-     * Take `±n` AiKnowledgeIndexEntries from the position of the cursor.
-     */
-    take?: number
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
-     * Skip the first `n` AiKnowledgeIndexEntries.
-     */
-    skip?: number
-    /**
-     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
-     *
-     * Filter by unique combinations of AiKnowledgeIndexEntries.
-     */
-    distinct?: AiKnowledgeIndexEntryScalarFieldEnum | AiKnowledgeIndexEntryScalarFieldEnum[]
-  }
-
-  /**
-   * AiKnowledgeIndexEntry create
-   */
-  export type AiKnowledgeIndexEntryCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelect<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryInclude<ExtArgs> | null
-    /**
-     * The data needed to create a AiKnowledgeIndexEntry.
-     */
-    data: XOR<AiKnowledgeIndexEntryCreateInput, AiKnowledgeIndexEntryUncheckedCreateInput>
-  }
-
-  /**
-   * AiKnowledgeIndexEntry createMany
-   */
-  export type AiKnowledgeIndexEntryCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * The data used to create many AiKnowledgeIndexEntries.
-     */
-    data: AiKnowledgeIndexEntryCreateManyInput | AiKnowledgeIndexEntryCreateManyInput[]
-    skipDuplicates?: boolean
-  }
-
-  /**
-   * AiKnowledgeIndexEntry createManyAndReturn
-   */
-  export type AiKnowledgeIndexEntryCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelectCreateManyAndReturn<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * The data used to create many AiKnowledgeIndexEntries.
-     */
-    data: AiKnowledgeIndexEntryCreateManyInput | AiKnowledgeIndexEntryCreateManyInput[]
-    skipDuplicates?: boolean
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryIncludeCreateManyAndReturn<ExtArgs> | null
-  }
-
-  /**
-   * AiKnowledgeIndexEntry update
-   */
-  export type AiKnowledgeIndexEntryUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelect<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryInclude<ExtArgs> | null
-    /**
-     * The data needed to update a AiKnowledgeIndexEntry.
-     */
-    data: XOR<AiKnowledgeIndexEntryUpdateInput, AiKnowledgeIndexEntryUncheckedUpdateInput>
-    /**
-     * Choose, which AiKnowledgeIndexEntry to update.
-     */
-    where: AiKnowledgeIndexEntryWhereUniqueInput
-  }
-
-  /**
-   * AiKnowledgeIndexEntry updateMany
-   */
-  export type AiKnowledgeIndexEntryUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * The data used to update AiKnowledgeIndexEntries.
-     */
-    data: XOR<AiKnowledgeIndexEntryUpdateManyMutationInput, AiKnowledgeIndexEntryUncheckedUpdateManyInput>
-    /**
-     * Filter which AiKnowledgeIndexEntries to update
-     */
-    where?: AiKnowledgeIndexEntryWhereInput
-    /**
-     * Limit how many AiKnowledgeIndexEntries to update.
-     */
-    limit?: number
-  }
-
-  /**
-   * AiKnowledgeIndexEntry updateManyAndReturn
-   */
-  export type AiKnowledgeIndexEntryUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelectUpdateManyAndReturn<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * The data used to update AiKnowledgeIndexEntries.
-     */
-    data: XOR<AiKnowledgeIndexEntryUpdateManyMutationInput, AiKnowledgeIndexEntryUncheckedUpdateManyInput>
-    /**
-     * Filter which AiKnowledgeIndexEntries to update
-     */
-    where?: AiKnowledgeIndexEntryWhereInput
-    /**
-     * Limit how many AiKnowledgeIndexEntries to update.
-     */
-    limit?: number
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryIncludeUpdateManyAndReturn<ExtArgs> | null
-  }
-
-  /**
-   * AiKnowledgeIndexEntry upsert
-   */
-  export type AiKnowledgeIndexEntryUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelect<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryInclude<ExtArgs> | null
-    /**
-     * The filter to search for the AiKnowledgeIndexEntry to update in case it exists.
-     */
-    where: AiKnowledgeIndexEntryWhereUniqueInput
-    /**
-     * In case the AiKnowledgeIndexEntry found by the `where` argument doesn't exist, create a new AiKnowledgeIndexEntry with this data.
-     */
-    create: XOR<AiKnowledgeIndexEntryCreateInput, AiKnowledgeIndexEntryUncheckedCreateInput>
-    /**
-     * In case the AiKnowledgeIndexEntry was found with the provided `where` argument, update it with this data.
-     */
-    update: XOR<AiKnowledgeIndexEntryUpdateInput, AiKnowledgeIndexEntryUncheckedUpdateInput>
-  }
-
-  /**
-   * AiKnowledgeIndexEntry delete
-   */
-  export type AiKnowledgeIndexEntryDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelect<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryInclude<ExtArgs> | null
-    /**
-     * Filter which AiKnowledgeIndexEntry to delete.
-     */
-    where: AiKnowledgeIndexEntryWhereUniqueInput
-  }
-
-  /**
-   * AiKnowledgeIndexEntry deleteMany
-   */
-  export type AiKnowledgeIndexEntryDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Filter which AiKnowledgeIndexEntries to delete
-     */
-    where?: AiKnowledgeIndexEntryWhereInput
-    /**
-     * Limit how many AiKnowledgeIndexEntries to delete.
-     */
-    limit?: number
-  }
-
-  /**
-   * AiKnowledgeIndexEntry without action
-   */
-  export type AiKnowledgeIndexEntryDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
-    /**
-     * Select specific fields to fetch from the AiKnowledgeIndexEntry
-     */
-    select?: AiKnowledgeIndexEntrySelect<ExtArgs> | null
-    /**
-     * Omit specific fields from the AiKnowledgeIndexEntry
-     */
-    omit?: AiKnowledgeIndexEntryOmit<ExtArgs> | null
-    /**
-     * Choose, which related nodes to fetch as well
-     */
-    include?: AiKnowledgeIndexEntryInclude<ExtArgs> | null
   }
 
 
@@ -141239,34 +139843,6 @@ export namespace Prisma {
   export type AiProviderSecretScalarFieldEnum = (typeof AiProviderSecretScalarFieldEnum)[keyof typeof AiProviderSecretScalarFieldEnum]
 
 
-  export const AiKnowledgeIndexEntryScalarFieldEnum: {
-    id: 'id',
-    identityId: 'identityId',
-    repositoryId: 'repositoryId',
-    knowledgeSpaceId: 'knowledgeSpaceId',
-    knowledgeDocumentId: 'knowledgeDocumentId',
-    sourcePath: 'sourcePath',
-    title: 'title',
-    mimeType: 'mimeType',
-    sourceContentHash: 'sourceContentHash',
-    sourceVersion: 'sourceVersion',
-    status: 'status',
-    summary: 'summary',
-    keywords: 'keywords',
-    embedding: 'embedding',
-    chunks: 'chunks',
-    metadata: 'metadata',
-    error: 'error',
-    indexedAt: 'indexedAt',
-    lastRequestedAt: 'lastRequestedAt',
-    createdAt: 'createdAt',
-    updatedAt: 'updatedAt',
-    deletedAt: 'deletedAt'
-  };
-
-  export type AiKnowledgeIndexEntryScalarFieldEnum = (typeof AiKnowledgeIndexEntryScalarFieldEnum)[keyof typeof AiKnowledgeIndexEntryScalarFieldEnum]
-
-
   export const AiAgentRegistryMigrationScalarFieldEnum: {
     id: 'id'
   };
@@ -143053,7 +141629,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditListRelationFilter
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseListRelationFilter
     aiConversationAttention?: AiConversationAttentionListRelationFilter
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryListRelationFilter
     aiProviderConfigs?: AiProviderConfigListRelationFilter
     aiAgentInstances?: AiAgentInstanceListRelationFilter
     aiAgentInstanceBindings?: AiAgentInstanceBindingListRelationFilter
@@ -143122,7 +141697,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditOrderByRelationAggregateInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseOrderByRelationAggregateInput
     aiConversationAttention?: AiConversationAttentionOrderByRelationAggregateInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryOrderByRelationAggregateInput
     aiProviderConfigs?: AiProviderConfigOrderByRelationAggregateInput
     aiAgentInstances?: AiAgentInstanceOrderByRelationAggregateInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingOrderByRelationAggregateInput
@@ -143194,7 +141768,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditListRelationFilter
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseListRelationFilter
     aiConversationAttention?: AiConversationAttentionListRelationFilter
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryListRelationFilter
     aiProviderConfigs?: AiProviderConfigListRelationFilter
     aiAgentInstances?: AiAgentInstanceListRelationFilter
     aiAgentInstanceBindings?: AiAgentInstanceBindingListRelationFilter
@@ -144426,147 +142999,6 @@ export namespace Prisma {
     revokedAt?: DateTimeNullableWithAggregatesFilter<"AiProviderSecret"> | Date | string | null
     createdAt?: DateTimeWithAggregatesFilter<"AiProviderSecret"> | Date | string
     updatedAt?: DateTimeWithAggregatesFilter<"AiProviderSecret"> | Date | string
-  }
-
-  export type AiKnowledgeIndexEntryWhereInput = {
-    AND?: AiKnowledgeIndexEntryWhereInput | AiKnowledgeIndexEntryWhereInput[]
-    OR?: AiKnowledgeIndexEntryWhereInput[]
-    NOT?: AiKnowledgeIndexEntryWhereInput | AiKnowledgeIndexEntryWhereInput[]
-    id?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    identityId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    repositoryId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    knowledgeSpaceId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    knowledgeDocumentId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    sourcePath?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    title?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    mimeType?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    sourceContentHash?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    sourceVersion?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    status?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    summary?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    keywords?: JsonFilter<"AiKnowledgeIndexEntry">
-    embedding?: JsonNullableFilter<"AiKnowledgeIndexEntry">
-    chunks?: JsonNullableFilter<"AiKnowledgeIndexEntry">
-    metadata?: JsonFilter<"AiKnowledgeIndexEntry">
-    error?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    indexedAt?: DateTimeFilter<"AiKnowledgeIndexEntry"> | Date | string
-    lastRequestedAt?: DateTimeNullableFilter<"AiKnowledgeIndexEntry"> | Date | string | null
-    createdAt?: DateTimeFilter<"AiKnowledgeIndexEntry"> | Date | string
-    updatedAt?: DateTimeFilter<"AiKnowledgeIndexEntry"> | Date | string
-    deletedAt?: DateTimeNullableFilter<"AiKnowledgeIndexEntry"> | Date | string | null
-    account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
-  }
-
-  export type AiKnowledgeIndexEntryOrderByWithRelationInput = {
-    id?: SortOrder
-    identityId?: SortOrder
-    repositoryId?: SortOrder
-    knowledgeSpaceId?: SortOrder
-    knowledgeDocumentId?: SortOrder
-    sourcePath?: SortOrder
-    title?: SortOrderInput | SortOrder
-    mimeType?: SortOrder
-    sourceContentHash?: SortOrder
-    sourceVersion?: SortOrderInput | SortOrder
-    status?: SortOrder
-    summary?: SortOrderInput | SortOrder
-    keywords?: SortOrder
-    embedding?: SortOrderInput | SortOrder
-    chunks?: SortOrderInput | SortOrder
-    metadata?: SortOrder
-    error?: SortOrderInput | SortOrder
-    indexedAt?: SortOrder
-    lastRequestedAt?: SortOrderInput | SortOrder
-    createdAt?: SortOrder
-    updatedAt?: SortOrder
-    deletedAt?: SortOrderInput | SortOrder
-    account?: AccountOrderByWithRelationInput
-  }
-
-  export type AiKnowledgeIndexEntryWhereUniqueInput = Prisma.AtLeast<{
-    id?: string
-    knowledgeSpaceId_knowledgeDocumentId?: AiKnowledgeIndexEntryKnowledgeSpaceIdKnowledgeDocumentIdCompoundUniqueInput
-    AND?: AiKnowledgeIndexEntryWhereInput | AiKnowledgeIndexEntryWhereInput[]
-    OR?: AiKnowledgeIndexEntryWhereInput[]
-    NOT?: AiKnowledgeIndexEntryWhereInput | AiKnowledgeIndexEntryWhereInput[]
-    identityId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    repositoryId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    knowledgeSpaceId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    knowledgeDocumentId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    sourcePath?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    title?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    mimeType?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    sourceContentHash?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    sourceVersion?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    status?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    summary?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    keywords?: JsonFilter<"AiKnowledgeIndexEntry">
-    embedding?: JsonNullableFilter<"AiKnowledgeIndexEntry">
-    chunks?: JsonNullableFilter<"AiKnowledgeIndexEntry">
-    metadata?: JsonFilter<"AiKnowledgeIndexEntry">
-    error?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    indexedAt?: DateTimeFilter<"AiKnowledgeIndexEntry"> | Date | string
-    lastRequestedAt?: DateTimeNullableFilter<"AiKnowledgeIndexEntry"> | Date | string | null
-    createdAt?: DateTimeFilter<"AiKnowledgeIndexEntry"> | Date | string
-    updatedAt?: DateTimeFilter<"AiKnowledgeIndexEntry"> | Date | string
-    deletedAt?: DateTimeNullableFilter<"AiKnowledgeIndexEntry"> | Date | string | null
-    account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
-  }, "id" | "knowledgeSpaceId_knowledgeDocumentId">
-
-  export type AiKnowledgeIndexEntryOrderByWithAggregationInput = {
-    id?: SortOrder
-    identityId?: SortOrder
-    repositoryId?: SortOrder
-    knowledgeSpaceId?: SortOrder
-    knowledgeDocumentId?: SortOrder
-    sourcePath?: SortOrder
-    title?: SortOrderInput | SortOrder
-    mimeType?: SortOrder
-    sourceContentHash?: SortOrder
-    sourceVersion?: SortOrderInput | SortOrder
-    status?: SortOrder
-    summary?: SortOrderInput | SortOrder
-    keywords?: SortOrder
-    embedding?: SortOrderInput | SortOrder
-    chunks?: SortOrderInput | SortOrder
-    metadata?: SortOrder
-    error?: SortOrderInput | SortOrder
-    indexedAt?: SortOrder
-    lastRequestedAt?: SortOrderInput | SortOrder
-    createdAt?: SortOrder
-    updatedAt?: SortOrder
-    deletedAt?: SortOrderInput | SortOrder
-    _count?: AiKnowledgeIndexEntryCountOrderByAggregateInput
-    _max?: AiKnowledgeIndexEntryMaxOrderByAggregateInput
-    _min?: AiKnowledgeIndexEntryMinOrderByAggregateInput
-  }
-
-  export type AiKnowledgeIndexEntryScalarWhereWithAggregatesInput = {
-    AND?: AiKnowledgeIndexEntryScalarWhereWithAggregatesInput | AiKnowledgeIndexEntryScalarWhereWithAggregatesInput[]
-    OR?: AiKnowledgeIndexEntryScalarWhereWithAggregatesInput[]
-    NOT?: AiKnowledgeIndexEntryScalarWhereWithAggregatesInput | AiKnowledgeIndexEntryScalarWhereWithAggregatesInput[]
-    id?: StringWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string
-    identityId?: StringWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string
-    repositoryId?: StringWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string
-    knowledgeSpaceId?: StringWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string
-    knowledgeDocumentId?: StringWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string
-    sourcePath?: StringWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string
-    title?: StringNullableWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string | null
-    mimeType?: StringWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string
-    sourceContentHash?: StringWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string
-    sourceVersion?: StringNullableWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string | null
-    status?: StringWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string
-    summary?: StringNullableWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string | null
-    keywords?: JsonWithAggregatesFilter<"AiKnowledgeIndexEntry">
-    embedding?: JsonNullableWithAggregatesFilter<"AiKnowledgeIndexEntry">
-    chunks?: JsonNullableWithAggregatesFilter<"AiKnowledgeIndexEntry">
-    metadata?: JsonWithAggregatesFilter<"AiKnowledgeIndexEntry">
-    error?: StringNullableWithAggregatesFilter<"AiKnowledgeIndexEntry"> | string | null
-    indexedAt?: DateTimeWithAggregatesFilter<"AiKnowledgeIndexEntry"> | Date | string
-    lastRequestedAt?: DateTimeNullableWithAggregatesFilter<"AiKnowledgeIndexEntry"> | Date | string | null
-    createdAt?: DateTimeWithAggregatesFilter<"AiKnowledgeIndexEntry"> | Date | string
-    updatedAt?: DateTimeWithAggregatesFilter<"AiKnowledgeIndexEntry"> | Date | string
-    deletedAt?: DateTimeNullableWithAggregatesFilter<"AiKnowledgeIndexEntry"> | Date | string | null
   }
 
   export type AiAgentRegistryMigrationWhereInput = {
@@ -152758,7 +151190,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -152826,7 +151257,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -152894,7 +151324,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -152962,7 +151391,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -154259,180 +152687,6 @@ export namespace Prisma {
     revokedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-  }
-
-  export type AiKnowledgeIndexEntryCreateInput = {
-    id: string
-    repositoryId: string
-    knowledgeSpaceId: string
-    knowledgeDocumentId: string
-    sourcePath: string
-    title?: string | null
-    mimeType: string
-    sourceContentHash: string
-    sourceVersion?: string | null
-    status: string
-    summary?: string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: string | null
-    indexedAt: Date | string
-    lastRequestedAt?: Date | string | null
-    createdAt?: Date | string
-    updatedAt?: Date | string
-    deletedAt?: Date | string | null
-    account: AccountCreateNestedOneWithoutAiKnowledgeIndexEntriesInput
-  }
-
-  export type AiKnowledgeIndexEntryUncheckedCreateInput = {
-    id: string
-    identityId: string
-    repositoryId: string
-    knowledgeSpaceId: string
-    knowledgeDocumentId: string
-    sourcePath: string
-    title?: string | null
-    mimeType: string
-    sourceContentHash: string
-    sourceVersion?: string | null
-    status: string
-    summary?: string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: string | null
-    indexedAt: Date | string
-    lastRequestedAt?: Date | string | null
-    createdAt?: Date | string
-    updatedAt?: Date | string
-    deletedAt?: Date | string | null
-  }
-
-  export type AiKnowledgeIndexEntryUpdateInput = {
-    id?: StringFieldUpdateOperationsInput | string
-    repositoryId?: StringFieldUpdateOperationsInput | string
-    knowledgeSpaceId?: StringFieldUpdateOperationsInput | string
-    knowledgeDocumentId?: StringFieldUpdateOperationsInput | string
-    sourcePath?: StringFieldUpdateOperationsInput | string
-    title?: NullableStringFieldUpdateOperationsInput | string | null
-    mimeType?: StringFieldUpdateOperationsInput | string
-    sourceContentHash?: StringFieldUpdateOperationsInput | string
-    sourceVersion?: NullableStringFieldUpdateOperationsInput | string | null
-    status?: StringFieldUpdateOperationsInput | string
-    summary?: NullableStringFieldUpdateOperationsInput | string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: NullableStringFieldUpdateOperationsInput | string | null
-    indexedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    lastRequestedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    deletedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    account?: AccountUpdateOneRequiredWithoutAiKnowledgeIndexEntriesNestedInput
-  }
-
-  export type AiKnowledgeIndexEntryUncheckedUpdateInput = {
-    id?: StringFieldUpdateOperationsInput | string
-    identityId?: StringFieldUpdateOperationsInput | string
-    repositoryId?: StringFieldUpdateOperationsInput | string
-    knowledgeSpaceId?: StringFieldUpdateOperationsInput | string
-    knowledgeDocumentId?: StringFieldUpdateOperationsInput | string
-    sourcePath?: StringFieldUpdateOperationsInput | string
-    title?: NullableStringFieldUpdateOperationsInput | string | null
-    mimeType?: StringFieldUpdateOperationsInput | string
-    sourceContentHash?: StringFieldUpdateOperationsInput | string
-    sourceVersion?: NullableStringFieldUpdateOperationsInput | string | null
-    status?: StringFieldUpdateOperationsInput | string
-    summary?: NullableStringFieldUpdateOperationsInput | string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: NullableStringFieldUpdateOperationsInput | string | null
-    indexedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    lastRequestedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    deletedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  }
-
-  export type AiKnowledgeIndexEntryCreateManyInput = {
-    id: string
-    identityId: string
-    repositoryId: string
-    knowledgeSpaceId: string
-    knowledgeDocumentId: string
-    sourcePath: string
-    title?: string | null
-    mimeType: string
-    sourceContentHash: string
-    sourceVersion?: string | null
-    status: string
-    summary?: string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: string | null
-    indexedAt: Date | string
-    lastRequestedAt?: Date | string | null
-    createdAt?: Date | string
-    updatedAt?: Date | string
-    deletedAt?: Date | string | null
-  }
-
-  export type AiKnowledgeIndexEntryUpdateManyMutationInput = {
-    id?: StringFieldUpdateOperationsInput | string
-    repositoryId?: StringFieldUpdateOperationsInput | string
-    knowledgeSpaceId?: StringFieldUpdateOperationsInput | string
-    knowledgeDocumentId?: StringFieldUpdateOperationsInput | string
-    sourcePath?: StringFieldUpdateOperationsInput | string
-    title?: NullableStringFieldUpdateOperationsInput | string | null
-    mimeType?: StringFieldUpdateOperationsInput | string
-    sourceContentHash?: StringFieldUpdateOperationsInput | string
-    sourceVersion?: NullableStringFieldUpdateOperationsInput | string | null
-    status?: StringFieldUpdateOperationsInput | string
-    summary?: NullableStringFieldUpdateOperationsInput | string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: NullableStringFieldUpdateOperationsInput | string | null
-    indexedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    lastRequestedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    deletedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  }
-
-  export type AiKnowledgeIndexEntryUncheckedUpdateManyInput = {
-    id?: StringFieldUpdateOperationsInput | string
-    identityId?: StringFieldUpdateOperationsInput | string
-    repositoryId?: StringFieldUpdateOperationsInput | string
-    knowledgeSpaceId?: StringFieldUpdateOperationsInput | string
-    knowledgeDocumentId?: StringFieldUpdateOperationsInput | string
-    sourcePath?: StringFieldUpdateOperationsInput | string
-    title?: NullableStringFieldUpdateOperationsInput | string | null
-    mimeType?: StringFieldUpdateOperationsInput | string
-    sourceContentHash?: StringFieldUpdateOperationsInput | string
-    sourceVersion?: NullableStringFieldUpdateOperationsInput | string | null
-    status?: StringFieldUpdateOperationsInput | string
-    summary?: NullableStringFieldUpdateOperationsInput | string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: NullableStringFieldUpdateOperationsInput | string | null
-    indexedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    lastRequestedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    deletedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
   export type AiAgentRegistryMigrationCreateInput = {
@@ -163857,12 +162111,6 @@ export namespace Prisma {
     none?: AiConversationAttentionWhereInput
   }
 
-  export type AiKnowledgeIndexEntryListRelationFilter = {
-    every?: AiKnowledgeIndexEntryWhereInput
-    some?: AiKnowledgeIndexEntryWhereInput
-    none?: AiKnowledgeIndexEntryWhereInput
-  }
-
   export type AiProviderConfigListRelationFilter = {
     every?: AiProviderConfigWhereInput
     some?: AiProviderConfigWhereInput
@@ -164123,10 +162371,6 @@ export namespace Prisma {
   }
 
   export type AiConversationAttentionOrderByRelationAggregateInput = {
-    _count?: SortOrder
-  }
-
-  export type AiKnowledgeIndexEntryOrderByRelationAggregateInput = {
     _count?: SortOrder
   }
 
@@ -165229,78 +163473,6 @@ export namespace Prisma {
     revokedAt?: SortOrder
     createdAt?: SortOrder
     updatedAt?: SortOrder
-  }
-
-  export type AiKnowledgeIndexEntryKnowledgeSpaceIdKnowledgeDocumentIdCompoundUniqueInput = {
-    knowledgeSpaceId: string
-    knowledgeDocumentId: string
-  }
-
-  export type AiKnowledgeIndexEntryCountOrderByAggregateInput = {
-    id?: SortOrder
-    identityId?: SortOrder
-    repositoryId?: SortOrder
-    knowledgeSpaceId?: SortOrder
-    knowledgeDocumentId?: SortOrder
-    sourcePath?: SortOrder
-    title?: SortOrder
-    mimeType?: SortOrder
-    sourceContentHash?: SortOrder
-    sourceVersion?: SortOrder
-    status?: SortOrder
-    summary?: SortOrder
-    keywords?: SortOrder
-    embedding?: SortOrder
-    chunks?: SortOrder
-    metadata?: SortOrder
-    error?: SortOrder
-    indexedAt?: SortOrder
-    lastRequestedAt?: SortOrder
-    createdAt?: SortOrder
-    updatedAt?: SortOrder
-    deletedAt?: SortOrder
-  }
-
-  export type AiKnowledgeIndexEntryMaxOrderByAggregateInput = {
-    id?: SortOrder
-    identityId?: SortOrder
-    repositoryId?: SortOrder
-    knowledgeSpaceId?: SortOrder
-    knowledgeDocumentId?: SortOrder
-    sourcePath?: SortOrder
-    title?: SortOrder
-    mimeType?: SortOrder
-    sourceContentHash?: SortOrder
-    sourceVersion?: SortOrder
-    status?: SortOrder
-    summary?: SortOrder
-    error?: SortOrder
-    indexedAt?: SortOrder
-    lastRequestedAt?: SortOrder
-    createdAt?: SortOrder
-    updatedAt?: SortOrder
-    deletedAt?: SortOrder
-  }
-
-  export type AiKnowledgeIndexEntryMinOrderByAggregateInput = {
-    id?: SortOrder
-    identityId?: SortOrder
-    repositoryId?: SortOrder
-    knowledgeSpaceId?: SortOrder
-    knowledgeDocumentId?: SortOrder
-    sourcePath?: SortOrder
-    title?: SortOrder
-    mimeType?: SortOrder
-    sourceContentHash?: SortOrder
-    sourceVersion?: SortOrder
-    status?: SortOrder
-    summary?: SortOrder
-    error?: SortOrder
-    indexedAt?: SortOrder
-    lastRequestedAt?: SortOrder
-    createdAt?: SortOrder
-    updatedAt?: SortOrder
-    deletedAt?: SortOrder
   }
 
   export type AiAgentRegistryMigrationCountOrderByAggregateInput = {
@@ -170594,13 +168766,6 @@ export namespace Prisma {
     connect?: AiConversationAttentionWhereUniqueInput | AiConversationAttentionWhereUniqueInput[]
   }
 
-  export type AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput = {
-    create?: XOR<AiKnowledgeIndexEntryCreateWithoutAccountInput, AiKnowledgeIndexEntryUncheckedCreateWithoutAccountInput> | AiKnowledgeIndexEntryCreateWithoutAccountInput[] | AiKnowledgeIndexEntryUncheckedCreateWithoutAccountInput[]
-    connectOrCreate?: AiKnowledgeIndexEntryCreateOrConnectWithoutAccountInput | AiKnowledgeIndexEntryCreateOrConnectWithoutAccountInput[]
-    createMany?: AiKnowledgeIndexEntryCreateManyAccountInputEnvelope
-    connect?: AiKnowledgeIndexEntryWhereUniqueInput | AiKnowledgeIndexEntryWhereUniqueInput[]
-  }
-
   export type AiProviderConfigCreateNestedManyWithoutAccountInput = {
     create?: XOR<AiProviderConfigCreateWithoutAccountInput, AiProviderConfigUncheckedCreateWithoutAccountInput> | AiProviderConfigCreateWithoutAccountInput[] | AiProviderConfigUncheckedCreateWithoutAccountInput[]
     connectOrCreate?: AiProviderConfigCreateOrConnectWithoutAccountInput | AiProviderConfigCreateOrConnectWithoutAccountInput[]
@@ -170994,13 +169159,6 @@ export namespace Prisma {
     connectOrCreate?: AiConversationAttentionCreateOrConnectWithoutAccountInput | AiConversationAttentionCreateOrConnectWithoutAccountInput[]
     createMany?: AiConversationAttentionCreateManyAccountInputEnvelope
     connect?: AiConversationAttentionWhereUniqueInput | AiConversationAttentionWhereUniqueInput[]
-  }
-
-  export type AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput = {
-    create?: XOR<AiKnowledgeIndexEntryCreateWithoutAccountInput, AiKnowledgeIndexEntryUncheckedCreateWithoutAccountInput> | AiKnowledgeIndexEntryCreateWithoutAccountInput[] | AiKnowledgeIndexEntryUncheckedCreateWithoutAccountInput[]
-    connectOrCreate?: AiKnowledgeIndexEntryCreateOrConnectWithoutAccountInput | AiKnowledgeIndexEntryCreateOrConnectWithoutAccountInput[]
-    createMany?: AiKnowledgeIndexEntryCreateManyAccountInputEnvelope
-    connect?: AiKnowledgeIndexEntryWhereUniqueInput | AiKnowledgeIndexEntryWhereUniqueInput[]
   }
 
   export type AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput = {
@@ -171669,20 +169827,6 @@ export namespace Prisma {
     update?: AiConversationAttentionUpdateWithWhereUniqueWithoutAccountInput | AiConversationAttentionUpdateWithWhereUniqueWithoutAccountInput[]
     updateMany?: AiConversationAttentionUpdateManyWithWhereWithoutAccountInput | AiConversationAttentionUpdateManyWithWhereWithoutAccountInput[]
     deleteMany?: AiConversationAttentionScalarWhereInput | AiConversationAttentionScalarWhereInput[]
-  }
-
-  export type AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput = {
-    create?: XOR<AiKnowledgeIndexEntryCreateWithoutAccountInput, AiKnowledgeIndexEntryUncheckedCreateWithoutAccountInput> | AiKnowledgeIndexEntryCreateWithoutAccountInput[] | AiKnowledgeIndexEntryUncheckedCreateWithoutAccountInput[]
-    connectOrCreate?: AiKnowledgeIndexEntryCreateOrConnectWithoutAccountInput | AiKnowledgeIndexEntryCreateOrConnectWithoutAccountInput[]
-    upsert?: AiKnowledgeIndexEntryUpsertWithWhereUniqueWithoutAccountInput | AiKnowledgeIndexEntryUpsertWithWhereUniqueWithoutAccountInput[]
-    createMany?: AiKnowledgeIndexEntryCreateManyAccountInputEnvelope
-    set?: AiKnowledgeIndexEntryWhereUniqueInput | AiKnowledgeIndexEntryWhereUniqueInput[]
-    disconnect?: AiKnowledgeIndexEntryWhereUniqueInput | AiKnowledgeIndexEntryWhereUniqueInput[]
-    delete?: AiKnowledgeIndexEntryWhereUniqueInput | AiKnowledgeIndexEntryWhereUniqueInput[]
-    connect?: AiKnowledgeIndexEntryWhereUniqueInput | AiKnowledgeIndexEntryWhereUniqueInput[]
-    update?: AiKnowledgeIndexEntryUpdateWithWhereUniqueWithoutAccountInput | AiKnowledgeIndexEntryUpdateWithWhereUniqueWithoutAccountInput[]
-    updateMany?: AiKnowledgeIndexEntryUpdateManyWithWhereWithoutAccountInput | AiKnowledgeIndexEntryUpdateManyWithWhereWithoutAccountInput[]
-    deleteMany?: AiKnowledgeIndexEntryScalarWhereInput | AiKnowledgeIndexEntryScalarWhereInput[]
   }
 
   export type AiProviderConfigUpdateManyWithoutAccountNestedInput = {
@@ -172467,20 +170611,6 @@ export namespace Prisma {
     deleteMany?: AiConversationAttentionScalarWhereInput | AiConversationAttentionScalarWhereInput[]
   }
 
-  export type AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput = {
-    create?: XOR<AiKnowledgeIndexEntryCreateWithoutAccountInput, AiKnowledgeIndexEntryUncheckedCreateWithoutAccountInput> | AiKnowledgeIndexEntryCreateWithoutAccountInput[] | AiKnowledgeIndexEntryUncheckedCreateWithoutAccountInput[]
-    connectOrCreate?: AiKnowledgeIndexEntryCreateOrConnectWithoutAccountInput | AiKnowledgeIndexEntryCreateOrConnectWithoutAccountInput[]
-    upsert?: AiKnowledgeIndexEntryUpsertWithWhereUniqueWithoutAccountInput | AiKnowledgeIndexEntryUpsertWithWhereUniqueWithoutAccountInput[]
-    createMany?: AiKnowledgeIndexEntryCreateManyAccountInputEnvelope
-    set?: AiKnowledgeIndexEntryWhereUniqueInput | AiKnowledgeIndexEntryWhereUniqueInput[]
-    disconnect?: AiKnowledgeIndexEntryWhereUniqueInput | AiKnowledgeIndexEntryWhereUniqueInput[]
-    delete?: AiKnowledgeIndexEntryWhereUniqueInput | AiKnowledgeIndexEntryWhereUniqueInput[]
-    connect?: AiKnowledgeIndexEntryWhereUniqueInput | AiKnowledgeIndexEntryWhereUniqueInput[]
-    update?: AiKnowledgeIndexEntryUpdateWithWhereUniqueWithoutAccountInput | AiKnowledgeIndexEntryUpdateWithWhereUniqueWithoutAccountInput[]
-    updateMany?: AiKnowledgeIndexEntryUpdateManyWithWhereWithoutAccountInput | AiKnowledgeIndexEntryUpdateManyWithWhereWithoutAccountInput[]
-    deleteMany?: AiKnowledgeIndexEntryScalarWhereInput | AiKnowledgeIndexEntryScalarWhereInput[]
-  }
-
   export type AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput = {
     create?: XOR<AiProviderConfigCreateWithoutAccountInput, AiProviderConfigUncheckedCreateWithoutAccountInput> | AiProviderConfigCreateWithoutAccountInput[] | AiProviderConfigUncheckedCreateWithoutAccountInput[]
     connectOrCreate?: AiProviderConfigCreateOrConnectWithoutAccountInput | AiProviderConfigCreateOrConnectWithoutAccountInput[]
@@ -173219,20 +171349,6 @@ export namespace Prisma {
     upsert?: AccountUpsertWithoutAiProviderSecretsInput
     connect?: AccountWhereUniqueInput
     update?: XOR<XOR<AccountUpdateToOneWithWhereWithoutAiProviderSecretsInput, AccountUpdateWithoutAiProviderSecretsInput>, AccountUncheckedUpdateWithoutAiProviderSecretsInput>
-  }
-
-  export type AccountCreateNestedOneWithoutAiKnowledgeIndexEntriesInput = {
-    create?: XOR<AccountCreateWithoutAiKnowledgeIndexEntriesInput, AccountUncheckedCreateWithoutAiKnowledgeIndexEntriesInput>
-    connectOrCreate?: AccountCreateOrConnectWithoutAiKnowledgeIndexEntriesInput
-    connect?: AccountWhereUniqueInput
-  }
-
-  export type AccountUpdateOneRequiredWithoutAiKnowledgeIndexEntriesNestedInput = {
-    create?: XOR<AccountCreateWithoutAiKnowledgeIndexEntriesInput, AccountUncheckedCreateWithoutAiKnowledgeIndexEntriesInput>
-    connectOrCreate?: AccountCreateOrConnectWithoutAiKnowledgeIndexEntriesInput
-    upsert?: AccountUpsertWithoutAiKnowledgeIndexEntriesInput
-    connect?: AccountWhereUniqueInput
-    update?: XOR<XOR<AccountUpdateToOneWithWhereWithoutAiKnowledgeIndexEntriesInput, AccountUpdateWithoutAiKnowledgeIndexEntriesInput>, AccountUncheckedUpdateWithoutAiKnowledgeIndexEntriesInput>
   }
 
   export type AccountCreateNestedOneWithoutAssistedWorkflowsInput = {
@@ -178894,64 +177010,6 @@ export namespace Prisma {
     skipDuplicates?: boolean
   }
 
-  export type AiKnowledgeIndexEntryCreateWithoutAccountInput = {
-    id: string
-    repositoryId: string
-    knowledgeSpaceId: string
-    knowledgeDocumentId: string
-    sourcePath: string
-    title?: string | null
-    mimeType: string
-    sourceContentHash: string
-    sourceVersion?: string | null
-    status: string
-    summary?: string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: string | null
-    indexedAt: Date | string
-    lastRequestedAt?: Date | string | null
-    createdAt?: Date | string
-    updatedAt?: Date | string
-    deletedAt?: Date | string | null
-  }
-
-  export type AiKnowledgeIndexEntryUncheckedCreateWithoutAccountInput = {
-    id: string
-    repositoryId: string
-    knowledgeSpaceId: string
-    knowledgeDocumentId: string
-    sourcePath: string
-    title?: string | null
-    mimeType: string
-    sourceContentHash: string
-    sourceVersion?: string | null
-    status: string
-    summary?: string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: string | null
-    indexedAt: Date | string
-    lastRequestedAt?: Date | string | null
-    createdAt?: Date | string
-    updatedAt?: Date | string
-    deletedAt?: Date | string | null
-  }
-
-  export type AiKnowledgeIndexEntryCreateOrConnectWithoutAccountInput = {
-    where: AiKnowledgeIndexEntryWhereUniqueInput
-    create: XOR<AiKnowledgeIndexEntryCreateWithoutAccountInput, AiKnowledgeIndexEntryUncheckedCreateWithoutAccountInput>
-  }
-
-  export type AiKnowledgeIndexEntryCreateManyAccountInputEnvelope = {
-    data: AiKnowledgeIndexEntryCreateManyAccountInput | AiKnowledgeIndexEntryCreateManyAccountInput[]
-    skipDuplicates?: boolean
-  }
-
   export type AiProviderConfigCreateWithoutAccountInput = {
     id: string
     name: string
@@ -180977,50 +179035,6 @@ export namespace Prisma {
     updatedAt?: DateTimeFilter<"AiConversationAttention"> | Date | string
   }
 
-  export type AiKnowledgeIndexEntryUpsertWithWhereUniqueWithoutAccountInput = {
-    where: AiKnowledgeIndexEntryWhereUniqueInput
-    update: XOR<AiKnowledgeIndexEntryUpdateWithoutAccountInput, AiKnowledgeIndexEntryUncheckedUpdateWithoutAccountInput>
-    create: XOR<AiKnowledgeIndexEntryCreateWithoutAccountInput, AiKnowledgeIndexEntryUncheckedCreateWithoutAccountInput>
-  }
-
-  export type AiKnowledgeIndexEntryUpdateWithWhereUniqueWithoutAccountInput = {
-    where: AiKnowledgeIndexEntryWhereUniqueInput
-    data: XOR<AiKnowledgeIndexEntryUpdateWithoutAccountInput, AiKnowledgeIndexEntryUncheckedUpdateWithoutAccountInput>
-  }
-
-  export type AiKnowledgeIndexEntryUpdateManyWithWhereWithoutAccountInput = {
-    where: AiKnowledgeIndexEntryScalarWhereInput
-    data: XOR<AiKnowledgeIndexEntryUpdateManyMutationInput, AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountInput>
-  }
-
-  export type AiKnowledgeIndexEntryScalarWhereInput = {
-    AND?: AiKnowledgeIndexEntryScalarWhereInput | AiKnowledgeIndexEntryScalarWhereInput[]
-    OR?: AiKnowledgeIndexEntryScalarWhereInput[]
-    NOT?: AiKnowledgeIndexEntryScalarWhereInput | AiKnowledgeIndexEntryScalarWhereInput[]
-    id?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    identityId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    repositoryId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    knowledgeSpaceId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    knowledgeDocumentId?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    sourcePath?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    title?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    mimeType?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    sourceContentHash?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    sourceVersion?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    status?: StringFilter<"AiKnowledgeIndexEntry"> | string
-    summary?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    keywords?: JsonFilter<"AiKnowledgeIndexEntry">
-    embedding?: JsonNullableFilter<"AiKnowledgeIndexEntry">
-    chunks?: JsonNullableFilter<"AiKnowledgeIndexEntry">
-    metadata?: JsonFilter<"AiKnowledgeIndexEntry">
-    error?: StringNullableFilter<"AiKnowledgeIndexEntry"> | string | null
-    indexedAt?: DateTimeFilter<"AiKnowledgeIndexEntry"> | Date | string
-    lastRequestedAt?: DateTimeNullableFilter<"AiKnowledgeIndexEntry"> | Date | string | null
-    createdAt?: DateTimeFilter<"AiKnowledgeIndexEntry"> | Date | string
-    updatedAt?: DateTimeFilter<"AiKnowledgeIndexEntry"> | Date | string
-    deletedAt?: DateTimeNullableFilter<"AiKnowledgeIndexEntry"> | Date | string | null
-  }
-
   export type AiProviderConfigUpsertWithWhereUniqueWithoutAccountInput = {
     where: AiProviderConfigWhereUniqueInput
     update: XOR<AiProviderConfigUpdateWithoutAccountInput, AiProviderConfigUncheckedUpdateWithoutAccountInput>
@@ -181740,7 +179754,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -181807,7 +179820,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -181890,7 +179902,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -181957,7 +179968,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -182025,7 +180035,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -182092,7 +180101,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -182175,7 +180183,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -182242,7 +180249,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -182309,7 +180315,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -182376,7 +180381,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -182459,7 +180463,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -182526,7 +180529,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -182592,7 +180594,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -182659,7 +180660,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -182761,7 +180761,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -182828,7 +180827,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -182920,7 +180918,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleCreateNestedManyWithoutAccountInput
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -182987,7 +180984,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleUncheckedCreateNestedManyWithoutAccountInput
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -183070,7 +181066,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleUpdateManyWithoutAccountNestedInput
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -183137,7 +181132,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleUncheckedUpdateManyWithoutAccountNestedInput
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -183204,7 +181198,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleCreateNestedManyWithoutAccountInput
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -183271,7 +181264,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleUncheckedCreateNestedManyWithoutAccountInput
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -183354,7 +181346,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleUpdateManyWithoutAccountNestedInput
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -183421,7 +181412,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleUncheckedUpdateManyWithoutAccountNestedInput
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -183488,7 +181478,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -183555,7 +181544,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -183638,7 +181626,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -183705,7 +181692,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -183772,7 +181758,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -183839,7 +181824,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -183922,7 +181906,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -183989,7 +181972,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -184056,7 +182038,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -184123,7 +182104,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -184206,7 +182186,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -184273,7 +182252,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -184340,7 +182318,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -184407,7 +182384,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -184490,7 +182466,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -184557,7 +182532,6 @@ export namespace Prisma {
     aiPermissionRules?: AiPermissionRuleUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -184625,7 +182599,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionCreateNestedManyWithoutAccountInput
@@ -184692,7 +182665,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionUncheckedCreateNestedManyWithoutAccountInput
@@ -184798,7 +182770,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionUpdateManyWithoutAccountNestedInput
@@ -184865,7 +182836,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionUncheckedUpdateManyWithoutAccountNestedInput
@@ -184948,7 +182918,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionCreateNestedManyWithoutAccountInput
@@ -185015,7 +182984,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionUncheckedCreateNestedManyWithoutAccountInput
@@ -185145,7 +183113,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionUpdateManyWithoutAccountNestedInput
@@ -185212,7 +183179,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionUncheckedUpdateManyWithoutAccountNestedInput
@@ -185323,7 +183289,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionCreateNestedManyWithoutAccountInput
@@ -185390,7 +183355,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionUncheckedCreateNestedManyWithoutAccountInput
@@ -185551,7 +183515,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionUpdateManyWithoutAccountNestedInput
@@ -185618,7 +183581,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionUncheckedUpdateManyWithoutAccountNestedInput
@@ -185915,7 +183877,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -185982,7 +183943,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -186065,7 +184025,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -186132,7 +184091,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -186199,7 +184157,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -186266,7 +184223,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -186349,7 +184305,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -186416,295 +184371,10 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderOnboardingSessions?: AiProviderOnboardingSessionUncheckedUpdateManyWithoutAccountNestedInput
-    taskPlanHistory?: TaskPlanHistoryUncheckedUpdateManyWithoutIdentityNestedInput
-    routineOccurrences?: RoutineOccurrenceUncheckedUpdateManyWithoutAccountNestedInput
-    routineInteractions?: RoutineInteractionUncheckedUpdateManyWithoutAccountNestedInput
-    notificationSyncEvents?: NotificationSyncEventUncheckedUpdateManyWithoutAccountNestedInput
-    notificationDesktopCutover?: NotificationDesktopCutoverUncheckedUpdateOneWithoutAccountNestedInput
-    taskReminderConsumptions?: TaskReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
-    goalReminderConsumptions?: GoalReminderConsumptionUncheckedUpdateManyWithoutAccountNestedInput
-    goalContributionRetractions?: GoalContributionRetractionUncheckedUpdateManyWithoutAccountNestedInput
-    notificationInteractions?: NotificationInteractionUncheckedUpdateManyWithoutIdentityNestedInput
-    notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedUpdateManyWithoutAccountNestedInput
-    knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedUpdateManyWithoutAccountNestedInput
-    knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUncheckedUpdateManyWithoutAccountNestedInput
-    knowledgeWriteRequests?: KnowledgeWriteRequestUncheckedUpdateManyWithoutAccountNestedInput
-    profileImportOwnerPresence?: ProfileImportOwnerPresenceUncheckedUpdateManyWithoutAccountNestedInput
-    profileImportAccountRevision?: ProfileImportAccountRevisionUncheckedUpdateOneWithoutAccountNestedInput
-  }
-
-  export type AccountCreateWithoutAiKnowledgeIndexEntriesInput = {
-    status?: string
-    profile: JsonNullValueInput | InputJsonValue
-    createdAt?: Date | string
-    updatedAt?: Date | string
-    closedAt?: Date | string | null
-    avatarUpdatedAt?: Date | string | null
-    assistedWorkflows?: AiAssistedWorkflowCreateNestedManyWithoutAccountInput
-    cloudUser: CloudAuthUserCreateNestedOneWithoutAccountInput
-    avatar?: AccountAvatarCreateNestedOneWithoutAccountInput
-    externalMutationReceipts?: ExternalMutationReceiptCreateNestedManyWithoutAccountInput
-    externalAgentAuditEvents?: ExternalAgentAuditEventCreateNestedManyWithoutAccountInput
-    goals?: GoalCreateNestedManyWithoutAccountInput
-    profileImportOperations?: ProfileImportOperationCreateNestedManyWithoutAccountInput
-    profileImportSyncReceipts?: ProfileImportSyncReceiptCreateNestedManyWithoutAccountInput
-    profileImportArchives?: ProfileImportArchiveCreateNestedManyWithoutAccountInput
-    labels?: LabelCreateNestedManyWithoutAccountInput
-    goalLabels?: GoalLabelCreateNestedManyWithoutAccountInput
-    taskLabels?: TaskLabelCreateNestedManyWithoutAccountInput
-    routineDefinitions?: RoutineDefinitionCreateNestedManyWithoutAccountInput
-    routinePreference?: RoutinePreferenceCreateNestedOneWithoutAccountInput
-    routineTemporaryOverrides?: RoutineTemporaryOverrideCreateNestedManyWithoutAccountInput
-    routineProfiles?: RoutineProfileCreateNestedManyWithoutAccountInput
-    routineProfileMemberships?: RoutineProfileMembershipCreateNestedManyWithoutAccountInput
-    routineProtocolDefinitions?: RoutineProtocolDefinitionCreateNestedManyWithoutAccountInput
-    routineProtocolSessions?: RoutineProtocolSessionCreateNestedManyWithoutAccountInput
-    schedules?: ScheduleCreateNestedManyWithoutAccountInput
-    schedulingReconcileOperations?: SchedulingReconcileOperationCreateNestedManyWithoutAccountInput
-    scheduledInvocations?: ScheduledInvocationCreateNestedManyWithoutAccountInput
-    invocationAttempts?: InvocationAttemptCreateNestedManyWithoutAccountInput
-    habits?: HabitCreateNestedManyWithoutAccountInput
-    relations?: RelationCreateNestedManyWithoutAccountInput
-    walletAccounts?: WalletAccountCreateNestedManyWithoutAccountInput
-    walletTransactions?: WalletTransactionCreateNestedManyWithoutAccount_identityInput
-    taskPlans?: TaskPlanCreateNestedManyWithoutAccountInput
-    taskOccurrences?: TaskOccurrenceCreateNestedManyWithoutAccountInput
-    userPreferenceRecords?: UserPreferenceRecordCreateNestedManyWithoutAccountInput
-    notifications?: NotificationCreateNestedManyWithoutAccountInput
-    aiConversations?: AiConversationCreateNestedManyWithoutAccountInput
-    aiExecutionRecords?: AiExecutionRecordCreateNestedManyWithoutAccountInput
-    aiPermissionSettings?: AiPermissionSettingCreateNestedManyWithoutAccountInput
-    aiPermissionRules?: AiPermissionRuleCreateNestedManyWithoutAccountInput
-    aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
-    aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
-    aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
-    aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
-    aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
-    aiProviderOnboardingSessions?: AiProviderOnboardingSessionCreateNestedManyWithoutAccountInput
-    aiProviderSecrets?: AiProviderSecretCreateNestedManyWithoutAccountInput
-    taskPlanHistory?: TaskPlanHistoryCreateNestedManyWithoutIdentityInput
-    routineOccurrences?: RoutineOccurrenceCreateNestedManyWithoutAccountInput
-    routineInteractions?: RoutineInteractionCreateNestedManyWithoutAccountInput
-    notificationSyncEvents?: NotificationSyncEventCreateNestedManyWithoutAccountInput
-    notificationDesktopCutover?: NotificationDesktopCutoverCreateNestedOneWithoutAccountInput
-    taskReminderConsumptions?: TaskReminderConsumptionCreateNestedManyWithoutAccountInput
-    goalReminderConsumptions?: GoalReminderConsumptionCreateNestedManyWithoutAccountInput
-    goalContributionRetractions?: GoalContributionRetractionCreateNestedManyWithoutAccountInput
-    notificationInteractions?: NotificationInteractionCreateNestedManyWithoutIdentityInput
-    notificationDispatchOutboxes?: NotificationDispatchOutboxCreateNestedManyWithoutAccountInput
-    knowledgeRemoteBindings?: KnowledgeRemoteBindingCreateNestedManyWithoutAccountInput
-    knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentCreateNestedManyWithoutAccountInput
-    knowledgeWriteRequests?: KnowledgeWriteRequestCreateNestedManyWithoutAccountInput
-    profileImportOwnerPresence?: ProfileImportOwnerPresenceCreateNestedManyWithoutAccountInput
-    profileImportAccountRevision?: ProfileImportAccountRevisionCreateNestedOneWithoutAccountInput
-  }
-
-  export type AccountUncheckedCreateWithoutAiKnowledgeIndexEntriesInput = {
-    id: string
-    status?: string
-    profile: JsonNullValueInput | InputJsonValue
-    createdAt?: Date | string
-    updatedAt?: Date | string
-    closedAt?: Date | string | null
-    avatarUpdatedAt?: Date | string | null
-    assistedWorkflows?: AiAssistedWorkflowUncheckedCreateNestedManyWithoutAccountInput
-    avatar?: AccountAvatarUncheckedCreateNestedOneWithoutAccountInput
-    externalMutationReceipts?: ExternalMutationReceiptUncheckedCreateNestedManyWithoutAccountInput
-    externalAgentAuditEvents?: ExternalAgentAuditEventUncheckedCreateNestedManyWithoutAccountInput
-    goals?: GoalUncheckedCreateNestedManyWithoutAccountInput
-    profileImportOperations?: ProfileImportOperationUncheckedCreateNestedManyWithoutAccountInput
-    profileImportSyncReceipts?: ProfileImportSyncReceiptUncheckedCreateNestedManyWithoutAccountInput
-    profileImportArchives?: ProfileImportArchiveUncheckedCreateNestedManyWithoutAccountInput
-    labels?: LabelUncheckedCreateNestedManyWithoutAccountInput
-    goalLabels?: GoalLabelUncheckedCreateNestedManyWithoutAccountInput
-    taskLabels?: TaskLabelUncheckedCreateNestedManyWithoutAccountInput
-    routineDefinitions?: RoutineDefinitionUncheckedCreateNestedManyWithoutAccountInput
-    routinePreference?: RoutinePreferenceUncheckedCreateNestedOneWithoutAccountInput
-    routineTemporaryOverrides?: RoutineTemporaryOverrideUncheckedCreateNestedManyWithoutAccountInput
-    routineProfiles?: RoutineProfileUncheckedCreateNestedManyWithoutAccountInput
-    routineProfileMemberships?: RoutineProfileMembershipUncheckedCreateNestedManyWithoutAccountInput
-    routineProtocolDefinitions?: RoutineProtocolDefinitionUncheckedCreateNestedManyWithoutAccountInput
-    routineProtocolSessions?: RoutineProtocolSessionUncheckedCreateNestedManyWithoutAccountInput
-    schedules?: ScheduleUncheckedCreateNestedManyWithoutAccountInput
-    schedulingReconcileOperations?: SchedulingReconcileOperationUncheckedCreateNestedManyWithoutAccountInput
-    scheduledInvocations?: ScheduledInvocationUncheckedCreateNestedManyWithoutAccountInput
-    invocationAttempts?: InvocationAttemptUncheckedCreateNestedManyWithoutAccountInput
-    habits?: HabitUncheckedCreateNestedManyWithoutAccountInput
-    relations?: RelationUncheckedCreateNestedManyWithoutAccountInput
-    walletAccounts?: WalletAccountUncheckedCreateNestedManyWithoutAccountInput
-    walletTransactions?: WalletTransactionUncheckedCreateNestedManyWithoutAccount_identityInput
-    taskPlans?: TaskPlanUncheckedCreateNestedManyWithoutAccountInput
-    taskOccurrences?: TaskOccurrenceUncheckedCreateNestedManyWithoutAccountInput
-    userPreferenceRecords?: UserPreferenceRecordUncheckedCreateNestedManyWithoutAccountInput
-    notifications?: NotificationUncheckedCreateNestedManyWithoutAccountInput
-    aiConversations?: AiConversationUncheckedCreateNestedManyWithoutAccountInput
-    aiExecutionRecords?: AiExecutionRecordUncheckedCreateNestedManyWithoutAccountInput
-    aiPermissionSettings?: AiPermissionSettingUncheckedCreateNestedManyWithoutAccountInput
-    aiPermissionRules?: AiPermissionRuleUncheckedCreateNestedManyWithoutAccountInput
-    aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
-    aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
-    aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
-    aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
-    aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
-    aiProviderOnboardingSessions?: AiProviderOnboardingSessionUncheckedCreateNestedManyWithoutAccountInput
-    aiProviderSecrets?: AiProviderSecretUncheckedCreateNestedManyWithoutAccountInput
-    taskPlanHistory?: TaskPlanHistoryUncheckedCreateNestedManyWithoutIdentityInput
-    routineOccurrences?: RoutineOccurrenceUncheckedCreateNestedManyWithoutAccountInput
-    routineInteractions?: RoutineInteractionUncheckedCreateNestedManyWithoutAccountInput
-    notificationSyncEvents?: NotificationSyncEventUncheckedCreateNestedManyWithoutAccountInput
-    notificationDesktopCutover?: NotificationDesktopCutoverUncheckedCreateNestedOneWithoutAccountInput
-    taskReminderConsumptions?: TaskReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
-    goalReminderConsumptions?: GoalReminderConsumptionUncheckedCreateNestedManyWithoutAccountInput
-    goalContributionRetractions?: GoalContributionRetractionUncheckedCreateNestedManyWithoutAccountInput
-    notificationInteractions?: NotificationInteractionUncheckedCreateNestedManyWithoutIdentityInput
-    notificationDispatchOutboxes?: NotificationDispatchOutboxUncheckedCreateNestedManyWithoutAccountInput
-    knowledgeRemoteBindings?: KnowledgeRemoteBindingUncheckedCreateNestedManyWithoutAccountInput
-    knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUncheckedCreateNestedManyWithoutAccountInput
-    knowledgeWriteRequests?: KnowledgeWriteRequestUncheckedCreateNestedManyWithoutAccountInput
-    profileImportOwnerPresence?: ProfileImportOwnerPresenceUncheckedCreateNestedManyWithoutAccountInput
-    profileImportAccountRevision?: ProfileImportAccountRevisionUncheckedCreateNestedOneWithoutAccountInput
-  }
-
-  export type AccountCreateOrConnectWithoutAiKnowledgeIndexEntriesInput = {
-    where: AccountWhereUniqueInput
-    create: XOR<AccountCreateWithoutAiKnowledgeIndexEntriesInput, AccountUncheckedCreateWithoutAiKnowledgeIndexEntriesInput>
-  }
-
-  export type AccountUpsertWithoutAiKnowledgeIndexEntriesInput = {
-    update: XOR<AccountUpdateWithoutAiKnowledgeIndexEntriesInput, AccountUncheckedUpdateWithoutAiKnowledgeIndexEntriesInput>
-    create: XOR<AccountCreateWithoutAiKnowledgeIndexEntriesInput, AccountUncheckedCreateWithoutAiKnowledgeIndexEntriesInput>
-    where?: AccountWhereInput
-  }
-
-  export type AccountUpdateToOneWithWhereWithoutAiKnowledgeIndexEntriesInput = {
-    where?: AccountWhereInput
-    data: XOR<AccountUpdateWithoutAiKnowledgeIndexEntriesInput, AccountUncheckedUpdateWithoutAiKnowledgeIndexEntriesInput>
-  }
-
-  export type AccountUpdateWithoutAiKnowledgeIndexEntriesInput = {
-    status?: StringFieldUpdateOperationsInput | string
-    profile?: JsonNullValueInput | InputJsonValue
-    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    closedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    avatarUpdatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    assistedWorkflows?: AiAssistedWorkflowUpdateManyWithoutAccountNestedInput
-    cloudUser?: CloudAuthUserUpdateOneRequiredWithoutAccountNestedInput
-    avatar?: AccountAvatarUpdateOneWithoutAccountNestedInput
-    externalMutationReceipts?: ExternalMutationReceiptUpdateManyWithoutAccountNestedInput
-    externalAgentAuditEvents?: ExternalAgentAuditEventUpdateManyWithoutAccountNestedInput
-    goals?: GoalUpdateManyWithoutAccountNestedInput
-    profileImportOperations?: ProfileImportOperationUpdateManyWithoutAccountNestedInput
-    profileImportSyncReceipts?: ProfileImportSyncReceiptUpdateManyWithoutAccountNestedInput
-    profileImportArchives?: ProfileImportArchiveUpdateManyWithoutAccountNestedInput
-    labels?: LabelUpdateManyWithoutAccountNestedInput
-    goalLabels?: GoalLabelUpdateManyWithoutAccountNestedInput
-    taskLabels?: TaskLabelUpdateManyWithoutAccountNestedInput
-    routineDefinitions?: RoutineDefinitionUpdateManyWithoutAccountNestedInput
-    routinePreference?: RoutinePreferenceUpdateOneWithoutAccountNestedInput
-    routineTemporaryOverrides?: RoutineTemporaryOverrideUpdateManyWithoutAccountNestedInput
-    routineProfiles?: RoutineProfileUpdateManyWithoutAccountNestedInput
-    routineProfileMemberships?: RoutineProfileMembershipUpdateManyWithoutAccountNestedInput
-    routineProtocolDefinitions?: RoutineProtocolDefinitionUpdateManyWithoutAccountNestedInput
-    routineProtocolSessions?: RoutineProtocolSessionUpdateManyWithoutAccountNestedInput
-    schedules?: ScheduleUpdateManyWithoutAccountNestedInput
-    schedulingReconcileOperations?: SchedulingReconcileOperationUpdateManyWithoutAccountNestedInput
-    scheduledInvocations?: ScheduledInvocationUpdateManyWithoutAccountNestedInput
-    invocationAttempts?: InvocationAttemptUpdateManyWithoutAccountNestedInput
-    habits?: HabitUpdateManyWithoutAccountNestedInput
-    relations?: RelationUpdateManyWithoutAccountNestedInput
-    walletAccounts?: WalletAccountUpdateManyWithoutAccountNestedInput
-    walletTransactions?: WalletTransactionUpdateManyWithoutAccount_identityNestedInput
-    taskPlans?: TaskPlanUpdateManyWithoutAccountNestedInput
-    taskOccurrences?: TaskOccurrenceUpdateManyWithoutAccountNestedInput
-    userPreferenceRecords?: UserPreferenceRecordUpdateManyWithoutAccountNestedInput
-    notifications?: NotificationUpdateManyWithoutAccountNestedInput
-    aiConversations?: AiConversationUpdateManyWithoutAccountNestedInput
-    aiExecutionRecords?: AiExecutionRecordUpdateManyWithoutAccountNestedInput
-    aiPermissionSettings?: AiPermissionSettingUpdateManyWithoutAccountNestedInput
-    aiPermissionRules?: AiPermissionRuleUpdateManyWithoutAccountNestedInput
-    aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
-    aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
-    aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
-    aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
-    aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
-    aiProviderOnboardingSessions?: AiProviderOnboardingSessionUpdateManyWithoutAccountNestedInput
-    aiProviderSecrets?: AiProviderSecretUpdateManyWithoutAccountNestedInput
-    taskPlanHistory?: TaskPlanHistoryUpdateManyWithoutIdentityNestedInput
-    routineOccurrences?: RoutineOccurrenceUpdateManyWithoutAccountNestedInput
-    routineInteractions?: RoutineInteractionUpdateManyWithoutAccountNestedInput
-    notificationSyncEvents?: NotificationSyncEventUpdateManyWithoutAccountNestedInput
-    notificationDesktopCutover?: NotificationDesktopCutoverUpdateOneWithoutAccountNestedInput
-    taskReminderConsumptions?: TaskReminderConsumptionUpdateManyWithoutAccountNestedInput
-    goalReminderConsumptions?: GoalReminderConsumptionUpdateManyWithoutAccountNestedInput
-    goalContributionRetractions?: GoalContributionRetractionUpdateManyWithoutAccountNestedInput
-    notificationInteractions?: NotificationInteractionUpdateManyWithoutIdentityNestedInput
-    notificationDispatchOutboxes?: NotificationDispatchOutboxUpdateManyWithoutAccountNestedInput
-    knowledgeRemoteBindings?: KnowledgeRemoteBindingUpdateManyWithoutAccountNestedInput
-    knowledgeRepositoryInstallationIntents?: KnowledgeRepositoryInstallationIntentUpdateManyWithoutAccountNestedInput
-    knowledgeWriteRequests?: KnowledgeWriteRequestUpdateManyWithoutAccountNestedInput
-    profileImportOwnerPresence?: ProfileImportOwnerPresenceUpdateManyWithoutAccountNestedInput
-    profileImportAccountRevision?: ProfileImportAccountRevisionUpdateOneWithoutAccountNestedInput
-  }
-
-  export type AccountUncheckedUpdateWithoutAiKnowledgeIndexEntriesInput = {
-    id?: StringFieldUpdateOperationsInput | string
-    status?: StringFieldUpdateOperationsInput | string
-    profile?: JsonNullValueInput | InputJsonValue
-    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    closedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    avatarUpdatedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    assistedWorkflows?: AiAssistedWorkflowUncheckedUpdateManyWithoutAccountNestedInput
-    avatar?: AccountAvatarUncheckedUpdateOneWithoutAccountNestedInput
-    externalMutationReceipts?: ExternalMutationReceiptUncheckedUpdateManyWithoutAccountNestedInput
-    externalAgentAuditEvents?: ExternalAgentAuditEventUncheckedUpdateManyWithoutAccountNestedInput
-    goals?: GoalUncheckedUpdateManyWithoutAccountNestedInput
-    profileImportOperations?: ProfileImportOperationUncheckedUpdateManyWithoutAccountNestedInput
-    profileImportSyncReceipts?: ProfileImportSyncReceiptUncheckedUpdateManyWithoutAccountNestedInput
-    profileImportArchives?: ProfileImportArchiveUncheckedUpdateManyWithoutAccountNestedInput
-    labels?: LabelUncheckedUpdateManyWithoutAccountNestedInput
-    goalLabels?: GoalLabelUncheckedUpdateManyWithoutAccountNestedInput
-    taskLabels?: TaskLabelUncheckedUpdateManyWithoutAccountNestedInput
-    routineDefinitions?: RoutineDefinitionUncheckedUpdateManyWithoutAccountNestedInput
-    routinePreference?: RoutinePreferenceUncheckedUpdateOneWithoutAccountNestedInput
-    routineTemporaryOverrides?: RoutineTemporaryOverrideUncheckedUpdateManyWithoutAccountNestedInput
-    routineProfiles?: RoutineProfileUncheckedUpdateManyWithoutAccountNestedInput
-    routineProfileMemberships?: RoutineProfileMembershipUncheckedUpdateManyWithoutAccountNestedInput
-    routineProtocolDefinitions?: RoutineProtocolDefinitionUncheckedUpdateManyWithoutAccountNestedInput
-    routineProtocolSessions?: RoutineProtocolSessionUncheckedUpdateManyWithoutAccountNestedInput
-    schedules?: ScheduleUncheckedUpdateManyWithoutAccountNestedInput
-    schedulingReconcileOperations?: SchedulingReconcileOperationUncheckedUpdateManyWithoutAccountNestedInput
-    scheduledInvocations?: ScheduledInvocationUncheckedUpdateManyWithoutAccountNestedInput
-    invocationAttempts?: InvocationAttemptUncheckedUpdateManyWithoutAccountNestedInput
-    habits?: HabitUncheckedUpdateManyWithoutAccountNestedInput
-    relations?: RelationUncheckedUpdateManyWithoutAccountNestedInput
-    walletAccounts?: WalletAccountUncheckedUpdateManyWithoutAccountNestedInput
-    walletTransactions?: WalletTransactionUncheckedUpdateManyWithoutAccount_identityNestedInput
-    taskPlans?: TaskPlanUncheckedUpdateManyWithoutAccountNestedInput
-    taskOccurrences?: TaskOccurrenceUncheckedUpdateManyWithoutAccountNestedInput
-    userPreferenceRecords?: UserPreferenceRecordUncheckedUpdateManyWithoutAccountNestedInput
-    notifications?: NotificationUncheckedUpdateManyWithoutAccountNestedInput
-    aiConversations?: AiConversationUncheckedUpdateManyWithoutAccountNestedInput
-    aiExecutionRecords?: AiExecutionRecordUncheckedUpdateManyWithoutAccountNestedInput
-    aiPermissionSettings?: AiPermissionSettingUncheckedUpdateManyWithoutAccountNestedInput
-    aiPermissionRules?: AiPermissionRuleUncheckedUpdateManyWithoutAccountNestedInput
-    aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
-    aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
-    aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
-    aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
-    aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
-    aiProviderOnboardingSessions?: AiProviderOnboardingSessionUncheckedUpdateManyWithoutAccountNestedInput
-    aiProviderSecrets?: AiProviderSecretUncheckedUpdateManyWithoutAccountNestedInput
     taskPlanHistory?: TaskPlanHistoryUncheckedUpdateManyWithoutIdentityNestedInput
     routineOccurrences?: RoutineOccurrenceUncheckedUpdateManyWithoutAccountNestedInput
     routineInteractions?: RoutineInteractionUncheckedUpdateManyWithoutAccountNestedInput
@@ -186766,7 +184436,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -186833,7 +184502,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -186916,7 +184584,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -186983,7 +184650,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -187454,7 +185120,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -187521,7 +185186,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -187934,7 +185598,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -188001,7 +185664,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -188676,7 +186338,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -188743,7 +186404,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -188965,7 +186625,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -189032,7 +186691,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -189221,7 +186879,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -189288,7 +186945,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -189371,7 +187027,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -189438,7 +187093,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -190253,7 +187907,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -190320,7 +187973,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -190403,7 +188055,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -190470,7 +188121,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -190536,7 +188186,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -190603,7 +188252,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -190735,7 +188383,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -190802,7 +188449,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -191171,7 +188817,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -191238,7 +188883,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -191359,7 +189003,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -191426,7 +189069,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -191525,7 +189167,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -191592,7 +189233,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -191755,7 +189395,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -191822,7 +189461,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -191981,7 +189619,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -192048,7 +189685,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -192220,7 +189856,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -192287,7 +189922,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -192589,7 +190223,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -192656,7 +190289,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -192803,7 +190435,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -192870,7 +190501,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -192938,7 +190568,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -193005,7 +190634,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -193157,7 +190785,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -193224,7 +190851,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -193579,7 +191205,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -193646,7 +191271,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -193804,7 +191428,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -193871,7 +191494,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -193938,7 +191560,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -194005,7 +191626,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -194088,7 +191708,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -194155,7 +191774,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -194222,7 +191840,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -194289,7 +191906,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -194372,7 +191988,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -194439,7 +192054,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -196268,7 +193882,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -196335,7 +193948,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -196455,7 +194067,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -196522,7 +194133,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -196632,7 +194242,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -196699,7 +194308,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -196839,7 +194447,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -196906,7 +194513,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -197119,7 +194725,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -197186,7 +194791,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -197269,7 +194873,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -197336,7 +194939,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -197403,7 +195005,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -197470,7 +195071,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -197553,7 +195153,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -197620,7 +195219,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -197687,7 +195285,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -197754,7 +195351,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -197837,7 +195433,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -197904,7 +195499,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -197971,7 +195565,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -198038,7 +195631,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -198121,7 +195713,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -198188,7 +195779,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -198255,7 +195845,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -198322,7 +195911,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -198560,7 +196148,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -198627,7 +196214,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -198768,7 +196354,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -198835,7 +196420,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -198918,7 +196502,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -198985,7 +196568,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -199052,7 +196634,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -199119,7 +196700,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -199229,7 +196809,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -199296,7 +196875,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -199379,7 +196957,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -199446,7 +197023,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -199593,7 +197169,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -199660,7 +197235,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -199803,7 +197377,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -199870,7 +197443,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -199988,7 +197560,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -200055,7 +197626,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -200138,7 +197708,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -200205,7 +197774,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -200313,7 +197881,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -200380,7 +197947,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -200516,7 +198082,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -200583,7 +198148,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -200709,7 +198273,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -200776,7 +198339,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -200843,7 +198405,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -200910,7 +198471,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -201030,7 +198590,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -201097,7 +198656,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -201243,7 +198801,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -201310,7 +198867,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -201436,7 +198992,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -201503,7 +199058,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -201571,7 +199125,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -201638,7 +199191,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -201721,7 +199273,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -201788,7 +199339,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -202041,7 +199591,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -202108,7 +199657,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -202481,7 +200029,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -202548,7 +200095,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -203523,7 +201069,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -203590,7 +201135,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -203718,7 +201262,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -203785,7 +201328,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -203902,7 +201444,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -203969,7 +201510,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -204052,7 +201592,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -204119,7 +201658,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -204186,7 +201724,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -204253,7 +201790,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -204380,7 +201916,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -204447,7 +201982,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -204530,7 +202064,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -204597,7 +202130,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -204745,7 +202277,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -204812,7 +202343,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -204950,7 +202480,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -205017,7 +202546,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -205100,7 +202628,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -205167,7 +202694,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -205234,7 +202760,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -205301,7 +202826,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -205384,7 +202908,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -205451,7 +202974,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -205518,7 +203040,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -205585,7 +203106,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -205805,7 +203325,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -205872,7 +203391,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -206041,7 +203559,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -206108,7 +203625,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -206253,7 +203769,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -206320,7 +203835,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -206456,7 +203970,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -206523,7 +204036,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -206668,7 +204180,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -206735,7 +204246,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -206870,7 +204380,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -206937,7 +204446,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -207020,7 +204528,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -207087,7 +204594,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -207153,7 +204659,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -207220,7 +204725,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -207337,7 +204841,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -207404,7 +204907,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -207512,7 +205014,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingCreateNestedManyWithoutAccountInput
@@ -207579,7 +205080,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedCreateNestedManyWithoutAccountInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedCreateNestedManyWithoutAccountInput
     aiConversationAttention?: AiConversationAttentionUncheckedCreateNestedManyWithoutAccountInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedCreateNestedManyWithoutAccountInput
     aiProviderConfigs?: AiProviderConfigUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstances?: AiAgentInstanceUncheckedCreateNestedManyWithoutAccountInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedCreateNestedManyWithoutAccountInput
@@ -207693,7 +205193,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUpdateManyWithoutAccountNestedInput
@@ -207760,7 +205259,6 @@ export namespace Prisma {
     aiPermissionAudits?: AiPermissionAuditUncheckedUpdateManyWithoutAccountNestedInput
     aiGoalSurfaceLeases?: AiGoalSurfaceLeaseUncheckedUpdateManyWithoutAccountNestedInput
     aiConversationAttention?: AiConversationAttentionUncheckedUpdateManyWithoutAccountNestedInput
-    aiKnowledgeIndexEntries?: AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountNestedInput
     aiProviderConfigs?: AiProviderConfigUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstances?: AiAgentInstanceUncheckedUpdateManyWithoutAccountNestedInput
     aiAgentInstanceBindings?: AiAgentInstanceBindingUncheckedUpdateManyWithoutAccountNestedInput
@@ -208245,30 +205743,6 @@ export namespace Prisma {
     seenRevision?: number
     runStartedAt?: Date | string
     updatedAt?: Date | string
-  }
-
-  export type AiKnowledgeIndexEntryCreateManyAccountInput = {
-    id: string
-    repositoryId: string
-    knowledgeSpaceId: string
-    knowledgeDocumentId: string
-    sourcePath: string
-    title?: string | null
-    mimeType: string
-    sourceContentHash: string
-    sourceVersion?: string | null
-    status: string
-    summary?: string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: string | null
-    indexedAt: Date | string
-    lastRequestedAt?: Date | string | null
-    createdAt?: Date | string
-    updatedAt?: Date | string
-    deletedAt?: Date | string | null
   }
 
   export type AiProviderConfigCreateManyAccountInput = {
@@ -209965,78 +207439,6 @@ export namespace Prisma {
     seenRevision?: IntFieldUpdateOperationsInput | number
     runStartedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-  }
-
-  export type AiKnowledgeIndexEntryUpdateWithoutAccountInput = {
-    id?: StringFieldUpdateOperationsInput | string
-    repositoryId?: StringFieldUpdateOperationsInput | string
-    knowledgeSpaceId?: StringFieldUpdateOperationsInput | string
-    knowledgeDocumentId?: StringFieldUpdateOperationsInput | string
-    sourcePath?: StringFieldUpdateOperationsInput | string
-    title?: NullableStringFieldUpdateOperationsInput | string | null
-    mimeType?: StringFieldUpdateOperationsInput | string
-    sourceContentHash?: StringFieldUpdateOperationsInput | string
-    sourceVersion?: NullableStringFieldUpdateOperationsInput | string | null
-    status?: StringFieldUpdateOperationsInput | string
-    summary?: NullableStringFieldUpdateOperationsInput | string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: NullableStringFieldUpdateOperationsInput | string | null
-    indexedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    lastRequestedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    deletedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  }
-
-  export type AiKnowledgeIndexEntryUncheckedUpdateWithoutAccountInput = {
-    id?: StringFieldUpdateOperationsInput | string
-    repositoryId?: StringFieldUpdateOperationsInput | string
-    knowledgeSpaceId?: StringFieldUpdateOperationsInput | string
-    knowledgeDocumentId?: StringFieldUpdateOperationsInput | string
-    sourcePath?: StringFieldUpdateOperationsInput | string
-    title?: NullableStringFieldUpdateOperationsInput | string | null
-    mimeType?: StringFieldUpdateOperationsInput | string
-    sourceContentHash?: StringFieldUpdateOperationsInput | string
-    sourceVersion?: NullableStringFieldUpdateOperationsInput | string | null
-    status?: StringFieldUpdateOperationsInput | string
-    summary?: NullableStringFieldUpdateOperationsInput | string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: NullableStringFieldUpdateOperationsInput | string | null
-    indexedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    lastRequestedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    deletedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-  }
-
-  export type AiKnowledgeIndexEntryUncheckedUpdateManyWithoutAccountInput = {
-    id?: StringFieldUpdateOperationsInput | string
-    repositoryId?: StringFieldUpdateOperationsInput | string
-    knowledgeSpaceId?: StringFieldUpdateOperationsInput | string
-    knowledgeDocumentId?: StringFieldUpdateOperationsInput | string
-    sourcePath?: StringFieldUpdateOperationsInput | string
-    title?: NullableStringFieldUpdateOperationsInput | string | null
-    mimeType?: StringFieldUpdateOperationsInput | string
-    sourceContentHash?: StringFieldUpdateOperationsInput | string
-    sourceVersion?: NullableStringFieldUpdateOperationsInput | string | null
-    status?: StringFieldUpdateOperationsInput | string
-    summary?: NullableStringFieldUpdateOperationsInput | string | null
-    keywords?: JsonNullValueInput | InputJsonValue
-    embedding?: NullableJsonNullValueInput | InputJsonValue
-    chunks?: NullableJsonNullValueInput | InputJsonValue
-    metadata?: JsonNullValueInput | InputJsonValue
-    error?: NullableStringFieldUpdateOperationsInput | string | null
-    indexedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    lastRequestedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
-    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
-    deletedAt?: NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   }
 
   export type AiProviderConfigUpdateWithoutAccountInput = {

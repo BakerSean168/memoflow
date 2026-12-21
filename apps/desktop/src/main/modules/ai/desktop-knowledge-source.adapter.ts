@@ -1,83 +1,40 @@
 import type { KnowledgeContextSource } from '@memoflow/ai-contracts';
-import { createHash } from 'node:crypto';
-import type { IKnowledgeSourcePort, KnowledgeSourceNote } from '@memoflow/ai/ports';
+import type {
+  IKnowledgeSourcePort,
+  KnowledgeSourceNote,
+  KnowledgeSourceSummary,
+} from '@memoflow/ai/ports';
 import {
   KnowledgeDocumentIdSchema,
   type LocalVaultNoteDTO,
   type LocalVaultNoteSummaryDTO,
 } from '@memoflow/repository-contracts';
-import {
-  LocalVaultRuntimeError,
-  type LocalVaultElectronPort,
-  type LocalVaultRuntime,
-} from '@memoflow/repository/electron';
+import { LocalVaultRuntimeError, type LocalVaultElectronPort } from '@memoflow/repository/electron';
 
 /** Local Vault is the only Desktop knowledge source; disconnected Vaults return no cloud fallback. */
 export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
-  constructor(
-    private readonly localVault: LocalVaultElectronPort &
-      Pick<LocalVaultRuntime, 'commitBoundIndexWrite'>,
-  ) {}
+  constructor(private readonly localVault: LocalVaultElectronPort) {}
 
   async listRelevantNotes(
     identityId: string,
     query: string,
     limit: number,
-  ): Promise<KnowledgeSourceNote[]> {
+  ): Promise<KnowledgeSourceSummary[]> {
     const snapshot = await this.localVault.getBinding();
     if (!snapshot) return [];
     if (snapshot.health.state !== 'Available')
       throw new LocalVaultRuntimeError('CONFLICT', 'Vault is temporarily unavailable');
 
-    const summaries = query.trim()
-      ? (await this.localVault.searchVault({ query, limit })).results.map((result) => result.note)
-      : (await this.localVault.scanVault()).notes.slice(0, limit);
-    return this.hydrate(
-      identityId,
-      snapshot.binding.id,
-      snapshot.binding.knowledgeSpaceId,
-      summaries.slice(0, limit),
-    );
-  }
-
-  withIndexWrite(repositoryId: string | null, write: () => Promise<void>, sourcePath?: string) {
-    return this.localVault.commitBoundIndexWrite(repositoryId, write, sourcePath);
-  }
-
-  async readIndexSnapshot(identityId: string, limit: number) {
-    const snapshot = await this.localVault.getBinding();
-    if (!snapshot) return { repositoryId: null, manifest: [], resources: [] };
-    if (snapshot.health.state !== 'Available')
-      throw new LocalVaultRuntimeError('CONFLICT', 'Vault is temporarily unavailable');
-    const scan = await this.localVault.scanVault({ requireComplete: true });
-    if (scan.binding.id !== snapshot.binding.id)
-      throw new LocalVaultRuntimeError('CONFLICT', 'The Vault changed during index reconciliation');
-    const manifest = scan.notes.flatMap(({ knowledgeDocumentId }) =>
-      knowledgeDocumentId
-        ? [{ knowledgeDocumentId, knowledgeSpaceId: scan.binding.knowledgeSpaceId }]
-        : [],
-    );
-    const resources = await this.hydrate(
-      identityId,
-      scan.binding.id,
-      scan.binding.knowledgeSpaceId,
-      scan.notes.filter((note) => note.knowledgeDocumentId !== null).slice(0, limit),
-    );
-    return { repositoryId: scan.binding.id, manifest, resources };
-  }
-
-  async listIndexableNotes(identityId: string, limit: number): Promise<KnowledgeSourceNote[]> {
-    const snapshot = await this.localVault.getBinding();
-    if (!snapshot) return [];
-    if (snapshot.health.state !== 'Available')
-      throw new LocalVaultRuntimeError('CONFLICT', 'Vault is temporarily unavailable');
-    const scanned = await this.localVault.scanVault();
-    return this.hydrate(
-      identityId,
-      snapshot.binding.id,
-      snapshot.binding.knowledgeSpaceId,
-      scanned.notes.filter((note) => note.knowledgeDocumentId !== null).slice(0, limit),
-    );
+    const { results } = await this.localVault.searchVault({ query, limit });
+    const current = await this.localVault.getBinding();
+    if (current?.binding.id !== snapshot.binding.id || current.health.state !== 'Available') {
+      throw new LocalVaultRuntimeError('CONFLICT', 'The selected Vault changed during search');
+    }
+    return results
+      .slice(0, limit)
+      .map(({ note }) =>
+        this.summary(identityId, snapshot.binding.id, snapshot.binding.knowledgeSpaceId, note),
+      );
   }
 
   async getNoteBySource(
@@ -133,32 +90,22 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     );
   }
 
-  private async hydrate(
+  private summary(
     identityId: string,
     repositoryId: string,
     knowledgeSpaceId: string,
-    summaries: LocalVaultNoteSummaryDTO[],
-  ): Promise<KnowledgeSourceNote[]> {
-    const notes = await Promise.all(
-      summaries.map(async (summary) => {
-        const note = await this.localVault.readNote({ relativePath: summary.relativePath });
-        if (note.knowledgeDocumentId !== summary.knowledgeDocumentId) {
-          throw new LocalVaultRuntimeError(
-            'CONFLICT',
-            'Knowledge document identity changed during hydration',
-          );
-        }
-        return this.toKnowledgeNote(identityId, repositoryId, knowledgeSpaceId, note);
-      }),
-    );
-    const current = await this.localVault.getBinding();
-    if (current?.binding.id !== repositoryId || current.health.state !== 'Available') {
-      throw new LocalVaultRuntimeError(
-        'CONFLICT',
-        'The selected Vault changed during knowledge hydration',
-      );
-    }
-    return notes;
+    note: LocalVaultNoteSummaryDTO,
+  ): KnowledgeSourceSummary {
+    return {
+      identityId,
+      repositoryId,
+      knowledgeSpaceId,
+      knowledgeDocumentId: note.knowledgeDocumentId,
+      sourcePath: note.relativePath,
+      sourceContentHash: note.contentHash,
+      title: note.title,
+      excerpt: note.excerpt,
+    };
   }
 
   private toKnowledgeNote(
@@ -167,26 +114,9 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     knowledgeSpaceId: string,
     note: LocalVaultNoteDTO,
   ): KnowledgeSourceNote {
-    const contentDigest = createHash('sha256').update(note.contentMarkdown).digest('hex');
     return {
-      identityId,
-      repositoryId,
-      knowledgeSpaceId,
-      knowledgeDocumentId: note.knowledgeDocumentId,
-      sourcePath: note.relativePath,
-      sourceContentHash: contentDigest,
-      sourceVersion: String(note.updatedAt),
-      title: note.title,
-      mimeType: 'text/markdown',
+      ...this.summary(identityId, repositoryId, knowledgeSpaceId, note),
       content: note.contentMarkdown,
-      metadata: {
-        ...note.frontmatter,
-        tags: note.tags,
-        outgoingLinks: note.outgoingLinks,
-        contentDigest,
-        knowledgeDocumentId: note.knowledgeDocumentId,
-        knowledgeSpaceId,
-      },
     };
   }
 }

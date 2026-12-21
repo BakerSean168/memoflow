@@ -22,7 +22,6 @@ function createLocalVaultPort(
   active = true,
 ): ConstructorParameters<typeof DesktopKnowledgeSourceAdapter>[0] {
   return {
-    commitBoundIndexWrite: vi.fn(async (_id, write) => write()),
     listRecentWrites: vi.fn(async () => []),
     getBinding: vi.fn(async () => {
       if (!active) return null;
@@ -80,66 +79,51 @@ function createLocalVaultPort(
 }
 
 describe('DesktopKnowledgeSourceAdapter', () => {
-  it('requires a complete manifest and never converts scan errors into an empty index', async () => {
-    const vault = createLocalVaultPort();
-    const source = new DesktopKnowledgeSourceAdapter(vault);
-    const snapshot = await source.readIndexSnapshot('identity-1', 1);
-    expect(snapshot.resources).toMatchObject([
-      { repositoryId: BINDING_ID, knowledgeDocumentId: DOCUMENT_ID },
-    ]);
-    expect(snapshot.manifest).toEqual([
-      { knowledgeSpaceId: SPACE_ID, knowledgeDocumentId: DOCUMENT_ID },
-    ]);
-    expect(vault.scanVault).toHaveBeenCalledExactlyOnceWith({ requireComplete: true });
-    const commit = vi.fn(async () => {});
-    await source.withIndexWrite(snapshot.repositoryId, commit, summary.relativePath);
-    expect(vault.commitBoundIndexWrite).toHaveBeenCalledExactlyOnceWith(
-      BINDING_ID,
-      commit,
-      summary.relativePath,
-    );
-    vi.mocked(vault.scanVault).mockRejectedValueOnce(new Error('scan incomplete'));
-    await expect(source.readIndexSnapshot('identity-1', 1)).rejects.toThrow('scan incomplete');
-    expect(vault.readNote).toHaveBeenCalledTimes(1);
-  });
-  it('hydrates relevant resources exclusively from the selected local Vault', async () => {
+  it('returns only search summaries exclusively from the selected local Vault', async () => {
     const localVault = createLocalVaultPort();
     const adapter = new DesktopKnowledgeSourceAdapter(localVault);
 
-    const resources = await adapter.listRelevantNotes('identity-1', 'capability', 5);
-
+    const [result] = await adapter.listRelevantNotes('identity-1', 'capability', 5);
     expect(localVault.searchVault).toHaveBeenCalledWith({ query: 'capability', limit: 5 });
-    expect(resources).toHaveLength(1);
-    expect(resources[0]).toMatchObject({
-      identityId: 'identity-1',
-      repositoryId: BINDING_ID,
-      knowledgeSpaceId: SPACE_ID,
+    expect(localVault.readNote).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
       knowledgeDocumentId: DOCUMENT_ID,
-      sourcePath: 'Architecture/Runtime.md',
-      sourceContentHash: expect.any(String),
-      title: 'Runtime architecture',
-      content: '# Runtime architecture\n\nCapability resolution is explicit.',
+      excerpt: summary.excerpt,
+      sourceContentHash: summary.contentHash,
     });
-    expect(resources[0]?.metadata).toMatchObject({
-      owner: 'platform',
-      tags: ['architecture'],
-      knowledgeDocumentId: DOCUMENT_ID,
-      knowledgeSpaceId: SPACE_ID,
-    });
+    expect(result).not.toHaveProperty('content');
   });
 
-  it('does not derive a durable AI identity from an unmanaged path', async () => {
-    const localVault = createLocalVaultPort();
-    localVault.scanVault.mockResolvedValueOnce({
-      ...(await localVault.scanVault()),
-      notes: [{ ...summary, knowledgeDocumentId: null }],
+  it('reads unmanaged Markdown by exact source and rejects a changed snapshot', async () => {
+    const vault = createLocalVaultPort();
+    const note = { ...summary, knowledgeDocumentId: null };
+    vi.mocked(vault.searchVault).mockResolvedValueOnce({
+      query: 'capability',
+      results: [{ note, matches: [] }],
     });
-    const adapter = new DesktopKnowledgeSourceAdapter(localVault);
-
-    await expect(adapter.listIndexableNotes('identity-1', 20)).resolves.toEqual([]);
+    vi.mocked(vault.readNote).mockResolvedValue({
+      ...note,
+      contentMarkdown: '# Body',
+      frontmatter: {},
+    });
+    const adapter = new DesktopKnowledgeSourceAdapter(vault);
+    const [hit] = await adapter.listRelevantNotes('owner', 'capability', 1);
+    expect(hit!.knowledgeDocumentId).toBeNull();
+    const source = {
+      kind: 'local_vault' as const,
+      bindingId: BINDING_ID,
+      relativePath: hit!.sourcePath,
+      contentHash: hit!.sourceContentHash,
+    };
+    await expect(adapter.getNoteBySource('owner', source)).resolves.toMatchObject({
+      content: '# Body',
+    });
+    await expect(
+      adapter.getNoteBySource('owner', { ...source, contentHash: 'b'.repeat(64) }),
+    ).resolves.toBeNull();
   });
 
-  it('does not hydrate a document from a different KnowledgeSpace', async () => {
+  it('does not read a document from a different KnowledgeSpace', async () => {
     const localVault = createLocalVaultPort();
     const adapter = new DesktopKnowledgeSourceAdapter(localVault);
 
@@ -164,15 +148,10 @@ describe('DesktopKnowledgeSourceAdapter', () => {
     expect(vault.scanVault).not.toHaveBeenCalled();
   });
 
-  it('rejects hydration when the selected Vault changes during a read', async () => {
+  it('rejects results when the selected Vault changes during search', async () => {
     const vault = createLocalVaultPort();
     const snapshot = (await vault.getBinding())!;
-    const note = await vault.readNote({ relativePath: summary.relativePath });
-    vi.mocked(vault.readNote).mockImplementationOnce(async () => {
-      vi.mocked(vault.getBinding).mockResolvedValueOnce(null);
-      return note;
-    });
-    expect(snapshot.binding.id).toBe(BINDING_ID);
+    vi.mocked(vault.getBinding).mockResolvedValueOnce(snapshot).mockResolvedValueOnce(null);
     await expect(
       new DesktopKnowledgeSourceAdapter(vault).listRelevantNotes('identity-1', 'capability', 5),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
@@ -182,7 +161,7 @@ describe('DesktopKnowledgeSourceAdapter', () => {
     const localVault = createLocalVaultPort(false);
     const adapter = new DesktopKnowledgeSourceAdapter(localVault);
 
-    await expect(adapter.listIndexableNotes('identity-1', 20)).resolves.toEqual([]);
+    await expect(adapter.listRelevantNotes('owner', '', 5)).resolves.toEqual([]);
     expect(localVault.scanVault).not.toHaveBeenCalled();
     expect(localVault.readNote).not.toHaveBeenCalled();
   });

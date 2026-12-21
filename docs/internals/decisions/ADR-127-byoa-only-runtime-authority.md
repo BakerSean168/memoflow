@@ -19,6 +19,8 @@ updated: 2026-12-03T00:00:00Z
 
 业务模块继续拥有业务写入。Agent 工具只走既有 MCP 出口，授权、checkpoint 和 receipt 契约不变；运行时不得绕过业务权限直接写入。AI_BYOA_RUNTIME_AUTHORITY 锁定运行时和组装位置，禁止已退役文件复活。
 
+本决策取代 ADR-091 和 ADR-098 中关于独立 AI 知识索引的部分。Desktop 通过授权的 knowledge_search 和 knowledge_get 工具提供当前 Vault 的摘要和 Markdown 原文。文档身份、引用关系及写入权限仍由原业务模块负责。无需向量扩展、分块或 JSON 替代索引。
+
 ## 后果
 
 未配置外部 Agent 时不启动内置执行器。历史 ADR 保留为决策记录；现行运行与恢复约束以本 ADR 为准。回归覆盖各 provider、工具桥接、运行时及 Desktop/API 组装。

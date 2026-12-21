@@ -475,11 +475,6 @@ export default {
         description:
           'Use the conversation to clarify scope, constraints, success criteria, and timing, then turn it into a structured goal draft.',
       },
-      knowledgeQa: {
-        title: 'Ask Your Knowledge Base',
-        description:
-          'Ask from indexed repository knowledge. Answers should be grounded in citations when evidence is available.',
-      },
       knowledgeGenerate: {
         title: 'Start A Knowledge Note',
         description:
@@ -515,10 +510,6 @@ export default {
         title: 'Capture knowledge',
         prefill: 'Capture the following as knowledge:',
       },
-      knowledgeQa: {
-        title: 'Ask knowledge base',
-        prefill: 'Using my knowledge base, answer:',
-      },
       taskCreate: {
         title: 'Create a task',
         prefill: 'Help me create a task:',
@@ -537,8 +528,6 @@ export default {
         'Keep refining the note through chat, then create it directly in the knowledge base.',
       noteDraftReadyHint: 'Knowledge note draft is ready for review.',
       noteCreatedHint: 'Knowledge note created at {path}.',
-      knowledgeQaCollectingHint:
-        'Ask a question from your personal knowledge base. Answers will show citations when evidence is available.',
       generateGoalDraft: 'Generate Goal Draft',
       submitGoalClarification: 'Continue With Answers',
       regenerateGoalDraft: 'Regenerate',
@@ -571,14 +560,12 @@ export default {
       tools: {
         chat: 'Chat',
         goalCreate: 'Create Goal',
-        knowledgeQa: 'Ask Knowledge Base',
         knowledgeCapture: 'Capture Knowledge',
         knowledgeGenerate: 'Create Knowledge Note',
         taskCreate: 'Create Task',
       },
       defaultConversationNames: {
         goalCreate: 'Goal Planning',
-        knowledgeQa: 'Knowledge Q&A',
         knowledgeCapture: 'Knowledge Capture',
         knowledgeGenerate: 'Knowledge Note',
         taskCreate: 'Task Planning',
@@ -719,7 +706,6 @@ export default {
       durationSec: '{sec} sec',
       typeLabels: {
         goalCreate: 'Goal Agent',
-        knowledgeQa: 'Knowledge Q&A Agent',
         knowledgeGenerate: 'Knowledge Note Agent',
         taskCreate: 'Task Agent',
       },
@@ -894,28 +880,6 @@ export default {
       saved: 'Expanded draft saved to repository',
       defaultDraftName: 'AI Grounded Draft',
     },
-    knowledge: {
-      title: 'Ask Knowledge Base',
-      placeholder: 'Ask about notes, repository knowledge, or stored reference material...',
-      searching: 'Searching...',
-      ask: 'Ask Knowledge Base',
-      refreshIndex: 'Refresh Knowledge Index',
-      reindexing: 'Reindexing...',
-      answer: 'Answer',
-      question: 'Question',
-      citations: 'Citations',
-      relatedNotes: 'Related Notes',
-      grounded: 'Grounded in repository citations',
-      insufficientEvidence: 'Current knowledge base evidence is insufficient',
-      matchedResources: '{count} note(s) matched in {ms} ms.',
-      emptyState: 'Ask a question and AI will answer from indexed knowledge notes with citations.',
-      queryCompleted: 'Knowledge answer ready',
-      queryFailed: 'Failed to query knowledge',
-      openCitation: 'Open Source',
-      refreshFailed: 'Failed to refresh knowledge index',
-      refreshed: 'Knowledge index refreshed',
-      reindexSummary: 'Indexed {indexedCount}, reused {reusedCount}, failed {failedCount}.',
-    },
     analytics: {
       title: 'Ask Analytics',
       placeholder: 'Ask about goals, tasks, reminders, or goal and task trends...',
@@ -957,18 +921,6 @@ export default {
   },
   diagnostics: {
     advancedFeatureNotice: '{reason} Current mode: {mode}.',
-    knowledgeIndexNotice:
-      'Knowledge index uses {persistenceLabel}. Vector recall: {vectorLabel} ({status}).{persistenceDetail}{vectorDetail}',
-    persistenceBackend: {
-      prismaIndexTable: 'server knowledge index table',
-      powersyncResourceMetadata: 'desktop metadata-backed index',
-      legacyResourceMetadata: 'legacy resource metadata index',
-    },
-    vectorBackend: {
-      pgvectorIvfflat: 'pgvector ANN recall',
-      localJsHybrid: 'local hybrid recall',
-      none: 'no vector recall',
-    },
   },
   memory: {
     title: 'Context & memory',

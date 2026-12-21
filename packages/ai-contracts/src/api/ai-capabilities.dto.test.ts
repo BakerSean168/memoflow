@@ -5,8 +5,6 @@ const validCapabilities = {
   runtimeMode: 'byoa',
   supportsChat: true,
   supportsKnowledgeNotes: true,
-  supportsKnowledgeQuery: true,
-  supportsKnowledgeReindex: true,
   supportsAnalyticsQuery: true,
   supportsAssistantRuntime: true,
   supportsWorkflowRuntime: true,
