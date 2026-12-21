@@ -259,10 +259,17 @@ function declaredWorkspacePackageNames(workspaces) {
 
 function auditProductionDependencies(workspace, importsByPackage) {
   const violations = [];
+  // Vite emits requires from transitive sources bundled into main.cjs.
+  const externalConfig = path.join(workspace.dir, 'runtime-workspace-externals.json');
+  const runtimeExternals =
+    workspace.relDir === 'apps/desktop' && existsSync(externalConfig)
+      ? JSON.parse(readFileSync(externalConfig, 'utf8'))
+      : [];
   for (const dep of Object.keys(workspace.manifest.dependencies ?? {})) {
     if (!dep.startsWith('@memoflow/')) continue;
     const key = `${workspace.relDir}:${dep}`;
     if (ALLOWED_PRODUCTION_DEPENDENCIES.has(key)) continue;
+    if (runtimeExternals.includes(dep)) continue;
     const usages = (importsByPackage.get(dep) ?? []).filter((usage) =>
       usage.relPath.startsWith(`${workspace.relDir}/`),
     );

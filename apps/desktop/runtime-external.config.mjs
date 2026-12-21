@@ -1,3 +1,5 @@
+import workspaceExternals from './runtime-workspace-externals.json' with { type: 'json' };
+
 export const electronNativeModules = ['electron', 'argon2', 'better-sqlite3'];
 
 // libsql is bundled through AI, but dynamically loads its platform N-API binding.
@@ -14,7 +16,7 @@ export const electronJsExternalPackages = [
   'winston-daily-rotate-file',
 ];
 
-export const electronExternalWorkspacePackages = ['@memoflow/database'];
+export const electronExternalWorkspacePackages = workspaceExternals;
 
 export const powerSyncRuntimePackages = [
   '@powersync/node',
