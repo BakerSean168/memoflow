@@ -81,6 +81,14 @@ console.log('[governance-check] passed.');
 async function checkCanonicalAgentFiles() {
   await expectExists(path.join(ROOT, 'AGENTS.md'), '缺少 AGENTS.md。');
 
+  // Keep optional project-wide checks out of the default agent workflow.
+  for (const file of ['AGENTS.md', ...AGENT_SHIMS, '.github/copilot-instructions.md']) {
+    const instructions = await readFile(path.join(ROOT, file), 'utf8');
+    if (/\bcheck:(?:changed|pre-push)\b/u.test(instructions)) {
+      errors.push(`${file} 不应列出批量检查命令。请将可选诊断命令放在工具文档中。`);
+    }
+  }
+
   for (const shimPath of AGENT_SHIMS) {
     const content = await readFile(path.join(ROOT, shimPath), 'utf8');
     if (!content.includes('@AGENTS.md')) {

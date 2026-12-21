@@ -73,9 +73,9 @@ the authoritative full hybrid lint** (`lint-hybrid.mjs`) for:
 
 Deliberate divergence from Nx affected: the file-level lane is a git-file-set
 smoke. It runs neither typecheck nor tests and does not consult the project
-graph; structural fallback runs the full **lint** only. `check:changed` and the
-CI `Lint` job (`nx affected -t lint,typecheck,test,…`) remain authoritative and
-unchanged. On a pure tracked-modification set the non-residual fast path runs
+graph; structural fallback runs the full **lint** only. CI owns merge checks.
+See the [agent workflow](../../AGENTS.md#verify-and-deliver) for local verification.
+On a pure tracked-modification set the non-residual fast path runs
 Oxlint only (~1 s for a handful of files, ~1.1 s for 20 files vs ~1.4 s for the
 old ESLint-only lane locally); residual files pay the Oxlint batch on top of
 ESLint (~0.9 s extra) in exchange for faster generic checks and full residual

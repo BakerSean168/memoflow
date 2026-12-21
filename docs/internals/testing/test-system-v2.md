@@ -349,23 +349,7 @@ Coverage 不追求仓库统一百分比，也不再有按子树的固定 thresho
 
 ## 13. 本地工作流
 
-日常入口保持 Nx-first：
-
-```bash
-pnpm nx affected -t test
-pnpm nx affected -t test:boundary
-pnpm nx affected -t test:integration
-pnpm nx affected -t e2e
-```
-
-仓库级组合入口应实现为 Nx target 或轻量 orchestrator，并只表达四种意图：
-
-- changed：affected unit + affected boundary。
-- pre-push：changed + governance。
-- full：全部确定性 suites。
-- release：full + coverage + E2E。
-
-不得新增与项目 target 重复的几十个根脚本，也不得把底层 Vitest/Playwright 命令作为主要文档入口。
+本地验证范围见 [AGENTS.md](../../../AGENTS.md#verify-and-deliver)，命令示例见[测试指南](../../operations/testing.md)。仓库级组合入口应复用现有 Nx target 或轻量编排脚本。
 
 ## 14. 基线与验收预算
 

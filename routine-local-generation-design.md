@@ -141,7 +141,7 @@ Desktop 首次接管在本地事务写迁移标记并构建本机视图：
 | 6   | 服务端 Routine 生成围栏、旧 invocation/requested/dispatch 退役、账户 cutover 与 Desktop 幂等迁移                         | 扩展已有 projection-repair、handler、scheduler-to-fact 集成测试；复刻两条终态 key 卡死、Open/未来遗留、切换中 running、迁移重启，验证无旧新双弹且 Task/Goal lane 不变。新路径只在测试账户启用。                               |
 | 7   | 隔离 Desktop 真实呈现验证与分批发布/Issue 收尾                                                                           | 复用现有 packaged-runtime 验证入口和 custom-notification.manager 测试；在临时 profile 验证离线 due→CUSTOM_PRESENTED→完成→下一轮、重连关闭旧窗口、偏好关闭。留发布门控/回滚证据于 Issue/PR，再扩大账户范围。                   |
 
-每个代码片提交前 `pnpm check:changed`，只跑最近相关 Vitest（最多两 worker，集成一 worker）。重检查使用共享 `flock -n "$XDG_RUNTIME_DIR/memoflow-heavy.lock"`，Nx parallel≤2，一次一个重检查；锁忙即延期。跨同步/数据库边界的片 2/4/6 做相应集成验证，跨真实桌面呈现的片 7 做隔离 Desktop 验证；CI 承担广泛套件，不跑手机测试。本设计只运行文档/治理和格式检查。
+本地验证遵循 [AGENTS.md](AGENTS.md#verify-and-deliver)。片 2/4/6 涉及同步和数据库，按需验证集成行为。片 7 验证真实桌面呈现。
 
 ## 9. 完成判据与风险边界
 
