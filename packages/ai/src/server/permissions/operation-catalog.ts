@@ -120,6 +120,8 @@ export const PERMISSION_OPERATIONS: readonly PermissionOperation[] = [
   },
   // AI archive/conversation reads are owner metadata only; this scope never
   // registers a write, so no `ai.create/update/delete` operation exists.
+  { id: 'workspace.active_tab', object: 'ai', action: 'read' },
+  { id: 'workspace.list_tabs', object: 'ai', action: 'read' },
   { id: 'ai.read', object: 'ai', action: 'read' },
   { id: 'ai_permission.update', object: 'ai_permission', action: 'update' },
 ];
@@ -181,6 +183,8 @@ const TOOL_OPERATIONS: Readonly<Record<string, string>> = {
   notification_mark_unread: 'notification.update',
   notification_preferences_get: 'notification.read',
   notification_preferences_update: 'notification.update',
+  workspace_get_active_tab: 'workspace.active_tab',
+  workspace_list_tabs: 'workspace.list_tabs',
   ai_conversation_list: 'ai.read',
   ai_conversation_get: 'ai.read',
   ai_conversation_transcript: 'ai.read',

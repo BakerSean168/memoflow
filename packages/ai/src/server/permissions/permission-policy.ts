@@ -173,6 +173,11 @@ export function evaluatePermission(context: PermissionContext): PermissionEvalua
   // permanent deletion by definition bypasses the recycle-bin net.
   if (operationView.risks.length)
     return { decision: 'ask', reason: 'preset', operation: operationView };
+  // A tab snapshot can include objects deliberately removed from the draft.
+  if (operation.id === 'workspace.active_tab' || operation.id === 'workspace.list_tabs') {
+    const denied = context.preset === 'custom' && context.customMatrix?.ai?.read === 'deny';
+    return { decision: denied ? 'deny' : 'ask', reason: 'preset', operation: operationView };
+  }
   const ask = [...rules].reverse().find((rule) => rule.effect === 'ask');
   if (ask)
     return {

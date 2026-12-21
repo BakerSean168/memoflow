@@ -145,7 +145,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { projectCalendarEntry } from '../planner/calendar-event-projection';
+import { computed, inject, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
 import {
@@ -159,7 +160,7 @@ import {
 import { Button, useConfirm } from '@memoflow/ui-vue-shadcn';
 import CreateScheduleDialog from '../components/CreateScheduleDialog.vue';
 import PlannerDayDialog from '../components/PlannerDayDialog.vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import PlannerEventDialog from '../components/PlannerEventDialog.vue';
 import { toLocalDateKey, useCalendarView } from '../composables/useCalendarView';
 import { useSchedule } from '../composables/useSchedule';
@@ -194,6 +195,7 @@ const router = useRouter();
 const { projections, conflicts, isLoading, fetchForRange, windowStart, windowEnd, ownerReadError } =
   useCalendarView();
 const schedule = useSchedule();
+const calendarService = inject(scheduleHost.SCHEDULE_SERVICE_KEY, null);
 const task = scheduleHost.useTask();
 const goal = scheduleHost.useStrictInject(scheduleHost.GOAL_SERVICE_KEY, 'GoalService');
 
@@ -303,6 +305,22 @@ function movePeriod(direction: -1 | 1): void {
 function goToToday(): void {
   plannerCalendarRef.value?.today();
 }
+
+const scheduleRoute = useRoute();
+watch(
+  () => scheduleRoute?.query?.entry,
+  async (entry) => {
+    if (typeof entry !== 'string' || scheduleRoute.name !== 'ScheduleCalendar') return;
+    const result = await calendarService?.getSchedule(entry);
+    if (scheduleRoute.query.entry !== entry || scheduleRoute.name !== 'ScheduleCalendar') return;
+    if (result?.ok && result.data.id === entry)
+      handleProjectionClick(projectCalendarEntry(result.data));
+    const query = { ...scheduleRoute.query };
+    delete query.entry;
+    await router.replace({ query });
+  },
+  { immediate: true },
+);
 
 function handleProjectionClick(projection: CalendarEventProjection): void {
   dayDetailOpen.value = false;

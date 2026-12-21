@@ -107,7 +107,7 @@ export function connect(httpBaseUrl, credential, signal, onReady) {
     if (!onReady) {
       if (!shell.value.snapshot.projects.length)
         yield* session.client[WS_METHODS.projectsEnsureScratch]({});
-      return;
+      return descriptor.environmentId;
     }
     const run = (effect) => Effect.runPromise(effect, { signal });
     const commands = ORCHESTRATION_V2_WS_METHODS;
