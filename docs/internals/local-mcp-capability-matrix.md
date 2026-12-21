@@ -11,6 +11,8 @@ updated: 2026-11-24T00:00:00Z
 
 ## 当前 Desktop T3 入口
 
+[用户技能](../../skills/README.md)提供按项目安装的笔记查证和目标复盘指南，沿用下列读取权限。
+
 下方旧宿主列记录历史能力。当前 Desktop 以解锁 Profile 的 `createT3BusinessTools().definitions` 为准。T3 按会话直接列出工具或通过 `tool_search` 按需发现。独立外部客户端看不到这些工具，跨环境调用和无活动运行的调用均被拒绝。MemoFlow 只接收 T3 子进程的继承 IPC 请求，不对外提供本地监听端口。
 
 | 业务域    | 已接入读取                       | 写入与限制                                                 |
