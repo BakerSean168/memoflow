@@ -33,6 +33,12 @@ Device builds must bundle `capacitor-secure-storage-plugin` (Android Keystore-ba
 the web runtime loads it lazily and fails closed (no plaintext localStorage) when it is
 absent.
 
+After one successful online app launch, bundled Task can start offline using the
+unexpired session summary in native secure storage. The summary is scoped to the
+selected server, profile and Bearer token. Only a network failure permits recovery.
+A rejected or empty session requires signing in again. Sign-out clears the summary
+and keeps pending Task edits in the account's SQLite file.
+
 ## Nx targets (manual only)
 
 Android targets are **not** part of the default `check` / CI lanes: CI has no JDK or
