@@ -91,22 +91,6 @@ export class DesktopAppController {
       },
     });
 
-    if (process.platform === 'linux') {
-      const storage = await this.electronApp.evaluate(({ safeStorage }) => ({
-        encryptionAvailable: safeStorage.isEncryptionAvailable(),
-        backend: safeStorage.getSelectedStorageBackend(),
-      }));
-      if (
-        !storage.encryptionAvailable ||
-        storage.backend === 'basic_text' ||
-        storage.backend === 'unknown'
-      ) {
-        throw new Error(
-          `Electron sync E2E requires a real Linux Secret Service/keyring; backend=${storage.backend}, available=${storage.encryptionAvailable}`,
-        );
-      }
-    }
-
     // Limit diagnostics to startup, before entering any account credentials.
     const startupErrors: string[] = [];
     const onConsole = (message: ConsoleMessage) => {
@@ -116,6 +100,22 @@ export class DesktopAppController {
     };
     this.electronApp.on('console', onConsole);
     try {
+      if (process.platform === 'linux') {
+        const storage = await this.electronApp.evaluate(({ safeStorage }) => ({
+          encryptionAvailable: safeStorage.isEncryptionAvailable(),
+          backend: safeStorage.getSelectedStorageBackend(),
+        }));
+        if (
+          !storage.encryptionAvailable ||
+          storage.backend === 'basic_text' ||
+          storage.backend === 'unknown'
+        ) {
+          throw new Error(
+            `Electron sync E2E requires a real Linux Secret Service/keyring; backend=${storage.backend}, available=${storage.encryptionAvailable}`,
+          );
+        }
+      }
+
       this.currentWindow = await this.electronApp.firstWindow({ timeout: 45_000 });
     } catch (error) {
       console.error('[sync] Desktop startup failed', {
@@ -277,9 +277,19 @@ export class DesktopAppController {
       return;
     }
 
-    await this.electronApp.close();
-    this.electronApp = null;
-    this.currentWindow = null;
+    const app = this.electronApp;
+    // A failed startup can leave Electron waiting indefinitely for quit. Only
+    // bound that path so a normal restart still requires a clean shutdown.
+    const watchdog = !this.currentWindow
+      ? setTimeout(() => app.process().kill('SIGKILL'), 15_000)
+      : undefined;
+    try {
+      await app.close();
+    } finally {
+      clearTimeout(watchdog);
+      this.electronApp = null;
+      this.currentWindow = null;
+    }
   }
 
   private activeProfileIsCloudBound(): boolean {
