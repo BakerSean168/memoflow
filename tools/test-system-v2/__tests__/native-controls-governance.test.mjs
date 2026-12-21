@@ -26,10 +26,11 @@ function businessVueFiles() {
       const src = path.join(baseDirectory, name, 'src');
       if (!existsSync(src)) continue;
       for (const file of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
-        if (!file.endsWith('.vue')) continue;
-        if (/\.spec\.|\.stories?\./.test(file)) continue;
-        if (/(^|\/)(__stories__|stories)\//.test(file)) continue;
-        files.push(`${base}/${name}/src/${file.split(path.sep).join('/')}`);
+        const normalized = file.replaceAll('\\', '/');
+        if (!normalized.endsWith('.vue')) continue;
+        if (/\.spec\.|\.stories?\./.test(normalized)) continue;
+        if (/(^|\/)(__stories__|stories)\//.test(normalized)) continue;
+        files.push(`${base}/${name}/src/${normalized}`);
       }
     }
   }
