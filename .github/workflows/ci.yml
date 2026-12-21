@@ -118,6 +118,17 @@ jobs:
           node-version: '${{ env.NODE_VERSION }}'
           setup-python: 'true'
           setup-uv: 'true'
+      - name: Record TypeScript CLI and API resolution
+        run: |
+          realpath node_modules/.bin/tsc
+          node_modules/.bin/tsc --version
+          node --input-type=module <<'NODE'
+          import ts from 'typescript';
+          import { createRequire } from 'node:module';
+          const require = createRequire(import.meta.url);
+          const pkg = require('typescript/package.json');
+          console.log(import.meta.resolve('typescript'), pkg.name, pkg.version, 'ts.version', ts.version);
+          NODE
       - name: T3 parity gate
         run: node ./tools/test-system-v2/run-t3-parity.mjs
       - name: Full workspace lint, format, sync and governance
