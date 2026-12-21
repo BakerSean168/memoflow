@@ -1342,6 +1342,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/modules/ai/__tests__/knowledge-markdown-read.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/modules/ai/desktop-activity-read.adapter.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13500,7 +13508,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 117
+      "fileCount": 118
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14614,7 +14622,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1213,
+    "unit": 1214,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,

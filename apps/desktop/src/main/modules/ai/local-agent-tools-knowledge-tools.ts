@@ -16,9 +16,10 @@ import {
   type IKnowledgeNoteWritePort,
   type LocalToolContext,
 } from '@memoflow/ai';
-import type { IKnowledgeSourcePort, KnowledgeSourceNote } from '@memoflow/ai/ports';
+import type { IKnowledgeSourcePort } from '@memoflow/ai/ports';
 import { KnowledgeContextSourceSchema } from '@memoflow/ai-contracts';
 import {
+  KnowledgeNoteBindingCandidateSchema,
   KnowledgeDocumentIdSchema,
   KnowledgeDocumentIdWireSchema,
 } from '@memoflow/repository-contracts';
@@ -27,6 +28,7 @@ import {
   BindGoalKnowledgeNoteResSchema,
 } from '@memoflow/relation-contracts';
 import type { BindGoalKnowledgeNoteService } from '../relation/bind-goal-knowledge-note';
+import { markdownRange, readMarkdownRange } from './knowledge-markdown-range';
 
 export interface KnowledgeToolOptions {
   readonly server: McpServer;
@@ -58,9 +60,17 @@ function registerKnowledgeReadTools(
     path: z.string(),
     title: z.string(),
     excerpt: z.string(),
+    matchLines: z.array(z.number().int().positive()).max(5),
+    candidate: KnowledgeNoteBindingCandidateSchema.extend({
+      documentId: KnowledgeDocumentIdWireSchema.optional(),
+    }),
     contentHash: z.string(),
   });
-  function project(note: KnowledgeSourceNote) {
+  type SearchResult = Awaited<ReturnType<IKnowledgeSourcePort['listRelevantNotes']>>[number];
+  function clip(text: string, limit: number) {
+    return text.slice(0, limit).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/gu, '');
+  }
+  function project(note: SearchResult) {
     if (note.identityId !== context.identityId) throw new GatewayReadError('FORBIDDEN');
     return reference.parse({
       documentId: note.knowledgeDocumentId,
@@ -76,8 +86,15 @@ function registerKnowledgeReadTools(
       },
       spaceId: note.knowledgeSpaceId,
       path: note.sourcePath,
-      title: note.title ?? note.sourcePath,
-      excerpt: note.content.slice(0, 2000),
+      title: clip(note.title ?? note.sourcePath, 256),
+      excerpt: clip(note.matches?.[0]?.lineContent ?? note.content, 500),
+      matchLines: note.matches?.map((match) => match.lineNumber) ?? [],
+      candidate: {
+        bindingId: note.repositoryId,
+        relativePath: note.sourcePath,
+        contentHash: note.sourceContentHash,
+        ...(note.knowledgeDocumentId ? { documentId: note.knowledgeDocumentId } : {}),
+      },
       contentHash: note.sourceContentHash,
     });
   }
@@ -122,7 +139,7 @@ function registerKnowledgeReadTools(
     'knowledge_search',
     {
       description:
-        'Search Markdown notes in the current local Vault. Returns read-only source references and excerpts, including ordinary Obsidian notes.',
+        'Search Markdown notes in the current local Vault. Returns the first matching line excerpt and up to five 1-based matchLines (empty for path/title only). Use source for range reads and candidate for authorized whole-note binding.',
       inputSchema: z
         .object({
           query: z.string().trim().min(1).max(500),
@@ -143,22 +160,30 @@ function registerKnowledgeReadTools(
     'knowledge_get',
     {
       description:
-        'Read a local Vault note using the exact source reference or stable documentId returned by knowledge_search. Supply exactly one; changed sources must be searched again.',
+        'Read a local Vault note using the exact source reference or stable documentId returned by knowledge_search. Supply exactly one. For large notes use source and range (1-based inclusive lines). Pass nextRange back with the same source until null. startOffset counts UTF-16 units within the line. Re-search stale sources. Never replace a note with partial content.',
       inputSchema: z
         .object({
           documentId: KnowledgeDocumentIdWireSchema.optional(),
           source: KnowledgeContextSourceSchema.optional(),
+          range: markdownRange.optional(),
           spaceId: z.string().min(1).max(512).optional(),
         })
         .strict(),
       outputSchema: z.object({
-        note: reference.extend({ content: z.string() }).nullable(),
+        note: reference
+          .extend({
+            content: z.string(),
+            partial: z.boolean(),
+            range: markdownRange.nullable(),
+            nextRange: markdownRange.nullable(),
+          })
+          .nullable(),
       }),
       annotations,
     },
     (input) =>
       read('knowledge_get', async () => {
-        if (Boolean(input.documentId) === Boolean(input.source))
+        if (Boolean(input.documentId) === Boolean(input.source) || (input.range && !input.source))
           throw new GatewayReadError('VALIDATION_ERROR');
         const note = input.source
           ? await knowledge.getNoteBySource(context.identityId, input.source)
@@ -167,10 +192,29 @@ function registerKnowledgeReadTools(
               KnowledgeDocumentIdSchema.parse(input.documentId),
               input.spaceId,
             );
-        if (!note) return { note: null };
+        if (!note || (input.spaceId && input.spaceId !== note.knowledgeSpaceId))
+          return { note: null };
+        if (input.range) {
+          const page = readMarkdownRange(note.content, input.range);
+          return {
+            note: {
+              ...project(note),
+              ...page,
+              excerpt: clip(page.content, 500),
+            },
+          };
+        }
         if (Buffer.byteLength(note.content) > 100 * 1024)
           throw new GatewayReadError('RESPONSE_TOO_LARGE');
-        return { note: { ...project(note), content: note.content } };
+        return {
+          note: {
+            ...project(note),
+            content: note.content,
+            partial: false,
+            range: null,
+            nextRange: null,
+          },
+        };
       }),
   );
 }

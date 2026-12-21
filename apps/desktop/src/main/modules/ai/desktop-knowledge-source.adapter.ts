@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { IKnowledgeSourcePort, KnowledgeSourceNote } from '@memoflow/ai/ports';
 import {
   KnowledgeDocumentIdSchema,
+  type LocalVaultSearchResultDTO,
   type LocalVaultNoteDTO,
   type LocalVaultNoteSummaryDTO,
 } from '@memoflow/repository-contracts';
@@ -11,6 +12,10 @@ import {
   type LocalVaultElectronPort,
   type LocalVaultRuntime,
 } from '@memoflow/repository/electron';
+
+function visiblePath(path: string) {
+  return !path.split('/').some((segment) => segment.startsWith('.'));
+}
 
 /** Local Vault is the only Desktop knowledge source; disconnected Vaults return no cloud fallback. */
 export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
@@ -23,21 +28,31 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     identityId: string,
     query: string,
     limit: number,
-  ): Promise<KnowledgeSourceNote[]> {
+  ): ReturnType<IKnowledgeSourcePort['listRelevantNotes']> {
     const snapshot = await this.localVault.getBinding();
     if (!snapshot) return [];
     if (snapshot.health.state !== 'Available')
       throw new LocalVaultRuntimeError('CONFLICT', 'Vault is temporarily unavailable');
 
-    const summaries = query.trim()
-      ? (await this.localVault.searchVault({ query, limit })).results.map((result) => result.note)
-      : (await this.localVault.scanVault()).notes.slice(0, limit);
-    return this.hydrate(
+    const results: LocalVaultSearchResultDTO[] = query.trim()
+      ? (await this.localVault.searchVault({ query, limit })).results
+      : (await this.localVault.scanVault()).notes.map((note) => ({
+          note,
+          matches: [],
+        }));
+    const visible = results.filter(({ note }) => visiblePath(note.relativePath)).slice(0, limit);
+    const notes = await this.hydrate(
       identityId,
       snapshot.binding.id,
       snapshot.binding.knowledgeSpaceId,
-      summaries.slice(0, limit),
+      visible.map(({ note }) => note),
     );
+    return notes.map((note, index) => {
+      const hit = visible[index]!;
+      if (hit.matches.length && hit.note.contentHash !== note.sourceContentHash)
+        throw new LocalVaultRuntimeError('CONFLICT', 'Markdown changed during search');
+      return { ...note, matches: hit.matches };
+    });
   }
 
   withIndexWrite(repositoryId: string | null, write: () => Promise<void>, sourcePath?: string) {
@@ -84,7 +99,7 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     identityId: string,
     source: KnowledgeContextSource,
   ): Promise<KnowledgeSourceNote | null> {
-    if (source.kind !== 'local_vault') return null;
+    if (source.kind !== 'local_vault' || !visiblePath(source.relativePath)) return null;
     const snapshot = await this.localVault.getBinding();
     if (
       !snapshot ||
@@ -94,7 +109,12 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
       return null;
     const note = await this.localVault.readNote({ relativePath: source.relativePath });
     const current = await this.localVault.getBinding();
-    if (current?.binding.id !== source.bindingId || note.contentHash !== source.contentHash)
+    if (
+      current?.binding.id !== source.bindingId ||
+      current.health.state !== 'Available' ||
+      note.relativePath !== source.relativePath ||
+      note.contentHash !== source.contentHash
+    )
       return null;
     return this.toKnowledgeNote(
       identityId,
@@ -118,7 +138,7 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     const id = KnowledgeDocumentIdSchema.safeParse(knowledgeDocumentId);
     if (!id.success) return null;
     const match = await this.localVault.findNoteById(id.data);
-    if (!match) return null;
+    if (!match || !visiblePath(match.note.relativePath)) return null;
     if (match.binding.id !== snapshot.binding.id) {
       throw new LocalVaultRuntimeError(
         'CONFLICT',
