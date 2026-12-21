@@ -20,6 +20,8 @@ For local development, `docker-compose.yml` now uses `pgvector/pgvector` images 
 
 The production Migrator runs the bootstrap with `--base-only` after Prisma schema initialization, then checks the table and base columns. Missing base structures still block startup. Only the explicit `--require-pgvector` smoke check runs the similarity probe and requires the vector index.
 
+The Prisma knowledge repository ranks indexed notes locally and preserves JSON embeddings. It no longer reads or refreshes the legacy vector column. Rebuild that column before enabling an older vector reader after a rollback.
+
 The current Prisma schema still declares `retrieval_vector` as `vector(48)`. The Migrator and `database:prisma-push` still prepare the extension before schema reconciliation. Keep the pgvector image until that column is migrated.
 
 If your local development database already has schema state but no Prisma migration baseline, bootstrap the AI knowledge-index structures directly. This manual command also attempts to create the vector column and IVFFlat index. Pass `--args="--base-only"` to skip vector DDL.

@@ -145,7 +145,3 @@ export function buildRetrievalEmbedding(text: string): number[] {
 
   return normalizeVector(vector);
 }
-
-export function toVectorLiteral(vector: number[]): string {
-  return `[${vector.map((value) => Number(value.toFixed(6))).join(',')}]`;
-}
