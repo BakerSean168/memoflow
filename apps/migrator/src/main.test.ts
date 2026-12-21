@@ -37,11 +37,11 @@ describe('migrator interface', () => {
     expect(commands.map((command) => command.label)).toContain(
       tracked ? 'deploy Prisma migrations' : 'reconcile Prisma schema',
     );
-    expect(commands.at(-2)?.args).toEqual([
+    expect(commands[commands.length - 2]?.args).toEqual([
       expect.stringMatching(/bootstrap-ai-knowledge-index\.js$/),
       '--base-only',
     ]);
-    expect(commands.at(-1)?.args).toEqual([
+    expect(commands[commands.length - 1]?.args).toEqual([
       expect.stringMatching(/verify-ai-knowledge-index\.js$/),
     ]);
   });
