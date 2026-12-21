@@ -1,9 +1,42 @@
 import assert from 'node:assert/strict';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { cp, readFile, mkdtemp, mkdir, rm, stat } from 'node:fs/promises';
 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+// The test runner is outside the isolated T3 server and its managed ACP child.
+// Give the SDK only the loopback URL. No desktop cookies, bootstrap data or OAuth provider.
+async function checkIndependentClient(httpBaseUrl) {
+  const client = new Client({ name: 'independent-fixture', version: '1.0.0' });
+  let responseStatus;
+  let challenge;
+  const endpoint = new URL('/mcp', httpBaseUrl);
+  assert.equal(endpoint.hostname, '127.0.0.1');
+  const transport = new StreamableHTTPClientTransport(endpoint, {
+    async fetch(url, init) {
+      const response = await fetch(url, {
+        ...init,
+        credentials: 'omit',
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      });
+      responseStatus = response.status;
+      challenge = response.headers.get('www-authenticate');
+      return response;
+    },
+  });
+  try {
+    await assert.rejects(client.connect(transport));
+    assert.equal(responseStatus, 401);
+    assert.match(challenge ?? '', /^Bearer\b/i);
+    console.log('Independent MCP client stopped at authentication before tool discovery.');
+  } finally {
+    await client.close();
+  }
+}
+
 export async function smoke(source, businessTools) {
   let openProfile;
 
@@ -45,6 +78,7 @@ export async function smoke(source, businessTools) {
       signal: new AbortController().signal,
     });
     try {
+      if (create && businessTools) await checkIndependentClient(runtime.httpBaseUrl);
       const { initial } = runtime;
       assert.ok(initial.environmentId);
       assert.equal(initial.shell.kind, 'snapshot');

@@ -156,6 +156,7 @@ export async function openProfile({
     ]);
     return {
       ...connection,
+      httpBaseUrl,
       closed,
       close: async () => {
         controller.abort();
