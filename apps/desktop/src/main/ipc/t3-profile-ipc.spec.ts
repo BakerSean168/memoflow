@@ -23,6 +23,11 @@ vi.mock('electron', () => ({
       close: vi.fn(),
       loadURL: vi.fn(),
       insertCSS: vi.fn(),
+      capturePage: vi.fn(async () => ({
+        isEmpty: () => false,
+        toDataURL: () => 'data:image/png;base64,AA==',
+      })),
+      executeJavaScript: vi.fn(async () => true),
     });
   },
 }));
@@ -110,6 +115,48 @@ describe('T3 native view', () => {
     ])
       expect(reply.ok).toBe(false);
     expect(profiles.openT3Session).not.toHaveBeenCalled();
+  });
+  it('preloads chat without displaying it or hiding settings, then reuses the page', async () => {
+    const { send, pages } = fixture();
+    await send({ surface: 'tools' });
+    expect((await send({ bounds: null, preload: true })).ok).toBe(true);
+    const chat = pages[1]![0];
+    expect(chat.setVisible).not.toHaveBeenCalledWith(true);
+    expect(pages[0]![0].setVisible).toHaveBeenLastCalledWith(true);
+    await send();
+    expect(chat.webContents.loadURL).toHaveBeenCalledOnce();
+    expect(chat.webContents.executeJavaScript).toHaveBeenCalledOnce();
+    expect(chat.setVisible).toHaveBeenLastCalledWith(true);
+  });
+  it('applies the MemoFlow language before showing T3 and updates a reused page', async () => {
+    const { send, pages } = fixture();
+    await send({ language: 'zh' });
+    const chat = pages[0]![0];
+    expect(chat.webContents.executeJavaScript).toHaveBeenCalledWith(
+      expect.stringContaining('const language = "zh"'),
+    );
+    expect(chat.setVisible).toHaveBeenLastCalledWith(true);
+    await send({ language: 'en' });
+    expect(chat.webContents.executeJavaScript).toHaveBeenLastCalledWith(
+      expect.stringContaining('const language = "en"'),
+    );
+    expect(pages).toHaveLength(1);
+  });
+  it('temporarily covers chat without reloading or hiding a newer request', async () => {
+    const { send, pages } = fixture();
+    await send();
+    const chat = pages[0]![0];
+    const cover = { bounds: null, captureOnly: true };
+    expect(await send(cover)).toMatchObject({ ok: true, data: 'data:image/png;base64,AA==' });
+    expect(chat.setVisible).toHaveBeenLastCalledWith(true);
+    await send({ bounds: null });
+    expect(chat.setVisible).toHaveBeenLastCalledWith(false);
+    await send();
+    const pending = send(cover);
+    await send();
+    expect((await pending).ok).toBe(false);
+    expect(chat.setVisible).toHaveBeenLastCalledWith(true);
+    expect(chat.webContents.loadURL).toHaveBeenCalledOnce();
   });
   it('retains chat across focus and settings, closes pages on lock', async () => {
     const { send, controller, connection, pages } = fixture();

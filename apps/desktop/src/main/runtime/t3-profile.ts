@@ -24,6 +24,13 @@ interface T3Host {
   }): Promise<T3ProfileConnection>;
 }
 
+// T3 disables scratch projects when its home is inside a Git checkout.
+export function resolveT3ProfileDir(profileDir: string, repo: string) {
+  const profiles = path.join(repo, '.desktop-dev', 'data', 'profiles');
+  if (path.relative(profiles, path.dirname(profileDir)) !== '') return profileDir;
+  return path.join(path.dirname(repo), path.basename(repo) + '-dev-t3', path.basename(profileDir));
+}
+
 export async function openDesktopT3(profileDir: string, signal: AbortSignal, db: object) {
   const businessTools = profileBusinessTools.get(db);
   if (!businessTools) throw new Error('T3 business tools unavailable');
@@ -33,7 +40,9 @@ export async function openDesktopT3(profileDir: string, signal: AbortSignal, db:
   const url = pathToFileURL(path.join(root, 'adapter.mjs')).href;
   const adapter: T3Host = await import(/* @vite-ignore */ url);
   return adapter.openProfile({
-    profileDir,
+    profileDir: app.isPackaged
+      ? profileDir
+      : resolveT3ProfileDir(profileDir, path.resolve(root, '../..')),
     businessTools,
     signal,
     env: process.env,
