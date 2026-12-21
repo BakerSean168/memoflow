@@ -19,6 +19,7 @@ vi.mock('electron', () => ({
         goToIndex: vi.fn(),
       },
       session: {},
+      ipc: { handle: vi.fn() },
       isDestroyed: () => false,
       close: vi.fn(),
       loadURL: vi.fn(),
@@ -35,6 +36,7 @@ function fixture(ready = true) {
   const mainFrame = {};
   const sender = Object.assign(new EventEmitter(), {
     mainFrame,
+    executeJavaScript: vi.fn(),
     getZoomFactor: () => 1,
     send: vi.fn(),
   });
@@ -53,6 +55,7 @@ function fixture(ready = true) {
     authenticate: vi.fn(async () => {}),
   };
   const profiles = {
+    getCurrentIdentityId: () => 'owner',
     getActiveProfileId: () => 'p_A',
     getProfileGeneration: vi.fn(() => 1),
     openT3Session: vi.fn(async () => connection),
@@ -74,6 +77,7 @@ function fixture(ready = true) {
     controller,
     connection,
     profiles,
+    sender,
     pages: owner.contentView.addChildView.mock.calls,
   };
 }
@@ -290,4 +294,31 @@ describe('T3 native view', () => {
     expect((await result).ok).toBe(false);
     expect(pages).toHaveLength(0);
   });
+});
+
+it('limits reference requests to the active chat frame and drops replies after a Profile change', async () => {
+  const { send, pages, sender, profiles } = fixture();
+  await send();
+  const web = pages[0]![0].webContents;
+  const handle = web.ipc.handle.mock.calls[0][1];
+  web.mainFrame = {};
+  const event = { sender: web, senderFrame: web.mainFrame };
+  const key = { kind: 'goal', id: 'g-1' };
+  const refs = [{ ...key, name: '完成产品发布', source: 'tab' }];
+  const request = { action: 'resolve', keys: [key] };
+  expect(await handle({ ...event, senderFrame: {} }, request)).toBeNull();
+  expect(await handle(event, { ...request, profileId: 'p_B' })).toBeNull();
+  expect(sender.executeJavaScript).not.toHaveBeenCalled();
+  sender.executeJavaScript
+    .mockResolvedValueOnce(refs)
+    .mockResolvedValueOnce([{ ...refs[0], body: 'private' }])
+    .mockResolvedValueOnce([{ ...refs[0], id: 'other' }]);
+  expect(await handle(event, request)).toEqual(refs);
+  expect(await handle(event, request)).toBeNull();
+  expect(await handle(event, request)).toBeNull();
+  sender.executeJavaScript.mockResolvedValueOnce(refs);
+  const pending = handle(event, request);
+  profiles.getProfileGeneration.mockReturnValue(2);
+  expect(await pending).toBeNull();
+  expect(await handle(event, request)).toBeNull();
 });

@@ -322,6 +322,7 @@ export default defineConfig(({ command, mode }) => {
         preload: {
           input: {
             preload: path.resolve(configDir, 'src/preload/preload.ts'),
+            't3-references': path.resolve(configDir, 'src/preload/t3-references.ts'),
           },
           vite: {
             build: {
