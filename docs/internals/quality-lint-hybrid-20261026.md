@@ -81,6 +81,32 @@ old ESLint-only lane locally); residual files pay the Oxlint batch on top of
 ESLint (~0.9 s extra) in exchange for faster generic checks and full residual
 coverage.
 
+## Incremental auto-fix (`lint:fix`, #1752 slice C)
+
+`pnpm lint:fix` is the changed-file companion to `check:focus`. It reuses the
+single slice A/B classifier — `planFileLint` / `planFiles` / `detectFallback`
+and `isResidual` — so there is no second scope judgement, and it is
+**Oxlint-first**:
+
+1. `oxlint --fix` repairs every changed, lintable file in one fast OXC pass.
+2. `eslint --fix` then repairs **only the residual files** whose owner rules
+   Oxlint cannot fix (the same `isResidual` set as the check lanes).
+
+The same plan is then **re-checked** through `lint-files.mjs`. `--fix` leaves
+unfixable diagnostics in place, so an ESLint-only error that cannot be repaired
+still fails the run with a non-zero exit code instead of a silent green. The
+narrow path only ever passes the changed files to either engine, so it cannot
+rewrite files outside the change set (proved by `git status`).
+
+A per-file fix list cannot prove a structural change, so untracked files,
+deletions, renames and config/boundary-source edits fall back to the
+authoritative full fix (`runFullFix`: `oxlint --fix --all`, then the
+pre-existing ESLint `lint --all --fix`). An empty change set is a no-op — there
+is nothing to fix, and rewriting the whole workspace would be the wrong kind of
+change. `pnpm lint:fix:all` keeps the pre-slice full ESLint fix
+(`nx run-many -t lint --all --fix`) as the explicit rollback entry; the CI
+`Lint` gate still runs the full hybrid **check** and is unchanged.
+
 ## Residual coverage matrix (#1753 S0)
 
 Re-measured against the current versions above (`oxlint@1.98.0`,
@@ -104,7 +130,9 @@ engines on the same constraint list. These results are why full ESLint
 retirement stays deferred (S2–S6).
 
 The source ESLint Nx targets remain available for `pnpm lint:affected`,
-`pnpm lint:fix` and individual app/package checks. This is deliberate:
+`pnpm lint:fix:all` (the full ESLint fix) and individual app/package checks.
+`pnpm lint:fix` is now the incremental Oxlint-first fix lane described above.
+Keeping the full ESLint fix entry is deliberate:
 Nx's Oxlint JS-plugin API is still experimental, so fallback remains possible.
 `pnpm lint:oxc` and `pnpm lint:residual` run each portion separately for
 troubleshooting; **neither alone is an adequate merge gate**.
@@ -139,8 +167,11 @@ Useful commands:
 pnpm lint
 pnpm lint:oxc
 pnpm lint:residual
+pnpm lint:fix        # incremental: Oxlint --fix then residual ESLint --fix
+pnpm lint:fix:all    # full explicit ESLint fix (rollback entry)
 pnpm check:focus
 node ./tools/quality/lint-files.mjs --files <paths…>  # explicit file-level run
+node ./tools/quality/lint-fix.mjs --files <paths…>    # explicit file-level fix
 pnpm format:check
 node --test tools/quality/__tests__/*.test.mjs
 ```

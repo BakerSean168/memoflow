@@ -9,6 +9,7 @@ import { isResidual, listResidualFiles } from '../eslint-residual.mjs';
 import { assertBoundaryPolicyMatches } from '../oxlint-policy.mjs';
 import { runHybridLint } from '../lint-hybrid.mjs';
 import { classifyTargets, detectFallback, runFileLint } from '../lint-files.mjs';
+import { fixFallbackAction, runFixLint, runFullFix } from '../lint-fix.mjs';
 import {
   affectedProjectsArgs,
   planAffectedLint,
@@ -695,6 +696,216 @@ test('affected lane passes a clean residual file with real engines', async () =>
         prepareGraph: cleanGraph,
       });
       assert.equal(code, 0);
+    },
+  );
+});
+
+// ============ #1752 片 C: lint:fix Oxlint --fix first + residual ESLint --fix ============
+
+test('fix lane routes structural change sets to full, empty to no-op, plain sets to narrow', () => {
+  assert.equal(fixFallbackAction({ reasons: [] }).action, 'narrow');
+  assert.equal(
+    fixFallbackAction({ reasons: [{ kind: 'untracked', files: ['x.ts'] }] }).action,
+    'full',
+  );
+  assert.equal(
+    fixFallbackAction({ reasons: [{ kind: 'deleted', files: ['x.ts'] }] }).action,
+    'full',
+  );
+  assert.equal(fixFallbackAction({ reasons: [{ kind: 'renamed', files: [] }] }).action, 'full');
+  assert.equal(
+    fixFallbackAction({ reasons: [{ kind: 'config', files: ['nx.json'] }] }).action,
+    'full',
+  );
+  assert.equal(fixFallbackAction({ reasons: [{ kind: 'empty', files: [] }] }).action, 'noop');
+  // A structural reason stays structural even when the set also looks empty.
+  assert.equal(
+    fixFallbackAction({ reasons: [{ kind: 'empty' }, { kind: 'untracked', files: ['a.ts'] }] })
+      .action,
+    'full',
+  );
+});
+
+test('fix lane runs Oxlint --fix first, then ESLint --fix only on residual files, then re-checks', async () => {
+  const calls = [];
+  let verified;
+  const code = await runFixLint({
+    root: process.cwd(),
+    plan: {
+      root: process.cwd(),
+      targets: ['a.ts', 'b.vue'],
+      oxlintTargets: ['a.ts', 'b.vue'],
+      eslintTargets: ['b.vue'],
+      fallback: { triggered: false, reasons: [] },
+    },
+    execute: (label, executable, args) => {
+      calls.push({ label, args });
+      return { status: 0 };
+    },
+    verify: (resolved) => {
+      verified = resolved;
+      return 0;
+    },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(
+    calls.map((call) => call.label),
+    ['Oxlint --fix', 'ESLint --fix residual'],
+  );
+  assert.deepEqual(calls[0].args, ['--fix', 'a.ts', 'b.vue']);
+  assert.ok(calls[1].args.includes('--fix'));
+  assert.ok(calls[1].args.includes('b.vue'));
+  assert.ok(!calls[1].args.includes('a.ts'), 'ESLint must not fix non-residual files');
+  // The exact same plan is re-checked so an unfixable error cannot pass silently.
+  assert.deepEqual(verified.targets, ['a.ts', 'b.vue']);
+});
+
+test('fix lane reports non-zero when an ESLint-only error remains unfixable after fix', async () => {
+  const code = await runFixLint({
+    root: process.cwd(),
+    plan: {
+      targets: ['b.vue'],
+      oxlintTargets: ['b.vue'],
+      eslintTargets: ['b.vue'],
+      fallback: { triggered: false, reasons: [] },
+    },
+    execute: () => ({ status: 0 }),
+    verify: () => 2,
+  });
+  assert.equal(code, 2);
+});
+
+test('fix lane routes structural change sets to the full fix fallback without running engines', async () => {
+  let fellBack = false;
+  let ran = false;
+  const code = await runFixLint({
+    root: process.cwd(),
+    plan: {
+      targets: ['a.ts'],
+      oxlintTargets: ['a.ts'],
+      eslintTargets: [],
+      fallback: { triggered: true, reasons: [{ kind: 'untracked', files: ['new.ts'] }] },
+    },
+    execute: () => {
+      ran = true;
+      return { status: 0 };
+    },
+    verify: () => {
+      ran = true;
+      return 0;
+    },
+    fallback: async () => {
+      fellBack = true;
+      return 0;
+    },
+  });
+  assert.equal(code, 0);
+  assert.equal(fellBack, true);
+  assert.equal(ran, false);
+});
+
+test('fix lane is a no-op on an empty change set without touching the full fix', async () => {
+  let ran = false;
+  let fellBack = false;
+  const code = await runFixLint({
+    root: process.cwd(),
+    plan: {
+      targets: [],
+      oxlintTargets: [],
+      eslintTargets: [],
+      fallback: { triggered: true, reasons: [{ kind: 'empty', files: [] }] },
+    },
+    execute: () => {
+      ran = true;
+      return { status: 0 };
+    },
+    verify: () => {
+      ran = true;
+      return 0;
+    },
+    fallback: async () => {
+      fellBack = true;
+      return 0;
+    },
+  });
+  assert.equal(code, 0);
+  assert.equal(ran, false);
+  assert.equal(fellBack, false);
+});
+
+test('full fix runs Oxlint --fix across all projects before the ESLint full fix', async () => {
+  const calls = [];
+  const code = await runFullFix({
+    execute: (label, executable, args) => {
+      calls.push({ label, args });
+      return { status: 0 };
+    },
+  });
+  assert.equal(code, 0);
+  assert.deepEqual(
+    calls.map((call) => call.label),
+    ['Oxlint --fix (full)', 'ESLint --fix (full)'],
+  );
+  assert.ok(calls[0].args.includes('lint-oxc'));
+  assert.ok(calls[0].args.includes('--fix'));
+  assert.ok(calls[0].args.includes('--all'));
+  assert.ok(calls[1].args.includes('lint'));
+  assert.ok(calls[1].args.includes('--fix'));
+  assert.ok(calls[1].args.includes('--all'));
+});
+
+test('fix lane applies an Oxlint-only fix and is idempotent on a second run', async () => {
+  await probe(
+    'packages/time/src/__quality_fix_oxc.ts',
+    'export function demo() {\n  const arr = new Array();\n  return arr;\n}\n',
+    async (file) => {
+      const first = await runFixLint({ root, mode: 'files', files: [file] });
+      assert.equal(first, 0);
+      const afterFirst = await readFile(path.join(root, file), 'utf8');
+      assert.match(afterFirst, /\[\]/u, 'Oxlint --fix must convert new Array() to []');
+      const second = await runFixLint({ root, mode: 'files', files: [file] });
+      assert.equal(second, 0);
+      const afterSecond = await readFile(path.join(root, file), 'utf8');
+      assert.equal(afterSecond, afterFirst, 'a repeated fix run must add no changes');
+    },
+  );
+});
+
+test('fix lane applies an ESLint-only residual fix on a Vue SFC', async () => {
+  await probe(
+    'packages/ai-ui/src/__quality_fix_vue.vue',
+    "<template><div>{{ foo }}</div></template>\n<script>\nexport default {\n  props: { foo: { type: 'String' } },\n};\n</script>\n",
+    async (file) => {
+      const code = await runFixLint({ root, mode: 'files', files: [file] });
+      assert.equal(code, 0);
+      const fixed = await readFile(path.join(root, file), 'utf8');
+      assert.match(fixed, /type: String/u, 'ESLint must fix the constructor type');
+      assert.doesNotMatch(fixed, /type: 'String'/u);
+    },
+  );
+});
+
+test('fix lane exits non-zero when an ESLint-only residual error is not auto-fixable', async () => {
+  await probe(
+    'packages/ai-ui/src/__quality_fix_unfixable.vue',
+    '<template><span v-for="item in items">{{ item }}</span></template>\n<script setup lang="ts">const items = [1, 2];</script>\n',
+    async (file) => {
+      const code = await runFixLint({ root, mode: 'files', files: [file] });
+      assert.equal(code, 1, 'unfixable vue/require-v-for-key must fail the fix lane');
+    },
+  );
+});
+
+test('fix lane leaves a clean file untouched and exits zero', async () => {
+  await probe(
+    'packages/time/src/__quality_fix_clean.ts',
+    'export const answer = 42;\n',
+    async (file) => {
+      const before = await readFile(path.join(root, file), 'utf8');
+      const code = await runFixLint({ root, mode: 'files', files: [file] });
+      assert.equal(code, 0);
+      const after = await readFile(path.join(root, file), 'utf8');
+      assert.equal(after, before, 'a clean file must not be rewritten');
     },
   );
 });
