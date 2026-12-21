@@ -114,10 +114,20 @@ globalThis.probeBusiness = async (clientApi, run, sessionId) => {
       assert.ok(!task.isError);
       const plan = await call('task_plan_get', { id: task.structuredContent.result.plan.id });
       assert.equal(plan.structuredContent.plan.name, 'Read a book');
-      const schedules = await call('schedule_list', { startTime: 0, endTime: 10 });
-      assert.deepEqual(schedules.structuredContent.items, []);
-      const notes = await call('knowledge_search', { query: 'fixture' });
-      assert.deepEqual(notes.structuredContent.items, []);
+      const range = { kind: 'Timed', start: 1800000000000, end: 1800003600000 };
+      const event = await call('schedule_create', { name: 'Review', range });
+      assert.ok(!event.isError);
+      const schedules = await call('schedule_list', { startTime: range.start, endTime: range.end });
+      assert.equal(schedules.structuredContent.items[0].id, event.structuredContent.id);
+      const notes = await call('knowledge_search', { query: 'Isolated' });
+      const { source } = notes.structuredContent.items[0];
+      const note = await call('knowledge_get', { source });
+      assert.equal(note.structuredContent.note.content, '# Fixture\n\nIsolated Markdown');
+      const createdNote = await call('knowledge_note_create', {
+        relativePath: 'Created.md',
+        contentMarkdown: 'Verified on disk',
+      });
+      assert.equal(createdNote.structuredContent.created, true);
     }
     if (interactive) {
       step = 'question';

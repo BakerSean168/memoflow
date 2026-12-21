@@ -1,3 +1,11 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createLocalVaultRuntime } from '@memoflow/repository/electron';
+import { createSchedulePowerSyncModule } from '@memoflow/schedule';
+import { createSchedulerPowerSyncRepositories } from '@memoflow/scheduler';
+import { DesktopKnowledgeSourceAdapter } from '../modules/ai/desktop-knowledge-source.adapter';
+import { DesktopKnowledgeNotePersistenceAdapter } from '../modules/ai/desktop-knowledge-note-persistence.adapter';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PermissionLocalRepository } from '@memoflow/ai';
 import { GatewayGoalReceiptSchema } from '@memoflow/agent-gateway';
@@ -7,9 +15,9 @@ import { createT3BusinessTools, type T3BusinessCaller } from './t3-business-tool
 
 const identityId = 'IdentityId_00000000-0000-4000-8000-000000000001';
 const input = { idempotencyKey: 'create-1', goal: { name: 'Original' } };
-const cleanups: (() => void)[] = [];
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
+const cleanups: (() => void | Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
 function fixture() {
@@ -61,7 +69,79 @@ function fixture() {
   };
 }
 
+async function ownerFixture() {
+  const { db, sql, caller, isActive } = fixture();
+  const root = await mkdtemp(join(tmpdir(), 'memoflow-t3-owners-'));
+  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, 'vault');
+  await mkdir(directory);
+  const vault = createLocalVaultRuntime({
+    bindingFilePath: join(root, 'binding.json'),
+    writeLedgerFilePath: join(root, 'ledger.json'),
+    localProfileId: 'p_fixture',
+    platform: { selectDirectory: async () => directory, openExternal: async () => {} },
+  });
+  cleanups.push(() => vault.dispose());
+  const schedules = createSchedulePowerSyncModule(
+    db,
+    createSchedulerPowerSyncRepositories(db).leaseCoordinator,
+  ).eventApi;
+  const tools = createT3BusinessTools({
+    db,
+    identityId,
+    isActive,
+    schedules,
+    time: {
+      getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+    },
+    knowledge: new DesktopKnowledgeSourceAdapter(vault),
+    knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vault),
+  });
+  await writeFile(join(directory, 'Ordinary.md'), '# Fixture\n\nIsolated Markdown');
+  return { ...tools, sql, caller, vault, directory };
+}
+
 describe('T3 built-in business tools', () => {
+  it('reads a real ordinary note only after binding and checks an approved write on disk', async () => {
+    const { invoke, caller, vault, directory } = await ownerFixture();
+    const search = () => invoke('knowledge_search', { query: 'Isolated' }, caller);
+    await expect(search()).resolves.toEqual({ items: [] });
+    await vault.selectVault();
+    const { items } = await search();
+    expect(items).toMatchObject([{ documentId: null, path: 'Ordinary.md' }]);
+    const [{ source }] = items as { source: unknown }[];
+    await expect(invoke('knowledge_get', { source }, caller)).resolves.toMatchObject({
+      note: { content: '# Fixture\n\nIsolated Markdown' },
+    });
+    const note = { relativePath: 'Created.md', contentMarkdown: 'Verified on disk' };
+    await expect(
+      invoke('knowledge_note_create', note, { ...caller, ask: async () => 'deny' }),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    await expect(readFile(join(directory, note.relativePath))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    await expect(invoke('knowledge_note_create', note, caller)).resolves.toMatchObject({
+      created: true,
+    });
+    expect(await readFile(join(directory, note.relativePath), 'utf8')).toContain(
+      note.contentMarkdown,
+    );
+  });
+
+  it('uses the Calendar owner for an approved write, range query and detail read', async () => {
+    const { invoke, caller, sql } = await ownerFixture();
+    const range = { kind: 'Timed', start: 1800000000000, end: 1800003600000 };
+    const { id } = await invoke('schedule_create', { name: 'Review', range }, caller);
+    expect(
+      sql.prepare('SELECT identity_id FROM schedules WHERE id = ?').get(String(id)),
+    ).toMatchObject({ identity_id: identityId });
+    await expect(
+      invoke('schedule_list', { startTime: range.start, endTime: range.end }, caller),
+    ).resolves.toMatchObject({ items: [{ id, title: 'Review', range }] });
+    await expect(invoke('schedule_get', { id }, caller)).resolves.toMatchObject({
+      schedule: { id, title: 'Review', range },
+    });
+  });
   it('publishes owner input schemas and only tools backed by the profile', async () => {
     const { definitions, invoke, caller, listRelevantNotes, listSchedules, ask } = fixture();
     const names = definitions.map((tool) => tool.name);
@@ -341,7 +421,8 @@ describe('T3 built-in business tools', () => {
 it.runIf(process.env.MEMOFLOW_T3_SMOKE === '1')(
   'exercises the packaged T3 MCP toolkit via the upstream ACP fixture',
   async () => {
-    const { definitions, invoke, sql } = fixture();
+    const { definitions, invoke, sql, vault } = await ownerFixture();
+    await vault.selectVault();
     const { pathToFileURL } = await import('node:url');
     const { resolve } = await import('node:path');
     const root = resolve(import.meta.dirname, '../../../../..');
