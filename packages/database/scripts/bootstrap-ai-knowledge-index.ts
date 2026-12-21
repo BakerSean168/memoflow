@@ -19,6 +19,7 @@ type BootstrapReport = {
 function parseArgs(argv: string[]) {
   const flags = new Set(argv);
   return {
+    baseOnly: flags.has('--base-only'),
     json: flags.has('--json'),
     help: flags.has('--help') || flags.has('-h'),
   };
@@ -28,6 +29,7 @@ function printUsage(): void {
   console.log(`Usage: tsx ./scripts/bootstrap-ai-knowledge-index.ts [options]
 
 Options:
+  --base-only Create only the base table and ordinary indexes
   --json      Print the bootstrap report as JSON
   --help, -h  Show this help message
 `);
@@ -143,25 +145,30 @@ async function main(): Promise<void> {
 
     report.tableCreated = !report.tableAlreadyPresent;
 
-    try {
-      await client.query('CREATE EXTENSION IF NOT EXISTS vector');
-      report.pgvectorExtensionInstalled = true;
-    } catch (error) {
-      report.warnings.push(
-        `pgvector extension is unavailable in the current database image: ${toErrorMessage(error)}`,
-      );
-    }
+    if (options.baseOnly) {
+      const extension = await client.query("SELECT 1 FROM pg_extension WHERE extname = 'vector'");
+      report.pgvectorExtensionInstalled = extension.rows.length > 0;
+    } else {
+      try {
+        await client.query('CREATE EXTENSION IF NOT EXISTS vector');
+        report.pgvectorExtensionInstalled = true;
+      } catch (error) {
+        report.warnings.push(
+          `pgvector extension is unavailable in the current database image: ${toErrorMessage(error)}`,
+        );
+      }
 
-    if (report.pgvectorExtensionInstalled) {
-      await client.query(`
-        ALTER TABLE "ai_knowledge_index_entries"
-        ADD COLUMN IF NOT EXISTS "retrieval_vector" vector(48)
-      `);
-      await client.query(`
-        CREATE INDEX IF NOT EXISTS "${RETRIEVAL_VECTOR_INDEX}"
-        ON "ai_knowledge_index_entries"
-        USING ivfflat ("retrieval_vector" vector_cosine_ops)
-      `);
+      if (report.pgvectorExtensionInstalled) {
+        await client.query(`
+          ALTER TABLE "ai_knowledge_index_entries"
+          ADD COLUMN IF NOT EXISTS "retrieval_vector" vector(48)
+        `);
+        await client.query(`
+          CREATE INDEX IF NOT EXISTS "${RETRIEVAL_VECTOR_INDEX}"
+          ON "ai_knowledge_index_entries"
+          USING ivfflat ("retrieval_vector" vector_cosine_ops)
+        `);
+      }
     }
 
     const columnResult = await client.query<{ column_name: string }>(

@@ -26,6 +26,26 @@ describe('migrator interface', () => {
     expect(hasPrismaMigrations(root)).toBe(true);
   });
 
+  it.each([false, true])('boots with only the base knowledge index (migrations: %s)', (tracked) => {
+    const root = mkdtempSync(join(tmpdir(), 'memoflow-migrator-knowledge-'));
+    if (tracked) {
+      const migration = join(root, 'node_modules/@memoflow/database/prisma/migrations/001_init');
+      mkdirSync(migration, { recursive: true });
+      writeFileSync(join(migration, 'migration.sql'), 'SELECT 1;');
+    }
+    const commands = createMigrationCommands(root);
+    expect(commands.map((command) => command.label)).toContain(
+      tracked ? 'deploy Prisma migrations' : 'reconcile Prisma schema',
+    );
+    expect(commands.at(-2)?.args).toEqual([
+      expect.stringMatching(/bootstrap-ai-knowledge-index\.js$/),
+      '--base-only',
+    ]);
+    expect(commands.at(-1)?.args).toEqual([
+      expect.stringMatching(/verify-ai-knowledge-index\.js$/),
+    ]);
+  });
+
   it('keeps schema reconciliation and smoke verification ordered', () => {
     const workspaceRoot = mkdtempSync(join(tmpdir(), 'memoflow-migrator-workspace-'));
     const commands = createMigrationCommands(workspaceRoot);

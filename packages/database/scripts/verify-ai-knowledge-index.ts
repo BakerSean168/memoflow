@@ -188,7 +188,11 @@ async function main(): Promise<void> {
     );
     report.retrievalVectorIndexExists = indexResult.rowCount > 0;
 
-    if (report.pgvectorExtensionInstalled && report.retrievalVectorColumnExists) {
+    if (
+      options.requirePgvector &&
+      report.pgvectorExtensionInstalled &&
+      report.retrievalVectorColumnExists
+    ) {
       try {
         const zeroVector = buildVectorLiteral();
         await client.query('SELECT 1 - ($1::vector <=> $1::vector) AS similarity', [zeroVector]);
