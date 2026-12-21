@@ -88,6 +88,7 @@ export class DesktopAppController {
         MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: this.userDataDir,
         ELECTRON_DISABLE_SECURITY_WARNINGS: 'true',
         NODE_ENV: 'test',
+        MEMOFLOW_SYNC_STARTUP_DIAGNOSTICS: '1',
       },
     });
 
@@ -122,6 +123,15 @@ export class DesktopAppController {
         exitCode: this.electronApp.process().exitCode,
         windows: this.electronApp.windows().length,
         startupErrors,
+        main: await this.electronApp
+          .evaluate(({ app, BrowserWindow }) => ({
+            ready: app.isReady(),
+            appPath: app.getAppPath(),
+            nativeWindows: BrowserWindow.getAllWindows().length,
+            storageConfigured: Boolean(process.env.LOG_DIR),
+            failure: Reflect.get(globalThis, '__memoflowStartupFailure'),
+          }))
+          .catch(() => null),
       });
       throw error;
     } finally {
