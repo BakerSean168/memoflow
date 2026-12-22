@@ -275,6 +275,8 @@ describe('T3 built-in business tools', () => {
       ]),
     );
     expect(names).not.toContain('schedule_create');
+    // No Vault locator port: the tool is absent instead of answering from a guess.
+    expect(names).not.toContain('knowledge_vault_locate');
     expect(names).toEqual(
       expect.arrayContaining([
         'knowledge_note_create',
@@ -1171,7 +1173,7 @@ describe('T3 built-in business tools', () => {
     expect(byDomain.Goal).toHaveLength(9);
     expect(byDomain.Task).toHaveLength(9);
     expect(byDomain.Schedule).toHaveLength(6);
-    expect(byDomain['Knowledge']).toHaveLength(5);
+    expect(byDomain['Knowledge']).toHaveLength(6);
     expect(byDomain['Relations']).toEqual([
       'relation_create',
       'relation_delete',
@@ -1184,7 +1186,7 @@ describe('T3 built-in business tools', () => {
       'ai_conversation_transcript',
     ]);
     expect(byDomain['Host']).toEqual(['workspace_get_active_tab', 'workspace_list_tabs']);
-    expect(names).toHaveLength(39);
+    expect(names).toHaveLength(40);
 
     // Parameter contract: every definition advertises an object input schema and a boolean readOnly.
     for (const def of defs) {
@@ -1206,6 +1208,7 @@ describe('T3 built-in business tools', () => {
         'schedule_list',
         'knowledge_search',
         'knowledge_get',
+        'knowledge_vault_locate',
         'goal_plan_validate',
         'label_list',
         'label_resolve_names',
@@ -1289,6 +1292,10 @@ describe('T3 built-in business tools', () => {
     const { items } = await call('knowledge_search', { query: 'Checklist' });
     const source = items.find((item: { path: string }) => item.path === 'Checklist.md').source;
     expect((await call('knowledge_get', { source })).note.content).toContain(note.contentMarkdown);
+    // The agent receives the real bound directory, so its own file tools can read the Markdown.
+    expect(await call('knowledge_vault_locate', {})).toMatchObject({
+      vault: { rootPath: full.directory, health: 'Available', displayName: expect.any(String) },
+    });
     evidence.push({
       domain: 'Knowledge',
       read: 'knowledge_search+knowledge_get',

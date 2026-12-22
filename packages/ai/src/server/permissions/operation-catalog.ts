@@ -63,6 +63,9 @@ export const PERMISSION_OPERATIONS: readonly PermissionOperation[] = [
   },
   { id: 'knowledge.search', object: 'knowledge', action: 'read' },
   { id: 'knowledge.get', object: 'knowledge', action: 'read' },
+  // Locating the bound Vault hands the agent a real directory path, so it is
+  // its own audited read rather than a side effect of search.
+  { id: 'knowledge.vault.read', object: 'knowledge', action: 'read' },
   { id: 'knowledge.note.create', object: 'knowledge', action: 'create' },
   { id: 'knowledge.note.update', object: 'knowledge', action: 'update' },
   {
@@ -148,6 +151,7 @@ const TOOL_OPERATIONS: Readonly<Record<string, string>> = {
   relation_delete: 'relation.delete',
   knowledge_search: 'knowledge.search',
   knowledge_get: 'knowledge.get',
+  knowledge_vault_locate: 'knowledge.vault.read',
   knowledge_note_bind: 'knowledge.note.update',
   routine_create: 'routine.create',
   routine_get: 'routine.read',

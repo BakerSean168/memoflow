@@ -25,7 +25,7 @@ updated: 2026-12-03T00:00:00Z
 
 固定 T3 27fcf024 的 Server 在 t3Home 启动。会话的机器、cwd、项目根和路径映射由运行环境决定。CodexAdapter 的 approval-required 默认 readOnly 作用于会话，workspaceWrite 会把 extraRoots 加入 writableRoots。ClaudeAdapter 把 cwd、extraRoots、附件目录和 --add-dir 合为 additionalDirectories，permissionMode 独立配置。两者都不能据此证明仅指定 Markdown 对文件工具和 Shell 只读。Antigravity 的客户端文件根也不证明 Shell 隔离。Pi、ACP、DSH 尚未实测。
 
-因此 MemoFlow 不向原生会话注入 Vault 根、不改项目或运行模式。未授权时禁用，已有独立读取授权时仅通过受控业务工具访问当前 Profile 的笔记集合，拒绝、撤权或锁定后停止，不切换通道。原生只读须待环境能强制限定文件类型、目录、符号链接和会话撤权后另行显式授权。外部 Agent 自有的本机权限和已读内容无法由 MemoFlow 收回。受控引用由 Repository 按绑定、相对路径和全文版本校验，业务关联和写入沿用 ADR-126。来源过期、换库、版本变化或同一稳定身份出现在多个同名路径时明确报错并带上冲突数据，不静默改读到另一份笔记。
+2026-12-22 用户决定优先走原生直读，不再把“能否强制只读”作为开放原生通道的前提。MemoFlow 仍不把 Vault 设为会话项目根，也不改 T3 项目与运行模式；它只通过 `knowledge_vault_locate` 把当前 Profile 绑定 Vault 的 canonical `rootPath`、`displayName`、`bindingId` 与观察到的 `health` 交给会话，让 Agent 用自己的文件工具在该目录内检索和读取 Markdown。该工具按 `knowledge.vault.read` 注册并经过统一权限检查：`knowledge.read` 被拒绝时不返回路径，未绑定 Vault 时返回空，目录 Missing/Unreadable 时如实返回状态而不是假装可读；拒绝、撤权、换绑或锁定后原会话不再取得新路径，也不改用 shell 或外部索引绕过。清空既有授权只停止后续调用，外部 Agent 已读到的内容和它自有的本机权限无法由 MemoFlow 收回。路径只是定位信息，不是写入授权：受管理写入仍走 `knowledge_note_create` / `knowledge_note_update`，受控引用由 Repository 按绑定、相对路径和全文版本校验，业务关联和写入沿用 ADR-126。来源过期、换库、版本变化或同一稳定身份出现在多个同名路径时明确报错并带上冲突数据，不静默改读到另一份笔记。
 
 ## 后果
 

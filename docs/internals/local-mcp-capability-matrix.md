@@ -142,11 +142,14 @@ T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得�
 
 ### 3.6 Knowledge / Notes
 
-| Action (tool)                         | Owner port / command                        | Input → output                          | Permission         | Audit     | Local native                    | Local client | Hosted                               |
-| ------------------------------------- | ------------------------------------------- | --------------------------------------- | ------------------ | --------- | ------------------------------- | ------------ | ------------------------------------ |
-| `knowledge_search`                    | `IKnowledgeSourcePort.listRelevantNotes`    | 本地 zod → 引用列表（≤20，≤120 KB）     | `knowledge.search` | call+perm | supported（Knowledge 源已绑定） | supported    | blocked（ADR-126：Web 无本地 Vault） |
-| `knowledge_get`                       | `IKnowledgeSourcePort.getNoteBySource/ById` | 本地 zod → 全文 ≤100 KiB 或来源范围分页 | `knowledge.get`    | call+perm | supported（同前提）             | supported    | blocked（同上）                      |
-| 任意 Markdown/路径写入、自动 Git 推送 | —                                           | —                                       | —                  | —         | blocked                         | blocked      | blocked                              |
+| Action (tool)                         | Owner port / command                        | Input → output                           | Permission             | Audit     | Local native                    | Local client | Hosted                               |
+| ------------------------------------- | ------------------------------------------- | ---------------------------------------- | ---------------------- | --------- | ------------------------------- | ------------ | ------------------------------------ |
+| `knowledge_search`                    | `IKnowledgeSourcePort.listRelevantNotes`    | 本地 zod → 引用列表（≤20，≤120 KB）      | `knowledge.search`     | call+perm | supported（Knowledge 源已绑定） | supported    | blocked（ADR-126：Web 无本地 Vault） |
+| `knowledge_get`                       | `IKnowledgeSourcePort.getNoteBySource/ById` | 本地 zod → 全文 ≤100 KiB 或来源范围分页  | `knowledge.get`        | call+perm | supported（同前提）             | supported    | blocked（同上）                      |
+| `knowledge_vault_locate`              | `IKnowledgeSourcePort.describeVault`        | `{}` → 当前 Vault 的绝对根路径与健康状态 | `knowledge.vault.read` | call+perm | supported（宿主能解析绑定）     | supported    | blocked（同上）                      |
+| 任意 Markdown/路径写入、自动 Git 推送 | —                                           | —                                        | —                      | —         | blocked                         | blocked      | blocked                              |
+
+`knowledge_vault_locate` 返回 `bindingId`、`knowledgeSpaceId`、`displayName`、canonical `rootPath`、`health` 与 `observedAt`，让 Agent 用自己的文件工具在该目录内检索和读取 Markdown；路径只用于定位和读取，写入仍走 `knowledge_note_create` / `knowledge_note_update`。未绑定返回 `{ vault: null }`，Missing/Unreadable 如实返回状态；宿主未提供 `describeVault` 时不注册该工具。`knowledge.read` 被拒绝时与 `knowledge_search` / `knowledge_get` 一样以 `PERMISSION_DENIED` 停止。ADR-127 记录原生直读决策与“不保证只读、不改项目或运行模式”的边界。
 
 搜索返回当前绑定、相对路径、全文 SHA-256、可用的文档 ID、回跳 URL 和整篇关联所需的 candidate。matchLines 为最多五个从 1 开始的正文命中行，excerpt 只截取首个命中行。仅标题或路径命中时行号为空，摘要不作为命中证据。
 
@@ -154,7 +157,7 @@ T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得�
 
 受控读取拒绝错误关联：来源属于其他 Vault 绑定（换库）、笔记内容版本变化（版本冲突）或同一稳定身份散落在多个同名路径（同名/重复身份）时，`knowledge_get` 以 `CONFLICT` 拒绝，并在错误消息中写明冲突原因与具体数据（请求与当前 bindingId、期望与当前 contentHash、重复的相对路径）。笔记文件已被删除或不在此集合时按 `NOT_FOUND` 明确提示重新检索，不静默改读到另一份文件。已有稳定身份（`KnowledgeDocumentId`）的引用保持 `KnowledgeDocumentId`、相对路径与版本，无需用户给每篇笔记补 ID；无稳定身份时按相对路径 + 全文 SHA-256 校验。
 
-证据：`apps/desktop/src/main/modules/ai/__tests__/knowledge-markdown-read.spec.ts`（真实 `LocalVaultRuntime` + 合成 Vault + PowerSync SQLite + `createT3BusinessTools` 工具注册面与权限校验；原生读取命中解析到受控 source、行范围续读、换库/版本/重复身份 `CONFLICT`、越权 `FORBIDDEN`）；`apps/desktop/src/main/modules/ai/__tests__/desktop-knowledge-source.adapter.spec.ts`（换库带双方 bindingId、版本冲突带期望/当前 hash）；`packages/repository/src/electron/local-vault-runtime.spec.ts`（重复稳定身份 `CONFLICT` 并列出路径）。
+证据：`apps/desktop/src/main/modules/ai/__tests__/knowledge-markdown-read.spec.ts`（真实 `LocalVaultRuntime` + 合成 Vault + PowerSync SQLite + `createT3BusinessTools` 工具注册面与权限校验；原生读取命中解析到受控 source、行范围续读、换库/版本/重复身份 `CONFLICT`、越权 `FORBIDDEN`、`knowledge_vault_locate` 返回绑定根路径且 detach 后不再返回）；`apps/desktop/src/main/modules/ai/__tests__/desktop-knowledge-source.adapter.spec.ts`（换库带双方 bindingId、版本冲突带期望/当前 hash、未绑定返回空、Missing 保留路径并报告状态）；`packages/repository/src/electron/local-vault-runtime.spec.ts`（重复稳定身份 `CONFLICT` 并列出路径）。
 
 ### 3.7 AI 会话与 Agent 归档
 

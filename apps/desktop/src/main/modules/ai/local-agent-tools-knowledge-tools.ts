@@ -226,6 +226,34 @@ function registerKnowledgeReadTools(
         };
       }),
   );
+  // Only a host that can resolve the binding registers this tool: the agent
+  // needs the real directory to read Markdown with its own file tools, while
+  // every write still goes through the note owner tools above.
+  if (!knowledge.describeVault) return;
+  const describeVault = knowledge.describeVault.bind(knowledge);
+  const vaultLocation = z.object({
+    bindingId: z.string().min(1).max(256),
+    knowledgeSpaceId: z.string().min(1).max(256),
+    displayName: z.string().min(1).max(256),
+    rootPath: z.string().min(1).max(4096),
+    health: z.enum(['Available', 'Missing', 'Unreadable']),
+    observedAt: z.number(),
+  });
+  server.registerTool(
+    'knowledge_vault_locate',
+    {
+      description:
+        'Return the absolute root path of the local Vault this Profile is bound to, with its observed health. Use that path with your own file tools to search and read Markdown directly, citing Vault-relative paths and line numbers. The path locates files only: create or edit notes exclusively through knowledge_note_create and knowledge_note_update, and never write through file or shell tools.',
+      inputSchema: z.object({}).strict(),
+      outputSchema: z.object({ vault: vaultLocation.nullable() }),
+      annotations,
+    },
+    () =>
+      read('knowledge_vault_locate', async () => {
+        const location = await describeVault(context.identityId);
+        return { vault: location ? vaultLocation.parse(location) : null };
+      }),
+  );
 }
 
 function registerKnowledgeNoteBindTool(

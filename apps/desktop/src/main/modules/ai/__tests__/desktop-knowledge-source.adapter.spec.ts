@@ -185,4 +185,37 @@ describe('DesktopKnowledgeSourceAdapter', () => {
     expect(localVault.scanVault).not.toHaveBeenCalled();
     expect(localVault.readNote).not.toHaveBeenCalled();
   });
+
+  it('locates the bound Vault root for the agent with its observed health', async () => {
+    const localVault = createLocalVaultPort();
+    const adapter = new DesktopKnowledgeSourceAdapter(localVault);
+
+    await expect(adapter.describeVault('owner')).resolves.toEqual({
+      bindingId: BINDING_ID,
+      knowledgeSpaceId: SPACE_ID,
+      displayName: 'Vault',
+      rootPath: '/vault',
+      health: 'Available',
+      observedAt: 1,
+    });
+    expect(localVault.readNote).not.toHaveBeenCalled();
+  });
+
+  it('reports no location without a binding and keeps an unavailable path discoverable', async () => {
+    await expect(
+      new DesktopKnowledgeSourceAdapter(createLocalVaultPort(false)).describeVault('owner'),
+    ).resolves.toBeNull();
+    const vault = createLocalVaultPort();
+    const snapshot = (await vault.getBinding())!;
+    vi.mocked(vault.getBinding).mockResolvedValue({
+      ...snapshot,
+      health: { ...snapshot.health, state: 'Missing', detail: 'Vault folder is missing' },
+    });
+    await expect(
+      new DesktopKnowledgeSourceAdapter(vault).describeVault('owner'),
+    ).resolves.toMatchObject({
+      rootPath: '/vault',
+      health: 'Missing',
+    });
+  });
 });

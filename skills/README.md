@@ -16,7 +16,7 @@ node skills/manage.mjs install /absolute/project memoflow-goal-review
 
 两项均以 [Agent Skills](https://agentskills.io/specification) 格式随源码分发，版本见各自的 metadata.version，遵循仓库 [MIT 许可](../LICENSE)。安装仅写入项目的 `.claude/skills/<name>`，不修改全局设置，不授予业务权限。仓库工程流程另见 [工程技能](../tools/agent-skills/README.md)。参考 OKF 的按需读取和保留出处做法，普通 Markdown 无需转换。没有原生技能支持的客户端不会自动加载，可手动提供指南并使用已授权的等价读取能力。独立客户端不能借此接入桌面工具。
 
-`memoflow-note-research` 对超出整篇读取上限的笔记改用 `knowledge_get` 的范围读取：按搜索结果提供的 `matchLines` 或从范围起点读取，原样传回 `nextRange`，每页核对来源与 `contentHash`；`partial` 为真时只声明已核实的范围，nextRange 为空也不代表已读全文。需要保留的文件名、行号范围与来源链接以实际返回为准，不自行换算偏移量。
+`memoflow-note-research` 对超出整篇读取上限的笔记改用 `knowledge_get` 的范围读取：按搜索结果提供的 `matchLines` 或从范围起点读取，原样传回 `nextRange`，每页核对来源与 `contentHash`；`partial` 为真时只声明已核实的范围，nextRange 为空也不代表已读全文。需要保留的文件名、行号范围与来源链接以实际返回为准，不自行换算偏移量。需要直接读取 Markdown 时，它先用 `knowledge_vault_locate` 取得当前 Profile 绑定 Vault 的 `rootPath` 与 `health`，再让 Agent 用自己的文件工具只读检索；未绑定或目录不可用时如实停止，写入仍只走业务工具。
 
 ## 验证边界
 
