@@ -301,7 +301,7 @@ it.each([
     scopes: undefined,
     valid: true,
     executable: false,
-    missing: ['WRITE_PORT_UNAVAILABLE', 'goals:write', 'tasks:write'],
+    missing: ['WRITE_PORT_UNAVAILABLE'],
   },
   { scopes: ['tasks:write'], valid: true, executable: false, missing: ['goals:write'] },
   { scopes: ['goals:write'], valid: true, executable: false, missing: ['tasks:write'] },
@@ -462,4 +462,146 @@ it('refuses a note candidate without knowledge:write before any owner write', as
   expect(result.failures).toEqual([expect.objectContaining({ code: 'INSUFFICIENT_SCOPE' })]);
   expect(ensureIdentity).not.toHaveBeenCalled();
   expect(f.options.writes.relationCreate).not.toHaveBeenCalled();
+});
+
+const noteObject = { type: 'note' as const, id: 'kdoc_00000000-0000-4000-8000-000000000001' };
+const candidateObject = {
+  candidate: { bindingId: 'vault', relativePath: 'note.md', contentHash: 'a'.repeat(64) },
+};
+function validateHandler(options: GoalPlanApplyOptions | undefined) {
+  const handlers = new Map<string, (input: any) => any>();
+  const server = {
+    registerTool: (name: string, _definition: unknown, handler: any) => handlers.set(name, handler),
+  };
+  registerGoalPlanTools(server as unknown as McpServer, options);
+  return handlers.get('goal_plan_validate')!;
+}
+function withPorts(f: ReturnType<typeof fixture>) {
+  f.options.writes.relationCreate = vi.fn(async (request) => ({
+    ...request,
+    id: 'edge',
+    createdAt: 1,
+  }));
+  f.options.writes.knowledgeEnsureIdentity = vi.fn(async () => noteObject);
+  return f;
+}
+const allScopes = ['goals:write', 'tasks:write', 'relations:write', 'knowledge:write'];
+const relationCases = [
+  {
+    name: 'ordinary relation without relations:write',
+    to: noteObject,
+    scopes: ['goals:write', 'tasks:write'],
+    ports: true,
+    missing: ['relations:write'],
+  },
+  {
+    name: 'ordinary relation without the relationCreate port',
+    to: noteObject,
+    scopes: allScopes,
+    ports: false,
+    missing: ['RELATION_CREATE_PORT_UNAVAILABLE'],
+  },
+  {
+    name: 'candidate note without knowledge:write',
+    to: candidateObject,
+    scopes: ['goals:write', 'tasks:write', 'relations:write'],
+    ports: true,
+    missing: ['knowledge:write'],
+  },
+  {
+    name: 'candidate note without the knowledgeEnsureIdentity port',
+    to: candidateObject,
+    scopes: allScopes,
+    ports: false,
+    missing: ['RELATION_CREATE_PORT_UNAVAILABLE', 'KNOWLEDGE_ENSURE_IDENTITY_PORT_UNAVAILABLE'],
+  },
+  {
+    name: 'candidate note without relations:write',
+    to: candidateObject,
+    scopes: ['goals:write', 'tasks:write', 'knowledge:write'],
+    ports: true,
+    missing: ['relations:write'],
+  },
+  {
+    name: 'candidate note with every scope and port',
+    to: candidateObject,
+    scopes: allScopes,
+    ports: true,
+    missing: [],
+  },
+];
+
+it.each(relationCases)(
+  'prechecks $name without writing and keeps apply in sync',
+  async ({ to, scopes, ports, missing }) => {
+    const f = fixture();
+    if (ports) withPorts(f);
+    const relationCreate = f.options.writes.relationCreate;
+    const ensureIdentity = f.options.writes.knowledgeEnsureIdentity;
+    f.options.authority = { ...f.options.authority, scopes };
+    const request = input();
+    request.plan.relations = [{ fromRef: 'goal', type: 'related', to }];
+    const result = validateHandler(f.options)({ plan: request.plan }).structuredContent;
+    expect(result.valid).toBe(true);
+    expect(result.apply.executable).toBe(missing.length === 0);
+    expect(result.apply.prerequisites.slice(0, -1)).toEqual(missing);
+    expect(result.apply.prerequisites.at(-1)).toContain('rechecked during apply');
+    const before = result.apply.prerequisites;
+    if (missing.length) {
+      const failed = await applyGoalPlan(request, f.options);
+      expect(failed).toMatchObject({
+        status: 'failed',
+        receipts: [],
+        failures: [{ code: 'INSUFFICIENT_SCOPE', retryable: false }],
+      });
+      expect(f.goalCreate).not.toHaveBeenCalled();
+      expect(f.keyResultCreate).not.toHaveBeenCalled();
+      expect(f.taskCreate).not.toHaveBeenCalled();
+      if (ports) {
+        expect(relationCreate).not.toHaveBeenCalled();
+        expect(ensureIdentity).not.toHaveBeenCalled();
+      } else {
+        expect(relationCreate).toBeUndefined();
+        expect(ensureIdentity).toBeUndefined();
+      }
+    } else {
+      expect((await applyGoalPlan(request, f.options)).status).toBe('success');
+      expect(relationCreate).toHaveBeenCalledTimes(1);
+    }
+    expect(
+      validateHandler(f.options)({ plan: request.plan }).structuredContent.apply.prerequisites,
+    ).toEqual(before);
+  },
+);
+
+it('separates valid input from executable precheck for invalid references', async () => {
+  const f = withPorts(fixture());
+  f.options.authority = { ...f.options.authority, scopes: allScopes };
+  const plan = input().plan;
+  plan.relations = [{ fromRef: 'task:missing', type: 'related', to: noteObject }];
+  const result = validateHandler(f.options)({ plan }).structuredContent;
+  expect(result.valid).toBe(false);
+  expect(result.apply).toEqual({
+    executable: false,
+    prerequisites: [
+      expect.stringContaining('Per-operation authorization is rechecked during apply'),
+    ],
+  });
+  expect(result.issues).toEqual([
+    { path: 'relations.0.fromRef', message: 'Unknown Goal or Task ref.' },
+  ]);
+  expect(f.goalCreate).not.toHaveBeenCalled();
+  expect(f.options.writes.relationCreate).not.toHaveBeenCalled();
+  await expect(
+    applyGoalPlan({ idempotencyKey: 'invalid-relation', plan }, f.options),
+  ).rejects.toThrow();
+  expect(f.goalCreate).not.toHaveBeenCalled();
+  expect(f.options.writes.relationCreate).not.toHaveBeenCalled();
+  const noOptions = validateHandler(undefined)({ plan: input().plan }).structuredContent;
+  expect(noOptions.valid).toBe(true);
+  expect(noOptions.apply.executable).toBe(false);
+  expect(noOptions.apply.prerequisites).toEqual([
+    'WRITE_PORT_UNAVAILABLE',
+    expect.stringContaining('rechecked during apply'),
+  ]);
 });

@@ -136,14 +136,21 @@ Goal 规划的默认链路是「当前 Agent 理解意图 → 规划 Goal、可�
 
 **提供 Skill 不等于宿主自动激活 Skill。** 宿主是否加载、注入和遵循指南由客户端决定；server instructions、工具描述与普通指南工具共同提供发现路径。没有原生 Ask User 的客户端可在当前文字对话中询问。
 
-| 工具                 | 必要 scope / 宿主                                         | 行为                                                                            |
-| -------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `workflow_guide_get` | 已认证连接；Local / Hosted                                | 返回业务指南，无模型调用和写入                                                  |
-| `goal_plan_validate` | 已认证连接；Local / Hosted                                | 校验计划结构、引用和字段；缺 KR/Task 只产生完整度提醒                           |
-| `goal_plan_apply`    | `goals:write`，含 Task 另需 `tasks:write`；Local / Hosted | 组合既有 owner 操作，逐项权限检查，返回实际回执和引用映射                       |
-| `goal_panel_present` | `goals:write`；有活动原生窗口的 Local Host                | 单次请求填入 Goal/KR 草稿，或打开已保存 Goal，然后交还用户；不保存、不创建 Task |
+| 工具                 | 必要 scope / 宿主                                                                                                                                                                    | 行为                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `workflow_guide_get` | 已认证连接；Local / Hosted                                                                                                                                                           | 返回业务指南，无模型调用和写入                                                      |
+| `goal_plan_validate` | 已认证连接；Local / Hosted                                                                                                                                                           | 校验计划结构、引用和字段；缺 KR/Task 只产生完整度提醒；另做无副作用预检，不读 owner |
+| `goal_plan_apply`    | `goals:write`；含 Task 另需 `tasks:write`；含关系另需 `relations:write` 与 `relationCreate` 端口；含候选笔记另需 `knowledge:write` 与 `knowledgeEnsureIdentity` 端口；Local / Hosted | 组合既有 owner 操作，逐项权限检查，返回实际回执和引用映射                           |
+| `goal_panel_present` | `goals:write`；有活动原生窗口的 Local Host                                                                                                                                           | 单次请求填入 Goal/KR 草稿，或打开已保存 Goal，然后交还用户；不保存、不创建 Task     |
 
 Hosted 的 read/write scopes 独立。当前 Local MCP 沿用本地凭证模型：连接认证提供 read transport 能力，只有写授权单列 `writeScopes`；读取与表单展示仍分别经过既有业务 permission checkpoint（如 `goal.read`），不新增第二套权限体系。
+
+`goal_plan_validate` 的 `valid` 只表示输入有效；`apply.executable` 仅在输入有效且当前连接已具备全部缺项（scope 与所需写端口）时为 `true`，仍不代替 `goal_plan_apply` 的逐项运行时授权。`apply.prerequisites` 按固定顺序列出缺项，末尾保留逐项授权需要的提示；未注册写端口时只报 `WRITE_PORT_UNAVAILABLE`：
+
+- Goal / KR 需 `goals:write`；含 Task 另需 `tasks:write`。
+- 含关系：缺 `relations:write` 或写端口未注册 `relationCreate`（报告 `RELATION_CREATE_PORT_UNAVAILABLE`）二者任一即不可执行。
+- 含候选笔记：另需 `knowledge:write` 与 `knowledgeEnsureIdentity`（缺失报告 `KNOWLEDGE_ENSURE_IDENTITY_PORT_UNAVAILABLE`）；它写入真实 Markdown 的稳定身份标记，属于 Knowledge 变更，不随关系授权一并给予。
+- 预检只读解析后的计划，不读 owner 数据也不写入；缺任一项时 `goal_plan_apply` 在首次 owner 写入前返回 `INSUFFICIENT_SCOPE`，并保持原有错误码、失败归属与逐步检查。
 
 `goal_plan_apply` 的 `plan` 使用 owner schema 组合，`tools/list` 为完整输入契约：
 

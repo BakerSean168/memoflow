@@ -4,6 +4,7 @@ import type { ExecutionContext } from '@memoflow/transport-contracts';
 import {
   GatewayGoalPlanApplySchema,
   GatewayGoalPlanResultSchema,
+  type GatewayGoalPlan,
   type GatewayGoalPlanApply,
   type GatewayGoalPlanResult,
 } from '../contracts/goal-plan';
@@ -42,6 +43,50 @@ export interface GoalPlanApplyOptions {
   call: ReadToolCall;
   signal?: AbortSignal;
   deadlineAt?: number;
+}
+
+/**
+ * Operation base of the shared plan precheck: only the write surface and the
+ * credential scopes are inspected, never owner state, so both `goal_plan_apply`
+ * and the read-only `goal_plan_validate` can reuse it without side effects.
+ */
+export interface GoalPlanPrecheckOptions {
+  writes: GatewayWritePort;
+  authority: Pick<GatewayWriteAuthority, 'scopes'>;
+}
+
+/**
+ * Deterministic prerequisites a parsed plan still lacks, in the same order the
+ * apply step checks them: write surface, every required scope, then the write
+ * port each scope can only work through. An absent entry means the utility
+ * surface cannot honor that step at all.
+ */
+export function missingGoalPlanPrerequisites(
+  plan: GatewayGoalPlan | undefined,
+  options: GoalPlanPrecheckOptions | undefined,
+): string[] {
+  if (!options) return ['WRITE_PORT_UNAVAILABLE'];
+  const { writes, authority } = options;
+  const missing: string[] = [];
+  const needScope = (scope: string) => {
+    if (!authority.scopes.includes(scope) && !missing.includes(scope)) missing.push(scope);
+  };
+  needScope('goals:write');
+  // No parsed plan means nothing beyond the write surface can be checked.
+  if (!plan) return missing;
+  if (plan.tasks.length) needScope('tasks:write');
+  if (plan.relations.length) {
+    needScope('relations:write');
+    if (!writes.relationCreate) missing.push('RELATION_CREATE_PORT_UNAVAILABLE');
+    // A note candidate writes a stable identity marker into real Markdown:
+    // that is a Knowledge mutation, not part of the relation grant.
+    if (plan.relations.some((relation) => 'candidate' in relation.to)) {
+      needScope('knowledge:write');
+      if (!writes.knowledgeEnsureIdentity)
+        missing.push('KNOWLEDGE_ENSURE_IDENTITY_PORT_UNAVAILABLE');
+    }
+  }
+  return missing;
 }
 
 function childKey(key: string, tool: StepTool, ref: string): string {
@@ -124,16 +169,7 @@ export async function applyGoalPlan(
   }
 
   // Validate the whole request and all required grants before the first owner write.
-  if (
-    !authority.scopes.includes('goals:write') ||
-    (tasks.length && !authority.scopes.includes('tasks:write')) ||
-    (plan.relations.length &&
-      (!authority.scopes.includes('relations:write') || !writes.relationCreate)) ||
-    // A note candidate writes a stable identity marker into real Markdown:
-    // that is a Knowledge mutation, not part of the relation grant.
-    (plan.relations.some((relation) => 'candidate' in relation.to) &&
-      (!authority.scopes.includes('knowledge:write') || !writes.knowledgeEnsureIdentity))
-  )
+  if (missingGoalPlanPrerequisites(plan, { writes, authority }).length)
     return fail('goal', plan.target.mode === 'create' ? 'goal_create' : 'goal_key_result_create', {
       code: 'INSUFFICIENT_SCOPE',
     });
