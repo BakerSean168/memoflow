@@ -2970,6 +2970,22 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/pairing-handshake.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/web/src/platform/mobile/pairing-http.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/pairing-invite.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13678,7 +13694,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 33
+      "fileCount": 35
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14776,7 +14792,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1231,
+    "unit": 1233,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,
