@@ -30,7 +30,12 @@ import { registerT3ReadOverviews } from './t3-read-overviews';
 
 type Dependencies = Pick<
   DesktopLocalAgentToolsDomains,
-  'schedules' | 'knowledgeNoteWrites' | 'bindKnowledgeNote' | 'relations'
+  | 'schedules'
+  | 'knowledgeNoteWrites'
+  | 'bindKnowledgeNote'
+  | 'relations'
+  | 'routineQuery'
+  | 'notifications'
 > & {
   db: IElectronDatabase;
   time: UserTimeContextPort;
@@ -57,8 +62,17 @@ const readScopes = [
   'schedules:read',
   'knowledge:read',
   'relations:read',
+  'routines:read',
+  'notifications:read',
 ];
-const writeScopes = ['goals:write', 'tasks:write', 'schedules:write', 'knowledge:write'];
+const writeScopes = [
+  'goals:write',
+  'tasks:write',
+  'schedules:write',
+  'knowledge:write',
+  'routines:write',
+  'notifications:write',
+];
 const publicError = z.union([GatewayFailureCodeSchema, GoalIntentCommitBlockCodeSchema]);
 type Tool = {
   description: string;
@@ -82,8 +96,17 @@ export function createT3BusinessTools(deps: Dependencies) {
     knowledgeNoteWrites,
     bindKnowledgeNote,
     relations,
+    routineQuery,
+    notifications,
   } = deps;
-  const domains = { schedules, knowledgeNoteWrites, bindKnowledgeNote, relations };
+  const domains = {
+    schedules,
+    knowledgeNoteWrites,
+    bindKnowledgeNote,
+    relations,
+    routineQuery,
+    notifications,
+  };
   const reads = createLocalAgentOwnerReadPorts(db, time, domains);
   const permissions = new PermissionLocalRepository(db);
 
@@ -195,6 +218,11 @@ export function createT3BusinessTools(deps: Dependencies) {
         tasks: reads.task,
         schedules: reads.schedule,
         relations: reads.relation,
+        // Routine reads run against the host-selected live Routine query
+        // projection, so an absent port removes the Routine tools instead of
+        // answering from a second, divergent owner.
+        routines: routineQuery ? reads.routine : undefined,
+        notifications: reads.notification,
       },
       context,
       { deadlineAt: context.deadlineAt, signal },

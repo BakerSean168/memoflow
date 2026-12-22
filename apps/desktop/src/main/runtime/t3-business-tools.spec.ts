@@ -12,6 +12,12 @@ import {
   CreateRelationReqSchema,
 } from '@memoflow/relation';
 import { KnowledgeDocumentIdSchema } from '@memoflow/repository-contracts';
+import { createRoutinePowerSyncRepositories } from '@memoflow/routine';
+import {
+  createInMemoryRoutineRuntimeContextStore,
+  createRoutineConfigurationQueryService,
+} from '@memoflow/routine/routine-runtime';
+import type { NotificationInboxPort } from '@memoflow/notification';
 import { DesktopKnowledgeSourceAdapter } from '../modules/ai/desktop-knowledge-source.adapter';
 import { DesktopKnowledgeNotePersistenceAdapter } from '../modules/ai/desktop-knowledge-note-persistence.adapter';
 import { LocalVaultKnowledgeDocumentRefResolver } from '../modules/relation/local-vault-knowledge-document-ref.resolver';
@@ -21,6 +27,7 @@ import { GatewayGoalReceiptSchema } from '@memoflow/agent-gateway';
 import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { createTimeContext } from '@memoflow/time';
 import { createT3BusinessTools, type T3BusinessCaller } from './t3-business-tools';
+import { routineNotificationToolNames } from './t3-routine-notification-tools';
 
 const identityId = 'IdentityId_00000000-0000-4000-8000-000000000001';
 const input = { idempotencyKey: 'create-1', goal: { name: 'Original' } };
@@ -1060,6 +1067,249 @@ describe('T3 built-in business tools', () => {
         expect.objectContaining({ operationId: 'knowledge.get', decision: 'deny' }),
         expect.objectContaining({ operationId: 'knowledge.search', decision: 'deny' }),
       ]),
+    );
+  });
+});
+
+const routineId = '5b5d8a2b-9934-4be8-8e07-3f62ed122e15';
+const notificationFact = {
+  id: 'notification-1',
+  workflowKey: 'routine',
+  topic: 'routine',
+  title: 'Review',
+  content: 'body',
+  type: 'Info',
+  category: 'System',
+  importance: 'Moderate',
+  urgency: 'Low',
+  isRead: false,
+  readAt: null,
+  archivedAt: null,
+  createdAt: 1,
+  updatedAt: 1,
+  version: 1,
+  relatedEntityType: null,
+  relatedEntityId: null,
+};
+
+/** Owner-port stub: the wiring, the scope and the receipt contract are under test. */
+function notificationInbox(): NotificationInboxPort {
+  return {
+    createNotification: vi.fn(async () => ({ ok: true, data: notificationFact })),
+    listNotifications: vi.fn(async () => ({
+      ok: true,
+      data: { items: [notificationFact], total: 1 },
+    })),
+    getNotification: vi.fn(async () => ({ ok: true, data: notificationFact })),
+    getUnreadCount: vi.fn(async () => ({ ok: true, data: { count: 3 } })),
+    getPreferences: vi.fn(async () => ({
+      ok: true,
+      data: {
+        globalChannels: {},
+        workflowOverrides: {},
+        quietHours: null,
+        version: 1,
+        updatedAt: 1,
+      },
+    })),
+    markAsRead: vi.fn(async () => ({
+      ok: true,
+      data: { ...notificationFact, isRead: true, readAt: 2 },
+    })),
+    markAsUnread: vi.fn(async () => ({ ok: true, data: notificationFact })),
+    updatePreferences: vi.fn(async () => ({
+      ok: true,
+      data: {
+        globalChannels: {},
+        workflowOverrides: {},
+        quietHours: null,
+        version: 2,
+        updatedAt: 2,
+      },
+    })),
+  } as unknown as NotificationInboxPort;
+}
+
+function routineFixture() {
+  const { db, sql, close } = createPowerSyncSqliteFixture();
+  cleanups.push(close);
+  const repositories = createRoutinePowerSyncRepositories(db);
+  // The host-selected Routine projection: the same live query the desktop
+  // Routine runtime owns, not a second divergent owner.
+  const routineQuery = createRoutineConfigurationQueryService({
+    occurrenceTruthStore: repositories.routineOccurrenceTruthStore,
+    routineProfileStore: repositories.routineProfileStore,
+    routinePreferencesStore: repositories.routinePreferencesStore,
+    runtimeContextStore: createInMemoryRoutineRuntimeContextStore(),
+    temporaryOverrideStore: repositories.routineTemporaryOverrideStore,
+    localRuntimeAvailable: true,
+  });
+  const notifications = notificationInbox();
+  const isActive = vi.fn(() => true);
+  const ask = vi.fn(async (_operationId: string) => 'allow' as const);
+  const caller: T3BusinessCaller = {
+    agentId: 'provider-1',
+    threadId: 'thread-1',
+    runId: 'run-1',
+    signal: new AbortController().signal,
+    ask,
+  };
+  const tools = createT3BusinessTools({
+    db,
+    identityId,
+    isActive,
+    time: {
+      getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+    },
+    routineQuery,
+    notifications,
+  });
+  return { ...tools, db, sql, ask, caller, isActive, routineQuery, notifications };
+}
+
+describe('T3 Routine and Notification business tools', () => {
+  it('publishes the isolated Routine and Notification tool set on the business surface', () => {
+    const { definitions } = routineFixture();
+    const names = definitions.map((tool) => tool.name);
+    expect(names).toEqual(expect.arrayContaining([...routineNotificationToolNames]));
+    expect(names.filter((name) => name.startsWith('routine_'))).toHaveLength(8);
+    expect(names.filter((name) => name.startsWith('notification_'))).toHaveLength(7);
+    // The deliberately unopened surfaces stay unopened: no action execution,
+    // no external send and no permanent notification deletion.
+    expect(names).not.toContain('notification_execute_action');
+    expect(names).not.toContain('notification_send_external');
+    expect(names).not.toContain('notification_delete');
+    expect(definitions.find((tool) => tool.name === 'routine_get')).toMatchObject({
+      readOnly: true,
+    });
+    expect(definitions.find((tool) => tool.name === 'routine_delete')).toMatchObject({
+      readOnly: false,
+    });
+    expect(definitions.find((tool) => tool.name === 'notification_mark_read')).toMatchObject({
+      readOnly: false,
+    });
+  });
+
+  it('removes both tool families when the host selects no owner port', () => {
+    const { definitions } = fixture();
+    const names = definitions.map((tool) => tool.name);
+    expect(names).not.toContain('routine_get');
+    expect(names).not.toContain('routine_create');
+    expect(names).not.toContain('notification_list');
+    expect(names).not.toContain('notification_mark_read');
+  });
+
+  it('reads an owned Routine through the real owner projection', async () => {
+    const { invoke, caller, sql } = routineFixture();
+    sql
+      .prepare(
+        `INSERT INTO routine_definitions(id, identity_id, name, description, enabled, trigger_json, version, created_at, updated_at)
+         VALUES (?, ?, 'Review', NULL, 1, NULL, 1, '2026-11-16T00:00:00.000Z', '2026-11-16T00:00:00.000Z')`,
+      )
+      .run(routineId, identityId);
+    await expect(invoke('routine_get', { id: routineId }, caller)).resolves.toMatchObject({
+      routine: { id: routineId, name: 'Review' },
+    });
+    await expect(invoke('routine_list', {}, caller)).resolves.toMatchObject({
+      items: [{ id: routineId }],
+    });
+    await expect(invoke('routine_get', { id: `${routineId}x` }, caller)).rejects.toThrow(
+      'VALIDATION_ERROR',
+    );
+  });
+
+  it('creates an owned Routine through the confirmed owner write', async () => {
+    const { invoke, caller, ask, sql } = routineFixture();
+    await expect(
+      invoke(
+        'routine_create',
+        {
+          idempotencyKey: 'routine-create-1',
+          name: 'Review',
+          trigger: {
+            type: 'WallClock',
+            localTime: '09:00',
+            timeZone: 'Asia/Shanghai',
+            startDate: '2026-12-23',
+          },
+        },
+        caller,
+      ),
+    ).resolves.toMatchObject({ receiptId: expect.any(String) });
+    expect(ask).toHaveBeenCalledWith('routine.create');
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM routine_definitions').get()).toMatchObject({
+      n: 1,
+    });
+  });
+
+  it('keeps a permanent Routine delete on the high-risk confirmation path', async () => {
+    const { invoke, caller, ask, db, sql } = routineFixture();
+    sql
+      .prepare(
+        `INSERT INTO routine_definitions(id, identity_id, name, description, enabled, trigger_json, version, created_at, updated_at)
+         VALUES (?, ?, 'Review', NULL, 1, NULL, 1, '2026-11-16T00:00:00.000Z', '2026-11-16T00:00:00.000Z')`,
+      )
+      .run(routineId, identityId);
+    await expect(
+      invoke(
+        'routine_delete',
+        { idempotencyKey: 'routine-delete-1', routineId, expectedVersion: 1 },
+        caller,
+      ),
+    ).resolves.toMatchObject({ result: { routineId } });
+    expect(ask).toHaveBeenCalledWith('routine.delete_permanent');
+    expect(await new PermissionLocalRepository(db).listAudit(identityId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ operationId: 'routine.delete_permanent', decision: 'allow' }),
+      ]),
+    );
+    sql
+      .prepare(
+        `INSERT INTO routine_definitions(id, identity_id, name, description, enabled, trigger_json, version, created_at, updated_at)
+         VALUES (?, ?, 'Review', NULL, 1, NULL, 1, '2026-11-16T00:00:00.000Z', '2026-11-16T00:00:00.000Z')`,
+      )
+      .run(routineId, identityId);
+    await expect(
+      invoke(
+        'routine_delete',
+        { idempotencyKey: 'routine-delete-2', routineId, expectedVersion: 1 },
+        { ...caller, ask: async () => 'deny' },
+      ),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM routine_definitions').get()).toMatchObject({
+      n: 1,
+    });
+  });
+
+  it('reads owned notifications and marks them read through the inbox owner', async () => {
+    const { invoke, caller, ask, notifications } = routineFixture();
+    await expect(invoke('notification_unread_count', {}, caller)).resolves.toEqual({ count: 3 });
+    await expect(invoke('notification_list', {}, caller)).resolves.toMatchObject({
+      items: [{ id: 'notification-1' }],
+      total: 1,
+    });
+    await expect(invoke('notification_preferences_get', {}, caller)).resolves.toMatchObject({
+      version: 1,
+    });
+    await expect(
+      invoke('notification_mark_read', { id: 'notification-1' }, caller),
+    ).resolves.toMatchObject({ id: 'notification-1', isRead: true });
+    expect(notifications.markAsRead).toHaveBeenCalledWith('notification-1', identityId);
+    expect(ask).toHaveBeenCalledWith('notification.update');
+  });
+
+  it('denies a notification read that the owner policy refuses', async () => {
+    const { invoke, caller, db } = routineFixture();
+    await new PermissionLocalRepository(db).saveRule(identityId, {
+      id: 'deny-notification',
+      agentId: caller.agentId,
+      object: 'notification',
+      action: 'read',
+      effect: 'deny',
+      source: 'user',
+    });
+    await expect(invoke('notification_unread_count', {}, caller)).rejects.toThrow(
+      'PERMISSION_DENIED',
     );
   });
 });
