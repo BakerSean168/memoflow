@@ -313,7 +313,7 @@ test('locked upstream transport uses token exchange, restricted payloads and nev
       response.end(
         JSON.stringify({
           access_token: 'admin-bearer-token',
-          issued_token_type: 'urn:t3:params:oauth:token-type:access_token',
+          issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
           token_type: 'Bearer',
           expires_in: 3600,
           scope: 'orchestration:read access:write',
@@ -389,7 +389,7 @@ test('locked upstream transport uses token exchange, restricted payloads and nev
       form.get('subject_token_type'),
       'urn:t3:params:oauth:token-type:environment-bootstrap',
     );
-    assert.equal(form.get('requested_token_type'), 'urn:t3:params:oauth:token-type:access_token');
+    assert.equal(form.get('requested_token_type'), 'urn:ietf:params:oauth:token-type:access_token');
 
     const issueRequest = requests.find((entry) => entry.url === '/api/auth/pairing-token');
     assert.equal(issueRequest.authorization, 'Bearer admin-bearer-token');
@@ -433,7 +433,7 @@ test('locked upstream transport refuses a response replaying the desktop bootstr
       response.end(
         JSON.stringify({
           access_token: 'admin-bearer-token',
-          issued_token_type: 'urn:t3:params:oauth:token-type:access_token',
+          issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
           token_type: 'Bearer',
           expires_in: 3600,
           scope: 'access:write',
@@ -461,6 +461,137 @@ test('locked upstream transport refuses a response replaying the desktop bootstr
     await assert.rejects(
       transport.issueOneTimeToken({ scopes: ['orchestration:read'] }),
       /returned a desktop credential/,
+    );
+  } finally {
+    await transport.close();
+    server.close();
+    await once(server, 'close');
+  }
+});
+
+test('locked upstream transport rejects an unexpected issued token type without minting a pairing credential', async () => {
+  const requests = [];
+  let issuedTokenType = 'urn:t3:params:oauth:token-type:access_token';
+  const server = createServer(async (request, response) => {
+    const body = await readBody(request);
+    requests.push({ url: request.url, authorization: request.headers.authorization, body });
+    response.setHeader('content-type', 'application/json');
+    response.end(
+      JSON.stringify({
+        access_token: 'admin-bearer-token',
+        ...(issuedTokenType === undefined ? {} : { issued_token_type: issuedTokenType }),
+        token_type: 'Bearer',
+        expires_in: 3600,
+      }),
+    );
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  const transport = createLockedUpstreamPairingTransport({
+    httpBaseUrl: `http://127.0.0.1:${port}`,
+    credential: 'desktop-bootstrap-secret',
+    expectedEnvironmentId: 'environment-a',
+  });
+  const rejectsUnexpected = (error) =>
+    error instanceof PairingAdapterError &&
+    error.code === 'PAIRING_UPSTREAM_INVALID' &&
+    /unexpected token type/.test(error.message) &&
+    !error.message.includes('desktop-bootstrap-secret') &&
+    !error.message.includes('admin-bearer-token');
+  try {
+    await assert.rejects(
+      transport.issueOneTimeToken({ scopes: ['orchestration:read'] }),
+      rejectsUnexpected,
+    );
+    issuedTokenType = undefined;
+    await assert.rejects(
+      transport.issueOneTimeToken({ scopes: ['orchestration:read'] }),
+      rejectsUnexpected,
+    );
+    assert.equal(
+      requests.some((entry) => entry.url === '/api/auth/pairing-token'),
+      false,
+    );
+  } finally {
+    await transport.close();
+    server.close();
+    await once(server, 'close');
+  }
+});
+
+test('locked upstream transport re-exchanges with a time-windowed bootstrap credential after the bearer expires', async () => {
+  const requests = [];
+  let clock = 1_700_000_000_000;
+  let bootstrapSequence = 0;
+  let grantSequence = 0;
+  const usedBootstrapTokens = new Set();
+  const server = createServer(async (request, response) => {
+    const body = await readBody(request);
+    requests.push({ url: request.url, authorization: request.headers.authorization, body });
+    response.setHeader('content-type', 'application/json');
+    if (request.url === '/oauth/token') {
+      const subjectToken = new URLSearchParams(body).get('subject_token');
+      if (usedBootstrapTokens.has(subjectToken)) {
+        response.statusCode = 401;
+        response.end(JSON.stringify({ error: 'bootstrap_expired' }));
+        return;
+      }
+      usedBootstrapTokens.add(subjectToken);
+      response.end(
+        JSON.stringify({
+          access_token: `admin-bearer-${usedBootstrapTokens.size}`,
+          issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      );
+      return;
+    }
+    grantSequence += 1;
+    response.end(
+      JSON.stringify({
+        id: `grant-rotating-${grantSequence}`,
+        credential: `PAIR${String(grantSequence).padStart(8, '0')}`,
+        expiresAt: '2026-12-23T12:05:00.000Z',
+      }),
+    );
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  const transport = createLockedUpstreamPairingTransport({
+    httpBaseUrl: `http://127.0.0.1:${port}`,
+    credential: async () => {
+      bootstrapSequence += 1;
+      return `bootstrap-${bootstrapSequence}`;
+    },
+    expectedEnvironmentId: 'environment-a',
+    now: () => clock,
+  });
+  try {
+    const first = await transport.issueOneTimeToken({ scopes: ['orchestration:read'] });
+    const second = await transport.issueOneTimeToken({ scopes: ['orchestration:read'] });
+    assert.equal(first.id, 'grant-rotating-1');
+    assert.equal(second.id, 'grant-rotating-2');
+    assert.equal(requests.filter((entry) => entry.url === '/oauth/token').length, 1);
+    assert.equal(bootstrapSequence, 1);
+
+    clock += 3600 * 1000;
+    const third = await transport.issueOneTimeToken({ scopes: ['orchestration:read'] });
+    assert.equal(third.id, 'grant-rotating-3');
+
+    const tokenRequests = requests.filter((entry) => entry.url === '/oauth/token');
+    assert.equal(tokenRequests.length, 2);
+    assert.deepEqual(
+      tokenRequests.map((entry) => new URLSearchParams(entry.body).get('subject_token')),
+      ['bootstrap-1', 'bootstrap-2'],
+    );
+    assert.deepEqual(
+      requests
+        .filter((entry) => entry.url === '/api/auth/pairing-token')
+        .map((entry) => entry.authorization),
+      ['Bearer admin-bearer-1', 'Bearer admin-bearer-1', 'Bearer admin-bearer-2'],
     );
   } finally {
     await transport.close();
