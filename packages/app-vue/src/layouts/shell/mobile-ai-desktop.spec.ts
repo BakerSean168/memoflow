@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createPairingInviteSecretRecord,
+  isPairingExpired,
   presentMobileAiPairing,
   resolveMobileAiGuideState,
   resolveMobilePairingScope,
@@ -104,5 +105,86 @@ describe('mobile pairing scope and projection', () => {
       expiresAt: null,
       reason: null,
     });
+  });
+
+  it('evaluates expiry truthfully for every projected kind', () => {
+    const now = Date.parse('2026-12-23T00:00:00.000Z');
+    const past = '2026-12-22T00:00:00.000Z';
+    const future = '2026-12-24T00:00:00.000Z';
+
+    expect(isPairingExpired(null, now)).toBe(false);
+    expect(isPairingExpired(presentMobileAiPairing(null), now)).toBe(false);
+    expect(
+      isPairingExpired(
+        presentMobileAiPairing({ kind: 'invite', baseUrl: 'http://desktop.test', expiresAt: past }),
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      isPairingExpired(
+        presentMobileAiPairing({
+          kind: 'invite',
+          baseUrl: 'http://desktop.test',
+          expiresAt: future,
+        }),
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isPairingExpired(
+        presentMobileAiPairing({
+          kind: 'session',
+          baseUrl: 'http://desktop.test',
+          sessionExpiresAt: past,
+        }),
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      isPairingExpired(
+        presentMobileAiPairing({ kind: 'legacy', baseUrl: 'http://desktop.test', expiresAt: past }),
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      isPairingExpired(
+        presentMobileAiPairing({
+          kind: 'exchange-pending',
+          baseUrl: 'http://desktop.test',
+        }),
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isPairingExpired(
+        presentMobileAiPairing({
+          kind: 'invalid',
+          baseUrl: 'http://desktop.test',
+          reason: 'expired',
+        }),
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      isPairingExpired(
+        presentMobileAiPairing({
+          kind: 'invalid',
+          baseUrl: 'http://desktop.test',
+          reason: 'rejected',
+        }),
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isPairingExpired(
+        presentMobileAiPairing({
+          kind: 'invalid',
+          baseUrl: 'http://desktop.test',
+          reason: 'exchange-unknown',
+        }),
+        now,
+      ),
+    ).toBe(false);
+    expect(isPairingExpired({ baseUrl: 'http://desktop.test', expiresAt: past }, now)).toBe(true);
   });
 });

@@ -162,16 +162,36 @@ export function presentMobileAiPairing(
 /**
  * 当前配对是否已到期（展示范围提示用）：到期后页面仍显示连接中但标注「已过期」，
  * 不自动伪造 ready，也不静默删除记录。
+ *
+ * 同时接受安全存储记录与页面投影视图，并按投影后的 kind 如实判定：
+ * - `invite` / `session` / `legacy`：有到期时间才按时间判定；
+ * - `invalid`：仅 `reason === 'expired'` 表示已过期，其余终态不冒充过期；
+ * - `exchange-pending`：没有到期证据，不判定为过期；
+ * - 空记录 / `kind === null` / `added === false`：未配对，不为过期。
  */
 export function isPairingExpired(
-  record: MobileAiPairingRecordLike | null | undefined,
+  record: MobileAiPairingRecordLike | MobileAiPairingView | null | undefined,
   now = Date.now(),
 ): boolean {
   if (!record) return false;
-  const rawExpiry = record.expiresAt ?? record.sessionExpiresAt;
-  if (!rawExpiry) return false;
-  const expiresAtMillis = Date.parse(rawExpiry);
-  return Number.isFinite(expiresAtMillis) && expiresAtMillis <= now;
+  if ('added' in record && record.added === false) return false;
+  switch (record.kind) {
+    case null:
+    case 'exchange-pending':
+      return false;
+    case 'invalid':
+      return record.reason === 'expired';
+    case 'legacy':
+    case 'invite':
+    case 'session':
+    case undefined: {
+      const rawExpiry =
+        record.expiresAt ?? ('sessionExpiresAt' in record ? record.sessionExpiresAt : null);
+      if (!rawExpiry) return false;
+      const expiresAtMillis = Date.parse(rawExpiry);
+      return Number.isFinite(expiresAtMillis) && expiresAtMillis <= now;
+    }
+  }
 }
 
 /**

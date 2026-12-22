@@ -70,7 +70,9 @@ describe('pairing scope and key derivation', () => {
       profile: 'account-1',
     });
     expect(
-      isLegacyPairingStorageKey(pairingScopeKey({ serverOrigin: SERVER_A, identityId: 'account-1' })),
+      isLegacyPairingStorageKey(
+        pairingScopeKey({ serverOrigin: SERVER_A, identityId: 'account-1' }),
+      ),
     ).toBe(false);
   });
 });
@@ -163,7 +165,9 @@ describe('legacy v1 deserialization and migration', () => {
     expect(deserializeLegacyPairingCredential(JSON.stringify(legacy))).toEqual(legacy);
     expect(deserializeLegacyPairingCredential('{"version":1}')).toBeNull();
     expect(deserializeLegacyPairingCredential('bad-json')).toBeNull();
-    expect(deserializeLegacyPairingCredential(JSON.stringify({ ...legacy, version: 2 }))).toBeNull();
+    expect(
+      deserializeLegacyPairingCredential(JSON.stringify({ ...legacy, version: 2 })),
+    ).toBeNull();
   });
 
   it('migrates only when the legacy origin explicitly matches the current MemoFlow server and identity', () => {

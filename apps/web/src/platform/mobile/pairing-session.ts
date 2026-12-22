@@ -18,11 +18,7 @@
  * be migrated only when its ownership of the current MemoFlow server can be
  * proved. Ambiguous records are never copied across servers and never guessed.
  */
-import type {
-  PairingBinding,
-  PairingScope,
-  PairingSecretRecord,
-} from '@memoflow/app-vue/web-core';
+import type { PairingBinding, PairingScope, PairingSecretRecord } from '@memoflow/app-vue/web-core';
 
 export const PAIRING_STORAGE_NAMESPACE_V2 = 'memoflow.pairing.v2';
 /** Legacy v1 keys were `memoflow.pairing.<server-origin>.<profile>`. */
@@ -53,7 +49,9 @@ export function normalizePairingOrigin(value: string): string {
  * True only for a resolved account identity. The placeholder `default` identity
  * must never be used to initiate a real handshake or persist a pairing session.
  */
-export function isResolvedPairingIdentity(identityId: string | null | undefined): identityId is string {
+export function isResolvedPairingIdentity(
+  identityId: string | null | undefined,
+): identityId is string {
   if (typeof identityId !== 'string') return false;
   const trimmed = identityId.trim();
   return trimmed.length > 0 && trimmed !== PAIRING_DEFAULT_IDENTITY;
@@ -232,7 +230,13 @@ export function deserializePairingSecretRecord(
       if (!hasExclusiveSecretFields(value, ['credential', 'expiresAt'])) return null;
       if (!isNonEmptyString(value.credential) || !isNonEmptyString(value.expiresAt)) return null;
       if (!Number.isFinite(Date.parse(value.expiresAt as string))) return null;
-      return { version: 2, kind: 'invite', ...binding, credential: value.credential, expiresAt: value.expiresAt };
+      return {
+        version: 2,
+        kind: 'invite',
+        ...binding,
+        credential: value.credential,
+        expiresAt: value.expiresAt,
+      };
     }
     case 'exchange-pending': {
       if (!hasExclusiveSecretFields(value, ['startedAt'])) return null;
