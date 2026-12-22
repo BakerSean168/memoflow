@@ -38,10 +38,13 @@ try {
   for (const name of ['memoflow-note-research', 'memoflow-goal-review']) {
     const source = join(bundle, name, 'SKILL.md');
     const current = readFileSync(source, 'utf8');
-    writeFileSync(
-      source,
-      current.replace(/^description: .*$/m, 'description: Previous').replace('1.0.0', '0.9.0'),
-    );
+    // Build the previous-release fixture from the metadata.version field, not a fixed release string.
+    const previous = current
+      .replace(/^description: .*$/m, 'description: Previous')
+      .replace(/(\n  version: ['"])[^'"]+(['"])/, '$10.9.0$2');
+    assert.notEqual(previous, current);
+    assert.notEqual(previous, current.replace(/^description: .*$/m, 'description: Previous'));
+    writeFileSync(source, previous);
     manage('install', name);
     assert.equal((await discover())[0].description, 'Previous');
     assert.throws(() => manage('install', name));
