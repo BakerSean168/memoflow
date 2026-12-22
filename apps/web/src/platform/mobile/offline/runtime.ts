@@ -29,6 +29,7 @@ import { error } from '@memoflow/transport-contracts/result';
 import type { composeTaskGoal } from './compose-task-goal';
 import type { composeGoal } from './compose-goal';
 import type { composeSchedule } from './compose-schedule';
+import type { composeNotification } from './compose-notification';
 import { boundIdentity } from './offline-context';
 import { createOfflineTaskClient } from './offline-task-client';
 
@@ -51,6 +52,7 @@ export interface MobileTaskOfflineRuntime {
   readonly taskClient: ReturnType<typeof createOfflineTaskClient>;
   readonly goalClient?: Awaited<ReturnType<typeof composeGoal>>['client'];
   readonly scheduleClient?: Awaited<ReturnType<typeof composeSchedule>>['client'];
+  readonly notificationClient?: Awaited<ReturnType<typeof composeNotification>>['client'];
   readonly taskInstance: TaskModuleInstance;
   readonly startupTiming: MobileTaskStartupTiming;
   isConnected(): boolean;
@@ -211,10 +213,11 @@ export async function initMobileTaskOffline(
   const activeIdentity = boundIdentity(identityAtBoot, options.getIdentityId);
   const identityScope = () => (disposed ? '' : activeIdentity());
   let schedule: Awaited<ReturnType<typeof composeSchedule>> | undefined;
+  let notification: Awaited<ReturnType<typeof composeNotification>> | undefined;
   let linkage: ReturnType<typeof composeTaskGoal> | undefined;
 
   const invalidate = (
-    target: 'task-plan' | 'task-occurrence' | 'goal-home' | 'schedule-calendar',
+    target: 'task-plan' | 'task-occurrence' | 'goal-home' | 'schedule-calendar' | 'notification',
     source: 'powersync' | 'reconnect' | 'mutation',
   ) => {
     const state = getWebServerStateRuntime();
@@ -237,7 +240,10 @@ export async function initMobileTaskOffline(
   };
 
   const watchAbort = new AbortController();
-  const startWatch = (sql: string, module: 'task' | 'goal' | 'schedule' = 'task') => {
+  const startWatch = (
+    sql: string,
+    module: 'task' | 'goal' | 'schedule' | 'notification' = 'task',
+  ) => {
     void (async () => {
       let first = true;
       try {
@@ -247,7 +253,8 @@ export async function initMobileTaskOffline(
           if (!first) {
             if (module === 'task') invalidateTask('powersync');
             else if (module === 'goal') invalidate('goal-home', 'powersync');
-            else invalidate('schedule-calendar', 'powersync');
+            else if (module === 'schedule') invalidate('schedule-calendar', 'powersync');
+            else invalidate('notification', 'powersync');
           }
           first = false;
         }
@@ -272,6 +279,7 @@ export async function initMobileTaskOffline(
         invalidateTask('reconnect');
         if (goal) invalidate('goal-home', 'reconnect');
         if (schedule) invalidate('schedule-calendar', 'reconnect');
+        if (notification) invalidate('notification', 'reconnect');
       } catch (error) {
         connected = false;
         warn('sync connect failed; local database stays available', error);
@@ -333,6 +341,32 @@ export async function initMobileTaskOffline(
   }
   if (schedule) {
     startWatch('SELECT id, version, updated_at FROM schedules ORDER BY id', 'schedule');
+  }
+  const requestNotificationSync = () => {
+    syncNow();
+    if (notification) invalidate('notification', 'mutation');
+  };
+  try {
+    const { composeNotification } = await import('./compose-notification');
+    notification = await composeNotification(
+      electronDb,
+      userTimeContextPort,
+      identityScope,
+      requestNotificationSync,
+    );
+  } catch (cause) {
+    warn(
+      'Notification offline initialization failed; Task, Goal and Schedule remain available',
+      cause,
+    );
+  }
+  if (notification) {
+    startWatch('SELECT id, version, updated_at FROM notifications ORDER BY id', 'notification');
+    startWatch(
+      'SELECT id, version, updated_at FROM notification_preferences ORDER BY id',
+      'notification',
+    );
+    startWatch('SELECT id, occurred_at FROM notification_interactions ORDER BY id', 'notification');
   }
 
   const onForegroundChange = (isActive: boolean) => {
@@ -410,6 +444,7 @@ export async function initMobileTaskOffline(
     taskClient,
     goalClient: goal?.client,
     scheduleClient: schedule?.client,
+    notificationClient: notification?.client,
     taskInstance,
     startupTiming,
     isConnected: () => connected,
@@ -439,15 +474,19 @@ export async function initMobileTaskOffline(
       if (connected) await db.disconnect().catch(() => undefined);
       connected = false;
       try {
-        schedule?.dispose();
+        notification?.dispose();
       } finally {
         try {
-          goal?.dispose();
+          schedule?.dispose();
         } finally {
           try {
-            await taskInstance.dispose();
+            goal?.dispose();
           } finally {
-            await db.close();
+            try {
+              await taskInstance.dispose();
+            } finally {
+              await db.close();
+            }
           }
         }
       }

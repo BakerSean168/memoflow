@@ -90,10 +90,13 @@ const goalKnowledgeService = createLazyService(async () => {
   return createGoalKnowledgeHttpClient(getResultHttpClient());
 });
 
-const notificationService = createLazyService(async () => {
-  const { createNotificationHttpClient } = await import('@memoflow/notification-client');
-  return createNotificationHttpClient(getResultHttpClient());
-});
+const notificationService = createOfflineService(
+  async () => {
+    const { createNotificationHttpClient } = await import('@memoflow/notification-client');
+    return createNotificationHttpClient(getResultHttpClient());
+  },
+  () => getMobileTaskOfflineRuntime()?.notificationClient,
+);
 
 export function executeWebNotificationAction(request: ExecuteNotificationActionReq) {
   return notificationService.executeAction(request);
