@@ -1,11 +1,19 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLocalVaultRuntime } from '@memoflow/repository/electron';
 import { createSchedulePowerSyncModule } from '@memoflow/schedule';
 import { createSchedulerPowerSyncRepositories } from '@memoflow/scheduler';
+import {
+  PowerSyncRelationRepository,
+  RelationService,
+  CreateRelationReqSchema,
+} from '@memoflow/relation';
+import { KnowledgeDocumentIdSchema } from '@memoflow/repository-contracts';
 import { DesktopKnowledgeSourceAdapter } from '../modules/ai/desktop-knowledge-source.adapter';
 import { DesktopKnowledgeNotePersistenceAdapter } from '../modules/ai/desktop-knowledge-note-persistence.adapter';
+import { LocalVaultKnowledgeDocumentRefResolver } from '../modules/relation/local-vault-knowledge-document-ref.resolver';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PermissionLocalRepository } from '@memoflow/ai';
 import { GatewayGoalReceiptSchema } from '@memoflow/agent-gateway';
@@ -161,9 +169,9 @@ describe('T3 built-in business tools', () => {
         'knowledge_note_bind',
       ]),
     );
-    expect(names.every((name) => /^(goal|task|schedule|knowledge|workspace)_/.test(name))).toBe(
-      true,
-    );
+    expect(
+      names.every((name) => /^(goal|task|schedule|knowledge|workspace|relation)_/.test(name)),
+    ).toBe(true);
     expect(definitions.find((tool) => tool.name === 'goal_create')).toMatchObject({
       readOnly: false,
       inputSchema: {
@@ -451,6 +459,160 @@ describe('T3 built-in business tools', () => {
     await expect(invoke('knowledge_search', { query: 'notes' }, caller)).rejects.toThrow(
       'FORBIDDEN',
     );
+  });
+
+  it('lists explicitly linked Goal and Task notes through the relation owner and hides unreadable peers', async () => {
+    const { db, sql, close } = createPowerSyncSqliteFixture();
+    cleanups.push(close);
+    const root = await mkdtemp(join(tmpdir(), 'memoflow-t3-linked-notes-'));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const directory = join(root, 'vault');
+    await mkdir(directory);
+    const vault = createLocalVaultRuntime({
+      bindingFilePath: join(root, 'binding.json'),
+      writeLedgerFilePath: join(root, 'ledger.json'),
+      localProfileId: 'p_fixture',
+      platform: { selectDirectory: async () => directory, openExternal: async () => {} },
+    });
+    cleanups.push(() => vault.dispose());
+    const notePath = join(directory, 'Linked.md');
+    await writeFile(notePath, '---\ntitle: Linked\n---\n\n# Linked\n');
+    const snapshot = await vault.selectVault();
+    // A note needs its durable document identity before a relation can target it.
+    const identity = await vault.ensureStableDocumentIdentity({
+      bindingId: snapshot!.binding.id,
+      relativePath: 'Linked.md',
+      expectedContentHash: createHash('sha256')
+        .update(await readFile(notePath, 'utf8'))
+        .digest('hex'),
+    });
+    const noteId = KnowledgeDocumentIdSchema.parse(identity.documentId);
+    const relationService = new RelationService(new PowerSyncRelationRepository(db));
+    const { invoke, definitions } = createT3BusinessTools({
+      db,
+      identityId,
+      isActive: () => true,
+      time: {
+        getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+      },
+      knowledge: new DesktopKnowledgeSourceAdapter(vault),
+      knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vault),
+      relations: {
+        service: relationService,
+        knowledge: new LocalVaultKnowledgeDocumentRefResolver(vault),
+      },
+    });
+    const caller: T3BusinessCaller = {
+      agentId: 'agent',
+      threadId: 'thread',
+      runId: 'run',
+      signal: new AbortController().signal,
+      ask: async () => 'allow',
+    };
+    const goalId = GatewayGoalReceiptSchema.parse(
+      await invoke(
+        'goal_create',
+        { idempotencyKey: 'linked-goal', goal: { name: 'Linked goal' } },
+        caller,
+      ),
+    ).result.goalId;
+    const taskId = 'ITaskPlanId_00000000-0000-4000-8000-000000000777';
+    sql
+      .prepare(
+        "INSERT INTO task_plans(id,identity_id,name,status,outcome,completion_policy,importance,schedule,version,created_at,updated_at) VALUES(?,?,'Linked task','Active','Open','AllowCorrection','Moderate',?,1,'2026-10-01T00:00:00Z','2026-10-01T00:00:00Z')",
+      )
+      .run(
+        taskId,
+        identityId,
+        JSON.stringify({ kind: 'OneTime', date: '2026-11-02', timing: { kind: 'AllDay' } }),
+      );
+    const link = (subject: unknown, object: unknown) =>
+      relationService.add(
+        identityId,
+        CreateRelationReqSchema.parse({ subject, relationType: 'related', object }),
+      );
+    const goalEdge = await link(
+      { type: 'goal', id: goalId },
+      { type: 'note', id: identity.documentId },
+    );
+    const taskEdge = await link(
+      { type: 'task', id: taskId },
+      { type: 'note', id: identity.documentId },
+    );
+    // A real edge to a note this Vault cannot resolve must be stored but hidden.
+    await link(
+      { type: 'goal', id: goalId },
+      { type: 'note', id: 'kdoc_00000000-0000-4000-8000-0000000000ff' },
+    );
+    expect(
+      sql.prepare('SELECT COUNT(*) AS n FROM relations WHERE subject_id = ?').get(goalId),
+    ).toMatchObject({ n: 2 });
+
+    expect(definitions.map((tool) => tool.name)).toContain('relation_neighbors');
+    await expect(
+      invoke(
+        'relation_neighbors',
+        { node: { type: 'goal', id: goalId }, targetType: 'knowledge' },
+        caller,
+      ),
+    ).resolves.toMatchObject({
+      items: [
+        {
+          relationId: goalEdge.id,
+          relationType: 'related',
+          direction: 'outgoing',
+          targetNode: { type: 'knowledge', id: identity.documentId },
+        },
+      ],
+      hasMore: false,
+      nextCursor: null,
+    });
+    await expect(
+      invoke(
+        'relation_neighbors',
+        { node: { type: 'task', id: taskId }, targetType: 'knowledge' },
+        caller,
+      ),
+    ).resolves.toMatchObject({
+      items: [
+        {
+          relationId: taskEdge.id,
+          targetNode: { type: 'knowledge', id: identity.documentId },
+        },
+      ],
+    });
+    const reverse = await invoke(
+      'relation_neighbors',
+      { node: { type: 'knowledge', id: identity.documentId }, direction: 'incoming' },
+      caller,
+    );
+    expect(reverse.items.map((item) => item.targetNode)).toEqual(
+      expect.arrayContaining([
+        { type: 'goal', id: goalId },
+        { type: 'task', id: taskId },
+      ]),
+    );
+    expect(reverse.items.every((item) => item.direction === 'incoming')).toBe(true);
+    // No matching relation type is an explicit empty page, never a guessed edge.
+    await expect(
+      invoke(
+        'relation_neighbors',
+        { node: { type: 'goal', id: goalId }, relationType: 'depends_on' },
+        caller,
+      ),
+    ).resolves.toMatchObject({ items: [], hasMore: false });
+
+    await new PermissionLocalRepository(db).saveRule(identityId, {
+      id: 'deny-relation',
+      agentId: caller.agentId,
+      object: 'relation',
+      action: 'read',
+      effect: 'deny',
+      source: 'user',
+    });
+    await expect(
+      invoke('relation_neighbors', { node: { type: 'goal', id: goalId } }, caller),
+    ).rejects.toThrow('PERMISSION_DENIED');
   });
 });
 
