@@ -40,3 +40,7 @@ export { createGoalTransportHandlers } from '../server/transport/goal.transport-
 export { GoalController } from '../server/transport/goal.controller';
 export { Goal } from '../server/domain/aggregates/goal';
 export { GoalRecord } from '../server/domain/aggregates/goal-record';
+export {
+  GoalWorkspaceQueryService,
+  type GoalWorkspaceQueryServiceDependencies,
+} from '../server/application/services/goal-workspace-query.service';

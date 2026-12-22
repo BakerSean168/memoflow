@@ -25,6 +25,8 @@ import type { WebRuntime } from '../runtime';
 import { getWebServerStateRuntime } from '../../server-state';
 import { mobileDatabaseFilename } from './db-filename';
 import { MobilePowerSyncConnector } from './connector';
+import type { composeGoal } from './compose-goal';
+import { boundIdentity } from './offline-context';
 import { createOfflineTaskClient } from './offline-task-client';
 
 export interface MobileTaskStartupTiming {
@@ -44,6 +46,7 @@ export interface MobileTaskOfflineRuntime {
   readonly db: PowerSyncDatabase;
   readonly dbFilename: string;
   readonly taskClient: ReturnType<typeof createOfflineTaskClient>;
+  readonly goalClient?: Awaited<ReturnType<typeof composeGoal>>['client'];
   readonly taskInstance: TaskModuleInstance;
   readonly startupTiming: MobileTaskStartupTiming;
   isConnected(): boolean;
@@ -127,7 +130,7 @@ function addCapacitorAppListener(listener: (isActive: boolean) => void): Listene
     const handle = app.addListener('appStateChange', (state) => listener(state.isActive));
     return {
       remove() {
-        void Promise.resolve(handle)
+        return Promise.resolve(handle)
           .then((resolved) => resolved?.remove?.())
           .catch(() => undefined);
       },
@@ -143,6 +146,7 @@ export async function initMobileTaskOffline(
   if (currentRuntime) return currentRuntime;
   const initStartedAt = performance.now();
   const identityAtBoot = options.getIdentityId();
+  if (!identityAtBoot.trim()) return null;
   const dbFilename = await mobileDatabaseFilename({
     serverBaseUrl: options.runtime.selection.baseUrl ?? options.runtime.authBaseUrl,
     profile: options.profile ?? 'default',
@@ -161,12 +165,13 @@ export async function initMobileTaskOffline(
 
   const factoryStartedAt = performance.now();
   const electronDb = asElectronDatabase(db);
+  const userTimeContextPort = createTimeContextPort();
   const repositories = createTaskPowerSyncRepositories(electronDb);
   const taskInstance = createTaskModule({
     taskPlanRepository: repositories.taskPlanRepository,
     taskOccurrenceRepository: repositories.taskOccurrenceRepository,
     taskWriteTransactionRunner: repositories.taskWriteTransactionRunner,
-    userTimeContextPort: createTimeContextPort(),
+    userTimeContextPort,
     runtimeContributions: [createTaskRuntimeContribution()],
   });
   await taskInstance.start();
@@ -189,10 +194,12 @@ export async function initMobileTaskOffline(
   });
   let watchFirstFrameSettled = false;
 
-  const identityScope = () => options.getIdentityId() || identityAtBoot;
+  const activeIdentity = boundIdentity(identityAtBoot, options.getIdentityId);
+  const identityScope = () => (disposed ? '' : activeIdentity());
+  let goal: Awaited<ReturnType<typeof composeGoal>> | undefined;
 
   const invalidate = (
-    target: 'task-plan' | 'task-occurrence',
+    target: 'task-plan' | 'task-occurrence' | 'goal-home',
     source: 'powersync' | 'reconnect',
   ) => {
     const state = getWebServerStateRuntime();
@@ -215,20 +222,23 @@ export async function initMobileTaskOffline(
   };
 
   const watchAbort = new AbortController();
-  const startWatch = (sql: string) => {
+  const startWatch = (sql: string, module: 'task' | 'goal' = 'task') => {
     void (async () => {
       let first = true;
       try {
         for await (const _frame of db.watch(sql, [], { signal: watchAbort.signal })) {
           if (watchAbort.signal.aborted) break;
-          markWatchFirstFrame();
-          if (!first) invalidateTask('powersync');
+          if (module === 'task') markWatchFirstFrame();
+          if (!first) {
+            if (module === 'task') invalidateTask('powersync');
+            else invalidate('goal-home', 'powersync');
+          }
           first = false;
         }
       } catch (error) {
-        if (!watchAbort.signal.aborted) warn('task watch failed', error);
+        if (!watchAbort.signal.aborted) warn(`${module} watch failed`, error);
       } finally {
-        markWatchFirstFrame();
+        if (module === 'task') markWatchFirstFrame();
       }
     })();
   };
@@ -244,6 +254,7 @@ export async function initMobileTaskOffline(
         connected = true;
         log('sync connector attached', { online, foreground });
         invalidateTask('reconnect');
+        if (goal) invalidate('goal-home', 'reconnect');
       } catch (error) {
         connected = false;
         warn('sync connect failed; local database stays available', error);
@@ -264,6 +275,23 @@ export async function initMobileTaskOffline(
       }
     });
   };
+
+  const requestSync = (reason?: string) => {
+    if (reason) log(`sync requested (${reason})`);
+    syncNow();
+  };
+  try {
+    const { composeGoal } = await import('./compose-goal');
+    goal = await composeGoal(electronDb, userTimeContextPort, identityScope, requestSync);
+  } catch (cause) {
+    warn('Goal offline initialization failed; Task remains available', cause);
+  }
+  if (goal) {
+    startWatch('SELECT id, version, updated_at, deleted_at FROM goals ORDER BY id', 'goal');
+    for (const table of ['key_results', 'goal_records', 'goal_reviews']) {
+      startWatch(`SELECT id, updated_at FROM ${table} ORDER BY id`, 'goal');
+    }
+  }
 
   const onForegroundChange = (isActive: boolean) => {
     const next = isActive;
@@ -298,7 +326,7 @@ export async function initMobileTaskOffline(
     instance: taskInstance,
     planRepository: repositories.taskPlanRepository,
     occurrenceRepository: repositories.taskOccurrenceRepository,
-    userTimeContextPort: createTimeContextPort(),
+    userTimeContextPort,
     getIdentityId: identityScope,
     onMutation: () => syncNow(),
   });
@@ -334,15 +362,13 @@ export async function initMobileTaskOffline(
     db,
     dbFilename,
     taskClient,
+    goalClient: goal?.client,
     taskInstance,
     startupTiming,
     isConnected: () => connected,
     isForeground: () => foreground,
     isOnline: () => online,
-    requestSync: (reason?: string) => {
-      if (reason) log(`sync requested (${reason})`);
-      syncNow();
-    },
+    requestSync,
     async getPendingUploadCount() {
       const row = await db.get<{ count: number }>(
         "SELECT COUNT(*) AS count FROM ps_crud WHERE json_extract(data, '$.type') NOT IN ('accounts', 'ai_conversation_attention', 'ai_provider_configs', 'ai_provider_onboarding_sessions', 'ai_provider_secrets', 'ai_local_agent_connections', 'ai_local_conversations', 'ai_local_conversation_items', 'ai_local_mcp_clients', 'ai_local_gateway_audit', 'task_goal_outbox')",
@@ -352,8 +378,9 @@ export async function initMobileTaskOffline(
     async shutdown() {
       if (disposed) return;
       disposed = true;
+      if (currentRuntime === runtime) currentRuntime = null;
       watchAbort.abort();
-      appListener?.remove();
+      const removing = appListener?.remove();
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }
@@ -361,12 +388,18 @@ export async function initMobileTaskOffline(
         window.removeEventListener('online', onOnline);
         window.removeEventListener('offline', onOffline);
       }
-      await lifecycleTail;
+      await Promise.all([lifecycleTail, removing]);
       if (connected) await db.disconnect().catch(() => undefined);
       connected = false;
-      await taskInstance.dispose();
-      await db.close();
-      if (currentRuntime === runtime) currentRuntime = null;
+      try {
+        goal?.dispose();
+      } finally {
+        try {
+          await taskInstance.dispose();
+        } finally {
+          await db.close();
+        }
+      }
     },
   };
   currentRuntime = runtime;
