@@ -2986,7 +2986,23 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/t3/channel.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/t3/native-websocket.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/web/src/platform/mobile/t3/thread-stream.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/web/vitest.config.ts"
@@ -13678,7 +13694,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 33
+      "fileCount": 35
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14776,7 +14792,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1231,
+    "unit": 1233,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,
