@@ -174,13 +174,11 @@ export interface SettingShellStore {
 }
 
 /**
- * External MCP memory service settings port (#1673, M19).
+ * Settings renderer host contract.
  *
- * Structural mirror of the AI client seam's `MemoryServiceSettingsClient`, built
- * from the public `@memoflow/ai-contracts` DTOs. Declared locally so
- * `setting-ui` keeps zero production dependency on `@memoflow/ai-client`
- * (#1677 Phase 0 dependency hygiene); the renderer composition root binds the
- * real implementation.
+ * Declared locally so `setting-ui` keeps zero production dependency on
+ * `@memoflow/ai-client` (#1677 Phase 0 dependency hygiene); the renderer
+ * composition root binds the real implementation.
  */
 export interface SettingUiHost extends PlatformRendererHost {
   SETTING_SERVICE_KEY: InjectionKey<SettingClientPort>;

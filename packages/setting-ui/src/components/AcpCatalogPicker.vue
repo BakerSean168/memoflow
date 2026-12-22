@@ -128,7 +128,7 @@ onMounted(() => {
     >
       <span>{{ t('setting.agentInstances.acpCatalog.unavailable') }}</span>
       <Button type="button" variant="ghost" size="sm" class="h-7 text-xs" @click="loadRegistry">
-        {{ t('aiAssistant.memory.retry') }}
+        {{ t('common.retry') }}
       </Button>
     </div>
     <p
