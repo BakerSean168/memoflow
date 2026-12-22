@@ -24,6 +24,7 @@ export {
   RUNTIME_SERVER_ADDRESS_KEY,
   MOBILE_PAIRING_STORE_KEY,
   MOBILE_PAIRING_PARSER_KEY,
+  MOBILE_PAIRING_DEEPLINK_KEY,
   type MobilePairingCredentialRecord,
   type MobilePairingCredentialStore,
   type MobilePairingInviteLikeRecord,
@@ -31,6 +32,8 @@ export {
   type MobilePairingInviteParseOutcome,
   type MobilePairingInviteParserPort,
   type MobilePairingParsedInvite,
+  type MobilePairingDeepLinkEvent,
+  type MobilePairingDeepLinkPort,
   ACCOUNT_AVATAR_STORE_KEY,
   CLOUD_AVATAR_SYNC_STORE_KEY,
 } from './di/keys';

@@ -2962,6 +2962,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/pairing-deeplink.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/pairing-invite.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13654,7 +13662,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 30
+      "fileCount": 31
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14752,7 +14760,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1228,
+    "unit": 1229,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,

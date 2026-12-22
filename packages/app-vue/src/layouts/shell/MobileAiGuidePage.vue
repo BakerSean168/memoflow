@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Link2, MessageSquare, Server, X } from '@lucide/vue';
 import { Button, Textarea } from '@memoflow/ui-vue-shadcn';
 import { useAuthenticationStore } from '@memoflow/account-ui';
 import {
+  MOBILE_PAIRING_DEEPLINK_KEY,
   MOBILE_PAIRING_PARSER_KEY,
   MOBILE_PAIRING_STORE_KEY,
   RUNTIME_SERVER_ADDRESS_KEY,
+  type MobilePairingDeepLinkEvent,
 } from '../../di/keys';
 import { resolveMobileServerAddress } from './mobile-me-page';
 import { resolveMobileAiConnectionState, resolveMobileAiLoginTarget } from './mobile-ai-guide';
@@ -32,6 +34,8 @@ const runtimeServer = inject(RUNTIME_SERVER_ADDRESS_KEY, null);
 const pairingStore = inject(MOBILE_PAIRING_STORE_KEY, null);
 /** 配对码严格解析端口（由 web 平台 pairing-invite.ts 实现）。 */
 const pairingParser = inject(MOBILE_PAIRING_PARSER_KEY, null);
+/** 配对深链结果端口（#1690 B2-b3；宿主把冷/热启动结果交过来，页面不碰 Capacitor）。 */
+const pairingDeepLink = inject(MOBILE_PAIRING_DEEPLINK_KEY, null);
 
 /** 会话状态来源：既有账号/认证状态 store，不另造状态。 */
 const authStore = useAuthenticationStore();
@@ -156,6 +160,26 @@ function clearPairingCode(): void {
   pairingError.value = null;
 }
 
+function applyDeepLinkEvent(event: MobilePairingDeepLinkEvent): void {
+  if (event.kind === 'failed') {
+    pairingError.value = event.failure;
+    return;
+  }
+  pairingError.value = null;
+  void loadPairing();
+}
+
+let stopDeepLink: (() => void) | null = null;
+onMounted(() => {
+  const pending = pairingDeepLink?.take();
+  if (pending) applyDeepLinkEvent(pending);
+  stopDeepLink = pairingDeepLink?.subscribe(applyDeepLinkEvent) ?? null;
+});
+onBeforeUnmount(() => {
+  stopDeepLink?.();
+  stopDeepLink = null;
+});
+
 async function unpair(): Promise<void> {
   if (pairingBusy.value) return;
   pairingError.value = null;
@@ -223,6 +247,17 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
     <div class="min-h-0 flex-1 overflow-y-auto" data-testid="mobile-ai-scroll">
       <div class="flex flex-col gap-4 px-4 py-4">
         <div data-testid="mobile-ai-desktop-guide">
+          <p
+            v-if="pairingError"
+            id="mobile-ai-pairing-error"
+            class="mb-3 text-xs text-destructive"
+            role="alert"
+            data-testid="mobile-ai-pairing-error"
+            :data-pairing-error-kind="pairingError.kind"
+            :data-pairing-error-field="pairingErrorField"
+          >
+            {{ t(pairingErrorKey(pairingError)) }}
+          </p>
           <section
             v-if="desktopGuideState === 'sign-in-required'"
             class="flex flex-col gap-3"
@@ -288,17 +323,6 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
                 data-testid="mobile-ai-pairing-input-hint"
               >
                 {{ t('shell.mobile.ai.pairInputHintDeepLink') }}
-              </p>
-              <p
-                v-if="pairingError"
-                id="mobile-ai-pairing-error"
-                class="text-xs text-destructive"
-                role="alert"
-                data-testid="mobile-ai-pairing-error"
-                :data-pairing-error-kind="pairingError.kind"
-                :data-pairing-error-field="pairingErrorField"
-              >
-                {{ t(pairingErrorKey(pairingError)) }}
               </p>
               <div class="flex flex-col gap-2">
                 <Button
