@@ -65,7 +65,7 @@ describe('task plan ownership surface', () => {
 
   it('module api wrappers pass identityId for plan mutations', () => {
     expect(module).toMatch(/updateTaskPlan:\s*\(id, identityId, input\)\s*=>/);
-    expect(module).toMatch(/deleteTaskPlan:\s*\(id, identityId\)\s*=>/);
+    expect(module).toMatch(/deleteTaskPlan:\s*\(id, identityId, soft, expectedVersion\)\s*=>/);
     expect(module).toMatch(/getTaskPlan:\s*\(id, identityId\)\s*=>/);
   });
 
