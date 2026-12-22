@@ -23,7 +23,7 @@ export function composeRoutine(
     runtimeContextStore: createInMemoryRoutineRuntimeContextStore(),
   };
   const abort = new AbortController();
-  const identity = () => abort.signal.aborted ? '' : getIdentityId();
+  const identity = () => (abort.signal.aborted ? '' : getIdentityId());
   const refresh = (source: 'powersync' | 'reconnect') => {
     if (identity()) invalidate('routine-upcoming', source);
   };
@@ -53,10 +53,16 @@ export function composeRoutine(
   try {
     if (db.watch) {
       for (const table of [
-        'routine_definitions', 'routine_preferences', 'routine_profiles',
-        'routine_profile_memberships', 'routine_temporary_overrides', 'routine_occurrences',
+        'routine_definitions',
+        'routine_preferences',
+        'routine_profiles',
+        'routine_profile_memberships',
+        'routine_temporary_overrides',
+        'routine_occurrences',
       ]) {
-        void observe(db.watch(`SELECT id, updated_at FROM ${table} ORDER BY id`, [], { signal: abort.signal }));
+        void observe(
+          db.watch(`SELECT id, updated_at FROM ${table} ORDER BY id`, [], { signal: abort.signal }),
+        );
       }
     }
     return { client, reconnect: () => refresh('reconnect'), dispose: () => abort.abort() };
