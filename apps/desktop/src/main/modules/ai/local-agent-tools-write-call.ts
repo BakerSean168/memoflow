@@ -19,7 +19,7 @@ import { BindGoalKnowledgeNoteError } from '../relation/bind-goal-knowledge-note
  * that only the Desktop host advertises (never the hosted MCP surface) extend the
  * union here instead of widening the shared ReadToolCall contract.
  */
-type LocalWriteToolName = Parameters<ReadToolCall>[0] | 'task_plan_delete';
+type LocalWriteToolName = Parameters<ReadToolCall>[0] | 'task_plan_delete' | 'goal_delete';
 
 export interface LocalWriteCall {
   <T extends object>(

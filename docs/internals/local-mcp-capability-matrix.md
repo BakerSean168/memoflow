@@ -63,17 +63,18 @@ T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得�
 
 ### 3.1 Goal / Key Result
 
-| Action (tool)            | Owner port / command                       | Input → output                                            | Permission                                       | Audit     | Local native | Local client                | Hosted                                |
-| ------------------------ | ------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------ | --------- | ------------ | --------------------------- | ------------------------------------- |
-| `goal_get`               | `GoalReadPort.getGoal`                     | `GoalGetInput → GoalGetOutput`                            | `goal.read`                                      | call+perm | supported    | supported                   | supported                             |
-| `goal_search`            | `GoalReadPort.searchGoalPage`              | `GoalSearchInput → GoalSearchOutput`                      | `goal.read`                                      | call+perm | supported    | supported                   | supported                             |
-| `goal_create`            | `GatewayWritePort.goalCreate` → Goal owner | `GatewayGoalCreateSchema → GatewayGoalReceiptSchema`      | `goal.create` + `goals:write`                    | call+perm | supported    | supported (scope)           | supported (scope)                     |
-| `goal_update`            | `GatewayWritePort.goalUpdate` → Goal owner | `GatewayGoalUpdateSchema → GatewayGoalReceiptSchema`      | `goal.update` + `goals:write`                    | call+perm | supported    | supported (scope)           | supported (scope)                     |
-| `goal_key_result_create` | `GatewayWritePort.keyResultCreate`         | `GatewayKeyResultCreateSchema → GatewayGoalReceiptSchema` | `key_result.create` + `goals:write`              | call+perm | supported    | supported (scope)           | supported (scope)                     |
-| `goal_key_result_update` | `GatewayWritePort.keyResultUpdate`         | `GatewayKeyResultUpdateSchema → GatewayGoalReceiptSchema` | `key_result.update` + `goals:write`              | call+perm | supported    | supported (scope)           | supported (scope)                     |
-| `goal_plan_validate`     | 纯校验，无 owner 写入                      | `GoalPlan → validation result`                            | 无（只读）                                       | call      | supported    | supported                   | supported                             |
-| `goal_plan_apply`        | `applyGoalPlan` → Goal/Task owner          | `GoalPlan → apply result`                                 | `goal.create`/`task.plan.create` + `goals:write` | call+perm | supported    | supported (scope)           | supported (scope, assisted)           |
-| `goal_panel_*`（8 个）   | Desktop Goal 原生表单桥                    | 面板命令 → snapshot/submit                                | `goal.update` 等                                 | call+perm | supported    | blocked（无桌面表单可接管） | blocked（Hosted 不控制 Desktop 窗口） |
+| Action (tool)            | Owner port / command                        | Input → output                                            | Permission                                          | Audit     | Local native | Local client                | Hosted                                |
+| ------------------------ | ------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------- | --------- | ------------ | --------------------------- | ------------------------------------- |
+| `goal_get`               | `GoalReadPort.getGoal`                      | `GoalGetInput → GoalGetOutput`                            | `goal.read`                                         | call+perm | supported    | supported                   | supported                             |
+| `goal_search`            | `GoalReadPort.searchGoalPage`               | `GoalSearchInput → GoalSearchOutput`                      | `goal.read`                                         | call+perm | supported    | supported                   | supported                             |
+| `goal_create`            | `GatewayWritePort.goalCreate` → Goal owner  | `GatewayGoalCreateSchema → GatewayGoalReceiptSchema`      | `goal.create` + `goals:write`                       | call+perm | supported    | supported (scope)           | supported (scope)                     |
+| `goal_update`            | `GatewayWritePort.goalUpdate` → Goal owner  | `GatewayGoalUpdateSchema → GatewayGoalReceiptSchema`      | `goal.update` + `goals:write`                       | call+perm | supported    | supported (scope)           | supported (scope)                     |
+| `goal_key_result_create` | `GatewayWritePort.keyResultCreate`          | `GatewayKeyResultCreateSchema → GatewayGoalReceiptSchema` | `key_result.create` + `goals:write`                 | call+perm | supported    | supported (scope)           | supported (scope)                     |
+| `goal_key_result_update` | `GatewayWritePort.keyResultUpdate`          | `GatewayKeyResultUpdateSchema → GatewayGoalReceiptSchema` | `key_result.update` + `goals:write`                 | call+perm | supported    | supported (scope)           | supported (scope)                     |
+| `goal_delete`            | `GoalApplicationPort.permanentlyDeleteGoal` | `{goalId, expectedVersion} → {goalId, deleted}`           | `goal.delete_permanent` + `goals:write`（逐次确认） | call+perm | supported    | missing（宿主已不存在）     | missing（未注册）                     |
+| `goal_plan_validate`     | 纯校验，无 owner 写入                       | `GoalPlan → validation result`                            | 无（只读）                                          | call      | supported    | supported                   | supported                             |
+| `goal_plan_apply`        | `applyGoalPlan` → Goal/Task owner           | `GoalPlan → apply result`                                 | `goal.create`/`task.plan.create` + `goals:write`    | call+perm | supported    | supported (scope)           | supported (scope, assisted)           |
+| `goal_panel_*`（8 个）   | Desktop Goal 原生表单桥                     | 面板命令 → snapshot/submit                                | `goal.update` 等                                    | call+perm | supported    | blocked（无桌面表单可接管） | blocked（Hosted 不控制 Desktop 窗口） |
 
 ### 3.2 Task
 
@@ -157,28 +158,28 @@ T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得�
 
 ### 3.7 AI 会话与 Agent 归档
 
-| Action (tool)                | Owner port / command                           | Input → output            | Permission | Audit     | Local native | Local client            | Hosted                                            |
-| ---------------------------- | ---------------------------------------------- | ------------------------- | ---------- | --------- | ------------ | ----------------------- | ------------------------------------------------- |
-| `ai_conversation_list`       | `AssistantConversationReadPort` ← 本地会话投影 | metadata only             | `ai.read`  | call+perm | missing      | missing（宿主已不存在） | missing（未绑定 `AssistantConversationReadPort`） |
-| `ai_conversation_get`        | 同上                                           | 首屏 transcript（≤25 条） | `ai.read`  | call+perm | missing      | missing（同上）         | missing（同上）                                   |
-| `ai_conversation_transcript` | 同上                                           | 分页 transcript           | `ai.read`  | call+perm | missing      | missing（同上）         | missing（同上）                                   |
-| `ai_agent_list`              | `AgentArchiveReadPort`                         | 6 个归档字段              | `ai.read`  | call+perm | missing      | missing（同上）         | missing（未绑定 `AgentArchiveReadPort`）          |
-| `ai_agent_get`               | 同上                                           | 单个归档条目              | `ai.read`  | call+perm | missing      | missing（同上）         | missing（同上）                                   |
-| Provider 凭据 / 主机配置读取 | —                                              | —                         | —          | —         | blocked      | blocked                 | blocked                                           |
+| Action (tool)                | Owner port / command                                    | Input → output            | Permission | Audit     | Local native | Local client            | Hosted                                            |
+| ---------------------------- | ------------------------------------------------------- | ------------------------- | ---------- | --------- | ------------ | ----------------------- | ------------------------------------------------- |
+| `ai_conversation_list`       | `AssistantConversationReadPort` ← T3 线程投影（逐调用） | metadata only             | `ai.read`  | call+perm | supported    | missing（宿主已不存在） | missing（未绑定 `AssistantConversationReadPort`） |
+| `ai_conversation_get`        | 同上                                                    | 首屏 transcript（≤25 条） | `ai.read`  | call+perm | supported    | missing（同上）         | missing（同上）                                   |
+| `ai_conversation_transcript` | 同上                                                    | 分页 transcript           | `ai.read`  | call+perm | supported    | missing（同上）         | missing（同上）                                   |
+| `ai_agent_list`              | `AgentArchiveReadPort`                                  | 6 个归档字段              | `ai.read`  | call+perm | missing      | missing（同上）         | missing（未绑定 `AgentArchiveReadPort`）          |
+| `ai_agent_get`               | 同上                                                    | 单个归档条目              | `ai.read`  | call+perm | missing      | missing（同上）         | missing（同上）                                   |
+| Provider 凭据 / 主机配置读取 | —                                                       | —                         | —          | —         | blocked      | blocked                 | blocked                                           |
 
-**未接线（现状）：** descriptor（`packages/agent-gateway/src/read-tool-descriptors.ts`）与 `register-read-tools.ts` 的 `if (options.assistantConversation && …)` / `if (options.agents && …)` 分支都在，但没有任何宿主绑定这两个端口：`createT3BusinessTools`（`t3-business-tools.ts`）只传 goals/tasks/schedules/relations/routines/notifications；`apps/api/src/server.ts` 的 Hosted 装配也只传 `goals`、`tasks`、`relations`、`labels`、`notifications`、`routines`。Desktop 侧 `agent-archive-read.adapter.ts`（`bindLocalAgentArchiveReadPort`）存在但无调用方。证据：`git grep -n "assistantConversation\|agents:"` 在 `apps/api/src` 与 `apps/desktop/src` 只命中 `register-read-tools.ts` 本身。
+**接线现状：** T3 拥有 Profile 会话历史，主进程不能直连其存储；`tools/runtime/t3/business-layer.mjs` 仅对 `ai_conversation_*` 调用附带有界投影（列表页 ≤50 条、transcript 页 ≤25 条、每条正文 ≤2000 字符），由 `apps/desktop/src/main/runtime/t3-conversation-read.ts` 校验后交给 `registerReadTools`，权限、审计与其它工具一致。投影缺失按 `INTERNAL_ERROR` 失败，不伪装成空历史；线程不存在按 `NOT_FOUND`。`ai_agent_list/get` 仍未接线（`agent-archive-read.adapter.ts` 无调用方），Hosted 仍未绑定会话/归档端口。证据：`apps/desktop/src/main/runtime/t3-business-tools.spec.ts` 的 conversation 用例。
 
 Local `ai_agent_list/get` 的旧绑定（`AgentInstanceReadService` + Profile PowerSync 归档仓库，只投影 6 个字段，foreign/missing 都是 NOT_FOUND）随旧 `local-agent-tools.ts` 于 #1775 `ae0b6e813` 删除。
 
 ### 3.8 标签与 assisted workflow
 
-| Action (tool)                 | Owner port / command     | Input → output                                     | Permission                  | Audit     | Local native              | Local client              | Hosted                                 |
-| ----------------------------- | ------------------------ | -------------------------------------------------- | --------------------------- | --------- | ------------------------- | ------------------------- | -------------------------------------- |
-| `label_list`                  | `LabelReadPort`          | `LabelListInput → LabelListOutput`                 | `label.read`                | call+perm | missing                   | missing（宿主已不存在）   | supported                              |
-| `label_resolve_names`         | 同上                     | `LabelResolveNamesInput → LabelResolveNamesOutput` | `label.read`                | call+perm | missing                   | missing（同上）           | supported                              |
-| `assisted_workflow_*`（5 个） | Assistant workflow owner | 见 assisted descriptors                            | `task.plan.*` / `task.read` | call+perm | blocked（桌面走原生面板） | blocked（无持久交互通道） | supported（`EAG_OAUTH_WRITE_ENABLED`） |
+| Action (tool)                 | Owner port / command                     | Input → output                                     | Permission                  | Audit     | Local native              | Local client              | Hosted                                 |
+| ----------------------------- | ---------------------------------------- | -------------------------------------------------- | --------------------------- | --------- | ------------------------- | ------------------------- | -------------------------------------- |
+| `label_list`                  | `LabelReadPort` ← Profile `LabelService` | `LabelListInput → LabelListOutput`                 | `label.read`                | call+perm | supported                 | missing（宿主已不存在）   | supported                              |
+| `label_resolve_names`         | 同上                                     | `LabelResolveNamesInput → LabelResolveNamesOutput` | `label.read`                | call+perm | supported                 | missing（同上）           | supported                              |
+| `assisted_workflow_*`（5 个） | Assistant workflow owner                 | 见 assisted descriptors                            | `task.plan.*` / `task.read` | call+perm | blocked（桌面走原生面板） | blocked（无持久交互通道） | supported（`EAG_OAUTH_WRITE_ENABLED`） |
 
-**未接线（现状）：** `label_list` / `label_resolve_names` 的 descriptor 与 `register-read-tools.ts` 的 `if (options.labels && scopes.includes('labels:read'))` 分支保留；Hosted（`apps/api/src/server.ts:524` `labels: bindLabelReadPort(labelService)`）仍发布。Local 侧没有任何宿主传 `labels`：`createT3BusinessTools` 的 options 只有 goals/tasks/schedules/relations/routines/notifications，`local-agent-tools-read-ports.ts` 的 `LocalAgentOwnerReadPorts` 也没有 label 字段；`apps/desktop/src/main/modules/ai/label-read.adapter.ts`（`bindLocalLabelReadPort`）存在但无调用方。证据：`git grep -n "bindLocalLabelReadPort\|label-read.adapter"` 无 `src` 命中。
+**接线现状：** `createT3BusinessTools` 通过 `labels` 依赖绑定 `bindLocalLabelReadPort(labelService)`（`apps/desktop/src/main/runtime/profile-composition.ts`），`local-agent-tools-read-ports.ts` 将其透传为 `LabelReadPort`；`labels:read` 进入 T3 读 scope，因此 `label_list` / `label_resolve_names` 仅在宿主提供端口时发布。证据：`apps/desktop/src/main/runtime/t3-business-tools.spec.ts` 的 label 用例。
 
 旧 Local 证据（真实 `LabelService` 创建与解析后经 MCP 回读、`local-agent-knowledge-local-reads.spec.ts`）随旧宿主删除。
 
@@ -222,7 +223,7 @@ Local `ai_agent_list/get` 的旧绑定（`AgentInstanceReadService` + Profile Po
 
 本页不重做上述实现；#1076 第 3–7 项中，Notification 一组已在第二步补齐（见 3.4），Schedule 写已在本步补齐（见 3.5），Knowledge 草稿流与 Local Label/Relation/AI-agent 读已在本步补齐（见 3.6–3.8）；Governance UI 已接入既有设置区（见 3.9），完整验收仍为后续步骤。
 
-> **现状（#1775 之后）：** 上段“已补齐”记录的是旧 Local 宿主阶段；`LocalAgentToolBridge` 退役后，Local client 宿主不存在，3.7 的 AI 会话与 3.8 的 label 读在 Local 侧未接线（见各节“未接线（现状）”）。Routine/Notification 已由 #1838 `4ead8a2d3` 接入 T3 业务工具面，仍为 supported；Schedule/Knowledge 的 T3 注册保持有效。
+> **现状（#1775 之后）：** 上段“已补齐”记录的是旧 Local 宿主阶段；`LocalAgentToolBridge` 退役后，Local client 宿主不存在。Label 读与会话读已在 #1807 后续接入 T3 业务工具面（见 3.7–3.8），`ai_agent_*` 仍未接线。Routine/Notification 已由 #1838 `4ead8a2d3` 接入 T3 业务工具面，仍为 supported；Schedule/Knowledge 的 T3 注册保持有效。
 
 ## 6. 验证证据
 

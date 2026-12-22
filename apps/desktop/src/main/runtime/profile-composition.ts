@@ -112,6 +112,7 @@ import { DesktopPlannerAIReadAdapter } from '../modules/ai/planner-read.adapter'
 import { DesktopNotificationAIReadAdapter } from '../modules/ai/notification-read.adapter';
 import { DesktopKnowledgeNotePersistenceAdapter } from '../modules/ai/desktop-knowledge-note-persistence.adapter';
 import { DesktopKnowledgeSourceAdapter } from '../modules/ai/desktop-knowledge-source.adapter';
+import { bindLocalLabelReadPort } from '../modules/ai/label-read.adapter';
 import { getApiBaseUrl } from '../utils/api-config';
 import { createLogger } from '@memoflow/utils/logger';
 import {
@@ -852,6 +853,8 @@ export async function registerBusinessModules(
     // The owner identity still comes only from the caller binding.
     routineQuery: routineComposed.routineQueryPort,
     notifications: notificationComposed.inbox,
+    // Labels are read through the same LabelService the Settings surface owns.
+    labels: bindLocalLabelReadPort(labelService),
     // Cross-domain relation owner: the same service and Local Vault document
     // resolver back the hosted MCP `relation_neighbors` read, so a T3 call can
     // list a Goal/Task's linked notes only when both ends are owner-readable.
@@ -864,6 +867,10 @@ export async function registerBusinessModules(
     // transaction rechecks it before deleting the plan and its occurrences.
     taskPlanDelete: (planId, identityId, expectedVersion) =>
       taskComposed.applicationPort.deleteTaskPlan(planId, identityId, false, expectedVersion),
+    // Archived-Goal permanent delete keeps the same read-time version contract;
+    // the owner rejects a Goal that is not archived and rechecks the version.
+    goalDelete: (goalId, identityId, expectedVersion) =>
+      goalComposed.applicationPort.permanentlyDeleteGoal(goalId, identityId, expectedVersion),
   });
   let inFlight = 0;
   profileBusinessTools.set(db, {

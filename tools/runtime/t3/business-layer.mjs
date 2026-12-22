@@ -43,6 +43,132 @@ if (process.send) {
     for (const call of businessCalls.values()) call.finish({ error: 'UNAVAILABLE' });
   });
 }
+// Bounded conversation projection for the ai_conversation_* tools. T3 owns the
+// history inside this process, so the main process cannot query it; attach only
+// the requested page to the invocation and let the main host authorize it.
+const CONVERSATION_TEXT_LIMIT = 2000;
+function conversationEpoch(value) {
+  if (typeof value === 'number')
+    return Number.isFinite(value) && value >= 0 ? Math.trunc(value) : 0;
+  if (value && typeof value === 'object') {
+    const direct = value.epochMilliseconds ?? value.epochMillis ?? value.millis;
+    if (typeof direct === 'number' && Number.isFinite(direct) && direct >= 0)
+      return Math.trunc(direct);
+  }
+  const ms = Date.parse(String(value ?? ''));
+  return Number.isFinite(ms) && ms >= 0 ? ms : 0;
+}
+function conversationPageNumber(value, fallback, max) {
+  return Number.isInteger(value) ? Math.min(max, Math.max(1, value)) : fallback;
+}
+function conversationSummary(thread, messageCount) {
+  return {
+    id: String(thread.id),
+    title: String(thread.title ?? '').slice(0, 500),
+    status: thread.archivedAt == null ? 'Active' : 'Archived',
+    messageCount,
+    createdAt: conversationEpoch(thread.createdAt),
+    updatedAt: conversationEpoch(thread.updatedAt),
+  };
+}
+function conversationTranscript(records, page, pageSize) {
+  const all = [...(records.messages ?? [])].sort(
+    (a, b) => conversationEpoch(a.createdAt) - conversationEpoch(b.createdAt),
+  );
+  const messages = all.slice((page - 1) * pageSize, page * pageSize).map((message) => {
+    const text = String(message.text ?? '');
+    return {
+      id: String(message.id),
+      role: message.role,
+      content: text.slice(0, CONVERSATION_TEXT_LIMIT),
+      truncated: text.length > CONVERSATION_TEXT_LIMIT,
+      attachments: (message.attachments ?? []).slice(0, 8).map((attachment) => ({
+        filename: typeof attachment.name === 'string' ? attachment.name.slice(0, 255) : null,
+        mediaType:
+          typeof attachment.mimeType === 'string' && attachment.mimeType
+            ? attachment.mimeType.slice(0, 200)
+            : 'application/octet-stream',
+        sizeBytes: Number.isInteger(attachment.sizeBytes) ? attachment.sizeBytes : null,
+      })),
+      createdAt: conversationEpoch(message.createdAt),
+    };
+  });
+  return {
+    messages,
+    total: all.length,
+    page,
+    pageSize,
+    hasMore: page * pageSize < all.length,
+  };
+}
+function readConversationPayload(name, caller, input) {
+  if (name === 'ai_conversation_list') {
+    return Effect.gen(function* () {
+      const shell = yield* caller.threads.getShellSnapshot({});
+      const status =
+        input?.status === 'Active' || input?.status === 'Archived' ? input.status : undefined;
+      const page = conversationPageNumber(input?.page, 1, 10000);
+      const pageSize = conversationPageNumber(input?.pageSize, 20, 50);
+      const rows = [...(shell.threads ?? []), ...(shell.archivedThreads ?? [])]
+        // Subagents, side chats and workflow steps live inside their parent's
+        // view; they are not conversations of their own.
+        .filter(
+          (thread) =>
+            !thread.lineage ||
+            (thread.lineage.relationshipToParent !== 'subagent' &&
+              thread.lineage.sideChat !== true &&
+              thread.lineage.workflowStep !== true),
+        )
+        .filter((thread) => !status || (status === 'Archived') === (thread.archivedAt != null))
+        .sort(
+          (a, b) =>
+            conversationEpoch(b.updatedAt) - conversationEpoch(a.updatedAt) ||
+            (String(a.id) < String(b.id) ? 1 : String(a.id) > String(b.id) ? -1 : 0),
+        );
+      const slice = rows.slice((page - 1) * pageSize, page * pageSize);
+      const conversations = yield* Effect.forEach(
+        slice,
+        (thread) =>
+          caller.threads.getMessageCount(thread.id).pipe(
+            Effect.map((count) => conversationSummary(thread, count)),
+            Effect.catchAllCause(() => Effect.succeed(conversationSummary(thread, 0))),
+          ),
+        { concurrency: 4 },
+      );
+      return {
+        kind: 'list',
+        conversations,
+        total: rows.length,
+        page,
+        pageSize,
+      };
+    });
+  }
+  return Effect.gen(function* () {
+    const id = typeof input?.id === 'string' ? input.id.slice(0, 200) : '';
+    const page = conversationPageNumber(input?.page, 1, 10000);
+    const pageSize = conversationPageNumber(input?.pageSize, 10, 25);
+    const records = yield* caller.threads
+      .getThreadRecords(id, ['messages'])
+      .pipe(Effect.catchAllCause(() => Effect.succeed(undefined)));
+    if (!records?.thread)
+      return {
+        kind: 'transcript',
+        conversationId: id,
+        missing: true,
+        messages: [],
+        total: 0,
+        page,
+        pageSize,
+        hasMore: false,
+      };
+    return {
+      kind: 'transcript',
+      conversationId: id,
+      ...conversationTranscript(records, page, pageSize),
+    };
+  });
+}
 // Referenced by the layerTools insertion in pack-server.mjs.
 // oxlint-disable-next-line no-unused-vars
 const memoFlowLayer = !process.send
@@ -74,6 +200,13 @@ const memoFlowLayer = !process.send
                       messageRoles: ['user'],
                     })).messages.at(-1)?.text
                   : undefined;
+              // The main host validates and authorizes this projection; a failed
+              // read stays undefined and the tool answers as unavailable.
+              const conversation = name.startsWith('ai_conversation_')
+                ? yield* readConversationPayload(name, caller, input).pipe(
+                    Effect.catchAllCause(() => Effect.succeed(undefined)),
+                  )
+                : undefined;
               const context = yield* Effect.context();
               const run = Effect.runPromiseWith(context);
               const identity = {
@@ -84,7 +217,14 @@ const memoFlowLayer = !process.send
               return yield* Effect.tryPromise({
                 try: (signal) =>
                   businessRequest(
-                    { kind: 'invoke', name, input, goalIntent, ...identity },
+                    {
+                      kind: 'invoke',
+                      name,
+                      input,
+                      goalIntent,
+                      conversation,
+                      ...identity,
+                    },
                     signal,
                     async (operation) => {
                       const answer = await run(

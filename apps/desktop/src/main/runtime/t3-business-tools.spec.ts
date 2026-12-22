@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLocalVaultRuntime } from '@memoflow/repository/electron';
 import { createSchedulePowerSyncModule } from '@memoflow/schedule';
+import { PowerSyncTaskBindingReadPort } from '@memoflow/task';
 import { createSchedulerPowerSyncRepositories } from '@memoflow/scheduler';
 import {
   PowerSyncRelationRepository,
@@ -28,6 +29,7 @@ import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/power
 import { createTimeContext } from '@memoflow/time';
 import { createT3BusinessTools, type T3BusinessCaller } from './t3-business-tools';
 import { composeTask } from './compose-task';
+import { composeGoal } from './compose-goal';
 import { routineNotificationToolNames } from './t3-routine-notification-tools';
 
 const identityId = 'IdentityId_00000000-0000-4000-8000-000000000001';
@@ -134,7 +136,8 @@ const utcTime = {
 function surface(over: Record<string, unknown> = {}) {
   const { db, sql, close } = createPowerSyncSqliteFixture();
   cleanups.push(close);
-  const caller = callerBase();
+  const ask = vi.fn(async (_operationId: string) => 'allow' as const);
+  const caller = { ...callerBase(), ask };
   const tools = createT3BusinessTools({
     db,
     identityId,
@@ -142,7 +145,7 @@ function surface(over: Record<string, unknown> = {}) {
     time: utcTime,
     ...over,
   });
-  return { ...tools, caller, sql, db };
+  return { ...tools, caller, ask, sql, db };
 }
 
 /** A Vault-backed composition; `select: false` reproduces the "no Vault" state. */
@@ -177,6 +180,19 @@ async function vaultSurface(
       db,
       createSchedulerPowerSyncRepositories(db).leaseCoordinator,
     ).eventApi;
+  // The full assembly always binds the Profile LabelService; a tiny real port
+  // keeps the checklist honest without a second owner.
+  const label = {
+    id: 'lbl_checklist',
+    name: 'Checklist',
+    color: '#336699',
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  over.labels = {
+    list: async () => [label],
+    resolveNames: async (names: readonly string[]) => (names.includes(label.name) ? [label] : []),
+  };
   const caller = callerBase();
   const tools = createT3BusinessTools({
     db,
@@ -189,12 +205,16 @@ async function vaultSurface(
   return { ...tools, caller, sql, db, vault, directory };
 }
 
-function domainOf(name: string): 'Goal' | 'Task' | 'Schedule' | 'Knowledge' | 'Relations' | 'Host' {
+function domainOf(
+  name: string,
+): 'Goal' | 'Task' | 'Schedule' | 'Knowledge' | 'Relations' | 'Label' | 'AI' | 'Host' {
   if (name.startsWith('goal_')) return 'Goal';
   if (name.startsWith('task_')) return 'Task';
   if (name.startsWith('schedule_')) return 'Schedule';
   if (name.startsWith('knowledge_')) return 'Knowledge';
   if (name.startsWith('relation_')) return 'Relations';
+  if (name.startsWith('label_')) return 'Label';
+  if (name.startsWith('ai_')) return 'AI';
   if (name.startsWith('workspace_')) return 'Host';
   throw new Error('Unexpected business tool outside the four domains: ' + name);
 }
@@ -263,7 +283,7 @@ describe('T3 built-in business tools', () => {
       ]),
     );
     expect(
-      names.every((name) => /^(goal|task|schedule|knowledge|workspace|relation)_/.test(name)),
+      names.every((name) => /^(goal|task|schedule|knowledge|workspace|relation|ai)_/.test(name)),
     ).toBe(true);
     expect(definitions.find((tool) => tool.name === 'goal_create')).toMatchObject({
       readOnly: false,
@@ -391,7 +411,6 @@ describe('T3 built-in business tools', () => {
     await expect(
       invoke('goal_create', { ...input, identityId: 'another' }, caller),
     ).rejects.toThrow('VALIDATION_ERROR');
-    await expect(invoke('ai_conversation_list', {}, caller)).rejects.toThrow('FORBIDDEN');
     await new PermissionLocalRepository(db).saveSettings(identityId, {
       preset: 'read_only',
       revision: 1,
@@ -1113,7 +1132,7 @@ describe('T3 built-in business tools', () => {
     for (const name of [...names].sort()) (byDomain[domainOf(name)] ??= []).push(name);
 
     // Measured counts from the actual registration surface (not a static table).
-    expect(byDomain.Goal).toHaveLength(7);
+    expect(byDomain.Goal).toHaveLength(9);
     expect(byDomain.Task).toHaveLength(9);
     expect(byDomain.Schedule).toHaveLength(6);
     expect(byDomain['Knowledge']).toHaveLength(5);
@@ -1122,8 +1141,14 @@ describe('T3 built-in business tools', () => {
       'relation_delete',
       'relation_neighbors',
     ]);
+    expect(byDomain.Label).toEqual(['label_list', 'label_resolve_names']);
+    expect(byDomain.AI).toEqual([
+      'ai_conversation_get',
+      'ai_conversation_list',
+      'ai_conversation_transcript',
+    ]);
     expect(byDomain['Host']).toEqual(['workspace_get_active_tab', 'workspace_list_tabs']);
-    expect(names).toHaveLength(32);
+    expect(names).toHaveLength(39);
 
     // Parameter contract: every definition advertises an object input schema and a boolean readOnly.
     for (const def of defs) {
@@ -1145,12 +1170,19 @@ describe('T3 built-in business tools', () => {
         'schedule_list',
         'knowledge_search',
         'knowledge_get',
+        'goal_plan_validate',
+        'label_list',
+        'label_resolve_names',
+        'ai_conversation_list',
+        'ai_conversation_get',
+        'ai_conversation_transcript',
       ].every(readOnly),
     ).toBe(true);
     expect(
       [
         'goal_create',
         'goal_update',
+        'goal_plan_apply',
         'task_plan_create',
         'schedule_create',
         'knowledge_note_create',
@@ -1228,6 +1260,87 @@ describe('T3 built-in business tools', () => {
       tool: 'knowledge',
     });
 
+    // Goal plan: validate then land the whole plan through the same owner ports.
+    const planBody = {
+      target: { mode: 'create', goal: { name: 'Checklist plan' } },
+    };
+    expect((await call('goal_plan_validate', { plan: planBody })).valid).toBe(true);
+    expect(
+      (
+        await call('goal_plan_apply', {
+          idempotencyKey: 'chk-plan',
+          plan: planBody,
+        })
+      ).status,
+    ).toBe('success');
+
+    // Label: the Profile LabelService read seam, not a direct repository read.
+    expect((await call('label_list', {})).items).toMatchObject([{ name: 'Checklist' }]);
+    expect((await call('label_resolve_names', { names: ['Checklist'] })).items).toMatchObject([
+      { id: 'lbl_checklist' },
+    ]);
+    evidence.push({
+      domain: 'Label',
+      read: 'label_list+label_resolve_names',
+      tool: 'label',
+    });
+
+    // AI conversations: the T3 bridge attaches the bounded projection per call.
+    const conversationCaller = {
+      ...full.caller,
+      conversations: {
+        kind: 'list',
+        conversations: [
+          {
+            id: 'thread-check',
+            title: 'Checklist chat',
+            status: 'Active',
+            messageCount: 2,
+            createdAt: 1,
+            updatedAt: 2,
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+      },
+    };
+    expect((await call('ai_conversation_list', {}, conversationCaller)).total).toBe(1);
+    expect(
+      (
+        await call(
+          'ai_conversation_get',
+          { id: 'thread-check' },
+          {
+            ...full.caller,
+            conversations: {
+              kind: 'transcript',
+              conversationId: 'thread-check',
+              messages: [
+                {
+                  id: 'message-check',
+                  role: 'assistant',
+                  content: 'Checklist reply',
+                  truncated: false,
+                  attachments: [],
+                  createdAt: 1,
+                },
+              ],
+              total: 1,
+              page: 1,
+              pageSize: 10,
+              hasMore: false,
+            },
+          },
+        )
+      ).messages,
+    ).toMatchObject([{ content: 'Checklist reply' }]);
+    evidence.push({
+      domain: 'AI',
+      read: 'ai_conversation_list+ai_conversation_get',
+      tool: 'ai',
+    });
+
     // No-Vault state: the same read is an explicit empty page, never a guessed note.
     const noVault = await vaultSurface({ select: false });
     await expect(
@@ -1267,8 +1380,9 @@ describe('T3 built-in business tools', () => {
       };
     });
 
-    // Empty composition keeps only Goal/Task (the always-wired owner seams) plus host tools.
-    expect(bare.definitions.map((d) => d.name)).toHaveLength(18);
+    // Empty composition keeps only Goal/Task (the always-wired owner seams), the
+    // Goal plan composition and the T3 conversation bridge, plus host tools.
+    expect(bare.definitions.map((d) => d.name)).toHaveLength(23);
     expect(bareNames.has('goal_get') && bareNames.has('task_plan_get')).toBe(true);
     for (const name of [
       'schedule_list',
@@ -1324,7 +1438,7 @@ describe('T3 built-in business tools', () => {
     await expect(
       bare.invoke('schedule_list', { startTime: 0, endTime: 10 }, bare.caller),
     ).rejects.toThrow('FORBIDDEN');
-    await expect(bare.invoke('ai_conversation_list', {}, bare.caller)).rejects.toThrow('FORBIDDEN');
+    await expect(bare.invoke('label_list', {}, bare.caller)).rejects.toThrow('FORBIDDEN');
 
     // Registered read whose owner denies -> PERMISSION_DENIED (explicit business rejection).
     const readOnly = surface({
@@ -1843,6 +1957,87 @@ it.runIf(process.env.MEMOFLOW_T3_SMOKE === '1')(
   180000,
 );
 
+describe('T3 goal plan business tools', () => {
+  const plan = {
+    target: { mode: 'create' as const, goal: { name: 'Planned goal' } },
+    keyResults: [{ ref: 'kr:first', keyResult: { title: 'First KR', targetValue: 10 } }],
+  };
+
+  it('validates and lands a whole Goal plan with durable per-item idempotency', async () => {
+    const { invoke, caller, sql } = surface();
+    await expect(invoke('goal_plan_validate', { plan }, caller)).resolves.toMatchObject({
+      valid: true,
+      apply: { executable: true },
+    });
+
+    const applied = await invoke('goal_plan_apply', { idempotencyKey: 'plan-1', plan }, caller);
+    expect(applied).toMatchObject({
+      status: 'success',
+      referenceMap: {
+        goal: expect.any(String),
+        'kr:first': expect.any(String),
+      },
+    });
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({
+      n: 1,
+    });
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM key_results').get()).toMatchObject({ n: 1 });
+
+    const retried = await invoke('goal_plan_apply', { idempotencyKey: 'plan-1', plan }, caller);
+    expect(retried.referenceMap.goal).toBe(applied.referenceMap.goal);
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({
+      n: 1,
+    });
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM key_results').get()).toMatchObject({ n: 1 });
+  });
+
+  it('fails the plan before the first write when a per-step grant is denied', async () => {
+    const { invoke, caller, ask, sql } = surface();
+    ask.mockResolvedValueOnce('deny');
+    await expect(
+      invoke('goal_plan_apply', { idempotencyKey: 'plan-denied', plan }, caller),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    expect(ask).toHaveBeenCalledWith('goal.create');
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({
+      n: 0,
+    });
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM key_results').get()).toMatchObject({ n: 0 });
+  });
+});
+
+describe('T3 conversation business tools', () => {
+  it('answers unavailable instead of an empty history when the bridge attaches no projection', async () => {
+    const { invoke, caller } = surface();
+    await expect(invoke('ai_conversation_list', {}, caller)).rejects.toThrow('INTERNAL_ERROR');
+    await expect(invoke('ai_conversation_get', { id: 'thread-missing' }, caller)).rejects.toThrow(
+      'INTERNAL_ERROR',
+    );
+  });
+
+  it('returns NOT_FOUND for a missing thread projection', async () => {
+    const { invoke, caller } = surface();
+    await expect(
+      invoke(
+        'ai_conversation_transcript',
+        { id: 'thread-gone' },
+        {
+          ...caller,
+          conversations: {
+            kind: 'transcript',
+            conversationId: 'thread-gone',
+            missing: true,
+            messages: [],
+            total: 0,
+            page: 1,
+            pageSize: 10,
+            hasMore: false,
+          },
+        },
+      ),
+    ).rejects.toThrow('NOT_FOUND');
+  });
+});
+
 describe('T3 delete business tools', () => {
   const oneTimePlan = (name: string) => ({
     name,
@@ -1973,6 +2168,142 @@ describe('T3 delete business tools', () => {
     expect(planRows(sql, secondId)).toBe(1);
     expect(occurrenceRows(sql, secondId)).toBeGreaterThan(0);
   });
+  it('publishes goal_delete only when the host supplies the Goal delete port', () => {
+    const withPort = surface({
+      goalDelete: async () => ({ ok: true as const, data: { id: 'g' } }),
+    });
+    const withoutPort = surface();
+    const goalNames = (defs: { name: string }[]) =>
+      defs.map((def) => def.name).filter((name) => name.startsWith('goal_'));
+    expect(goalNames(withPort.definitions)).toContain('goal_delete');
+    expect(goalNames(withoutPort.definitions)).not.toContain('goal_delete');
+    expect(goalNames(withPort.definitions)).toHaveLength(
+      goalNames(withoutPort.definitions).length + 1,
+    );
+  });
+
+  it('permanently deletes an archived Goal at the read-time version and keeps the rest', async () => {
+    const { invoke, caller, sql, goalComposed } = goalDeleteSurface();
+    const target = await invoke(
+      'goal_create',
+      { idempotencyKey: 'del-goal-target', goal: { name: 'Archived target' } },
+      caller,
+    );
+    const control = await invoke(
+      'goal_create',
+      { idempotencyKey: 'del-goal-control', goal: { name: 'Keep control' } },
+      caller,
+    );
+    const targetId = target.result.goalId as string;
+    const controlId = control.result.goalId as string;
+    const firstVersion = (
+      sql.prepare('SELECT version FROM goals WHERE id = ?').get(targetId) as {
+        version: number;
+      }
+    ).version;
+    const archived = await goalComposed.applicationPort.archiveGoal(
+      targetId,
+      identityId,
+      firstVersion,
+    );
+    expect(archived.ok).toBe(true);
+    const archivedVersion = (
+      sql.prepare('SELECT version FROM goals WHERE id = ?').get(targetId) as {
+        version: number;
+      }
+    ).version;
+
+    // A non-archived Goal is refused by the owner; the version is still rechecked.
+    await expect(
+      invoke('goal_delete', { goalId: targetId, expectedVersion: archivedVersion + 1 }, caller),
+    ).rejects.toThrow('CONFLICT');
+    expect(
+      (sql.prepare('SELECT COUNT(*) AS n FROM goals WHERE id = ?').get(targetId) as { n: number })
+        .n,
+    ).toBe(1);
+    await expect(
+      invoke('goal_delete', { goalId: controlId, expectedVersion: 1 }, caller),
+    ).rejects.toThrow();
+
+    await expect(
+      invoke('goal_delete', { goalId: targetId, expectedVersion: archivedVersion }, caller),
+    ).resolves.toEqual({ goalId: targetId, deleted: true });
+    expect(
+      (sql.prepare('SELECT COUNT(*) AS n FROM goals WHERE id = ?').get(targetId) as { n: number })
+        .n,
+    ).toBe(0);
+    expect(
+      (sql.prepare('SELECT COUNT(*) AS n FROM goals WHERE id = ?').get(controlId) as { n: number })
+        .n,
+    ).toBe(1);
+  });
+
+  it('keeps a permanent Goal delete on the high-risk confirmation path', async () => {
+    const ask = vi.fn(async (_operationId: string) => 'allow' as const);
+    const { invoke, caller, db, sql, goalComposed } = goalDeleteSurface(ask);
+    const goal = await invoke(
+      'goal_create',
+      {
+        idempotencyKey: 'del-goal-approve',
+        goal: { name: 'Approved archived' },
+      },
+      caller,
+    );
+    const goalId = goal.result.goalId as string;
+    const version = (
+      sql.prepare('SELECT version FROM goals WHERE id = ?').get(goalId) as {
+        version: number;
+      }
+    ).version;
+    await goalComposed.applicationPort.archiveGoal(goalId, identityId, version);
+    const archivedVersion = (
+      sql.prepare('SELECT version FROM goals WHERE id = ?').get(goalId) as {
+        version: number;
+      }
+    ).version;
+
+    await expect(
+      invoke('goal_delete', { goalId, expectedVersion: archivedVersion }, caller),
+    ).resolves.toEqual({ goalId, deleted: true });
+    expect(ask).toHaveBeenCalledWith('goal.delete_permanent');
+    expect(await new PermissionLocalRepository(db).listAudit(identityId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          operationId: 'goal.delete_permanent',
+          decision: 'allow',
+        }),
+      ]),
+    );
+
+    const second = await invoke(
+      'goal_create',
+      { idempotencyKey: 'del-goal-deny', goal: { name: 'Denied archived' } },
+      caller,
+    );
+    const secondId = second.result.goalId as string;
+    const secondVersion = (
+      sql.prepare('SELECT version FROM goals WHERE id = ?').get(secondId) as {
+        version: number;
+      }
+    ).version;
+    await goalComposed.applicationPort.archiveGoal(secondId, identityId, secondVersion);
+    const secondArchivedVersion = (
+      sql.prepare('SELECT version FROM goals WHERE id = ?').get(secondId) as {
+        version: number;
+      }
+    ).version;
+    await expect(
+      invoke(
+        'goal_delete',
+        { goalId: secondId, expectedVersion: secondArchivedVersion },
+        { ...caller, ask: async () => 'deny' },
+      ),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    expect(
+      (sql.prepare('SELECT COUNT(*) AS n FROM goals WHERE id = ?').get(secondId) as { n: number })
+        .n,
+    ).toBe(1);
+  });
 });
 
 function taskDeleteSurface(ask?: T3BusinessCaller['ask']) {
@@ -1989,4 +2320,25 @@ function taskDeleteSurface(ask?: T3BusinessCaller['ask']) {
       taskComposed.applicationPort.deleteTaskPlan(planId, identityIdArg, false, expectedVersion),
   });
   return { ...tools, caller, db, sql };
+}
+
+function goalDeleteSurface(ask?: T3BusinessCaller['ask']) {
+  const { db, sql, close } = createPowerSyncSqliteFixture();
+  cleanups.push(close);
+  const goalComposed = composeGoal({
+    db,
+    taskBindingReadPort: new PowerSyncTaskBindingReadPort(db, utcTime),
+    userTimeContextPort: utcTime,
+    relationCleanupFactory: () => ({ unlinkAllForGoal: async () => 0 }),
+  });
+  const caller: T3BusinessCaller = { ...callerBase(), ...(ask ? { ask } : {}) };
+  const tools = createT3BusinessTools({
+    db,
+    identityId,
+    isActive: () => true,
+    time: utcTime,
+    goalDelete: (goalId, identityIdArg, expectedVersion) =>
+      goalComposed.applicationPort.permanentlyDeleteGoal(goalId, identityIdArg, expectedVersion),
+  });
+  return { ...tools, caller, db, sql, goalComposed };
 }
