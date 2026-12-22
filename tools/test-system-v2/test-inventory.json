@@ -2284,6 +2284,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/renderer/platform/mobile-pairing-service.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/renderer/platform/server-state.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5410,6 +5418,16 @@
       ]
     },
     {
+      "path": "packages/app-vue/src/shared/components/MobilePairingSettingsSection.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
       "path": "packages/app-vue/src/shared/components/ProductAutoTextarea.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5611,6 +5629,16 @@
     },
     {
       "path": "packages/app-vue/src/shared/components/desktop-update-settings.presentation.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
+      "path": "packages/app-vue/src/shared/components/mobile-pairing-settings.presentation.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -13145,7 +13173,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 108
+      "fileCount": 110
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -13596,7 +13624,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 125
+      "fileCount": 126
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -13680,7 +13708,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 108
+      "fileCount": 110
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14326,6 +14354,7 @@
       "packages/app-vue/src/shared/components/LabelCommandPanel.spec.ts",
       "packages/app-vue/src/shared/components/LabelFilterPopover.spec.ts",
       "packages/app-vue/src/shared/components/LabelPicker.spec.ts",
+      "packages/app-vue/src/shared/components/MobilePairingSettingsSection.spec.ts",
       "packages/app-vue/src/shared/components/ProductAutoTextarea.spec.ts",
       "packages/app-vue/src/shared/components/ProductDatePicker.spec.ts",
       "packages/app-vue/src/shared/components/ProductDateTimePicker.spec.ts",
@@ -14347,6 +14376,7 @@
       "packages/app-vue/src/shared/components/SettingAdvancedActions.spec.ts",
       "packages/app-vue/src/shared/components/UserPreferenceSettingsSection.spec.ts",
       "packages/app-vue/src/shared/components/desktop-update-settings.presentation.spec.ts",
+      "packages/app-vue/src/shared/components/mobile-pairing-settings.presentation.spec.ts",
       "packages/app-vue/src/shared/composables/useDataPortability.spec.ts",
       "packages/app-vue/src/shared/composables/useDesktopProfiles.spec.ts",
       "packages/app-vue/src/shared/composables/useLabelCatalog.spec.ts",
@@ -14706,7 +14736,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1223,
+    "unit": 1226,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,

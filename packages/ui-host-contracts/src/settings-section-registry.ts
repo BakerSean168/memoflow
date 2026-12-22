@@ -40,6 +40,7 @@ export type SettingsSectionId =
   | 'data'
   | 'plugins'
   | 'startup'
+  | 'mobile-pairing'
   | 'updates';
 
 /** Host capabilities a section may use to decide whether it is available. */

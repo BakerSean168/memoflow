@@ -36,6 +36,11 @@ import type {
   DesktopSyncSnapshotDTO,
   DesktopUpdateDiagnosticsDTO,
   DesktopUpdateSnapshotDTO,
+  MobilePairingGrantDTO,
+  MobilePairingInviteDTO,
+  MobilePairingRevokeAllResultDTO,
+  MobilePairingRevokeGrantResultDTO,
+  MobilePairingStatusDTO,
 } from '@memoflow/desktop-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import type { Component } from 'vue';
@@ -140,4 +145,18 @@ export interface DesktopStartupService {
   get(): Promise<Result<DesktopStartupSnapshot>>;
   update(patch: DesktopStartupPatch): Promise<Result<DesktopStartupUpdate>>;
   subscribe(listener: (snapshot: DesktopStartupSnapshot) => void): () => void;
+}
+
+/** Desktop LAN mobile-pairing control capability (#1690 B2-a2). */
+export interface MobilePairingService {
+  getStatus(profileId: string): Promise<Result<MobilePairingStatusDTO>>;
+  setRemoteAccess(profileId: string, enabled: boolean): Promise<Result<MobilePairingStatusDTO>>;
+  createInvite(profileId: string): Promise<Result<MobilePairingInviteDTO>>;
+  listGrants(profileId: string): Promise<Result<MobilePairingGrantDTO[]>>;
+  revokeGrant(
+    profileId: string,
+    grantId: string,
+  ): Promise<Result<MobilePairingRevokeGrantResultDTO>>;
+  revokeAll(profileId: string): Promise<Result<MobilePairingRevokeAllResultDTO>>;
+  subscribe(listener: (status: MobilePairingStatusDTO) => void): () => void;
 }
