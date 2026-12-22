@@ -29,7 +29,7 @@ import { registerT3ReadOverviews } from './t3-read-overviews';
 
 type Dependencies = Pick<
   DesktopLocalAgentToolsDomains,
-  'schedules' | 'knowledgeNoteWrites' | 'bindKnowledgeNote'
+  'schedules' | 'knowledgeNoteWrites' | 'bindKnowledgeNote' | 'relations'
 > & {
   db: IElectronDatabase;
   time: UserTimeContextPort;
@@ -50,7 +50,13 @@ export interface T3BusinessCaller {
   ask?(operationId: string): Promise<'allow' | 'deny' | 'timeout'>;
 }
 
-const readScopes = ['goals:read', 'tasks:read', 'schedules:read', 'knowledge:read'];
+const readScopes = [
+  'goals:read',
+  'tasks:read',
+  'schedules:read',
+  'knowledge:read',
+  'relations:read',
+];
 const writeScopes = ['goals:write', 'tasks:write', 'schedules:write', 'knowledge:write'];
 const publicError = z.union([GatewayFailureCodeSchema, GoalIntentCommitBlockCodeSchema]);
 type Tool = {
@@ -66,9 +72,17 @@ type Tool = {
 };
 
 export function createT3BusinessTools(deps: Dependencies) {
-  const { db, time, identityId, knowledge, schedules, knowledgeNoteWrites, bindKnowledgeNote } =
-    deps;
-  const domains = { schedules, knowledgeNoteWrites, bindKnowledgeNote };
+  const {
+    db,
+    time,
+    identityId,
+    knowledge,
+    schedules,
+    knowledgeNoteWrites,
+    bindKnowledgeNote,
+    relations,
+  } = deps;
+  const domains = { schedules, knowledgeNoteWrites, bindKnowledgeNote, relations };
   const reads = createLocalAgentOwnerReadPorts(db, time, domains);
   const permissions = new PermissionLocalRepository(db);
 
@@ -179,6 +193,7 @@ export function createT3BusinessTools(deps: Dependencies) {
         goals: reads.goal,
         tasks: reads.task,
         schedules: reads.schedule,
+        relations: reads.relation,
       },
       context,
       { deadlineAt: context.deadlineAt, signal },

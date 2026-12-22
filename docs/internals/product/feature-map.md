@@ -4,7 +4,7 @@ tags:
   - feature-map
 description: MemoFlow 当前核心功能与 vNext 产品边界地图
 created: 2026-06-02T00:00:00
-updated: 2026-09-19T00:00:00+00:00
+updated: 2026-12-22T00:00:00+00:00
 ---
 
 # 功能地图
@@ -34,3 +34,8 @@ Wave 0–5 与 CLEAN-6301~~6304、POC-6401、ROUTINE-5302、AI-6101~~6103、MOBI
 - `goal_task_overview` 按目标 ID 返回目标与 KR 进度、明确绑定的任务计划分页和全量计划摘要。计划按 Succeeded 计完成，单次实例用 `task_occurrence_get` 展开。没有绑定时不按名称推断关联。
 - `task_period_overview` 按用户时区和周起始日读取今天或本周，范围为左闭右开。只统计返回页中已排期的实例，完成按 Completed，逾期取 Task 的 isOverdue。今天之前仍开放的实例另列。日程为与范围相交的定时事件。每部分默认 20 条，最多 50 条，truncated 表示还有数据。
 - 两项均沿用当前 Profile 的业务授权。主域拒绝时调用失败，附加域拒绝或不可用时分别返回 denied 或 unavailable，不能解释为数量为零。
+
+## Desktop T3 关联笔记
+
+- `relation_neighbors` 以 Goal、Task 或 Knowledge 笔记为起点读取 `relations:read` 下的跨域关系，支持关系类型、目标类型与方向过滤。T3 绑定与 Hosted 相同的 Relation owner 和 Local Vault 文档解析器，只有关系两端都对该身份可见时才返回；指向不可见或跨 owner 节点的边直接省略，不泄露对端存在性，也不按文本搜索猜测关联。
+- 当前关系模型只有 note、goal、task 等主体类型，Schedule 没有关系主体，不在本工具的覆盖范围内。Routine、Notification 仍不在 T3 授权面内。

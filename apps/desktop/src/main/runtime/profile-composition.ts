@@ -845,6 +845,13 @@ export async function registerBusinessModules(
     schedules: scheduleComposed.eventApi,
     knowledgeNoteWrites: knowledgeNoteAdapter,
     bindKnowledgeNote: bindGoalKnowledgeNoteService,
+    // Cross-domain relation owner: the same service and Local Vault document
+    // resolver back the hosted MCP `relation_neighbors` read, so a T3 call can
+    // list a Goal/Task's linked notes only when both ends are owner-readable.
+    relations: {
+      service: relationService,
+      knowledge: localVaultKnowledgeRefResolver,
+    },
   });
   let inFlight = 0;
   profileBusinessTools.set(db, {
