@@ -1980,6 +1980,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/runtime/isolated-native-env.test.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/runtime/product-skills.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13432,7 +13440,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 118
+      "fileCount": 119
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14540,7 +14548,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1206,
+    "unit": 1207,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,

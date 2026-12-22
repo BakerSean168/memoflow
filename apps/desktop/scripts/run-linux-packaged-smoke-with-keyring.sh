@@ -24,13 +24,19 @@ export MEMOFLOW_WORKSPACE_ROOT="$workspace_root"
 # Bound the entire headless Secret Service session, not only Playwright. A
 # keyring startup regression, Xvfb/D-Bus teardown stall, or application smoke
 # hang must fail closed without stranding a release runner.
+#
+# This is the single outer timeout for the session. The per-test Playwright
+# budget is 180s and the release workflow gives the step 300s, so the outer
+# limit must stay above 180s to let the spec report the real failure and below
+# 300s to fail before the runner. Wrapping the Nx run in a second, shorter
+# timeout made the outer layer irrelevant and surfaced only `exit 124`.
 # shellcheck disable=SC2016 # Inner bash must expand HOME/RANDOM/$$, not this outer shell.
-timeout --signal=TERM --kill-after=15s "${MEMOFLOW_CI_KEYRING_TIMEOUT_SECONDS:-210}s" \
+timeout --signal=TERM --kill-after=15s "${MEMOFLOW_CI_KEYRING_TIMEOUT_SECONDS:-240}s" \
   xvfb-run -a -f "$ephemeral_home/.Xauthority" dbus-run-session -- bash -lc '
   set -euo pipefail
   export HOME="$MEMOFLOW_CI_KEYRING_HOME"
-  # The isolated Native Agent scrubber strips XAUTHORITY alongside sensitive
-  # AUTH variables. Xlib can read the Xvfb cookie from HOME/.Xauthority.
+  # xvfb-run -f points XAUTHORITY at this cookie, and the isolated Native Agent
+  # environment preserves that exact variable while rewriting HOME below.
   test -s "$HOME/.Xauthority" || {
     echo "Xvfb authorization file missing from isolated smoke HOME" >&2
     exit 2
@@ -109,7 +115,6 @@ timeout --signal=TERM --kill-after=15s "${MEMOFLOW_CI_KEYRING_TIMEOUT_SECONDS:-2
       "$MEMOFLOW_LINUX_APPIMAGE_UPDATE_E2E_RUNTIME" 300
     exit
   fi
-  timeout --signal=TERM --kill-after=15s 150s \
-    node "$MEMOFLOW_WORKSPACE_ROOT/node_modules/nx/dist/bin/nx.js" \
+  node "$MEMOFLOW_WORKSPACE_ROOT/node_modules/nx/dist/bin/nx.js" \
     run desktop:test:packaged-smoke --outputStyle=static
 '
