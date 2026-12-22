@@ -6,7 +6,7 @@ export function bindBusinessHost(child, tools, lifetime) {
   }
   child.on('message', async (message) => {
     if (!message || lifetime.aborted || typeof message.id !== 'string') return;
-    const { kind, id, name, input, threadId, runId, agentId, goalIntent } = message;
+    const { kind, id, name, input, threadId, runId, agentId, goalIntent, client } = message;
     const active = calls.get(id);
     if (kind === 'definitions') {
       send({ kind: 'result', id, data: tools?.definitions ?? [] });
@@ -25,6 +25,7 @@ export function bindBusinessHost(child, tools, lifetime) {
         threadId,
         runId,
         agentId,
+        client,
         signal,
         goalIntent,
         requestId: id,
