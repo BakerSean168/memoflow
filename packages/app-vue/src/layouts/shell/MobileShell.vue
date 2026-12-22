@@ -193,8 +193,45 @@ function onViewportChange(): void {
   scheduleKeyboardSync();
 }
 
+// Capacitor injects the App plugin in the Android WebView. Keep the shared
+// browser bundle independent of the native package.
+type BackSubscription = { remove(): Promise<void> | void };
+interface MobileCapacitor {
+  isNativePlatform?(): boolean;
+  getPlatform?(): string;
+  Plugins?: {
+    App?: {
+      addListener(
+        name: 'backButton',
+        listener: (event: { canGoBack: boolean }) => void,
+      ): BackSubscription | Promise<BackSubscription>;
+    };
+  };
+}
+
+let backSubscription: BackSubscription | Promise<BackSubscription> | undefined;
+let disposed = false;
+
+function listenForAndroidBack(): void {
+  const host = (window as Window & { Capacitor?: MobileCapacitor }).Capacitor;
+  if (!host?.isNativePlatform?.() || host.getPlatform?.() !== 'android') return;
+  backSubscription = host.Plugins?.App?.addListener('backButton', ({ canGoBack }) => {
+    if (disposed) return;
+    // Reka UI handles Escape on the top layer only. Respect its close veto:
+    // even when the dialog stays open, this press must never pop the route.
+    if (document.querySelector('[data-dismissable-layer]:not([data-state="closed"])')) {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      return;
+    }
+    if (canGoBack) router.back();
+  });
+}
+
 onMounted(() => {
   if (typeof window === 'undefined') return;
+  listenForAndroidBack();
   window.visualViewport?.addEventListener('resize', onViewportChange);
   window.visualViewport?.addEventListener('scroll', onViewportChange);
   window.addEventListener('resize', onViewportChange);
@@ -207,6 +244,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (typeof window === 'undefined') return;
+  disposed = true;
+  if (backSubscription) void Promise.resolve(backSubscription).then((handle) => handle.remove());
   window.visualViewport?.removeEventListener('resize', onViewportChange);
   window.visualViewport?.removeEventListener('scroll', onViewportChange);
   window.removeEventListener('resize', onViewportChange);

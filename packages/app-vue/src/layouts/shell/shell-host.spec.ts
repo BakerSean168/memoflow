@@ -1171,6 +1171,37 @@ describe('MobileMePage slice 4 — 我 page, settings, sign-out', () => {
     expect(resolveMobileServerAddress({ pageOrigin: 'not-a-url' })).toBeNull();
   });
 
+  it('uses Android back for the settings dialog before router history and releases the listener', async () => {
+    const remove = vi.fn();
+    const addListener = vi.fn(
+      (_name: string, _callback: (event: { canGoBack: boolean }) => void) => ({ remove }),
+    );
+    vi.stubGlobal('Capacitor', {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: { App: { addListener } },
+    });
+    const { wrapper, router } = await mountHost('/?section=me');
+    const back = vi.spyOn(router, 'back').mockImplementation(() => {});
+    expect(addListener).toHaveBeenCalledWith('backButton', expect.any(Function));
+    const onBack = addListener.mock.calls[0]![1];
+    await wrapper.get('[data-testid="mobile-me-settings"]').trigger('click');
+    await flushPromises();
+    const dialog = '[data-testid="mobile-me-settings-dialog"]';
+    expect(document.querySelector(dialog)).not.toBeNull();
+    onBack({ canGoBack: true });
+    await flushPromises();
+    expect(document.querySelector(dialog)).toBeNull();
+    expect(back).not.toHaveBeenCalled();
+    onBack({ canGoBack: false });
+    expect(back).not.toHaveBeenCalled();
+    onBack({ canGoBack: true });
+    expect(back).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+    await flushPromises();
+    expect(remove).toHaveBeenCalledTimes(1);
+  });
+
   it('opens settings full-screen from 我 and closes back into 我 at the same URL', async () => {
     const { wrapper, router } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
     const before = router.currentRoute.value.fullPath;
