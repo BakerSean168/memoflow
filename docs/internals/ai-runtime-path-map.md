@@ -42,7 +42,9 @@ AIChatView → AssistantRuntimeIpcClient
 
 `LocalAgentToolBridge` 的 loopback listener 随 Profile 模块启动；内置 Agent 的 per-run grant 与外部客户端持久凭据共用该 listener。确定性的本地业务工具不要求模型配置、原生 CLI 安装或先创建 AI 会话。端口与发现文件随 [ADR-124](./decisions/ADR-124-local-mcp-host-credentials-and-cloud-boundary.md) 管理。Goal/Task 读取复用 Gateway descriptors 和 owner queries；写入经 owner use case、外层事务、expectedVersion、持久 receipt 与事务内授权。Knowledge 读取现有 Vault source port；保存通过用户确认的 Repository 编辑面，不开放任意文件写入。
 
-> **现状（#1775）：** `LocalAgentToolBridge` 的 loopback listener 已删除，Desktop 不再绑定本地 MCP 端口，也没有 per-run grant / 外部持久凭据；这些句子只作历史记录。业务工具仍复用 Gateway descriptors 与 owner queries，写入仍经 owner mutation、expectedVersion、持久 receipt 与事务内授权（`createT3BusinessTools`）。
+> **现状（#1775）：** `LocalAgentToolBridge` 的 loopback listener 已删除，Desktop 不再自建本地 MCP 端口，也没有 per-run grant / 外部持久凭据；这些句子只作历史记录。业务工具仍复用 Gateway descriptors 与 owner queries，写入仍经 owner mutation、expectedVersion、持久 receipt 与事务内授权（`createT3BusinessTools`）。
+
+> **现状（#1812）：** 外部入口复用 T3 自己的 `/mcp` 与 OAuth，不新增第二个 server。端点按 Profile 固定端口（`<t3Home>/mcp-endpoint.json`），外部客户端没有线程与运行，由 `business-layer.mjs` 把 client session 经继承 IPC 交给 `createT3BusinessTools`；读取按批准访问级别放行，写入按该级别预授权，高风险操作仍 fail closed，`workspace_*` 标签工具不对外。
 
 Profile teardown 先撤销工具权限、关闭原生资源，再等待正在使用 owner DB 的调用完成。删除 MemoFlow 关联不会清理原生 home。原生历史恢复不进入 Mastra hydration，不上传或 V3 导出；Profile 本地账户复制遇到未支持的本地记录会阻止源清理。
 

@@ -342,6 +342,42 @@ describe('T3 built-in business tools', () => {
     );
   });
 
+  it('serves an outside MCP client without inventing a thread', async () => {
+    const { invoke, definitions, ask, db, controller } = fixture();
+    const external: T3BusinessCaller = {
+      client: { sessionId: 'session-1', label: 'Claude Code', access: 'full-access' },
+      signal: controller.signal,
+    };
+    // Workspace tabs act as the live thread, so an outside client is never offered them.
+    expect(definitions.filter((tool) => tool.threadOnly)).toEqual([
+      expect.objectContaining({ name: 'workspace_get_active_tab' }),
+      expect.objectContaining({ name: 'workspace_list_tabs' }),
+    ]);
+    const created = GatewayGoalReceiptSchema.parse(await invoke('goal_create', input, external));
+    await expect(
+      invoke('goal_get', { id: created.result.goalId }, external),
+    ).resolves.toMatchObject({ goal: { name: 'Original' } });
+    expect(ask).not.toHaveBeenCalled();
+    expect(await new PermissionLocalRepository(db).listAudit(identityId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          operationId: 'goal.create',
+          agentId: 'external-mcp:session-1',
+          conversationId: 'external:session-1',
+          decision: 'allow',
+          execution: 'succeeded',
+        }),
+      ]),
+    );
+    await expect(invoke('workspace_get_active_tab', {}, external)).rejects.toThrow('FORBIDDEN');
+    await expect(
+      invoke('goal_create', input, {
+        ...external,
+        client: { ...external.client!, access: 'read-only' },
+      }),
+    ).rejects.toThrow('FORBIDDEN');
+  });
+
   it('requires live tab approval before enumeration and checks each owner independently', async () => {
     const { invoke, caller, db } = fixture();
     const id = GatewayGoalReceiptSchema.parse(await invoke('goal_create', input, caller)).result
@@ -2035,6 +2071,60 @@ describe('T3 conversation business tools', () => {
         },
       ),
     ).rejects.toThrow('NOT_FOUND');
+  });
+
+  it('serves an outside MCP client with the projection and keeps permanent Goal delete fail-closed', async () => {
+    const { invoke, caller, sql, goalComposed } = goalDeleteSurface();
+    const created = await invoke(
+      'goal_create',
+      { idempotencyKey: 'ext-goal', goal: { name: 'External target' } },
+      caller,
+    );
+    const goalId = created.result.goalId as string;
+    const version = (
+      sql.prepare('SELECT version FROM goals WHERE id = ?').get(goalId) as { version: number }
+    ).version;
+    await goalComposed.applicationPort.archiveGoal(goalId, identityId, version);
+    const archivedVersion = (
+      sql.prepare('SELECT version FROM goals WHERE id = ?').get(goalId) as { version: number }
+    ).version;
+
+    const external: T3BusinessCaller = {
+      client: { sessionId: 'session-conversation', label: 'Outside client', access: 'full-access' },
+      signal: new AbortController().signal,
+      conversations: {
+        kind: 'list',
+        conversations: [
+          {
+            id: 'thread-ext',
+            title: 'External list',
+            status: 'Active',
+            messageCount: 1,
+            createdAt: 1,
+            updatedAt: 2,
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+      },
+    };
+    await expect(invoke('ai_conversation_list', {}, external)).resolves.toMatchObject({
+      total: 1,
+      conversations: [{ id: 'thread-ext' }],
+    });
+    // An outside OAuth client has no interactive approval channel: even a
+    // supplied ask callback is not wired, so delete_permanent fails closed.
+    await expect(
+      invoke(
+        'goal_delete',
+        { goalId, expectedVersion: archivedVersion },
+        { ...external, ask: async () => 'allow' },
+      ),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    expect(
+      (sql.prepare('SELECT COUNT(*) AS n FROM goals WHERE id = ?').get(goalId) as { n: number }).n,
+    ).toBe(1);
   });
 });
 
