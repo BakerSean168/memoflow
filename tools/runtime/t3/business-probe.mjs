@@ -147,8 +147,8 @@ globalThis.probeBusiness = async (clientApi, run, sessionId) => {
       assert.equal(reply.content.goal, 'Edited');
     }
     // Optional, inert unless requested: record how the host exposes each supplied definition.
-    // Directly visible tools appear in listTools(); business tools are hidden from outside
-    // clients and must be discovered on demand through tool_search(), then invoked via tool_call.
+    // Directly visible tools appear in listTools(); with deferred exposure the business tools
+    // are discovered on demand through tool_search(), then invoked via tool_call.
     if (process.env.MEMOFLOW_PROBE_DISCOVERY) {
       const supplied = process.env.MEMOFLOW_PROBE_TOOLS
         ? JSON.parse(process.env.MEMOFLOW_PROBE_TOOLS)

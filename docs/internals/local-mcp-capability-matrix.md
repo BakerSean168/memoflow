@@ -13,7 +13,7 @@ updated: 2026-11-24T00:00:00Z
 
 [用户技能](../../skills/README.md)提供按项目安装的笔记查证和目标复盘指南，沿用下列读取权限。
 
-下方旧宿主列记录历史能力。当前 Desktop 以解锁 Profile 的 `createT3BusinessTools().definitions` 为准。T3 按会话直接列出工具或通过 `tool_search` 按需发现。独立外部客户端看不到这些工具，跨环境调用和无活动运行的调用均被拒绝。MemoFlow 只接收 T3 子进程的继承 IPC 请求，不对外提供本地监听端口。
+下方旧宿主列记录历史能力。当前 Desktop 以解锁 Profile 的 `createT3BusinessTools().definitions` 为准。T3 按会话直接列出工具或通过 `tool_search` 按需发现。同一 Profile 的 T3 MCP 端点上的外部 OAuth 客户端也能看到并调用这些业务工具：它们没有会话线程和运行，按登录时批准的访问级别调用（只读客户端不可写），归因到客户端 session，写按已签发访问级别预授权，带 risks 的高风险操作仍 fail closed。`workspace_*` 标签工具和跨环境调用仍只属托管线程。MemoFlow 不开第二套 MCP 服务，仍只接收 T3 子进程的继承 IPC 请求。
 
 > **现状（#1775 起）：** 旧 `LocalAgentToolBridge`（loopback MCP + 工具桥）已在 #1775 `ae0b6e813`「退役旧引擎与历史测试」中连同 `packages/ai/src/server/t3-engine/`、`apps/desktop/src/main/modules/ai/local-agent-tools.ts`、`packages/ai/src/server/adapters/mcp/local-agent-tool-bridge.ts`、`packages/ai/src/server/infrastructure/adapters/powersync/local-gateway-audit.repository.ts`（`LocalGatewayAuditRepository`）和 `local-agent.repository.ts` 中的 MCP client 仓库一起删除。`Local client` 宿主（外部持久 MCP 客户端经 loopback bearer）已不存在：`ai_local_mcp_clients`/`ai_local_gateway_audit` 只余 schema 声明（`packages/powersync-schema/src/ai-tables.ts`），没有服务端实现；设置页 `ExternalMcpClients` 没有可连的端口。下表 `Local client` 列记录退役前的能力边界，不再是当前能力；`Local native` 列现指解锁 Profile 的 T3 会话（IPC，非 HTTP loopback）。`Hosted` 列仍对应 `apps/api` 的云端 MCP。
 
@@ -33,7 +33,7 @@ T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得�
 宿主列：
 
 - **Local native**：解锁 Profile 的 T3 会话（`createT3BusinessTools` → 继承 IPC）。历史含义是 Desktop 内建 Agent run（`origin: 'run'`）受 connection grant 与用户交互审批约束，该宿主已随 #1775 删除。
-- **Local client**：已不存在。历史含义是外部持久 MCP 客户端（ChatGPT Web 等经 loopback bearer，`origin: 'client'`），无交互审批通道；`LocalAgentToolBridge` 删除后没有本地 HTTP 入口。
+- **Local client**：T3 MCP 端点上的外部 OAuth 客户端（#1812，无会话线程，见上）。历史含义是外部持久 MCP 客户端（ChatGPT Web 等经 loopback bearer，`origin: 'client'`），该宿主随 `LocalAgentToolBridge` 删除；现存入口不是 MemoFlow 自建监听器。
 - **Hosted**：云端 MCP（`apps/api`），OAuth/PAT 凭据，受 `EAG_*` 开关控制。
 
 状态：

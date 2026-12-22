@@ -322,6 +322,42 @@ describe('T3 built-in business tools', () => {
     );
   });
 
+  it('serves an outside MCP client without inventing a thread', async () => {
+    const { invoke, definitions, ask, db, controller } = fixture();
+    const external: T3BusinessCaller = {
+      client: { sessionId: 'session-1', label: 'Claude Code', access: 'full-access' },
+      signal: controller.signal,
+    };
+    // Workspace tabs act as the live thread, so an outside client is never offered them.
+    expect(definitions.filter((tool) => tool.threadOnly)).toEqual([
+      expect.objectContaining({ name: 'workspace_get_active_tab' }),
+      expect.objectContaining({ name: 'workspace_list_tabs' }),
+    ]);
+    const created = GatewayGoalReceiptSchema.parse(await invoke('goal_create', input, external));
+    await expect(
+      invoke('goal_get', { id: created.result.goalId }, external),
+    ).resolves.toMatchObject({ goal: { name: 'Original' } });
+    expect(ask).not.toHaveBeenCalled();
+    expect(await new PermissionLocalRepository(db).listAudit(identityId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          operationId: 'goal.create',
+          agentId: 'external-mcp:session-1',
+          conversationId: 'external:session-1',
+          decision: 'allow',
+          execution: 'succeeded',
+        }),
+      ]),
+    );
+    await expect(invoke('workspace_get_active_tab', {}, external)).rejects.toThrow('FORBIDDEN');
+    await expect(
+      invoke('goal_create', input, {
+        ...external,
+        client: { ...external.client!, access: 'read-only' },
+      }),
+    ).rejects.toThrow('FORBIDDEN');
+  });
+
   it('requires live tab approval before enumeration and checks each owner independently', async () => {
     const { invoke, caller, db } = fixture();
     const id = GatewayGoalReceiptSchema.parse(await invoke('goal_create', input, caller)).result
