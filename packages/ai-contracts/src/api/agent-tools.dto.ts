@@ -2,6 +2,13 @@
  * Ported from pingdotgg/t3code (MIT License, SHA 41f850fdd9ecfa85bd321955c8bf7ffa20e204c5)
  * packages/contracts/src/agentTools.ts, packages/contracts/src/provider.ts,
  * and packages/shared/src/agentTools.ts.
+ *
+ * This module is the surviving Tool/MCP contract surface on main. It also owns
+ * MemoFlow-specific MCP gateway and settings shapes (for example the
+ * `McpGateway*` and `AgentToolsSettings*` schemas) that have no upstream
+ * equivalent and are MemoFlow code, not ports. The MCP discovery/secrets/
+ * gateway/OAuth runtime that once consumed these contracts was retired with the
+ * local MCP host, so only these shared shapes remain here.
  */
 import { z } from 'zod';
 import { ProjectIdSchema } from '../base-schemas';
