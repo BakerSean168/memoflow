@@ -25,7 +25,7 @@ updated: 2026-12-03T00:00:00Z
 
 固定 T3 27fcf024 的 Server 在 t3Home 启动。会话的机器、cwd、项目根和路径映射由运行环境决定。CodexAdapter 的 approval-required 默认 readOnly 作用于会话，workspaceWrite 会把 extraRoots 加入 writableRoots。ClaudeAdapter 把 cwd、extraRoots、附件目录和 --add-dir 合为 additionalDirectories，permissionMode 独立配置。两者都不能据此证明仅指定 Markdown 对文件工具和 Shell 只读。Antigravity 的客户端文件根也不证明 Shell 隔离。Pi、ACP、DSH 尚未实测。
 
-因此 MemoFlow 不向原生会话注入 Vault 根、不改项目或运行模式。未授权时禁用，已有独立读取授权时仅通过受控业务工具访问当前 Profile 的笔记集合，拒绝、撤权或锁定后停止，不切换通道。原生只读须待环境能强制限定文件类型、目录、符号链接和会话撤权后另行显式授权。外部 Agent 自有的本机权限和已读内容无法由 MemoFlow 收回。受控引用由 Repository 按绑定、相对路径和全文版本校验，业务关联和写入沿用 ADR-126。
+因此 MemoFlow 不向原生会话注入 Vault 根、不改项目或运行模式。未授权时禁用，已有独立读取授权时仅通过受控业务工具访问当前 Profile 的笔记集合，拒绝、撤权或锁定后停止，不切换通道。原生只读须待环境能强制限定文件类型、目录、符号链接和会话撤权后另行显式授权。外部 Agent 自有的本机权限和已读内容无法由 MemoFlow 收回。受控引用由 Repository 按绑定、相对路径和全文版本校验，业务关联和写入沿用 ADR-126。来源过期、换库、版本变化或同一稳定身份出现在多个同名路径时明确报错并带上冲突数据，不静默改读到另一份笔记。
 
 ## 后果
 

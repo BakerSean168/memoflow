@@ -121,6 +121,16 @@ function registerKnowledgeReadTools(
           : parsedCode.success
             ? parsedCode.data
             : 'UNAVAILABLE';
+      // A reference that can no longer be verified must tell the caller WHY it
+      // was rejected (Switched Vault / changed version / duplicate identity) and
+      // with which concrete binding, path or version. Other failures keep the
+      // existing code-only form so the permission denial shape is unchanged.
+      const message = error instanceof Error ? error.message : '';
+      if ((code === 'CONFLICT' || code === 'NOT_FOUND') && message && message !== code) {
+        const detailed = new GatewayReadError(code);
+        detailed.message = `${code}: ${message}`;
+        throw detailed;
+      }
       return {
         isError: true,
         content: [{ type: 'text' as const, text: code }],
