@@ -33,3 +33,12 @@ it('does not retry rejected local operations over HTTP', async () => {
   await expect(service.read()).rejects.toBe(failure);
   expect(load).not.toHaveBeenCalled();
 });
+
+it('rejects a non-callable local member without loading HTTP', () => {
+  const load = vi.fn(async () => ({ read: async () => 'web' }));
+  const local = { read: async () => 'local' };
+  const service = createOfflineService(load, () => local);
+  Object.defineProperty(local, 'read', { value: null });
+  expect(() => service.read()).toThrow('Offline service member read is not callable');
+  expect(load).not.toHaveBeenCalled();
+});

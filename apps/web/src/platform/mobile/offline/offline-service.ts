@@ -10,7 +10,11 @@ export function createOfflineService<T extends object>(
       if (property === 'then' || typeof property === 'symbol') return undefined;
       return (...args: unknown[]) => {
         const client = getLocal() ?? http;
-        return Reflect.apply(Reflect.get(client, property), client, args);
+        const method: unknown = Reflect.get(client, property);
+        if (typeof method !== 'function') {
+          throw new TypeError(`Offline service member ${property} is not callable`);
+        }
+        return Reflect.apply(method, client, args);
       };
     },
   });
