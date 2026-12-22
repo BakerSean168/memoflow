@@ -16,12 +16,11 @@ import {
   type TaskPlanClientDTO,
   type ListTaskPlanFilters,
 } from '@memoflow/task-contracts';
-import type { GetTaskWorkspaceReq, TaskPlanWorkspace } from '@memoflow/task-workspace-contracts';
+import type { GetTaskWorkspaceReq } from '@memoflow/task-workspace-contracts';
+import { toGoalReference, toKeyResultReference } from '@memoflow/goal-contracts';
+import type { GoalApplicationPort } from '@memoflow/goal/mobile';
 import {
-  GetTaskWorkspaceReqSchema,
-  TaskPlanWorkspaceSchema,
-} from '@memoflow/task-workspace-contracts';
-import {
+  TaskWorkspaceQueryService,
   TaskOccurrenceController,
   TaskPlanController,
   createTaskTransportHandlers,
@@ -37,6 +36,8 @@ export interface OfflineTaskClientDependencies {
   readonly occurrenceRepository: ITaskOccurrenceRepository;
   readonly userTimeContextPort: UserTimeContextPort;
   readonly getIdentityId: () => string;
+  readonly goalApi?: Pick<GoalApplicationPort, 'getGoal'>;
+  readonly drainGoal?: (retracted?: boolean) => Promise<void>;
   readonly onMutation?: () => void;
 }
 
@@ -104,49 +105,36 @@ export function createOfflineTaskClient(dependencies: OfflineTaskClientDependenc
     dependencies.onMutation?.();
   };
 
-  return {
-    async getWorkspace(planId: string, request?: GetTaskWorkspaceReq) {
-      return withIdentity(async (identityId) => {
-        const parsed = GetTaskWorkspaceReqSchema.parse(request ?? {});
-        const plan = await dependencies.planRepository.findByIdForIdentity(identityId, planId);
-        if (!plan) return error('NOT_FOUND', `Task plan not found: ${planId}`);
-        const timeContext = await dependencies.userTimeContextPort.getUserTimeContext(identityId);
-        const [counts, recent] = await Promise.all([
-          dependencies.occurrenceRepository.getStatusCountsForPlan(planId, identityId),
-          dependencies.occurrenceRepository.findRecentByPlan(
-            planId,
-            identityId,
-            parsed.recentLimit,
-          ),
-        ]);
-        const planDto = plan.toClientDTOAt(timeContext, false, Date.now());
-        const goalBinding = plan.goalBinding?.toDTO() ?? null;
-        const actionableTotal = counts.total - counts.missed - counts.skipped;
-        const workspace = TaskPlanWorkspaceSchema.parse({
-          plan: planDto,
-          labels: planDto.labels,
-          goalContext: goalBinding
-            ? {
-                availability: 'Unavailable' as const,
-                goalId: String(goalBinding.goalId),
-                keyResultId: goalBinding.keyResultId ? String(goalBinding.keyResultId) : null,
-                goal: null,
-                keyResult: null,
-              }
-            : null,
-          occurrenceSummary: {
-            ...counts,
-            completionRate: actionableTotal
-              ? Math.round((counts.completed / actionableTotal) * 100)
-              : 0,
-          },
-          recentOccurrences: recent.map((occurrence) =>
-            occurrence.toClientDTOAt(timeContext, Date.now()),
-          ),
-          linkedNotes: [],
+  const workspace = new TaskWorkspaceQueryService({
+    taskPlanRepository: dependencies.planRepository,
+    taskOccurrenceRepository: dependencies.occurrenceRepository,
+    userTimeContextPort: dependencies.userTimeContextPort,
+    goalReadPort: {
+      async getGoalReference(goalId, keyResultId, identityId) {
+        if (!dependencies.goalApi) return error('SERVICE_UNAVAILABLE', 'Goal unavailable offline');
+        const result = await dependencies.goalApi.getGoal(goalId, identityId, true);
+        if (!result.ok) return result;
+        const key = result.data.keyResults?.find((item) => item.id === keyResultId);
+        return ok({
+          goal: toGoalReference(result.data),
+          keyResult: key ? toKeyResultReference(key) : null,
         });
-        return ok(workspace as TaskPlanWorkspace);
-      });
+      },
+    },
+    knowledgeRelationReadPort: {
+      async listEdgeRefsForTask(_, { limit, offset }) {
+        return { items: [], total: 0, limit: Number(limit ?? 20), offset: Number(offset ?? 0) };
+      },
+    },
+    knowledgeContextReadPort: {
+      async resolveForWorkspace() {
+        return null;
+      },
+    },
+  });
+  return {
+    getWorkspace(planId: string, request?: GetTaskWorkspaceReq) {
+      return withIdentity((identityId) => workspace.getWorkspace(identityId, planId, request));
     },
     async createPlan(request: CreateTaskPlanReq) {
       return withIdentity(async (_identityId, context) => {
@@ -188,7 +176,10 @@ export function createOfflineTaskClient(dependencies: OfflineTaskClientDependenc
     async deletePlan(id: string) {
       return withIdentity(async (_identityId, context) => {
         const result = await planController.deletePlan(id, context);
-        if (result.ok) afterMutation();
+        if (result.ok) {
+          await dependencies.drainGoal?.(true);
+          afterMutation();
+        }
         return mapVoid(result);
       });
     },
@@ -278,7 +269,10 @@ export function createOfflineTaskClient(dependencies: OfflineTaskClientDependenc
     deleteOccurrence(id: string) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.deleteOccurrence(id, context);
-        if (result.ok) afterMutation();
+        if (result.ok) {
+          await dependencies.drainGoal?.(true);
+          afterMutation();
+        }
         return mapVoid(result);
       });
     },
@@ -295,14 +289,20 @@ export function createOfflineTaskClient(dependencies: OfflineTaskClientDependenc
     ) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.completeOccurrence(id, request ?? {}, context);
-        if (result.ok) afterMutation();
+        if (result.ok) {
+          await dependencies.drainGoal?.();
+          afterMutation();
+        }
         return result;
       });
     },
     uncompleteOccurrence(id: string) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.uncompleteOccurrence(id, context);
-        if (result.ok) afterMutation();
+        if (result.ok) {
+          await dependencies.drainGoal?.();
+          afterMutation();
+        }
         return result;
       });
     },
@@ -342,7 +342,10 @@ export function createOfflineTaskClient(dependencies: OfflineTaskClientDependenc
     ) {
       return withIdentity(async (_identityId, context) => {
         const result = await occurrenceController.setOccurrenceChecklistItem(id, request, context);
-        if (result.ok) afterMutation();
+        if (result.ok) {
+          await dependencies.drainGoal?.();
+          afterMutation();
+        }
         return result;
       });
     },
