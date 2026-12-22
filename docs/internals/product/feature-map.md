@@ -40,6 +40,7 @@ Wave 0–5 与 CLEAN-6301~~6304、POC-6401、ROUTINE-5302、AI-6101~~6103、MOBI
 
 - `relation_neighbors` 以 Goal、Task、Knowledge 笔记或 Schedule 为起点读取 `relations:read` 下的跨域关系，支持关系类型、目标类型与方向过滤。T3 绑定与 Hosted 相同的 Relation owner 和 Local Vault 文档解析器，只有关系两端都对该身份可见时才返回；指向不可见或跨 owner 节点的边直接省略，不泄露对端存在性，也不按文本搜索猜测关联。
 - 从业务对象打开关联笔记沿用 `relation_neighbors` 返回的 `knowledge` 文档 ID 交给 `knowledge_get`：`knowledge_search` / `knowledge_get` 由 T3 业务工具按 `knowledge:read` 注册，读取经 #1808 受控来源校验，换库、版本变化或重复稳定身份以 `CONFLICT` 明确拒绝。没有存储关系时返回显式空页，`knowledge.read` 被拒绝时调用失败，不按名称或文本推断关联。
+- `relation_create` / `relation_delete` 按 `relations:write` 注册：前者在同一身份内以 subject、relationType、object 建立或复用有方向的精确边（重复创建返回既有边），后者按同一精确边物理解除（缺边返回 false），不接受 `relationId` 泛删，也不删除节点。只有关系两端都对该身份可见时才可写，指向不可见、跨 owner 或未采纳的笔记端点一律 `FORBIDDEN`，不按标题、路径猜测或自动采纳稳定身份。Relation owner 缺席时两个写工具与读取一并移除，有 owner 无 Vault 解析器时仍可写 Goal↔Task 精确边。
 - 关系主体包含 note、goal、task、habit、wallet、external 与 schedule。Schedule 与 Task/Goal 等对象的关系只读显式写入的 relation 边；没有关系或 Schedule 不可见时返回显式空页，不猜测关联。Routine、Notification 已按各自 owner 接入 T3 授权面（见下节）。
 
 ## Desktop T3 Routine 与 Notification 工具

@@ -741,6 +741,369 @@ describe('T3 built-in business tools', () => {
     ).rejects.toThrow('PERMISSION_DENIED');
   });
 
+  it('creates and removes exact visible relations through T3', async () => {
+    const { db, sql, close } = createPowerSyncSqliteFixture();
+    cleanups.push(close);
+    const root = await mkdtemp(join(tmpdir(), 'memoflow-t3-relation-write-'));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const directory = join(root, 'vault');
+    await mkdir(directory);
+    const vault = createLocalVaultRuntime({
+      bindingFilePath: join(root, 'binding.json'),
+      writeLedgerFilePath: join(root, 'ledger.json'),
+      localProfileId: 'p_fixture',
+      platform: { selectDirectory: async () => directory, openExternal: async () => {} },
+    });
+    cleanups.push(() => vault.dispose());
+    const notePath = join(directory, 'Linked.md');
+    await writeFile(notePath, '---\ntitle: Linked\n---\n\n# Linked\n');
+    const snapshot = await vault.selectVault();
+    const identity = await vault.ensureStableDocumentIdentity({
+      bindingId: snapshot!.binding.id,
+      relativePath: 'Linked.md',
+      expectedContentHash: createHash('sha256')
+        .update(await readFile(notePath, 'utf8'))
+        .digest('hex'),
+    });
+    const relationService = new RelationService(new PowerSyncRelationRepository(db));
+    const { invoke, definitions } = createT3BusinessTools({
+      db,
+      identityId,
+      isActive: () => true,
+      time: {
+        getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+      },
+      knowledge: new DesktopKnowledgeSourceAdapter(vault),
+      knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vault),
+      relations: {
+        service: relationService,
+        knowledge: new LocalVaultKnowledgeDocumentRefResolver(vault),
+      },
+    });
+    expect(definitions.map((tool) => tool.name)).toEqual(
+      expect.arrayContaining(['relation_create', 'relation_delete']),
+    );
+    const caller: T3BusinessCaller = {
+      agentId: 'agent',
+      threadId: 'thread',
+      runId: 'run',
+      signal: new AbortController().signal,
+      ask: async () => 'allow',
+    };
+    const goalId = GatewayGoalReceiptSchema.parse(
+      await invoke(
+        'goal_create',
+        { idempotencyKey: 'rel-goal', goal: { name: 'Relation goal' } },
+        caller,
+      ),
+    ).result.goalId;
+    const planId = (
+      (await invoke(
+        'task_plan_create',
+        {
+          idempotencyKey: 'rel-task',
+          plan: {
+            name: 'Relation task',
+            importance: 'Moderate',
+            schedule: {
+              kind: 'OneTime',
+              date: new Date().toISOString().slice(0, 10),
+              timing: { kind: 'AllDay' },
+            },
+          },
+        },
+        caller,
+      )) as { result: { plan: { id: string } } }
+    ).result.plan.id;
+
+    const goalNote = {
+      subject: { type: 'goal', id: goalId },
+      relationType: 'related',
+      object: { type: 'note', id: identity.documentId },
+    };
+    const taskNote = {
+      subject: { type: 'task', id: planId },
+      relationType: 'related',
+      object: { type: 'note', id: identity.documentId },
+    };
+    const goalTask = {
+      subject: { type: 'goal', id: goalId },
+      relationType: 'related',
+      object: { type: 'task', id: planId },
+    };
+
+    const createdGoalNote = (await invoke('relation_create', goalNote, caller)) as { id: string };
+    const createdTaskNote = (await invoke('relation_create', taskNote, caller)) as { id: string };
+    const createdGoalTask = (await invoke('relation_create', goalTask, caller)) as { id: string };
+    for (const edge of [createdGoalNote, createdTaskNote, createdGoalTask]) {
+      expect(typeof edge.id).toBe('string');
+      expect(edge.id.length).toBeGreaterThan(0);
+    }
+    // The same directed edge is deduplicated onto the existing row, not duplicated.
+    const duplicate = (await invoke('relation_create', goalNote, caller)) as { id: string };
+    expect(duplicate.id).toBe(createdGoalNote.id);
+    expect(
+      sql
+        .prepare(
+          'SELECT COUNT(*) AS n FROM relations WHERE identity_id = ? AND subject_type = ? AND subject_id = ?',
+        )
+        .get(identityId, 'goal', goalId),
+    ).toMatchObject({ n: 2 });
+
+    // Neighbours stay visible from both ends and keep the other typed edges.
+    const goalNeighbours = (await invoke(
+      'relation_neighbors',
+      { node: { type: 'goal', id: goalId }, targetType: 'knowledge' },
+      caller,
+    )) as { items: Array<{ relationId: string; targetNode: { type: string; id: string } }> };
+    expect(goalNeighbours.items).toMatchObject([
+      { relationId: createdGoalNote.id, targetNode: { type: 'knowledge' } },
+    ]);
+    const noteReverse = (await invoke(
+      'relation_neighbors',
+      { node: { type: 'knowledge', id: identity.documentId }, direction: 'incoming' },
+      caller,
+    )) as { items: Array<{ targetNode: { type: string; id: string } }> };
+    expect(noteReverse.items.map((item) => item.targetNode)).toEqual(
+      expect.arrayContaining([
+        { type: 'goal', id: goalId },
+        { type: 'task', id: planId },
+      ]),
+    );
+
+    // Exact unlink removes only that directed edge; repeat reports nothing removed.
+    await expect(invoke('relation_delete', goalTask, caller)).resolves.toEqual({ removed: true });
+    await expect(invoke('relation_delete', goalTask, caller)).resolves.toEqual({ removed: false });
+    expect(
+      sql.prepare('SELECT COUNT(*) AS n FROM relations WHERE identity_id = ?').get(identityId),
+    ).toMatchObject({ n: 2 });
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM goals WHERE id = ?').get(goalId)).toMatchObject({
+      n: 1,
+    });
+    expect(
+      sql.prepare('SELECT COUNT(*) AS n FROM task_plans WHERE id = ?').get(planId),
+    ).toMatchObject({ n: 1 });
+    // The surviving note edges still resolve after the unrelated edge is gone.
+    await expect(
+      invoke(
+        'relation_neighbors',
+        { node: { type: 'goal', id: goalId }, targetType: 'knowledge' },
+        caller,
+      ),
+    ).resolves.toMatchObject({ items: [{ relationId: createdGoalNote.id }] });
+
+    // Both writes are audited as distinct operations.
+    const audit = await new PermissionLocalRepository(db).listAudit(identityId);
+    expect(audit).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          operationId: 'relation.create',
+          decision: 'allow',
+          execution: 'succeeded',
+        }),
+        expect.objectContaining({
+          operationId: 'relation.delete',
+          decision: 'allow',
+          execution: 'succeeded',
+        }),
+      ]),
+    );
+  });
+
+  it('rejects invisible relation endpoints and denied writes', async () => {
+    const { db, sql, close } = createPowerSyncSqliteFixture();
+    cleanups.push(close);
+    const root = await mkdtemp(join(tmpdir(), 'memoflow-t3-relation-guard-'));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const directory = join(root, 'vault');
+    await mkdir(directory);
+    const vault = createLocalVaultRuntime({
+      bindingFilePath: join(root, 'binding.json'),
+      writeLedgerFilePath: join(root, 'ledger.json'),
+      localProfileId: 'p_fixture',
+      platform: { selectDirectory: async () => directory, openExternal: async () => {} },
+    });
+    cleanups.push(() => vault.dispose());
+    const notePath = join(directory, 'Guard.md');
+    await writeFile(notePath, '---\ntitle: Guard\n---\n\n# Guard\n');
+    const snapshot = await vault.selectVault();
+    const identity = await vault.ensureStableDocumentIdentity({
+      bindingId: snapshot!.binding.id,
+      relativePath: 'Guard.md',
+      expectedContentHash: createHash('sha256')
+        .update(await readFile(notePath, 'utf8'))
+        .digest('hex'),
+    });
+    const relationService = new RelationService(new PowerSyncRelationRepository(db));
+    const { invoke } = createT3BusinessTools({
+      db,
+      identityId,
+      isActive: () => true,
+      time: utcTime,
+      knowledge: new DesktopKnowledgeSourceAdapter(vault),
+      knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vault),
+      relations: {
+        service: relationService,
+        knowledge: new LocalVaultKnowledgeDocumentRefResolver(vault),
+      },
+    });
+    const caller: T3BusinessCaller = {
+      agentId: 'agent',
+      threadId: 'thread',
+      runId: 'run',
+      signal: new AbortController().signal,
+      ask: async () => 'allow',
+    };
+    const goalId = GatewayGoalReceiptSchema.parse(
+      await invoke(
+        'goal_create',
+        { idempotencyKey: 'guard-goal', goal: { name: 'Guard goal' } },
+        caller,
+      ),
+    ).result.goalId;
+    const planId = (
+      (await invoke(
+        'task_plan_create',
+        {
+          idempotencyKey: 'guard-task',
+          plan: {
+            name: 'Guard task',
+            importance: 'Moderate',
+            schedule: {
+              kind: 'OneTime',
+              date: new Date().toISOString().slice(0, 10),
+              timing: { kind: 'AllDay' },
+            },
+          },
+        },
+        caller,
+      )) as { result: { plan: { id: string } } }
+    ).result.plan.id;
+    const relationCount = () =>
+      (
+        sql
+          .prepare('SELECT COUNT(*) AS n FROM relations WHERE identity_id = ?')
+          .get(identityId) as {
+          n: number;
+        }
+      ).n;
+
+    // A foreign/absent goal owner is not visible: FORBIDDEN with no side effect.
+    await expect(
+      invoke(
+        'relation_create',
+        {
+          subject: { type: 'goal', id: 'IGoalId_00000000-0000-4000-8000-0000000000aa' },
+          relationType: 'related',
+          object: { type: 'note', id: identity.documentId },
+        },
+        caller,
+      ),
+    ).rejects.toThrow('FORBIDDEN');
+    // An un-adopted note identity cannot be resolved: FORBIDDEN, again no row.
+    await expect(
+      invoke(
+        'relation_create',
+        {
+          subject: { type: 'goal', id: goalId },
+          relationType: 'related',
+          object: { type: 'note', id: 'kdoc_00000000-0000-4000-8000-0000000000ff' },
+        },
+        caller,
+      ),
+    ).rejects.toThrow('FORBIDDEN');
+    expect(relationCount()).toBe(0);
+
+    // An injected identityId is rejected by the strict input schema before dispatch.
+    await expect(
+      invoke(
+        'relation_create',
+        {
+          subject: { type: 'goal', id: goalId },
+          relationType: 'related',
+          object: { type: 'task', id: planId },
+          identityId: 'other',
+        },
+        caller,
+      ),
+    ).rejects.toThrow('VALIDATION_ERROR');
+    expect(relationCount()).toBe(0);
+
+    // An explicit deny on relation.create blocks the write with no side effect.
+    const permissions = new PermissionLocalRepository(db);
+    await permissions.saveRule(identityId, {
+      id: 'deny-relation-create',
+      agentId: caller.agentId,
+      object: 'relation',
+      action: 'create',
+      effect: 'deny',
+      source: 'user',
+    });
+    const goalTask = {
+      subject: { type: 'goal', id: goalId },
+      relationType: 'related',
+      object: { type: 'task', id: planId },
+    };
+    await expect(invoke('relation_create', goalTask, caller)).rejects.toThrow('PERMISSION_DENIED');
+    expect(relationCount()).toBe(0);
+    await permissions.removeRule(identityId, 'deny-relation-create');
+
+    // A Relation owner without a note resolver still writes Goal<->Task but refuses notes.
+    const noResolver = createT3BusinessTools({
+      db,
+      identityId,
+      isActive: () => true,
+      time: utcTime,
+      relations: { service: relationService },
+    });
+    await expect(noResolver.invoke('relation_create', goalTask, caller)).resolves.toMatchObject({
+      id: expect.any(String),
+    });
+    await expect(
+      noResolver.invoke(
+        'relation_create',
+        {
+          subject: { type: 'goal', id: goalId },
+          relationType: 'related',
+          object: { type: 'note', id: identity.documentId },
+        },
+        caller,
+      ),
+    ).rejects.toThrow('FORBIDDEN');
+    expect(relationCount()).toBe(1);
+
+    // A denied exact unlink leaves the existing edge visible.
+    await permissions.saveRule(identityId, {
+      id: 'deny-relation-delete',
+      agentId: caller.agentId,
+      object: 'relation',
+      action: 'delete',
+      effect: 'deny',
+      source: 'user',
+    });
+    await expect(invoke('relation_delete', goalTask, caller)).rejects.toThrow('PERMISSION_DENIED');
+    expect(relationCount()).toBe(1);
+    await expect(
+      invoke(
+        'relation_neighbors',
+        { node: { type: 'goal', id: goalId }, targetType: 'task' },
+        caller,
+      ),
+    ).resolves.toMatchObject({ items: [{ targetNode: { type: 'task', id: planId } }] });
+
+    // No Relation owner at all: the write names are unregistered (FORBIDDEN), not a business denial.
+    const noService = createT3BusinessTools({
+      db,
+      identityId,
+      isActive: () => true,
+      time: utcTime,
+    });
+    expect(noService.definitions.map((tool) => tool.name)).not.toContain('relation_create');
+    await expect(noService.invoke('relation_create', goalTask, caller)).rejects.toThrow(
+      'FORBIDDEN',
+    );
+  });
+
   it('derives the four-state checklist from the assembled surface and real reads/writes', async () => {
     const full = await vaultSurface({ bind: true, relations: true, schedules: true });
     const defs = full.definitions;
@@ -753,9 +1116,13 @@ describe('T3 built-in business tools', () => {
     expect(byDomain.Task).toHaveLength(9);
     expect(byDomain.Schedule).toHaveLength(6);
     expect(byDomain['Knowledge']).toHaveLength(5);
-    expect(byDomain['Relations']).toEqual(['relation_neighbors']);
+    expect(byDomain['Relations']).toEqual([
+      'relation_create',
+      'relation_delete',
+      'relation_neighbors',
+    ]);
     expect(byDomain['Host']).toEqual(['workspace_get_active_tab', 'workspace_list_tabs']);
-    expect(names).toHaveLength(30);
+    expect(names).toHaveLength(32);
 
     // Parameter contract: every definition advertises an object input schema and a boolean readOnly.
     for (const def of defs) {
@@ -908,6 +1275,8 @@ describe('T3 built-in business tools', () => {
       'knowledge_search',
       'knowledge_note_bind',
       'relation_neighbors',
+      'relation_create',
+      'relation_delete',
     ])
       expect(bareNames.has(name)).toBe(false);
     // A read-only calendar binding keeps reads and removes every schedule write.
@@ -925,6 +1294,8 @@ describe('T3 built-in business tools', () => {
     );
     expect(noBindNames.has('knowledge_note_bind')).toBe(false);
     expect(noBindNames.has('relation_neighbors')).toBe(false);
+    expect(noBindNames.has('relation_create')).toBe(false);
+    expect(noBindNames.has('relation_delete')).toBe(false);
 
     // Four-state counts recorded in a reviewable artifact when requested.
     const counts: Record<string, number> = {};
