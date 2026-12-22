@@ -240,6 +240,24 @@ export const MOBILE_PAIRING_PARSER_KEY: InjectionKey<MobilePairingInviteParserPo
 );
 
 /**
+ * 手机配对深链处理结果端口（#1690 B2-b3）。宿主监听 Capacitor `appUrlOpen` /
+ * `getLaunchUrl` 后把合法邀请写入安全存储或把失败分类交给引导页展示；
+ * app-vue 不依赖 Capacitor，也不重复实现深链解析。
+ */
+export type MobilePairingDeepLinkEvent =
+  | { readonly kind: 'stored' }
+  | { readonly kind: 'failed'; readonly failure: MobilePairingInviteFailureView };
+
+export interface MobilePairingDeepLinkPort {
+  subscribe(listener: (event: MobilePairingDeepLinkEvent) => void): () => void;
+  /** Consume the latest event emitted while no listener was attached. */
+  take(): MobilePairingDeepLinkEvent | null;
+}
+
+export const MOBILE_PAIRING_DEEPLINK_KEY: InjectionKey<MobilePairingDeepLinkPort> =
+  Symbol('MobilePairingDeepLink');
+
+/**
  * Host-provided Assistant surface tag (ADR-035 / plan §4.2).
  * Web provides `'web'`, Desktop renderer provides `'desktop'`; shared
  * composables read this instead of sniffing `window`. The value travels

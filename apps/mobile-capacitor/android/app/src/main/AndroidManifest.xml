@@ -30,6 +30,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="memoflow" android:host="auth" android:path="/device-complete" />
             </intent-filter>
+
+            <!-- Pairing invite deep link (memoflow://pair?code=MFPAIR1:...): wakes the WebView;
+                 the code is strictly parsed and stored by the app, never trusted from the URI alone. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="memoflow" android:host="pair" />
+            </intent-filter>
         </activity>
 
         <provider

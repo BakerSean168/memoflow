@@ -41,6 +41,7 @@ import {
   RUNTIME_SERVER_ADDRESS_KEY,
   MOBILE_PAIRING_STORE_KEY,
   MOBILE_PAIRING_PARSER_KEY,
+  MOBILE_PAIRING_DEEPLINK_KEY,
   defaultModuleCapsules,
   useAuthenticationStore,
   ACCOUNT_AVATAR_STORE_KEY,
@@ -53,6 +54,11 @@ import { getWebRuntime } from './mobile/runtime';
 import { createOfflineService } from './mobile/offline/offline-service';
 import { createWebPairingCredentialStore } from './mobile/pairing-credential-store';
 import { createPairingInviteParser } from './mobile/pairing-invite';
+import {
+  PAIRING_AI_GUIDE_LOCATION,
+  createPairingDeepLinkPort,
+  startCapacitorPairingDeepLink,
+} from './mobile/pairing-deeplink';
 import { getMobileTaskOfflineRuntime, shutdownMobileTaskOffline } from './mobile/offline/runtime';
 import { createLazyService } from './lazy-service';
 import { clearWebServerStateIdentity } from './server-state';
@@ -196,9 +202,28 @@ export function installAppServices(app: App): void {
   });
   // #1690 B2-b：手机 AI 引导页的配对凭据安全存储端口（打包壳走原生安全存储，
   // 浏览器端仅内存、不持久化；credential 不进 localStorage/日志）。
-  app.provide(MOBILE_PAIRING_STORE_KEY, createWebPairingCredentialStore());
+  const pairingCredentialStore = createWebPairingCredentialStore();
+  app.provide(MOBILE_PAIRING_STORE_KEY, pairingCredentialStore);
   // #1690 B2-b：配对码严格解析端口（格式错误/已过期/字段缺失分类，不静默）。
   app.provide(MOBILE_PAIRING_PARSER_KEY, createPairingInviteParser());
+  // #1690 B2-b3：配对深链（memoflow://pair?code=...）结果端口；合法邀请写入同一
+  // 安全存储并跳到 AI 引导页显示 connecting，解析失败交给引导页既有错误呈现。
+  const pairingDeepLinkPort = createPairingDeepLinkPort();
+  app.provide(MOBILE_PAIRING_DEEPLINK_KEY, pairingDeepLinkPort);
+  const router = app.config.globalProperties.$router;
+  if (router) {
+    startCapacitorPairingDeepLink({
+      store: pairingCredentialStore,
+      notify: (event) => pairingDeepLinkPort.notify(event),
+      navigate: () => {
+        void router.replace(PAIRING_AI_GUIDE_LOCATION).catch(() => undefined);
+      },
+      getProfile: () => {
+        const authStore = useAuthenticationStore();
+        return authStore.getIdentityId ?? authStore.currentIdentity?.id ?? 'default';
+      },
+    });
+  }
   app.provide(LOGOUT_HANDLER_KEY, async () => {
     const authStore = useAuthenticationStore();
     const result = await authService.signOut();
