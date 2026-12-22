@@ -14,6 +14,21 @@ import { GoalIntentCommitBlockedError } from '@memoflow/ai-contracts';
 import { permissionOperationForTool, type LocalToolContext } from '@memoflow/ai';
 import { BindGoalKnowledgeNoteError } from '../relation/bind-goal-knowledge-note';
 
+/**
+ * Host-local write tool names beyond the shared gateway union. Destructive tools
+ * that only the Desktop host advertises (never the hosted MCP surface) extend the
+ * union here instead of widening the shared ReadToolCall contract.
+ */
+type LocalWriteToolName = Parameters<ReadToolCall>[0] | 'task_plan_delete';
+
+export interface LocalWriteCall {
+  <T extends object>(
+    name: LocalWriteToolName,
+    scope: Parameters<ReadToolCall>[1],
+    work: () => Promise<T>,
+  ): ReturnType<ReadToolCall>;
+}
+
 function localWriteFailureCode(error: unknown): string {
   if (
     error instanceof GoalAgentMutationError ||
@@ -35,9 +50,9 @@ function localWriteFailureCode(error: unknown): string {
 
 export function createLocalWriteCall(
   context: Pick<LocalToolContext, 'authorize' | 'executeAuthorized' | 'track'>,
-): ReadToolCall {
+): LocalWriteCall {
   return async <T extends object>(
-    toolName: Parameters<ReadToolCall>[0],
+    toolName: LocalWriteToolName,
     scope: Parameters<ReadToolCall>[1],
     work: () => Promise<T>,
   ) => {

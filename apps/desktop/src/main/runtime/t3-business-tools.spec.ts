@@ -27,6 +27,7 @@ import { GatewayGoalReceiptSchema } from '@memoflow/agent-gateway';
 import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { createTimeContext } from '@memoflow/time';
 import { createT3BusinessTools, type T3BusinessCaller } from './t3-business-tools';
+import { composeTask } from './compose-task';
 import { routineNotificationToolNames } from './t3-routine-notification-tools';
 
 const identityId = 'IdentityId_00000000-0000-4000-8000-000000000001';
@@ -1470,3 +1471,151 @@ it.runIf(process.env.MEMOFLOW_T3_SMOKE === '1')(
   },
   180000,
 );
+
+describe('T3 delete business tools', () => {
+  const oneTimePlan = (name: string) => ({
+    name,
+    importance: 'Moderate' as const,
+    schedule: {
+      kind: 'OneTime' as const,
+      date: new Date().toISOString().slice(0, 10),
+      timing: { kind: 'AllDay' as const },
+    },
+  });
+  const planRows = (sql: ReturnType<typeof createPowerSyncSqliteFixture>['sql'], planId: string) =>
+    (sql.prepare('SELECT COUNT(*) AS n FROM task_plans WHERE id = ?').get(planId) as { n: number })
+      .n;
+  const occurrenceRows = (
+    sql: ReturnType<typeof createPowerSyncSqliteFixture>['sql'],
+    planId: string,
+  ) =>
+    (
+      sql.prepare('SELECT COUNT(*) AS n FROM task_occurrences WHERE plan_id = ?').get(planId) as {
+        n: number;
+      }
+    ).n;
+
+  it('publishes task_plan_delete only when the host supplies the delete port', () => {
+    const withPort = surface({
+      taskPlanDelete: async () => ({ ok: true as const, data: undefined }),
+    });
+    const withoutPort = surface();
+    const taskNames = (defs: { name: string }[]) =>
+      defs.map((def) => def.name).filter((name) => name.startsWith('task_'));
+    expect(taskNames(withPort.definitions)).toContain('task_plan_delete');
+    expect(taskNames(withoutPort.definitions)).not.toContain('task_plan_delete');
+    expect(taskNames(withPort.definitions)).toHaveLength(
+      taskNames(withoutPort.definitions).length + 1,
+    );
+  });
+
+  it('deletes an approved task plan and its generated occurrences', async () => {
+    const { invoke, caller, sql } = taskDeleteSurface();
+    const target = await invoke(
+      'task_plan_create',
+      { idempotencyKey: 'del-target', plan: oneTimePlan('Delete me') },
+      caller,
+    );
+    const control = await invoke(
+      'task_plan_create',
+      { idempotencyKey: 'del-control', plan: oneTimePlan('Keep me') },
+      caller,
+    );
+    const targetId = target.result.plan.id as string;
+    const controlId = control.result.plan.id as string;
+
+    expect(planRows(sql, targetId)).toBe(1);
+    expect(occurrenceRows(sql, targetId)).toBeGreaterThan(0);
+    const { version } = sql
+      .prepare('SELECT version FROM task_plans WHERE id = ?')
+      .get(targetId) as { version: number };
+
+    await expect(
+      invoke('task_plan_delete', { planId: targetId, expectedVersion: version }, caller),
+    ).resolves.toEqual({ planId: targetId, deleted: true });
+
+    expect(planRows(sql, targetId)).toBe(0);
+    expect(occurrenceRows(sql, targetId)).toBe(0);
+    expect(planRows(sql, controlId)).toBe(1);
+    expect(occurrenceRows(sql, controlId)).toBeGreaterThan(0);
+  });
+
+  it('fails a stale guarded deletion without touching the plan or its occurrences', async () => {
+    const { invoke, caller, sql } = taskDeleteSurface();
+    const target = await invoke(
+      'task_plan_create',
+      { idempotencyKey: 'del-stale', plan: oneTimePlan('Stale delete') },
+      caller,
+    );
+    const planId = target.result.plan.id as string;
+    const { version } = sql.prepare('SELECT version FROM task_plans WHERE id = ?').get(planId) as {
+      version: number;
+    };
+
+    await expect(
+      invoke('task_plan_delete', { planId, expectedVersion: version + 1 }, caller),
+    ).rejects.toThrow('CONFLICT');
+    expect(planRows(sql, planId)).toBe(1);
+    expect(occurrenceRows(sql, planId)).toBeGreaterThan(0);
+  });
+
+  it('keeps a permanent Task plan delete on the high-risk confirmation path', async () => {
+    const ask = vi.fn(async (_operationId: string) => 'allow' as const);
+    const { invoke, caller, db, sql } = taskDeleteSurface(ask);
+    const first = await invoke(
+      'task_plan_create',
+      { idempotencyKey: 'del-approve', plan: oneTimePlan('Approved delete') },
+      caller,
+    );
+    const firstId = first.result.plan.id as string;
+    const firstVersion = (
+      sql.prepare('SELECT version FROM task_plans WHERE id = ?').get(firstId) as { version: number }
+    ).version;
+    await expect(
+      invoke('task_plan_delete', { planId: firstId, expectedVersion: firstVersion }, caller),
+    ).resolves.toEqual({ planId: firstId, deleted: true });
+    expect(ask).toHaveBeenCalledWith('task.delete_permanent');
+    expect(await new PermissionLocalRepository(db).listAudit(identityId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ operationId: 'task.delete_permanent', decision: 'allow' }),
+      ]),
+    );
+
+    const second = await invoke(
+      'task_plan_create',
+      { idempotencyKey: 'del-deny', plan: oneTimePlan('Denied delete') },
+      caller,
+    );
+    const secondId = second.result.plan.id as string;
+    const secondVersion = (
+      sql.prepare('SELECT version FROM task_plans WHERE id = ?').get(secondId) as {
+        version: number;
+      }
+    ).version;
+    await expect(
+      invoke(
+        'task_plan_delete',
+        { planId: secondId, expectedVersion: secondVersion },
+        { ...caller, ask: async () => 'deny' },
+      ),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    expect(planRows(sql, secondId)).toBe(1);
+    expect(occurrenceRows(sql, secondId)).toBeGreaterThan(0);
+  });
+});
+
+function taskDeleteSurface(ask?: T3BusinessCaller['ask']) {
+  const { db, sql, close } = createPowerSyncSqliteFixture();
+  cleanups.push(close);
+  const taskComposed = composeTask({ db, userTimeContextPort: utcTime });
+  const caller: T3BusinessCaller = { ...callerBase(), ...(ask ? { ask } : {}) };
+  const tools = createT3BusinessTools({
+    db,
+    identityId,
+    isActive: () => true,
+    time: utcTime,
+    taskPlanDelete: (planId, identityIdArg, expectedVersion) =>
+      taskComposed.applicationPort.deleteTaskPlan(planId, identityIdArg, false, expectedVersion),
+  });
+  return { ...tools, caller, db, sql };
+}

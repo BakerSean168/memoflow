@@ -93,6 +93,57 @@ describe('DeleteTaskPlanUseCase', () => {
     expect(templateRepo.delete).not.toHaveBeenCalled();
   });
 
+  it('rejects a stale guarded deletion before saving or clearing occurrences', async () => {
+    const plan = aOneTimeTask();
+    vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(plan);
+
+    const result = await useCase.execute(plan.id, plan.identityId, false, plan.version + 1);
+
+    expect(result).toBeErrorWithCode('CONFLICT');
+    expect(templateRepo.save).not.toHaveBeenCalled();
+    expect(instanceRepo.deleteByPlanId).not.toHaveBeenCalled();
+    expect(templateRepo.delete).not.toHaveBeenCalled();
+    expect(onTaskDeleted).not.toHaveBeenCalled();
+  });
+
+  it('treats an already tombstoned plan as NOT_FOUND under a guarded delete', async () => {
+    const plan = aOneTimeTask();
+    plan.softDelete();
+    vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(plan);
+
+    const result = await useCase.execute(plan.id, plan.identityId, false, plan.version);
+
+    expect(result).toBeErrorWithCode('NOT_FOUND');
+    expect(templateRepo.save).not.toHaveBeenCalled();
+    expect(instanceRepo.deleteByPlanId).not.toHaveBeenCalled();
+    expect(templateRepo.delete).not.toHaveBeenCalled();
+    expect(onTaskDeleted).not.toHaveBeenCalled();
+  });
+
+  it('treats a missing plan as NOT_FOUND under a guarded delete', async () => {
+    vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(null);
+
+    const result = await useCase.execute('gone', 'identity-1', false, 3);
+
+    expect(result).toBeErrorWithCode('NOT_FOUND');
+    expect(templateRepo.delete).not.toHaveBeenCalled();
+    expect(instanceRepo.deleteByPlanId).not.toHaveBeenCalled();
+    expect(onTaskDeleted).not.toHaveBeenCalled();
+  });
+
+  it('hard-deletes when the guarded version matches', async () => {
+    const plan = aOneTimeTask();
+    vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(plan);
+
+    const result = await useCase.execute(plan.id, plan.identityId, false, plan.version);
+
+    expect(result).toBeOk();
+    expect(templateRepo.save).toHaveBeenCalledWith(plan);
+    expect(instanceRepo.deleteByPlanId).toHaveBeenCalledWith(plan.id, plan.identityId);
+    expect(templateRepo.delete).toHaveBeenCalledWith(plan.identityId, plan.id);
+    expect(onTaskDeleted).toHaveBeenCalledOnce();
+  });
+
   it('should return ok(void) after delete', async () => {
     const plan = aOneTimeTask();
     vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(plan);

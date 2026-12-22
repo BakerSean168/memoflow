@@ -7,7 +7,7 @@
 import type { ITaskPlanRepository } from '../../../domain/repositories/i-task-plan-repository';
 import type { ITaskOccurrenceRepository } from '../../../domain/repositories/i-task-occurrence-repository';
 import type { Result } from '@memoflow/transport-contracts/result';
-import { fail, ok } from '@memoflow/transport-contracts/result';
+import { error, fail, ok } from '@memoflow/transport-contracts/result';
 import { createLogger } from '@memoflow/utils/logger';
 import {
   mapTaskWriteErrorToResultError,
@@ -35,12 +35,25 @@ export class DeleteTaskPlanUseCase {
     this.transactionRunner = transactionRunner;
   }
 
-  async execute(id: string, identityId: string, soft = false): Promise<Result<void>> {
+  async execute(
+    id: string,
+    identityId: string,
+    soft = false,
+    expectedVersion?: number,
+  ): Promise<Result<void>> {
     try {
       let deleted = false;
       const result = await this.transactionRunner.run(
         async ({ planRepository, occurrenceRepository }) => {
           const plan = await planRepository!.findByIdForIdentity(identityId, id);
+          // A caller that read a version before approval must fail closed when the
+          // plan was concurrently tombstoned or removed: never touch occurrences.
+          if (expectedVersion !== undefined) {
+            if (!plan || plan.deletedAt !== null)
+              return error('NOT_FOUND', `TaskPlan ${id} not found`);
+            if (plan.version !== expectedVersion)
+              return error('CONFLICT', `TaskPlan ${id} version conflict`);
+          }
           if (!plan) {
             // Idempotent delete: if the plan is already gone, treat it as success.
             return ok(undefined);
