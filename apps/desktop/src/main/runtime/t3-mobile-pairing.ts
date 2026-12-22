@@ -107,7 +107,9 @@ export function bindT3MobilePairing<T extends T3MobilePairingConnection>(
       current = false;
     }
     if (!current || connection.signal.aborted) {
-      throw new Error('PROFILE_UNAVAILABLE: T3 mobile pairing requires the current unlocked Profile');
+      throw new Error(
+        'PROFILE_UNAVAILABLE: T3 mobile pairing requires the current unlocked Profile',
+      );
     }
   };
 

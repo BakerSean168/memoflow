@@ -196,7 +196,10 @@ export class DesktopProfileRuntimeManager {
     if (!this.t3) {
       const abort = new AbortController();
       const generation = this.profileGeneration;
-      let owner!: {
+      const owner = {
+        abort,
+        connection: undefined as T3ProfileConnection | undefined,
+      } as {
         abort: AbortController;
         pending: Promise<T3ProfileConnection>;
         connection?: T3ProfileConnection;
@@ -213,7 +216,7 @@ export class DesktopProfileRuntimeManager {
         owner.connection = connection;
         return connection;
       });
-      owner = { abort, pending };
+      owner.pending = pending;
       this.t3 = owner;
       const clear = () => {
         if (this.t3 === owner) this.t3 = undefined;

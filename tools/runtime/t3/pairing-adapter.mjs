@@ -31,11 +31,7 @@ export const T3_STANDARD_CLIENT_SCOPES = Object.freeze([
   'relay:write',
 ]);
 
-const T3_KNOWN_SCOPES = new Set([
-  ...T3_STANDARD_CLIENT_SCOPES,
-  'review:write',
-  'relay:configure',
-]);
+const T3_KNOWN_SCOPES = new Set([...T3_STANDARD_CLIENT_SCOPES, 'review:write', 'relay:configure']);
 
 // A paired mobile client must never be able to mint further grants or change
 // the environment/T3 Connect exposure it came through.
@@ -163,7 +159,8 @@ function normalizeGrantRow(row, binding) {
   const createdAt = toIsoString(row.createdAt);
   const expiresAt = toIsoString(row.expiresAt);
   const label = typeof row.label === 'string' && row.label.length > 0 ? row.label : undefined;
-  const subject = typeof row.subject === 'string' && row.subject.length > 0 ? row.subject : undefined;
+  const subject =
+    typeof row.subject === 'string' && row.subject.length > 0 ? row.subject : undefined;
   return {
     id: requireString(row.id, 'pairing link id'),
     scopes: Object.freeze(scopes),
@@ -273,7 +270,10 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
     assertUnlocked();
     const rows = await upstream.listActive();
     if (!Array.isArray(rows)) {
-      throw new PairingAdapterError('PAIRING_UPSTREAM_INVALID', 'T3 returned an invalid grant list');
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid grant list',
+      );
     }
     return rows
       .filter((row) => !row.subject?.startsWith?.('mcp-approval:'))
@@ -285,7 +285,10 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
     const linkId = requireString(id, 'pairing credential id');
     const revoked = await upstream.revoke(linkId);
     if (typeof revoked !== 'boolean') {
-      throw new PairingAdapterError('PAIRING_UPSTREAM_INVALID', 'T3 returned an invalid revoke result');
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid revoke result',
+      );
     }
     return revoked;
   }
@@ -516,7 +519,10 @@ export function createLockedUpstreamPairingTransport({
       fetchImpl,
     });
     if (!Array.isArray(rows)) {
-      throw new PairingAdapterError('PAIRING_UPSTREAM_INVALID', 'T3 returned an invalid grant list');
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid grant list',
+      );
     }
     return rows.map((row) => {
       if (!row || typeof row !== 'object') throw new Error('Invalid pairing link');
@@ -579,23 +585,18 @@ async function defaultListActiveViaLockedRpc(input) {
   const Effect = await import('effect/Effect');
   const Stream = await import('effect/Stream');
   const Socket = await import('@effect/platform-node/NodeWS');
-  const Auth = await import(
-    '../../../vendor/t3code/packages/client-runtime/src/authorization/remote.ts'
-  );
-  const { fetchRemoteEnvironmentDescriptor } = await import(
-    '../../../vendor/t3code/packages/client-runtime/src/environment/descriptor.ts'
-  );
-  const { PrimaryConnectionTarget } = await import(
-    '../../../vendor/t3code/packages/client-runtime/src/connection/model.ts'
-  );
-  const {
-    appendOrchestrationProtocol,
-    orchestrationProtocolCompatibilityError,
-  } = await import('../../../vendor/t3code/packages/client-runtime/src/connection/compatibility.ts');
-  const { layerRemoteHttpClient } = await import(
-    '../../../vendor/t3code/packages/client-runtime/src/rpc/http.ts'
-  );
-  const RpcSession = await import('../../../vendor/t3code/packages/client-runtime/src/rpc/session.ts');
+  const Auth =
+    await import('../../../vendor/t3code/packages/client-runtime/src/authorization/remote.ts');
+  const { fetchRemoteEnvironmentDescriptor } =
+    await import('../../../vendor/t3code/packages/client-runtime/src/environment/descriptor.ts');
+  const { PrimaryConnectionTarget } =
+    await import('../../../vendor/t3code/packages/client-runtime/src/connection/model.ts');
+  const { appendOrchestrationProtocol, orchestrationProtocolCompatibilityError } =
+    await import('../../../vendor/t3code/packages/client-runtime/src/connection/compatibility.ts');
+  const { layerRemoteHttpClient } =
+    await import('../../../vendor/t3code/packages/client-runtime/src/rpc/http.ts');
+  const RpcSession =
+    await import('../../../vendor/t3code/packages/client-runtime/src/rpc/session.ts');
   const { WS_METHODS } = await import('../../../vendor/t3code/packages/contracts/src/index.ts');
 
   const program = Effect.gen(function* () {

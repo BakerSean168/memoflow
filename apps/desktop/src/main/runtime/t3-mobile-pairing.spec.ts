@@ -58,7 +58,9 @@ const openSignal = () => new AbortController().signal;
 
 describe('T3 mobile pairing binding', () => {
   it('validates the profile, account identity and current-profile guard', () => {
-    expect(() => createT3MobilePairingBinding({ profileId: '', identityId: 'i', isCurrent: () => true })).toThrow();
+    expect(() =>
+      createT3MobilePairingBinding({ profileId: '', identityId: 'i', isCurrent: () => true }),
+    ).toThrow();
     expect(() =>
       createT3MobilePairingBinding({ profileId: 'p', identityId: ' ', isCurrent: () => true }),
     ).toThrow();

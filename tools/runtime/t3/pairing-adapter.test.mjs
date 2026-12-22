@@ -44,7 +44,10 @@ function createFakeGrantStore({ now = () => 1_700_000_000_000, ttlMs = 5 * 60 * 
     consume(credential) {
       const grant = [...grants.values()].find((entry) => entry.credential === credential);
       if (!grant || grant.consumed) {
-        throw new PairingAdapterError('UNKNOWN_BOOTSTRAP_CREDENTIAL', 'Unknown bootstrap credential');
+        throw new PairingAdapterError(
+          'UNKNOWN_BOOTSTRAP_CREDENTIAL',
+          'Unknown bootstrap credential',
+        );
       }
       if (grant.revoked) {
         throw new PairingAdapterError(
@@ -53,7 +56,10 @@ function createFakeGrantStore({ now = () => 1_700_000_000_000, ttlMs = 5 * 60 * 
         );
       }
       if (grant.expiresAtMs <= store.now()) {
-        throw new PairingAdapterError('EXPIRED_BOOTSTRAP_CREDENTIAL', 'Bootstrap credential expired');
+        throw new PairingAdapterError(
+          'EXPIRED_BOOTSTRAP_CREDENTIAL',
+          'Bootstrap credential expired',
+        );
       }
       grant.consumed = true;
       return {
