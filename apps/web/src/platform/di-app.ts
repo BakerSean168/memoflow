@@ -48,6 +48,7 @@ import {
 } from '@memoflow/app-vue/web-core';
 import { getResultHttpClient, handleWebSessionInvalid, webExpectedIdentity } from './http';
 import { getWebRuntime } from './mobile/runtime';
+import { createOfflineService } from './mobile/offline/offline-service';
 import { getMobileTaskOfflineRuntime, shutdownMobileTaskOffline } from './mobile/offline/runtime';
 import { createLazyService } from './lazy-service';
 import { clearWebServerStateIdentity } from './server-state';
@@ -71,10 +72,13 @@ const accountService = createLazyService(async () => {
   return createAccountHttpClient(getResultHttpClient());
 });
 
-const goalService = createLazyService(async () => {
-  const { createGoalHttpClient } = await import('@memoflow/goal-client');
-  return createGoalHttpClient(getResultHttpClient());
-});
+const goalService = createOfflineService(
+  async () => {
+    const { createGoalHttpClient } = await import('@memoflow/goal-client');
+    return createGoalHttpClient(getResultHttpClient());
+  },
+  () => getMobileTaskOfflineRuntime()?.goalClient,
+);
 
 const labelService = createLazyService(async () => {
   const { createLabelHttpClient } = await import('@memoflow/label/client');
@@ -120,12 +124,13 @@ const dataPortabilityService = createLazyService(async () => {
   return createDataPortabilityHttpClient(getResultHttpClient());
 });
 
-const taskService = createLazyService(async () => {
-  const offline = getMobileTaskOfflineRuntime();
-  if (offline) return offline.taskClient;
-  const { createTaskHttpClient } = await import('@memoflow/task-client');
-  return createTaskHttpClient(getResultHttpClient());
-});
+const taskService = createOfflineService(
+  async () => {
+    const { createTaskHttpClient } = await import('@memoflow/task-client');
+    return createTaskHttpClient(getResultHttpClient());
+  },
+  () => getMobileTaskOfflineRuntime()?.taskClient,
+);
 
 export function installAppServices(app: App): void {
   const runtime = getWebRuntime();

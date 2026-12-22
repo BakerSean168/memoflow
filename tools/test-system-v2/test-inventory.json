@@ -2858,6 +2858,22 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/offline/offline-goal-client.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/web/src/platform/mobile/offline/offline-service.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/read-json-keep-boundary.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13506,7 +13522,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 22
+      "fileCount": 24
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14602,7 +14618,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1212,
+    "unit": 1214,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,
