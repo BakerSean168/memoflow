@@ -12842,6 +12842,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "tools/runtime/t3/node-dist.test.mjs",
+      "primarySuite": "governance",
+      "collectors": [
+        "memoflow:test:governance"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "tools/runtime/t3/reference-message.test.mjs",
       "primarySuite": "governance",
       "collectors": [
@@ -13285,7 +13293,7 @@
       "type": "primary",
       "suite": "governance",
       "runner": "node-test",
-      "fileCount": 5
+      "fileCount": 6
     },
     {
       "id": "quality:test",
@@ -14547,7 +14555,7 @@
     "boundary-main": 21,
     "e2e": 36,
     "perf": 2,
-    "governance": 95
+    "governance": 96
   },
   "e2eGovernance": {
     "version": 2,
