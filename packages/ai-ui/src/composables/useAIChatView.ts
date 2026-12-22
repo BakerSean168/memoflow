@@ -1,5 +1,5 @@
 import { useAiUiHost } from '../ai-ui-host';
-import { computed, provide, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { toast } from 'vue-sonner';
@@ -17,7 +17,6 @@ import { useAIChatWorkflowProjection } from './useAIChatWorkflowProjection';
 import { useAIGoalWorkflow } from './useAIGoalWorkflow';
 import { useAITaskWorkflow } from './useAITaskWorkflow';
 import { useAIKnowledgeCapture } from './useAIKnowledgeCapture';
-import { useAIKnowledgeQaWorkflow } from './useAIKnowledgeQaWorkflow';
 import { useAIWorkflowPersistence } from './useAIWorkflowPersistence';
 import { useAIFormatters } from './useAIFormatters';
 import { getToolLocaleKey, normalizeWorkflowMode } from './types';
@@ -130,8 +129,6 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       return t('aiAssistant.chatPage.workflow.defaultConversationNames.taskCreate');
     if (normalizedMode === 'knowledge-capture')
       return t('aiAssistant.chatPage.workflow.defaultConversationNames.knowledgeCapture');
-    if (normalizedMode === 'knowledge-qa')
-      return t('aiAssistant.chatPage.workflow.defaultConversationNames.knowledgeQa');
     return t('aiAssistant.dialogs.chat.defaultConversationName');
   }
 
@@ -297,17 +294,6 @@ export function useAIChatView(options: UseAIChatViewOptions) {
     maybeRenameCurrentConversation,
   });
 
-  const knowledgeQaWorkflow = useAIKnowledgeQaWorkflow({
-    service,
-    selectedModel: modelSelection.selectedModel,
-    chatConversationId: chatSession.chatConversationId,
-    chatLoading: chatSession.chatLoading,
-    chatTimeline: chatSession.chatTimeline,
-    hasWorkflowUserMessages: chatSession.hasWorkflowUserMessages,
-    scrollMessagesToBottom: chatSession.scrollMessagesToBottom,
-    requestOpenKnowledgeNote,
-  });
-
   const taskWorkflow = useAITaskWorkflow({
     workflowRuntime,
     selectedModel: modelSelection.selectedModel,
@@ -336,7 +322,6 @@ export function useAIChatView(options: UseAIChatViewOptions) {
 
   function resetWorkflowArtifacts() {
     goalWorkflow.resetGoalArtifacts();
-    knowledgeQaWorkflow.resetKnowledgeAnswer();
     taskWorkflow.resetTaskWorkflowLocalState();
     knowledgeCaptureWorkflow.resetKnowledgeCaptureLocalState();
   }
@@ -518,10 +503,7 @@ export function useAIChatView(options: UseAIChatViewOptions) {
         knowledge: knowledgeCaptureWorkflow.knowledgeCaptureResuming.value,
       },
       // Chat/Q&A lifecycle does not leave the visible business surface.
-      () =>
-        toolMode.value === 'chat' ||
-        toolMode.value === 'knowledge-qa' ||
-        aiHost.canLeaveBusinessSurface(t),
+      () => toolMode.value === 'chat' || aiHost.canLeaveBusinessSurface(t),
       () => toast.info(t('shell.panel.busyTransitionHint')),
     );
   }
@@ -872,7 +854,6 @@ export function useAIChatView(options: UseAIChatViewOptions) {
       },
     },
     goalWorkflow,
-    knowledgeQaWorkflow,
     taskWorkflow,
     knowledgeCaptureWorkflow,
     formatters,

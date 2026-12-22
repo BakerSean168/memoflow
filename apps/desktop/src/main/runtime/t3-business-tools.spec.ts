@@ -45,9 +45,6 @@ function fixture() {
     },
     knowledge: {
       listRelevantNotes,
-      readIndexSnapshot: vi.fn(),
-      withIndexWrite: vi.fn(),
-      listIndexableNotes: vi.fn(),
       getNoteById: vi.fn(),
       getNoteBySource: vi.fn(),
     },
@@ -153,6 +150,7 @@ describe('T3 built-in business tools', () => {
         'task_plan_create',
         'schedule_list',
         'knowledge_search',
+        'knowledge_get',
       ]),
     );
     expect(names).not.toContain('schedule_create');
@@ -177,6 +175,9 @@ describe('T3 built-in business tools', () => {
       items: [],
     });
     expect(listRelevantNotes).toHaveBeenCalledWith(identityId, 'notes', 10);
+    await expect(
+      invoke('knowledge_get', { documentId: 'kdoc_550e8400-e29b-41d4-a716-446655440521' }, caller),
+    ).resolves.toEqual({ note: null });
     await invoke('schedule_list', { startTime: 0, endTime: 10 }, caller);
     expect(listSchedules).toHaveBeenCalledWith(
       expect.anything(),

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { prepareAccountSettingCutover } from './account-setting-cutover';
-import { prepareVnextUniqueConstraints } from './vnext-unique-constraints';
 
 const databaseName = `memoflow_cutover_test_${randomUUID().replaceAll('-', '')}`;
 const sourceUrl = process.env.TEST_DATABASE_URL;
@@ -151,41 +150,3 @@ it('bounds lock waiting and rolls back earlier schema changes', async () => {
     await blocker.end();
   }
 });
-
-it.each(['', ', knowledge_space_id TEXT'])(
-  'prepares missing AI Knowledge keys on an empty legacy table (%s)',
-  async (existingColumns) => {
-    await db.query(
-      `CREATE TABLE ai_knowledge_index_entries (id TEXT PRIMARY KEY${existingColumns})`,
-    );
-    await prepareVnextUniqueConstraints(db);
-    await db.query("INSERT INTO ai_knowledge_index_entries VALUES ('a','space','doc')");
-    await expect(
-      db.query("INSERT INTO ai_knowledge_index_entries VALUES ('b','space','doc')"),
-    ).rejects.toThrow(/duplicate key/);
-  },
-);
-
-it('rejects duplicate AI Knowledge keys before creating the unique index', async () => {
-  await db.query(`CREATE TABLE ai_knowledge_index_entries (id TEXT PRIMARY KEY, knowledge_space_id TEXT, knowledge_document_id TEXT);
-    INSERT INTO ai_knowledge_index_entries VALUES ('a','space','doc'),('b','space','doc')`);
-  await expect(prepareVnextUniqueConstraints(db)).rejects.toThrow(/duplicate key group/);
-  expect(
-    (await db.query('SELECT COUNT(*)::int AS count FROM ai_knowledge_index_entries')).rows[0]
-      ?.count,
-  ).toBe(2);
-});
-
-it.each(['', ', knowledge_space_id TEXT'])(
-  'refuses to invent AI Knowledge identity for a populated legacy index (%s)',
-  async (existingColumns) => {
-    await db.query(
-      `CREATE TABLE ai_knowledge_index_entries (id TEXT PRIMARY KEY${existingColumns}); INSERT INTO ai_knowledge_index_entries (id) VALUES ('a')`,
-    );
-    const before = (await db.query('SELECT * FROM ai_knowledge_index_entries')).rows;
-    await expect(prepareVnextUniqueConstraints(db)).rejects.toThrow(
-      /contains 1 row.*semantic backfill/,
-    );
-    expect((await db.query('SELECT * FROM ai_knowledge_index_entries')).rows).toEqual(before);
-  },
-);

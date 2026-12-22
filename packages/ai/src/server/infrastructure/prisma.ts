@@ -14,7 +14,6 @@ import type {
   IAIExecutionRecordPort,
   IConversationAttentionPort,
   IAIUsageReadPort,
-  IKnowledgeIndexRepository,
   IAIProviderOnboardingCommitPort,
   IAIProviderOnboardingSessionRepository,
   IAIProviderSecretVault,
@@ -22,7 +21,6 @@ import type {
 import {
   AIExecutionRecordPrismaAdapter,
   ConversationAttentionPrismaAdapter,
-  AIKnowledgeIndexPrismaRepository,
   AIProviderConfigPrismaRepository,
   AIProviderOnboardingCommitPrismaAdapter,
   AIProviderOnboardingSessionPrismaRepository,
@@ -32,7 +30,6 @@ import {
 export interface AIPrismaRepositorySet {
   readonly agentInstanceRepository: IAgentInstanceRepository;
   readonly providerConfigRepository: IAIProviderConfigRepository;
-  readonly knowledgeIndexRepository: IKnowledgeIndexRepository;
   readonly executionRecordPort: IAIExecutionRecordPort & IAIUsageReadPort;
   readonly conversationAttentionPort: IConversationAttentionPort;
   readonly providerOnboardingSessionRepository: IAIProviderOnboardingSessionRepository;
@@ -47,7 +44,6 @@ export function createAIPrismaRepositories(
   return {
     agentInstanceRepository: new AgentInstancePrismaRepository(db),
     providerConfigRepository: new AIProviderConfigPrismaRepository(db),
-    knowledgeIndexRepository: new AIKnowledgeIndexPrismaRepository(db),
     executionRecordPort: new AIExecutionRecordPrismaAdapter(db),
     conversationAttentionPort: new ConversationAttentionPrismaAdapter(
       db,

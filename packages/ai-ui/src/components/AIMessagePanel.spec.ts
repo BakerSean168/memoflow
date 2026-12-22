@@ -87,7 +87,6 @@ const i18n = createI18n({
           toolIntro: {
             goalCreate: { title: 'Goal mode', description: 'Goal desc' },
             taskCreate: { title: 'Task mode', description: 'Task desc' },
-            knowledgeQa: { title: 'QA mode', description: 'QA desc' },
             knowledgeCapture: { title: 'Note mode', description: 'Note desc' },
           },
           shortcuts: {
@@ -110,11 +109,6 @@ const i18n = createI18n({
               title: 'Write a note',
               description: 'Note shortcut',
               prefill: 'note prefill',
-            },
-            knowledgeQa: {
-              title: 'Ask KB',
-              description: 'QA shortcut',
-              prefill: 'qa prefill',
             },
           },
         },
@@ -154,7 +148,7 @@ describe('AIMessagePanel (V2 §6.0 welcome)', () => {
   });
   it('keeps workflow recovery reachable inside the conversation', () => {
     const wrapper = mount(AIMessagePanel, {
-      props: { toolMode: 'knowledge-qa', timeline: [] },
+      props: { toolMode: 'knowledge-capture', timeline: [] },
       slots: {
         'workflow-context': '<button data-testid="recover-workflow">Retry</button>',
       },
@@ -229,7 +223,7 @@ describe('AIMessagePanel (V2 §6.0 welcome)', () => {
       expect(wrapper.find('[data-testid="ai-welcome-entry-knowledge-capture"]').exists()).toBe(
         canCaptureKnowledge,
       );
-      expect(wrapper.find('[data-testid="ai-welcome-entry-knowledge-qa"]').exists()).toBe(true);
+      expect(wrapper.find('[data-testid="ai-welcome-entry-knowledge-qa"]').exists()).toBe(false);
       expect(
         wrapper.find('[data-testid="ai-welcome-state"] [data-testid="memoflow-ai-icon"]').exists(),
       ).toBe(false);

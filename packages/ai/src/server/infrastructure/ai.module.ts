@@ -16,14 +16,14 @@
  *
  * AI-VNEXT-07: BYOA is the ONLY runtime. The legacy Python AIService,
  * DirectTurn, LangGraph bridge and AgentHost runtime selection are removed.
- * The module assembles provider/conversation/knowledge services directly from
+ * The module assembles provider/conversation/analytics services directly from
  * canonical use cases and owns the BYOA runtime lifecycle. Legacy AgentRun /
  * AssistantFacade / checkpoint application methods fail closed with
  * SERVICE_UNAVAILABLE — they are never backed by a second runtime.
  *
  * AI-VNEXT-07：BYOA 是唯一 runtime。旧 Python AIService / DirectTurn /
  * LangGraph bridge / AgentHost runtime 选择已删除。模块直接从规范 use case
- * 组装 provider/conversation/knowledge 服务，并托管 BYOA runtime 生命周期。
+ * 组装 provider/conversation/analytics 服务，并托管 BYOA runtime 生命周期。
  * 旧 AgentRun / AssistantFacade / checkpoint 应用方法以 SERVICE_UNAVAILABLE
  * fail closed——绝不回退到第二个 runtime。
  *
@@ -32,22 +32,14 @@
 import { ok, error } from '@memoflow/transport-contracts/result';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { IAIProviderConfigRepository } from '../domain';
-import type {
-  AIEvaluationOperationsPort,
-  AIKnowledgePort,
-  AIProviderManagementPort,
-} from '../application';
+import type { AIEvaluationOperationsPort, AIProviderManagementPort } from '../application';
 import type {
   IAIExecutionRecordPort,
   IConversationAttentionPort,
   IAIEvaluationReportPort,
   IAnalyticsQueryPort,
   IAnalyticsReadPort,
-  IKnowledgeIndexRepository,
-  IKnowledgeQueryPort,
   IKnowledgeNotePersistencePort,
-  IKnowledgeSourcePort,
-  IKnowledgeIngestionPort,
   IAIProviderOnboardingCommitPort,
   IAIProviderOnboardingSessionRepository,
   IAIProviderSecretVault,
@@ -61,8 +53,6 @@ import type { IAgentInstanceRepository } from '../application/agent-instance/age
 import { assembleCapabilities } from '../shared/assemble-capabilities';
 import { OpenAICompatibleChatExecutionAdapter } from './adapters/openai-compatible-chat-execution.adapter';
 import { OpenAICompatibleAnalyticsQueryAdapter } from './adapters/openai-compatible-analytics-query.adapter';
-import { DeterministicKnowledgeIngestionAdapter } from './adapters/deterministic-knowledge-ingestion.adapter';
-import { OpenAICompatibleKnowledgeQueryAdapter } from './adapters/openai-compatible-knowledge-query.adapter';
 import { OpenAICompatibleGateway } from './gateways/openai-compatible.gateway';
 import { OpenAICompatibleModelCatalogGateway } from './gateways/openai-compatible-model-catalog.gateway';
 import { OpenAICompatibleCredentialProbeGateway } from './gateways/openai-compatible-credential-probe.gateway';
@@ -72,16 +62,10 @@ import { isAIExecutionError } from '../../shared/ai-execution-error';
 
 import type { Result } from '@memoflow/transport-contracts/result';
 import type {
-  ExpandKnowledgeReq,
-  ExpandKnowledgeRes,
   QueryAnalyticsReq,
   QueryAnalyticsRes,
   GetAIEvaluationOverviewReq,
   GetAIEvaluationOverviewRes,
-  QueryKnowledgeReq,
-  QueryKnowledgeRes,
-  ReindexKnowledgeReq,
-  ReindexKnowledgeRes,
   ListAIProviderCatalogRes,
   ProbeAIProviderConnectionRes,
   TestAIProviderOnboardingModelRes,
@@ -96,14 +80,6 @@ import {
   TestAIProviderConnectionUseCase,
   SetDefaultAIProviderUseCase,
   RefreshAIProviderModelsUseCase,
-  SyncKnowledgeNotesUseCase,
-  ReindexAllKnowledgeUseCase,
-  SyncRelevantKnowledgeUseCase,
-  SyncNoteByIdUseCase,
-  RemoveKnowledgeIndexNoteUseCase,
-  QueryKnowledgeUseCase,
-  ExpandKnowledgeUseCase,
-  ReindexKnowledgeUseCase,
   QueryAIAnalyticsUseCase,
   ManageAIEvaluationReportUseCase,
   ProbeAIProviderConnectionUseCase,
@@ -142,10 +118,6 @@ export interface AIModuleDependencies {
   readonly agentInstanceRepository?: IAgentInstanceRepository;
   readonly providerConfigRepository: IAIProviderConfigRepository;
   readonly providerSecretVault: IAIProviderSecretVault;
-  readonly knowledgeIndexRepository?: IKnowledgeIndexRepository;
-  readonly knowledgeIngestionPort?: IKnowledgeIngestionPort;
-  readonly knowledgeQueryPort?: IKnowledgeQueryPort;
-  readonly knowledgeSourcePort?: IKnowledgeSourcePort;
   readonly analyticsReadPort?: IAnalyticsReadPort;
   readonly analyticsQueryPort?: IAnalyticsQueryPort;
   readonly executionRecordPort?: IAIExecutionRecordPort;
@@ -210,33 +182,6 @@ export interface AIProviderServices {
   readonly commitReplacement?: CommitAIProviderReplacementUseCase;
 }
 
-/**
- * Knowledge index decomposed use cases.
- */
-export interface AIKnowledgeIndexServices {
-  readonly syncResources: SyncKnowledgeNotesUseCase;
-  readonly reindexAll: ReindexAllKnowledgeUseCase;
-  readonly syncRelevant: SyncRelevantKnowledgeUseCase;
-  readonly syncById: SyncNoteByIdUseCase;
-  readonly removeById: RemoveKnowledgeIndexNoteUseCase;
-}
-
-/**
- * Knowledge query decomposed use cases.
- */
-export interface AIKnowledgeQueryServices {
-  readonly isAvailable: boolean;
-  readonly query: {
-    execute(req: QueryKnowledgeReq, cx: ExecutionContext): Promise<Result<QueryKnowledgeRes>>;
-  };
-  readonly expand: {
-    execute(req: ExpandKnowledgeReq, cx: ExecutionContext): Promise<Result<ExpandKnowledgeRes>>;
-  };
-  readonly reindex: {
-    execute(req: ReindexKnowledgeReq, cx: ExecutionContext): Promise<Result<ReindexKnowledgeRes>>;
-  };
-}
-
 export interface AIAnalyticsQueryService {
   readonly isAvailable: boolean;
   queryAnalytics(req: QueryAnalyticsReq, cx: ExecutionContext): Promise<Result<QueryAnalyticsRes>>;
@@ -260,8 +205,6 @@ export interface AIEvaluationReportService {
  */
 export interface AIModuleServices {
   readonly providerServices: AIProviderServices;
-  readonly knowledgeIndexServices: AIKnowledgeIndexServices | null;
-  readonly knowledgeQueryServices: AIKnowledgeQueryServices;
   readonly analyticsQueryService: AIAnalyticsQueryService;
   readonly evaluationReportService: AIEvaluationReportService;
 }
@@ -287,7 +230,6 @@ export interface AIModuleInstance {
   readonly providerConfigRepository: IAIProviderConfigRepository;
   readonly services: AIModuleServices;
   readonly providerManagement: AIProviderManagementPort;
-  readonly knowledge: AIKnowledgePort;
   readonly evaluationOperations: AIEvaluationOperationsPort;
   readonly conversationAttentionPort: IConversationAttentionPort | null;
   start(): Promise<void> | void;
@@ -297,23 +239,8 @@ export interface AIModuleInstance {
 /** Profile-scoped business operations available over Desktop IPC. */
 export type AITransportModuleInstance = Pick<
   AIModuleInstance,
-  'knowledge' | 'evaluationOperations' | 'start' | 'dispose'
+  'evaluationOperations' | 'start' | 'dispose'
 >;
-
-async function getKnowledgeIndexDiagnostics(
-  dependencies: AIModuleDependencies,
-  supportsKnowledgeQuery: boolean,
-) {
-  if (!supportsKnowledgeQuery || !dependencies.knowledgeIndexRepository) {
-    return undefined;
-  }
-
-  try {
-    return await dependencies.knowledgeIndexRepository.getDiagnostics();
-  } catch {
-    return undefined;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -370,7 +297,6 @@ function providerOnboardingFailure<T>(cause: unknown): Result<T> {
       return error('SERVICE_UNAVAILABLE', 'AI provider is unavailable');
     case 'permission_denied':
     case 'knowledge_identity_required':
-    case 'knowledge_index_failed':
     case 'knowledge_context_stale':
     case 'internal':
       return error('INTERNAL_ERROR', 'AI provider onboarding failed');
@@ -406,8 +332,6 @@ function providerCatalogDto(): ListAIProviderCatalogRes {
 export interface AIUseCaseAssembly {
   readonly services: AIModuleServices;
   readonly agentRegistry: AgentInstanceRegistry | null;
-  /** True when both knowledge-index repository and source port are present. */
-  readonly hasKnowledgeIndexStack: boolean;
   /** Owned here because use cases and lifecycle both depend on it. */
   readonly providerSafeFetch: ProviderSafeFetch;
 }
@@ -489,23 +413,18 @@ export function createAIUseCases(dependencies: AIModuleDependencies): AIUseCaseA
       : {}),
   };
 
-  const {
-    services: business,
-    agentRegistry,
-    hasKnowledgeIndexStack,
-  } = createBusinessServices(dependencies, openAICompatibleGateway);
+  const { services: business, agentRegistry } = createBusinessServices(
+    dependencies,
+    openAICompatibleGateway,
+  );
   const services: AIModuleServices = { providerServices, ...business };
-  return { services, agentRegistry, hasKnowledgeIndexStack, providerSafeFetch };
+  return { services, agentRegistry, providerSafeFetch };
 }
 
 type BusinessDependencies = Pick<
   AIModuleDependencies,
   | 'providerConfigRepository'
   | 'providerSecretVault'
-  | 'knowledgeIndexRepository'
-  | 'knowledgeIngestionPort'
-  | 'knowledgeQueryPort'
-  | 'knowledgeSourcePort'
   | 'analyticsReadPort'
   | 'analyticsQueryPort'
   | 'executionRecordPort'
@@ -518,50 +437,6 @@ function createBusinessServices(
   openAICompatibleGateway: OpenAICompatibleGateway,
 ) {
   const { providerConfigRepository } = dependencies;
-  const knowledgeIngestionPort =
-    dependencies.knowledgeIngestionPort ?? new DeterministicKnowledgeIngestionAdapter();
-  const knowledgeQueryPort =
-    dependencies.knowledgeQueryPort ??
-    new OpenAICompatibleKnowledgeQueryAdapter(openAICompatibleGateway);
-  const hasKnowledgeIndexStack = Boolean(
-    dependencies.knowledgeIndexRepository && dependencies.knowledgeSourcePort,
-  );
-
-  const syncKnowledgeNotes = hasKnowledgeIndexStack
-    ? new SyncKnowledgeNotesUseCase(
-        dependencies.knowledgeSourcePort!,
-        dependencies.knowledgeIndexRepository!,
-        knowledgeIngestionPort,
-        dependencies.executionRecordPort,
-      )
-    : null;
-
-  const knowledgeIndexServices: AIKnowledgeIndexServices | null =
-    syncKnowledgeNotes && hasKnowledgeIndexStack
-      ? {
-          syncResources: syncKnowledgeNotes,
-          reindexAll: new ReindexAllKnowledgeUseCase(
-            dependencies.knowledgeSourcePort!,
-            dependencies.knowledgeIndexRepository!,
-            knowledgeIngestionPort,
-            dependencies.executionRecordPort,
-          ),
-          syncRelevant: new SyncRelevantKnowledgeUseCase(
-            dependencies.knowledgeSourcePort!,
-            dependencies.knowledgeIndexRepository!,
-            knowledgeIngestionPort,
-            dependencies.executionRecordPort,
-          ),
-          syncById: new SyncNoteByIdUseCase(
-            dependencies.knowledgeSourcePort!,
-            dependencies.knowledgeIndexRepository!,
-            knowledgeIngestionPort,
-            dependencies.executionRecordPort,
-          ),
-          removeById: new RemoveKnowledgeIndexNoteUseCase(dependencies.knowledgeIndexRepository!),
-        }
-      : null;
-
   const agentRegistry = dependencies.agentInstanceRepository
     ? new AgentInstanceRegistry(
         dependencies.agentInstanceRepository,
@@ -571,52 +446,6 @@ function createBusinessServices(
         dependencies.providerSecretVault,
       )
     : null;
-  const knowledgeQueryServices: AIKnowledgeQueryServices = hasKnowledgeIndexStack
-    ? {
-        isAvailable: true,
-        query: new QueryKnowledgeUseCase(
-          providerConfigRepository,
-          new SyncRelevantKnowledgeUseCase(
-            dependencies.knowledgeSourcePort!,
-            dependencies.knowledgeIndexRepository!,
-            knowledgeIngestionPort,
-            dependencies.executionRecordPort,
-          ),
-          knowledgeQueryPort,
-          dependencies.executionRecordPort,
-          dependencies.providerSecretVault,
-          agentRegistry ?? undefined,
-        ),
-        expand: new ExpandKnowledgeUseCase(
-          providerConfigRepository,
-          new SyncRelevantKnowledgeUseCase(
-            dependencies.knowledgeSourcePort!,
-            dependencies.knowledgeIndexRepository!,
-            knowledgeIngestionPort,
-            dependencies.executionRecordPort,
-          ),
-          knowledgeQueryPort,
-          dependencies.executionRecordPort,
-          dependencies.providerSecretVault,
-          agentRegistry ?? undefined,
-        ),
-        reindex: new ReindexKnowledgeUseCase(
-          new ReindexAllKnowledgeUseCase(
-            dependencies.knowledgeSourcePort!,
-            dependencies.knowledgeIndexRepository!,
-            knowledgeIngestionPort,
-            dependencies.executionRecordPort,
-          ),
-          knowledgeIndexServices!.syncById,
-        ),
-      }
-    : {
-        isAvailable: false,
-        query: { execute: () => unavailable<QueryKnowledgeRes>() },
-        expand: { execute: () => unavailable<ExpandKnowledgeRes>() },
-        reindex: { execute: () => unavailable<ReindexKnowledgeRes>() },
-      };
-
   const analyticsQueryPort =
     dependencies.analyticsQueryPort ??
     new OpenAICompatibleAnalyticsQueryAdapter(openAICompatibleGateway);
@@ -650,40 +479,28 @@ function createBusinessServices(
 
   return {
     services: {
-      knowledgeIndexServices,
-      knowledgeQueryServices,
       analyticsQueryService,
       evaluationReportService,
     },
     agentRegistry,
-    hasKnowledgeIndexStack,
   };
 }
 
 function businessPorts(
-  services: Pick<
-    AIModuleServices,
-    'knowledgeQueryServices' | 'analyticsQueryService' | 'evaluationReportService'
-  >,
+  services: Pick<AIModuleServices, 'analyticsQueryService' | 'evaluationReportService'>,
 ) {
-  const knowledge: AIKnowledgePort = {
-    expandKnowledge: (req, cx) => services.knowledgeQueryServices.expand.execute(req, cx),
-    queryKnowledge: (req, cx) => services.knowledgeQueryServices.query.execute(req, cx),
-    reindexKnowledge: (req, cx) => services.knowledgeQueryServices.reindex.execute(req, cx),
-  };
-
   const evaluationOperations: AIEvaluationOperationsPort = {
     queryAnalytics: (req, cx) => services.analyticsQueryService.queryAnalytics(req, cx),
     getEvaluationOverview: (req = {}) => services.evaluationReportService.getOverview(req),
   };
 
-  return { knowledge, evaluationOperations };
+  return { evaluationOperations };
 }
 
-/** Desktop needs knowledge and analytics without a conversation store or Agent registry. */
+/** Desktop needs analytics without a conversation store or Agent registry. */
 export function createAIBusinessModule(
   dependencies: Omit<BusinessDependencies, 'agentInstanceRepository'>,
-): Pick<AIModuleInstance, 'knowledge' | 'evaluationOperations' | 'start' | 'dispose'> {
+): Pick<AIModuleInstance, 'evaluationOperations' | 'start' | 'dispose'> {
   const transport = new ProviderSafeFetch({ policy: new ProviderEndpointPolicy() });
   const { services } = createBusinessServices(
     dependencies,
@@ -718,32 +535,22 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
 
   // --- Services assembled directly from canonical use cases ---
 
-  const { services, agentRegistry, hasKnowledgeIndexStack, providerSafeFetch } =
-    createAIUseCases(dependencies);
+  const { services, agentRegistry, providerSafeFetch } = createAIUseCases(dependencies);
 
   // --- Application capabilities: one projection per proven consumer boundary ---
 
   let started = false;
 
-  const supportsKnowledgeQuery = hasKnowledgeIndexStack;
   const supportsKnowledgeNotes = Boolean(dependencies.knowledgeNotePersistence);
 
   const capabilities = assembleCapabilities('byoa', {
     supportsKnowledgeNotes,
-    supportsKnowledgeQuery,
     supportsAnalyticsQuery: Boolean(dependencies.analyticsReadPort),
     supportsEvaluationReports: Boolean(dependencies.evaluationReportPort),
   });
 
   const providerManagement: AIProviderManagementPort = {
-    getCapabilities: async () =>
-      ok({
-        ...capabilities,
-        knowledgeIndexDiagnostics: await getKnowledgeIndexDiagnostics(
-          dependencies,
-          supportsKnowledgeQuery,
-        ),
-      }),
+    getCapabilities: async () => ok(capabilities),
 
     // -- Provider Onboarding V2 --
     getProviderCatalog: async () => ok(providerCatalogDto()),
@@ -803,13 +610,12 @@ export function createAIModule(dependencies: AIModuleDependencies): AIModuleInst
       services.providerServices.refreshModels.execute(providerId, cx, { force }),
   };
 
-  const { knowledge, evaluationOperations } = businessPorts(services);
+  const { evaluationOperations } = businessPorts(services);
 
   return {
     providerConfigRepository,
     services,
     providerManagement,
-    knowledge,
     evaluationOperations,
     conversationAttentionPort: dependencies.conversationAttentionPort ?? null,
     agentRegistry,

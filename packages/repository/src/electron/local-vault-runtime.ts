@@ -173,8 +173,6 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
       boundAt: timestamp,
       detachedAt: null,
     };
-    if (existing?.binding.detachedAt === null)
-      await this.options.beforeReleaseBinding?.(existing.binding.id);
     await this.saveBinding(binding);
     return {
       binding,
@@ -191,7 +189,6 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     await this.runMutation(async () => {
       const stored = await this.loadBinding();
       if (!stored || stored.binding.detachedAt !== null) return;
-      await this.options.beforeReleaseBinding?.(stored.binding.id);
       await this.saveBinding({
         ...stored.binding,
         detachedAt: this.now(),
@@ -488,33 +485,6 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
   async inspectSyncContent(): Promise<KnowledgeRepositoryContentState> {
     const scope = await this.captureScope();
     return (await containsUserContent(scope, (s) => this.assertScope(s))) ? 'NonEmpty' : 'Empty';
-  }
-
-  async commitBoundIndexWrite(
-    bindingId: string | null,
-    write: () => Promise<void>,
-    sourcePath?: string,
-  ): Promise<void> {
-    return this.runExclusive(async () => {
-      const stored = await this.loadBinding();
-      const active = stored?.binding.detachedAt === null ? stored.binding : null;
-      if (
-        (active?.id ?? null) !== bindingId ||
-        (active && (await this.observeHealth(active)).state !== 'Available')
-      ) {
-        throw new LocalVaultRuntimeError('CONFLICT', 'Vault binding changed or is unavailable');
-      }
-      // Settings can be narrowed while an earlier note is being ingested.
-      // Cleanup is still allowed; content and failure rows must be in scope.
-      if (
-        sourcePath !== undefined &&
-        (!active || !(await this.isCollected(active.id, sourcePath)))
-      ) {
-        throw new LocalVaultRuntimeError('CONFLICT', 'Note left the current collection');
-      }
-      this.assertGeneration(this.generation);
-      await write();
-    });
   }
 
   private async collectVaultDocumentIds(scope: VaultReadScope): Promise<Map<string, string[]>> {

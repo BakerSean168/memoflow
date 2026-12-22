@@ -105,8 +105,6 @@ export interface LocalVaultRuntimeOptions {
   /** Stable host-owned Desktop profile identity; never a cloud account id. */
   localProfileId: string;
   platform?: LocalVaultPlatform;
-  /** Drop derived host state only when actually moving off an active binding. */
-  beforeReleaseBinding?: (bindingId: string) => Promise<void>;
   now?: () => number;
 }
 

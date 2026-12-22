@@ -42,9 +42,6 @@ describe('Knowledge workspace bridge', () => {
       [
         AIChannels.T3_VIEW,
         AIStreamChannels.T3_SETTINGS,
-        AIChannels.KNOWLEDGE_QUERY,
-        AIChannels.KNOWLEDGE_EXPAND,
-        AIChannels.KNOWLEDGE_REINDEX,
         AIChannels.ANALYTICS_QUERY,
         AIChannels.EVALUATION_OVERVIEW_GET,
       ].sort(),

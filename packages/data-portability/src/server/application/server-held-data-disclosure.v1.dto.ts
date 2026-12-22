@@ -163,32 +163,6 @@ export const ServerHeldKnowledgeWriteRequestSchema = z
   })
   .strict();
 
-export const ServerHeldAiKnowledgeIndexEntrySchema = z
-  .object({
-    id: z.string(),
-    repositoryId: z.string(),
-    knowledgeSpaceId: z.string(),
-    knowledgeDocumentId: KnowledgeDocumentIdSchema,
-    sourcePath: z.string(),
-    title: NullableStringSchema,
-    mimeType: z.string(),
-    sourceContentHash: z.string(),
-    sourceVersion: NullableStringSchema,
-    status: z.string(),
-    summary: NullableStringSchema,
-    keywords: z.unknown(),
-    embedding: z.unknown().nullable(),
-    chunks: z.unknown().nullable(),
-    metadata: z.unknown(),
-    error: NullableStringSchema,
-    indexedAt: z.string(),
-    lastRequestedAt: NullableStringSchema,
-    createdAt: z.string(),
-    updatedAt: z.string(),
-    deletedAt: NullableStringSchema,
-  })
-  .strict();
-
 export const ServerHeldDataDisclosureDataV1Schema = z
   .object({
     knowledgeSpaces: z.array(ServerHeldKnowledgeSpaceSchema),
@@ -202,7 +176,6 @@ export const ServerHeldDataDisclosureDataV1Schema = z
     knowledgeAttachmentProjections: z.array(ServerHeldKnowledgeAttachmentProjectionSchema),
     knowledgeAttachmentContentCaches: z.array(ServerHeldKnowledgeAttachmentContentCacheSchema),
     knowledgeWriteRequests: z.array(ServerHeldKnowledgeWriteRequestSchema),
-    aiKnowledgeIndexEntries: z.array(ServerHeldAiKnowledgeIndexEntrySchema),
   })
   .strict();
 
@@ -258,7 +231,6 @@ export type ServerHeldKnowledgeAttachmentContentCache = z.infer<
   typeof ServerHeldKnowledgeAttachmentContentCacheSchema
 >;
 export type ServerHeldKnowledgeWriteRequest = z.infer<typeof ServerHeldKnowledgeWriteRequestSchema>;
-export type ServerHeldAiKnowledgeIndexEntry = z.infer<typeof ServerHeldAiKnowledgeIndexEntrySchema>;
 export type ServerHeldDataDisclosureDataV1 = z.infer<typeof ServerHeldDataDisclosureDataV1Schema>;
 export type ServerHeldDataDisclosureEnvelopeV1 = z.infer<
   typeof ServerHeldDataDisclosureEnvelopeV1Schema

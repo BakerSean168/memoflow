@@ -96,13 +96,15 @@ legacy compose 曾定义以下服务：
 
 | 服务        | 镜像来源                                                   | 作用                       | China production 建议 |
 | ----------- | ---------------------------------------------------------- | -------------------------- | --------------------- |
-| `postgres`  | `${POSTGRES_IMAGE:-pgvector/pgvector:0.8.5-pg18}`          | 主数据库                   | ACR digest mirror     |
+| `postgres`  | `${POSTGRES_IMAGE:-postgres:18}`                           | 主数据库                   | ACR digest mirror     |
 | `redis`     | `${REDIS_IMAGE:-redis:8-alpine}`                           | 缓存 / 队列                | ACR digest mirror     |
 | `migrator`  | `${REGISTRY}/${IMAGE_NAMESPACE}/memoflow-migrator`         | 一次性数据库初始化         | ACR immutable image   |
 | `api`       | `${REGISTRY}/${IMAGE_NAMESPACE}/memoflow-api`              | 后端 API                   | ACR immutable image   |
 | `powersync` | `${POWERSYNC_IMAGE:-journeyapps/powersync-service:1.25.0}` | Desktop / Web 实时同步服务 | ACR digest mirror     |
 | `web`       | `${REGISTRY}/${IMAGE_NAMESPACE}/memoflow-web`              | 前端站点                   | ACR immutable image   |
 | `caddy`     | `${CADDY_IMAGE:-caddy:2-alpine}`                           | HTTPS 入口                 | ACR digest mirror     |
+
+使用标准 PostgreSQL 18 和新版 Migrator 初始化数据库。旧 AI 派生索引直接移除，无需转换或重建。若有其他对象依赖向量扩展，升级会中止，禁止级联删除。
 
 其中：
 
@@ -202,7 +204,7 @@ POWERSYNC_IMAGE=<ACR>/memoflow-powersync@sha256:<digest>
 
 当前 clean rebuild 基线为：
 
-- PostgreSQL 18 + pgvector 0.8.5；
+- PostgreSQL 18；
 - Redis 8；
 - API / Web / Migrator 使用 exact-SHA immutable image；
 - PowerSync 使用 ACR，并应使用 immutable tag 而不是 `latest`；
@@ -451,7 +453,7 @@ Production promotion 负责选择已验证的 ACR artifact、migrator-first roll
 
 - workdir：`/opt/memoflow`
 - Compose project：`memoflow`
-- PostgreSQL 18 + pgvector 0.8.5
+- PostgreSQL 18
 - Redis 8
 - PowerSync **1.20.4**（2026-09-05 live audit；V3 目标 Release 可按 reviewed release-owned mirror forward-upgrade，禁止 downgrade）
 - API/Web：exact-SHA application artifact，当前 live revision `670aaea48a0644d3bdef792a18367d79b43d02a9`

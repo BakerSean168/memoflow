@@ -68,19 +68,6 @@ export type {
 } from './chat-execution.port';
 
 export type {
-  IKnowledgeIngestionPort,
-  KnowledgeIndexedChunk,
-  KnowledgeIndexedNote,
-  KnowledgeIngestionInput,
-  KnowledgeSourceNote,
-} from './knowledge-ingestion.port';
-export type {
-  IKnowledgeIndexRepository,
-  KnowledgeIndexDiagnostics,
-  KnowledgeIndexFailureRecord,
-  KnowledgeDocumentIndexRef,
-} from './knowledge-index.port';
-export type {
   CreateKnowledgeNotePersistenceInput,
   CreateKnowledgeNotePersistenceResult,
   IKnowledgeNotePersistencePort,
@@ -94,15 +81,10 @@ export type {
   WriteKnowledgeNoteResult,
 } from './knowledge-note-write.port';
 export type {
-  KnowledgeExecution,
-  KnowledgeExpansionInput,
-  KnowledgeExpansionResult,
-  IKnowledgeQueryPort,
-  KnowledgeQueryCitation,
-  KnowledgeQueryInput,
-  KnowledgeQueryResult,
-} from './knowledge-query.port';
-export type { IKnowledgeSourcePort } from './knowledge-source.port';
+  IKnowledgeSourcePort,
+  KnowledgeSourceNote,
+  KnowledgeSourceSummary,
+} from './knowledge-source.port';
 export type {
   AIWebResearchCapabilityInput,
   AIWebResearchInput,

@@ -309,31 +309,6 @@ exports.Prisma.AiProviderSecretScalarFieldEnum = {
   updatedAt: 'updatedAt'
 };
 
-exports.Prisma.AiKnowledgeIndexEntryScalarFieldEnum = {
-  id: 'id',
-  identityId: 'identityId',
-  repositoryId: 'repositoryId',
-  knowledgeSpaceId: 'knowledgeSpaceId',
-  knowledgeDocumentId: 'knowledgeDocumentId',
-  sourcePath: 'sourcePath',
-  title: 'title',
-  mimeType: 'mimeType',
-  sourceContentHash: 'sourceContentHash',
-  sourceVersion: 'sourceVersion',
-  status: 'status',
-  summary: 'summary',
-  keywords: 'keywords',
-  embedding: 'embedding',
-  chunks: 'chunks',
-  metadata: 'metadata',
-  error: 'error',
-  indexedAt: 'indexedAt',
-  lastRequestedAt: 'lastRequestedAt',
-  createdAt: 'createdAt',
-  updatedAt: 'updatedAt',
-  deletedAt: 'deletedAt'
-};
-
 exports.Prisma.AiAgentRegistryMigrationScalarFieldEnum = {
   id: 'id'
 };
@@ -1672,7 +1647,6 @@ exports.Prisma.ModelName = {
   AiAgentConversationBinding: 'AiAgentConversationBinding',
   AiProviderOnboardingSession: 'AiProviderOnboardingSession',
   AiProviderSecret: 'AiProviderSecret',
-  AiKnowledgeIndexEntry: 'AiKnowledgeIndexEntry',
   AiAgentRegistryMigration: 'AiAgentRegistryMigration',
   AiAssistedWorkflow: 'AiAssistedWorkflow',
   CloudAuthUser: 'CloudAuthUser',

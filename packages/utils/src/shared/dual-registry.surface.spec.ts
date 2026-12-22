@@ -64,16 +64,11 @@ import {
     const sole = readFileSync(resolve(sharedDir, 'error-message.ts'), 'utf8');
     const index = readFileSync(resolve(sharedDir, 'index.ts'), 'utf8');
     const scripts = {
-      preparePgvector: readFileSync(
-        resolve(sharedDir, '../../../database/scripts/prepare-ai-knowledge-index-pgvector.ts'),
-        'utf8',
-      ),
-      bootstrap: readFileSync(
-        resolve(sharedDir, '../../../database/scripts/bootstrap-ai-knowledge-index.ts'),
-        'utf8',
-      ),
-      verify: readFileSync(
-        resolve(sharedDir, '../../../database/scripts/verify-ai-knowledge-index.ts'),
+      retirement: readFileSync(
+        resolve(
+          sharedDir,
+          '../../../database/scripts/prepare-ai-vnext-runtime-state-retirement.ts',
+        ),
         'utf8',
       ),
     } as const;
@@ -88,7 +83,6 @@ import {
 
     it('database CLI scripts import sole without local dual bodies', () => {
       for (const [label, source] of Object.entries(scripts)) {
-        expect(source, label).toContain('Residual 1019');
         expect(source, label).toContain(
           "import { errorMessage as toErrorMessage } from '@memoflow/utils/shared'",
         );
@@ -134,7 +128,7 @@ import {
       '../../../ai/src/server/infrastructure/runtime/ai-runtime.ts',
     );
     const databaseScript = readFileSync(
-      resolve(sharedDir, '../../../database/scripts/prepare-ai-knowledge-index-pgvector.ts'),
+      resolve(sharedDir, '../../../database/scripts/prepare-ai-vnext-runtime-state-retirement.ts'),
       'utf8',
     );
 
@@ -153,23 +147,8 @@ import {
 
     it('database CLI scripts dual retired onto sole (residual 1019)', () => {
       for (const [label, source] of [
-        ['prepare-ai-knowledge-index-pgvector', databaseScript],
-        [
-          'bootstrap-ai-knowledge-index',
-          readFileSync(
-            resolve(sharedDir, '../../../database/scripts/bootstrap-ai-knowledge-index.ts'),
-            'utf8',
-          ),
-        ],
-        [
-          'verify-ai-knowledge-index',
-          readFileSync(
-            resolve(sharedDir, '../../../database/scripts/verify-ai-knowledge-index.ts'),
-            'utf8',
-          ),
-        ],
+        ['prepare-ai-vnext-runtime-state-retirement', databaseScript],
       ] as const) {
-        expect(source, label).toContain('Residual 1019');
         expect(source, label).toContain(
           "import { errorMessage as toErrorMessage } from '@memoflow/utils/shared'",
         );

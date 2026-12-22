@@ -56,7 +56,6 @@ model Account {
   aiPermissionAudits              AiPermissionAudit[]
   aiGoalSurfaceLeases             AiGoalSurfaceLease[]
   aiConversationAttention         AiConversationAttention[]
-  aiKnowledgeIndexEntries         AiKnowledgeIndexEntry[]
   aiProviderConfigs               AiProviderConfig[]
   aiAgentInstances                AiAgentInstance[]
   aiAgentInstanceBindings         AiAgentInstanceBinding[]

@@ -100,7 +100,6 @@ import {
   ai_provider_configs,
   ai_provider_onboarding_sessions,
   ai_provider_secrets,
-  ai_knowledge_index_entries_local,
 } from './ai-tables';
 import { task_goal_outbox } from './outbox-tables';
 import {
@@ -211,7 +210,6 @@ export const PowerSyncAppSchema = new Schema({
   ai_provider_configs,
   ai_provider_onboarding_sessions,
   ai_provider_secrets,
-  ai_knowledge_index_entries_local,
   task_goal_outbox,
 });
 

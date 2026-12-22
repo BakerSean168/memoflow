@@ -3,8 +3,6 @@ export default {
     'Current Agent permissions do not allow reading the selected notes. Review knowledge read permissions or remove the selections.',
   KNOWLEDGE_IDENTITY_REQUIRED:
     'The matching notes need stable identities. Bind the notes and retry.',
-  KNOWLEDGE_INDEX_FAILED:
-    'All matching notes failed to index. Rebuild the knowledge index and retry.',
   KNOWLEDGE_CONTEXT_STALE:
     "A selected note changed, moved, or its source disconnected. Remove the outdated reference, then type {'@'} to select the note again.",
   EAG_SERVICE_UNAVAILABLE: 'The service is temporarily unavailable. Please try again later.',

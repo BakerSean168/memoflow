@@ -62,7 +62,6 @@ const technicalTables = new Set([
   'notification_dispatch_outbox',
   'desktop_delivery_acks',
   'task_goal_outbox',
-  'ai_knowledge_index_entries_local',
   'ai_permission_settings_local',
   'ai_permission_rules_local',
   'ai_permission_audit_local',

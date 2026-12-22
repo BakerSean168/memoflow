@@ -19,7 +19,6 @@ export const AI_PUBLIC_FAILURE_CODES = [
   'SERVICE_UNAVAILABLE',
   'AI_PERMISSION_DENIED',
   'KNOWLEDGE_IDENTITY_REQUIRED',
-  'KNOWLEDGE_INDEX_FAILED',
   'KNOWLEDGE_CONTEXT_STALE',
   'CONFLICT',
   'INTERNAL_ERROR',
@@ -202,8 +201,6 @@ function mapAIExecutionCategory(category: AIExecutionErrorKind): AIPublicFailure
       return 'AI_PERMISSION_DENIED';
     case 'knowledge_identity_required':
       return 'KNOWLEDGE_IDENTITY_REQUIRED';
-    case 'knowledge_index_failed':
-      return 'KNOWLEDGE_INDEX_FAILED';
     case 'knowledge_context_stale':
       return 'KNOWLEDGE_CONTEXT_STALE';
     case 'conflict':
@@ -240,9 +237,7 @@ function safeAIPublicMessage(code: AIPublicFailureCode): string {
     case 'AI_PERMISSION_DENIED':
       return 'Current Agent permissions do not allow reading the selected notes. Review knowledge read permissions or remove the selections.';
     case 'KNOWLEDGE_IDENTITY_REQUIRED':
-      return 'The matching notes need stable document identities before indexing.';
-    case 'KNOWLEDGE_INDEX_FAILED':
-      return 'All matching notes failed to index. Rebuild the knowledge index and retry.';
+      return 'The matching notes need stable document identities.';
     case 'KNOWLEDGE_CONTEXT_STALE':
       return 'A selected note changed, moved, or its source disconnected. Remove the outdated reference, then select the note again.';
     case 'CONFLICT':

@@ -17,11 +17,11 @@ services:
   # profile: dev
   # ============================================================
 
-  # 开发数据库 - PostgreSQL 18 + pgvector，持久化存储
+  # 开发数据库 - PostgreSQL 18，持久化存储
   # wal_level=logical 为 PowerSync 实时同步所必需
   postgres-dev:
     profiles: [dev]
-    image: pgvector/pgvector:0.8.5-pg18
+    image: postgres:18
     container_name: MemoFlow-dev-db
     environment:
       POSTGRES_USER: MemoFlow
@@ -108,10 +108,10 @@ services:
   # profile: test
   # ============================================================
 
-  # 测试数据库 - PostgreSQL 18 + pgvector，tmpfs 内存模式，关闭 fsync 提速
+  # 测试数据库 - PostgreSQL 18，tmpfs 内存模式，关闭 fsync 提速
   postgres-test:
     profiles: [test]
-    image: pgvector/pgvector:0.8.5-pg18
+    image: postgres:18
     container_name: ${TEST_DB_CONTAINER:-MemoFlow-test-db}
     environment:
       POSTGRES_USER: ${TEST_DB_USER:-test_user}

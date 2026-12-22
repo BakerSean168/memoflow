@@ -152,16 +152,12 @@ import { describe, expect, it } from 'vitest';
     const chat = readFileSync(resolve(apiDir, 'ai-chat.dto.ts'), 'utf8');
     const provider = readFileSync(resolve(apiDir, 'ai-provider-config.dto.ts'), 'utf8');
     const analytics = readFileSync(resolve(apiDir, 'ai-analytics-query.dto.ts'), 'utf8');
-    const knowledge = readFileSync(resolve(apiDir, 'ai-knowledge-query.dto.ts'), 'utf8');
-    const expansion = readFileSync(resolve(apiDir, 'ai-knowledge-expansion.dto.ts'), 'utf8');
     const note = readFileSync(resolve(apiDir, 'ai-knowledge-note.dto.ts'), 'utf8');
 
     it('exports shared response schemas', () => {
       expect(responseSchemas).not.toContain('export const SendMessageResSchema');
       expect(responseSchemas).toContain('export const ListAIProviderConfigsResSchema');
       expect(responseSchemas).toContain('export const QueryAnalyticsResSchema');
-      expect(responseSchemas).toContain('export const QueryKnowledgeResSchema');
-      expect(responseSchemas).toContain('export const ExpandKnowledgeResSchema');
       expect(responseSchemas).toContain('export const CreateKnowledgeNoteResSchema');
     });
 
@@ -179,18 +175,6 @@ import { describe, expect, it } from 'vitest';
         'export type QueryAnalyticsRes = z.infer<typeof QueryAnalyticsResSchema>',
       );
       expect(analytics).not.toMatch(/export interface QueryAnalyticsRes\b/);
-
-      expect(knowledge).toContain('Residual 695');
-      expect(knowledge).toContain(
-        'export type QueryKnowledgeRes = z.infer<typeof QueryKnowledgeResSchema>',
-      );
-      expect(knowledge).not.toMatch(/export interface QueryKnowledgeRes\b/);
-
-      expect(expansion).toContain('Residual 695');
-      expect(expansion).toContain(
-        'export type ExpandKnowledgeRes = z.infer<typeof ExpandKnowledgeResSchema>',
-      );
-      expect(expansion).not.toMatch(/export interface ExpandKnowledgeRes\b/);
 
       expect(note).toContain('Residual 695');
       expect(note).toContain(
@@ -222,43 +206,6 @@ import { describe, expect, it } from 'vitest';
       );
       expect(dto).not.toMatch(/export const CreateConversationSchema\b/);
       expect(dto).not.toMatch(/export const UpdateConversationSchema\b/);
-    });
-  });
-}
-
-// --- merged from knowledge-citation-dual.surface.spec.ts ---
-{
-  /**
-   * Residual 755: KnowledgeCitation dual body retired.
-   * response-schemas owns KnowledgeCitationSchema; dto keeps z.infer type alias only.
-   */
-  describe('knowledge citation dual retired (residual 755)', () => {
-    const apiDir = __dirname;
-    const responseSchemas = readFileSync(resolve(apiDir, 'response-schemas.ts'), 'utf8');
-    const knowledge = readFileSync(resolve(apiDir, 'ai-knowledge-query.dto.ts'), 'utf8');
-
-    it('response-schemas owns the sole citation schema body', () => {
-      expect(responseSchemas).toContain('Residual 755');
-      expect(responseSchemas).toContain('export const KnowledgeCitationSchema = z.object({');
-      expect(responseSchemas).not.toMatch(/const KnowledgeCitationResSchema\s*=\s*z\.object\(\{/);
-      expect(responseSchemas).toContain('citations: z.array(KnowledgeCitationSchema)');
-    });
-
-    it('dto type is z.infer alias without local dual schema body', () => {
-      expect(knowledge).toContain('Residual 755');
-      expect(knowledge).toMatch(
-        /import\s*\{\s*KnowledgeCitationSchema,\s*QueryKnowledgeResSchema,?\s*\}\s*from\s*'\.\/response-schemas'/u,
-      );
-      expect(knowledge).toContain(
-        'export type KnowledgeCitation = z.infer<typeof KnowledgeCitationSchema>',
-      );
-      expect(knowledge).not.toMatch(/export const KnowledgeCitationSchema\s*=\s*z\.object\(\{/);
-    });
-
-    it('Query/Expand knowledge responses nest the shared citation schema', () => {
-      expect(responseSchemas).toContain('export const QueryKnowledgeResSchema');
-      expect(responseSchemas).toContain('export const ExpandKnowledgeResSchema');
-      expect(knowledge).not.toContain('chunkIndex: z.number().int().nonnegative()');
     });
   });
 }
@@ -437,40 +384,6 @@ import { describe, expect, it } from 'vitest';
     });
   });
 }
-
-// --- merged from reindex-knowledge-res-dual.surface.spec.ts ---
-{
-  /**
-   * Residual 761: ReindexKnowledgeRes dual body retired.
-   * OpenAPI + transport use ReindexKnowledgeResSchema; Res is z.infer alias.
-   */
-  describe('reindex knowledge res dual retired (residual 761)', () => {
-    const apiDir = __dirname;
-    const dto = readFileSync(resolve(apiDir, 'ai-knowledge-query.dto.ts'), 'utf8');
-
-    it('dto owns ReindexKnowledgeResSchema and z.infer Res alias', () => {
-      expect(dto).toContain('Residual 761');
-      expect(dto).toContain('export const ReindexKnowledgeResSchema = z.object({');
-      expect(dto).toContain(
-        'export type ReindexKnowledgeRes = z.infer<typeof ReindexKnowledgeResSchema>',
-      );
-      expect(dto).not.toMatch(/export interface ReindexKnowledgeRes\b/);
-    });
-
-    it('result item schema remains nested under Res schema', () => {
-      expect(dto).toContain('export const ReindexKnowledgeResultItemSchema');
-      expect(dto).toContain('results: z.array(ReindexKnowledgeResultItemSchema)');
-    });
-  });
-}
-
-it('keeps chat and provider transport out of the business RPC and event maps', () => {
-  const rpc = readFileSync(resolve(__dirname, '../protocol/ai-rpc-map.ts'), 'utf8');
-  const events = readFileSync(resolve(__dirname, '../protocol/ai-event-map.ts'), 'utf8');
-  expect(rpc).toContain("'ai:knowledge:query'");
-  expect(rpc).not.toMatch(/ai:(chat|runtime|provider):/);
-  expect(events).not.toContain('ai:runtime:');
-});
 
 // --- merged from token-usage-dual.surface.spec.ts ---
 {

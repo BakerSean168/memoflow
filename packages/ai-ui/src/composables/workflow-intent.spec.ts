@@ -18,7 +18,7 @@ describe('inferWorkflowMode', () => {
     ['```\n帮我创建目标\n```', 'chat'],
     ['目标方案：个人知识助手，支持搜索\n你帮我规划一下吧，确认写入', 'goal-create'],
     ['知识库搜索方案\n帮我创建目标并添加学习 Routine', 'goal-create'],
-    ['帮我创建目标\n请搜索知识库相关资料', 'knowledge-qa'],
+    ['帮我创建目标\n请搜索知识库相关资料', 'chat'],
   ] as const)('uses the current instruction: %s', (message, mode) => {
     expect(inferWorkflowMode(message)).toBe(mode);
   });
@@ -32,7 +32,7 @@ describe('inferWorkflowMode', () => {
     ['帮我规划一个十月份找到前端工作的目标', 'goal-create'],
     ['创建一个任务：明天整理周报', 'task-create'],
     ['把下面这些内容整理成一篇知识笔记', 'knowledge-capture'],
-    ['基于我的知识库回答这个问题', 'knowledge-qa'],
+    ['基于我的知识库回答这个问题', 'chat'],
     ['plan a goal for the next quarter', 'goal-create'],
     ['create a task to review the release', 'task-create'],
     ['如何创建目标？请帮我直接建一个十月求职目标', 'goal-create'],

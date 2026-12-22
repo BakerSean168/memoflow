@@ -217,17 +217,8 @@ describe('PowerSyncAppSchema', () => {
     expect(getColumnType('ai_provider_configs', 'credential_ref')).toBe('TEXT');
   });
 
-  it('keeps the Desktop AI knowledge index device-local and stable-id keyed', () => {
-    const table = PowerSyncAppSchema.props.ai_knowledge_index_entries_local;
-    expect(table).toBeDefined();
-    expect(table.localOnly).toBe(true);
-    expect(getColumnType('ai_knowledge_index_entries_local', 'identity_id')).toBe('TEXT');
-    expect(getColumnType('ai_knowledge_index_entries_local', 'repository_id')).toBe('TEXT');
-    expect(getColumnType('ai_knowledge_index_entries_local', 'knowledge_space_id')).toBe('TEXT');
-    expect(getColumnType('ai_knowledge_index_entries_local', 'knowledge_document_id')).toBe('TEXT');
-    expect(getColumnType('ai_knowledge_index_entries_local', 'source_path')).toBe('TEXT');
-    expect(getColumnType('ai_knowledge_index_entries_local', 'source_content_hash')).toBe('TEXT');
-    expect(getColumnType('ai_knowledge_index_entries_local', 'metadata_json')).toBe('TEXT');
+  it('omits the retired AI index', () => {
+    expect(PowerSyncAppSchema.props).not.toHaveProperty('ai_knowledge_index_entries_local');
   });
 
   it('keeps notification payload columns serialized as text', () => {

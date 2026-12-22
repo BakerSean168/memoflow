@@ -26,13 +26,7 @@ import { createAIElectronModule } from './index';
  * Order is registration order: `createAIElectronModule` installs these
  * channels in this sequence, and the surface must stay byte-stable.
  */
-const AI_ELECTRON_CHANNELS = [
-  'ai:knowledge:query',
-  'ai:knowledge:expand',
-  'ai:knowledge:reindex',
-  'ai:analytics:query',
-  'ai:evaluations:overview:get',
-] as const;
+const AI_ELECTRON_CHANNELS = ['ai:analytics:query', 'ai:evaluations:overview:get'] as const;
 
 function createFakeInstance() {
   return {
@@ -53,9 +47,9 @@ describe('AI Electron channel surface', () => {
     vi.clearAllMocks();
   });
 
-  it('publishes the exact 5-channel inventory owned by the AI transport module', () => {
-    expect(AI_ELECTRON_CHANNELS).toHaveLength(5);
-    expect(new Set(AI_ELECTRON_CHANNELS).size).toBe(5);
+  it('publishes the exact 2-channel inventory owned by the AI transport module', () => {
+    expect(AI_ELECTRON_CHANNELS).toHaveLength(2);
+    expect(new Set(AI_ELECTRON_CHANNELS).size).toBe(2);
     for (const channel of AI_ELECTRON_CHANNELS) {
       expect(Object.values(AIChannels)).toContain(channel);
     }

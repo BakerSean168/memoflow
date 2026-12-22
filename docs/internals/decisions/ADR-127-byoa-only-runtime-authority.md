@@ -19,6 +19,8 @@ updated: 2026-12-03T00:00:00Z
 
 业务模块继续拥有业务写入。Agent 工具只走既有 MCP 出口，授权、checkpoint 和 receipt 契约不变；运行时不得绕过业务权限直接写入。AI_BYOA_RUNTIME_AUTHORITY 锁定运行时和组装位置，禁止已退役文件复活。
 
+本决策取代 ADR-091 和 ADR-098 中关于独立 AI 知识索引的部分。Desktop 通过授权的 knowledge_search 和 knowledge_get 工具提供当前 Vault 的摘要和 Markdown 原文。文档身份、引用关系及写入权限仍由原业务模块负责。无需向量扩展、分块或 JSON 替代索引。
+
 ### Desktop Markdown 访问（#1808，ADR-126）
 
 固定 T3 27fcf024 的 Server 在 t3Home 启动。会话的机器、cwd、项目根和路径映射由运行环境决定。CodexAdapter 的 approval-required 默认 readOnly 作用于会话，workspaceWrite 会把 extraRoots 加入 writableRoots。ClaudeAdapter 把 cwd、extraRoots、附件目录和 --add-dir 合为 additionalDirectories，permissionMode 独立配置。两者都不能据此证明仅指定 Markdown 对文件工具和 Shell 只读。Antigravity 的客户端文件根也不证明 Shell 隔离。Pi、ACP、DSH 尚未实测。

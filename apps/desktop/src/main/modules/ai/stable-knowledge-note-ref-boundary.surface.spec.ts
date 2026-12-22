@@ -37,9 +37,8 @@ describe('stable knowledge-note persisted-ref boundary', () => {
     expect(desktopSource).not.toContain('temporaryUnmanagedResourceIdForPath');
     expect(desktopSource).not.toContain('note.knowledgeDocumentId ??');
     expect(desktopSource).toContain('knowledgeDocumentId: note.knowledgeDocumentId');
-    expect(desktopSource).toContain(
-      'scanned.notes.filter((note) => note.knowledgeDocumentId !== null)',
-    );
+    expect(desktopSource).toContain('sourceContentHash: note.contentHash');
+    expect(desktopSource).toContain('note.contentHash !== source.contentHash');
     expect(desktopSource).toContain('async getNoteBySource(');
     expect(desktopSource).toContain('knowledgeSpaceId');
   });

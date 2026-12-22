@@ -265,41 +265,6 @@ model AiProviderSecret {
 }
 
 
-model AiKnowledgeIndexEntry {
-  id              String                     @id
-  identityId      String                     @map("identity_id")
-  repositoryId    String                     @map("repository_id")
-  knowledgeSpaceId    String                @map("knowledge_space_id")
-  knowledgeDocumentId String                @map("knowledge_document_id")
-  sourcePath      String                     @map("source_path")
-  title           String?
-  mimeType        String                     @map("mime_type")
-  sourceContentHash String                   @map("source_content_hash")
-  sourceVersion   String?                    @map("source_version")
-  status          String
-  summary         String?                    @db.Text
-  keywords        Json                       @default("[]")
-  embedding       Json?
-  retrievalVector Unsupported("vector(48)")? @map("retrieval_vector")
-  chunks          Json?
-  metadata        Json                       @default("{}")
-  error           String?                    @db.Text
-  indexedAt       DateTime                   @map("indexed_at") @db.Timestamptz(3)
-  lastRequestedAt DateTime?                  @map("last_requested_at") @db.Timestamptz(3)
-  createdAt       DateTime                   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(3)
-  deletedAt       DateTime?                  @map("deleted_at") @db.Timestamptz(3)
-
-  account Account @relation(fields: [identityId], references: [id], onDelete: Cascade)
-
-  @@index([identityId])
-  @@unique([knowledgeSpaceId, knowledgeDocumentId])
-  @@index([knowledgeSpaceId, knowledgeDocumentId])
-  @@index([repositoryId])
-  @@index([status])
-  @@index([lastRequestedAt])
-  @@map("ai_knowledge_index_entries")
-}
 
 // Durable one-time cutover marker survives subsequent Prisma reconciliation.
 model AiAgentRegistryMigration {

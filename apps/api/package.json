@@ -67,10 +67,10 @@
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",
     "zod": "^4.6.5",
-    "@memoflow/ai-contracts": "workspace:*",
     "@memoflow/transport-contracts": "workspace:*"
   },
   "devDependencies": {
+    "@memoflow/ai-contracts": "workspace:*",
     "@types/compression": "^1.7.5",
     "@types/cookie-parser": "^1.4.7",
     "@types/cors": "^2.8.17",

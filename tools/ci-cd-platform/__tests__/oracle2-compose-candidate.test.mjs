@@ -19,7 +19,7 @@ const refs = Object.fromEntries(
 
 const compose = `services:
   postgres:
-    image: pgvector/pgvector:0.8.5-pg18
+    image: postgres:18
     volumes:
       - data:/var/lib/postgresql
   redis:
@@ -44,7 +44,7 @@ volumes:
 
 const currentConfig = {
   services: {
-    postgres: { image: 'pgvector/pgvector:0.8.5-pg18', volumes: ['data:/var/lib/postgresql'] },
+    postgres: { image: 'postgres:18', volumes: ['data:/var/lib/postgresql'] },
     redis: { image: 'redis:8-alpine' },
     api: {
       image: 'memoflow-oracle2-api:rc-old',
@@ -74,7 +74,7 @@ test('Oracle2 release candidate updates only three exact application references'
     assert.match(result, new RegExp(`    image: ${ref.replace(/[.*+?^${}()|[\\]\\]/g, '\\\\$&')}`));
     assert.ok(!result.includes(`memoflow-oracle2-${service}:rc-old`));
   }
-  assert.ok(result.includes('image: pgvector/pgvector:0.8.5-pg18'));
+  assert.ok(result.includes('image: postgres:18'));
   assert.ok(result.includes('image: journeyapps/powersync-service:1.25.0'));
   assert.ok(result.includes('172.18.0.1:20700:80'));
   assert.equal(result.split('\n').length, compose.split('\n').length);

@@ -9,6 +9,5 @@ export * from './use-cases';
 export * from './ports';
 export type {
   AIEvaluationOperationsPort,
-  AIKnowledgePort,
   AIProviderManagementPort,
 } from './ai.application.capabilities';

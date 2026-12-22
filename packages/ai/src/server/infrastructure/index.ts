@@ -27,11 +27,7 @@ export {
   type AIRuntimeContributionsInput,
   type AIUseCaseAssembly,
 } from './ai.module';
-export type {
-  AIEvaluationOperationsPort,
-  AIKnowledgePort,
-  AIProviderManagementPort,
-} from '../application';
+export type { AIEvaluationOperationsPort, AIProviderManagementPort } from '../application';
 
 // ---------------------------------------------------------------------------
 // PowerSync convenience factory

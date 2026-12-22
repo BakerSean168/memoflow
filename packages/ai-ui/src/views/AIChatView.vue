@@ -390,10 +390,8 @@
                 :can-retry-execution="canRetryGoalAgentExecution"
                 :can-accept-partial-execution="canAcceptGoalPartialExecution"
                 :can-cancel-remaining-execution="canCancelRemainingGoalExecution"
-                :knowledge-answer="knowledgeAnswer"
                 :format-execution-outcome="formatExecutionOutcome"
                 @open-native-review="openGoalNativeReview"
-                @open-knowledge-citation="openKnowledgeCitation"
                 @retry="retryGoalAgentExecution"
                 @accept-partial="acceptPartialGoalExecution"
                 @cancel-remaining="cancelRemainingGoalExecution"
@@ -698,7 +696,6 @@ const {
   localAssistant,
   model,
   goalWorkflow,
-  knowledgeQaWorkflow,
   taskWorkflow,
   knowledgeCaptureWorkflow,
   formatters,
@@ -874,9 +871,6 @@ const {
   openGoalNativeReview,
 } = goalWorkflow;
 
-const { knowledgeAnswer, askKnowledgeFromConversation, openKnowledgeCitation } =
-  knowledgeQaWorkflow;
-
 const {
   taskWorkflowRun,
   taskAgentResuming,
@@ -960,7 +954,6 @@ async function handleWelcomeShortcut(mode: WorkflowMode) {
     'goal-create': 'aiAssistant.chatPage.shortcuts.goalCreate.prefill',
     'task-create': 'aiAssistant.chatPage.shortcuts.taskCreate.prefill',
     'knowledge-capture': 'aiAssistant.chatPage.shortcuts.knowledgeGenerate.prefill',
-    'knowledge-qa': 'aiAssistant.chatPage.shortcuts.knowledgeQa.prefill',
   }[mode];
   await startNewConversation('chat');
   if (prefillKey) chatMessage.value = t(prefillKey);
@@ -1096,7 +1089,7 @@ async function handleComposerSend() {
   } else if (inferredMode === 'knowledge-capture') {
     const started = await startKnowledgeCaptureRun();
     if (!started) toolMode.value = 'chat';
-  } else if (inferredMode === 'knowledge-qa') await askKnowledgeFromConversation();
+  }
 }
 
 function openMobileSidebar() {

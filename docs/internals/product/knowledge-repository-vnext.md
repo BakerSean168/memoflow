@@ -6,7 +6,7 @@ tags:
   - obsidian
   - github
   - vnext
-description: Knowledge Repository vNext North Star：KnowledgeSpace、Local/Remote Binding、稳定文档身份、Projection、AI Index 与可靠写入边界
+description: Knowledge Repository vNext North Star：KnowledgeSpace、Local/Remote Binding、稳定文档身份、Projection 与可靠写入边界
 created: 2026-09-08T21:25:00+08:00
 updated: 2026-09-19T00:00:00+00:00
 ---
@@ -23,9 +23,9 @@ updated: 2026-09-19T00:00:00+00:00
 > **Source Binding = 这个知识空间从哪里读写。**
 > **KnowledgeDocument = 可以跨 rename/move 稳定引用的知识文档身份。**
 > **Projection = 当前文件内容的可重建读模型。**
-> **AI Index = AI 对知识的检索/理解状态，由 AI 单独拥有。**
+> **BYOA Agent 通过授权工具读取当前 Vault。**
 
-Repository vNext 不重新建立数据库式 Repository/Folder/Resource 编辑器，而是在已经完成的 ADR-034 local-first 架构上，把绑定、健康状态、同步、文档身份、投影、AI 索引和可靠操作彻底分轨。
+Repository vNext 不重新建立数据库式 Repository/Folder/Resource 编辑器，而是在已经完成的 ADR-034 local-first 架构上，把绑定、健康状态、同步、文档身份、投影和可靠操作彻底分轨。
 
 > **当前 implementation checkpoint（2026-09-28）：** ADR-089、KNOW-2002/ADR-090 与 KNOW-2003/ADR-091 均已实施。Local Vault 使用 profile-owned binding + `LocalVaultHealth`；Remote 使用 `KnowledgeRemoteBinding + RemoteRepositoryObservation + RemoteHistoryFence + KnowledgeProjectionCheckpoint`，普通 list 不再调用 Provider，显式 refresh/security preflight 才观察 GitHub。Desktop Local/Remote 通过同一 `KnowledgeSpaceId` 配对，Provider loss 不会删除 binding。Notes 产品页在 Web 收敛为 read/search/link workspace，不暴露手工新建或正文编辑；Desktop 正文编辑继续交给 Obsidian。Confirmed create 仍保留为显式确认的 AI/automation application capability；Web 对已有 Markdown 的唯一直接 mutation 是 CAS metadata adoption，用于写入 `memoflow_id: kdoc_<opaque UUID>`。Unmanaged Markdown 不会被静默改写，rename/move 与 AI/Local Vault/PowerSync 都复用 stable ID。`KnowledgeProjectionEngine` 统一 confirmed create、webhook 与 reconciliation projection apply。
 
@@ -62,9 +62,9 @@ id   = 系统长期引用文档的身份
 
 文件移动/重命名不能使 Goal/Task/Relation 永久引用失效。
 
-### 2.5 AI Index 不反向拥有 Knowledge 状态
+### 2.5 Agent 按需读取笔记
 
-Repository/Knowledge 只拥有文档事实和 projection；AI 自己拥有 pending/indexed/failed、embedding、chunks 等索引状态。
+Repository 提供普通搜索和原文读取，AI 模块不维护派生索引。
 
 ### 2.6 Reliable Operations 不是 Domain Aggregate
 
@@ -93,10 +93,6 @@ Webhook delivery、lease、cache、confirmed-write ledger 是可靠性状态机�
                                   │                 │
                                   ▼                 ▼
                            DocumentProjection   AssetProjection
-                                  │
-                                  │ DocumentChanged
-                                  ▼
-                               AI Index
 
 Goal / Task / Relation
           │
@@ -396,45 +392,9 @@ Task --related--> KnowledgeDocumentRef
 
 用户在 Obsidian 中移动文件后，relation 保持。
 
-## 12. AI Index Boundary
+## 12. BYOA 笔记访问
 
-Repository/Knowledge projection 最终不保存：
-
-```text
-indexStatus
-embedding
-chunks
-retrieval vector
-AI failure
-```
-
-这些由 AI owner：
-
-```text
-AIKnowledgeIndexEntry
-├── documentId
-├── contentHash
-├── state
-│   ├── Pending
-│   ├── Indexed
-│   └── Failed
-├── summary
-├── keywords
-├── chunks
-├── embedding/retrieval data
-├── error?
-└── indexedAt?
-```
-
-知识变化：
-
-```text
-KnowledgeProjectionEngine
-  -> KnowledgeDocumentChanged(documentId, contentHash)
-  -> AI ingestion
-```
-
-UI 若需要“文档 + 索引状态”，通过 Workspace read model 组合，不让 AI 回写 Knowledge projection。
+外部 Agent 通过授权的 `knowledge_search` 获取当前 Vault 的摘要和来源，再用 `knowledge_get` 按来源或稳定文档 ID 读取 Markdown。来源包含绑定、相对路径和内容哈希，内容变化后需重新搜索。普通笔记无需预先分配 ID，持久关联仍使用稳定文档 ID。
 
 ## 13. Knowledge Commit Operation
 
@@ -488,7 +448,6 @@ KnowledgeSpace
 + Sync status
 + ProjectionCheckpoint
 + DocumentProjection
-+ AI index status
 + recent operations
 ```
 

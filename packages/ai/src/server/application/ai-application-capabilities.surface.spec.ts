@@ -23,7 +23,6 @@ const CAPABILITY_METHODS = {
     'setDefaultProvider',
     'refreshProviderModels',
   ],
-  knowledge: ['expandKnowledge', 'queryKnowledge', 'reindexKnowledge'],
   evaluationOperations: ['queryAnalytics', 'getEvaluationOverview'],
 } as const;
 
@@ -50,6 +49,8 @@ describe('AI application capability boundaries', () => {
       expect(Object.keys(instance[capability as keyof typeof CAPABILITY_METHODS])).toEqual(methods);
     }
     expect(instance).not.toHaveProperty('api');
+    expect(instance).not.toHaveProperty('knowledge');
+    expect(instance.services).not.toHaveProperty('knowledgeIndexServices');
   });
 
   it('keeps API and Desktop composition separate from business IPC', () => {
@@ -68,25 +69,16 @@ describe('AI application capability boundaries', () => {
 
   it('locks Electron handlers to the matching capability owner', () => {
     const electron = [
-      read('packages/ai/src/electron/handlers/knowledge-analytics.ts'),
+      read('packages/ai/src/electron/handlers/analytics.ts'),
       read('packages/ai/src/electron/index.ts'),
     ].join('\n');
     expect(electron).not.toMatch(/providerManagement|assistantConversation|localAgentRuntime/);
-    const knowledge = between(
-      electron,
-      '// -- Knowledge Notes --',
-      '// -- Evaluation & Operations --',
-    );
     const operations = between(
       electron,
       '// -- Evaluation & Operations --',
       'await aiModule.start();',
     );
 
-    expect(knowledge).toContain('knowledge.');
-    expect(knowledge).not.toMatch(
-      /providerSecretVault|providerConfigRepository|assistantConversation\.|evaluationOperations\./,
-    );
     expect(operations).toContain('evaluationOperations.');
     expect(operations).not.toMatch(
       /providerManagement\.|assistantConversation\.|knowledge\.|providerSecretVault|providerConfigRepository/,

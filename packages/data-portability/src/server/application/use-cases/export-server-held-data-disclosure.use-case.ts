@@ -59,7 +59,6 @@ export class ExportServerHeldDataDisclosureUseCase {
       knowledgeAttachmentProjections: data.knowledgeAttachmentProjections.length,
       knowledgeAttachmentContentCaches: data.knowledgeAttachmentContentCaches.length,
       knowledgeWriteRequests: data.knowledgeWriteRequests.length,
-      aiKnowledgeIndexEntries: data.aiKnowledgeIndexEntries.length,
     };
     const cachedAttachmentBytes = data.knowledgeAttachmentContentCaches.reduce(
       (total, entry) => total + entry.byteSize,

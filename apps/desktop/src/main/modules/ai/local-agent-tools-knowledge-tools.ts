@@ -16,7 +16,7 @@ import {
   type IKnowledgeNoteWritePort,
   type LocalToolContext,
 } from '@memoflow/ai';
-import type { IKnowledgeSourcePort } from '@memoflow/ai/ports';
+import type { IKnowledgeSourcePort, KnowledgeSourceSummary } from '@memoflow/ai/ports';
 import { KnowledgeContextSourceSchema } from '@memoflow/ai-contracts';
 import {
   KnowledgeNoteBindingCandidateSchema,
@@ -66,11 +66,10 @@ function registerKnowledgeReadTools(
     }),
     contentHash: z.string(),
   });
-  type SearchResult = Awaited<ReturnType<IKnowledgeSourcePort['listRelevantNotes']>>[number];
   function clip(text: string, limit: number) {
     return text.slice(0, limit).replace(/^[\uDC00-\uDFFF]|[\uD800-\uDBFF]$/gu, '');
   }
-  function project(note: SearchResult) {
+  function project(note: KnowledgeSourceSummary) {
     if (note.identityId !== context.identityId) throw new GatewayReadError('FORBIDDEN');
     return reference.parse({
       documentId: note.knowledgeDocumentId,
@@ -87,7 +86,7 @@ function registerKnowledgeReadTools(
       spaceId: note.knowledgeSpaceId,
       path: note.sourcePath,
       title: clip(note.title ?? note.sourcePath, 256),
-      excerpt: clip(note.matches?.[0]?.lineContent ?? note.content, 500),
+      excerpt: clip(note.matches?.[0]?.lineContent ?? note.excerpt, 500),
       matchLines: note.matches?.map((match) => match.lineNumber) ?? [],
       candidate: {
         bindingId: note.repositoryId,

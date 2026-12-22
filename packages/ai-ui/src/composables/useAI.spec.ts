@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   AICapabilities,
   AIProviderConfigClientDTO,
-  ExpandKnowledgeRes,
   TestAIProviderReq,
   TestAIProviderRes,
 } from '@memoflow/ai-contracts';
@@ -16,7 +15,6 @@ type AIClientStub = {
   listProviders: ReturnType<typeof vi.fn>;
   getCapabilities: ReturnType<typeof vi.fn>;
   testProvider: ReturnType<typeof vi.fn>;
-  expandKnowledge: ReturnType<typeof vi.fn>;
 };
 
 function createProvider(
@@ -43,11 +41,9 @@ function createProvider(
 
 function createCapabilities(overrides: Partial<AICapabilities> = {}): AICapabilities {
   return {
-    runtimeMode: 'mastra',
+    runtimeMode: 'byoa',
     supportsChat: true,
     supportsKnowledgeNotes: true,
-    supportsKnowledgeQuery: true,
-    supportsKnowledgeReindex: true,
     supportsAnalyticsQuery: true,
     supportsAssistantRuntime: true,
     supportsWorkflowRuntime: true,
@@ -56,27 +52,11 @@ function createCapabilities(overrides: Partial<AICapabilities> = {}): AICapabili
   };
 }
 
-function createExpandKnowledgeResult(): ExpandKnowledgeRes {
-  return {
-    expandedContent: 'Expanded note content',
-    citations: [],
-    providerId: 'provider-1' as ExpandKnowledgeRes['providerId'],
-    tokenUsage: {
-      promptTokens: 10,
-      completionTokens: 20,
-      totalTokens: 30,
-    },
-    processingTimeMs: 120,
-    matchedResourceCount: 2,
-  };
-}
-
 function createClientStub(overrides: Partial<AIClientStub> = {}): AIClientStub {
   return {
     listProviders: vi.fn(),
     getCapabilities: vi.fn(),
     testProvider: vi.fn(),
-    expandKnowledge: vi.fn(),
     ...overrides,
   };
 }
@@ -137,11 +117,9 @@ describe('useAI', () => {
       model: 'gpt-4.1-mini',
       latencyMs: 42,
     };
-    const expandKnowledgeResult = createExpandKnowledgeResult();
     const { composable, client } = mountComposable({
       getCapabilities: vi.fn().mockResolvedValue(ok(capabilities)),
       testProvider: vi.fn().mockResolvedValue(ok(providerTestResult)),
-      expandKnowledge: vi.fn().mockResolvedValue(ok(expandKnowledgeResult)),
     });
     const request: TestAIProviderReq = {
       providerId: 'provider-1' as TestAIProviderReq['providerId'],
@@ -149,16 +127,12 @@ describe('useAI', () => {
 
     const loadedCapabilities: AICapabilities = await composable.loadCapabilities();
     const loadedTestResult: TestAIProviderRes = await composable.testProvider(request);
-    const expanded = await composable.expandKnowledge({
-      instruction: 'Expand this note',
-    });
 
     expect(client.getCapabilities).toHaveBeenCalledTimes(1);
     expect(loadedCapabilities).toEqual(capabilities);
     expect(composable.capabilities.value).toEqual(capabilities);
     expect(client.testProvider).toHaveBeenCalledWith(request);
     expect(loadedTestResult).toEqual(providerTestResult);
-    expect(expanded).toEqual(expandKnowledgeResult);
   });
 });
 

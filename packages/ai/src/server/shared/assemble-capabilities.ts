@@ -5,7 +5,6 @@ export const ADVANCED_AI_REASON =
 
 export interface CapabilityAssemblyInput {
   supportsKnowledgeNotes?: boolean;
-  supportsKnowledgeQuery?: boolean;
   supportsAnalyticsQuery?: boolean;
   supportsAssistantRuntime?: boolean;
   supportsWorkflowRuntime?: boolean;
@@ -18,14 +17,12 @@ export function assembleCapabilities(
   input: CapabilityAssemblyInput = {},
 ): AICapabilities {
   const supportsKnowledgeNotes = Boolean(input.supportsKnowledgeNotes);
-  const supportsKnowledgeQuery = Boolean(input.supportsKnowledgeQuery);
   const supportsAnalyticsQuery = Boolean(input.supportsAnalyticsQuery);
   const supportsAssistantRuntime = Boolean(input.supportsAssistantRuntime);
   const supportsWorkflowRuntime = Boolean(input.supportsWorkflowRuntime);
   const supportsEvaluationReports = Boolean(input.supportsEvaluationReports);
   const allOptionalAvailable =
     supportsKnowledgeNotes &&
-    supportsKnowledgeQuery &&
     supportsAnalyticsQuery &&
     supportsAssistantRuntime &&
     supportsWorkflowRuntime &&
@@ -35,8 +32,6 @@ export function assembleCapabilities(
     runtimeMode,
     supportsChat: supportsAssistantRuntime,
     supportsKnowledgeNotes,
-    supportsKnowledgeQuery,
-    supportsKnowledgeReindex: supportsKnowledgeQuery,
     supportsAnalyticsQuery,
     supportsAssistantRuntime,
     supportsWorkflowRuntime,

@@ -18,9 +18,7 @@ import type {
   AIWorkflowTerminalFailure,
   GoalPlanKnowledge,
   GoalPlanTask,
-  QueryKnowledgeRes,
 } from '@memoflow/ai-contracts';
-import type { KnowledgeDocumentRef } from '@memoflow/repository-contracts';
 import { type IAIClient, type IWorkflowRuntimeService } from '../ai-ui-host';
 
 /** Options for useAIGoalWorkflow composable. */
@@ -77,24 +75,7 @@ export type KnowledgeCaptureWorkflowStage =
   | 'plan'
   | 'execute';
 
-/** Options for useAIKnowledgeQaWorkflow composable. */
-export interface UseAIKnowledgeQaWorkflowOptions {
-  service: Pick<AIChatService, 'queryKnowledge'>;
-  selectedModel: Ref<ChatModelOption | null>;
-  chatConversationId: Ref<string>;
-  chatLoading: Ref<boolean>;
-  chatTimeline: Ref<ChatItem[]>;
-  hasWorkflowUserMessages: Ref<boolean>;
-  scrollMessagesToBottom: () => void;
-  requestOpenKnowledgeNote: (documentRef: KnowledgeDocumentRef) => Promise<unknown>;
-}
-
-export type WorkflowMode =
-  | 'chat'
-  | 'goal-create'
-  | 'task-create'
-  | 'knowledge-capture'
-  | 'knowledge-qa';
+export type WorkflowMode = 'chat' | 'goal-create' | 'task-create' | 'knowledge-capture';
 
 export type MessageStatus = 'generating' | 'success' | 'error' | 'aborted' | 'interrupted';
 
@@ -239,11 +220,7 @@ export type ChatModelOption = {
 
 export type AIChatService = Pick<
   IAIClient,
-  | 'listConversations'
-  | 'createConversation'
-  | 'updateConversation'
-  | 'deleteConversation'
-  | 'queryKnowledge'
+  'listConversations' | 'createConversation' | 'updateConversation' | 'deleteConversation'
 >;
 
 export type AIWorkspaceRecentGoal = {
@@ -267,18 +244,6 @@ export type AIWorkspaceRecentKnowledgeNote = {
   title: string;
   path: string;
   updatedAt: number;
-};
-export type KnowledgeRelatedNote = {
-  documentRef: KnowledgeDocumentRef;
-  sourcePath: string;
-  title?: string;
-  excerpt?: string;
-  score?: number;
-};
-export type KnowledgeAnswer = QueryKnowledgeRes & {
-  question: string;
-  evidenceStatus: 'grounded' | 'insufficient';
-  relatedNotes?: KnowledgeRelatedNote[];
 };
 export type GoalWorkflowStage =
   | 'collect'
@@ -372,7 +337,6 @@ export function getToolLocaleKey(mode: WorkflowMode): string {
     'goal-create': 'goalCreate',
     'task-create': 'taskCreate',
     'knowledge-capture': 'knowledgeCapture',
-    'knowledge-qa': 'knowledgeQa',
   }[mode];
 }
 
@@ -380,12 +344,7 @@ export function normalizeWorkflowMode(mode: string | null | undefined): Workflow
   if (mode === 'goal') return 'goal-create';
   if (mode === 'knowledge-note') return 'knowledge-capture';
   if (mode === 'task' || mode === 'task.create') return 'task-create';
-  if (
-    mode === 'goal-create' ||
-    mode === 'task-create' ||
-    mode === 'knowledge-capture' ||
-    mode === 'knowledge-qa'
-  ) {
+  if (mode === 'goal-create' || mode === 'task-create' || mode === 'knowledge-capture') {
     return mode;
   }
   return 'chat';

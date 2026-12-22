@@ -3,7 +3,6 @@ export { useAIChatSession } from './useAIChatSession';
 export { useAIChatView } from './useAIChatView';
 export { useAIFormatters } from './useAIFormatters';
 export { useAIGoalWorkflow } from './useAIGoalWorkflow';
-export { useAIKnowledgeQaWorkflow } from './useAIKnowledgeQaWorkflow';
 export { useAITaskWorkflow } from './useAITaskWorkflow';
 export { useAIKnowledgeCapture } from './useAIKnowledgeCapture';
 export { useAIModelSelection } from './useAIModelSelection';
@@ -26,7 +25,6 @@ export type {
   EditableKeyResult,
   GoalWorkflowStage,
   GoalClarificationView,
-  KnowledgeAnswer,
   MessageStatus,
   PersistedWorkflowEditorOverlay,
   PersistedWorkflowState,

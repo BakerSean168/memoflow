@@ -20,7 +20,7 @@ describe('AI client independent runtime boundary', () => {
       Object.keys(
         client.createAIIpcAdapters({} as import('@memoflow/ipc-client').IResultIpcClient),
       ).sort(),
-    ).toEqual(['analytics', 'evaluationReport', 'knowledge']);
+    ).toEqual(['analytics', 'evaluationReport']);
   });
 
   it('forbids importing AI server implementation from any client source', () => {

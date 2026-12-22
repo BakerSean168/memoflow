@@ -7,7 +7,6 @@ export type {
   AIEvaluationReportApiClient,
   AIAnalyticsQueryApiClient,
   IAIConversationApiClient,
-  AIKnowledgeQueryApiClient,
   IAIProviderConfigApiClient,
 } from './adapters/types';
 
@@ -16,12 +15,10 @@ export {
   AIAnalyticsQueryHttpAdapter,
   AIConversationHttpAdapter,
   AIEvaluationReportHttpAdapter,
-  AIKnowledgeQueryHttpAdapter,
   AIProviderConfigHttpAdapter,
   createAIHttpAdapters,
   AIAnalyticsQueryIpcAdapter,
   AIEvaluationReportIpcAdapter,
-  AIKnowledgeQueryIpcAdapter,
   createAIIpcAdapters,
 } from './adapters';
 

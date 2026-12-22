@@ -1,7 +1,6 @@
 export default {
   AI_PERMISSION_DENIED: '当前 Agent 权限未授权读取所选笔记，请检查知识读取权限，或移除这些引用。',
   KNOWLEDGE_IDENTITY_REQUIRED: '匹配的笔记还没有稳定标识。请先绑定笔记，再重试。',
-  KNOWLEDGE_INDEX_FAILED: '匹配的笔记全部索引失败。请重建知识索引后重试。',
   KNOWLEDGE_CONTEXT_STALE:
     "所选笔记已变化、移动或来源已断开。请先移除失效的笔记引用，再输入 {'@'} 重新选择。",
   EAG_SERVICE_UNAVAILABLE: '服务暂不可用，请稍后再试',

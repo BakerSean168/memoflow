@@ -14,7 +14,7 @@ services:
   # ---------------------------------------------------------------------------
 
   postgres:
-    image: ${POSTGRES_IMAGE:-pgvector/pgvector:0.8.5-pg18}
+    image: ${POSTGRES_IMAGE:-postgres:18}
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:?set DB_NAME}

@@ -55,7 +55,6 @@ export const JSON_FIELDS_BY_TABLE: Record<string, ReadonlySet<string>> = {
   goals: new Set(['tags']),
   scheduled_invocations: new Set(['payload', 'tags']),
   invocation_attempts: new Set(['result']),
-  ai_knowledge_index_entries: new Set(['keywords', 'embedding', 'chunks', 'metadata']),
 };
 
 /**
