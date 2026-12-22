@@ -1,6 +1,9 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
-import { createGoalTaskProgressPowerSyncHandler } from '@memoflow/goal/mobile';
+import { createGoalTaskProgressPowerSyncHandler, retractTaskContributionPowerSync } from '@memoflow/goal/mobile';
 import { createTaskPowerSyncGoalOutboxDispatcher } from '@memoflow/task/mobile';
+
+export const retractTaskContribution: typeof retractTaskContributionPowerSync = (tx, identity, source) =>
+  retractTaskContributionPowerSync(tx, identity, source);
 
 /** One foreground worker for startup, retry, reconnect and committed Task writes. */
 export function composeTaskGoal(

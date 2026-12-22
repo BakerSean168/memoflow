@@ -170,8 +170,8 @@ export async function initMobileTaskOffline(
   const userTimeContextPort = createTimeContextPort();
   let goal: Awaited<ReturnType<typeof composeGoal>> | undefined;
   const repositories = createTaskPowerSyncRepositories(electronDb, async (tx, identity, source) => {
-    const { retractTaskContributionPowerSync } = await import('@memoflow/goal/mobile');
-    await retractTaskContributionPowerSync(tx, identity, source);
+    const { retractTaskContribution } = await import('./compose-task-goal');
+    await retractTaskContribution(tx, identity, source);
   });
   const taskInstance = createTaskModule({
     taskPlanRepository: repositories.taskPlanRepository,
