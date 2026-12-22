@@ -49,3 +49,7 @@ Wave 0–5 与 CLEAN-6301~~6304、POC-6401、ROUTINE-5302、AI-6101~~6103、MOBI
 - `routine_create` / `routine_update` / `routine_pause` / `routine_override` / `routine_delete` 按 `routines:write` 注册并落到 Routine owner mutation。`routine_delete` 落在 `routine.delete_permanent`（高风险），必须逐次人工确认，与日历删除同一形态。
 - `notification_get` / `notification_list` / `notification_unread_count` / `notification_preferences_get` 按 `notifications:read` 注册；`notification_mark_read` / `notification_mark_unread` / `notification_preferences_update` 按 `notifications:write` 注册并落到同一个 Notification inbox owner。
 - 两组工具只在宿主选中对应 owner port 时发布，端口缺席即移除工具而不放宽授权。有意不开放项保持不开放：通知 action 执行、外部发送和永久删除没有工具入口。
+
+## Desktop T3 任务计划删除
+
+- `task_plan_delete` 按 `tasks:write` 注册，整份删除一个 TaskPlan 及其已生成的单次实例，落在 `task.delete_permanent`（高风险）：即使 full_auto 或记住允许也必须逐次人工确认；缺确认、拒绝、超时、撤销授权、切换 Profile 或错误身份均不执行。调用携带 `planId` 与读取时取得的 `expectedVersion`，owner 在同一事务内复核版本：版本不符返回 `CONFLICT`，已删除或不存在返回 `NOT_FOUND` 且不删除任何实例。成功仅返回 `{ planId, deleted: true }`。

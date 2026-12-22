@@ -27,6 +27,7 @@ import { createLocalWriteCall } from '../modules/ai/local-agent-tools-write-call
 import { createLocalAgentWritePorts } from '../modules/ai/local-agent-tools-write-ports';
 import { registerT3GoalTaskTools } from './t3-goal-task-tools';
 import { registerT3ReadOverviews } from './t3-read-overviews';
+import { registerT3DeleteTools, type DeleteTaskPlanFn } from './t3-delete-tools';
 
 type Dependencies = Pick<
   DesktopLocalAgentToolsDomains,
@@ -42,6 +43,8 @@ type Dependencies = Pick<
   identityId: string;
   isActive(): boolean;
   knowledge?: IKnowledgeSourcePort;
+  /** Owner seam for the high-risk whole-plan delete; absent means no delete tool. */
+  taskPlanDelete?: DeleteTaskPlanFn;
 };
 
 /** Supplied by the authenticated T3 host, never by tool arguments. */
@@ -99,6 +102,7 @@ export function createT3BusinessTools(deps: Dependencies) {
     relations,
     routineQuery,
     notifications,
+    taskPlanDelete,
   } = deps;
   const domains = {
     schedules,
@@ -248,6 +252,12 @@ export function createT3BusinessTools(deps: Dependencies) {
       bindKnowledgeNote,
       knowledgeNoteWrites,
       writeCall,
+    });
+    registerT3DeleteTools({
+      server: registrations,
+      context,
+      writeCall,
+      deleteTaskPlan: taskPlanDelete,
     });
     for (const name of tabOperations) {
       const active = name === 'workspace_get_active_tab';

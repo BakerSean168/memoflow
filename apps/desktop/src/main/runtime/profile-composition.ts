@@ -859,6 +859,11 @@ export async function registerBusinessModules(
       service: relationService,
       knowledge: localVaultKnowledgeRefResolver,
     },
+    // Whole-plan delete goes through the same Task owner the reads use. The
+    // host fixes hard mode and forwards the read-time version so the owner
+    // transaction rechecks it before deleting the plan and its occurrences.
+    taskPlanDelete: (planId, identityId, expectedVersion) =>
+      taskComposed.applicationPort.deleteTaskPlan(planId, identityId, false, expectedVersion),
   });
   let inFlight = 0;
   profileBusinessTools.set(db, {

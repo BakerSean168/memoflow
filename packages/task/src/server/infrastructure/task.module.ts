@@ -387,7 +387,8 @@ export function createTaskModule(dependencies: TaskModuleDependencies): TaskModu
     archiveTaskPlan: (id, identityId) => useCases.archiveTaskPlan.execute(id, identityId),
     abandonTaskPlan: (id, identityId, input) =>
       useCases.abandonTaskPlan.execute(id, identityId, input),
-    deleteTaskPlan: (id, identityId) => useCases.deleteTaskPlan.execute(id, identityId),
+    deleteTaskPlan: (id, identityId, soft, expectedVersion) =>
+      useCases.deleteTaskPlan.execute(id, identityId, soft, expectedVersion),
     generateTaskOccurrences: (id, identityId, input) =>
       useCases.generateTaskOccurrences.execute(id, identityId, input),
     bindTaskToGoal: (id, identityId, input) =>
