@@ -19,12 +19,57 @@ const seenPackages = new Set();
 const seenNativePackages = new Set();
 const requiredUnpackedPackages = new Set(powerSyncRuntimePackages);
 const requiredRuntimeLoaderPackages = new Set(nativeLoaderRuntimePackages);
-// These two modules are compiled for the Electron ABI by
+// Argon2 and better-sqlite3 are compiled for the Electron ABI by
 // rebuild-native-dependencies.mjs (the sole ABI owner under npmRebuild: false).
 // Their package.json can ship while the .node binding is missing, which only
 // fails at runtime the first time SQLite or argon2 is touched, so assert the
 // compiled binding is actually present and unpacked from app.asar.
 const requiredNativeBinaries = ['argon2', 'better-sqlite3'];
+// libsql is a thin JS loader whose N-API binding lives in a platform-specific
+// optional dependency (@libsql/<target>, e.g. @libsql/linux-x64-gnu). The
+// libsql package tree ships even when the matching platform package was not
+// installed or not unpacked, and require('@libsql/<target>') then throws only
+// at runtime when libSQL is first opened. Resolve the target the same way
+// libsql's own loader does (@neon-rs/load currentTarget with the glibc fallback)
+// and assert that the real index.node binding exists unpacked next to app.asar.
+function resolveLibsqlPlatformPackage() {
+  let target;
+  try {
+    // Same resolution libsql/index.js performs: on glibc Linux, musl targets
+    // are remapped to their gnu counterparts.
+    const { currentTarget } = require('@neon-rs/load');
+    target = currentTarget();
+    if (target === 'linux-x64-musl' || target === 'linux-arm64-musl') {
+      try {
+        const { familySync } = require('detect-libc');
+        if (familySync() === 'glibc') {
+          target = target.replace(/-musl$/, '-gnu');
+        }
+      } catch {
+        // detect-libc unavailable: keep the loader's target
+      }
+    }
+  } catch {
+    // @neon-rs/load unavailable (e.g. partial install): fall back to the
+    // platform/arch mapping for the packaged platforms.
+    if (process.platform === 'linux' && (process.arch === 'x64' || process.arch === 'arm64')) {
+      target = `linux-${process.arch}-gnu`;
+    } else if (
+      process.platform === 'darwin' &&
+      (process.arch === 'x64' || process.arch === 'arm64')
+    ) {
+      target = `darwin-${process.arch}`;
+    } else if (
+      process.platform === 'win32' &&
+      (process.arch === 'x64' || process.arch === 'arm64')
+    ) {
+      target = process.arch === 'x64' ? 'win32-x64-msvc' : 'win32-arm64-msvc';
+    }
+  }
+
+  return target ? `@libsql/${target}` : null;
+}
+const libsqlPlatformPackage = resolveLibsqlPlatformPackage();
 // Tray and window icons ship as unpacked extra resources next to app.asar.
 // The runtime resolves them from <resources>/assets/images/logos; without the
 // real files the Windows tray falls back to an inline SVG that reads as a dark
@@ -343,6 +388,27 @@ for (const asarPath of packagedAsars) {
         ),
       ].join('\n'),
     );
+  }
+
+  if (libsqlPlatformPackage) {
+    const packagePrefix = `node_modules/${libsqlPlatformPackage}/`;
+    const hasPlatformPackage = [...nativeBindingPaths].some(
+      (filePath) => filePath === `${packagePrefix}package.json`,
+    );
+    const hasPlatformBinding = [...nativeBindingPaths].some(
+      (filePath) => filePath.startsWith(packagePrefix) && filePath.endsWith('.node'),
+    );
+    if (!hasPlatformPackage || !hasPlatformBinding) {
+      throw new Error(
+        [
+          `Packaged Desktop is missing the libsql platform binding ${libsqlPlatformPackage} in ${asarPath}`,
+          ...(hasPlatformPackage ? [] : [`- ${libsqlPlatformPackage}: package.json missing`]),
+          ...(hasPlatformBinding
+            ? []
+            : [`- ${libsqlPlatformPackage}: no .node in app.asar.unpacked`]),
+        ].join('\n'),
+      );
+    }
   }
 
   const missingUnpackedPackages = [...requiredUnpackedPackages]
