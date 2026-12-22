@@ -33,6 +33,7 @@ const STRICT_ALLOWED_SUBPATHS = {};
 const PACKAGE_SPECIFIC_SUBPATHS = {
   // ./mobile: browser-safe Goal runtime seam for the Capacitor WebView (#1689 M2).
   goal: ['./analytics', './events', './schedule-execution', './schedule-projection', './mobile'],
+  relation: ['./mobile'],
   'shared-primitives': ['./*'],
   'transport-contracts': ['./*'],
   'desktop-contracts': ['./*'],
