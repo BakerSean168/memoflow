@@ -164,12 +164,68 @@ export const RUNTIME_SERVER_ADDRESS_KEY: InjectionKey<RuntimeServerAddressSource
   Symbol('RuntimeServerAddress');
 
 /**
- * 手机 AI 桌面配对凭据存储端口（#1690 B2-b）。
+ * 手机 AI 桌面配对会话存储端口（#1690 B2-b2-1）。
  *
- * 宿主把安全存储（Capacitor SecureStorage / 内存实现）通过这个端口交出来；
- * 引导页只通过端口读取「是否已配对」、展示 label/baseUrl 并执行解除配对，
- * 不直接接触原生插件，也不把 credential 写进普通状态。浏览器宿主不 provide
- * 时页面按未配对处理，不伪造已配对。
+ * 存储定位统一为 `PairingScope { serverOrigin, identityId }`：当前 MemoFlow
+ * 服务器 + 当前身份下只保存一个活动桌面配对；桌面地址/环境/profile 等只放在
+ * 记录内部。宿主把 Capacitor SafeStorage / 内存实现通过这个端口交出来；
+ * 引导页只持有脱敏投影，不接触 credential/accessToken，也不把它们写进普通状态。
+ */
+export interface PairingScope {
+  readonly serverOrigin: string;
+  readonly identityId: string;
+}
+
+export interface PairingBinding {
+  readonly baseUrl: string;
+  readonly environmentId: string;
+  readonly identityId: string;
+  readonly profileId: string;
+  readonly grantId: string;
+  readonly label?: string;
+}
+
+export type PairingSecretRecord =
+  | (PairingBinding & {
+      readonly version: 2;
+      readonly kind: 'invite';
+      readonly credential: string;
+      readonly expiresAt: string;
+    })
+  | (PairingBinding & {
+      readonly version: 2;
+      readonly kind: 'exchange-pending';
+      readonly startedAt: string;
+    })
+  | (PairingBinding & {
+      readonly version: 2;
+      readonly kind: 'session';
+      readonly accessToken: string;
+      readonly tokenType: 'Bearer';
+      readonly scopes: readonly string[];
+      readonly sessionExpiresAt: string;
+      readonly sessionId?: string;
+    })
+  | (PairingBinding & {
+      readonly version: 2;
+      readonly kind: 'invalid';
+      readonly reason: 'expired' | 'rejected' | 'exchange-unknown';
+    });
+
+export interface MobilePairingSessionStore {
+  load(scope: PairingScope): Promise<PairingSecretRecord | null>;
+  replace(scope: PairingScope, record: PairingSecretRecord): Promise<void>;
+  clear(scope: PairingScope): Promise<void>;
+}
+
+export const MOBILE_PAIRING_STORE_KEY: InjectionKey<MobilePairingSessionStore> = Symbol(
+  'MobilePairingSessionStore',
+);
+
+/**
+ * @deprecated Legacy v1 store port shape kept only for existing host/test doubles
+ * that have not migrated to `MobilePairingSessionStore`. New production code
+ * must use `MOBILE_PAIRING_STORE_KEY` / `MobilePairingSessionStore`.
  */
 export interface MobilePairingCredentialRecord {
   readonly version: 1;
@@ -183,6 +239,7 @@ export interface MobilePairingCredentialRecord {
   readonly expiresAt: string;
 }
 
+/** @deprecated Use `MobilePairingSessionStore`. */
 export interface MobilePairingCredentialStore {
   load(baseUrl: string, profile?: string): Promise<MobilePairingCredentialRecord | null>;
   save(record: MobilePairingInviteLikeRecord, profile?: string): Promise<void>;
@@ -190,7 +247,7 @@ export interface MobilePairingCredentialStore {
   clearAll(): Promise<void>;
 }
 
-/** Save input accepted by the store port; hosts normalize it to a record. */
+/** Save input accepted by the legacy store port; hosts normalize it to a record. */
 export interface MobilePairingInviteLikeRecord {
   readonly baseUrl: string;
   readonly environmentId: string;
@@ -201,10 +258,6 @@ export interface MobilePairingInviteLikeRecord {
   readonly label?: string;
   readonly expiresAt: string;
 }
-
-export const MOBILE_PAIRING_STORE_KEY: InjectionKey<MobilePairingCredentialStore> = Symbol(
-  'MobilePairingCredentialStore',
-);
 
 /**
  * 手机 AI 配对码解析端口（#1690 B2-b）。宿主（web / Capacitor 壳）注入严格
