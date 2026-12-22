@@ -2020,6 +2020,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/runtime/t3-routine-notification-tools.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/runtime/t3-workspace-tabs.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13448,7 +13456,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 119
+      "fileCount": 120
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14556,7 +14564,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1207,
+    "unit": 1208,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,
