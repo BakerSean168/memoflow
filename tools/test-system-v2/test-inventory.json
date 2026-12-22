@@ -8246,6 +8246,16 @@
       ]
     },
     {
+      "path": "packages/notification/src/import-safety.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/notification/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/notification/vitest.config.ts"
+      ]
+    },
+    {
       "path": "packages/notification/src/server/application/notification-portability.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13048,7 +13058,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 40
+      "fileCount": 41
     },
     {
       "id": "packages/routine/vitest.config.ts",
@@ -13702,7 +13712,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 40
+      "fileCount": 41
     },
     {
       "id": "packages/operations-contracts/vitest.config.ts",
@@ -14362,6 +14372,7 @@
       "packages/notification/src/api/notification-void-success-envelope.surface.spec.ts",
       "packages/notification/src/api/routes.spec.ts",
       "packages/notification/src/electron/index-lifecycle.spec.ts",
+      "packages/notification/src/import-safety.spec.ts",
       "packages/notification/src/server/application/notification-portability.spec.ts",
       "packages/notification/src/server/application/notification-preference-portability.spec.ts",
       "packages/notification/src/server/application/services/notification-maintenance-application-service.test.ts",
@@ -14572,7 +14583,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1209,
+    "unit": 1210,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,

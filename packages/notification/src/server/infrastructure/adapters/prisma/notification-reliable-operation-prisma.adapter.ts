@@ -5,7 +5,7 @@
  * idempotency check, stale owner fencing, dead-letter query & replay, and receipt mapping.
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import type {
   Prisma,
   PrismaClient,

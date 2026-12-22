@@ -89,7 +89,8 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
   repository: ['./schema', './server'],
   'cloud-auth': ['./server'],
   'agent-gateway': ['./server'],
-  notification: ['./commands', './schedule-execution', './server'],
+  // ./mobile: browser-safe Notification runtime seam for the Capacitor WebView (#1689 M2).
+  notification: ['./commands', './schedule-execution', './server', './mobile'],
   routine: [
     './schema',
     './mobile',

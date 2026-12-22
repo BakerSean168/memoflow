@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
-import { isDeepStrictEqual } from 'node:util';
+import { sha256Hex } from '@memoflow/shared-primitives';
+import { portableDeepEqual } from '../portable-deep-equal';
 import type { Prisma } from '@memoflow/database';
 import {
   NotificationSyncEventSchema,
@@ -24,7 +24,7 @@ export function createNotificationSyncEventStore(
         throw new Error('Notification sync event does not belong to the producer identity');
       }
       const identity = [identityId, event.requestId, event.kind];
-      const id = createHash('sha256').update(JSON.stringify(identity)).digest('hex');
+      const id = await sha256Hex(JSON.stringify(identity));
       const data = {
         id,
         identityId,
@@ -41,7 +41,7 @@ export function createNotificationSyncEventStore(
       });
       if (
         canonical.legacyFactKey !== data.legacyFactKey ||
-        !isDeepStrictEqual(JSON.parse(canonical.eventJson), JSON.parse(data.eventJson))
+        !portableDeepEqual(JSON.parse(canonical.eventJson), JSON.parse(data.eventJson))
       ) {
         throw new Error('Notification sync event conflicts with an immutable fact');
       }

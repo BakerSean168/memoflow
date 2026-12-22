@@ -9,6 +9,7 @@ export default defineConfig({
     'src/api/index.ts',
     'src/client/index.ts',
     'src/electron/index.ts',
+    'src/mobile/index.ts',
   ],
   format: ['esm'],
   dts: false,

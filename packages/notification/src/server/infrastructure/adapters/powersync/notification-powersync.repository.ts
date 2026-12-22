@@ -126,7 +126,7 @@ function hydrateNotification(row: NotificationRow): Notification {
 }
 
 import { NotificationOutboxDispatchInputSchema } from '@memoflow/reliable-messaging-contracts';
-import { randomUUID } from 'crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import type { NotificationMetricsService } from '../../../domain/services/notification-metrics-service';
 
 /**

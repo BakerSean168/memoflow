@@ -9,7 +9,7 @@
  * 由 Electron 入口点用于桌面数据库访问。
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import {
   createNotificationModule,
   type NotificationModuleInstance,
@@ -24,18 +24,16 @@ import {
 import {
   PowerSyncNotificationRepository,
   PowerSyncNotificationPreferenceRepository,
-  NotificationInteractionPowerSyncRepository,
   PowerSyncNotificationReliableAdapter,
   NotificationRequestedPowerSyncWriterAdapter,
 } from './adapters/powersync';
+import {
+  createNotificationPowerSyncRepositories,
+  createPowerSyncClosureChecker,
+} from './powersync-repositories';
 import type { NotificationMetricsService } from '../domain/services/notification-metrics-service';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { UserTimeContextPort } from '@memoflow/time';
-import type {
-  INotificationInteractionRepository,
-  INotificationRepository,
-  INotificationPreferenceRepository,
-} from '../domain/repositories';
 import type {
   DesktopPresentationResult,
   DesktopLocalNotificationPort,
@@ -70,61 +68,6 @@ export interface CreateNotificationPowerSyncModuleOptions {
   readonly transport?: unknown;
   readonly channelCapabilities?: ChannelCapabilitySpec[];
   readonly metricsService?: NotificationMetricsService;
-}
-
-/**
- * Host-facing notification repository set for the PowerSync lane.
- * 面向宿主暴露的 PowerSync lane 通知仓储集合。
- *
- * Contains the three domain repositories and the reliable-operation adapter
- * (the durable-runtime ingredient). `closureChecker` is intentionally NOT part
- * of the set: it is a host-owned port that desktop composers build from the
- * profile DB via `createPowerSyncClosureChecker` and pass explicitly.
- *
- * 包含三个领域仓储与可靠操作适配器（durable-runtime 原料）。
- * `closureChecker` 刻意不在此列：它是宿主持有的 Port，桌面 composer 通过
- * `createPowerSyncClosureChecker` 基于 profile DB 构建后显式传入。
- */
-export interface NotificationPowerSyncRepositorySet {
-  readonly notificationRepository: INotificationRepository;
-  readonly notificationPreferenceRepository: INotificationPreferenceRepository;
-  readonly notificationInteractionRepository: INotificationInteractionRepository;
-  readonly reliableAdapter: NotificationReliableOperationPort;
-  /**
-   * Durable NotificationRequested writer for business handlers (NOTIF-3301).
-   * Enqueues `notification.requested` envelopes into the shared outbox_messages
-   * table consumed by the desktop durable runtime.
-   */
-  readonly requestedWriter: NotificationRequestedWriterPort;
-}
-
-/**
- * Creates PowerSync-backed notification repositories.
- * 创建基于 PowerSync 的通知仓储。
- *
- * Electron counterpart of createNotificationPrismaRepositories(): selects the
- * PowerSync adapters and returns the repository Port shape.
- *
- * 与 createNotificationPrismaRepositories() 对应的 Electron 版本：选择 PowerSync
- * 适配器并返回仓储 Port 形状。
- *
- * @param db - Electron database adapter owned by the desktop main runtime. 桌面主进程持有的 Electron 数据库适配器。
- * @param metricsService - Optional metrics service; defaults to the global instance. 可选指标服务；默认使用全局实例。
- * @returns Repository set backed by the PowerSync adapters.
- *          返回基于 PowerSync 适配器的仓储集合。
- */
-export function createNotificationPowerSyncRepositories(
-  db: IElectronDatabase,
-  metricsService?: NotificationMetricsService,
-  scope: 'shared' | 'desktop-local' = 'shared',
-): NotificationPowerSyncRepositorySet {
-  return {
-    notificationRepository: new PowerSyncNotificationRepository(db, metricsService, scope),
-    notificationPreferenceRepository: new PowerSyncNotificationPreferenceRepository(db),
-    notificationInteractionRepository: new NotificationInteractionPowerSyncRepository(db, scope),
-    reliableAdapter: new PowerSyncNotificationReliableAdapter(db, metricsService, scope),
-    requestedWriter: new NotificationRequestedPowerSyncWriterAdapter(db, scope),
-  };
 }
 
 export interface DesktopTransportAckRecord {
@@ -438,34 +381,6 @@ export function createDefaultElectronDesktopTransport(optionsOrDb?: unknown): un
  * 创建由 PowerSync 仓储和 SQLite 持久 worker 支持的通知模块实例。
  */
 
-/**
- * Desktop PowerSync closure gate (see reminder createPowerSyncClosureChecker).
- * Fails closed when the local Account row is missing/not Active or a local
- * closure-request marker exists (requested/revoking window).
- */
-export function createPowerSyncClosureChecker(
-  db: IElectronDatabase,
-): (identityId: string) => Promise<boolean> {
-  return async (identityId: string): Promise<boolean> => {
-    try {
-      const row = await db.getOptional<{ status: string }>(
-        'SELECT status FROM accounts WHERE id = ? LIMIT 1',
-        [identityId],
-      );
-      if (!row || row.status !== 'Active') {
-        return true;
-      }
-      const marker = await db.getOptional<{ identity_id: string }>(
-        'SELECT identity_id FROM account_closure_requested WHERE identity_id = ? LIMIT 1',
-        [identityId],
-      );
-      return marker !== null;
-    } catch {
-      return true; // fail-closed on query failure
-    }
-  };
-}
-
 export function createNotificationPowerSyncModule(
   db: IElectronDatabase,
   options?: NotificationRuntimeContributionsInput | CreateNotificationPowerSyncModuleOptions,
@@ -537,6 +452,12 @@ export function createNotificationPowerSyncModule(
     userTimeContextPort,
   });
 }
+
+export {
+  createNotificationPowerSyncRepositories,
+  createPowerSyncClosureChecker,
+  type NotificationPowerSyncRepositorySet,
+} from './powersync-repositories';
 
 // Re-export adapters for consumers that need direct access.
 export {

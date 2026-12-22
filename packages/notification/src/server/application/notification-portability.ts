@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '@memoflow/shared-primitives';
 import type {
   NotificationPortableFactV3,
   NotificationPortableInteractionV3,
@@ -22,8 +22,8 @@ import type {
 import { Notification } from '../domain/aggregates/notification';
 import { NotificationId, NotificationAction, NotificationMetadata } from '../domain/value-objects';
 
-function stableUuid(seed: string): string {
-  const hex = createHash('sha256').update(seed, 'utf8').digest('hex').slice(0, 32).split('');
+async function stableUuid(seed: string): Promise<string> {
+  const hex = (await sha256Hex(seed)).slice(0, 32).split('');
   hex[12] = '5';
   hex[16] = ((Number.parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
   const raw = hex.join('');
@@ -35,11 +35,11 @@ function stableUuid(seed: string): string {
  * operation. Re-importing the same backup must resolve to the rows created by
  * the previous import instead of minting new operation-scoped ids.
  */
-function deterministicNotificationId(
+async function deterministicNotificationId(
   context: PortableCapabilityExecutionContext,
   ref: PortableReferenceV3,
-): string {
-  return `INotificationId_${stableUuid(`portable:${context.identityId}:notification:${ref}`)}`;
+): Promise<string> {
+  return `INotificationId_${await stableUuid(`portable:${context.identityId}:notification:${ref}`)}`;
 }
 
 function importedNotificationKey(
@@ -283,7 +283,7 @@ export class NotificationPortableCapability implements PortableCapability<Notifi
     let skipped = 0;
     const idsByRef = new Map<PortableReferenceV3, string>();
     for (const fact of target.facts) {
-      const deterministicId = deterministicNotificationId(context, fact.ref);
+      const deterministicId = await deterministicNotificationId(context, fact.ref);
       const currentById = await this.notificationRepository.findByIdForIdentity(
         context.identityId,
         deterministicId,
@@ -346,7 +346,7 @@ export class NotificationPortableCapability implements PortableCapability<Notifi
     let skipped = 0;
     const idsByRef = new Map<PortableReferenceV3, string>();
     for (const fact of target.facts) {
-      const deterministicId = deterministicNotificationId(context, fact.ref);
+      const deterministicId = await deterministicNotificationId(context, fact.ref);
       const currentById = await this.notificationRepository.findByIdForIdentity(
         context.identityId,
         deterministicId,
