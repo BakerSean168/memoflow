@@ -49,6 +49,7 @@
     "@lucide/vue": "^1.48.0",
     "@memoflow/ui-vue-shadcn": "workspace:*",
     "pinia": "^4.0.3",
+    "@memoflow/schedule": "workspace:*",
     "@memoflow/schedule-client": "workspace:*",
     "pinia-plugin-persistedstate": "^4.7.1",
     "@memoflow/account-client": "workspace:*",

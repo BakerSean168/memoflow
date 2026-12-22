@@ -1252,6 +1252,9 @@ importers:
       '@memoflow/routine-client':
         specifier: workspace:*
         version: link:../../packages/routine-client
+      '@memoflow/schedule':
+        specifier: workspace:*
+        version: link:../../packages/schedule
       '@memoflow/schedule-client':
         specifier: workspace:*
         version: link:../../packages/schedule-client

@@ -28,6 +28,7 @@ import { MobilePowerSyncConnector } from './connector';
 import { error } from '@memoflow/transport-contracts/result';
 import type { composeTaskGoal } from './compose-task-goal';
 import type { composeGoal } from './compose-goal';
+import type { composeSchedule } from './compose-schedule';
 import { boundIdentity } from './offline-context';
 import { createOfflineTaskClient } from './offline-task-client';
 
@@ -49,6 +50,7 @@ export interface MobileTaskOfflineRuntime {
   readonly dbFilename: string;
   readonly taskClient: ReturnType<typeof createOfflineTaskClient>;
   readonly goalClient?: Awaited<ReturnType<typeof composeGoal>>['client'];
+  readonly scheduleClient?: Awaited<ReturnType<typeof composeSchedule>>['client'];
   readonly taskInstance: TaskModuleInstance;
   readonly startupTiming: MobileTaskStartupTiming;
   isConnected(): boolean;
@@ -208,11 +210,12 @@ export async function initMobileTaskOffline(
 
   const activeIdentity = boundIdentity(identityAtBoot, options.getIdentityId);
   const identityScope = () => (disposed ? '' : activeIdentity());
+  let schedule: Awaited<ReturnType<typeof composeSchedule>> | undefined;
   let linkage: ReturnType<typeof composeTaskGoal> | undefined;
 
   const invalidate = (
-    target: 'task-plan' | 'task-occurrence' | 'goal-home',
-    source: 'powersync' | 'reconnect',
+    target: 'task-plan' | 'task-occurrence' | 'goal-home' | 'schedule-calendar',
+    source: 'powersync' | 'reconnect' | 'mutation',
   ) => {
     const state = getWebServerStateRuntime();
     const identity = identityScope();
@@ -234,7 +237,7 @@ export async function initMobileTaskOffline(
   };
 
   const watchAbort = new AbortController();
-  const startWatch = (sql: string, module: 'task' | 'goal' = 'task') => {
+  const startWatch = (sql: string, module: 'task' | 'goal' | 'schedule' = 'task') => {
     void (async () => {
       let first = true;
       try {
@@ -243,7 +246,8 @@ export async function initMobileTaskOffline(
           if (module === 'task') markWatchFirstFrame();
           if (!first) {
             if (module === 'task') invalidateTask('powersync');
-            else invalidate('goal-home', 'powersync');
+            else if (module === 'goal') invalidate('goal-home', 'powersync');
+            else invalidate('schedule-calendar', 'powersync');
           }
           first = false;
         }
@@ -267,6 +271,7 @@ export async function initMobileTaskOffline(
         log('sync connector attached', { online, foreground });
         invalidateTask('reconnect');
         if (goal) invalidate('goal-home', 'reconnect');
+        if (schedule) invalidate('schedule-calendar', 'reconnect');
       } catch (error) {
         connected = false;
         warn('sync connect failed; local database stays available', error);
@@ -315,6 +320,19 @@ export async function initMobileTaskOffline(
     for (const table of ['key_results', 'goal_records', 'goal_reviews']) {
       startWatch(`SELECT id, updated_at FROM ${table} ORDER BY id`, 'goal');
     }
+  }
+  const requestScheduleSync = () => {
+    syncNow();
+    if (schedule) invalidate('schedule-calendar', 'mutation');
+  };
+  try {
+    const { composeSchedule } = await import('./compose-schedule');
+    schedule = await composeSchedule(electronDb, identityScope, requestScheduleSync);
+  } catch (cause) {
+    warn('Schedule offline initialization failed; Task and Goal remain available', cause);
+  }
+  if (schedule) {
+    startWatch('SELECT id, version, updated_at FROM schedules ORDER BY id', 'schedule');
   }
 
   const onForegroundChange = (isActive: boolean) => {
@@ -391,6 +409,7 @@ export async function initMobileTaskOffline(
     dbFilename,
     taskClient,
     goalClient: goal?.client,
+    scheduleClient: schedule?.client,
     taskInstance,
     startupTiming,
     isConnected: () => connected,
@@ -420,12 +439,16 @@ export async function initMobileTaskOffline(
       if (connected) await db.disconnect().catch(() => undefined);
       connected = false;
       try {
-        goal?.dispose();
+        schedule?.dispose();
       } finally {
         try {
-          await taskInstance.dispose();
+          goal?.dispose();
         } finally {
-          await db.close();
+          try {
+            await taskInstance.dispose();
+          } finally {
+            await db.close();
+          }
         }
       }
     },
