@@ -21,5 +21,6 @@ it('loads the Goal mobile seam without initializing a host database', async () =
   const mobile = await import('./mobile');
 
   expect(mobile.createGoalModule).toBeTypeOf('function');
+  expect(mobile.GoalWorkspaceQueryService).toBeTypeOf('function');
   expect(mobile.createGoalPowerSyncRepositories).toBeTypeOf('function');
 }, 30_000);

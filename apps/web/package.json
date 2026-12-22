@@ -32,6 +32,7 @@
     "@memoflow/task-client": "workspace:*",
     "@memoflow/setting-client": "workspace:*",
     "@memoflow/data-portability": "workspace:*",
+    "@memoflow/goal": "workspace:*",
     "@memoflow/goal-client": "workspace:*",
     "@memoflow/relation": "workspace:*",
     "vue-router": "^5.3.1",
