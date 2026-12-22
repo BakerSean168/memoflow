@@ -614,6 +614,117 @@ describe('T3 built-in business tools', () => {
       invoke('relation_neighbors', { node: { type: 'goal', id: goalId } }, caller),
     ).rejects.toThrow('PERMISSION_DENIED');
   });
+
+  it('opens a linked business note by stable document id with controlled read and explicit denial', async () => {
+    const { db, close } = createPowerSyncSqliteFixture();
+    cleanups.push(close);
+    const root = await mkdtemp(join(tmpdir(), 'memoflow-t3-open-linked-note-'));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const directory = join(root, 'vault');
+    await mkdir(directory);
+    const vault = createLocalVaultRuntime({
+      bindingFilePath: join(root, 'binding.json'),
+      writeLedgerFilePath: join(root, 'ledger.json'),
+      localProfileId: 'p_fixture',
+      platform: { selectDirectory: async () => directory, openExternal: async () => {} },
+    });
+    cleanups.push(() => vault.dispose());
+    const notePath = join(directory, 'Linked.md');
+    const body = '---\ntitle: Linked\n---\n\n# Linked\n\n受控正文';
+    await writeFile(notePath, body);
+    const snapshot = await vault.selectVault();
+    const identity = await vault.ensureStableDocumentIdentity({
+      bindingId: snapshot!.binding.id,
+      relativePath: 'Linked.md',
+      expectedContentHash: createHash('sha256')
+        .update(await readFile(notePath, 'utf8'))
+        .digest('hex'),
+    });
+    const noteId = KnowledgeDocumentIdSchema.parse(identity.documentId);
+    const relationService = new RelationService(new PowerSyncRelationRepository(db));
+    const { invoke } = createT3BusinessTools({
+      db,
+      identityId,
+      isActive: () => true,
+      time: {
+        getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+      },
+      knowledge: new DesktopKnowledgeSourceAdapter(vault),
+      knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vault),
+      relations: {
+        service: relationService,
+        knowledge: new LocalVaultKnowledgeDocumentRefResolver(vault),
+      },
+    });
+    const caller: T3BusinessCaller = {
+      agentId: 'agent',
+      threadId: 'thread',
+      runId: 'run',
+      signal: new AbortController().signal,
+      ask: async () => 'allow',
+    };
+    const goalId = GatewayGoalReceiptSchema.parse(
+      await invoke(
+        'goal_create',
+        { idempotencyKey: 'open-linked-goal', goal: { name: 'Linked goal' } },
+        caller,
+      ),
+    ).result.goalId;
+    // A Goal with no stored edge answers an explicit empty page, never a text guess.
+    await expect(
+      invoke(
+        'relation_neighbors',
+        { node: { type: 'goal', id: goalId }, targetType: 'knowledge' },
+        caller,
+      ),
+    ).resolves.toMatchObject({ items: [], hasMore: false, nextCursor: null });
+    await relationService.add(
+      identityId,
+      CreateRelationReqSchema.parse({
+        subject: { type: 'goal', id: goalId },
+        relationType: 'related',
+        object: { type: 'note', id: identity.documentId },
+      }),
+    );
+    const searched = await invoke('knowledge_search', { query: '受控正文' }, caller);
+    expect(searched.items).toMatchObject([{ documentId: noteId, path: 'Linked.md' }]);
+    const linked = await invoke(
+      'relation_neighbors',
+      { node: { type: 'goal', id: goalId }, targetType: 'knowledge' },
+      caller,
+    );
+    expect(linked.items).toMatchObject([{ targetNode: { type: 'knowledge', id: noteId } }]);
+    const [{ targetNode }] = linked.items as { targetNode: { id: string } }[];
+    const opened = await invoke('knowledge_get', { documentId: targetNode!.id }, caller);
+    expect(opened.note).toMatchObject({
+      documentId: noteId,
+      path: 'Linked.md',
+      partial: false,
+      source: { bindingId: snapshot!.binding.id, relativePath: 'Linked.md' },
+    });
+    expect((opened.note as { content: string }).content).toContain('受控正文');
+    const permissions = new PermissionLocalRepository(db);
+    await permissions.saveRule(identityId, {
+      id: 'deny-knowledge-read',
+      agentId: caller.agentId,
+      object: 'knowledge',
+      action: 'read',
+      effect: 'deny',
+      source: 'user',
+    });
+    await expect(invoke('knowledge_get', { documentId: targetNode!.id }, caller)).rejects.toThrow(
+      'PERMISSION_DENIED',
+    );
+    await expect(invoke('knowledge_search', { query: '受控正文' }, caller)).rejects.toThrow(
+      'PERMISSION_DENIED',
+    );
+    expect(await permissions.listAudit(identityId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ operationId: 'knowledge.get', decision: 'deny' }),
+        expect.objectContaining({ operationId: 'knowledge.search', decision: 'deny' }),
+      ]),
+    );
+  });
 });
 
 it.runIf(process.env.MEMOFLOW_T3_SMOKE === '1')(
