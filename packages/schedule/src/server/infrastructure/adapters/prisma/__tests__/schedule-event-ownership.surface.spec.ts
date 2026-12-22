@@ -38,7 +38,7 @@ describe('schedule event ownership surface', () => {
     'utf8',
   );
   const electron = readFileSync(resolve(__dirname, '../../../../../electron/index.ts'), 'utf8');
-  const module = readFileSync(resolve(__dirname, '../../../schedule.module.ts'), 'utf8');
+  const eventApi = readFileSync(resolve(__dirname, '../../../schedule-event-api.ts'), 'utf8');
 
   it('port findByIdForIdentity and deleteById require identityId', () => {
     expect(port).toContain(
@@ -73,11 +73,11 @@ describe('schedule event ownership surface', () => {
   });
 
   it('module eventApi passes ctx.identityId into get/update/delete/conflicts', () => {
-    expect(module).toContain('getSchedule(id, ctx.identityId)');
-    expect(module).toContain('deleteSchedule(id, ctx.identityId');
-    expect(module).toContain('getConflicts(id, ctx.identityId)');
-    expect(module).toContain('resolveConflict(id, data, ctx.identityId)');
-    expect(module).toMatch(/updateSchedule\(\s*id,\s*ctx\.identityId,/);
+    expect(eventApi).toContain('getSchedule(id, ctx.identityId)');
+    expect(eventApi).toContain('deleteSchedule(id, ctx.identityId');
+    expect(eventApi).toContain('getConflicts(id, ctx.identityId)');
+    expect(eventApi).toContain('resolveConflict(id, data, ctx.identityId)');
+    expect(eventApi).toMatch(/updateSchedule\(\s*id,\s*ctx\.identityId,/);
   });
 
   it('HTTP and Electron event get/update/delete pass identity context', () => {
