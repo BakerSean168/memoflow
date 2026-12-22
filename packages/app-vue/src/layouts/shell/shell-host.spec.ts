@@ -317,18 +317,16 @@ const i18n = createI18n({
         mobile: {
           nav: { label: '主导航', me: '我', ai: 'AI 对话', business: '业务' },
           ai: {
-            serverSection: '当前服务器',
+            serverSection: '账号与同步',
             serverLabel: '当前服务器',
             serverUnknown: '尚未确认服务器',
-            connectTitle: '连接 MemoFlow 服务器',
-            connectDescription: '登录后，可使用服务器提供的 AI，或通过它使用你已开启共享的电脑。',
-            connectAction: '连接服务器',
-            connectedTitle: '已连接当前服务器',
-            notReadyDescription:
-              '服务器 AI 与电脑共享还没有接入这个版本，现在还不能对话；下面的步骤就绪后，再回来重新检查。',
-            prepareTitle: '准备步骤',
-            prepareSteps: '在服务器配置 AI，或在电脑登录同一账号并开启本机 AI 共享',
-            refreshAction: '重新检查',
+            connectTitle: '登录 MemoFlow',
+            connectDescription: '登录后，可配对你自己的电脑，通过电脑上已配置的 AI 进行对话。',
+            connectAction: '登录 MemoFlow',
+            connectedTitle: '连接你的电脑',
+            notReadyDescription: '手机 AI 需要连接已配对的电脑。当前版本尚未开放配对，暂时无法对话。',
+            prepareTitle: '准备连接',
+            prepareSteps: '在电脑上登录同一账号并配置好 AI，保持桌面端运行，让手机和电脑连接同一局域网。',
           },
         },
         panel: {
@@ -1348,14 +1346,19 @@ describe('MobileAiGuidePage slice 5 — AI guide page and current server', () =>
     // The current server comes from a real source (the page origin here) and the
     // connect guidance states the next step.
     expect(guide.attributes('data-mobile-ai-state')).toBe('unconnected');
+    expect(guide.attributes('data-mobile-ai-desktop-state')).toBe('sign-in-required');
     expect(wrapper.get('[data-testid="mobile-ai-server-address"]').text()).toBe(
       window.location.origin,
     );
-    expect(wrapper.get('[data-testid="mobile-ai-title"]').text()).toBe('连接 MemoFlow 服务器');
+    expect(wrapper.get('[data-testid="mobile-ai-title"]').text()).toBe('登录 MemoFlow');
     expect(wrapper.get('[data-testid="mobile-ai-description"]').text()).toBe(
-      '登录后，可使用服务器提供的 AI，或通过它使用你已开启共享的电脑。',
+      '登录后，可配对你自己的电脑，通过电脑上已配置的 AI 进行对话。',
     );
     expect(wrapper.find('[data-testid="mobile-ai-connect"]').exists()).toBe(true);
+
+    expect(guide.get('[data-testid="mobile-ai-desktop-guide"]').text()).toContain('你自己的电脑');
+    expect(guide.text()).not.toContain('服务器提供的 AI');
+    expect(guide.findAll('button')).toHaveLength(1);
 
     // No fake composer, no input at all: the AI section must not look chatty.
     expect(wrapper.find('textarea').exists()).toBe(false);
@@ -1377,8 +1380,8 @@ describe('MobileAiGuidePage slice 5 — AI guide page and current server', () =>
     expect(wrapper.find('[data-testid="auth-route-probe"]').exists()).toBe(true);
   });
 
-  it('shows the connected state with the current server, the preparation steps and a re-check', async () => {
-    const { wrapper, router } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=ai`, () => {
+  it('keeps desktop AI unavailable when the server session is connected', async () => {
+    const { wrapper } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=ai`, () => {
       useAuthenticationStore().hydrateCloudSession({
         account: {
           id: 'account-1',
@@ -1392,6 +1395,7 @@ describe('MobileAiGuidePage slice 5 — AI guide page and current server', () =>
 
     const guide = wrapper.get('[data-testid="mobile-ai-guide"]');
     expect(guide.attributes('data-mobile-ai-state')).toBe('connected');
+    expect(guide.attributes('data-mobile-ai-desktop-state')).toBe('unavailable');
     expect(wrapper.get('[data-testid="mobile-ai-server-address"]').text()).toBe(
       window.location.origin,
     );
@@ -1399,21 +1403,18 @@ describe('MobileAiGuidePage slice 5 — AI guide page and current server', () =>
     // pretending the user can chat (A3).
     expect(wrapper.find('[data-testid="mobile-ai-not-ready"]').exists()).toBe(true);
     expect(wrapper.get('[data-testid="mobile-ai-prepare-steps"]').text()).toBe(
-      '在服务器配置 AI，或在电脑登录同一账号并开启本机 AI 共享',
+      '在电脑上登录同一账号并配置好 AI，保持桌面端运行，让手机和电脑连接同一局域网。',
     );
-    expect(wrapper.find('[data-testid="mobile-ai-refresh"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="mobile-ai-refresh"]').exists()).toBe(false);
     // Already connected: no connect action, and still no composer.
     expect(wrapper.find('[data-testid="mobile-ai-connect"]').exists()).toBe(false);
     expect(wrapper.find('textarea').exists()).toBe(false);
 
-    // Re-checking re-reads the real sources and stays on the AI section.
-    const before = router.currentRoute.value.fullPath;
-    await wrapper.get('[data-testid="mobile-ai-refresh"]').trigger('click');
-    await flushPromises();
-    expect(router.currentRoute.value.fullPath).toBe(before);
-    expect(wrapper.get('[data-testid="mobile-ai-guide"]').attributes('data-mobile-ai-state')).toBe(
-      'connected',
-    );
+    const desktop = guide.get('[data-testid="mobile-ai-desktop-guide"]');
+    expect(desktop.text()).toContain('连接你的电脑');
+    expect(desktop.text()).toContain('当前版本尚未开放配对，暂时无法对话。');
+    expect(guide.text()).not.toContain('服务器 AI');
+    expect(guide.find('button, [role="button"]').exists()).toBe(false);
   });
 
   it('never invents a server address when no real source is available', async () => {
@@ -1425,6 +1426,7 @@ describe('MobileAiGuidePage slice 5 — AI guide page and current server', () =>
 
       const guide = wrapper.get('[data-testid="mobile-ai-guide"]');
       expect(guide.attributes('data-mobile-ai-state')).toBe('empty');
+    expect(guide.attributes('data-mobile-ai-desktop-state')).toBe('sign-in-required');
       expect(wrapper.find('[data-testid="mobile-ai-server-address"]').exists()).toBe(false);
       expect(wrapper.get('[data-testid="mobile-ai-server-unknown"]').text()).toBe('尚未确认服务器');
       // The empty state still guides the user to the existing login entry.
