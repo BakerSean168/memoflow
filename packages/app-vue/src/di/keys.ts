@@ -41,6 +41,7 @@ import type {
   DesktopUpdateService,
   DesktopSyncStatusService,
   DesktopStartupService,
+  MobilePairingService,
   ModuleCapsule,
   PluginNavEntry,
 } from './types';
@@ -254,3 +255,7 @@ export const ASSISTANT_SURFACE_KEY: InjectionKey<AIRuntimeSurface> = Symbol('AIR
 
 export const DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<DesktopStartupService> =
   Symbol('DesktopStartupService');
+
+/** Optional host-neutral LAN mobile-pairing capability. Web hosts omit it; Desktop provides it. */
+export const MOBILE_PAIRING_SERVICE_KEY: InjectionKey<MobilePairingService> =
+  Symbol('MobilePairingService');

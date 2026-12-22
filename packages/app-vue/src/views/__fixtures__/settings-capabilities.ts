@@ -14,7 +14,7 @@ import type {
   DesktopUpdateSnapshotDTO,
 } from '@memoflow/desktop-contracts';
 import { useSettingUiHost, type SettingComposerDefaultsPort } from '@memoflow/setting-ui/host';
-import { DATA_PORTABILITY_SERVICE_KEY } from '../../di/keys';
+import { DATA_PORTABILITY_SERVICE_KEY, MOBILE_PAIRING_SERVICE_KEY } from '../../di/keys';
 
 /** In-memory capabilities for the full settings stories. No live service is contacted. */
 export function provideSettingsCapabilities(): void {
@@ -119,6 +119,33 @@ export function provideSettingsCapabilities(): void {
       }),
     check: async () => ok(updates),
     restartAndInstall: async () => ok(updates),
+    subscribe: () => () => undefined,
+  });
+  let mobilePairingStatus = {
+    profileId: 'local-demo',
+    remoteAccessEnabled: false,
+    lanBaseUrls: [] as string[],
+  };
+  provide(MOBILE_PAIRING_SERVICE_KEY, {
+    getStatus: async () => ok(structuredClone(mobilePairingStatus)),
+    setRemoteAccess: async (_profileId: string, enabled: boolean) => {
+      mobilePairingStatus = {
+        ...mobilePairingStatus,
+        remoteAccessEnabled: enabled,
+        lanBaseUrls: enabled ? ['http://192.168.1.20:4001'] : [],
+      };
+      return ok(structuredClone(mobilePairingStatus));
+    },
+    createInvite: async () =>
+      ok({
+        code: 'MFPAIR1:demo',
+        qrUri: 'memoflow://pair?code=MFPAIR1%3Ademo',
+        baseUrl: 'http://192.168.1.20:4001',
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      }),
+    listGrants: async () => ok([]),
+    revokeGrant: async () => ok({ revoked: true }),
+    revokeAll: async () => ok({ revoked: 0, failed: 0 }),
     subscribe: () => () => undefined,
   });
   provide(DATA_PORTABILITY_SERVICE_KEY, {

@@ -9,4 +9,5 @@ it.each([false, true])('only offers native T3 settings when enabled (%s)', (desk
   expect(ids.filter((id) => id === 'ai' || id.startsWith('ai-'))).toEqual(
     desktop ? ['ai', 'ai-tools'] : [],
   );
+  expect(ids.includes('mobile-pairing')).toBe(desktop);
 });
