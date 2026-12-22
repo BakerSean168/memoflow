@@ -9,6 +9,7 @@ export default defineConfig({
     'src/schedule-projection/index.ts',
     'src/schedule-projection/routine.ts',
     'src/routine-runtime/index.ts',
+    'src/mobile/index.ts',
   ],
   format: ['esm'],
   dts: false,

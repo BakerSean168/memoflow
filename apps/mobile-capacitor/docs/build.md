@@ -85,8 +85,8 @@ pnpm nx run mobile-capacitor:sync:bundled
 `CAPACITOR_MODE=remote` in the environment to build the hosted-web variant instead.
 
 The bundled build also runs `scripts/check-mobile-bundle-node.mjs` after `web:build`
-(`check-mobile-bundle-node` Nx target) and fails if production Task/Goal sources or the
-`dist/apps/web` bundle re-introduce `node:*` / Node builtin imports into the WebView
+(`check-mobile-bundle-node` Nx target) and fails if production Task/Goal/Routine sources or
+the `dist/apps/web` bundle re-introduce `node:*` / Node builtin imports into the WebView
 packaging chain.
 
 ## Build APKs

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import {
   ROUTINE_DESCRIPTION_MAX_LENGTH,
   ROUTINE_NAME_MAX_LENGTH,

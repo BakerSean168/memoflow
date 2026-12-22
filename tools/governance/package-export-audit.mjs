@@ -92,6 +92,7 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
   notification: ['./commands', './schedule-execution', './server'],
   routine: [
     './schema',
+    './mobile',
     './schedule-execution',
     './schedule-execution/routine',
     './schedule-projection',

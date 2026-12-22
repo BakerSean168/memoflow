@@ -2,7 +2,7 @@ import {
   RoutinePortablePayloadV3Schema,
   type RoutinePortablePayloadV3,
 } from '@memoflow/routine-contracts';
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '@memoflow/shared-primitives';
 import {
   type PortableCapability,
   type PortableCapabilityExecutionContext,
@@ -31,8 +31,8 @@ import {
   type RoutineTemporaryOverrideStore,
 } from '../domain/ports';
 
-function stableUuid(seed: string): string {
-  const hex = createHash('sha256').update(seed, 'utf8').digest('hex').slice(0, 32).split('');
+async function stableUuid(seed: string): Promise<string> {
+  const hex = (await sha256Hex(seed)).slice(0, 32).split('');
   hex[12] = '5';
   hex[16] = ((Number.parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
   const raw = hex.join('');
@@ -44,12 +44,12 @@ function stableUuid(seed: string): string {
  * operation. Re-importing the same backup must resolve to the rows created by
  * the previous import instead of minting new operation-scoped ids.
  */
-function targetId(
+async function targetId(
   context: PortableCapabilityExecutionContext,
   ref: PortableReferenceV3,
   kind: string,
-): string {
-  return `portable-${kind}-${stableUuid(`portable:${context.identityId}:routine:${kind}:${ref}`)}`;
+): Promise<string> {
+  return `portable-${kind}-${await stableUuid(`portable:${context.identityId}:routine:${kind}:${ref}`)}`;
 }
 
 function occurrenceKey(routineId: string, key: string): string {
@@ -445,7 +445,7 @@ export class RoutinePortableCapability implements PortableCapability<RoutinePort
     }
 
     for (const definition of target.definitions) {
-      const id = targetId(context, definition.ref, 'definition');
+      const id = await targetId(context, definition.ref, 'definition');
       const current = await this.profileStore.findDefinition({
         identityId: context.identityId,
         routineId: id,
@@ -457,7 +457,7 @@ export class RoutinePortableCapability implements PortableCapability<RoutinePort
       context.references.bindImportedReference(definition.ref, id);
     }
     for (const profile of target.profiles) {
-      const id = targetId(context, profile.ref, 'profile');
+      const id = await targetId(context, profile.ref, 'profile');
       const current = await this.profileStore.findProfile({
         identityId: context.identityId,
         profileId: id,
@@ -471,8 +471,8 @@ export class RoutinePortableCapability implements PortableCapability<RoutinePort
 
     const memberships = await this.profileStore.listMembershipsForRoutines({
       identityId: context.identityId,
-      routineIds: target.definitions.map((definition) =>
-        targetId(context, definition.ref, 'definition'),
+      routineIds: await Promise.all(
+        target.definitions.map((definition) => targetId(context, definition.ref, 'definition')),
       ),
     });
     const existingMemberships = new Map(
@@ -629,7 +629,7 @@ export class RoutinePortableCapability implements PortableCapability<RoutinePort
     }
 
     for (const definition of target.definitions) {
-      const id = targetId(context, definition.ref, 'definition');
+      const id = await targetId(context, definition.ref, 'definition');
       const current = await this.profileStore.findDefinition({
         identityId: context.identityId,
         routineId: id,
@@ -656,7 +656,7 @@ export class RoutinePortableCapability implements PortableCapability<RoutinePort
       context.references.bindImportedReference(definition.ref, id);
     }
     for (const profile of target.profiles) {
-      const id = targetId(context, profile.ref, 'profile');
+      const id = await targetId(context, profile.ref, 'profile');
       const current = await this.profileStore.findProfile({
         identityId: context.identityId,
         profileId: id,
