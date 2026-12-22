@@ -122,11 +122,13 @@ it('pre-authorizes a scoped PAT write, keeps explicit denies, and preserves the 
   expect(await f.repository.listAudit('owner')).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
+        requestId: 'r',
         agentId: 'external-mcp:pat',
         operationId: 'goal.create',
         decision: 'allow',
       }),
       expect.objectContaining({
+        requestId: 'r',
         agentId: 'external-mcp:pat',
         operationId: 'goal.update',
         decision: 'deny',

@@ -366,7 +366,10 @@ export function createReadGateway(options: Options) {
               }
             }
             const result = await within(
-              () => options.toolCheckpoint(principal!, name, operation),
+              () =>
+                options.toolCheckpoint(principal!, name, operation, {
+                  requestId: requestContext.requestId,
+                }),
               signal,
             );
             const serialized = JSON.stringify(result);
