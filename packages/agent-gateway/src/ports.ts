@@ -412,9 +412,15 @@ export interface GatewayAssistedPort {
   cancel: WriteCall<import('@memoflow/agent-gateway').AssistedView>;
 }
 
+/** Request metadata carried into the business checkpoint and its audit rows. */
+export interface GatewayToolCheckpointContext {
+  readonly requestId?: string;
+}
+
 /** Host binds the common AI permission checkpoint without a Gateway → AI dependency. */
 export type GatewayToolCheckpoint = <T>(
   principal: GatewayPrincipal,
   tool: string,
   work: () => Promise<T>,
+  context?: GatewayToolCheckpointContext,
 ) => Promise<T>;

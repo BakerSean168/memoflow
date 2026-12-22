@@ -195,6 +195,40 @@ describe('T3 built-in business tools', () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it('reports FORBIDDEN when tab liveness drops after approval and keeps the audit failed', async () => {
+    const { invoke, caller, db } = fixture();
+    const id = GatewayGoalReceiptSchema.parse(await invoke('goal_create', input, caller)).result
+      .goalId;
+    const snapshot = vi.fn(async () => [{ kind: 'goal' as const, id }]);
+    let live = true;
+    const liveCaller = {
+      ...caller,
+      workspace: {
+        isLive: () => live,
+        snapshot: async () => {
+          // The chat view left the thread between approval and the owner read.
+          live = false;
+          return snapshot();
+        },
+      },
+    };
+    await expect(invoke('workspace_list_tabs', {}, liveCaller)).rejects.toThrow('FORBIDDEN');
+    expect(await new PermissionLocalRepository(db).listAudit(identityId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          operationId: 'workspace.list_tabs',
+          decision: 'allow',
+          execution: 'failed',
+        }),
+        expect.objectContaining({
+          operationId: 'goal.create',
+          decision: 'allow',
+          execution: 'succeeded',
+        }),
+      ]),
+    );
+  });
+
   it('requires live tab approval before enumeration and checks each owner independently', async () => {
     const { invoke, caller, db } = fixture();
     const id = GatewayGoalReceiptSchema.parse(await invoke('goal_create', input, caller)).result

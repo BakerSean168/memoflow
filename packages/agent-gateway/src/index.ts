@@ -41,7 +41,11 @@ export { writeToolDescriptors, type GatewayWriteToolName } from './write-tool-de
 export type { GatewayAssistedPort } from './ports';
 export { assistedToolDescriptors } from './assisted-tool-descriptors';
 export type { GatewayAssistedToolName } from './assisted-tool-descriptors';
-export type { GatewayPrincipal, GatewayToolCheckpoint } from './ports';
+export type {
+  GatewayPrincipal,
+  GatewayToolCheckpoint,
+  GatewayToolCheckpointContext,
+} from './ports';
 
 export { isRelationNodeVisible, assertRelationWriteVisible } from './server/relation-neighbors';
 

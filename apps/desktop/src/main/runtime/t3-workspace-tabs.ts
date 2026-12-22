@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { GatewayReadError } from '@memoflow/agent-gateway';
 import type { T3BusinessCaller } from './t3-business-tools';
 
 export const tabKey = z.strictObject({
@@ -29,7 +30,7 @@ export function createWorkspaceTabReader(ports: {
 }) {
   return async (operation: Operation, caller: T3BusinessCaller) => {
     const check = () => {
-      if (caller.signal.aborted || !ports.isLive(caller)) throw new Error('FORBIDDEN');
+      if (caller.signal.aborted || !ports.isLive(caller)) throw new GatewayReadError('FORBIDDEN');
     };
     check();
     return ports.authorize(caller, operation, async () => {

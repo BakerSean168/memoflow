@@ -1,4 +1,8 @@
-import type { GatewayPrincipal, GatewayToolCheckpoint } from '@memoflow/agent-gateway';
+import type {
+  GatewayPrincipal,
+  GatewayToolCheckpoint,
+  GatewayToolCheckpointContext,
+} from '@memoflow/agent-gateway';
 import { GatewayPermissionDeniedError } from '@memoflow/agent-gateway';
 import { executeAuthorized, PermissionDeniedError } from './authorize';
 import { permissionOperationForTool, type PermissionObject } from './operation-catalog';
@@ -33,7 +37,12 @@ const PREAUTHORIZED_WRITE_EXCLUSIONS: ReadonlySet<string> = new Set([
 export function createGatewayPermissionCheckpoint(
   repository: PermissionRepository,
 ): GatewayToolCheckpoint {
-  return async <T>(principal: GatewayPrincipal, tool: string, work: () => Promise<T>) => {
+  return async <T>(
+    principal: GatewayPrincipal,
+    tool: string,
+    work: () => Promise<T>,
+    context?: GatewayToolCheckpointContext,
+  ) => {
     const operation = permissionOperationForTool(tool);
     const writeScope =
       operation && operation.action !== 'read'
@@ -44,6 +53,7 @@ export function createGatewayPermissionCheckpoint(
         repository,
         {
           owner: principal.identityId,
+          requestId: context?.requestId,
           // The credential id stays in every allow/deny audit record.
           agentId: `external-mcp:${principal.credentialId}`,
           operationId: operation?.id ?? tool,
