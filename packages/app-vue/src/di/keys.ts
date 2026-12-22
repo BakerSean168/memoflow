@@ -163,6 +163,82 @@ export const RUNTIME_SERVER_ADDRESS_KEY: InjectionKey<RuntimeServerAddressSource
   Symbol('RuntimeServerAddress');
 
 /**
+ * 手机 AI 桌面配对凭据存储端口（#1690 B2-b）。
+ *
+ * 宿主把安全存储（Capacitor SecureStorage / 内存实现）通过这个端口交出来；
+ * 引导页只通过端口读取「是否已配对」、展示 label/baseUrl 并执行解除配对，
+ * 不直接接触原生插件，也不把 credential 写进普通状态。浏览器宿主不 provide
+ * 时页面按未配对处理，不伪造已配对。
+ */
+export interface MobilePairingCredentialRecord {
+  readonly version: 1;
+  readonly baseUrl: string;
+  readonly environmentId: string;
+  readonly identityId: string;
+  readonly profileId: string;
+  readonly grantId: string;
+  readonly credential: string;
+  readonly label?: string;
+  readonly expiresAt: string;
+}
+
+export interface MobilePairingCredentialStore {
+  load(baseUrl: string, profile?: string): Promise<MobilePairingCredentialRecord | null>;
+  save(record: MobilePairingInviteLikeRecord, profile?: string): Promise<void>;
+  clear(baseUrl: string, profile?: string): Promise<void>;
+  clearAll(): Promise<void>;
+}
+
+/** Save input accepted by the store port; hosts normalize it to a record. */
+export interface MobilePairingInviteLikeRecord {
+  readonly baseUrl: string;
+  readonly environmentId: string;
+  readonly identityId: string;
+  readonly profileId: string;
+  readonly grantId: string;
+  readonly credential: string;
+  readonly label?: string;
+  readonly expiresAt: string;
+}
+
+export const MOBILE_PAIRING_STORE_KEY: InjectionKey<MobilePairingCredentialStore> = Symbol(
+  'MobilePairingCredentialStore',
+);
+
+/**
+ * 手机 AI 配对码解析端口（#1690 B2-b）。宿主（web / Capacitor 壳）注入严格
+ * 校验实现；返回的失败分为格式错误 / 已过期 / 字段缺失，页面据此给出明确原因。
+ */
+export type MobilePairingInviteFailureView =
+  | { readonly kind: 'format'; readonly field?: string }
+  | { readonly kind: 'expired' }
+  | { readonly kind: 'missing-fields'; readonly field?: string };
+
+export interface MobilePairingParsedInvite {
+  readonly version: 1;
+  readonly baseUrl: string;
+  readonly environmentId: string;
+  readonly identityId: string;
+  readonly profileId: string;
+  readonly grantId: string;
+  readonly credential: string;
+  readonly label?: string;
+  readonly expiresAt: string;
+}
+
+export type MobilePairingInviteParseOutcome =
+  | { readonly ok: true; readonly invite: MobilePairingParsedInvite }
+  | { readonly ok: false; readonly failure: MobilePairingInviteFailureView };
+
+export interface MobilePairingInviteParserPort {
+  parse(raw: string, options?: { readonly now?: number }): MobilePairingInviteParseOutcome;
+}
+
+export const MOBILE_PAIRING_PARSER_KEY: InjectionKey<MobilePairingInviteParserPort> = Symbol(
+  'MobilePairingInviteParser',
+);
+
+/**
  * Host-provided Assistant surface tag (ADR-035 / plan §4.2).
  * Web provides `'web'`, Desktop renderer provides `'desktop'`; shared
  * composables read this instead of sniffing `window`. The value travels

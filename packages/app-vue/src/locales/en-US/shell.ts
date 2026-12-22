@@ -372,6 +372,46 @@ export default {
       prepareTitle: 'Prepare to connect',
       prepareSteps:
         'Sign in with the same account on your computer, configure AI, keep the desktop app running, and connect both devices to the same local network.',
+      unavailableDescription:
+        'Mobile AI uses the AI configured on your paired computer. Pairing is not available in this version yet.',
+      pairTitle: 'Pair your computer',
+      pairDescription:
+        'Enable remote pairing and generate a pairing code on your computer, then paste the code or pairing link below to connect this phone.',
+      pairInputLabel: 'Pairing code',
+      pairInputPlaceholder:
+        'Paste the pairing code from your computer (MFPAIR1:...) or a memoflow://pair?code=... link',
+      pairInputHintDeepLink: 'Detected a pairing link; the code will be extracted from it.',
+      pairManualHint:
+        'The pairing code is stored only in this device secure storage — never in logs or ordinary storage.',
+      pairAction: 'Pair',
+      pairClearAction: 'Clear',
+      pairManualTitle: 'How to get a pairing code',
+      connectingTitle: 'Connect your computer',
+      connectingDescription:
+        'The pairing code is stored on this device. The phone is waiting to connect to the paired computer (the network handshake is not available yet, so no conversation starts).',
+      pairingUnnamedLabel: 'Paired computer',
+      pairingExpired:
+        'The pairing credential has expired. Get a new pairing code from your computer.',
+      unpairAction: 'Unpair',
+      pairingUnavailableHint:
+        'This host does not provide secure pairing storage; the pairing code can only be used temporarily.',
+      pairingErrorFormat:
+        'Invalid pairing code format. Make sure you pasted the complete MFPAIR1: code or pairing link.',
+      pairingErrorExpired:
+        'The pairing code has expired. Generate a new one on your computer and try again.',
+      pairingErrorMissing:
+        'The pairing code is missing required fields. Generate a complete pairing code on your computer.',
+      pairingField: {
+        version: 'The pairing code is missing the version field.',
+        baseUrl: 'The pairing code is missing the computer address (baseUrl).',
+        environmentId: 'The pairing code is missing the environment id (environmentId).',
+        identityId: 'The pairing code is missing the identity id (identityId).',
+        profileId: 'The pairing code is missing the profile id (profileId).',
+        grantId: 'The pairing code is missing the grant id (grantId).',
+        credential: 'The pairing code is missing the pairing credential (credential).',
+        label: 'The pairing code is missing the computer label (label).',
+        expiresAt: 'The pairing code is missing the expiry time (expiresAt).',
+      },
     },
   },
 } as const;

@@ -2946,6 +2946,22 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/pairing-credential-store.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/web/src/platform/mobile/pairing-invite.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/read-json-keep-boundary.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13610,7 +13626,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 28
+      "fileCount": 30
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14706,7 +14722,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1223,
+    "unit": 1225,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,
