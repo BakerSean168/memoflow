@@ -246,9 +246,9 @@ export class NativeWebSocket implements NativeWebSocketLike {
     // lifecycle events instead of throwing from the constructor.
     void Promise.resolve()
       .then(() => bridge.open({ connectionId, url }))
-      .catch((error: unknown) => {
+      .catch(() => {
         if (this.disposed || this._readyState === NativeWebSocketReadyState.CLOSED) return;
-        this.emitError(error instanceof Error ? error.message : String(error));
+        this.emitError('Native socket open failed');
         this.finishClose(1006, '', false);
       });
   }
@@ -283,9 +283,9 @@ export class NativeWebSocket implements NativeWebSocketLike {
       );
     }
     const text = typeof data === 'string' ? data : uint8ArrayToBinaryString(data);
-    void this.bridge.send({ connectionId: this.connectionId, text }).catch((error: unknown) => {
+    void this.bridge.send({ connectionId: this.connectionId, text }).catch(() => {
       if (this.disposed) return;
-      this.emitError(error instanceof Error ? error.message : String(error));
+      this.emitError('Native socket send failed');
     });
   }
 

@@ -121,9 +121,7 @@ class CapacitorSocketBridge implements NativeSocketBridge {
       })
       .catch((error: unknown) => {
         this.attaching = undefined;
-        this.options.onDiagnostic?.(
-          `MobileT3Socket listener registration failed: ${error instanceof Error ? error.message : 'unknown error'}`,
-        );
+        this.options.onDiagnostic?.('MobileT3Socket listener registration failed');
         throw error;
       });
     return this.attaching;
