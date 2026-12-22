@@ -236,3 +236,32 @@ export async function createPairingCredentialStore(): Promise<PairingCredentialS
     return createMemoryPairingCredentialStore();
   }
 }
+
+/**
+ * Synchronous host port for the guide page: resolves the runtime store on first
+ * use and normalizes invite-like save input to the stored record shape.
+ * 引导页宿主端口：首次使用时解析存储实现，并把邀请输入规范化为记录。
+ */
+export function createWebPairingCredentialStore(): Omit<PairingCredentialStore, 'save'> & {
+  save(record: PairingInviteLike, profile?: string): Promise<void>;
+} {
+  let resolved: Promise<PairingCredentialStore> | null = null;
+  const resolve = (): Promise<PairingCredentialStore> => {
+    resolved ??= createPairingCredentialStore();
+    return resolved;
+  };
+  return {
+    async load(baseUrl, profile = 'default') {
+      return (await resolve()).load(baseUrl, profile);
+    },
+    async save(record, profile = 'default') {
+      await (await resolve()).save(pairingRecordFromInvite(record), profile);
+    },
+    async clear(baseUrl, profile = 'default') {
+      await (await resolve()).clear(baseUrl, profile);
+    },
+    async clearAll() {
+      await (await resolve()).clearAll();
+    },
+  };
+}

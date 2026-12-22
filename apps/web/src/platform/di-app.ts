@@ -51,12 +51,8 @@ import {
 import { getResultHttpClient, handleWebSessionInvalid, webExpectedIdentity } from './http';
 import { getWebRuntime } from './mobile/runtime';
 import { createOfflineService } from './mobile/offline/offline-service';
-import {
-  createPairingCredentialStore,
-  pairingRecordFromInvite,
-  type PairingCredentialStore,
-} from './mobile/pairing-credential-store';
-import { createPairingInviteParser, presentPairingInviteFailure } from './mobile/pairing-invite';
+import { createWebPairingCredentialStore } from './mobile/pairing-credential-store';
+import { createPairingInviteParser } from './mobile/pairing-invite';
 import { getMobileTaskOfflineRuntime, shutdownMobileTaskOffline } from './mobile/offline/runtime';
 import { createLazyService } from './lazy-service';
 import { clearWebServerStateIdentity } from './server-state';

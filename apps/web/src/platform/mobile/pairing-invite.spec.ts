@@ -175,10 +175,9 @@ describe('parsePairingInviteCode', () => {
 
   it('rejects unknown fields such as a smuggled bootstrap credential', () => {
     expectError(
-      parsePairingInviteCode(
-        codeFor(payload({ bootstrapCredential: 'desktop-secret' })),
-        { now: NOW },
-      ),
+      parsePairingInviteCode(codeFor(payload({ bootstrapCredential: 'desktop-secret' })), {
+        now: NOW,
+      }),
       'invalid-format',
       'unknown-field',
     );
@@ -296,7 +295,11 @@ describe('pairing deep link URI parsing', () => {
   });
 
   it('rejects an empty, extra-parameter or undecodable code', () => {
-    expectError(parsePairingInviteUri(PAIRING_DEEP_LINK_PREFIX, { now: NOW }), 'invalid-format', 'invalid-deep-link');
+    expectError(
+      parsePairingInviteUri(PAIRING_DEEP_LINK_PREFIX, { now: NOW }),
+      'invalid-format',
+      'invalid-deep-link',
+    );
     expectError(
       parsePairingInviteUri(`${PAIRING_DEEP_LINK_PREFIX}${encodeURIComponent(code)}&next=x`, {
         now: NOW,
@@ -304,7 +307,11 @@ describe('pairing deep link URI parsing', () => {
       'invalid-format',
       'invalid-deep-link',
     );
-    expectError(parsePairingInviteUri(`${PAIRING_DEEP_LINK_PREFIX}%E0%A4%A`, { now: NOW }), 'invalid-format', 'invalid-deep-link');
+    expectError(
+      parsePairingInviteUri(`${PAIRING_DEEP_LINK_PREFIX}%E0%A4%A`, { now: NOW }),
+      'invalid-format',
+      'invalid-deep-link',
+    );
   });
 
   it('reports invalid code payloads inside a well-formed URI with the code reason', () => {

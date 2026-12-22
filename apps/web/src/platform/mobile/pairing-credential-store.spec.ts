@@ -49,7 +49,10 @@ describe('in-memory pairing credential store', () => {
   it('saves, loads and clears a record per server + profile', async () => {
     const store = createMemoryPairingCredentialStore();
     await store.save(record());
-    await store.save(record({ profileId: 'profile-b', credential: 'pairing-credential-b' }), 'work');
+    await store.save(
+      record({ profileId: 'profile-b', credential: 'pairing-credential-b' }),
+      'work',
+    );
 
     expect(await store.load(SERVER_A)).toEqual(record());
     expect(await store.load(SERVER_A, 'work')).toEqual(

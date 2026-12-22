@@ -3,7 +3,7 @@ import { computed, inject, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Link2, MessageSquare, Server, X } from '@lucide/vue';
-import { Button } from '@memoflow/ui-vue-shadcn';
+import { Button, Textarea } from '@memoflow/ui-vue-shadcn';
 import { useAuthenticationStore } from '@memoflow/account-ui';
 import {
   MOBILE_PAIRING_PARSER_KEY,
@@ -60,6 +60,11 @@ const storedPairing = ref<MobileAiPairingInviteRecord | null>(null);
 const pairingLoaded = ref(false);
 const pairingBusy = ref(false);
 const pairingError = ref<PairingInviteFailureView | null>(null);
+const pairingErrorField = computed(() =>
+  pairingError.value !== null && 'field' in pairingError.value
+    ? pairingError.value.field
+    : undefined,
+);
 const pairingInput = ref('');
 
 const desktopGuideState = computed(() =>
@@ -263,10 +268,10 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
               <label class="text-xs text-muted-foreground" for="mobile-ai-pairing-input">
                 {{ t('shell.mobile.ai.pairInputLabel') }}
               </label>
-              <textarea
+              <Textarea
                 id="mobile-ai-pairing-input"
                 v-model="pairingInput"
-                class="min-h-20 w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                class="min-h-20 w-full"
                 data-testid="mobile-ai-pairing-input"
                 :placeholder="t('shell.mobile.ai.pairInputPlaceholder')"
                 :disabled="pairingBusy"
@@ -276,7 +281,7 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
                 autocomplete="off"
                 autocapitalize="off"
                 rows="3"
-              ></textarea>
+              />
               <p
                 v-if="pairingInput.length > 0 && inputKind === 'deep-link'"
                 class="text-xs text-muted-foreground"
@@ -291,7 +296,7 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
                 role="alert"
                 data-testid="mobile-ai-pairing-error"
                 :data-pairing-error-kind="pairingError.kind"
-                :data-pairing-error-field="pairingError.field ?? undefined"
+                :data-pairing-error-field="pairingErrorField"
               >
                 {{ t(pairingErrorKey(pairingError)) }}
               </p>

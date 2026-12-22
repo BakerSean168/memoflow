@@ -127,14 +127,20 @@ function base64UrlDecode(encoded: string): string | null {
   }
 }
 
-function inspectPayload(raw: unknown): {
-  version?: unknown;
-  expiresAt?: unknown;
-  baseUrl?: unknown;
-  fields: Record<string, unknown>;
-} | PairingInviteError {
+function inspectPayload(raw: unknown):
+  | {
+      version?: unknown;
+      expiresAt?: unknown;
+      baseUrl?: unknown;
+      fields: Record<string, unknown>;
+    }
+  | PairingInviteError {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-    return new PairingInviteError('invalid-format', 'not-object', 'Invite payload must be an object');
+    return new PairingInviteError(
+      'invalid-format',
+      'not-object',
+      'Invite payload must be an object',
+    );
   }
   const fields = raw as Record<string, unknown>;
   const version = fields.version;
@@ -147,7 +153,12 @@ function inspectPayload(raw: unknown): {
     );
   }
   if (typeof version !== 'number' || !Number.isInteger(version)) {
-    return new PairingInviteError('invalid-format', 'invalid-field', 'Invite version is invalid', 'version');
+    return new PairingInviteError(
+      'invalid-format',
+      'invalid-field',
+      'Invite version is invalid',
+      'version',
+    );
   }
   if (version !== PAIRING_INVITE_VERSION) {
     return new PairingInviteError(
@@ -222,16 +233,28 @@ function decodeCodeJson(code: string): unknown | PairingInviteError {
   }
   const encoded = code.slice(PAIRING_INVITE_PREFIX.length);
   if (encoded.length === 0 || !/^[A-Za-z0-9_-]+$/u.test(encoded) || encoded.length % 4 === 1) {
-    return new PairingInviteError('invalid-format', 'invalid-encoding', 'Invite encoding is invalid');
+    return new PairingInviteError(
+      'invalid-format',
+      'invalid-encoding',
+      'Invite encoding is invalid',
+    );
   }
   const json = base64UrlDecode(encoded);
   if (json === null) {
-    return new PairingInviteError('invalid-format', 'invalid-encoding', 'Invite encoding is invalid');
+    return new PairingInviteError(
+      'invalid-format',
+      'invalid-encoding',
+      'Invite encoding is invalid',
+    );
   }
   try {
     return JSON.parse(json);
   } catch {
-    return new PairingInviteError('invalid-format', 'invalid-json', 'Invite payload is not valid JSON');
+    return new PairingInviteError(
+      'invalid-format',
+      'invalid-json',
+      'Invite payload is not valid JSON',
+    );
   }
 }
 
@@ -312,7 +335,12 @@ function base64UrlEncode(json: string): string {
 
 function validateHttpBaseUrl(value: unknown): PairingInviteError | null {
   if (typeof value !== 'string' || value.trim().length === 0) {
-    return new PairingInviteError('invalid-base-url', 'invalid-base-url', 'Invite baseUrl is invalid', 'baseUrl');
+    return new PairingInviteError(
+      'invalid-base-url',
+      'invalid-base-url',
+      'Invite baseUrl is invalid',
+      'baseUrl',
+    );
   }
   let url: URL;
   try {
@@ -417,7 +445,11 @@ export function parsePairingInviteUri(
   } catch {
     return {
       ok: false,
-      error: new PairingInviteError('invalid-format', 'invalid-deep-link', 'Pairing link is invalid'),
+      error: new PairingInviteError(
+        'invalid-format',
+        'invalid-deep-link',
+        'Pairing link is invalid',
+      ),
     };
   }
   if (!code.startsWith(PAIRING_INVITE_PREFIX)) {
@@ -435,7 +467,11 @@ export function parsePairingInviteUri(
   } catch {
     return {
       ok: false,
-      error: new PairingInviteError('invalid-format', 'invalid-deep-link', 'Pairing link is invalid'),
+      error: new PairingInviteError(
+        'invalid-format',
+        'invalid-deep-link',
+        'Pairing link is invalid',
+      ),
     };
   }
   return parsePairingInviteCode(code, options);
@@ -470,7 +506,9 @@ export function presentPairingInviteFailure(error: PairingInviteError): PairingI
     if (error.code === 'invalid-base-url') {
       return error.field ? { kind: 'format', field: error.field } : { kind: 'format' };
     }
-    return error.field ? { kind: 'missing-fields', field: error.field } : { kind: 'missing-fields' };
+    return error.field
+      ? { kind: 'missing-fields', field: error.field }
+      : { kind: 'missing-fields' };
   }
   return error.field ? { kind: 'format', field: error.field } : { kind: 'format' };
 }
