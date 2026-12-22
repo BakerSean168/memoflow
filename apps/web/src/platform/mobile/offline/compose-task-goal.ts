@@ -1,0 +1,66 @@
+import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import { createGoalTaskProgressPowerSyncHandler } from '@memoflow/goal/mobile';
+import { createTaskPowerSyncGoalOutboxDispatcher } from '@memoflow/task/mobile';
+
+/** One foreground worker for startup, retry, reconnect and committed Task writes. */
+export function composeTaskGoal(
+  db: IElectronDatabase,
+  getIdentityId: () => string,
+  refresh: () => Promise<void>,
+) {
+  const handler = createGoalTaskProgressPowerSyncHandler(db);
+  let delivered = false;
+  const dispatcher = createTaskPowerSyncGoalOutboxDispatcher(db, {
+    async handle(event) {
+      if (!event.identityId || event.identityId !== getIdentityId()) {
+        throw new Error('Task contribution identity does not match the active database');
+      }
+      await handler.handle(event);
+      delivered = true;
+    },
+  });
+  let active = false;
+  let disposed = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let tail = Promise.resolve();
+
+  function drain(retracted = false) {
+    if (!active || disposed) return tail;
+    // Queue another claim even when a previous claim began before this write committed.
+    tail = tail.then(async () => {
+      if (!active || disposed || !getIdentityId()) return;
+      clearTimeout(timer);
+      let changed = retracted;
+      try {
+        // A successful settlement can unblock the next version in the same FIFO.
+        do {
+          delivered = false;
+          await dispatcher.dispatchPending();
+          changed ||= delivered;
+        } while (delivered && active && getIdentityId());
+        if (changed && active && getIdentityId()) await refresh();
+      } catch (cause) {
+        // The Task already committed. Leave durable claims to the production retry policy.
+        console.warn('[mobile-task-offline] Task Goal dispatch cycle failed', cause);
+      } finally {
+        if (active && !disposed) timer = setTimeout(() => void drain(), 2_000);
+      }
+    });
+    return tail;
+  }
+
+  return {
+    drain,
+    setForeground(value: boolean) {
+      active = value && !disposed;
+      clearTimeout(timer);
+      return active ? drain() : tail;
+    },
+    async dispose() {
+      disposed = true;
+      active = false;
+      clearTimeout(timer);
+      await tail;
+    },
+  };
+}

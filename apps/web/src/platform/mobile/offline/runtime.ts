@@ -25,6 +25,8 @@ import type { WebRuntime } from '../runtime';
 import { getWebServerStateRuntime } from '../../server-state';
 import { mobileDatabaseFilename } from './db-filename';
 import { MobilePowerSyncConnector } from './connector';
+import { error } from '@memoflow/transport-contracts/result';
+import type { composeTaskGoal } from './compose-task-goal';
 import type { composeGoal } from './compose-goal';
 import { boundIdentity } from './offline-context';
 import { createOfflineTaskClient } from './offline-task-client';
@@ -166,12 +168,22 @@ export async function initMobileTaskOffline(
   const factoryStartedAt = performance.now();
   const electronDb = asElectronDatabase(db);
   const userTimeContextPort = createTimeContextPort();
-  const repositories = createTaskPowerSyncRepositories(electronDb);
+  let goal: Awaited<ReturnType<typeof composeGoal>> | undefined;
+  const repositories = createTaskPowerSyncRepositories(electronDb, async (tx, identity, source) => {
+    const { retractTaskContributionPowerSync } = await import('@memoflow/goal/mobile');
+    await retractTaskContributionPowerSync(tx, identity, source);
+  });
   const taskInstance = createTaskModule({
     taskPlanRepository: repositories.taskPlanRepository,
     taskOccurrenceRepository: repositories.taskOccurrenceRepository,
     taskWriteTransactionRunner: repositories.taskWriteTransactionRunner,
     userTimeContextPort,
+    goalReadPort: {
+      async getKeyResultMeasurementContext(goalId, keyId, identity) {
+        if (!goal) return error('SERVICE_UNAVAILABLE', 'Goal unavailable offline');
+        return goal.api.getKeyResultMeasurementContext(goalId, keyId, identity);
+      },
+    },
     runtimeContributions: [createTaskRuntimeContribution()],
   });
   await taskInstance.start();
@@ -196,7 +208,7 @@ export async function initMobileTaskOffline(
 
   const activeIdentity = boundIdentity(identityAtBoot, options.getIdentityId);
   const identityScope = () => (disposed ? '' : activeIdentity());
-  let goal: Awaited<ReturnType<typeof composeGoal>> | undefined;
+  let linkage: ReturnType<typeof composeTaskGoal> | undefined;
 
   const invalidate = (
     target: 'task-plan' | 'task-occurrence' | 'goal-home',
@@ -281,9 +293,20 @@ export async function initMobileTaskOffline(
     syncNow();
   };
   try {
-    const { composeGoal } = await import('./compose-goal');
+    const [{ composeGoal }, { composeTaskGoal }] = await Promise.all([
+      import('./compose-goal'), import('./compose-task-goal'),
+    ]);
     goal = await composeGoal(electronDb, userTimeContextPort, identityScope, requestSync);
+    linkage = composeTaskGoal(electronDb, identityScope, async () => {
+      invalidate('goal-home', 'powersync');
+      await goal?.refreshDetail();
+    });
+    await linkage.setForeground(foreground);
   } catch (cause) {
+    await linkage?.dispose();
+    linkage = undefined;
+    goal?.dispose();
+    goal = undefined;
     warn('Goal offline initialization failed; Task remains available', cause);
   }
   if (goal) {
@@ -297,6 +320,7 @@ export async function initMobileTaskOffline(
     const next = isActive;
     if (next === foreground) return;
     foreground = next;
+    void linkage?.setForeground(next);
     if (foreground && online) syncNow();
     else if (!foreground) pauseSync();
   };
@@ -306,6 +330,7 @@ export async function initMobileTaskOffline(
   };
   const onOnline = () => {
     online = true;
+    void linkage?.drain();
     if (foreground) syncNow();
   };
   const onOffline = () => {
@@ -324,6 +349,8 @@ export async function initMobileTaskOffline(
 
   const taskClient = createOfflineTaskClient({
     instance: taskInstance,
+    goalApi: goal?.api,
+    drainGoal: linkage?.drain,
     planRepository: repositories.taskPlanRepository,
     occurrenceRepository: repositories.taskOccurrenceRepository,
     userTimeContextPort,
@@ -388,7 +415,7 @@ export async function initMobileTaskOffline(
         window.removeEventListener('online', onOnline);
         window.removeEventListener('offline', onOffline);
       }
-      await Promise.all([lifecycleTail, removing]);
+      await Promise.all([linkage?.dispose(), lifecycleTail, removing]);
       if (connected) await db.disconnect().catch(() => undefined);
       connected = false;
       try {
