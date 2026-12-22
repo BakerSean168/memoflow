@@ -644,10 +644,34 @@ export const AssistantRuntimeMessageViewSchema = z
   .strict();
 export type AssistantRuntimeMessageView = z.infer<typeof AssistantRuntimeMessageViewSchema>;
 
+/**
+ * Retired host-memory fields that older BYOA rows may still carry. They are
+ * dropped at the persisted-history read boundary so a legacy message keeps
+ * parsing instead of failing the whole history as a protocol error. Only these
+ * exact keys are removed; the message schema stays `.strict()`, so any other
+ * unknown key is still rejected and the read boundary is not relaxed.
+ */
+const RETIRED_ASSISTANT_MESSAGE_FIELDS = ['memoryReceipt'] as const;
+
+function stripRetiredAssistantMessageFields(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const record = value as Record<string, unknown>;
+  if (!RETIRED_ASSISTANT_MESSAGE_FIELDS.some((field) => field in record)) return value;
+  const stripped = { ...record };
+  for (const field of RETIRED_ASSISTANT_MESSAGE_FIELDS) delete stripped[field];
+  return stripped;
+}
+
+/** Persisted-history read face: legacy rows lose retired fields, not the message. */
+const AssistantRuntimeMessageViewReadSchema = z.preprocess(
+  stripRetiredAssistantMessageFields,
+  AssistantRuntimeMessageViewSchema,
+);
+
 export const AssistantRuntimeHistoryViewSchema = z
   .object({
     conversationId: z.string().min(1),
-    messages: z.array(AssistantRuntimeMessageViewSchema),
+    messages: z.array(AssistantRuntimeMessageViewReadSchema),
     olderBeforeCreatedAt: HistoryCursorSchema.optional(),
     /** Point-in-time observation only; not a reattachment token. */
     activeRunId: z.string().min(1).optional(),
