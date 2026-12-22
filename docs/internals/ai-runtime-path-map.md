@@ -4,17 +4,20 @@ tags:
   - ai
   - path-map
   - mastra
-description: MemoFlow AI 运行路径：内置 Mastra 与 Desktop 本地 Agent 的会话归属和业务工具边界
+description: MemoFlow AI 运行路径（历史与现状）：ADR-127 后唯一 AI 服务路径是 BYOA/T3，Mastra 与 LocalAgentToolBridge 已退役
 created: 2026-07-26T00:00:00
-updated: 2026-11-22T00:00:00+08:00
+updated: 2026-12-22T00:00:00+08:00
 ---
 
 # AI 运行路径地图
 
-> ADR-120/121 将 Mastra 权威限定于内置助手和工作流；Desktop 可选本地 Agent，每个会话只有一个执行状态所有者。
-> Python `apps/ai-service`、Agent Host、LangGraph bridge、TurnEngine、ProposalKernel、AgentRun checkpoint 双轨均已退役。
+> **现状（2026-12，ADR-127 / #1775）：** 本文的“当前权威路径”表与第 1–5 节是 **Mastra 时代**的运行路径记录，**已整体退役**。ADR-127 移除了内置 Mastra runtime/agents/workflows/model resolver 与旧对话读写；`packages/ai/src/server/mastra/`、`packages/ai/src/server/t3-engine/`、`LocalAgentToolBridge`（`local-tool-bridge.ts`、`adapters/mcp/local-agent-tool-bridge.ts`）与旧 `local-agent-tools.ts` 均已在 #1775 `ae0b6e813` 删除。Desktop 当前以原生 T3 Code 为唯一聊天/Provider 运行时（`apps/desktop/src/main/runtime/t3-profile.ts`、`t3-business-tools.ts`），业务工具经 T3 子进程继承 IPC 提供；`Local client` 外部持久 MCP 客户端宿主不存在。凡本文提到 `MastraAIRuntime`、`WorkflowRuntimeClient`、`LocalAgentToolBridge`、`LocalAgentRuntime` 的段落都按历史记录阅读；现状以 [ADR-127](./decisions/ADR-127-byoa-only-runtime-authority.md) 与 `apps/desktop/src/main/runtime/` 为准。
+>
+> Python `apps/ai-service`、Agent Host、LangGraph bridge、TurnEngine、ProposalKernel、AgentRun checkpoint 双轨早已退役；Mastra 运行时的退役见上。
 
 ## 当前权威路径
+
+> **现状：** 下表四行均为已退役的 Mastra 路径（内置 Open chat、Goal/Task/Knowledge workflow、RuntimeUsageClient、eval replay）。当前唯一 AI 服务路径是 BYOA/T3：Desktop 由 `DesktopProfileRuntimeManager.openT3Session` 启动原生 T3 子进程，业务工具经 `createT3BusinessTools` 的继承 IPC 提供。下表保留为历史对照，不再代表当前能力。
 
 | 路径                             | Client / Transport                                                              | Runtime authority                                    | Product authority                          |
 | -------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------ |
@@ -35,7 +38,11 @@ AIChatView → AssistantRuntimeIpcClient
       → Profile localOnly 会话、绑定、消息/工具展示快照
 ```
 
+> **现状（#1775）：** 上图描述的 `AIChatView` / `AssistantRuntimeIpcClient` / `LocalAgentRuntime` 路径已随 Mastra 与旧引擎退役删除。当前 Desktop 聊天由原生 T3 页面承载，主进程只负责 Profile 隔离的 T3 子进程与业务工具 IPC（`t3-profile.ts`、`t3-business-tools.ts`）。
+
 `LocalAgentToolBridge` 的 loopback listener 随 Profile 模块启动；内置 Agent 的 per-run grant 与外部客户端持久凭据共用该 listener。确定性的本地业务工具不要求模型配置、原生 CLI 安装或先创建 AI 会话。端口与发现文件随 [ADR-124](./decisions/ADR-124-local-mcp-host-credentials-and-cloud-boundary.md) 管理。Goal/Task 读取复用 Gateway descriptors 和 owner queries；写入经 owner use case、外层事务、expectedVersion、持久 receipt 与事务内授权。Knowledge 读取现有 Vault source port；保存通过用户确认的 Repository 编辑面，不开放任意文件写入。
+
+> **现状（#1775）：** `LocalAgentToolBridge` 的 loopback listener 已删除，Desktop 不再绑定本地 MCP 端口，也没有 per-run grant / 外部持久凭据；这些句子只作历史记录。业务工具仍复用 Gateway descriptors 与 owner queries，写入仍经 owner mutation、expectedVersion、持久 receipt 与事务内授权（`createT3BusinessTools`）。
 
 Profile teardown 先撤销工具权限、关闭原生资源，再等待正在使用 owner DB 的调用完成。删除 MemoFlow 关联不会清理原生 home。原生历史恢复不进入 Mastra hydration，不上传或 V3 导出；Profile 本地账户复制遇到未支持的本地记录会阻止源清理。
 
@@ -134,6 +141,8 @@ API 使用 PostgreSQL-backed Mastra storage；Desktop 使用 profile-local LibSQ
 
 ## 6. 反回退锁
 
+> **现状（2026-12）：** 本节列出的 `ai-vnext-no-legacy.surface.spec.ts` 已不在仓库；`AI_BYOA_RUNTIME_AUTHORITY` 仍在 `tools/governance/architecture-surface-manifest.json`，但锁定的文件已改为 `apps/desktop/src/main/profile/desktop-profile-runtime-manager.ts`（`openT3Session`/`deactivateProfileNow`）、`compose-ai.ts`、`t3-profile.ts`（`adapter.openProfile({`、`profileBusinessTools.get(db)`），并禁止 `compose-ai.ts` 出现 `LocalAgentRuntime`/`createAIModule(`。以下条目保留为当时记录。
+
 - `ai-vnext-no-legacy.surface.spec.ts`：旧 Python/AgentHost/重复 checkpoint 文件、transport token、AgentAction DAG、deploy env 不得回归；已采纳的本地会话 adapter 不属于历史双写引擎。
 - `architecture-surface-audit.mjs` 的 `AI_BYOA_RUNTIME_AUTHORITY`：锁 `LocalAgentRuntime`、API/Desktop composition root 与 retired files。
 - package/public-surface audits：禁止重新把 concrete legacy runtime adapter 暴露到 public root。
@@ -141,7 +150,9 @@ API 使用 PostgreSQL-backed Mastra storage；Desktop 使用 profile-local LibSQ
 
 ## 相关
 
-- [ADR-050 — Mastra Native AI Runtime](./decisions/ADR-050-mastra-native-ai-runtime.md)
+- [ADR-127 — BYOA-only Runtime Authority](./decisions/ADR-127-byoa-only-runtime-authority.md)（当前唯一运行权威）
+- [ADR-121 — Desktop Local Agent Host and Tool Bridge](./decisions/ADR-121-desktop-local-agent-host-and-tool-bridge.md)（历史宿主与工具桥）
+- [ADR-050 — Mastra Native AI Runtime](./decisions/ADR-050-mastra-native-ai-runtime.md)（历史）
 - [ADR-051 — AI Primitive Taxonomy](./decisions/ADR-051-ai-primitive-taxonomy.md)
 - [ADR-052 — Goal Create Reference Workflow](./decisions/ADR-052-goal-create-reference-workflow.md)
 - [AI vNext archived implementation plan](https://github.com/BakerSean168/memoflow/blob/7a45112e1840950ead1ba98b748fc70fa1b38344/docs/plan/archive/2026-08-20-mastra-native-ai-vnext-refactor.md)

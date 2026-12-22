@@ -15,12 +15,16 @@ updated: 2026-11-24T00:00:00Z
 
 下方旧宿主列记录历史能力。当前 Desktop 以解锁 Profile 的 `createT3BusinessTools().definitions` 为准。T3 按会话直接列出工具或通过 `tool_search` 按需发现。独立外部客户端看不到这些工具，跨环境调用和无活动运行的调用均被拒绝。MemoFlow 只接收 T3 子进程的继承 IPC 请求，不对外提供本地监听端口。
 
-| 业务域    | 已接入读取                       | 写入与限制                                                 |
-| --------- | -------------------------------- | ---------------------------------------------------------- |
-| Goal / KR | 搜索、详情                       | 创建和编辑，使用业务幂等键与版本                           |
-| Task      | 计划搜索、实例列表与详情         | 创建和编辑计划、完成实例                                   |
-| Schedule  | 列表和详情均检查 `schedule.read` | 完整日程端口支持创建、编辑、改期和删除，仅读端口不注册写入 |
-| Knowledge | 当前 Vault 搜索与按来源读取      | 按可用端口注册创建、更新和目标绑定                         |
+> **现状（#1775 起）：** 旧 `LocalAgentToolBridge`（loopback MCP + 工具桥）已在 #1775 `ae0b6e813`「退役旧引擎与历史测试」中连同 `packages/ai/src/server/t3-engine/`、`apps/desktop/src/main/modules/ai/local-agent-tools.ts`、`packages/ai/src/server/adapters/mcp/local-agent-tool-bridge.ts`、`packages/ai/src/server/infrastructure/adapters/powersync/local-gateway-audit.repository.ts`（`LocalGatewayAuditRepository`）和 `local-agent.repository.ts` 中的 MCP client 仓库一起删除。`Local client` 宿主（外部持久 MCP 客户端经 loopback bearer）已不存在：`ai_local_mcp_clients`/`ai_local_gateway_audit` 只余 schema 声明（`packages/powersync-schema/src/ai-tables.ts`），没有服务端实现；设置页 `ExternalMcpClients` 没有可连的端口。下表 `Local client` 列记录退役前的能力边界，不再是当前能力；`Local native` 列现指解锁 Profile 的 T3 会话（IPC，非 HTTP loopback）。`Hosted` 列仍对应 `apps/api` 的云端 MCP。
+
+| 业务域       | 已接入读取                       | 写入与限制                                                 |
+| ------------ | -------------------------------- | ---------------------------------------------------------- |
+| Goal / KR    | 搜索、详情                       | 创建和编辑，使用业务幂等键与版本                           |
+| Task         | 计划搜索、实例列表与详情         | 创建和编辑计划、完成实例                                   |
+| Schedule     | 列表和详情均检查 `schedule.read` | 完整日程端口支持创建、编辑、改期和删除，仅读端口不注册写入 |
+| Knowledge    | 当前 Vault 搜索与按来源读取      | 按可用端口注册创建、更新和目标绑定                         |
+| Routine      | 配置快照、列表与 upcoming        | 创建、更新、暂停、改期与永久删除（#1838 已接入 T3 工具面） |
+| Notification | 列表、未读计数与偏好             | 标记已读 / 未读与偏好更新（#1838 已接入 T3 工具面）        |
 
 T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得用户身份，业务模块按所有者限定资源。默认读取放行，写入逐次确认，明确拒绝优先。确认后再次核对活动调用方、Profile 和权限规则。业务回执负责幂等，权限审计按用户保存在本地数据库，随本地库清除，不进入同步上传队列。审计通过请求、运行、线程与操作标识关联裁决和执行状态，不存提示词、参数、正文或凭据。注册前不可用、输入校验失败和到达权限检查前的取消不会产生业务裁决记录。
 
@@ -28,8 +32,8 @@ T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得�
 
 宿主列：
 
-- **Local native**：Desktop 内建 Agent run（`origin: 'run'`），受 connection grant 与用户交互审批约束。
-- **Local client**：外部持久 MCP 客户端（ChatGPT Web 等经 loopback bearer，`origin: 'client'`），无交互审批通道。
+- **Local native**：解锁 Profile 的 T3 会话（`createT3BusinessTools` → 继承 IPC）。历史含义是 Desktop 内建 Agent run（`origin: 'run'`）受 connection grant 与用户交互审批约束，该宿主已随 #1775 删除。
+- **Local client**：已不存在。历史含义是外部持久 MCP 客户端（ChatGPT Web 等经 loopback bearer，`origin: 'client'`），无交互审批通道；`LocalAgentToolBridge` 删除后没有本地 HTTP 入口。
 - **Hosted**：云端 MCP（`apps/api`），OAuth/PAT 凭据，受 `EAG_*` 开关控制。
 
 状态：
@@ -38,20 +42,22 @@ T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得�
 - `missing`：owner 能力已存在或已定义契约，但该宿主未绑定/未注册（实现缺口）。
 - `blocked`：按 ADR-124/126、issue 非目标或安全策略有意不提供。
 
-审计简写：`call` = 每次工具调用的 audit 行（本地 `LocalGatewayAuditRepository`；Hosted Gateway audit 事件，均只记录工具名、origin 与有界结果，不记录参数与正文）；`perm` = 统一业务权限 checkpoint 的 `PermissionAuditRecord`（`authorize`/`executeAuthorized`）。两者同时存在时写作 `call+perm`。
+审计简写：`call` = 每次工具调用的 audit 行。历史 Local 宿主使用本地 `LocalGatewayAuditRepository`；该文件已在 #1775 `ae0b6e813` 删除，`ai_local_gateway_audit` 表只剩 schema 声明（`packages/powersync-schema/src/ai-tables.ts`），当前没有写入方，因此本表的 `call+perm` 对 Local 一侧现只剩 `perm`。Hosted Gateway audit 事件（`GatewayAuditEvent` → `apps/api/src/modules/agent-gateway/audit.ts`）仍存在，只记录工具名、origin 与有界结果，不记录参数与正文。`perm` = 统一业务权限 checkpoint 的 `PermissionAuditRecord`（`authorize`/`executeAuthorized` → `packages/ai/src/server/permissions/permission-powersync.repository.ts` 的 `ai_permission_audit_local`）。T3 宿主通过 `createT3BusinessTools` 注入的 `PermissionLocalRepository` 走这条 `perm` 路径（`apps/desktop/src/main/runtime/t3-business-tools.ts`）。两者同时存在时写作 `call+perm`。
 
 权限列写 MCP 工具背后的业务 operation；读操作仍需通过 checkpoint，但不受 `*:write` scope 限制。Local 写操作在执行事务内重新校验 connection revision 与 write scope。
 
 ## 2. 共享契约与入口
 
-| 层                  | 位置                                                                                                             |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 共享读描述符        | `packages/agent-gateway/src/read-tool-descriptors.ts`                                                            |
-| 共享写描述符        | `packages/agent-gateway/src/write-tool-descriptors.ts`                                                           |
-| Local 工具装配      | `apps/desktop/src/main/modules/ai/local-agent-tools.ts`、`packages/ai/src/server/t3-engine/local-tool-bridge.ts` |
-| Hosted 工具装配     | `apps/api/src/modules/agent-gateway/`、`apps/api/src/server.ts`                                                  |
-| 本地 owner 写实现   | `packages/{goal,task,routine}/.../powersync/*-agent-mutations.ts`                                                |
-| Hosted owner 写实现 | `packages/{goal,task,routine}/.../prisma/*-agent-mutations.ts`                                                   |
+| 层                  | 位置                                                                                                                                                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 共享读描述符        | `packages/agent-gateway/src/read-tool-descriptors.ts`                                                                                                                                                                 |
+| 共享写描述符        | `packages/agent-gateway/src/write-tool-descriptors.ts`                                                                                                                                                                |
+| Local 工具装配      | `apps/desktop/src/main/runtime/t3-business-tools.ts`（`createT3BusinessTools`）、`apps/desktop/src/main/runtime/t3-routine-notification-tools.ts`（#1838）、`apps/desktop/src/main/modules/ai/local-agent-tools-*.ts` |
+| Hosted 工具装配     | `apps/api/src/modules/agent-gateway/`、`apps/api/src/server.ts`                                                                                                                                                       |
+| 本地 owner 写实现   | `packages/{goal,task,routine}/.../powersync/*-agent-mutations.ts`                                                                                                                                                     |
+| Hosted owner 写实现 | `packages/{goal,task,routine}/.../prisma/*-agent-mutations.ts`                                                                                                                                                        |
+
+> 已删除的旧入口：`apps/desktop/src/main/modules/ai/local-agent-tools.ts`、`packages/ai/src/server/t3-engine/local-tool-bridge.ts`、`packages/ai/src/server/adapters/mcp/local-agent-tool-bridge.ts` 均已不存在（#1775 `ae0b6e813`；`t3-engine/` 整目录随 `LocalAgentToolBridge` 退役删除）。不要再按这些路径查实现。
 
 ## 3. 能力矩阵
 
@@ -151,26 +157,30 @@ T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得�
 
 ### 3.7 AI 会话与 Agent 归档
 
-| Action (tool)                | Owner port / command                           | Input → output            | Permission | Audit     | Local native | Local client | Hosted    |
-| ---------------------------- | ---------------------------------------------- | ------------------------- | ---------- | --------- | ------------ | ------------ | --------- |
-| `ai_conversation_list`       | `AssistantConversationReadPort` ← 本地会话投影 | metadata only             | `ai.read`  | call+perm | supported    | supported    | supported |
-| `ai_conversation_get`        | 同上                                           | 首屏 transcript（≤25 条） | `ai.read`  | call+perm | supported    | supported    | supported |
-| `ai_conversation_transcript` | 同上                                           | 分页 transcript           | `ai.read`  | call+perm | supported    | supported    | supported |
-| `ai_agent_list`              | `AgentArchiveReadPort`                         | 6 个归档字段              | `ai.read`  | call+perm | supported    | supported    | supported |
-| `ai_agent_get`               | 同上                                           | 单个归档条目              | `ai.read`  | call+perm | supported    | supported    | supported |
-| Provider 凭据 / 主机配置读取 | —                                              | —                         | —          | —         | blocked      | blocked      | blocked   |
+| Action (tool)                | Owner port / command                           | Input → output            | Permission | Audit     | Local native | Local client            | Hosted                                            |
+| ---------------------------- | ---------------------------------------------- | ------------------------- | ---------- | --------- | ------------ | ----------------------- | ------------------------------------------------- |
+| `ai_conversation_list`       | `AssistantConversationReadPort` ← 本地会话投影 | metadata only             | `ai.read`  | call+perm | missing      | missing（宿主已不存在） | missing（未绑定 `AssistantConversationReadPort`） |
+| `ai_conversation_get`        | 同上                                           | 首屏 transcript（≤25 条） | `ai.read`  | call+perm | missing      | missing（同上）         | missing（同上）                                   |
+| `ai_conversation_transcript` | 同上                                           | 分页 transcript           | `ai.read`  | call+perm | missing      | missing（同上）         | missing（同上）                                   |
+| `ai_agent_list`              | `AgentArchiveReadPort`                         | 6 个归档字段              | `ai.read`  | call+perm | missing      | missing（同上）         | missing（未绑定 `AgentArchiveReadPort`）          |
+| `ai_agent_get`               | 同上                                           | 单个归档条目              | `ai.read`  | call+perm | missing      | missing（同上）         | missing（同上）                                   |
+| Provider 凭据 / 主机配置读取 | —                                              | —                         | —          | —         | blocked      | blocked                 | blocked                                           |
 
-Local `ai_agent_list/get` 绑定 `AgentInstanceReadService` + Profile PowerSync 归档仓库，只投影 6 个字段，foreign/missing 都是 NOT_FOUND。证据同上（`local-agent-knowledge-local-reads.spec.ts`）。
+**未接线（现状）：** descriptor（`packages/agent-gateway/src/read-tool-descriptors.ts`）与 `register-read-tools.ts` 的 `if (options.assistantConversation && …)` / `if (options.agents && …)` 分支都在，但没有任何宿主绑定这两个端口：`createT3BusinessTools`（`t3-business-tools.ts`）只传 goals/tasks/schedules/relations/routines/notifications；`apps/api/src/server.ts` 的 Hosted 装配也只传 `goals`、`tasks`、`relations`、`labels`、`notifications`、`routines`。Desktop 侧 `agent-archive-read.adapter.ts`（`bindLocalAgentArchiveReadPort`）存在但无调用方。证据：`git grep -n "assistantConversation\|agents:"` 在 `apps/api/src` 与 `apps/desktop/src` 只命中 `register-read-tools.ts` 本身。
+
+Local `ai_agent_list/get` 的旧绑定（`AgentInstanceReadService` + Profile PowerSync 归档仓库，只投影 6 个字段，foreign/missing 都是 NOT_FOUND）随旧 `local-agent-tools.ts` 于 #1775 `ae0b6e813` 删除。
 
 ### 3.8 标签与 assisted workflow
 
 | Action (tool)                 | Owner port / command     | Input → output                                     | Permission                  | Audit     | Local native              | Local client              | Hosted                                 |
 | ----------------------------- | ------------------------ | -------------------------------------------------- | --------------------------- | --------- | ------------------------- | ------------------------- | -------------------------------------- |
-| `label_list`                  | `LabelReadPort`          | `LabelListInput → LabelListOutput`                 | `label.read`                | call+perm | supported                 | supported                 | supported                              |
-| `label_resolve_names`         | 同上                     | `LabelResolveNamesInput → LabelResolveNamesOutput` | `label.read`                | call+perm | supported                 | supported                 | supported                              |
+| `label_list`                  | `LabelReadPort`          | `LabelListInput → LabelListOutput`                 | `label.read`                | call+perm | missing                   | missing（宿主已不存在）   | supported                              |
+| `label_resolve_names`         | 同上                     | `LabelResolveNamesInput → LabelResolveNamesOutput` | `label.read`                | call+perm | missing                   | missing（同上）           | supported                              |
 | `assisted_workflow_*`（5 个） | Assistant workflow owner | 见 assisted descriptors                            | `task.plan.*` / `task.read` | call+perm | blocked（桌面走原生面板） | blocked（无持久交互通道） | supported（`EAG_OAUTH_WRITE_ENABLED`） |
 
-Local `label_list` / `label_resolve_names` 绑定已有 `LabelService`（`PowerSyncLabelRepository`），不直接读表。证据同上（真实 `LabelService` 创建与解析后经 MCP 回读）。
+**未接线（现状）：** `label_list` / `label_resolve_names` 的 descriptor 与 `register-read-tools.ts` 的 `if (options.labels && scopes.includes('labels:read'))` 分支保留；Hosted（`apps/api/src/server.ts:524` `labels: bindLabelReadPort(labelService)`）仍发布。Local 侧没有任何宿主传 `labels`：`createT3BusinessTools` 的 options 只有 goals/tasks/schedules/relations/routines/notifications，`local-agent-tools-read-ports.ts` 的 `LocalAgentOwnerReadPorts` 也没有 label 字段；`apps/desktop/src/main/modules/ai/label-read.adapter.ts`（`bindLocalLabelReadPort`）存在但无调用方。证据：`git grep -n "bindLocalLabelReadPort\|label-read.adapter"` 无 `src` 命中。
+
+旧 Local 证据（真实 `LabelService` 创建与解析后经 MCP 回读、`local-agent-knowledge-local-reads.spec.ts`）随旧宿主删除。
 
 ### 3.9 本地治理面（Settings → AI）
 
@@ -186,6 +196,8 @@ Local `label_list` / `label_resolve_names` 绑定已有 `LabelService`（`PowerS
 
 治理面只覆盖本 Profile 的持久客户端；provider 凭据、Hosted OAuth 客户端管理与云端审计查询仍不在本机界面内（见 §4 与 [External Agent Gateway](./external-agent-gateway.md)）。
 
+**现状（#1775 起）：** 这张表是旧 `LocalAgentToolBridge` 时期的能力记录。bridge、`LocalMcpClientRepository` 与 `LocalGatewayAuditRepository` 均已删除，`ExternalMcpClients.vue` 仍在 `AISettings.vue` 中作为「外部 MCP 客户端」子页渲染，但桌面主进程已没有 `ai:local-agent` 的 IPC handler（`git grep -n "LOCAL_AGENT" -- apps/desktop/src` 只命中工具错误码），`getMcpEndpoint` / `listMcpClients` 返回空或失败，创建/撤销没有落库对象。表中的 `supported` 不再代表当前产品能力；在重新设计本地外部客户端宿主之前，这一面应视为不可用。
+
 ## 4. 显式非目标（intentionally blocked）
 
 以下不是缺口，不应作为后续 step 的“补齐”项：
@@ -199,18 +211,22 @@ Local `label_list` / `label_resolve_names` 绑定已有 `LabelService`（`PowerS
 
 ## 5. 与 #1077 的对照（#1076 第 2 项与午夜 Bug）
 
-| #1076 诉求                                                 | 结论                                                         | 位置/证据                                                                                                       |
-| ---------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
-| Local MCP 复用 Routine create/update/delete/pause/override | #1077 已覆盖；delete 仅原生 run，外部持久 token 有意不发布   | `apps/desktop/src/main/modules/ai/local-agent-tools.ts:512`；`local-agent-domains.spec.ts`                      |
-| owner mutation receipts                                    | #1077 已覆盖（五类写共享 `routine_agent_mutation_receipts`） | `packages/routine/src/server/infrastructure/routine-agent-mutations.ts:385`                                     |
-| PowerSync transaction 接口丢失                             | #1077 已覆盖（显式转发 `execute/get/getOptional/getAll`）    | 同上 `:327`；真实 SQLite/PowerSync 测试                                                                         |
-| 外部客户端显式 `routines:write`，旧 token 不扩权           | #1077 已覆盖（新 client 需显式勾选；迁移只导入既有 scope）   | `packages/setting-ui/src/components/ExternalMcpClients.vue`；`packages/ai-contracts/src/api/local-agent.dto.ts` |
-| scope 不得替代高风险 fresh consent                         | #1077 已覆盖                                                 | `packages/ai/src/server/permissions/authorize.ts`                                                               |
-| 23:50 Routine 被延伸到次日 00:00                           | #1077 已覆盖（仅 UI 投影裁切，源触发时间不变）               | `packages/schedule-ui/src/planner/PlannerCalendar.vue:128`；`PlannerCalendar.spec.ts`                           |
+| #1076 诉求                                                 | 结论                                                         | 位置/证据                                                                                                                   |
+| ---------------------------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Local MCP 复用 Routine create/update/delete/pause/override | #1077 已覆盖；delete 仅原生 run，外部持久 token 有意不发布   | 旧 `apps/desktop/src/main/modules/ai/local-agent-tools.ts:512`（文件已删，证据行号仅作历史）；`local-agent-domains.spec.ts` |
+| owner mutation receipts                                    | #1077 已覆盖（五类写共享 `routine_agent_mutation_receipts`） | `packages/routine/src/server/infrastructure/routine-agent-mutations.ts:385`                                                 |
+| PowerSync transaction 接口丢失                             | #1077 已覆盖（显式转发 `execute/get/getOptional/getAll`）    | 同上 `:327`；真实 SQLite/PowerSync 测试                                                                                     |
+| 外部客户端显式 `routines:write`，旧 token 不扩权           | #1077 已覆盖（新 client 需显式勾选；迁移只导入既有 scope）   | `packages/setting-ui/src/components/ExternalMcpClients.vue`；`packages/ai-contracts/src/api/local-agent.dto.ts`             |
+| scope 不得替代高风险 fresh consent                         | #1077 已覆盖                                                 | `packages/ai/src/server/permissions/authorize.ts`                                                                           |
+| 23:50 Routine 被延伸到次日 00:00                           | #1077 已覆盖（仅 UI 投影裁切，源触发时间不变）               | `packages/schedule-ui/src/planner/PlannerCalendar.vue:128`；`PlannerCalendar.spec.ts`                                       |
 
 本页不重做上述实现；#1076 第 3–7 项中，Notification 一组已在第二步补齐（见 3.4），Schedule 写已在本步补齐（见 3.5），Knowledge 草稿流与 Local Label/Relation/AI-agent 读已在本步补齐（见 3.6–3.8）；Governance UI 已接入既有设置区（见 3.9），完整验收仍为后续步骤。
 
+> **现状（#1775 之后）：** 上段“已补齐”记录的是旧 Local 宿主阶段；`LocalAgentToolBridge` 退役后，Local client 宿主不存在，3.7 的 AI 会话与 3.8 的 label 读在 Local 侧未接线（见各节“未接线（现状）”）。Routine/Notification 已由 #1838 `4ead8a2d3` 接入 T3 业务工具面，仍为 supported；Schedule/Knowledge 的 T3 注册保持有效。
+
 ## 6. 验证证据
+
+> **现状（#1775 之后）：** 以下 6.x 的测试文件多数随旧 Local 宿主删除（`local-agent-domains.spec.ts`、`local-agent-knowledge-local-reads.spec.ts`、`local-agent-tools.spec.ts`、`local-tool-bridge.spec.ts`、`local-mcp-governance-desktop.spec.ts` 等），记录的是当时分支上的一次执行证据，不是当前可复跑的命令。当前 T3 工具面的定向证据见 `apps/desktop/src/main/runtime/t3-business-tools.spec.ts`（#1838 后含 Routine/Notification 接入）与 `packages/agent-gateway/src/server/read-gateway.spec.ts`。
 
 2026-11-24 在 `feat/1076-local-mcp-matrix-routine` 上重跑（全部通过）：
 

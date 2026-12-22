@@ -25,6 +25,8 @@ ADR-121 的本地 MCP 通道最初只服务内置本地 Agent 的 run：由宿�
 
 ### 1. Electron 主进程承载完整 Local Host
 
+> **现状注（2026-12，#1775 `ae0b6e813`）：** 本节与第 2、3 节描述的 `LocalAgentToolBridge` loopback MCP 宿主已在 #1775「退役旧引擎与历史测试」中删除：`packages/ai/src/server/t3-engine/` 整目录、`local-tool-bridge.ts`、`packages/ai/src/server/adapters/mcp/local-agent-tool-bridge.ts`、`packages/ai/src/server/infrastructure/adapters/powersync/local-gateway-audit.repository.ts`（`LocalGatewayAuditRepository`）均已不存在。当前 Desktop 不再启动 loopback 监听器、不落 `storage/local-mcp/host.json` / `endpoint.json`（`profile-source-inventory.ts` 只剩这两个文件名常量），本地工具只经 T3 子进程的继承 IPC 由 `createT3BusinessTools` 提供，没有本地 HTTP 入口，也没有外部持久令牌与 per-run grant 两条凭据轨。本节记录的宿主形态、凭据模型与边界仍作为决策记录，但**现状**是：本地 MCP HTTP 宿主不存在；Hosted（`apps/api`）仍按第 5 节运行。下方“决策”原文保持不动，读现状一律以本注为准。
+
 本地 MCP 宿主由 `LocalAgentToolBridge`（`packages/ai/src/server/t3-engine/local-tool-bridge.ts`）在 Desktop 主进程中实现，随活动 Profile 启停。它不新起守护进程、不开第二套运行时，也不把工具执行下沉到 renderer。
 
 - 单个 loopback HTTP 服务，首次 `listen(0)` 分配端口，绑定成功后将 `{ version: 1, port }` 原子保存到 Profile 的 `storage/local-mcp/host.json`；后续严格复用该端口。只接受 `POST /mcp`；其他路径返回 405，`Origin` 存在即 403，`Host` 必须严格等于实际绑定地址与端口。
@@ -42,6 +44,8 @@ ADR-121 的本地 MCP 通道最初只服务内置本地 Agent 的 run：由宿�
 **代价**：Desktop 未运行或 Profile 未激活时本地 MCP 不可用；不承诺后台常驻、开机自启或退出后继续执行。外部客户端必须把连接失败当作正常状态处理，而不是无限重试。
 
 ### 2. 凭据双轨：per-run 授权与持久令牌
+
+> **现状注（2026-12，#1775 `ae0b6e813`）：** 下表两条轨道的宿主实现（`LocalAgentToolBridge` 的 `grants` map 与本地 Profile 的 MCP client 记录）均已删除；`ai_local_mcp_clients` 只剩 schema 声明，`LocalMcpClientRepository` 不存在，设置页的「外部 MCP 客户端」没有可落库的宿主。per-run 授权与持久令牌在 Desktop 都不再签发；ADR-123 的业务权限 checkpoint 仍由 `createT3BusinessTools` 经 `PermissionLocalRepository` 执行（`ai_permission_audit_local`）。下表保留为当时的凭据模型记录。
 
 两条轨道共用同一个端点，但生命周期、授权语义和适用面不同，不能互换。
 
@@ -66,6 +70,8 @@ ADR-121 的本地 MCP 通道最初只服务内置本地 Agent 的 run：由宿�
 **持久令牌不设到期时间**是有意取舍：它只在本机回环可达、可随时撤销、每次调用都重读记录，因此用「用户可见的设置管理 + 即时撤销」替代 TTL。代价是泄露窗口依赖用户主动撤销；scope 不能原地修改，轮换方式是「新建 + 撤销旧的」。
 
 ### 3. WSL 与跨机绑定：只绑 loopback，直连即可
+
+> **现状注（2026-12，#1775 `ae0b6e813`）：** 本节描述的 `127.0.0.1` loopback 监听器已随 `LocalAgentToolBridge` 删除，当前 Desktop 不再绑定任何本地 MCP 端口（见第 1 节现状注）。本节的绑定策略与跨机结论仍作为决策记录；现状是本地无监听器，Hosted 入口不受影响。
 
 一期实测（#985、[调查记录](../testing/wsl-network-investigation.md)）在真机上确认：`networkingMode=mirrored` 且 `hostAddressLoopback=true` 时，WSL 内用 `http://127.0.0.1:<port>` 可直接访问 Windows 侧只绑 `127.0.0.1` 的监听器，来源显示为 `127.0.0.1`，Host 头原样透传。
 

@@ -12,6 +12,8 @@ updated: 2026-12-16T00:00:00+08:00
 
 # Agent Provider × T3 Code 映射
 
+> **现状（2026-12，#1775 `ae0b6e813`）：** 文中指向 `packages/ai/src/server/t3-engine/**`、`packages/ai-ui/tests/t3-parity/byoa-sources.json`、`byoa-drift.mjs`、`local-tool-bridge.ts` 的路径均已随旧引擎与旧测试退役删除，不再可点开。Desktop 现在的聊天与 Provider 设置由原生 T3 承担（`apps/desktop/src/main/runtime/t3-profile.ts`）；`t3-engine` 下的 Provider 驱动（codex/claude/pi/DSH/antigravity/ACP 等）同样已删除，当前 Provider 由 T3 自己的子进程实现。本文保留为 #1325 调研与落点记录，不描述可运行代码。
+>
 > #1718 已将 Desktop 聊天与提供商设置切换到原生 T3 Code。下文保留移植前的对照基线，旧引擎路径和测试仅对应当时的提交。
 >
 > 本页为 #1325 的 Provider 调研与落点记录：第 1 片（注册表骨架）、第 2 片（Provider 设置 UI）与第 3 片（会话内切换 + 自定义 ACP Agent 后端）的对应关系都记在这里。它记录 T3 Code 的实际实现与 MemoFlow 的对应位置，不是实施计划；实施批次由 GitHub Issue 持有。
@@ -56,7 +58,7 @@ T3 Code 固定于 `f2cb0959d8b78014f3f003d84b206569dbb4af05`；MemoFlow 已落�
 
 ## BYOA：实例与 CLI 的职责边界
 
-本节比较 [T3 Code `b17391f`](https://github.com/pingdotgg/t3code/tree/b17391fba7d08dd349073d84ef5a8473b03464de) 与 [MemoFlow 主干 `b90d0a5`](https://github.com/BakerSean168/memoflow/tree/b90d0a5fc1c0669ab8479021847f51017af845c5)。[来源清单](../../packages/ai-ui/tests/t3-parity/byoa-sources.json)固定 T3 的路径、符号和 Git blob，并指向 MemoFlow 代码与测试。下表的 SHA 是合并证据；“合成测试”不等于真实账户、实际安装后运行或全平台兼容。“适配”只说明职责对应，不等于逐行移植。会话侧见[交接与验收映射](./ai-chat-t3-port-map.md)。
+本节比较 [T3 Code `b17391f`](https://github.com/pingdotgg/t3code/tree/b17391fba7d08dd349073d84ef5a8473b03464de) 与 [MemoFlow 主干 `b90d0a5`](https://github.com/BakerSean168/memoflow/tree/b90d0a5fc1c0669ab8479021847f51017af845c5)。来源清单 `packages/ai-ui/tests/t3-parity/byoa-sources.json`（**现状：已删除**）当时固定 T3 的路径、符号和 Git blob，并指向 MemoFlow 代码与测试。下表的 SHA 是合并证据；“合成测试”不等于真实账户、实际安装后运行或全平台兼容。“适配”只说明职责对应，不等于逐行移植。会话侧见[交接与验收映射](./ai-chat-t3-port-map.md)。
 
 ### P01–P09 实现及验证边界
 
@@ -77,6 +79,8 @@ T3 Code 固定于 `f2cb0959d8b78014f3f003d84b206569dbb4af05`；MemoFlow 已落�
 #1576 对 Windows x64 标准版 v2.4.3 使用 [GitHub asset 809619407](https://api.github.com/repos/anomalyco/opencode/releases/assets/809619407)，与 [固定 ACP 条目](https://github.com/agentclientprotocol/registry/blob/d568e535f7dc20b9b85a39e541b7dcc194d0183d/opencode/agent.json) 交叉核对。精确归档、解包后文件的大小和 SHA-256 由 `apps/desktop/src/main/ipc/opencode-release.ts` 持有；`provider-maintenance-runner.spec.ts` 覆盖双重比对与拒绝外部内容。验证静态发布物与合成维护链，不是一次真实 OpenCode 会话。
 
 ### 离线复核上游变化
+
+> **现状（#1775）：** 本节引用的 `packages/ai-ui/tests/t3-parity/adapters/byoa-drift.mjs` 与 `byoa-sources.json` 已删除，命令与清单都不再可运行；仅保留为当时的方法记录。运行时漂移请直接对照 T3 上游仓库与 `vendor/t3code`（固定子模块）。
 
 在 MemoFlow 根目录执行，参数为**已有 T3 checkout 的根目录**及本地已存在的完整提交、分支或标签。第一次用基线，之后可替换最后一个参数。需 Node 22+ 与 Git。
 
@@ -138,8 +142,8 @@ node packages/ai-ui/tests/t3-parity/adapters/byoa-drift.mjs /path/to/t3code b173
 | `src/server/compatibility.ts`、`ProviderLatestVersions.ts`、`maintenance*.ts`                                                                                                                 | 最低版本策略、最新版本查询、升级/维护能力                                                                                                  | 未移植（MemoFlow 不托管 Agent CLI 版本）                                                                         |
 | `src/server/usage.ts`、`usageLimits.ts`                                                                                                                                                       | 读取各 Provider 用量并合并额度窗口                                                                                                         | 未移植；MemoFlow 只有 `LocalAgentExecutionFailure`（限流/额度耗尽的上次观测）                                    |
 | `src/server/textGeneration.ts`                                                                                                                                                                | 用 Provider 执行标题等文本生成                                                                                                             | 未移植                                                                                                           |
-| `src/server/mcpSession.ts`、`McpProviderSessions.ts`                                                                                                                                          | Provider 会话内 MCP 连接托管                                                                                                               | 对应 `local-tool-bridge.ts`（单一聚合 MCP server，BYOA 方向）                                                    |
-| `src/server/handoffBudget.ts`、`runtimeInstructions.ts`、`orchestrationInstructions.ts`、`attachmentPrompt.ts`、`subagentProjection.ts`、`threadTitleContext.ts`                              | 上下文预算与提示装配（Provider 无关的横切）                                                                                                | 对应 `native-context.ts`、`native-attachments.ts`、`native-identity.ts`                                          |
+| `src/server/mcpSession.ts`、`McpProviderSessions.ts`                                                                                                                                          | Provider 会话内 MCP 连接托管                                                                                                               | 对应 `local-tool-bridge.ts`（单一聚合 MCP server，BYOA 方向；**现状：已删除**，#1775 `ae0b6e813`）               |
+| `src/server/handoffBudget.ts`、`runtimeInstructions.ts`、`orchestrationInstructions.ts`、`attachmentPrompt.ts`、`subagentProjection.ts`、`threadTitleContext.ts`                              | 上下文预算与提示装配（Provider 无关的横切）                                                                                                | 对应 `native-context.ts`、`native-attachments.ts`、`native-identity.ts`（**现状：均随 #1775 删除**）             |
 | `src/server/processGroup.ts`、`pathExpansion.ts`、`collectStreamText.ts`、`nativeProtocolLogging.ts`、`ProviderEventLoggers.ts`、`randomUuid.ts`、`IdAllocator.ts`、`errors.ts`、`failure.ts` | 进程组、路径展开、流聚合、协议日志、id 与错误工具                                                                                          | 对应 `native-executable.ts`、`native-rpc-transport.ts`、`native-failure.ts`、`native-event-queue.ts`             |
 | `src/client.ts`                                                                                                                                                                               | `ProviderClientDefinition`：UI 用的 label/icon/settings schema/environment 字段/featured                                                   | 未移植；UI 属后续片（现入口 `packages/setting-ui/src/components/AISettings.vue`、`ProviderSettingsPanel.vue`）   |
 
