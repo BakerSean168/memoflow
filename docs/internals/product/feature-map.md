@@ -37,5 +37,5 @@ Wave 0–5 与 CLEAN-6301~~6304、POC-6401、ROUTINE-5302、AI-6101~~6103、MOBI
 
 ## Desktop T3 关联笔记
 
-- `relation_neighbors` 以 Goal、Task 或 Knowledge 笔记为起点读取 `relations:read` 下的跨域关系，支持关系类型、目标类型与方向过滤。T3 绑定与 Hosted 相同的 Relation owner 和 Local Vault 文档解析器，只有关系两端都对该身份可见时才返回；指向不可见或跨 owner 节点的边直接省略，不泄露对端存在性，也不按文本搜索猜测关联。
-- 当前关系模型只有 note、goal、task 等主体类型，Schedule 没有关系主体，不在本工具的覆盖范围内。Routine、Notification 仍不在 T3 授权面内。
+- `relation_neighbors` 以 Goal、Task、Knowledge 笔记或 Schedule 为起点读取 `relations:read` 下的跨域关系，支持关系类型、目标类型与方向过滤。T3 绑定与 Hosted 相同的 Relation owner 和 Local Vault 文档解析器，只有关系两端都对该身份可见时才返回；指向不可见或跨 owner 节点的边直接省略，不泄露对端存在性，也不按文本搜索猜测关联。
+- 关系主体包含 note、goal、task、habit、wallet、external 与 schedule。Schedule 与 Task/Goal 等对象的关系只读显式写入的 relation 边；没有关系或 Schedule 不可见时返回显式空页，不猜测关联。Routine、Notification 仍不在 T3 授权面内。

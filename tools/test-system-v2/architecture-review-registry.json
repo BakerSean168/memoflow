@@ -1684,7 +1684,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "8dc91c36e9db15dc1cd186e37e63eaeca5329db8d9d92ffbdd3047908fe59b14"
+      "sourceSha256": "1a0b3b821eb1eb52c27f9feced0db251878aa3be311e08d2adfcf3e79bdb6115"
     },
     {
       "path": "packages/repository-contracts/src/api/knowledge-document-identity.spec.ts",
