@@ -70,6 +70,7 @@ const writeScopes = [
   'tasks:write',
   'schedules:write',
   'knowledge:write',
+  'relations:write',
   'routines:write',
   'notifications:write',
 ];
