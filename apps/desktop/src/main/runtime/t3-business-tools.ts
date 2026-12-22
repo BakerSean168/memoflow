@@ -25,6 +25,7 @@ import { createLocalAgentOwnerReadPorts } from '../modules/ai/local-agent-tools-
 import { createLocalReadCall } from '../modules/ai/local-agent-tools-read-tools';
 import { createLocalWriteCall } from '../modules/ai/local-agent-tools-write-call';
 import { createLocalAgentWritePorts } from '../modules/ai/local-agent-tools-write-ports';
+import { registerT3GoalTaskTools } from './t3-goal-task-tools';
 import { registerT3ReadOverviews } from './t3-read-overviews';
 
 type Dependencies = Pick<
@@ -201,6 +202,7 @@ export function createT3BusinessTools(deps: Dependencies) {
       createLocalReadCall(context),
     );
     registerT3ReadOverviews(registrations, context, reads, db, time);
+    registerT3GoalTaskTools(registrations, context, reads, time);
     const { writes, writeAuthority } = createLocalAgentWritePorts({
       db,
       time,
