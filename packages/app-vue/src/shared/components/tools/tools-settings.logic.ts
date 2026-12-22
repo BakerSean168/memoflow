@@ -1,6 +1,10 @@
 /**
  * Ported from pingdotgg/t3code (MIT, SHA 41f850fdd9ecfa85bd321955c8bf7ffa20e204c5)
  * apps/web/src/components/settings/toolsSettings.logic.ts
+ *
+ * Current status: orphaned. No host imports this module after the Tools settings
+ * partition was retired; it is retained alongside its orphaned Vue callers only
+ * until a later cleanup slice removes them and does not reflect active behavior.
  */
 import {
   isSuggestedMcpServerName,

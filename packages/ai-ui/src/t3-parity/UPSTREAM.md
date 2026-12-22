@@ -14,6 +14,16 @@
 
 ## Scope of this copy
 
+This record covers only the timeline projection files listed above, all at the
+fixed revision `59c38681cac474c9e627559c501ee8d7d59e6ed5`. The same directory
+also holds ports from other revisions and MemoFlow-only boundary adapters (for
+example `thread-find*.ts` and `thread-search.ts` from `e783df705` and
+`1019012e5`, `chat-items-to-timeline.ts`, and the `messages-timeline-*.ts`
+helpers); those are recorded at their own revisions in `THIRD_PARTY_NOTICES.md`
+and are not described by the fixed revision above. Client-runtime ports that
+previously lived under `packages/ai-ui/src/t3-parity/` were later moved to
+`packages/ai-client/` (see #1718 Slice 1), so this file does not cover them.
+
 The projection is copied as a framework-free TypeScript module, not as React
 views. Input types are reduced to the fields the projection reads; T3-only
 product capabilities are adapters or explicitly out of scope. The exact
