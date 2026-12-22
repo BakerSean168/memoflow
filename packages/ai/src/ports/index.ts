@@ -23,6 +23,7 @@ export type {
   WriteKnowledgeNoteResult,
   KnowledgeSourceNote,
   KnowledgeSourceSummary,
+  KnowledgeVaultLocation,
   CreateKnowledgeNotePersistenceInput,
   CreateKnowledgeNotePersistenceResult,
   IAIExecutionRecordPort,

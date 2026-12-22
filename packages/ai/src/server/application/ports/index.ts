@@ -84,6 +84,7 @@ export type {
   IKnowledgeSourcePort,
   KnowledgeSourceNote,
   KnowledgeSourceSummary,
+  KnowledgeVaultLocation,
 } from './knowledge-source.port';
 export type {
   AIWebResearchCapabilityInput,

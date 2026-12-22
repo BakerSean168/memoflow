@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLocalVaultRuntime } from '@memoflow/repository/electron';
@@ -54,6 +54,23 @@ async function fixture() {
     });
   return { directory, vault, controller, call };
 }
+
+it('hands the agent the bound Vault root and stops locating it after detach', async () => {
+  const { directory, vault, call } = await fixture();
+  const located = await call('knowledge_vault_locate', {});
+  expect(located).toMatchObject({
+    vault: {
+      bindingId: expect.any(String),
+      knowledgeSpaceId: expect.any(String),
+      displayName: expect.any(String),
+      rootPath: await realpath(directory),
+      health: 'Available',
+      observedAt: expect.any(Number),
+    },
+  });
+  await vault.detachVault();
+  await expect(call('knowledge_vault_locate', {})).resolves.toEqual({ vault: null });
+});
 
 it('returns a late hit and reads only the requested original lines at the observed version', async () => {
   const { directory, call, controller } = await fixture();

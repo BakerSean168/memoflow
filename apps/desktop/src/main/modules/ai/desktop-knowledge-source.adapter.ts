@@ -3,6 +3,7 @@ import type {
   IKnowledgeSourcePort,
   KnowledgeSourceNote,
   KnowledgeSourceSummary,
+  KnowledgeVaultLocation,
 } from '@memoflow/ai/ports';
 import {
   KnowledgeDocumentIdSchema,
@@ -115,6 +116,25 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
       match.binding.knowledgeSpaceId,
       match.note,
     );
+  }
+
+  /**
+   * The binding is the user's own directory choice for this Profile, so the
+   * location travels with the read authorization instead of a second consent.
+   * Health is reported as observed: an unavailable path is never silently
+   * presented as readable.
+   */
+  async describeVault(_identityId: string): Promise<KnowledgeVaultLocation | null> {
+    const snapshot = await this.localVault.getBinding();
+    if (!snapshot) return null;
+    return {
+      bindingId: snapshot.binding.id,
+      knowledgeSpaceId: snapshot.binding.knowledgeSpaceId,
+      displayName: snapshot.binding.displayName,
+      rootPath: snapshot.binding.rootPath,
+      health: snapshot.health.state,
+      observedAt: snapshot.health.observedAt,
+    };
   }
 
   private summary(

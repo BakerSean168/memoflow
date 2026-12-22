@@ -43,6 +43,14 @@ function fixture() {
     async (_identityId: string, _source: unknown): Promise<typeof note | null> => note,
   );
   const listRelevantNotes = vi.fn(async (): Promise<(typeof summary)[]> => [summary]);
+  const describeVault = vi.fn(async () => ({
+    bindingId: 'vault-1',
+    knowledgeSpaceId: 'space-1',
+    displayName: 'Vault',
+    rootPath: '/vault',
+    health: 'Available' as const,
+    observedAt: 1,
+  }));
   const { definitions, invoke } = createT3BusinessTools({
     db,
     identityId,
@@ -54,6 +62,7 @@ function fixture() {
       listRelevantNotes,
       getNoteBySource,
       getNoteById: vi.fn(),
+      describeVault,
     },
     schedules: { listSchedules: vi.fn(), getSchedule: vi.fn() },
     knowledgeNoteWrites: { writeKnowledgeNote: vi.fn() },
@@ -82,6 +91,7 @@ function fixture() {
     note,
     getNoteBySource,
     listRelevantNotes,
+    describeVault,
     definitions,
     invoke,
     caller,
@@ -95,9 +105,15 @@ it('keeps product skills read-only and bound to their published read tools', () 
     expect(names.slice(0, 2)).toEqual(['tool_search', 'tool_call']);
     expect(names.filter((name) => writeShaped.test(name))).toEqual([]);
   }
-  expect(noteResearch).toMatch(/^  version: '1\.0\.1'$/m);
+  expect(noteResearch).toMatch(/^  version: '1\.1\.0'$/m);
   expect(new Set(referencedNames(noteResearch))).toEqual(
-    new Set(['tool_search', 'tool_call', 'knowledge_search', 'knowledge_get']),
+    new Set([
+      'tool_search',
+      'tool_call',
+      'knowledge_vault_locate',
+      'knowledge_search',
+      'knowledge_get',
+    ]),
   );
   // The skill names the exact read-response fields an agent must use, as backticked tokens.
   const tokens = new Set(Array.from(noteResearch.matchAll(/`([^`]+)`/g), (m) => m[1]));
@@ -122,12 +138,23 @@ it('keeps product skills read-only and bound to their published read tools', () 
 });
 
 it('resolves product skill calls through the active desktop read contracts', async () => {
-  const { close, identityId, summary, note, getNoteBySource, tool, invoke, caller } = fixture();
+  const { close, identityId, summary, note, getNoteBySource, describeVault, tool, invoke, caller } =
+    fixture();
   try {
-    // The note skill is executed only through the two knowledge read tools its text names.
+    // The note skill is executed only through the read tools its text names.
     const noteTools = referencedNames(noteResearch).slice(2);
-    expect(noteTools).toEqual(['knowledge_search', 'knowledge_get']);
-    const [search, read] = tool(noteResearch);
+    expect(noteTools).toEqual(['knowledge_vault_locate', 'knowledge_search', 'knowledge_get']);
+    const [locate, search, read] = tool(noteResearch);
+    await expect(locate({})).resolves.toMatchObject({
+      vault: {
+        bindingId: 'vault-1',
+        displayName: 'Vault',
+        rootPath: '/vault',
+        health: 'Available',
+      },
+    });
+    describeVault.mockResolvedValueOnce(null as never);
+    await expect(locate({})).resolves.toEqual({ vault: null });
     const { items } = await search({ query: 'Launch', limit: 5 });
     expect(items).toMatchObject([{ excerpt: summary.excerpt }]);
     const source = {
@@ -167,6 +194,26 @@ it('resolves product skill calls through the active desktop read contracts', asy
       overallProgress: 0,
       keyResults: [],
     });
+  } finally {
+    close();
+  }
+});
+
+it('withholds the Vault location once knowledge read is denied', async () => {
+  const { close, db, identityId, caller, invoke } = fixture();
+  try {
+    await expect(invoke('knowledge_vault_locate', {}, caller)).resolves.toMatchObject({
+      vault: { rootPath: '/vault' },
+    });
+    await new PermissionLocalRepository(db).saveRule(identityId, {
+      id: 'deny-knowledge-read',
+      agentId: caller.agentId,
+      object: 'knowledge',
+      action: 'read',
+      effect: 'deny',
+      source: 'user',
+    });
+    await expect(invoke('knowledge_vault_locate', {}, caller)).rejects.toThrow('PERMISSION_DENIED');
   } finally {
     close();
   }
