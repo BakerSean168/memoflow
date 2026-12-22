@@ -3,19 +3,40 @@ import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
-import { lstat, mkdir } from 'node:fs/promises';
+import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 
 import { bootstrapToken, connect, verifyLaunch } from './adapter.mjs';
 
 const host = '127.0.0.1';
-async function selectPort() {
+async function canListen(port) {
+  const listener = createServer();
+  try {
+    listener.listen(port, host);
+    await once(listener, 'listening');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    await new Promise((resolve) => listener.close(() => resolve()));
+  }
+}
+/** Reuse this Profile's last port so an outside client's MCP URL survives a restart. */
+async function selectPort(t3Home) {
+  const file = path.join(t3Home, 'mcp-endpoint.json');
+  const saved = await readFile(file, 'utf8')
+    .then((text) => JSON.parse(text).port)
+    .catch(() => undefined);
+  if (Number.isInteger(saved) && saved > 0 && saved < 65536 && (await canListen(saved))) {
+    return saved;
+  }
   const listener = createServer();
   listener.listen(0, host);
   await once(listener, 'listening');
   const { port } = listener.address();
   await new Promise((resolve) => listener.close(resolve));
+  await writeFile(file, JSON.stringify({ version: 1, port }) + '\n', { mode: 0o600 });
   return port;
 }
 
@@ -33,7 +54,7 @@ export async function openProfile({
   const t3Home = path.join(profileDir, 't3code');
   await mkdir(t3Home, { recursive: true, mode: 0o700 });
   if ((await lstat(t3Home)).isSymbolicLink()) throw new Error('Invalid T3 home');
-  const port = await selectPort();
+  const port = await selectPort(t3Home);
   const httpBaseUrl = 'http://' + host + ':' + port;
   const desktopReadinessSecret = randomBytes(32).toString('hex');
   const desktopBootstrapSecret = randomBytes(32).toString('hex');

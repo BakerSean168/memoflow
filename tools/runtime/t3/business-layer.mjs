@@ -43,6 +43,132 @@ if (process.send) {
     for (const call of businessCalls.values()) call.finish({ error: 'UNAVAILABLE' });
   });
 }
+// Bounded conversation projection for the ai_conversation_* tools. T3 owns the
+// history inside this process, so the main process cannot query it; attach only
+// the requested page to the invocation and let the main host authorize it.
+const CONVERSATION_TEXT_LIMIT = 2000;
+function conversationEpoch(value) {
+  if (typeof value === 'number')
+    return Number.isFinite(value) && value >= 0 ? Math.trunc(value) : 0;
+  if (value && typeof value === 'object') {
+    const direct = value.epochMilliseconds ?? value.epochMillis ?? value.millis;
+    if (typeof direct === 'number' && Number.isFinite(direct) && direct >= 0)
+      return Math.trunc(direct);
+  }
+  const ms = Date.parse(String(value ?? ''));
+  return Number.isFinite(ms) && ms >= 0 ? ms : 0;
+}
+function conversationPageNumber(value, fallback, max) {
+  return Number.isInteger(value) ? Math.min(max, Math.max(1, value)) : fallback;
+}
+function conversationSummary(thread, messageCount) {
+  return {
+    id: String(thread.id),
+    title: String(thread.title ?? '').slice(0, 500),
+    status: thread.archivedAt == null ? 'Active' : 'Archived',
+    messageCount,
+    createdAt: conversationEpoch(thread.createdAt),
+    updatedAt: conversationEpoch(thread.updatedAt),
+  };
+}
+function conversationTranscript(records, page, pageSize) {
+  const all = [...(records.messages ?? [])].sort(
+    (a, b) => conversationEpoch(a.createdAt) - conversationEpoch(b.createdAt),
+  );
+  const messages = all.slice((page - 1) * pageSize, page * pageSize).map((message) => {
+    const text = String(message.text ?? '');
+    return {
+      id: String(message.id),
+      role: message.role,
+      content: text.slice(0, CONVERSATION_TEXT_LIMIT),
+      truncated: text.length > CONVERSATION_TEXT_LIMIT,
+      attachments: (message.attachments ?? []).slice(0, 8).map((attachment) => ({
+        filename: typeof attachment.name === 'string' ? attachment.name.slice(0, 255) : null,
+        mediaType:
+          typeof attachment.mimeType === 'string' && attachment.mimeType
+            ? attachment.mimeType.slice(0, 200)
+            : 'application/octet-stream',
+        sizeBytes: Number.isInteger(attachment.sizeBytes) ? attachment.sizeBytes : null,
+      })),
+      createdAt: conversationEpoch(message.createdAt),
+    };
+  });
+  return {
+    messages,
+    total: all.length,
+    page,
+    pageSize,
+    hasMore: page * pageSize < all.length,
+  };
+}
+function readConversationPayload(name, caller, input) {
+  if (name === 'ai_conversation_list') {
+    return Effect.gen(function* () {
+      const shell = yield* caller.threads.getShellSnapshot({});
+      const status =
+        input?.status === 'Active' || input?.status === 'Archived' ? input.status : undefined;
+      const page = conversationPageNumber(input?.page, 1, 10000);
+      const pageSize = conversationPageNumber(input?.pageSize, 20, 50);
+      const rows = [...(shell.threads ?? []), ...(shell.archivedThreads ?? [])]
+        // Subagents, side chats and workflow steps live inside their parent's
+        // view; they are not conversations of their own.
+        .filter(
+          (thread) =>
+            !thread.lineage ||
+            (thread.lineage.relationshipToParent !== 'subagent' &&
+              thread.lineage.sideChat !== true &&
+              thread.lineage.workflowStep !== true),
+        )
+        .filter((thread) => !status || (status === 'Archived') === (thread.archivedAt != null))
+        .sort(
+          (a, b) =>
+            conversationEpoch(b.updatedAt) - conversationEpoch(a.updatedAt) ||
+            (String(a.id) < String(b.id) ? 1 : String(a.id) > String(b.id) ? -1 : 0),
+        );
+      const slice = rows.slice((page - 1) * pageSize, page * pageSize);
+      const conversations = yield* Effect.forEach(
+        slice,
+        (thread) =>
+          caller.threads.getMessageCount(thread.id).pipe(
+            Effect.map((count) => conversationSummary(thread, count)),
+            Effect.catchAllCause(() => Effect.succeed(conversationSummary(thread, 0))),
+          ),
+        { concurrency: 4 },
+      );
+      return {
+        kind: 'list',
+        conversations,
+        total: rows.length,
+        page,
+        pageSize,
+      };
+    });
+  }
+  return Effect.gen(function* () {
+    const id = typeof input?.id === 'string' ? input.id.slice(0, 200) : '';
+    const page = conversationPageNumber(input?.page, 1, 10000);
+    const pageSize = conversationPageNumber(input?.pageSize, 10, 25);
+    const records = yield* caller.threads
+      .getThreadRecords(id, ['messages'])
+      .pipe(Effect.catchAllCause(() => Effect.succeed(undefined)));
+    if (!records?.thread)
+      return {
+        kind: 'transcript',
+        conversationId: id,
+        missing: true,
+        messages: [],
+        total: 0,
+        page,
+        pageSize,
+        hasMore: false,
+      };
+    return {
+      kind: 'transcript',
+      conversationId: id,
+      ...conversationTranscript(records, page, pageSize),
+    };
+  });
+}
 // Referenced by the layerTools insertion in pack-server.mjs.
 // oxlint-disable-next-line no-unused-vars
 const memoFlowLayer = !process.send
@@ -54,83 +180,135 @@ const memoFlowLayer = !process.send
         );
         if (!definitions.length) return Layer.empty;
         const declarations = {};
-        const tools = definitions.map(({ name, description, inputSchema, readOnly }) => {
-          const invoke = (input) =>
-            Effect.gen(function* () {
-              const caller = yield* BusinessAccess.readCaller();
-              yield* BusinessAccess.assertLiveCaller(caller);
-              yield* assertLocalBusiness(caller, 'access MemoFlow data');
-              const thread = caller.scope.thread;
-              const runId = caller.caller?.activeRunId;
-              if (!thread || !runId || (!readOnly && caller.limits.interactionMode !== 'default'))
-                return yield* new OrchestratorMcpFailure({
-                  code: 'capability_denied',
-                  message: 'An active local MemoFlow run is required.',
-                });
-              const goalIntent =
-                name.startsWith('goal_') && !readOnly
-                  ? (yield* caller.threads.getThreadRecords(thread.threadId, ['messages'], {
-                      messageRunIds: [runId],
-                      messageRoles: ['user'],
-                    })).messages.at(-1)?.text
+        const tools = definitions.map(
+          ({ name, description, inputSchema, readOnly, threadOnly }) => {
+            const invoke = (input) =>
+              Effect.gen(function* () {
+                const caller = yield* BusinessAccess.readCaller();
+                yield* BusinessAccess.assertLiveCaller(caller);
+                yield* assertLocalBusiness(caller, 'access MemoFlow data');
+                const thread = caller.scope.thread;
+                const runId = caller.caller?.activeRunId;
+                // T3 owns the conversation history and this projection only reads
+                // caller.threads, so local runs and outside clients alike attach
+                // it when asking about conversations.
+                const conversation = name.startsWith('ai_conversation_')
+                  ? yield* readConversationPayload(name, caller, input).pipe(
+                      Effect.catchAllCause(() => Effect.succeed(undefined)),
+                    )
                   : undefined;
-              const context = yield* Effect.context();
-              const run = Effect.runPromiseWith(context);
-              const identity = {
-                threadId: thread.threadId,
-                agentId: thread.providerInstanceId,
-                runId,
-              };
-              return yield* Effect.tryPromise({
-                try: (signal) =>
-                  businessRequest(
-                    { kind: 'invoke', name, input, goalIntent, ...identity },
-                    signal,
-                    async (operation) => {
-                      const answer = await run(
-                        McpClientInput.askApproval({
-                          key: 'memoflow',
-                          state: JSON.stringify([identity, operation, name, input]),
-                          message: ['MemoFlow · ' + operation, JSON.stringify(input)].join('\n'),
-                        }),
-                        { signal },
-                      );
-                      if (answer !== 'accepted') return false;
-                      const current = await run(BusinessAccess.readCaller(), { signal });
-                      await run(BusinessAccess.assertLiveCaller(current), { signal });
-                      await run(assertLocalBusiness(current, 'access MemoFlow data'), { signal });
-                      return (
-                        current.scope.thread?.threadId === identity.threadId &&
-                        current.scope.thread?.providerInstanceId === identity.agentId &&
-                        current.caller?.activeRunId === runId &&
-                        current.limits.interactionMode === 'default'
-                      );
-                    },
-                  ),
-                catch: (error) =>
-                  new OrchestratorMcpFailure({ code: 'invalid_request', message: error.message }),
+                // An outside client of this environment's MCP server has no thread and no run.
+                // It signs in with its own OAuth session, so the owner host enforces the write
+                // scope and records the client as the caller instead of inventing a thread.
+                if (!thread) {
+                  const client = caller.scope.client;
+                  if (!client)
+                    return yield* new OrchestratorMcpFailure({
+                      code: 'capability_denied',
+                      message:
+                        'An outside MemoFlow client or an active local MemoFlow run is required.',
+                    });
+                  return yield* Effect.tryPromise({
+                    try: (signal) =>
+                      businessRequest(
+                        {
+                          kind: 'invoke',
+                          name,
+                          input,
+                          client: {
+                            sessionId: client.sessionId,
+                            label: client.label,
+                            access: client.access,
+                          },
+                          conversation,
+                        },
+                        signal,
+                      ),
+                    catch: (error) =>
+                      new OrchestratorMcpFailure({
+                        code: 'invalid_request',
+                        message: error.message,
+                      }),
+                  });
+                }
+                if (!runId || (!readOnly && caller.limits.interactionMode !== 'default'))
+                  return yield* new OrchestratorMcpFailure({
+                    code: 'capability_denied',
+                    message: 'An active local MemoFlow run is required.',
+                  });
+                const goalIntent =
+                  name.startsWith('goal_') && !readOnly
+                    ? (yield* caller.threads.getThreadRecords(thread.threadId, ['messages'], {
+                        messageRunIds: [runId],
+                        messageRoles: ['user'],
+                      })).messages.at(-1)?.text
+                    : undefined;
+                const context = yield* Effect.context();
+                const run = Effect.runPromiseWith(context);
+                const identity = {
+                  threadId: thread.threadId,
+                  agentId: thread.providerInstanceId,
+                  runId,
+                };
+                return yield* Effect.tryPromise({
+                  try: (signal) =>
+                    businessRequest(
+                      { kind: 'invoke', name, input, goalIntent, conversation, ...identity },
+                      signal,
+                      async (operation) => {
+                        const answer = await run(
+                          McpClientInput.askApproval({
+                            key: 'memoflow',
+                            state: JSON.stringify([identity, operation, name, input]),
+                            message: ['MemoFlow · ' + operation, JSON.stringify(input)].join('\n'),
+                          }),
+                          { signal },
+                        );
+                        if (answer !== 'accepted') return false;
+                        const current = await run(BusinessAccess.readCaller(), { signal });
+                        await run(BusinessAccess.assertLiveCaller(current), { signal });
+                        await run(assertLocalBusiness(current, 'access MemoFlow data'), { signal });
+                        return (
+                          current.scope.thread?.threadId === identity.threadId &&
+                          current.scope.thread?.providerInstanceId === identity.agentId &&
+                          current.caller?.activeRunId === runId &&
+                          current.limits.interactionMode === 'default'
+                        );
+                      },
+                    ),
+                  catch: (error) =>
+                    new OrchestratorMcpFailure({ code: 'invalid_request', message: error.message }),
+                });
               });
-            });
-          declarations[name] = readOnly
-            ? McpToolAccess.readsAsCaller(invoke)
-            : McpToolAccess.actsAsCaller(invoke);
-          return Tool.make(name, {
-            description,
-            parameters: fromJsonSchemaDocument(fromSchemaDraft2020_12(inputSchema), {
-              patterns: 'apply',
-              onExcessProperty: 'error',
-            }),
-            success: Schema.Record(Schema.String, Schema.Json),
-            failure: OrchestratorMcpFailure,
-            failureMode: 'return',
-            dependencies: [
-              McpInvocationContext.McpInvocationContext,
-              ThreadManagementService.ThreadManagementService,
-            ],
-          })
-            .annotate(Tool.Readonly, readOnly)
-            .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
-        });
+            // Business tools carry their own caller and permission checks, so an outside client
+            // of this MCP server may call them; a workspace-bound tool still acts as its thread.
+            const external = threadOnly !== true;
+            declarations[name] = external
+              ? readOnly
+                ? McpToolAccess.reads(invoke)
+                : McpToolAccess.writes(invoke)
+              : readOnly
+                ? McpToolAccess.readsAsCaller(invoke)
+                : McpToolAccess.actsAsCaller(invoke);
+            const tool = Tool.make(name, {
+              description,
+              parameters: fromJsonSchemaDocument(fromSchemaDraft2020_12(inputSchema), {
+                patterns: 'apply',
+                onExcessProperty: 'error',
+              }),
+              success: Schema.Record(Schema.String, Schema.Json),
+              failure: OrchestratorMcpFailure,
+              failureMode: 'return',
+              dependencies: [
+                McpInvocationContext.McpInvocationContext,
+                ThreadManagementService.ThreadManagementService,
+              ],
+            }).annotate(Tool.Readonly, readOnly);
+            return external
+              ? tool
+              : tool.annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+          },
+        );
         const toolkit = Toolkit.make(...tools);
         return toolkitRegistration(toolkit, McpToolAccess.toLayer(toolkit, declarations));
       }),

@@ -145,6 +145,7 @@ const TOOL_OPERATIONS: Readonly<Record<string, string>> = {
   task_occurrence_list: 'task.read',
   task_occurrence_complete: 'task.occurrence.complete',
   task_plan_delete: 'task.delete_permanent',
+  goal_delete: 'goal.delete_permanent',
   relation_neighbors: 'relation.read',
   relation_create: 'relation.create',
   relation_delete: 'relation.delete',

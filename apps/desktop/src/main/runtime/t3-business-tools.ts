@@ -8,7 +8,11 @@ import { randomUUID } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { GatewayFailureCodeSchema, GatewayReadError } from '@memoflow/agent-gateway';
-import { registerReadTools, registerWriteTools } from '@memoflow/agent-gateway/server';
+import {
+  registerReadTools,
+  registerWriteTools,
+  registerGoalPlanTools,
+} from '@memoflow/agent-gateway/server';
 import {
   executeAuthorized,
   PermissionDeniedError,
@@ -27,7 +31,8 @@ import { createLocalWriteCall } from '../modules/ai/local-agent-tools-write-call
 import { createLocalAgentWritePorts } from '../modules/ai/local-agent-tools-write-ports';
 import { registerT3GoalTaskTools } from './t3-goal-task-tools';
 import { registerT3ReadOverviews } from './t3-read-overviews';
-import { registerT3DeleteTools, type DeleteTaskPlanFn } from './t3-delete-tools';
+import { registerT3DeleteTools, type DeleteGoalFn, type DeleteTaskPlanFn } from './t3-delete-tools';
+import { createT3ConversationReadPort } from './t3-conversation-read';
 
 type Dependencies = Pick<
   DesktopLocalAgentToolsDomains,
@@ -37,6 +42,7 @@ type Dependencies = Pick<
   | 'relations'
   | 'routineQuery'
   | 'notifications'
+  | 'labels'
 > & {
   db: IElectronDatabase;
   time: UserTimeContextPort;
@@ -45,17 +51,35 @@ type Dependencies = Pick<
   knowledge?: IKnowledgeSourcePort;
   /** Owner seam for the high-risk whole-plan delete; absent means no delete tool. */
   taskPlanDelete?: DeleteTaskPlanFn;
+  /** Owner seam for the high-risk archived-Goal delete; absent means no delete tool. */
+  goalDelete?: DeleteGoalFn;
 };
 
 /** Supplied by the authenticated T3 host, never by tool arguments. */
 export interface T3BusinessCaller {
   workspace?: WorkspaceWindow;
-  threadId: string;
-  runId: string;
-  agentId: string;
+  /** A managed T3 thread. Absent for an outside MCP client of this Profile's T3 server. */
+  threadId?: string;
+  runId?: string;
+  agentId?: string;
+  /**
+   * An outside MCP client that signed in to this Profile's T3 MCP server with OAuth.
+   * It carries no thread, so the host attributes the call to the client session.
+   */
+  client?: {
+    sessionId: string;
+    label: string;
+    /** The access the user approved: read-only or a runtime mode. */
+    access: string;
+  };
   signal: AbortSignal;
   requestId?: string;
   goalIntent?: string;
+  /**
+   * Bounded conversation projection attached by the T3 business bridge for one
+   * `ai_conversation_*` invocation. Opaque here; validated by the read port.
+   */
+  conversations?: unknown;
   ask?(operationId: string): Promise<'allow' | 'deny' | 'timeout'>;
 }
 
@@ -67,6 +91,8 @@ const readScopes = [
   'relations:read',
   'routines:read',
   'notifications:read',
+  'labels:read',
+  'ai:read',
 ];
 const writeScopes = [
   'goals:write',
@@ -83,6 +109,8 @@ type Tool = {
   inputSchema: z.ZodType;
   outputSchema: z.ZodType;
   readOnly: boolean;
+  /** Acts as a live T3 thread, such as the workspace tabs, so outside clients never get it. */
+  threadOnly?: boolean;
   call(input: unknown): Promise<{
     isError?: boolean;
     content: { text: string }[];
@@ -102,7 +130,9 @@ export function createT3BusinessTools(deps: Dependencies) {
     relations,
     routineQuery,
     notifications,
+    labels,
     taskPlanDelete,
+    goalDelete,
   } = deps;
   const domains = {
     schedules,
@@ -111,6 +141,7 @@ export function createT3BusinessTools(deps: Dependencies) {
     relations,
     routineQuery,
     notifications,
+    labels,
   };
   const reads = createLocalAgentOwnerReadPorts(db, time, domains);
   const permissions = new PermissionLocalRepository(db);
@@ -124,25 +155,29 @@ export function createT3BusinessTools(deps: Dependencies) {
     const signal = caller
       ? AbortSignal.any([caller.signal, AbortSignal.timeout(120_000)])
       : AbortSignal.abort();
+    const threadId = caller?.threadId;
+    const runId = caller?.runId;
+    const agentId = caller?.agentId;
+    const external = caller?.client;
+    // An outside client has no thread or run; the consent it signed in with is its
+    // credential, so it is attributed by session instead of borrowing a thread.
+    const connectionId = external ? 'external-mcp:' + external.sessionId : (agentId ?? '');
+    const conversationId = threadId ?? (external ? 'external:' + external.sessionId : '');
+    const runKey = runId ?? (external ? requestId : '');
     function check() {
-      if (
-        !caller ||
-        signal.aborted ||
-        !deps.isActive() ||
-        !identityId ||
-        !caller.agentId ||
-        !caller.runId ||
-        !caller.threadId
-      )
+      if (!caller || signal.aborted || !deps.isActive() || !identityId)
         throw new GatewayReadError('FORBIDDEN');
+      if (threadId && runId && agentId) return;
+      if (external?.sessionId) return;
+      throw new GatewayReadError('FORBIDDEN');
     }
     const context: LocalToolContext = {
       identityId,
-      connectionId: caller?.agentId ?? '',
-      conversationId: caller?.threadId ?? '',
-      runId: caller?.runId ?? '',
-      agentRunId: caller?.runId,
-      threadId: caller?.threadId,
+      connectionId,
+      conversationId,
+      runId: runKey,
+      agentRunId: runId,
+      threadId,
       goalIntent: caller?.goalIntent,
       source: 'ipc',
       requestId,
@@ -170,14 +205,20 @@ export function createT3BusinessTools(deps: Dependencies) {
             {
               owner: identityId,
               requestId,
-              runId: context.runId,
-              agentId: context.connectionId,
-              conversationId: context.conversationId,
+              runId: runKey,
+              agentId: connectionId,
+              conversationId,
               operationId,
-              ask: async () => {
-                check();
-                return caller?.ask?.(operationId) ?? 'deny';
-              },
+              // An outside client's approved access is the user's pre-authorization, as with a
+              // scoped token. Explicit deny rules and risky operations still fail closed.
+              ...(external
+                ? { preAuthorizedWrite: external.access !== 'read-only' }
+                : {
+                    ask: async () => {
+                      check();
+                      return caller?.ask?.(operationId) ?? 'deny';
+                    },
+                  }),
             },
             async () => {
               check();
@@ -228,6 +269,11 @@ export function createT3BusinessTools(deps: Dependencies) {
         // answering from a second, divergent owner.
         routines: routineQuery ? reads.routine : undefined,
         notifications: reads.notification,
+        labels,
+        // T3 owns conversation history, so the bridge hands one bounded
+        // projection to the invocation that asked for it. The port stays bound
+        // during discovery; only a call without data fails.
+        assistantConversation: createT3ConversationReadPort(() => caller?.conversations),
       },
       context,
       { deadlineAt: context.deadlineAt, signal },
@@ -245,6 +291,16 @@ export function createT3BusinessTools(deps: Dependencies) {
     });
     const writeCall = createLocalWriteCall(context);
     registerWriteTools(registrations, writes, context, writeScopes, writeAuthority, writeCall);
+    // Whole-plan apply reuses the very same owner write ports and per-step
+    // authorization as the primitive tools; only the composition is shared.
+    registerGoalPlanTools(registrations, {
+      writes,
+      context,
+      authority: writeAuthority,
+      call: writeCall,
+      signal,
+      deadlineAt: context.deadlineAt,
+    });
     registerKnowledgeTools({
       server: registrations,
       context,
@@ -258,6 +314,7 @@ export function createT3BusinessTools(deps: Dependencies) {
       context,
       writeCall,
       deleteTaskPlan: taskPlanDelete,
+      deleteGoal: goalDelete,
     });
     for (const name of tabOperations) {
       const active = name === 'workspace_get_active_tab';
@@ -267,6 +324,7 @@ export function createT3BusinessTools(deps: Dependencies) {
           ? 'Ask to read the current visible Goal or Task tab, not the message references.'
           : 'Ask to list open Goal and Task tabs only when the user requests them. Never use to restore removed references.',
         readOnly: true,
+        threadOnly: true,
         inputSchema: z.strictObject({}),
         outputSchema: z.strictObject({
           tabs: z
@@ -275,10 +333,10 @@ export function createT3BusinessTools(deps: Dependencies) {
         }),
         async call() {
           const window = caller?.workspace;
-          if (!caller || !window || !window.isLive(caller.threadId))
+          if (!caller || !threadId || !window || !window.isLive(threadId))
             throw new GatewayReadError('FORBIDDEN');
           const read = createWorkspaceTabReader({
-            isLive: (c) => !signal.aborted && deps.isActive() && window.isLive(c.threadId),
+            isLive: (c) => !signal.aborted && deps.isActive() && window.isLive(c.threadId ?? ''),
             // The reader awaits this gate before enumerating, so consent is enforced inside the
             // adapter rather than left to each caller to remember.
             authorize: (_c, _op, work) => context.executeAuthorized(operation, name, work),
@@ -313,15 +371,20 @@ export function createT3BusinessTools(deps: Dependencies) {
       unrepresentable: 'any',
     }),
     readOnly: tool.readOnly,
+    ...(tool.threadOnly ? { threadOnly: true } : {}),
   }));
   async function invoke(name: string, input: unknown, caller: T3BusinessCaller) {
     const { tools, check } = bind(caller);
     check();
     const tool = tools.get(name);
     if (!tool) throw new GatewayReadError('FORBIDDEN');
+    // An outside client approved for read-only access never reaches a write here, even when
+    // the call arrives without going through T3's own client-access check.
+    if (caller.client && caller.client.access === 'read-only' && !tool.readOnly)
+      throw new GatewayReadError('FORBIDDEN');
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) throw new GatewayReadError('VALIDATION_ERROR');
-    const result = await tool.call(parsed.data).catch((error) => {
+    const result = await Promise.resolve(tool.call(parsed.data)).catch((error) => {
       if (error instanceof GatewayReadError) throw error;
       throw new GatewayReadError('INTERNAL_ERROR');
     });
