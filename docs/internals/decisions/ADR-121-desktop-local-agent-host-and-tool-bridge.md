@@ -13,6 +13,8 @@ updated: 2026-10-09T00:00:00Z
 **关联：** ADR-004、ADR-006、ADR-045、ADR-049、ADR-058、ADR-105、ADR-116～118；与已实施的 ADR-119 对齐 Profile 生命周期，但不依赖其导入功能。
 
 > 逐次业务审批部分由 [ADR-123](./ADR-123-unified-agent-business-permission-checkpoint.md) 替换；凭据、owner、幂等和事务边界继续有效。本地 MCP 通道的宿主形态、凭据双轨、WSL 绑定、跨机结论与云端分工由 [ADR-124](./ADR-124-local-mcp-host-credentials-and-cloud-boundary.md) 修订。
+>
+> **现状注（2026-12，#1775 `ae0b6e813`）：** 本文描述的两类宿主实现都已不在当前主干：`LocalAgentToolBridge`（`packages/ai/src/server/t3-engine/local-tool-bridge.ts`、`packages/ai/src/server/adapters/mcp/local-agent-tool-bridge.ts`）与 `packages/ai/src/server/t3-engine/` 整目录、`apps/desktop/src/main/modules/ai/local-agent-tools.ts` 已在 #1775「退役旧引擎与历史测试」删除。当前 Desktop 的本地 Agent 路径是原生 T3（[ADR-127](./ADR-127-byoa-only-runtime-authority.md)），业务工具经 T3 子进程继承 IPC 由 `createT3BusinessTools` 提供（`apps/desktop/src/main/runtime/t3-business-tools.ts`），没有 loopback MCP 服务、没有 per-run grant 与外部持久令牌。本文的决策、职责边界与审批/幂等原则仍是历史裁定记录；凡涉及 `local-tool-bridge.ts`、per-run 凭据签发、loopback 令牌校验与 `tools/list` 重校验的段落均为已退役语义，不再对应可运行代码。Routine/Notification 已由 #1838 `4ead8a2d3` 接入 T3 业务工具面。
 
 ## 背景与复用基线
 
@@ -71,6 +73,8 @@ V1 使用现有 Profile 数据库的 `localOnly` 表能力，保存三个小表�
 
 ### 5. 会话注入的本地 MCP 通道
 
+> **现状注（2026-12，#1775 `ae0b6e813`）：** 本节描述的 loopback MCP 服务、按会话/运行发放的凭据、Codex/Claude/Pi 的 MCP 注入与 `source: 'http'` 入口均随 `LocalAgentToolBridge` 删除；当前没有本地 MCP 服务，也没有对外注入 MCP 配置的路径。T3 业务工具由主进程 `createT3BusinessTools` 通过继承 IPC 提供给 T3 子进程（[ADR-127](./ADR-127-byoa-only-runtime-authority.md)）。Hosted 入口仍按第 5 节末尾与 ADR-124 的分工运行。本节保留为当时的通道设计记录。
+
 Desktop 管理一个随活动 Profile 启停的 loopback MCP 服务，随机可用端口，连接凭据按会话/运行范围发放并可撤销。仅信任经过校验的 Host/Origin/凭据；本机监听本身不构成授权。IPC 由宿主身份绑定；loopback HTTP 入口沿用 `source: 'http'`，委托元数据由宿主生成，不创造第二种 ExecutionContext。
 
 Codex 在 thread 创建/恢复配置中注入，Claude 用 SDK `mcpServers`，Pi 用宿主管理的 extension；不改用户全局 MCP 配置。会话配置目录仍可包含用户自己的工具，不能把“只注入 MemoFlow 工具”宣称为整个 Agent 已被沙箱隔离。保留 Agent 原生权限/沙箱设置，不因本地部署而全量批准命令或文件访问。
@@ -88,6 +92,8 @@ Codex 在 thread 创建/恢复配置中注入，Claude 用 SDK `mcpServers`，Pi
 成功 owner mutation、必要 outbox 与 receipt 必须共用 owner 管理的本地数据库事务。任一接缝未满足前，对应写工具保持不可用；不能用内存 map 或“业务成功后补写 receipt”充数。明确未提交时允许原 key 重试；不确定则返回可查询的状态，不自动换 key 重做。
 
 TaskPlan 与 TaskOccurrence 分开；完成事件、KR 贡献与 Routine 定时器继续归 owner。首批写入限定单 owner，不将 Goal + Tasks + Knowledge 伪装为一个原子工具；高级组合和 assisted workflow 沿用现有专项决策。
+
+> **现状注（2026-12）：** 第 6 节的写入/审批/幂等规则仍有效并被 `createT3BusinessTools` 沿用；其中“当前 Mastra 已有审批语义继续保留”已过期——Mastra 运行时已由 [ADR-127](./ADR-127-byoa-only-runtime-authority.md) 移除。另：第 3 节三个 `ai_local_*` 记录表仍由 `packages/powersync-schema` 持有，但读取/写入它们的 `LocalAgentRepository` 只余连接部分，`LocalAgentRuntime` 类已不在仓库；ADR-127 仍把 `LocalAgentRuntime` 定为唯一 AI 服务路径，而当前 Desktop 主进程实际走原生 T3（`t3-profile.ts` / `t3-business-tools.ts`），两者存在口径差，读现状以 `apps/desktop/src/main/runtime/` 为准。
 
 ## 代价、门禁与关联
 

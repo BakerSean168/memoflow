@@ -19,6 +19,8 @@ updated: 2026-12-16T00:00:00+08:00
 
 ## 历史基线
 
+> **现状（2026-12，#1775 `ae0b6e813`）：** 本文大量路径指向 `packages/ai/src/server/t3-engine/**`、`packages/ai-ui/tests/t3-parity/**`（`byoa-sources.json`、`provenance.json`、`UPSTREAM.md`、`byoa-drift.mjs`）与旧 `handoff-budget.ts` / `native-handoff.ts` / `native-session-transition.ts`，这些文件均已随旧引擎与旧测试退役删除；`packages/ai-ui/src/t3-parity/UPSTREAM.md` 仍在，但 `packages/ai-ui/tests/t3-parity/` 目录已不存在。Desktop 现在由原生 T3 承载聊天与 Provider 设置（`apps/desktop/src/main/runtime/t3-profile.ts`），C01–C06 的对照保留为历史基线，不再对应可运行代码或可执行测试。
+>
 > #1718 已将 Desktop 聊天与提供商设置切换到原生 T3 Code。下文保留移植前的对照基线，旧引擎路径和测试仅对应当时的提交。
 >
 > 本页是 #1129 母单与 #1150 验收补缺单的**基线证据**，不是实施计划。它固定审查 SHA、记录四个用户可见问题的复现机制、给出全层映射状态，并说明旧历史与其他 provider 的降级口径。实施批次与验收清单仍由 GitHub Issue 持有。
@@ -60,7 +62,7 @@ T3 Code 固定于 `f2cb0959d8b78014f3f003d84b206569dbb4af05`；MemoFlow 已落�
 
 ## BYOA：同一聊天里的切换与交接
 
-本节比较 T3 `b17391fba7d08dd349073d84ef5a8473b03464de` 与 MemoFlow 主干 `b90d0a5fc1c0669ab8479021847f51017af845c5`。T3 路径、符号、Git blob 和本地测试见[来源清单](../../packages/ai-ui/tests/t3-parity/byoa-sources.json)的 `chat` 组，[离线核对方法](./ai-provider-t3-mapping.md)与 Provider 共用。代码、合成测试和真实运行是不同证据。
+本节比较 T3 `b17391fba7d08dd349073d84ef5a8473b03464de` 与 MemoFlow 主干 `b90d0a5fc1c0669ab8479021847f51017af845c5`。T3 路径、符号、Git blob 和本地测试当时见来源清单 `packages/ai-ui/tests/t3-parity/byoa-sources.json` 的 `chat` 组（**现状：已删除**），[离线核对方法](./ai-provider-t3-mapping.md)与 Provider 共用。代码、合成测试和真实运行是不同证据。
 
 ### C01–C06 实现及验证边界
 
@@ -73,7 +75,7 @@ T3 Code 固定于 `f2cb0959d8b78014f3f003d84b206569dbb4af05`；MemoFlow 已落�
 | C05 投影与原生历史     | #1551 `f4d7ffb` 的 `AIActivityTimeline.spec.ts` 把工具展开绑定到精确回放项。Codex 合成原始协议 fixture `codex-native-research-run.ndjson` 经 adapter/runtime/SQLite/重读验证（`local-agent-runtime.spec.ts` 的 P0 research case）。#1566 `31444511` 的 `DshSessionListing` 仅在协议协商支持时按需列当前工作区的会话元数据；`dsh-driver.spec.ts`、`AIConversationSidebar.status.spec.ts` 覆盖无能力及脱敏                                                                                              | DSH 列表不是 transcript 导入，不公开原生会话 ID/供应商正文；Codex 的原始事件验证仅限固定合成 fixture，不代表 DSH 或其他驱动均有等价 trace。原生额度余额、重置时间未获证据，只独立显示观察到的请求限制。                                                                                                                                                |
 | C06 代码仓库操作       | **排除**：T3 的 Git 工作树、checkpoint、rollback、PR 能力没有 MemoFlow 通用聊天同构                                                                                                                                                                                                                                                                                                                                                                                                                   | Git 回滚不自动撤回 Goals/Tasks/Knowledge 等真实业务写入。                                                                                                                                                                                                                                                                                              |
 
-**直接移植**的例子仍是 `MessagesTimeline.logic.ts` 的局部纯投影与断言，受 `59c38681` 的 [UPSTREAM](../../packages/ai-ui/src/t3-parity/UPSTREAM.md) 和 [provenance](../../packages/ai-ui/tests/t3-parity/provenance.json) 约束。本节不刷新该哈希，也不把时间线证据扩大到会话恢复或真实账号。
+**直接移植**的例子仍是 `MessagesTimeline.logic.ts` 的局部纯投影与断言，受 `59c38681` 的 [UPSTREAM](../../packages/ai-ui/src/t3-parity/UPSTREAM.md) 和当时的 provenance 清单约束（`packages/ai-ui/tests/t3-parity/provenance.json` **现状：已删除**）。本节不刷新该哈希，也不把时间线证据扩大到会话恢复或真实账号。
 
 ## 固定审查基准
 
