@@ -10,6 +10,7 @@
  * 页面展示所需的 `label` / `baseUrl` / `expiresAt` 也由页面直接读凭据记录。
  */
 import { MOBILE_PAIRING_URI_PREFIX } from '@memoflow/desktop-contracts';
+import type { PairingScope, PairingSecretRecord } from '../../di/keys';
 
 export type MobileAiDesktopState =
   | 'unavailable'
@@ -115,42 +116,126 @@ export interface MobilePairingInviteParser {
   parse(raw: string, options?: { readonly now?: number }): PairingInviteParseOutcome;
 }
 
-/** 页面展示用的配对主机信息（来自安全存储记录，不含 credential）。 */
+/** 页面展示用的配对主机信息（脱敏投影，不含 credential/accessToken 等秘密）。 */
 export interface MobileAiPairingView {
   readonly added: boolean;
+  readonly kind: PairingSecretRecord['kind'] | 'legacy' | null;
   readonly label: string | null;
   readonly baseUrl: string | null;
   readonly expiresAt: string | null;
+  readonly reason: 'expired' | 'rejected' | 'exchange-unknown' | null;
 }
 
 export interface MobileAiPairingRecordLike {
+  readonly kind?: PairingSecretRecord['kind'];
   readonly label?: string;
   readonly baseUrl: string;
-  readonly expiresAt: string;
+  readonly expiresAt?: string;
+  readonly sessionExpiresAt?: string;
+  readonly reason?: 'expired' | 'rejected' | 'exchange-unknown';
 }
 
-/** 把安全存储记录投影为页面可展示的信息；没有记录时全部为空。 */
+/** 把安全存储记录投影为页面可展示的脱敏信息；秘密字段永不出现在结果里。 */
 export function presentMobileAiPairing(
   record: MobileAiPairingRecordLike | null | undefined,
 ): MobileAiPairingView {
-  if (!record) return { added: false, label: null, baseUrl: null, expiresAt: null };
+  if (!record) {
+    return {
+      added: false,
+      kind: null,
+      label: null,
+      baseUrl: null,
+      expiresAt: null,
+      reason: null,
+    };
+  }
   return {
     added: true,
+    kind: record.kind ?? 'legacy',
     label: record.label ?? null,
     baseUrl: record.baseUrl,
-    expiresAt: record.expiresAt,
+    expiresAt: record.expiresAt ?? record.sessionExpiresAt ?? null,
+    reason: record.reason ?? null,
   };
 }
 
 /**
  * 当前配对是否已到期（展示范围提示用）：到期后页面仍显示连接中但标注「已过期」，
  * 不自动伪造 ready，也不静默删除记录。
+ *
+ * 同时接受安全存储记录与页面投影视图，并按投影后的 kind 如实判定：
+ * - `invite` / `session` / `legacy`：有到期时间才按时间判定；
+ * - `invalid`：仅 `reason === 'expired'` 表示已过期，其余终态不冒充过期；
+ * - `exchange-pending`：没有到期证据，不判定为过期；
+ * - 空记录 / `kind === null` / `added === false`：未配对，不为过期。
  */
 export function isPairingExpired(
-  record: MobileAiPairingRecordLike | null | undefined,
+  record: MobileAiPairingRecordLike | MobileAiPairingView | null | undefined,
   now = Date.now(),
 ): boolean {
   if (!record) return false;
-  const expiresAtMillis = Date.parse(record.expiresAt);
-  return Number.isFinite(expiresAtMillis) && expiresAtMillis <= now;
+  if ('added' in record && record.added === false) return false;
+  switch (record.kind) {
+    case null:
+    case 'exchange-pending':
+      return false;
+    case 'invalid':
+      return record.reason === 'expired';
+    case 'legacy':
+    case 'invite':
+    case 'session':
+    case undefined: {
+      const rawExpiry =
+        record.expiresAt ?? ('sessionExpiresAt' in record ? record.sessionExpiresAt : null);
+      if (!rawExpiry) return false;
+      const expiresAtMillis = Date.parse(rawExpiry);
+      return Number.isFinite(expiresAtMillis) && expiresAtMillis <= now;
+    }
+  }
+}
+
+/**
+ * 解析配对存储作用域：MemoFlow 服务器 origin + 已解析的账号身份。
+ * 身份未解析（缺失或 `default` 占位）时返回 null，等待登录状态稳定，
+ * 禁止以 `default` 身份发起真实握手。
+ */
+export function resolveMobilePairingScope(input: {
+  readonly serverOrigin: string | null | undefined;
+  readonly identityId: string | null | undefined;
+}): PairingScope | null {
+  const rawServer = typeof input.serverOrigin === 'string' ? input.serverOrigin.trim() : '';
+  if (rawServer.length === 0) return null;
+  let serverOrigin = rawServer.replace(/\/+$/u, '');
+  try {
+    serverOrigin = new URL(rawServer).origin;
+  } catch {
+    // Keep the trimmed fallback.
+  }
+  const identityId = typeof input.identityId === 'string' ? input.identityId.trim() : '';
+  if (identityId.length === 0 || identityId === 'default') return null;
+  return { serverOrigin, identityId };
+}
+
+/** 从已校验邀请构建 v2 invite 记录（仅交给存储端口，不进入页面状态）。 */
+export function createPairingInviteSecretRecord(
+  invite: MobileAiPairingInviteRecord,
+): PairingSecretRecord {
+  let baseUrl = invite.baseUrl.trim().replace(/\/+$/u, '');
+  try {
+    baseUrl = new URL(invite.baseUrl).origin;
+  } catch {
+    // Keep the trimmed fallback.
+  }
+  return {
+    version: 2,
+    kind: 'invite',
+    baseUrl,
+    environmentId: invite.environmentId,
+    identityId: invite.identityId,
+    profileId: invite.profileId,
+    grantId: invite.grantId,
+    ...(invite.label !== undefined ? { label: invite.label } : {}),
+    credential: invite.credential,
+    expiresAt: invite.expiresAt,
+  };
 }

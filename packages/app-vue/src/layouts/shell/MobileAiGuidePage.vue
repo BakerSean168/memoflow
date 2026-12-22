@@ -11,16 +11,22 @@ import {
   MOBILE_PAIRING_STORE_KEY,
   RUNTIME_SERVER_ADDRESS_KEY,
   type MobilePairingDeepLinkEvent,
+  type MobilePairingSessionStore,
+  type PairingScope,
 } from '../../di/keys';
 import { resolveMobileServerAddress } from './mobile-me-page';
 import { resolveMobileAiConnectionState, resolveMobileAiLoginTarget } from './mobile-ai-guide';
 import {
+  createPairingInviteSecretRecord,
   detectPairingInviteInputKind,
   isPairingExpired,
   looksLikePairingInviteInput,
   presentMobileAiPairing,
   resolveMobileAiGuideStateFromPairing,
+  resolveMobilePairingScope,
   type MobileAiPairingInviteRecord,
+  type MobileAiPairingRecordLike,
+  type MobileAiPairingView,
   type PairingInviteFailureView,
 } from './mobile-ai-desktop';
 
@@ -31,7 +37,7 @@ const router = useRouter();
 /** 当前服务器地址来源（切片 4 的宿主端口；打包壳的 https://localhost 不算真实服务器）。 */
 const runtimeServer = inject(RUNTIME_SERVER_ADDRESS_KEY, null);
 /** 配对凭据安全存储端口（#1690 B2-b；浏览器宿主可能不 provide）。 */
-const pairingStore = inject(MOBILE_PAIRING_STORE_KEY, null);
+const pairingStore: unknown = inject(MOBILE_PAIRING_STORE_KEY, null);
 /** 配对码严格解析端口（由 web 平台 pairing-invite.ts 实现）。 */
 const pairingParser = inject(MOBILE_PAIRING_PARSER_KEY, null);
 /** 配对深链结果端口（#1690 B2-b3；宿主把冷/热启动结果交过来，页面不碰 Capacitor）。 */
@@ -55,12 +61,49 @@ const connectionState = computed(() =>
 );
 
 // ── 配对凭据：只通过端口读写安全存储，不进入普通持久化状态 ──
-const pairingScope = computed(() => serverAddress.value ?? runtimeServer?.baseUrl ?? null);
-
-const pairingProfile = computed(
-  () => authStore.getIdentityId ?? authStore.currentIdentity?.id ?? 'default',
+// 存储定位 = 当前 MemoFlow 服务器 origin + 已解析账号身份；身份未解析时等待登录稳定。
+const pairingIdentity = computed(
+  () => authStore.getIdentityId ?? authStore.currentIdentity?.id ?? null,
 );
-const storedPairing = ref<MobileAiPairingInviteRecord | null>(null);
+const pairingScope = computed<PairingScope | null>(() =>
+  resolveMobilePairingScope({
+    serverOrigin: serverAddress.value ?? runtimeServer?.baseUrl ?? null,
+    identityId: pairingIdentity.value,
+  }),
+);
+
+interface LegacyPairingStore {
+  load(baseUrl: string, profile?: string): Promise<MobileAiPairingRecordLike | null>;
+  save(record: MobileAiPairingInviteRecord, profile?: string): Promise<void>;
+  clear(baseUrl: string, profile?: string): Promise<void>;
+}
+
+function resolveSessionPairingStore(store: unknown): MobilePairingSessionStore | null {
+  if (!store || typeof store !== 'object') return null;
+  const candidate = store as Partial<MobilePairingSessionStore>;
+  return typeof candidate.load === 'function' &&
+    typeof candidate.replace === 'function' &&
+    typeof candidate.clear === 'function'
+    ? (candidate as MobilePairingSessionStore)
+    : null;
+}
+
+function resolveLegacyPairingStore(store: unknown): LegacyPairingStore | null {
+  if (!store || typeof store !== 'object') return null;
+  const candidate = store as Partial<LegacyPairingStore>;
+  if (typeof (store as { replace?: unknown }).replace === 'function') return null;
+  return typeof candidate.load === 'function' &&
+    typeof candidate.save === 'function' &&
+    typeof candidate.clear === 'function'
+    ? (candidate as LegacyPairingStore)
+    : null;
+}
+
+const sessionPairingStore = resolveSessionPairingStore(pairingStore);
+const legacyPairingStore = resolveLegacyPairingStore(pairingStore);
+const hasPairingStore = sessionPairingStore !== null || legacyPairingStore !== null;
+
+const pairingView = ref<MobileAiPairingView>(presentMobileAiPairing(null));
 const pairingLoaded = ref(false);
 const pairingBusy = ref(false);
 const pairingError = ref<PairingInviteFailureView | null>(null);
@@ -74,12 +117,11 @@ const pairingInput = ref('');
 const desktopGuideState = computed(() =>
   resolveMobileAiGuideStateFromPairing({
     hasSession: authStore.isAuthenticated,
-    pairing: { paired: storedPairing.value !== null },
+    pairing: { paired: pairingView.value.added },
   }),
 );
 
-const pairingView = computed(() => presentMobileAiPairing(storedPairing.value));
-const pairingExpired = computed(() => isPairingExpired(storedPairing.value));
+const pairingExpired = computed(() => isPairingExpired(pairingView.value));
 const inputKind = computed(() => detectPairingInviteInputKind(pairingInput.value));
 const canSubmitPairing = computed(
   () => looksLikePairingInviteInput(pairingInput.value) && !pairingBusy.value,
@@ -88,23 +130,29 @@ const canSubmitPairing = computed(
 let loadRevision = 0;
 async function loadPairing(): Promise<void> {
   const revision = ++loadRevision;
-  if (!pairingStore || !pairingScope.value) {
-    storedPairing.value = null;
+  const scope = pairingScope.value;
+  if (!hasPairingStore || !scope) {
+    pairingView.value = presentMobileAiPairing(null);
     pairingLoaded.value = true;
     return;
   }
   try {
-    const record = await pairingStore.load(pairingScope.value, pairingProfile.value);
-    if (revision === loadRevision) storedPairing.value = record;
+    if (sessionPairingStore) {
+      const record = await sessionPairingStore.load(scope);
+      if (revision === loadRevision) pairingView.value = presentMobileAiPairing(record);
+    } else if (legacyPairingStore) {
+      const record = await legacyPairingStore.load(scope.serverOrigin, scope.identityId);
+      if (revision === loadRevision) pairingView.value = presentMobileAiPairing(record);
+    }
   } catch {
-    if (revision === loadRevision) storedPairing.value = null;
+    if (revision === loadRevision) pairingView.value = presentMobileAiPairing(null);
   } finally {
     if (revision === loadRevision) pairingLoaded.value = true;
   }
 }
 
 watch(
-  [pairingScope, pairingProfile],
+  pairingScope,
   () => {
     pairingError.value = null;
     void loadPairing();
@@ -117,7 +165,8 @@ async function submitPairingCode(): Promise<void> {
   const raw = pairingInput.value.trim();
   if (raw.length === 0) return;
   pairingError.value = null;
-  if (!pairingStore || !pairingScope.value) {
+  const scope = pairingScope.value;
+  if (!hasPairingStore || !scope) {
     pairingError.value = { kind: 'format' };
     return;
   }
@@ -130,7 +179,7 @@ async function submitPairingCode(): Promise<void> {
   }
   pairingBusy.value = true;
   try {
-    const record: MobileAiPairingInviteRecord = {
+    const invite: MobileAiPairingInviteRecord = {
       version: 1,
       baseUrl: parsed.invite.baseUrl,
       environmentId: parsed.invite.environmentId,
@@ -141,8 +190,14 @@ async function submitPairingCode(): Promise<void> {
       ...(parsed.invite.label !== undefined ? { label: parsed.invite.label } : {}),
       expiresAt: parsed.invite.expiresAt,
     };
-    await pairingStore.save(record, pairingProfile.value);
-    storedPairing.value = record;
+    if (sessionPairingStore) {
+      const record = createPairingInviteSecretRecord(invite);
+      await sessionPairingStore.replace(scope, record);
+      pairingView.value = presentMobileAiPairing(record);
+    } else if (legacyPairingStore) {
+      await legacyPairingStore.save(invite, scope.identityId);
+      pairingView.value = presentMobileAiPairing(invite);
+    }
     pairingInput.value = '';
   } catch {
     pairingError.value = { kind: 'format' };
@@ -183,17 +238,22 @@ onBeforeUnmount(() => {
 async function unpair(): Promise<void> {
   if (pairingBusy.value) return;
   pairingError.value = null;
-  if (!pairingStore || !pairingScope.value) {
-    storedPairing.value = null;
+  const scope = pairingScope.value;
+  if (!hasPairingStore || !scope) {
+    pairingView.value = presentMobileAiPairing(null);
     return;
   }
   pairingBusy.value = true;
   try {
-    await pairingStore.clear(pairingScope.value, pairingProfile.value);
+    if (sessionPairingStore) {
+      await sessionPairingStore.clear(scope);
+    } else if (legacyPairingStore) {
+      await legacyPairingStore.clear(scope.serverOrigin, scope.identityId);
+    }
   } catch {
     // 清除失败按仍保留处理，不伪造已解除。
   } finally {
-    storedPairing.value = null;
+    pairingView.value = presentMobileAiPairing(null);
     pairingBusy.value = false;
   }
 }
@@ -468,7 +528,7 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
         </div>
 
         <section
-          v-if="pairingLoaded && !pairingStore"
+          v-if="pairingLoaded && !hasPairingStore"
           class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
           data-testid="mobile-ai-pairing-unavailable"
         >
