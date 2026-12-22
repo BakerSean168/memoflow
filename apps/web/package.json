@@ -40,6 +40,7 @@
     "@memoflow/notification-contracts": "workspace:*",
     "@memoflow/notification-client": "workspace:*",
     "@memoflow/cloud-auth-contracts": "workspace:*",
+    "@memoflow/routine": "workspace:*",
     "@memoflow/routine-client": "workspace:*",
     "@memoflow/label": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",

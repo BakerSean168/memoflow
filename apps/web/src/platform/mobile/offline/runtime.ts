@@ -27,6 +27,7 @@ import { mobileDatabaseFilename } from './db-filename';
 import { MobilePowerSyncConnector } from './connector';
 import { error } from '@memoflow/transport-contracts/result';
 import type { composeTaskGoal } from './compose-task-goal';
+import type { composeRoutine } from './compose-routine';
 import type { composeGoal } from './compose-goal';
 import { boundIdentity } from './offline-context';
 import { createOfflineTaskClient } from './offline-task-client';
@@ -49,6 +50,7 @@ export interface MobileTaskOfflineRuntime {
   readonly dbFilename: string;
   readonly taskClient: ReturnType<typeof createOfflineTaskClient>;
   readonly goalClient?: Awaited<ReturnType<typeof composeGoal>>['client'];
+  readonly routineClient?: ReturnType<typeof composeRoutine>['client'];
   readonly taskInstance: TaskModuleInstance;
   readonly startupTiming: MobileTaskStartupTiming;
   isConnected(): boolean;
@@ -208,10 +210,11 @@ export async function initMobileTaskOffline(
 
   const activeIdentity = boundIdentity(identityAtBoot, options.getIdentityId);
   const identityScope = () => (disposed ? '' : activeIdentity());
+  let routine: ReturnType<typeof composeRoutine> | undefined;
   let linkage: ReturnType<typeof composeTaskGoal> | undefined;
 
   const invalidate = (
-    target: 'task-plan' | 'task-occurrence' | 'goal-home',
+    target: 'task-plan' | 'task-occurrence' | 'goal-home' | 'routine-upcoming',
     source: 'powersync' | 'reconnect',
   ) => {
     const state = getWebServerStateRuntime();
@@ -267,6 +270,7 @@ export async function initMobileTaskOffline(
         log('sync connector attached', { online, foreground });
         invalidateTask('reconnect');
         if (goal) invalidate('goal-home', 'reconnect');
+        routine?.reconnect();
       } catch (error) {
         connected = false;
         warn('sync connect failed; local database stays available', error);
@@ -315,6 +319,13 @@ export async function initMobileTaskOffline(
     for (const table of ['key_results', 'goal_records', 'goal_reviews']) {
       startWatch(`SELECT id, updated_at FROM ${table} ORDER BY id`, 'goal');
     }
+  }
+
+  try {
+    const { composeRoutine } = await import('./compose-routine');
+    routine = composeRoutine(electronDb, identityScope, requestSync, invalidate);
+  } catch (cause) {
+    warn('Routine offline initialization failed; existing modules remain available', cause);
   }
 
   const onForegroundChange = (isActive: boolean) => {
@@ -391,6 +402,7 @@ export async function initMobileTaskOffline(
     dbFilename,
     taskClient,
     goalClient: goal?.client,
+    routineClient: routine?.client,
     taskInstance,
     startupTiming,
     isConnected: () => connected,
@@ -407,6 +419,7 @@ export async function initMobileTaskOffline(
       if (disposed) return;
       disposed = true;
       if (currentRuntime === runtime) currentRuntime = null;
+      routine?.dispose();
       watchAbort.abort();
       const removing = appListener?.remove();
       if (typeof document !== 'undefined') {
