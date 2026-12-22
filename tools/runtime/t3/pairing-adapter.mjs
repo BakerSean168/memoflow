@@ -43,6 +43,7 @@ const T3_MANAGEMENT_SCOPES = new Set([
 ]);
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
+const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
 
 export class PairingAdapterError extends Error {
   constructor(code, message) {
@@ -374,7 +375,7 @@ export function createLockedUpstreamPairingTransport({
   now = () => Date.now(),
 } = {}) {
   requireString(httpBaseUrl, 'httpBaseUrl');
-  requireString(credential, 'credential');
+  if (typeof credential !== 'function') requireString(credential, 'credential');
   requireString(expectedEnvironmentId, 'expectedEnvironmentId');
   if (typeof fetchImpl !== 'function') {
     throw new PairingAdapterError('PAIRING_INPUT_INVALID', 'fetch is required');
@@ -388,6 +389,7 @@ export function createLockedUpstreamPairingTransport({
   let bearer;
   let bearerExpiresAt = 0;
   let bearerPromise;
+  let lastSubjectToken;
 
   function assertOpen() {
     if (closed) {
@@ -412,11 +414,19 @@ export function createLockedUpstreamPairingTransport({
   }
 
   async function exchangeBearer() {
+    // The desktop bootstrap credential is derived from a time window, so a
+    // caller-supplied source must be resolved on every exchange instead of
+    // treating the credential captured at startup as permanently valid.
+    const subjectToken = requireString(
+      typeof credential === 'function' ? await credential() : credential,
+      'credential',
+    );
+    lastSubjectToken = subjectToken;
     const body = new URLSearchParams({
       grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
-      subject_token: credential,
+      subject_token: subjectToken,
       subject_token_type: 'urn:t3:params:oauth:token-type:environment-bootstrap',
-      requested_token_type: 'urn:t3:params:oauth:token-type:access_token',
+      requested_token_type: ACCESS_TOKEN_TYPE,
       client_label: 'MemoFlow desktop pairing',
       client_device_type: 'desktop',
     });
@@ -438,6 +448,12 @@ export function createLockedUpstreamPairingTransport({
       throw new PairingAdapterError(
         'PAIRING_UPSTREAM_INVALID',
         'T3 returned an invalid access token',
+      );
+    }
+    if (result.issued_token_type !== ACCESS_TOKEN_TYPE) {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an unexpected token type',
       );
     }
     const expiresIn =
@@ -483,7 +499,7 @@ export function createLockedUpstreamPairingTransport({
         'T3 returned an invalid pairing credential',
       );
     }
-    if (issued.credential === credential || issued.credential === token) {
+    if (issued.credential === lastSubjectToken || issued.credential === token) {
       throw new PairingAdapterError(
         'PAIRING_UPSTREAM_INVALID',
         'T3 pairing response returned a desktop credential',
@@ -568,6 +584,7 @@ export function createLockedUpstreamPairingTransport({
     bearer = undefined;
     bearerExpiresAt = 0;
     bearerPromise = undefined;
+    lastSubjectToken = undefined;
   }
 
   return {
