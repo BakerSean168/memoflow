@@ -1,0 +1,470 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import {
+  PairingAdapterError,
+  T3_STANDARD_CLIENT_SCOPES,
+  createLockedUpstreamPairingTransport,
+  createPairingAdapter,
+  resolveDesktopT3Network,
+  validateRestrictedPairingScopes,
+} from './pairing-adapter.mjs';
+
+function createFakeGrantStore({ now = () => 1_700_000_000_000, ttlMs = 5 * 60 * 1000 } = {}) {
+  let sequence = 0;
+  const grants = new Map();
+  const calls = { issue: [], list: 0, revoke: [], close: 0 };
+
+  const store = {
+    now,
+    ttlMs,
+    calls,
+    advances(ms) {
+      const initial = now() + ms;
+      store.now = () => initial;
+    },
+    setNow(value) {
+      store.now = () => value;
+    },
+    activeRows() {
+      return [...grants.values()]
+        .filter((grant) => !grant.consumed && !grant.revoked && grant.expiresAtMs > store.now())
+        .map((grant) => ({
+          id: grant.id,
+          scopes: grant.scopes,
+          permissions: grant.scopes,
+          subject: 'one-time-token',
+          ...(grant.label ? { label: grant.label } : {}),
+          createdAt: new Date(grant.createdAtMs).toISOString(),
+          expiresAt: new Date(grant.expiresAtMs).toISOString(),
+        }))
+        .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    },
+    consume(credential) {
+      const grant = [...grants.values()].find((entry) => entry.credential === credential);
+      if (!grant || grant.consumed) {
+        throw new PairingAdapterError(
+          'UNKNOWN_BOOTSTRAP_CREDENTIAL',
+          'Unknown bootstrap credential',
+        );
+      }
+      if (grant.revoked) {
+        throw new PairingAdapterError(
+          'UNAVAILABLE_BOOTSTRAP_CREDENTIAL',
+          'Bootstrap credential is no longer available',
+        );
+      }
+      if (grant.expiresAtMs <= store.now()) {
+        throw new PairingAdapterError(
+          'EXPIRED_BOOTSTRAP_CREDENTIAL',
+          'Bootstrap credential expired',
+        );
+      }
+      grant.consumed = true;
+      return {
+        method: 'one-time-token',
+        scopes: grant.scopes,
+        subject: 'one-time-token',
+        ...(grant.label ? { label: grant.label } : {}),
+        expiresAt: new Date(grant.expiresAtMs).toISOString(),
+      };
+    },
+    upstream: {
+      async issueOneTimeToken(input) {
+        calls.issue.push(input);
+        sequence += 1;
+        const id = `grant-${sequence}`;
+        const credential = `ABCDEFGHJKLM${String(sequence).padStart(2, '0')}`;
+        const createdAtMs = store.now();
+        const expiresAtMs = createdAtMs + store.ttlMs;
+        grants.set(id, {
+          id,
+          credential,
+          scopes: [...input.scopes],
+          label: input.label,
+          createdAtMs,
+          expiresAtMs,
+          consumed: false,
+          revoked: false,
+        });
+        return {
+          id,
+          credential,
+          ...(input.label ? { label: input.label } : {}),
+          expiresAt: new Date(expiresAtMs).toISOString(),
+        };
+      },
+      async listActive() {
+        calls.list += 1;
+        return store.activeRows();
+      },
+      async revoke(id) {
+        calls.revoke.push(id);
+        const grant = grants.get(id);
+        if (!grant || grant.consumed || grant.revoked) return false;
+        grant.revoked = true;
+        return true;
+      },
+      async close() {
+        calls.close += 1;
+      },
+    },
+  };
+  return store;
+}
+
+const binding = Object.freeze({
+  profileId: 'profile-a',
+  identityId: 'identity-a',
+  environmentId: 'environment-a',
+});
+
+test('defaults to loopback listening and requires an explicit opt-in for remote reachability', () => {
+  assert.deepEqual(resolveDesktopT3Network(), {
+    listenHost: '127.0.0.1',
+    baseUrlHost: '127.0.0.1',
+    remoteReachable: false,
+  });
+  assert.deepEqual(resolveDesktopT3Network({ remoteAccessEnabled: false }), {
+    listenHost: '127.0.0.1',
+    baseUrlHost: '127.0.0.1',
+    remoteReachable: false,
+  });
+  assert.deepEqual(resolveDesktopT3Network({ remoteAccessEnabled: true }), {
+    listenHost: '0.0.0.0',
+    baseUrlHost: '127.0.0.1',
+    remoteReachable: true,
+  });
+});
+
+test('refuses missing, management and full-standard pairing scopes', () => {
+  assert.throws(() => validateRestrictedPairingScopes(undefined), /explicit restricted/);
+  assert.throws(() => validateRestrictedPairingScopes([]), /explicit restricted/);
+  assert.throws(
+    () => validateRestrictedPairingScopes([...T3_STANDARD_CLIENT_SCOPES]),
+    /full T3 standard/,
+  );
+  assert.throws(() => validateRestrictedPairingScopes(['access:write']), /management scope/);
+  assert.throws(() => validateRestrictedPairingScopes(['relay:configure']), /management scope/);
+  assert.throws(() => validateRestrictedPairingScopes(['not-a-scope']), /known T3/);
+  assert.throws(
+    () => validateRestrictedPairingScopes(['orchestration:read', 'orchestration:read']),
+    /unique/,
+  );
+  assert.deepEqual(validateRestrictedPairingScopes(['orchestration:read']), ['orchestration:read']);
+});
+
+test('creates restricted one-time grants bound to the profile, identity and environment', async () => {
+  const store = createFakeGrantStore();
+  const adapter = createPairingAdapter({
+    binding,
+    upstream: store.upstream,
+    isActive: () => true,
+  });
+
+  const grant = await adapter.createGrant({
+    scopes: ['orchestration:read', 'orchestration:operate'],
+    label: 'phone',
+  });
+  assert.equal(grant.id, 'grant-1');
+  assert.equal(grant.profileId, 'profile-a');
+  assert.equal(grant.identityId, 'identity-a');
+  assert.equal(grant.environmentId, 'environment-a');
+  assert.deepEqual(grant.scopes, ['orchestration:read', 'orchestration:operate']);
+  assert.equal(grant.label, 'phone');
+  assert.notEqual(grant.credential, 'desktop-bootstrap-credential');
+  assert.deepEqual(store.calls.issue[0], {
+    scopes: ['orchestration:read', 'orchestration:operate'],
+    label: 'phone',
+  });
+
+  const listed = await adapter.listGrants();
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].id, grant.id);
+  assert.equal('credential' in listed[0], false);
+  assert.equal(listed[0].profileId, 'profile-a');
+  assert.equal(listed[0].identityId, 'identity-a');
+  assert.equal(listed[0].environmentId, 'environment-a');
+
+  await assert.rejects(
+    adapter.createGrant({ scopes: [...T3_STANDARD_CLIENT_SCOPES] }),
+    /full T3 standard/,
+  );
+  await assert.rejects(adapter.createGrant({}), /explicit restricted/);
+  assert.equal(store.calls.issue.length, 1);
+});
+
+test('preserves upstream grant expiry, single consumption and revocation', async () => {
+  const store = createFakeGrantStore();
+  const adapter = createPairingAdapter({ binding, upstream: store.upstream });
+
+  const expiring = await adapter.createGrant({ scopes: ['orchestration:read'] });
+  store.advances(5 * 60 * 1000);
+  assert.throws(() => store.consume(expiring.credential), /expired/);
+  assert.deepEqual(await adapter.listGrants(), []);
+
+  const singleUse = await adapter.createGrant({ scopes: ['orchestration:read'] });
+  assert.equal(store.consume(singleUse.credential).method, 'one-time-token');
+  assert.throws(() => store.consume(singleUse.credential), /Unknown bootstrap credential/);
+  assert.deepEqual(await adapter.listGrants(), []);
+
+  const revoked = await adapter.createGrant({ scopes: ['orchestration:read'] });
+  assert.equal(await adapter.revokeGrant(revoked.id), true);
+  assert.throws(() => store.consume(revoked.credential), /no longer available/);
+  assert.equal(await adapter.revokeGrant(revoked.id), false);
+  assert.deepEqual(await adapter.listGrants(), []);
+});
+
+test('rejects management for an unlocked guard and revokes grants on dispose', async () => {
+  const store = createFakeGrantStore();
+  let unlocked = true;
+  const adapter = createPairingAdapter({
+    binding,
+    upstream: store.upstream,
+    isActive: () => unlocked,
+  });
+
+  unlocked = false;
+  await assert.rejects(
+    adapter.createGrant({ scopes: ['orchestration:read'] }),
+    (error) => error instanceof PairingAdapterError && error.code === 'PROFILE_UNAVAILABLE',
+  );
+  await assert.rejects(
+    adapter.listGrants(),
+    (error) => error instanceof PairingAdapterError && error.code === 'PROFILE_UNAVAILABLE',
+  );
+  assert.equal(store.calls.issue.length, 0);
+
+  unlocked = true;
+  const grant = await adapter.createGrant({ scopes: ['orchestration:read'] });
+  assert.equal(store.consume(grant.credential).subject, 'one-time-token');
+  const pending = await adapter.createGrant({ scopes: ['orchestration:read'] });
+
+  const report = await adapter.dispose();
+  assert.deepEqual(report, { revoked: 1, failed: 0 });
+  assert.equal(store.calls.close, 1);
+  assert.throws(() => store.consume(pending.credential), /no longer available/);
+  await assert.rejects(adapter.createGrant({ scopes: ['orchestration:read'] }), /closed/);
+  assert.deepEqual(await adapter.dispose(), { revoked: 1, failed: 0 });
+  assert.equal(store.calls.close, 1);
+});
+
+test('switching profiles rejects the old adapter and invalidates its grants', async () => {
+  const store = createFakeGrantStore();
+  let currentProfileId = 'profile-a';
+  const isCurrent = () => currentProfileId === 'profile-a';
+  const oldAdapter = createPairingAdapter({
+    binding,
+    upstream: store.upstream,
+    isActive: isCurrent,
+  });
+  const grant = await oldAdapter.createGrant({ scopes: ['orchestration:read'] });
+
+  currentProfileId = 'profile-b';
+  const unavailable = (error) =>
+    error instanceof PairingAdapterError && error.code === 'PROFILE_UNAVAILABLE';
+  await assert.rejects(oldAdapter.createGrant({ scopes: ['orchestration:read'] }), unavailable);
+  await assert.rejects(oldAdapter.listGrants(), unavailable);
+  await assert.rejects(oldAdapter.revokeGrant(grant.id), unavailable);
+  assert.equal(store.calls.issue.length, 1);
+
+  const report = await oldAdapter.dispose();
+  assert.deepEqual(report, { revoked: 1, failed: 0 });
+  assert.throws(() => store.consume(grant.credential), /no longer available/);
+
+  const nextAdapter = createPairingAdapter({
+    binding: {
+      profileId: 'profile-b',
+      identityId: 'identity-b',
+      environmentId: 'environment-a',
+    },
+    upstream: store.upstream,
+    isActive: () => currentProfileId === 'profile-b',
+  });
+  assert.deepEqual(await nextAdapter.listGrants(), []);
+  const nextGrant = await nextAdapter.createGrant({ scopes: ['orchestration:read'] });
+  assert.equal(nextGrant.profileId, 'profile-b');
+  assert.equal(nextGrant.identityId, 'identity-b');
+  assert.equal(nextGrant.credential.length > 0, true);
+  await nextAdapter.dispose();
+});
+
+async function readBody(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+test('locked upstream transport uses token exchange, restricted payloads and never returns bootstrap credentials', async () => {
+  const requests = [];
+  let pairingCredential = 'PAIR12345678';
+  const server = createServer(async (request, response) => {
+    const body = await readBody(request);
+    requests.push({
+      method: request.method,
+      url: request.url,
+      authorization: request.headers.authorization,
+      contentType: request.headers['content-type'],
+      body,
+    });
+    response.setHeader('content-type', 'application/json');
+    if (request.method === 'POST' && request.url === '/oauth/token') {
+      response.end(
+        JSON.stringify({
+          access_token: 'admin-bearer-token',
+          issued_token_type: 'urn:t3:params:oauth:token-type:access_token',
+          token_type: 'Bearer',
+          expires_in: 3600,
+          scope: 'orchestration:read access:write',
+        }),
+      );
+      return;
+    }
+    if (request.method === 'POST' && request.url === '/api/auth/pairing-token') {
+      response.end(
+        JSON.stringify({
+          id: 'grant-http-1',
+          credential: pairingCredential,
+          expiresAt: '2026-12-23T12:05:00.000Z',
+        }),
+      );
+      return;
+    }
+    if (request.method === 'POST' && request.url === '/api/auth/pairing-links/revoke') {
+      response.end(JSON.stringify({ revoked: true }));
+      return;
+    }
+    response.statusCode = 404;
+    response.end(JSON.stringify({ error: 'not_found' }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  const httpBaseUrl = `http://127.0.0.1:${port}`;
+  let listCalls = 0;
+  let transport;
+  try {
+    transport = createLockedUpstreamPairingTransport({
+      httpBaseUrl,
+      credential: 'desktop-bootstrap-secret',
+      expectedEnvironmentId: 'environment-a',
+      listActiveImpl: async ({ expectedEnvironmentId }) => {
+        listCalls += 1;
+        assert.equal(expectedEnvironmentId, 'environment-a');
+        return [
+          {
+            id: 'grant-http-1',
+            permissions: ['orchestration:read'],
+            scopes: ['orchestration:read'],
+            subject: 'one-time-token',
+            label: 'phone',
+            createdAt: 1_700_000_000_000,
+            expiresAt: { epochMillis: 1_700_000_300_000 },
+            credential: 'must-not-leak',
+          },
+        ];
+      },
+    });
+    const adapter = createPairingAdapter({
+      binding,
+      upstream: transport,
+      isActive: () => true,
+    });
+
+    const grant = await adapter.createGrant({
+      scopes: ['orchestration:read'],
+      label: 'phone',
+    });
+    assert.equal(grant.id, 'grant-http-1');
+    assert.equal(grant.credential, 'PAIR12345678');
+    assert.notEqual(grant.credential, 'desktop-bootstrap-secret');
+    assert.notEqual(grant.credential, 'admin-bearer-token');
+
+    const tokenRequest = requests.find((entry) => entry.url === '/oauth/token');
+    const form = new URLSearchParams(tokenRequest.body);
+    assert.equal(form.get('grant_type'), 'urn:ietf:params:oauth:grant-type:token-exchange');
+    assert.equal(form.get('subject_token'), 'desktop-bootstrap-secret');
+    assert.equal(
+      form.get('subject_token_type'),
+      'urn:t3:params:oauth:token-type:environment-bootstrap',
+    );
+    assert.equal(form.get('requested_token_type'), 'urn:t3:params:oauth:token-type:access_token');
+
+    const issueRequest = requests.find((entry) => entry.url === '/api/auth/pairing-token');
+    assert.equal(issueRequest.authorization, 'Bearer admin-bearer-token');
+    assert.deepEqual(JSON.parse(issueRequest.body), {
+      scopes: ['orchestration:read'],
+      label: 'phone',
+    });
+
+    const listed = await adapter.listGrants();
+    assert.equal(listCalls, 1);
+    assert.equal(listed[0].id, 'grant-http-1');
+    assert.equal(listed[0].createdAt, '2023-11-14T22:13:20.000Z');
+    assert.equal(listed[0].expiresAt, '2023-11-14T22:18:20.000Z');
+    assert.equal('credential' in listed[0], false);
+
+    assert.equal(await adapter.revokeGrant('grant-http-1'), true);
+    const revokeRequest = requests.find((entry) => entry.url === '/api/auth/pairing-links/revoke');
+    assert.deepEqual(JSON.parse(revokeRequest.body), { id: 'grant-http-1' });
+    assert.equal(requests.filter((entry) => entry.url === '/oauth/token').length, 1);
+
+    const beforeRejected = requests.length;
+    await assert.rejects(
+      transport.issueOneTimeToken({ scopes: [...T3_STANDARD_CLIENT_SCOPES] }),
+      /full T3 standard/,
+    );
+    assert.equal(requests.length, beforeRejected);
+    await adapter.dispose();
+    await assert.rejects(transport.listActive(), /closed/);
+  } finally {
+    await transport?.close?.().catch(() => undefined);
+    server.close();
+    await once(server, 'close');
+  }
+});
+
+test('locked upstream transport refuses a response replaying the desktop bootstrap credential', async () => {
+  const server = createServer(async (request, response) => {
+    await readBody(request);
+    response.setHeader('content-type', 'application/json');
+    if (request.url === '/oauth/token') {
+      response.end(
+        JSON.stringify({
+          access_token: 'admin-bearer-token',
+          issued_token_type: 'urn:t3:params:oauth:token-type:access_token',
+          token_type: 'Bearer',
+          expires_in: 3600,
+          scope: 'access:write',
+        }),
+      );
+      return;
+    }
+    response.end(
+      JSON.stringify({
+        id: 'grant-leak',
+        credential: 'desktop-bootstrap-secret',
+        expiresAt: '2026-12-23T12:05:00.000Z',
+      }),
+    );
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  const transport = createLockedUpstreamPairingTransport({
+    httpBaseUrl: `http://127.0.0.1:${port}`,
+    credential: 'desktop-bootstrap-secret',
+    expectedEnvironmentId: 'environment-a',
+  });
+  try {
+    await assert.rejects(
+      transport.issueOneTimeToken({ scopes: ['orchestration:read'] }),
+      /returned a desktop credential/,
+    );
+  } finally {
+    await transport.close();
+    server.close();
+    await once(server, 'close');
+  }
+});

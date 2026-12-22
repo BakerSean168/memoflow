@@ -7,7 +7,14 @@ import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import path from 'node:path';
 
-import { bootstrapToken, connect, verifyLaunch } from './adapter.mjs';
+import {
+  bootstrapToken,
+  connect,
+  createLockedUpstreamPairingTransport,
+  createPairingAdapter,
+  resolveDesktopT3Network,
+  verifyLaunch,
+} from './adapter.mjs';
 
 const host = '127.0.0.1';
 async function canListen(port) {
@@ -48,6 +55,8 @@ export async function openProfile({
   signal,
   shellEnvironmentPrepared = false,
   testClient = false,
+  remoteAccessEnabled = false,
+  pairing,
   businessTools,
 }) {
   signal.throwIfAborted();
@@ -55,7 +64,8 @@ export async function openProfile({
   await mkdir(t3Home, { recursive: true, mode: 0o700 });
   if ((await lstat(t3Home)).isSymbolicLink()) throw new Error('Invalid T3 home');
   const port = await selectPort(t3Home);
-  const httpBaseUrl = 'http://' + host + ':' + port;
+  const network = resolveDesktopT3Network({ remoteAccessEnabled });
+  const httpBaseUrl = 'http://' + network.baseUrlHost + ':' + port;
   const desktopReadinessSecret = randomBytes(32).toString('hex');
   const desktopBootstrapSecret = randomBytes(32).toString('hex');
   const desktopBootstrapToken = await bootstrapToken(desktopBootstrapSecret);
@@ -87,9 +97,14 @@ export async function openProfile({
   child.once('error', (error) => controller.abort(error));
   const lifetime = AbortSignal.any([signal, controller.signal]);
   const drainBusiness = bindBusinessHost(child, businessTools, lifetime);
+  let pairingAdapter;
   let stopping;
   const stop = () => (stopping ??= Promise.resolve().then(terminate));
   async function terminate() {
+    if (pairingAdapter) {
+      await pairingAdapter.dispose().catch(() => undefined);
+      pairingAdapter = undefined;
+    }
     controller.abort();
     if (child.pid && child.exitCode === null && !child.signalCode) {
       if (process.platform === 'win32') {
@@ -126,7 +141,7 @@ export async function openProfile({
         noBrowser: true,
         port,
         t3Home,
-        host,
+        host: network.listenHost,
         desktopBootstrapToken,
         desktopBootstrapSecret,
         desktopReadinessSecret,
@@ -139,6 +154,21 @@ export async function openProfile({
     if (!testClient) {
       const environmentId = await connect(httpBaseUrl, desktopBootstrapToken, startup);
       startup.throwIfAborted();
+      if (pairing) {
+        pairingAdapter = createPairingAdapter({
+          binding: {
+            profileId: pairing.profileId,
+            identityId: pairing.identityId,
+            environmentId,
+          },
+          upstream: createLockedUpstreamPairingTransport({
+            httpBaseUrl,
+            credential: desktopBootstrapToken,
+            expectedEnvironmentId: environmentId,
+          }),
+        });
+      }
+      const pairingConnection = pairingAdapter;
       const closed = new Promise((resolve) => {
         lifetime.addEventListener('abort', () => resolve(stop()), { once: true });
       });
@@ -148,6 +178,7 @@ export async function openProfile({
         signal: lifetime,
         closed,
         close: stop,
+        ...(pairingConnection ? { pairing: pairingConnection } : {}),
         async authenticate(browserSession) {
           lifetime.throwIfAborted();
           const credential = await bootstrapToken(desktopBootstrapSecret);
