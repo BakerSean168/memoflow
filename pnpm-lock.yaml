@@ -1234,6 +1234,9 @@ importers:
       '@memoflow/label':
         specifier: workspace:*
         version: link:../../packages/label
+      '@memoflow/notification':
+        specifier: workspace:*
+        version: link:../../packages/notification
       '@memoflow/notification-client':
         specifier: workspace:*
         version: link:../../packages/notification-client
