@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { encodeIsoInstant } from '@memoflow/time';
 import {

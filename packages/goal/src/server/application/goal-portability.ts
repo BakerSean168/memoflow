@@ -27,28 +27,28 @@ import {
 } from './goal-portability-ids';
 import { assertExistingGoalMatchesPortableDefinition } from './goal-portability-replay';
 
-function bindGoalReferences(
+async function bindGoalReferences(
   context: PortableCapabilityExecutionContext,
   goal: GoalPortableDefinitionV3,
   id: string,
-): void {
+): Promise<void> {
   context.references.bindImportedReference(goal.ref, id);
   for (const keyResult of goal.keyResults) {
     context.references.bindImportedReference(
       keyResult.ref,
-      deterministicKeyResultId(context.identityId, keyResult.ref),
+      await deterministicKeyResultId(context.identityId, keyResult.ref),
     );
   }
   for (const record of goal.records) {
     context.references.bindImportedReference(
       record.ref,
-      deterministicRecordId(context.identityId, record.ref),
+      await deterministicRecordId(context.identityId, record.ref),
     );
   }
   for (const review of goal.reviews) {
     context.references.bindImportedReference(
       review.ref,
-      deterministicReviewId(context.identityId, review.ref),
+      await deterministicReviewId(context.identityId, review.ref),
     );
   }
 }
@@ -264,11 +264,11 @@ export class GoalPortableCapability implements PortableCapability<GoalPortablePa
     let created = 0;
     let skipped = 0;
     for (const goal of target.goals) {
-      const id = deterministicGoalId(context.identityId, goal.ref);
+      const id = await deterministicGoalId(context.identityId, goal.ref);
       const current = await this.portability.getGoalSnapshot(id, context.identityId);
       const labelIds = resolveDryRunLabelIds(goal, context);
       if (current) {
-        assertExistingGoalMatchesPortableDefinition(current, goal, labelIds);
+        await assertExistingGoalMatchesPortableDefinition(current, goal, labelIds);
         skipped += 1;
       } else {
         created += 1;
@@ -279,7 +279,7 @@ export class GoalPortableCapability implements PortableCapability<GoalPortablePa
       // mutation-capable call. These bindings are predictions on the operation-local
       // registry only; dry-run never mutates persistence. An already bound ref is
       // re-bound to the same deterministic prediction, so replay stays idempotent.
-      bindGoalReferences(context, goal, id);
+      await bindGoalReferences(context, goal, id);
     }
     return {
       created,
@@ -299,8 +299,17 @@ export class GoalPortableCapability implements PortableCapability<GoalPortablePa
     let created = 0;
     let skipped = 0;
 
+    const keyResultIdCache = new Map<string, string>();
+    const keyResultId = async (ref: PortableReferenceV3): Promise<string> => {
+      const cached = keyResultIdCache.get(ref);
+      if (cached !== undefined) return cached;
+      const resolved = await deterministicKeyResultId(context.identityId, ref);
+      keyResultIdCache.set(ref, resolved);
+      return resolved;
+    };
+
     for (const goal of target.goals) {
-      const id = deterministicGoalId(context.identityId, goal.ref);
+      const id = await deterministicGoalId(context.identityId, goal.ref);
       const labelIds = goal.labelRefs.map((ref) =>
         context.references.resolveImportedReference(ref),
       );
@@ -316,64 +325,73 @@ export class GoalPortableCapability implements PortableCapability<GoalPortablePa
         target: goal.target ?? undefined,
         reminderConfig: goal.reminderConfig,
         labelIds,
-        initialKeyResults: goal.keyResults.map((keyResult) => ({
-          id: deterministicKeyResultId(context.identityId, keyResult.ref) as never,
-          title: keyResult.title,
-          description: keyResult.description,
-          calculationMethod: keyResult.calculationMethod,
-          initialValue: keyResult.initialValue,
-          currentValue: keyResult.currentValue,
-          trackingBaseValue: keyResult.trackingBaseValue,
-          targetValue: keyResult.targetValue,
-          target: keyResult.target,
-          unit: keyResult.unit,
-          weight: keyResult.weight,
-        })),
-        records: goal.records.map((record) => ({
-          id: deterministicRecordId(context.identityId, record.ref) as never,
-          keyResultId: deterministicKeyResultId(context.identityId, record.keyResultRef) as never,
-          value: record.value,
-          note: record.note,
-          sourceType: null,
-          sourceId: null,
-          recordedAt: record.recordedAt,
-          createdAt: record.recordedAt,
-          updatedAt: record.recordedAt,
-        })),
-        reviews: goal.reviews.map((review) => ({
-          id: deterministicReviewId(context.identityId, review.ref) as never,
-          reflection: review.reflection,
-          challenges: review.challenges,
-          adjustments: review.adjustments,
-          reviewedAt: review.reviewedAt,
-          createdAt: review.reviewedAt,
-          updatedAt: review.reviewedAt,
-          systemContext: {
-            ...review.systemContext,
-            signals: review.systemContext.signals.map((signal) =>
-              signal.kind === 'key-result-movement'
-                ? {
-                    ...signal,
-                    evidence: signal.evidence.map(({ keyResultRef, ...item }) => ({
-                      ...item,
-                      keyResultId: deterministicKeyResultId(context.identityId, keyResultRef),
-                    })),
-                  }
-                : signal,
-            ),
-            keyResults: review.systemContext.keyResults.map((keyResult) => ({
-              ...keyResult,
-              keyResultId: deterministicKeyResultId(
-                context.identityId,
-                keyResult.keyResultRef,
-              ) as never,
-            })),
-          } as never,
-        })),
+        initialKeyResults: await Promise.all(
+          goal.keyResults.map(async (keyResult) => ({
+            id: (await keyResultId(keyResult.ref)) as never,
+            title: keyResult.title,
+            description: keyResult.description,
+            calculationMethod: keyResult.calculationMethod,
+            initialValue: keyResult.initialValue,
+            currentValue: keyResult.currentValue,
+            trackingBaseValue: keyResult.trackingBaseValue,
+            targetValue: keyResult.targetValue,
+            target: keyResult.target,
+            unit: keyResult.unit,
+            weight: keyResult.weight,
+          })),
+        ),
+        records: await Promise.all(
+          goal.records.map(async (record) => ({
+            id: (await deterministicRecordId(context.identityId, record.ref)) as never,
+            keyResultId: (await keyResultId(record.keyResultRef)) as never,
+            value: record.value,
+            note: record.note,
+            sourceType: null,
+            sourceId: null,
+            recordedAt: record.recordedAt,
+            createdAt: record.recordedAt,
+            updatedAt: record.recordedAt,
+          })),
+        ),
+        reviews: await Promise.all(
+          goal.reviews.map(async (review) => ({
+            id: (await deterministicReviewId(context.identityId, review.ref)) as never,
+            reflection: review.reflection,
+            challenges: review.challenges,
+            adjustments: review.adjustments,
+            reviewedAt: review.reviewedAt,
+            createdAt: review.reviewedAt,
+            updatedAt: review.reviewedAt,
+            systemContext: {
+              ...review.systemContext,
+              signals: await Promise.all(
+                review.systemContext.signals.map(async (signal) =>
+                  signal.kind === 'key-result-movement'
+                    ? {
+                        ...signal,
+                        evidence: await Promise.all(
+                          signal.evidence.map(async ({ keyResultRef, ...item }) => ({
+                            ...item,
+                            keyResultId: await keyResultId(keyResultRef),
+                          })),
+                        ),
+                      }
+                    : signal,
+                ),
+              ),
+              keyResults: await Promise.all(
+                review.systemContext.keyResults.map(async (keyResult) => ({
+                  ...keyResult,
+                  keyResultId: (await keyResultId(keyResult.keyResultRef)) as never,
+                })),
+              ),
+            } as never,
+          })),
+        ),
       };
       let lifecycleState: GoalLifecycleState;
       if (existing) {
-        assertExistingGoalMatchesPortableDefinition(existing, goal, labelIds);
+        await assertExistingGoalMatchesPortableDefinition(existing, goal, labelIds);
         skipped += 1;
         lifecycleState = {
           goalId: existing.id,
@@ -391,7 +409,7 @@ export class GoalPortableCapability implements PortableCapability<GoalPortablePa
         if (!committed) {
           throw new Error(`goals@3 portable goal was not persisted: ${goal.ref}`);
         }
-        assertExistingGoalMatchesPortableDefinition(committed, goal, labelIds);
+        await assertExistingGoalMatchesPortableDefinition(committed, goal, labelIds);
         lifecycleState = {
           goalId: receipt.goalId,
           goalVersion: receipt.goalVersion,
@@ -400,7 +418,7 @@ export class GoalPortableCapability implements PortableCapability<GoalPortablePa
         };
       }
 
-      bindGoalReferences(context, goal, lifecycleState.goalId);
+      await bindGoalReferences(context, goal, lifecycleState.goalId);
       await transitionGoal(this.api, goal, context, lifecycleState);
     }
 

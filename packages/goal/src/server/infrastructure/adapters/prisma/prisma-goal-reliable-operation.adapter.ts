@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import type { PrismaClient, OutboxMessage as PrismaOutboxMessage } from '@memoflow/database';
 import {
   assertValidBusinessOperationReceipt,
