@@ -15,6 +15,7 @@ export type {
   TaskRuntimeContributionsInput,
 } from '../server/infrastructure/task.module';
 export { createTaskPowerSyncRepositories } from '../server/infrastructure/powersync';
+export { PowerSyncTaskBindingReadPort } from '../server/infrastructure/adapters/powersync/powersync-task-binding-read-port';
 export { createTaskRuntimeContribution } from '../server/infrastructure/runtime/task.runtime';
 export { normalizeTaskRuntimeContributions } from '../server/infrastructure/normalize-runtime-contributions';
 export type { TaskApplicationPort } from '../server/application';
