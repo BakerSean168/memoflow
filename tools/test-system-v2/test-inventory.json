@@ -2890,6 +2890,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/offline/offline-schedule-client.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/offline/offline-service.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13554,7 +13562,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 26
+      "fileCount": 27
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14650,7 +14658,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1217,
+    "unit": 1218,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,

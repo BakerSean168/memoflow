@@ -112,10 +112,13 @@ const routineService = createOfflineService(
   () => getMobileTaskOfflineRuntime()?.routineClient,
 );
 
-const scheduleService = createLazyService(async () => {
-  const { createScheduleHttpClient } = await import('@memoflow/schedule-client');
-  return createScheduleHttpClient(getResultHttpClient());
-});
+const scheduleService = createOfflineService(
+  async () => {
+    const { createScheduleHttpClient } = await import('@memoflow/schedule-client');
+    return createScheduleHttpClient(getResultHttpClient());
+  },
+  () => getMobileTaskOfflineRuntime()?.scheduleClient,
+);
 
 const settingService = createLazyService(async () => {
   const { createSettingHttpClient } = await import('@memoflow/setting-client');
