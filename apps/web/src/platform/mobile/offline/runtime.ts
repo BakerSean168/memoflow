@@ -27,6 +27,7 @@ import { mobileDatabaseFilename } from './db-filename';
 import { MobilePowerSyncConnector } from './connector';
 import { error } from '@memoflow/transport-contracts/result';
 import type { composeTaskGoal } from './compose-task-goal';
+import type { composeRoutine } from './compose-routine';
 import type { composeGoal } from './compose-goal';
 import type { composeSchedule } from './compose-schedule';
 import type { composeNotification } from './compose-notification';
@@ -51,6 +52,7 @@ export interface MobileTaskOfflineRuntime {
   readonly dbFilename: string;
   readonly taskClient: ReturnType<typeof createOfflineTaskClient>;
   readonly goalClient?: Awaited<ReturnType<typeof composeGoal>>['client'];
+  readonly routineClient?: ReturnType<typeof composeRoutine>['client'];
   readonly scheduleClient?: Awaited<ReturnType<typeof composeSchedule>>['client'];
   readonly notificationClient?: Awaited<ReturnType<typeof composeNotification>>['client'];
   readonly taskInstance: TaskModuleInstance;
@@ -212,12 +214,19 @@ export async function initMobileTaskOffline(
 
   const activeIdentity = boundIdentity(identityAtBoot, options.getIdentityId);
   const identityScope = () => (disposed ? '' : activeIdentity());
+  let routine: ReturnType<typeof composeRoutine> | undefined;
   let schedule: Awaited<ReturnType<typeof composeSchedule>> | undefined;
   let notification: Awaited<ReturnType<typeof composeNotification>> | undefined;
   let linkage: ReturnType<typeof composeTaskGoal> | undefined;
 
   const invalidate = (
-    target: 'task-plan' | 'task-occurrence' | 'goal-home' | 'schedule-calendar' | 'notification',
+    target:
+      | 'task-plan'
+      | 'task-occurrence'
+      | 'goal-home'
+      | 'routine-upcoming'
+      | 'schedule-calendar'
+      | 'notification',
     source: 'powersync' | 'reconnect' | 'mutation',
   ) => {
     const state = getWebServerStateRuntime();
@@ -278,6 +287,7 @@ export async function initMobileTaskOffline(
         log('sync connector attached', { online, foreground });
         invalidateTask('reconnect');
         if (goal) invalidate('goal-home', 'reconnect');
+        routine?.reconnect();
         if (schedule) invalidate('schedule-calendar', 'reconnect');
         if (notification) invalidate('notification', 'reconnect');
       } catch (error) {
@@ -369,6 +379,13 @@ export async function initMobileTaskOffline(
     startWatch('SELECT id, occurred_at FROM notification_interactions ORDER BY id', 'notification');
   }
 
+  try {
+    const { composeRoutine } = await import('./compose-routine');
+    routine = composeRoutine(electronDb, identityScope, requestSync, invalidate);
+  } catch (cause) {
+    warn('Routine offline initialization failed; existing modules remain available', cause);
+  }
+
   const onForegroundChange = (isActive: boolean) => {
     const next = isActive;
     if (next === foreground) return;
@@ -443,6 +460,7 @@ export async function initMobileTaskOffline(
     dbFilename,
     taskClient,
     goalClient: goal?.client,
+    routineClient: routine?.client,
     scheduleClient: schedule?.client,
     notificationClient: notification?.client,
     taskInstance,
@@ -461,6 +479,7 @@ export async function initMobileTaskOffline(
       if (disposed) return;
       disposed = true;
       if (currentRuntime === runtime) currentRuntime = null;
+      routine?.dispose();
       watchAbort.abort();
       const removing = appListener?.remove();
       if (typeof document !== 'undefined') {

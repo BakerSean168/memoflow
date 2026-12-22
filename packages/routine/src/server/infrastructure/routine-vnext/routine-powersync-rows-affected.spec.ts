@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { PowerSyncDatabase } from '@powersync/node';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { asInstant } from '@memoflow/time';
+import { ResultErrorException } from '@memoflow/transport-contracts/result';
 import {
   RoutineDefinition,
   RoutineProfile,
@@ -255,7 +256,13 @@ describe('routine per-site stored-state regression', () => {
               : site.startsWith('profile')
                 ? "Profile 'profile' version conflict"
                 : 'Routine membership version conflict';
-          await expect(call()).rejects.toThrow(new Error(message));
+          const conflict = call();
+          await expect(conflict).rejects.toBeInstanceOf(ResultErrorException);
+          await expect(conflict).rejects.toMatchObject({
+            code: 'CONFLICT',
+            message,
+            statusCode: 409,
+          });
           expect(await db.getAll(`SELECT * FROM ${table}`)).toEqual(before);
           if (site === 'membership replacement')
             expect(await db.getAll('SELECT * FROM routine_profile_memberships')).toHaveLength(1);
@@ -332,9 +339,12 @@ describe('routine per-site stored-state regression', () => {
               version: 2,
             });
         } else {
-          await expect(result).rejects.toThrow(
-            new Error("Routine override 'routine' version conflict"),
-          );
+          await expect(result).rejects.toBeInstanceOf(ResultErrorException);
+          await expect(result).rejects.toMatchObject({
+            code: 'CONFLICT',
+            message: "Routine override 'routine' version conflict",
+            statusCode: 409,
+          });
           expect(await db.getAll('SELECT * FROM routine_temporary_overrides')).toEqual(before);
         }
       });

@@ -1,3 +1,4 @@
+import { toResultErrorException } from '@memoflow/transport-contracts/result';
 import { decodeIsoInstant, decodeNullableIsoInstant } from '@memoflow/time';
 import { withRoutineWriteTransaction } from './powersync-write-transaction';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
@@ -99,7 +100,11 @@ export class PowerSyncRoutineProfileStore implements RoutineProfileStore {
         `SELECT COUNT(*) AS count FROM routine_definitions WHERE id = ? AND identity_id = ? AND version = ?`,
         [row.id, row.identity_id, input.expectedVersion],
       );
-      if (count !== 1) throw new Error(`Routine '${row.id}' version conflict`);
+      if (count !== 1)
+        throw toResultErrorException(
+          { code: 'CONFLICT', message: `Routine '${row.id}' version conflict` },
+          409,
+        );
       await tx.execute(
         `UPDATE routine_definitions
        SET name = ?, description = ?, enabled = ?, trigger_json = ?, activated_at = ?, version = ?, updated_at = ?
@@ -133,7 +138,10 @@ export class PowerSyncRoutineProfileStore implements RoutineProfileStore {
           : [input.routineId, input.identityId, input.expectedVersion],
       );
       if (input.expectedVersion !== undefined && count !== 1) {
-        throw new Error(`Routine '${input.routineId}' version conflict`);
+        throw toResultErrorException(
+          { code: 'CONFLICT', message: `Routine '${input.routineId}' version conflict` },
+          409,
+        );
       }
       await tx.execute(
         `DELETE FROM routine_definitions WHERE id = ? AND identity_id = ?${input.expectedVersion === undefined ? '' : ' AND version = ?'}`,
@@ -196,7 +204,11 @@ export class PowerSyncRoutineProfileStore implements RoutineProfileStore {
         `SELECT COUNT(*) AS count FROM routine_profiles WHERE id = ? AND identity_id = ? AND version = ?`,
         [row.id, row.identity_id, input.expectedVersion],
       );
-      if (count !== 1) throw new Error(`Profile '${row.id}' version conflict`);
+      if (count !== 1)
+        throw toResultErrorException(
+          { code: 'CONFLICT', message: `Profile '${row.id}' version conflict` },
+          409,
+        );
       await tx.execute(
         `UPDATE routine_profiles
        SET name = ?, description = ?, enabled = ?, version = ?, updated_at = ?
@@ -228,7 +240,10 @@ export class PowerSyncRoutineProfileStore implements RoutineProfileStore {
           : [input.profileId, input.identityId, input.expectedVersion],
       );
       if (input.expectedVersion !== undefined && count !== 1) {
-        throw new Error(`Profile '${input.profileId}' version conflict`);
+        throw toResultErrorException(
+          { code: 'CONFLICT', message: `Profile '${input.profileId}' version conflict` },
+          409,
+        );
       }
       await tx.execute(
         `DELETE FROM routine_profiles WHERE id = ? AND identity_id = ?${input.expectedVersion === undefined ? '' : ' AND version = ?'}`,
@@ -247,7 +262,11 @@ export class PowerSyncRoutineProfileStore implements RoutineProfileStore {
           `SELECT COUNT(*) AS count FROM routine_profile_memberships WHERE identity_id = ? AND profile_id = ? AND routine_id = ? AND version = ?`,
           [row.identity_id, row.profile_id, row.routine_id, expectedVersion],
         );
-        if (count !== 1) throw new Error('Routine membership version conflict');
+        if (count !== 1)
+          throw toResultErrorException(
+            { code: 'CONFLICT', message: 'Routine membership version conflict' },
+            409,
+          );
         await tx.execute(
           `UPDATE routine_profile_memberships
          SET enabled = ?, version = ?, updated_at = ?
@@ -326,7 +345,10 @@ export class PowerSyncRoutineProfileStore implements RoutineProfileStore {
           : [input.identityId, input.profileId, input.routineId, input.expectedVersion],
       );
       if (input.expectedVersion !== undefined && count !== 1) {
-        throw new Error('Routine membership version conflict');
+        throw toResultErrorException(
+          { code: 'CONFLICT', message: 'Routine membership version conflict' },
+          409,
+        );
       }
       await tx.execute(
         `DELETE FROM routine_profile_memberships
@@ -351,7 +373,11 @@ export class PowerSyncRoutineProfileStore implements RoutineProfileStore {
           `SELECT COUNT(*) AS count FROM routine_definitions WHERE id = ? AND identity_id = ? AND version = ?`,
           [input.routineId, input.identityId, input.expectedVersion],
         );
-        if (count !== 1) throw new Error(`Routine '${input.routineId}' version conflict`);
+        if (count !== 1)
+          throw toResultErrorException(
+            { code: 'CONFLICT', message: `Routine '${input.routineId}' version conflict` },
+            409,
+          );
         await tx.execute(
           `UPDATE routine_definitions
            SET version = version + 1

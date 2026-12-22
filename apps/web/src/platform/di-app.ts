@@ -107,10 +107,13 @@ const repositoryService = createLazyService(async () => {
   return createRepositoryHttpClient(getResultHttpClient());
 });
 
-const routineService = createLazyService(async () => {
-  const { createRoutineHttpClient } = await import('@memoflow/routine-client');
-  return createRoutineHttpClient(getResultHttpClient());
-});
+const routineService = createOfflineService(
+  async () => {
+    const { createRoutineHttpClient } = await import('@memoflow/routine-client');
+    return createRoutineHttpClient(getResultHttpClient());
+  },
+  () => getMobileTaskOfflineRuntime()?.routineClient,
+);
 
 const scheduleService = createOfflineService(
   async () => {
