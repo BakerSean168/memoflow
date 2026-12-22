@@ -25,6 +25,7 @@ import { createLocalAgentOwnerReadPorts } from '../modules/ai/local-agent-tools-
 import { createLocalReadCall } from '../modules/ai/local-agent-tools-read-tools';
 import { createLocalWriteCall } from '../modules/ai/local-agent-tools-write-call';
 import { createLocalAgentWritePorts } from '../modules/ai/local-agent-tools-write-ports';
+import { registerT3GoalTaskTools } from './t3-goal-task-tools';
 import { registerT3ReadOverviews } from './t3-read-overviews';
 
 type Dependencies = Pick<
@@ -201,6 +202,7 @@ export function createT3BusinessTools(deps: Dependencies) {
       createLocalReadCall(context),
     );
     registerT3ReadOverviews(registrations, context, reads, db, time);
+    registerT3GoalTaskTools(registrations, context, reads, time);
     const { writes, writeAuthority } = createLocalAgentWritePorts({
       db,
       time,
@@ -238,6 +240,9 @@ export function createT3BusinessTools(deps: Dependencies) {
             throw new GatewayReadError('FORBIDDEN');
           const read = createWorkspaceTabReader({
             isLive: (c) => !signal.aborted && deps.isActive() && window.isLive(c.threadId),
+            // The reader awaits this gate before enumerating, so consent is enforced inside the
+            // adapter rather than left to each caller to remember.
+            authorize: (_c, _op, work) => context.executeAuthorized(operation, name, work),
             snapshot: (_, op) => window.snapshot(op),
             readOwnedTitle: async (_, key) =>
               context.executeAuthorized(key.kind + '.read', name, async () => {
@@ -249,7 +254,7 @@ export function createT3BusinessTools(deps: Dependencies) {
                 return row?.id === key.id ? row.name : null;
               }),
           });
-          const tabs = await context.executeAuthorized(operation, name, () => read(name, caller));
+          const tabs = await read(name, caller);
           return { content: [], structuredContent: { tabs } };
         },
       });

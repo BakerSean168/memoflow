@@ -47,23 +47,39 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     identityId: string,
     source: KnowledgeContextSource,
   ): Promise<KnowledgeSourceNote | null> {
+    // An unreadable source (foreign kind or hidden path) is simply absent; a
+    // resolvable source that moved to another Vault or version is a conflict
+    // and must never be silently re-associated with the current bytes.
     if (source.kind !== 'local_vault' || !visiblePath(source.relativePath)) return null;
     const snapshot = await this.localVault.getBinding();
-    if (
-      !snapshot ||
-      snapshot.health.state !== 'Available' ||
-      snapshot.binding.id !== source.bindingId
-    )
-      return null;
+    if (!snapshot) return null;
+    if (snapshot.health.state !== 'Available')
+      throw new LocalVaultRuntimeError(
+        'CONFLICT',
+        'The Vault is temporarily unavailable; cannot verify the knowledge source',
+      );
+    if (snapshot.binding.id !== source.bindingId)
+      throw new LocalVaultRuntimeError(
+        'CONFLICT',
+        `The Vault changed: the source belongs to binding ${source.bindingId} but the active binding is ${snapshot.binding.id}. Re-search the note in the current Vault.`,
+      );
     const note = await this.localVault.readNote({ relativePath: source.relativePath });
     const current = await this.localVault.getBinding();
-    if (
-      current?.binding.id !== source.bindingId ||
-      current.health.state !== 'Available' ||
-      note.relativePath !== source.relativePath ||
-      note.contentHash !== source.contentHash
-    )
-      return null;
+    if (!current || current.health.state !== 'Available' || current.binding.id !== source.bindingId)
+      throw new LocalVaultRuntimeError(
+        'CONFLICT',
+        `The Vault changed while reading binding ${source.bindingId}. Re-search the note in the current Vault.`,
+      );
+    if (note.relativePath !== source.relativePath)
+      throw new LocalVaultRuntimeError(
+        'CONFLICT',
+        `The note path changed: the source is ${source.relativePath} but the active note is ${note.relativePath}. Re-search the note.`,
+      );
+    if (note.contentHash !== source.contentHash)
+      throw new LocalVaultRuntimeError(
+        'CONFLICT',
+        `The note changed since it was read: ${source.relativePath} has content hash ${note.contentHash}, but the source carries ${source.contentHash}. Re-search the note.`,
+      );
     return this.toKnowledgeNote(
       identityId,
       snapshot.binding.id,
@@ -90,7 +106,7 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     if (match.binding.id !== snapshot.binding.id) {
       throw new LocalVaultRuntimeError(
         'CONFLICT',
-        'The selected Vault changed during knowledge lookup',
+        `The Vault changed during knowledge lookup: the document resolved in binding ${match.binding.id} but the active binding is ${snapshot.binding.id}.`,
       );
     }
     return this.toKnowledgeNote(

@@ -365,9 +365,13 @@ export class LocalVaultRuntime implements LocalVaultElectronPort {
     if (catalog.incomplete) throw catalog.incomplete;
     const matches = catalog.byId.get(documentId) ?? [];
     if (matches.length > 1) {
+      const paths = matches
+        .map((entry) => entry.relativePath)
+        .sort()
+        .join(', ');
       throw new LocalVaultRuntimeError(
         'CONFLICT',
-        'Knowledge document identity is ambiguous in the active Local Vault',
+        `Knowledge document identity ${documentId} is ambiguous in the active Local Vault: ${paths}`,
       );
     }
     const match = matches[0];
