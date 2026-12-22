@@ -2012,6 +2012,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/runtime/t3-mobile-pairing.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/runtime/t3-profile.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -12918,6 +12926,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "tools/runtime/t3/pairing-adapter.test.mjs",
+      "primarySuite": "governance",
+      "collectors": [
+        "memoflow:test:governance"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "tools/runtime/t3/reference-message.test.mjs",
       "primarySuite": "governance",
       "collectors": [
@@ -13361,7 +13377,7 @@
       "type": "primary",
       "suite": "governance",
       "runner": "node-test",
-      "fileCount": 6
+      "fileCount": 7
     },
     {
       "id": "quality:test",
@@ -13508,7 +13524,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 121
+      "fileCount": 122
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14618,14 +14634,14 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1214,
+    "unit": 1215,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,
     "boundary-main": 21,
     "e2e": 36,
     "perf": 2,
-    "governance": 96
+    "governance": 97
   },
   "e2eGovernance": {
     "version": 2,

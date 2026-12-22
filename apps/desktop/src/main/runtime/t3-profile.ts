@@ -1,4 +1,9 @@
 import { workspaceWindows } from './t3-workspace-tabs';
+import {
+  bindT3MobilePairing,
+  createT3MobilePairingBinding,
+  type T3MobilePairingCapability,
+} from './t3-mobile-pairing';
 import type { T3BusinessTools } from './t3-business-tools';
 import { app } from 'electron';
 import path from 'node:path';
@@ -12,6 +17,7 @@ export interface T3ProfileConnection {
   readonly closed: Promise<void>;
   authenticate(session: Electron.Session): Promise<void>;
   close(): Promise<void>;
+  pairing?: T3MobilePairingCapability;
 }
 
 export const profileBusinessTools = new WeakMap<object, T3BusinessTools>();
@@ -23,6 +29,7 @@ interface T3Host {
     signal: AbortSignal;
     env: NodeJS.ProcessEnv;
     businessTools: T3BusinessTools;
+    pairing?: { profileId: string; identityId: string };
   }): Promise<T3ProfileConnection>;
 }
 
@@ -33,9 +40,21 @@ export function resolveT3ProfileDir(profileDir: string, repo: string) {
   return path.join(path.dirname(repo), path.basename(repo) + '-dev-t3', path.basename(profileDir));
 }
 
-export async function openDesktopT3(profileDir: string, signal: AbortSignal, db: object) {
+export interface T3MobilePairingOptions {
+  profileId: string;
+  identityId: string;
+  isCurrent: () => boolean;
+}
+
+export async function openDesktopT3(
+  profileDir: string,
+  signal: AbortSignal,
+  db: object,
+  mobilePairing?: T3MobilePairingOptions,
+) {
   const businessTools = profileBusinessTools.get(db);
   if (!businessTools) throw new Error('T3 business tools unavailable');
+  const pairingBinding = mobilePairing ? createT3MobilePairingBinding(mobilePairing) : undefined;
   const root = app.isPackaged
     ? path.join(process.resourcesPath, 't3')
     : path.resolve(__dirname, '../../../dist/t3');
@@ -58,6 +77,14 @@ export async function openDesktopT3(profileDir: string, signal: AbortSignal, db:
     env: process.env,
     executable: path.join(root, process.platform === 'win32' ? 'node.exe' : 'node'),
     entry: path.join(root, 'server', 'bin.mjs'),
+    ...(pairingBinding
+      ? {
+          pairing: {
+            profileId: pairingBinding.profileId,
+            identityId: pairingBinding.identityId,
+          },
+        }
+      : {}),
   });
-  return connection;
+  return pairingBinding ? bindT3MobilePairing(connection, pairingBinding) : connection;
 }

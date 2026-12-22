@@ -1,0 +1,647 @@
+// Controlled pairing authorization adapter for the pinned T3 server.
+//
+// MemoFlow keeps the desktop T3 server on loopback unless remote access is
+// explicitly enabled, and only ever delegates a caller-supplied restricted
+// scope set: the standard upstream client scope set, access management scopes
+// and the desktop bootstrap credential never leave the local desktop profile.
+
+export const LOOPBACK_HOST = '127.0.0.1';
+export const REMOTE_WILDCARD_HOST = '0.0.0.0';
+
+/**
+ * Exact AuthStandardClientScopes from the pinned T3 contracts. Pairing grants
+ * must declare a narrower set explicitly instead of falling back to this.
+ */
+export const T3_STANDARD_CLIENT_SCOPES = Object.freeze([
+  'orchestration:read',
+  'orchestration:operate',
+  'settings:write',
+  'providers:manage',
+  'environment:maintain',
+  'preview:operate',
+  'diagnostics:read',
+  'terminal:read',
+  'terminal:operate',
+  'source-control:write',
+  'filesystem:read',
+  'filesystem:write',
+  'relay:read',
+  'access:read',
+  'access:write',
+  'relay:write',
+]);
+
+const T3_KNOWN_SCOPES = new Set([...T3_STANDARD_CLIENT_SCOPES, 'review:write', 'relay:configure']);
+
+// A paired mobile client must never be able to mint further grants or change
+// the environment/T3 Connect exposure it came through.
+const T3_MANAGEMENT_SCOPES = new Set([
+  'access:read',
+  'access:write',
+  'environment:maintain',
+  'relay:configure',
+]);
+
+const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
+
+export class PairingAdapterError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.name = 'PairingAdapterError';
+    this.code = code;
+  }
+}
+
+/**
+ * Loopback is always the default listener. Remote reachability only exists
+ * after an explicit `remoteAccessEnabled: true` opt-in and still keeps the
+ * desktop's own control URL on loopback.
+ */
+export function resolveDesktopT3Network({ remoteAccessEnabled = false } = {}) {
+  if (remoteAccessEnabled === true) {
+    return {
+      listenHost: REMOTE_WILDCARD_HOST,
+      baseUrlHost: LOOPBACK_HOST,
+      remoteReachable: true,
+    };
+  }
+  return {
+    listenHost: LOOPBACK_HOST,
+    baseUrlHost: LOOPBACK_HOST,
+    remoteReachable: false,
+  };
+}
+
+export function validateRestrictedPairingScopes(scopes) {
+  if (!Array.isArray(scopes) || scopes.length === 0) {
+    throw new PairingAdapterError(
+      'PAIRING_SCOPE_REJECTED',
+      'Pairing requires an explicit restricted scope list',
+    );
+  }
+  const normalized = scopes.map((scope) => {
+    if (typeof scope !== 'string' || !T3_KNOWN_SCOPES.has(scope)) {
+      throw new PairingAdapterError(
+        'PAIRING_SCOPE_REJECTED',
+        'Pairing scope is not a known T3 environment scope',
+      );
+    }
+    return scope;
+  });
+  if (new Set(normalized).size !== normalized.length) {
+    throw new PairingAdapterError('PAIRING_SCOPE_REJECTED', 'Pairing scopes must be unique');
+  }
+  if (T3_STANDARD_CLIENT_SCOPES.every((scope) => normalized.includes(scope))) {
+    throw new PairingAdapterError(
+      'PAIRING_SCOPE_REJECTED',
+      'Pairing cannot issue the full T3 standard client scope set',
+    );
+  }
+  for (const scope of normalized) {
+    if (T3_MANAGEMENT_SCOPES.has(scope)) {
+      throw new PairingAdapterError(
+        'PAIRING_SCOPE_REJECTED',
+        `Pairing cannot delegate management scope '${scope}'`,
+      );
+    }
+  }
+  return Object.freeze(normalized);
+}
+
+function requireString(value, field) {
+  if (typeof value !== 'string' || value.trim().length === 0) {
+    throw new PairingAdapterError('PAIRING_INPUT_INVALID', `${field} is required`);
+  }
+  return value;
+}
+
+function normalizeLabel(label) {
+  if (label === undefined) return undefined;
+  if (typeof label !== 'string' || label.trim().length === 0) {
+    throw new PairingAdapterError('PAIRING_INPUT_INVALID', 'Pairing label must be non-empty');
+  }
+  return label.trim();
+}
+
+function toIsoString(value) {
+  if (typeof value === 'string') {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) throw new Error('Invalid timestamp');
+    return date.toISOString();
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return new Date(value).toISOString();
+  }
+  if (value && typeof value === 'object') {
+    if (typeof value.toISOString === 'function') {
+      const iso = value.toISOString();
+      if (typeof iso === 'string') return iso;
+    }
+    if (typeof value.epochMillis === 'number' && Number.isFinite(value.epochMillis)) {
+      return new Date(value.epochMillis).toISOString();
+    }
+    if (typeof value.toDate === 'function') {
+      const date = value.toDate();
+      if (date instanceof Date && !Number.isNaN(date.getTime())) return date.toISOString();
+    }
+  }
+  throw new Error('Invalid timestamp');
+}
+
+function normalizeScopeList(value) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((scope) => typeof scope === 'string');
+}
+
+function normalizeGrantRow(row, binding) {
+  if (!row || typeof row !== 'object') throw new Error('Invalid pairing link');
+  const scopes = normalizeScopeList(row.permissions ?? row.scopes);
+  const createdAt = toIsoString(row.createdAt);
+  const expiresAt = toIsoString(row.expiresAt);
+  const label = typeof row.label === 'string' && row.label.length > 0 ? row.label : undefined;
+  const subject =
+    typeof row.subject === 'string' && row.subject.length > 0 ? row.subject : undefined;
+  return {
+    id: requireString(row.id, 'pairing link id'),
+    scopes: Object.freeze(scopes),
+    ...(label ? { label } : {}),
+    ...(subject ? { subject } : {}),
+    createdAt,
+    expiresAt,
+    profileId: binding.profileId,
+    identityId: binding.identityId,
+    environmentId: binding.environmentId,
+  };
+}
+
+/**
+ * Binds managed pairing grants to one Profile, its verified account identity
+ * and the T3 environmentId, while keeping the upstream one-time-token grant
+ * store as the single source of truth.
+ */
+export function createPairingAdapter({ binding, upstream, isActive = () => true }) {
+  if (!binding || typeof binding !== 'object') {
+    throw new PairingAdapterError('PAIRING_INPUT_INVALID', 'Pairing binding is required');
+  }
+  const normalizedBinding = Object.freeze({
+    profileId: requireString(binding.profileId, 'profileId'),
+    identityId: requireString(binding.identityId, 'identityId'),
+    environmentId: requireString(binding.environmentId, 'environmentId'),
+  });
+  if (!upstream || typeof upstream !== 'object') {
+    throw new PairingAdapterError('PAIRING_INPUT_INVALID', 'Pairing upstream is required');
+  }
+  for (const method of ['issueOneTimeToken', 'listActive', 'revoke']) {
+    if (typeof upstream[method] !== 'function') {
+      throw new PairingAdapterError(
+        'PAIRING_INPUT_INVALID',
+        `Pairing upstream is missing ${method}`,
+      );
+    }
+  }
+  if (typeof isActive !== 'function') {
+    throw new PairingAdapterError('PAIRING_INPUT_INVALID', 'Pairing active guard is required');
+  }
+
+  let disposed = false;
+  let disposing;
+
+  const currentlyActive = () => {
+    try {
+      return isActive() === true;
+    } catch {
+      return false;
+    }
+  };
+
+  const assertUnlocked = () => {
+    if (disposed) {
+      throw new PairingAdapterError('PAIRING_CLOSED', 'Pairing adapter is closed');
+    }
+    if (!currentlyActive()) {
+      throw new PairingAdapterError(
+        'PROFILE_UNAVAILABLE',
+        'Pairing requires the current unlocked Profile',
+      );
+    }
+  };
+
+  async function createGrant(input) {
+    assertUnlocked();
+    if (!input || typeof input !== 'object') {
+      throw new PairingAdapterError('PAIRING_SCOPE_REJECTED', 'Pairing input is required');
+    }
+    const scopes = validateRestrictedPairingScopes(input.scopes);
+    const label = normalizeLabel(input.label);
+    const issued = await upstream.issueOneTimeToken({
+      scopes: [...scopes],
+      ...(label ? { label } : {}),
+    });
+    if (!issued || typeof issued !== 'object') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid pairing credential',
+      );
+    }
+    const id = requireString(issued.id, 'pairing credential id');
+    const credential = requireString(issued.credential, 'pairing credential');
+    let expiresAt;
+    try {
+      expiresAt = toIsoString(issued.expiresAt);
+    } catch {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid pairing credential expiry',
+      );
+    }
+    return {
+      id,
+      credential,
+      scopes,
+      ...(label ? { label } : {}),
+      profileId: normalizedBinding.profileId,
+      identityId: normalizedBinding.identityId,
+      environmentId: normalizedBinding.environmentId,
+      expiresAt,
+    };
+  }
+
+  async function listGrants() {
+    assertUnlocked();
+    const rows = await upstream.listActive();
+    if (!Array.isArray(rows)) {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid grant list',
+      );
+    }
+    return rows
+      .filter((row) => !row.subject?.startsWith?.('mcp-approval:'))
+      .map((row) => normalizeGrantRow(row, normalizedBinding));
+  }
+
+  async function revokeGrant(id) {
+    assertUnlocked();
+    const linkId = requireString(id, 'pairing credential id');
+    const revoked = await upstream.revoke(linkId);
+    if (typeof revoked !== 'boolean') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid revoke result',
+      );
+    }
+    return revoked;
+  }
+
+  async function revokeUnfinishedGrants() {
+    let revoked = 0;
+    let failed = 0;
+    try {
+      const rows = await upstream.listActive();
+      if (!Array.isArray(rows)) {
+        failed += 1;
+      } else {
+        for (const row of rows) {
+          if (!row || typeof row.id !== 'string' || row.id.length === 0) {
+            failed += 1;
+            continue;
+          }
+          try {
+            if ((await upstream.revoke(row.id)) === true) revoked += 1;
+            else failed += 1;
+          } catch {
+            failed += 1;
+          }
+        }
+      }
+    } catch {
+      failed += 1;
+    }
+    return { revoked, failed };
+  }
+
+  async function revokeAll() {
+    assertUnlocked();
+    return revokeUnfinishedGrants();
+  }
+
+  function dispose() {
+    if (disposing) return disposing;
+    disposed = true;
+    disposing = (async () => {
+      const report = await revokeUnfinishedGrants();
+      try {
+        if (typeof upstream.close === 'function') await upstream.close();
+      } catch {
+        return { revoked: report.revoked, failed: report.failed + 1 };
+      }
+      return report;
+    })();
+    return disposing;
+  }
+
+  return {
+    profileId: normalizedBinding.profileId,
+    identityId: normalizedBinding.identityId,
+    environmentId: normalizedBinding.environmentId,
+    get disposed() {
+      return disposed;
+    },
+    createGrant,
+    listGrants,
+    revokeGrant,
+    revokeAll,
+    dispose,
+  };
+}
+
+/**
+ * Client for the locked upstream auth management surface:
+ *   POST /oauth/token                         (exchange desktop bootstrap credential)
+ *   POST /api/auth/pairing-token              (issue restricted one-time-token)
+ *   POST /api/auth/pairing-links/revoke       (revoke grant)
+ *   RPC subscribeAuthAccess                   (list active grants, `access:read`)
+ *
+ * The desktop bootstrap credential and the admin bearer token stay private to
+ * this closure; only newly minted restricted pairing credentials are returned.
+ */
+export function createLockedUpstreamPairingTransport({
+  httpBaseUrl,
+  credential,
+  expectedEnvironmentId,
+  fetchImpl = globalThis.fetch,
+  listActiveImpl,
+  now = () => Date.now(),
+} = {}) {
+  requireString(httpBaseUrl, 'httpBaseUrl');
+  requireString(credential, 'credential');
+  requireString(expectedEnvironmentId, 'expectedEnvironmentId');
+  if (typeof fetchImpl !== 'function') {
+    throw new PairingAdapterError('PAIRING_INPUT_INVALID', 'fetch is required');
+  }
+  const baseUrl = new URL(httpBaseUrl);
+  if (baseUrl.protocol !== 'http:' && baseUrl.protocol !== 'https:') {
+    throw new PairingAdapterError('PAIRING_INPUT_INVALID', 'httpBaseUrl must be HTTP');
+  }
+  const controller = new AbortController();
+  let closed = false;
+  let bearer;
+  let bearerExpiresAt = 0;
+  let bearerPromise;
+
+  function assertOpen() {
+    if (closed) {
+      throw new PairingAdapterError('PAIRING_CLOSED', 'Pairing transport is closed');
+    }
+  }
+
+  async function requestJson(path, init) {
+    assertOpen();
+    const response = await fetchImpl(new URL(path, baseUrl).toString(), {
+      redirect: 'error',
+      ...init,
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS)]),
+    });
+    if (!response.ok) {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_FAILED',
+        `T3 pairing request failed (${response.status})`,
+      );
+    }
+    return response.json();
+  }
+
+  async function exchangeBearer() {
+    const body = new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      subject_token: credential,
+      subject_token_type: 'urn:t3:params:oauth:token-type:environment-bootstrap',
+      requested_token_type: 'urn:t3:params:oauth:token-type:access_token',
+      client_label: 'MemoFlow desktop pairing',
+      client_device_type: 'desktop',
+    });
+    const result = await requestJson('/oauth/token', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body,
+    });
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      typeof result.access_token !== 'string' ||
+      result.access_token.length === 0 ||
+      result.token_type !== 'Bearer'
+    ) {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid access token',
+      );
+    }
+    const expiresIn =
+      typeof result.expires_in === 'number' && Number.isFinite(result.expires_in)
+        ? result.expires_in
+        : 0;
+    bearer = result.access_token;
+    bearerExpiresAt = now() + Math.max(0, expiresIn) * 1000;
+    return bearer;
+  }
+
+  async function ensureBearer() {
+    assertOpen();
+    if (bearer && bearerExpiresAt > now() + 30_000) return bearer;
+    if (!bearerPromise) {
+      bearerPromise = exchangeBearer().finally(() => {
+        bearerPromise = undefined;
+      });
+    }
+    return bearerPromise;
+  }
+
+  async function issueOneTimeToken(input) {
+    assertOpen();
+    const scopes = validateRestrictedPairingScopes(input?.scopes);
+    const label = normalizeLabel(input?.label);
+    const token = await ensureBearer();
+    const issued = await requestJson('/api/auth/pairing-token', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        scopes: [...scopes],
+        ...(label ? { label } : {}),
+      }),
+    });
+    if (!issued || typeof issued !== 'object') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid pairing credential',
+      );
+    }
+    if (issued.credential === credential || issued.credential === token) {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 pairing response returned a desktop credential',
+      );
+    }
+    const id = requireString(issued.id, 'pairing credential id');
+    const pairingCredential = requireString(issued.credential, 'pairing credential');
+    let expiresAt;
+    try {
+      expiresAt = toIsoString(issued.expiresAt);
+    } catch {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid pairing credential expiry',
+      );
+    }
+    return {
+      id,
+      credential: pairingCredential,
+      ...(label ? { label } : {}),
+      expiresAt,
+    };
+  }
+
+  async function listActive() {
+    assertOpen();
+    const token = await ensureBearer();
+    const rows = await (listActiveImpl ?? defaultListActiveViaLockedRpc)({
+      httpBaseUrl: baseUrl.origin,
+      bearerToken: token,
+      expectedEnvironmentId,
+      signal: controller.signal,
+      fetchImpl,
+    });
+    if (!Array.isArray(rows)) {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid grant list',
+      );
+    }
+    return rows.map((row) => {
+      if (!row || typeof row !== 'object') throw new Error('Invalid pairing link');
+      const scopes = normalizeScopeList(row.permissions ?? row.scopes);
+      return {
+        id: requireString(row.id, 'pairing link id'),
+        scopes,
+        ...(typeof row.label === 'string' && row.label.length > 0 ? { label: row.label } : {}),
+        ...(typeof row.subject === 'string' && row.subject.length > 0
+          ? { subject: row.subject }
+          : {}),
+        createdAt: toIsoString(row.createdAt),
+        expiresAt: toIsoString(row.expiresAt),
+      };
+    });
+  }
+
+  async function revoke(id) {
+    assertOpen();
+    const linkId = requireString(id, 'pairing credential id');
+    const token = await ensureBearer();
+    const result = await requestJson('/api/auth/pairing-links/revoke', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ id: linkId }),
+    });
+    if (!result || typeof result !== 'object' || typeof result.revoked !== 'boolean') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid revoke result',
+      );
+    }
+    return result.revoked;
+  }
+
+  async function close() {
+    closed = true;
+    controller.abort();
+    bearer = undefined;
+    bearerExpiresAt = 0;
+    bearerPromise = undefined;
+  }
+
+  return {
+    issueOneTimeToken,
+    listActive,
+    revoke,
+    close,
+    get environmentId() {
+      return expectedEnvironmentId;
+    },
+  };
+}
+
+async function defaultListActiveViaLockedRpc(input) {
+  const Effect = await import('effect/Effect');
+  const Stream = await import('effect/Stream');
+  const Socket = await import('@effect/platform-node/NodeWS');
+  const Auth =
+    await import('../../../vendor/t3code/packages/client-runtime/src/authorization/remote.ts');
+  const { fetchRemoteEnvironmentDescriptor } =
+    await import('../../../vendor/t3code/packages/client-runtime/src/environment/descriptor.ts');
+  const { PrimaryConnectionTarget } =
+    await import('../../../vendor/t3code/packages/client-runtime/src/connection/model.ts');
+  const { appendOrchestrationProtocol, orchestrationProtocolCompatibilityError } =
+    await import('../../../vendor/t3code/packages/client-runtime/src/connection/compatibility.ts');
+  const { layerRemoteHttpClient } =
+    await import('../../../vendor/t3code/packages/client-runtime/src/rpc/http.ts');
+  const RpcSession =
+    await import('../../../vendor/t3code/packages/client-runtime/src/rpc/session.ts');
+  const { WS_METHODS } = await import('../../../vendor/t3code/packages/contracts/src/index.ts');
+
+  const program = Effect.gen(function* () {
+    const descriptor = yield* fetchRemoteEnvironmentDescriptor({ httpBaseUrl: input.httpBaseUrl });
+    if (descriptor.environmentId !== input.expectedEnvironmentId) {
+      return yield* Effect.fail(new Error('T3 environment mismatch'));
+    }
+    const mismatch = orchestrationProtocolCompatibilityError(descriptor);
+    if (mismatch) return yield* Effect.fail(mismatch);
+    const wsBaseUrl = input.httpBaseUrl.replace(/^http:/, 'ws:');
+    const socketUrl = yield* Auth.resolveRemoteWebSocketConnectionUrl({
+      httpBaseUrl: input.httpBaseUrl,
+      wsBaseUrl,
+      bearerToken: input.bearerToken,
+    });
+    const factory = yield* RpcSession.make({ omitKeybindings: true });
+    const target = new PrimaryConnectionTarget({
+      environmentId: descriptor.environmentId,
+      label: descriptor.label,
+      httpBaseUrl: input.httpBaseUrl,
+      wsBaseUrl,
+    });
+    const session = yield* factory.connect({
+      target,
+      descriptor,
+      socketUrl: appendOrchestrationProtocol(socketUrl),
+      httpBaseUrl: input.httpBaseUrl,
+      httpAuthorization: null,
+      environmentId: descriptor.environmentId,
+      label: descriptor.label,
+    });
+    yield* session.ready;
+    const head = yield* Stream.runHead(session.client[WS_METHODS.subscribeAuthAccess]({}));
+    if (head._tag !== 'Some' || head.value.type !== 'snapshot') {
+      return yield* Effect.fail(new Error('Missing T3 access snapshot'));
+    }
+    return head.value.payload.pairingLinks;
+  });
+
+  return Effect.runPromise(
+    program.pipe(
+      Effect.scoped,
+      Effect.provide(layerRemoteHttpClient(input.fetchImpl)),
+      Effect.provide(Socket.layerWebSocketConstructor),
+    ),
+    { signal: input.signal },
+  );
+}

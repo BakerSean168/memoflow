@@ -118,7 +118,11 @@ type ProfileDeactivationHook = (profileId: string) => {
 export class DesktopProfileRuntimeManager {
   private readonly profileSnapshotService = new ProfileSnapshotService();
   private profileGeneration = 0;
-  private t3?: { abort: AbortController; pending: Promise<T3ProfileConnection> };
+  private t3?: {
+    abort: AbortController;
+    pending: Promise<T3ProfileConnection>;
+    connection?: T3ProfileConnection;
+  };
   private activeRuntime: ActiveProfileRuntime | null = null;
   private preparedRuntime: PreparedProfileRuntime | null = null;
   private lifecycleTail: Promise<void> = Promise.resolve();
@@ -191,8 +195,28 @@ export class DesktopProfileRuntimeManager {
     }
     if (!this.t3) {
       const abort = new AbortController();
-      const pending = openDesktopT3(active.profileResolver.profileDir, abort.signal, active.db);
-      const owner = { abort, pending };
+      const generation = this.profileGeneration;
+      const owner = {
+        abort,
+        connection: undefined as T3ProfileConnection | undefined,
+      } as {
+        abort: AbortController;
+        pending: Promise<T3ProfileConnection>;
+        connection?: T3ProfileConnection;
+      };
+      const pending = openDesktopT3(active.profileResolver.profileDir, abort.signal, active.db, {
+        profileId: active.descriptor.profileId,
+        identityId: active.descriptor.localOwnerId,
+        isCurrent: () =>
+          this.activeRuntime === active &&
+          this.profileGeneration === generation &&
+          !this.signingOut &&
+          !abort.signal.aborted,
+      }).then((connection) => {
+        owner.connection = connection;
+        return connection;
+      });
+      owner.pending = pending;
       this.t3 = owner;
       const clear = () => {
         if (this.t3 === owner) this.t3 = undefined;
@@ -659,9 +683,26 @@ export class DesktopProfileRuntimeManager {
     this.activeRuntime = null;
     const t3 = this.t3;
     this.t3 = undefined;
-    t3?.abort.abort();
     if (t3) {
-      const connection = await t3.pending.catch(() => null);
+      const releasePairing = async (connection: T3ProfileConnection | null) => {
+        if (!connection?.pairing) return;
+        try {
+          const result = await connection.pairing.dispose();
+          if (result.failed > 0) {
+            logger.warn('Some T3 mobile pairing grants could not be revoked', {
+              revoked: result.revoked,
+              failed: result.failed,
+            });
+          }
+        } catch (error) {
+          logger.warn('Failed to revoke T3 mobile pairing grants', { error });
+        }
+      };
+      // Pending pairing grants are revoked while the T3 server is still alive.
+      if (t3.connection) await releasePairing(t3.connection);
+      t3.abort.abort();
+      const connection = t3.connection ?? (await t3.pending.catch(() => null));
+      if (connection && !t3.connection) await releasePairing(connection);
       // A failed child shutdown must not skip the database and key cleanup below.
       await connection?.close().catch((error) => logger.error('Failed to stop T3', { error }));
     }
