@@ -37,6 +37,7 @@
     "@memoflow/relation": "workspace:*",
     "vue-router": "^5.3.1",
     "@vueuse/core": "15.0.0",
+    "@memoflow/notification": "workspace:*",
     "@memoflow/notification-contracts": "workspace:*",
     "@memoflow/notification-client": "workspace:*",
     "@memoflow/cloud-auth-contracts": "workspace:*",

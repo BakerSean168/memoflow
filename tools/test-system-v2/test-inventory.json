@@ -2882,6 +2882,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/offline/offline-notification-client.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/offline/offline-routine-client.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13562,7 +13570,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 27
+      "fileCount": 28
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14658,7 +14666,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1218,
+    "unit": 1219,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,
