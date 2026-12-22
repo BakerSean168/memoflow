@@ -195,7 +195,7 @@
     "@vitest/ui": "5.1.2",
     "@vue/test-utils": "^2.5.1",
     "eas-cli": "24.7.0",
-    "electron": "44.13.3",
+    "electron": "45.8.2",
     "esbuild": "0.28.1",
     "esbuild-plugin-vue": "0.2.4",
     "eslint": "^10.17.0",

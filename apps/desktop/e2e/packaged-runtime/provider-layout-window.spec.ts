@@ -226,15 +226,16 @@ test('T3 MCP approvals and question reach the isolated ACP agent', async () => {
       })()`;
       await expect.poll(() => evaluate(script), { message: 'Click T3 ' + label }).toBe(true);
     };
-    await expect.poll(state).toContain('Supervised');
+    // The shell syncs zh-CN to T3. The ACP probe supplies its own English content.
+    await expect.poll(state).toContain('需审批');
     await evaluate(
       `document.querySelector('[contenteditable="true"]').focus();document.execCommand("insertText",false,"MemoFlow smoke")`,
     );
-    await click('Submit message');
+    await click('发送消息');
     for (const [marker, decision] of [
-      ['Rejected', 'Decline'],
-      ['Original', 'Approve'],
-      ['goal.update', 'Approve'],
+      ['Rejected', '拒绝'],
+      ['Original', '批准'],
+      ['goal.update', '批准'],
     ] as const) {
       await expect.poll(state, { timeout: 35000 }).toContain(marker);
       await click(decision);

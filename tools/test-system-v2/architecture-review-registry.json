@@ -58,7 +58,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "c659734ea5c71cfe8d5ddbf7597786a7b2c1190648f0e701976582f3271ecce3"
+      "sourceSha256": "31ed697b647ba5f0ddd3c6983be9b1062c02d1a7246192da26e0be464ebfebf8"
     },
     {
       "path": "apps/migrator/src/main.test.ts",
@@ -289,7 +289,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "1023326f33f80283316577791dff5939d582354d3d1733a1ba7dd377ec2028aa",
+      "sourceSha256": "9caa08a0eb752064151b47dc0aaad4f2fb21d87d0394471dbcd380c991474a9f",
       "resolvedFindings": [
         {
           "id": "runtime-conditional-skip",
@@ -2231,7 +2231,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "7e6242472365ef4ff948c830ea7df88027b7f2cf58bb31a06f6315904eeea56a"
+      "sourceSha256": "8c0bdc9cd4ef3c870d088c7e7d35f537110a6ab2466ad68d4a9b2a0627d8b16e"
     },
     {
       "path": "apps/desktop/src/main/database/__tests__/powersync-table-changes.spec.ts",

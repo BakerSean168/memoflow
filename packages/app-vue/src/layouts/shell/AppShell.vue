@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useT3References } from './useT3References';
 import T3Surface from './T3Surface.vue';
 import { AIStreamChannels, DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
@@ -50,6 +51,7 @@ const rightPanelOpen = computed(() => !hasT3Host || storedPanelOpen.value);
 provide(DialogDraftScopeKey, activeTabId);
 
 const sync = useShellRouterSync();
+if (hasT3Host) useT3References(sync);
 // Vue's inject() cannot read a provide() created in the same component.
 // Pass the shell-owned native surface directly to its IPC bridge.
 const goalNativeSurface = provideGoalNativeSurface();

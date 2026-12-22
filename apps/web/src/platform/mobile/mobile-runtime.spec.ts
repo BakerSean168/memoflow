@@ -1,8 +1,11 @@
+import { fail, ok } from '@memoflow/transport-contracts/result';
+import { resolveStartupSession } from './startup-session';
 import { startMobileGithub } from '../../auth/mobile-github';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { discoverServer, normalizeServerUrl } from './discovery';
 import {
   OFFICIAL_SERVER_URL,
+  clearServerSelection,
   defaultServerSelection,
   readServerSelection,
   writeServerSelection,
@@ -28,6 +31,7 @@ const SERVER_INFO = {
 
 afterEach(() => {
   delete (globalThis as { Capacitor?: unknown }).Capacitor;
+  clearServerSelection();
   resetWebRuntimeForTests();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -201,6 +205,71 @@ describe('token store', () => {
       ...overrides,
     };
   }
+
+  describe('bundled Task cold start', () => {
+    const session = {
+      account: { id: 'a', name: 'A', email: 'a@example.com', emailVerified: true },
+      session: { id: 's', expiresAt: '2099-01-01T00:00:00.000Z' },
+    };
+    const offline = { getSession: async () => fail({ code: 'NETWORK_ERROR', message: 'offline' }) };
+    const online = { getSession: async () => ok(session) };
+
+    async function prime() {
+      const plugin = fakeSecureStorage();
+      await createCapacitorSecureTokenStoreWith(plugin);
+      const runtime = await initWebRuntime();
+      await runtime.persistToken('token-a');
+      expect(await resolveStartupSession(runtime, online)).toEqual(session);
+      return { runtime, plugin };
+    }
+
+    it('restores the verified session after a fresh offline boot only for the matching scope', async () => {
+      const { runtime, plugin } = await prime();
+      expect(await resolveStartupSession(await initWebRuntime(), offline)).toEqual(session);
+      const other = await initWebRuntime('other');
+      await other.persistToken('token-a');
+      expect(await resolveStartupSession(other, offline)).toBeNull();
+      await plugin.set({ key: tokenKeyFor(runtime.authBaseUrl), value: 'token-b' });
+      expect(await resolveStartupSession(await initWebRuntime(), offline)).toBeNull();
+      await runtime.configureServer(
+        { kind: 'self-hosted', baseUrl: 'https://another.example.com' },
+        null,
+      );
+      await runtime.persistToken('token-a');
+      expect(await resolveStartupSession(runtime, offline)).toBeNull();
+    });
+
+    it('rejects an expired snapshot and clears it on sign-out', async () => {
+      const { runtime } = await prime();
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(session.session.expiresAt));
+      expect(await resolveStartupSession(runtime, offline)).toBeNull();
+      vi.useRealTimers();
+      await runtime.persistToken(null);
+      expect(await resolveStartupSession(await initWebRuntime(), offline)).toBeNull();
+    });
+
+    it.each([401, 403])('does not restore after a server rejection (%i)', async (status) => {
+      const { runtime } = await prime();
+      expect(
+        await resolveStartupSession(runtime, {
+          getSession: async () =>
+            fail({ code: 'FORBIDDEN', message: 'denied', context: { status } }),
+        }),
+      ).toBeNull();
+      expect(await resolveStartupSession(runtime, offline)).toBeNull();
+    });
+
+    it('invalidates an explicitly empty session and fails closed on corrupt storage', async () => {
+      const { runtime, plugin } = await prime();
+      await resolveStartupSession(runtime, {
+        getSession: async () => ok({ account: null, session: null }),
+      });
+      expect(await resolveStartupSession(runtime, offline)).toBeNull();
+      plugin.get.mockResolvedValueOnce({ value: '{' });
+      expect(await resolveStartupSession(runtime, offline)).toBeNull();
+    });
+  });
 
   it('namespaces the key by server and profile', () => {
     expect(tokenKeyFor('https://a.example.com', 'default')).not.toBe(

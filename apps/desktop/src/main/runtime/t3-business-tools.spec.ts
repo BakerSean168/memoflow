@@ -1,3 +1,11 @@
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createLocalVaultRuntime } from '@memoflow/repository/electron';
+import { createSchedulePowerSyncModule } from '@memoflow/schedule';
+import { createSchedulerPowerSyncRepositories } from '@memoflow/scheduler';
+import { DesktopKnowledgeSourceAdapter } from '../modules/ai/desktop-knowledge-source.adapter';
+import { DesktopKnowledgeNotePersistenceAdapter } from '../modules/ai/desktop-knowledge-note-persistence.adapter';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PermissionLocalRepository } from '@memoflow/ai';
 import { GatewayGoalReceiptSchema } from '@memoflow/agent-gateway';
@@ -7,9 +15,9 @@ import { createT3BusinessTools, type T3BusinessCaller } from './t3-business-tool
 
 const identityId = 'IdentityId_00000000-0000-4000-8000-000000000001';
 const input = { idempotencyKey: 'create-1', goal: { name: 'Original' } };
-const cleanups: (() => void)[] = [];
-afterEach(() => {
-  for (const cleanup of cleanups.splice(0)) cleanup();
+const cleanups: (() => void | Promise<void>)[] = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
 function fixture() {
@@ -25,6 +33,7 @@ function fixture() {
     signal: controller.signal,
     ask,
   };
+  const bind = vi.fn();
   const listRelevantNotes = vi.fn(async () => []);
   const listSchedules = vi.fn(async () => ({ items: [], hasMore: false }));
   const tools = createT3BusinessTools({
@@ -40,11 +49,12 @@ function fixture() {
       getNoteBySource: vi.fn(),
     },
     knowledgeNoteWrites: { writeKnowledgeNote: vi.fn() },
-    bindKnowledgeNote: { bind: vi.fn(), ensureIdentity: vi.fn() },
+    bindKnowledgeNote: { bind, ensureIdentity: vi.fn() },
     schedules: { listSchedules, getSchedule: vi.fn() },
   });
   return {
     ...tools,
+    bind,
     db,
     sql,
     isActive,
@@ -56,7 +66,79 @@ function fixture() {
   };
 }
 
+async function ownerFixture() {
+  const { db, sql, caller, isActive } = fixture();
+  const root = await mkdtemp(join(tmpdir(), 'memoflow-t3-owners-'));
+  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, 'vault');
+  await mkdir(directory);
+  const vault = createLocalVaultRuntime({
+    bindingFilePath: join(root, 'binding.json'),
+    writeLedgerFilePath: join(root, 'ledger.json'),
+    localProfileId: 'p_fixture',
+    platform: { selectDirectory: async () => directory, openExternal: async () => {} },
+  });
+  cleanups.push(() => vault.dispose());
+  const schedules = createSchedulePowerSyncModule(
+    db,
+    createSchedulerPowerSyncRepositories(db).leaseCoordinator,
+  ).eventApi;
+  const tools = createT3BusinessTools({
+    db,
+    identityId,
+    isActive,
+    schedules,
+    time: {
+      getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+    },
+    knowledge: new DesktopKnowledgeSourceAdapter(vault),
+    knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vault),
+  });
+  await writeFile(join(directory, 'Ordinary.md'), '# Fixture\n\nIsolated Markdown');
+  return { ...tools, sql, caller, vault, directory };
+}
+
 describe('T3 built-in business tools', () => {
+  it('reads a real ordinary note only after binding and checks an approved write on disk', async () => {
+    const { invoke, caller, vault, directory } = await ownerFixture();
+    const search = () => invoke('knowledge_search', { query: 'Isolated' }, caller);
+    await expect(search()).resolves.toEqual({ items: [] });
+    await vault.selectVault();
+    const { items } = await search();
+    expect(items).toMatchObject([{ documentId: null, path: 'Ordinary.md' }]);
+    const [{ source }] = items as { source: unknown }[];
+    await expect(invoke('knowledge_get', { source }, caller)).resolves.toMatchObject({
+      note: { content: '# Fixture\n\nIsolated Markdown' },
+    });
+    const note = { relativePath: 'Created.md', contentMarkdown: 'Verified on disk' };
+    await expect(
+      invoke('knowledge_note_create', note, { ...caller, ask: async () => 'deny' }),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    await expect(readFile(join(directory, note.relativePath))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    await expect(invoke('knowledge_note_create', note, caller)).resolves.toMatchObject({
+      created: true,
+    });
+    expect(await readFile(join(directory, note.relativePath), 'utf8')).toContain(
+      note.contentMarkdown,
+    );
+  });
+
+  it('uses the Calendar owner for an approved write, range query and detail read', async () => {
+    const { invoke, caller, sql } = await ownerFixture();
+    const range = { kind: 'Timed', start: 1800000000000, end: 1800003600000 };
+    const { id } = await invoke('schedule_create', { name: 'Review', range }, caller);
+    expect(
+      sql.prepare('SELECT identity_id FROM schedules WHERE id = ?').get(String(id)),
+    ).toMatchObject({ identity_id: identityId });
+    await expect(
+      invoke('schedule_list', { startTime: range.start, endTime: range.end }, caller),
+    ).resolves.toMatchObject({ items: [{ id, title: 'Review', range }] });
+    await expect(invoke('schedule_get', { id }, caller)).resolves.toMatchObject({
+      schedule: { id, title: 'Review', range },
+    });
+  });
   it('publishes owner input schemas and only tools backed by the profile', async () => {
     const { definitions, invoke, caller, listRelevantNotes, listSchedules, ask } = fixture();
     const names = definitions.map((tool) => tool.name);
@@ -79,7 +161,9 @@ describe('T3 built-in business tools', () => {
         'knowledge_note_bind',
       ]),
     );
-    expect(names.every((name) => /^(goal|task|schedule|knowledge)_/.test(name))).toBe(true);
+    expect(names.every((name) => /^(goal|task|schedule|knowledge|workspace)_/.test(name))).toBe(
+      true,
+    );
     expect(definitions.find((tool) => tool.name === 'goal_create')).toMatchObject({
       readOnly: false,
       inputSchema: {
@@ -101,6 +185,39 @@ describe('T3 built-in business tools', () => {
       expect.anything(),
     );
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('requires live tab approval before enumeration and checks each owner independently', async () => {
+    const { invoke, caller, db } = fixture();
+    const id = GatewayGoalReceiptSchema.parse(await invoke('goal_create', input, caller)).result
+      .goalId;
+    const snapshot = vi.fn(async () => [{ kind: 'goal' as const, id }]);
+    const live = {
+      ...caller,
+      workspace: { isLive: (thread: string) => thread === caller.threadId, snapshot },
+    };
+    await expect(
+      invoke('workspace_list_tabs', {}, { ...live, ask: async () => 'deny' }),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    await expect(invoke('workspace_get_active_tab', { windowId: 1 }, live)).rejects.toThrow(
+      'VALIDATION_ERROR',
+    );
+    await expect(
+      invoke('workspace_get_active_tab', {}, { ...live, threadId: 'other' }),
+    ).rejects.toThrow('FORBIDDEN');
+    expect(snapshot).not.toHaveBeenCalled();
+    await expect(invoke('workspace_get_active_tab', {}, live)).resolves.toEqual({
+      tabs: [{ kind: 'goal', id, name: 'Original', source: 'tab' }],
+    });
+    await new PermissionLocalRepository(db).saveRule(identityId, {
+      id: 'deny-goal',
+      agentId: caller.agentId,
+      object: 'goal',
+      action: 'read',
+      effect: 'deny',
+      source: 'user',
+    });
+    await expect(invoke('workspace_list_tabs', {}, live)).rejects.toThrow('PERMISSION_DENIED');
   });
 
   it('commits through Goal, replays the receipt and edits against the returned version', async () => {
@@ -183,6 +300,135 @@ describe('T3 built-in business tools', () => {
     expect(sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toMatchObject({ n: 1 });
   });
 
+  it('checks the calendar owner before listing schedules', async () => {
+    const { invoke, caller, db, listSchedules } = fixture();
+    const permissions = new PermissionLocalRepository(db);
+    await permissions.saveRule(identityId, {
+      id: 'deny-calendar',
+      agentId: caller.agentId,
+      object: 'schedule',
+      action: 'read',
+      effect: 'deny',
+      source: 'user',
+    });
+    await expect(invoke('schedule_list', { startTime: 0, endTime: 10 }, caller)).rejects.toThrow(
+      'PERMISSION_DENIED',
+    );
+    expect(listSchedules).not.toHaveBeenCalled();
+    expect(await permissions.listAudit(identityId)).toMatchObject([
+      { operationId: 'schedule.read', decision: 'deny' },
+    ]);
+    await permissions.removeRule(identityId, 'deny-calendar');
+    await expect(
+      invoke('schedule_list', { startTime: 0, endTime: 10 }, caller),
+    ).resolves.toMatchObject({ items: [] });
+  });
+
+  it('denies an approval after revocation and keeps only attribution in the audit', async () => {
+    const { invoke, caller, db, sql } = fixture();
+    const permissions = new PermissionLocalRepository(db);
+    await expect(
+      invoke('goal_create', input, {
+        ...caller,
+        requestId: 'revoke-1',
+        goalIntent: 'private prompt',
+        ask: async () => {
+          await permissions.saveSettings(identityId, {
+            preset: 'read_only',
+            revision: 1,
+            agentPresets: {},
+          });
+          return 'allow';
+        },
+      }),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    const audit = await permissions.listAudit(identityId);
+    expect(audit).toMatchObject([
+      {
+        requestId: 'revoke-1',
+        runId: caller.runId,
+        agentId: caller.agentId,
+        conversationId: caller.threadId,
+        decision: 'deny',
+        execution: 'not_started',
+      },
+    ]);
+    expect(JSON.stringify(audit)).not.toMatch(/private prompt|Original/);
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 0 });
+  });
+
+  it('keeps a timed-out approval separate from a concurrent successful write', async () => {
+    const { invoke, caller, db, sql } = fixture();
+    const pending = Promise.withResolvers<'timeout'>();
+    const requested = Promise.withResolvers<void>();
+    const denied = invoke('goal_create', input, {
+      ...caller,
+      requestId: 'first',
+      ask: () => {
+        requested.resolve();
+        return pending.promise;
+      },
+    });
+    await requested.promise;
+    try {
+      await invoke(
+        'goal_create',
+        { ...input, idempotencyKey: 'other' },
+        {
+          ...caller,
+          threadId: 'thread-2',
+          runId: 'run-2',
+          requestId: 'second',
+        },
+      );
+    } finally {
+      pending.resolve('timeout');
+    }
+    await expect(denied).rejects.toThrow('PERMISSION_DENIED');
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 1 });
+    expect(await new PermissionLocalRepository(db).listAudit(identityId)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          requestId: 'first',
+          runId: 'run-1',
+          decidedBy: 'timeout',
+          execution: 'not_started',
+        }),
+        expect.objectContaining({
+          requestId: 'second',
+          runId: 'run-2',
+          conversationId: 'thread-2',
+          execution: 'succeeded',
+        }),
+      ]),
+    );
+  });
+
+  it('does not return an invalid binding receipt to T3', async () => {
+    const { invoke, caller, bind } = fixture();
+    bind.mockResolvedValueOnce({ privateBody: 'not a receipt' });
+    await expect(
+      invoke(
+        'knowledge_note_bind',
+        {
+          goalId: 'IGoalId_550e8400-e29b-41d4-a716-446655440000',
+          requestId: 'bind-1',
+          candidate: { bindingId: 'vault', relativePath: 'Test.md', contentHash: 'a'.repeat(64) },
+        },
+        caller,
+      ),
+    ).rejects.toThrow('INTERNAL_ERROR');
+    expect(bind).toHaveBeenCalledOnce();
+  });
+
+  it('rejects incomplete binding and empty search input before dispatch', async () => {
+    const { invoke, caller } = fixture();
+    await expect(invoke('knowledge_note_bind', {}, caller)).rejects.toThrow('VALIDATION_ERROR');
+    await expect(invoke('knowledge_search', { query: '' }, caller)).rejects.toThrow(
+      'VALIDATION_ERROR',
+    );
+  });
+
   it('rejects a late approval after a profile change and suppresses aborted reads', async () => {
     const { invoke, caller, sql, controller, isActive, listRelevantNotes } = fixture();
     await expect(
@@ -211,7 +457,8 @@ describe('T3 built-in business tools', () => {
 it.runIf(process.env.MEMOFLOW_T3_SMOKE === '1')(
   'exercises the packaged T3 MCP toolkit via the upstream ACP fixture',
   async () => {
-    const { definitions, invoke, sql } = fixture();
+    const { definitions, invoke, sql, vault } = await ownerFixture();
+    await vault.selectVault();
     const { pathToFileURL } = await import('node:url');
     const { resolve } = await import('node:path');
     const root = resolve(import.meta.dirname, '../../../../..');

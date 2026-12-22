@@ -64,6 +64,8 @@ export const PermissionAuditRecordSchema = z
   .object({
     id: z.string().min(1),
     occurredAt: z.number().int().nonnegative(),
+    requestId: z.string().min(1).max(256).optional(),
+    runId: z.string().min(1).max(512).optional(),
     agentId: z.string().min(1),
     conversationId: z.string().min(1).nullable(),
     operationId: z.string().min(1),

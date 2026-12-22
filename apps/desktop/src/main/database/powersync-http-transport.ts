@@ -1,11 +1,10 @@
 import { EnvHttpProxyAgent, fetch as undiciFetch } from 'undici';
 
 /**
- * @powersync/node creates an EnvHttpProxyAgent from its own undici package but
- * uses Node/Electron's global fetch. Those two undici versions can implement
- * incompatible Dispatcher hooks (UND_ERR_INVALID_ARG: invalid onRequestStart).
- *
- * Keep fetch AND its dispatcher on the same undici implementation.
+ * Keep fetch and its dispatcher on the same undici implementation. Older SDKs
+ * paired their own EnvHttpProxyAgent with Node/Electron's global fetch, causing
+ * UND_ERR_INVALID_ARG when the dispatcher hooks differed. PowerSync Node 1.4
+ * uses undici for both. We retain explicit proxy selection and profile cleanup.
  * The SDK still owns retries, auth and the HTTP sync-stream protocol.
  */
 let httpAgent: EnvHttpProxyAgent | null = null;

@@ -9,6 +9,21 @@ updated: 2026-11-24T00:00:00Z
 
 **状态：事实基线，不是路线图。** 本页按真实 owner port 与已装配代码记录 Desktop Local MCP 每项能力的输入/输出契约、权限、审计和宿主可用性，用以取代“工具数量等于能力”的读法。Hosted Gateway 的协议与发行边界见 [External Agent Gateway](./external-agent-gateway.md)、[ADR-116](./decisions/ADR-116-external-agent-capability-and-gateway-boundary.md)；本地宿主的凭据与云边界见 [ADR-124](./decisions/ADR-124-local-mcp-host-credentials-and-cloud-boundary.md)；笔记以 Obsidian 为 source of truth 见 [ADR-126](./decisions/ADR-126-obsidian-knowledge-connection-and-read-only-web.md)。改动任一注册点时同步更新本页。
 
+## 当前 Desktop T3 入口
+
+[用户技能](../../skills/README.md)提供按项目安装的笔记查证和目标复盘指南，沿用下列读取权限。
+
+下方旧宿主列记录历史能力。当前 Desktop 以解锁 Profile 的 `createT3BusinessTools().definitions` 为准。T3 按会话直接列出工具或通过 `tool_search` 按需发现。独立外部客户端看不到这些工具，跨环境调用和无活动运行的调用均被拒绝。MemoFlow 只接收 T3 子进程的继承 IPC 请求，不对外提供本地监听端口。
+
+| 业务域    | 已接入读取                       | 写入与限制                                                 |
+| --------- | -------------------------------- | ---------------------------------------------------------- |
+| Goal / KR | 搜索、详情                       | 创建和编辑，使用业务幂等键与版本                           |
+| Task      | 计划搜索、实例列表与详情         | 创建和编辑计划、完成实例                                   |
+| Schedule  | 列表和详情均检查 `schedule.read` | 完整日程端口支持创建、编辑、改期和删除，仅读端口不注册写入 |
+| Knowledge | 当前 Vault 搜索与按来源读取      | 按可用端口注册创建、更新和目标绑定                         |
+
+T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得用户身份，业务模块按所有者限定资源。默认读取放行，写入逐次确认，明确拒绝优先。确认后再次核对活动调用方、Profile 和权限规则。业务回执负责幂等，权限审计按用户保存在本地数据库，随本地库清除，不进入同步上传队列。审计通过请求、运行、线程与操作标识关联裁决和执行状态，不存提示词、参数、正文或凭据。注册前不可用、输入校验失败和到达权限检查前的取消不会产生业务裁决记录。
+
 ## 1. 读法
 
 宿主列：
@@ -105,8 +120,8 @@ updated: 2026-11-24T00:00:00Z
 
 | Action (tool)         | Owner port / command                                         | Input → output                                        | Permission                                               | Audit     | Local native            | Local client                                   | Hosted                                                  |
 | --------------------- | ------------------------------------------------------------ | ----------------------------------------------------- | -------------------------------------------------------- | --------- | ----------------------- | ---------------------------------------------- | ------------------------------------------------------- |
-| `schedule_get`        | `ScheduleReadPort` ← `ScheduleEventApplicationPort.getEvent` | `ScheduleGetInput → ScheduleGetOutput`                | `task.read`（现有映射）                                  | call+perm | supported               | supported                                      | missing（descriptor 存在，Host 未绑定 Schedule 读端口） |
-| `schedule_list`       | 同上 `.listEvents`                                           | `ScheduleListInput → ScheduleListOutput`              | `task.read`                                              | call+perm | supported               | supported                                      | missing（同上）                                         |
+| `schedule_get`        | `ScheduleReadPort` ← `ScheduleEventApplicationPort.getEvent` | `ScheduleGetInput → ScheduleGetOutput`                | `schedule.read`                                          | call+perm | supported               | supported                                      | missing（descriptor 存在，Host 未绑定 Schedule 读端口） |
+| `schedule_list`       | 同上 `.listEvents`                                           | `ScheduleListInput → ScheduleListOutput`              | `schedule.read`                                          | call+perm | supported               | supported                                      | missing（同上）                                         |
 | `schedule_create`     | `ScheduleEventApplicationPort.createEvent` → Schedule owner  | `ScheduleCreateInput → ScheduleWriteReceipt`          | `schedule.create` + `schedules:write`                    | call+perm | supported               | supported (scope)                              | supported (scope)                                       |
 | `schedule_update`     | 同上 `.updateEvent`（expectedVersion，仅元数据）             | `ScheduleUpdateInput → ScheduleWriteReceipt`          | `schedule.update` + `schedules:write`                    | call+perm | supported               | supported (scope)                              | supported (scope)                                       |
 | `schedule_reschedule` | 同上 `.updateEvent`（range + expectedVersion）               | `ScheduleRescheduleInput → ScheduleRescheduleReceipt` | `schedule.update` + `schedules:write`                    | call+perm | supported               | supported (scope)                              | supported (scope)                                       |
@@ -120,11 +135,15 @@ updated: 2026-11-24T00:00:00Z
 
 ### 3.6 Knowledge / Notes
 
-| Action (tool)                         | Owner port / command                        | Input → output                      | Permission         | Audit     | Local native                    | Local client | Hosted                               |
-| ------------------------------------- | ------------------------------------------- | ----------------------------------- | ------------------ | --------- | ------------------------------- | ------------ | ------------------------------------ |
-| `knowledge_search`                    | `IKnowledgeSourcePort.listRelevantNotes`    | 本地 zod → 引用列表（≤20，≤120 KB） | `knowledge.search` | call+perm | supported（Knowledge 源已绑定） | supported    | blocked（ADR-126：Web 无本地 Vault） |
-| `knowledge_get`                       | `IKnowledgeSourcePort.getNoteBySource/ById` | 本地 zod → 单篇（正文 ≤100 KB）     | `knowledge.get`    | call+perm | supported（同前提）             | supported    | blocked（同上）                      |
-| 任意 Markdown/路径写入、自动 Git 推送 | —                                           | —                                   | —                  | —         | blocked                         | blocked      | blocked                              |
+| Action (tool)                         | Owner port / command                        | Input → output                          | Permission         | Audit     | Local native                    | Local client | Hosted                               |
+| ------------------------------------- | ------------------------------------------- | --------------------------------------- | ------------------ | --------- | ------------------------------- | ------------ | ------------------------------------ |
+| `knowledge_search`                    | `IKnowledgeSourcePort.listRelevantNotes`    | 本地 zod → 引用列表（≤20，≤120 KB）     | `knowledge.search` | call+perm | supported（Knowledge 源已绑定） | supported    | blocked（ADR-126：Web 无本地 Vault） |
+| `knowledge_get`                       | `IKnowledgeSourcePort.getNoteBySource/ById` | 本地 zod → 全文 ≤100 KiB 或来源范围分页 | `knowledge.get`    | call+perm | supported（同前提）             | supported    | blocked（同上）                      |
+| 任意 Markdown/路径写入、自动 Git 推送 | —                                           | —                                       | —                  | —         | blocked                         | blocked      | blocked                              |
+
+搜索返回当前绑定、相对路径、全文 SHA-256、可用的文档 ID、回跳 URL 和整篇关联所需的 candidate。matchLines 为最多五个从 1 开始的正文命中行，excerpt 只截取首个命中行。仅标题或路径命中时行号为空，摘要不作为命中证据。
+
+范围读取必须带原 source 和 range（startLine、endLine 均含端点，从 1 开始）。原样保留换行，每页最多 16,000 个 UTF-16 码元，超长行以行内 startOffset 从 0 续读。用同一 source 和 nextRange 继续，null 表示本次范围结束。partial 为真时禁止用片段替换全文。来源失效需重新检索核对，拒绝或撤权即停止。范围只限制返回量，Repository 仍读取整篇，单文件上限 2 MiB。
 
 证据：`apps/desktop/src/main/modules/ai/local-agent-knowledge-local-reads.spec.ts`（真实 `LocalVaultRuntime` + `IKnowledgeNotePersistencePort` + 外部持久客户端；create/get/update/deliver、过期 revision、重复交付与 `knowledge_get` 回读）。
 

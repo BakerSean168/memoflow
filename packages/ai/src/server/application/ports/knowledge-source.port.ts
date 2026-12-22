@@ -9,6 +9,7 @@ export interface KnowledgeSourceSummary {
   sourceContentHash: string;
   title?: string;
   excerpt: string;
+  matches?: readonly { lineNumber: number; lineContent: string }[];
 }
 
 export interface KnowledgeSourceNote extends KnowledgeSourceSummary {

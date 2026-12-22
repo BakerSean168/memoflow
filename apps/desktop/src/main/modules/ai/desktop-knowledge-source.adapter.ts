@@ -11,6 +11,10 @@ import {
 } from '@memoflow/repository-contracts';
 import { LocalVaultRuntimeError, type LocalVaultElectronPort } from '@memoflow/repository/electron';
 
+function visiblePath(path: string) {
+  return !path.split('/').some((segment) => segment.startsWith('.'));
+}
+
 /** Local Vault is the only Desktop knowledge source; disconnected Vaults return no cloud fallback. */
 export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
   constructor(private readonly localVault: LocalVaultElectronPort) {}
@@ -31,17 +35,19 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
       throw new LocalVaultRuntimeError('CONFLICT', 'The selected Vault changed during search');
     }
     return results
+      .filter(({ note }) => visiblePath(note.relativePath))
       .slice(0, limit)
-      .map(({ note }) =>
-        this.summary(identityId, snapshot.binding.id, snapshot.binding.knowledgeSpaceId, note),
-      );
+      .map(({ note, matches }) => ({
+        ...this.summary(identityId, snapshot.binding.id, snapshot.binding.knowledgeSpaceId, note),
+        matches,
+      }));
   }
 
   async getNoteBySource(
     identityId: string,
     source: KnowledgeContextSource,
   ): Promise<KnowledgeSourceNote | null> {
-    if (source.kind !== 'local_vault') return null;
+    if (source.kind !== 'local_vault' || !visiblePath(source.relativePath)) return null;
     const snapshot = await this.localVault.getBinding();
     if (
       !snapshot ||
@@ -51,7 +57,12 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
       return null;
     const note = await this.localVault.readNote({ relativePath: source.relativePath });
     const current = await this.localVault.getBinding();
-    if (current?.binding.id !== source.bindingId || note.contentHash !== source.contentHash)
+    if (
+      current?.binding.id !== source.bindingId ||
+      current.health.state !== 'Available' ||
+      note.relativePath !== source.relativePath ||
+      note.contentHash !== source.contentHash
+    )
       return null;
     return this.toKnowledgeNote(
       identityId,
@@ -75,7 +86,7 @@ export class DesktopKnowledgeSourceAdapter implements IKnowledgeSourcePort {
     const id = KnowledgeDocumentIdSchema.safeParse(knowledgeDocumentId);
     if (!id.success) return null;
     const match = await this.localVault.findNoteById(id.data);
-    if (!match) return null;
+    if (!match || !visiblePath(match.note.relativePath)) return null;
     if (match.binding.id !== snapshot.binding.id) {
       throw new LocalVaultRuntimeError(
         'CONFLICT',

@@ -10,6 +10,7 @@ const handles = vi.hoisted(() => ({
 }));
 vi.mock('@powersync/node', () => ({
   PowerSyncDatabase: class {
+    execute = vi.fn();
     waitForReady = async () => undefined;
     onChange = () => () => undefined;
     registerListener = () => () => undefined;

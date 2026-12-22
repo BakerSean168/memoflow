@@ -1,9 +1,10 @@
-import { mkdtemp, rm, mkdir } from 'node:fs/promises';
+import { copyFile, mkdtemp, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, it } from 'vitest';
 import { PowerSyncDatabase } from '@powersync/node';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
+import { openPowerSyncLocalOnly, shutdownPowerSync } from '../database';
 import { readProfileSqliteSnapshot } from './profile-sqlite-snapshot';
 import { inspectProfileSource } from './profile-source-inventory';
 
@@ -31,6 +32,35 @@ it('reads the real PowerSync persisted views after close without loading a secon
     });
   } finally {
     await db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it('assigns a stable, independent client ID to each persisted copy of a stripped snapshot', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'profile-client-id-'));
+  const first = path.join(root, 'first.sqlite');
+  const second = path.join(root, 'second.sqlite');
+  const clientId = async (filename: string) => {
+    const db = await openPowerSyncLocalOnly(filename);
+    const { id } = await db.get<{ id: string }>('SELECT powersync_client_id() AS id');
+    await shutdownPowerSync();
+    return id;
+  };
+  try {
+    const source = await openPowerSyncLocalOnly(first);
+    const publisher = await source.get<{ id: string }>('SELECT powersync_client_id() AS id');
+    await source.execute("DELETE FROM ps_kv WHERE key = 'client_id'");
+    await shutdownPowerSync();
+    await copyFile(first, second);
+
+    const restored = await clientId(first);
+    const replica = await clientId(second);
+    expect(restored).toBeTruthy();
+    expect(replica).toBeTruthy();
+    expect(new Set([publisher.id, restored, replica]).size).toBe(3);
+    expect(await clientId(first)).toBe(restored);
+  } finally {
+    await shutdownPowerSync();
     await rm(root, { recursive: true, force: true });
   }
 });

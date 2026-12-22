@@ -25,5 +25,9 @@ export async function resolveExistingNotePath(
   }
   assertScope(scope);
   assertContained(root, canonicalPath);
+  // Direct reads must not alias a different (possibly excluded) note inside the Vault.
+  if (path.relative(candidate, canonicalPath) !== '') {
+    throw new LocalVaultRuntimeError('FORBIDDEN', 'Vault note path resolves through a link');
+  }
   return canonicalPath;
 }

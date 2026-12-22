@@ -1,3 +1,6 @@
+import { referencePlugin } from './reference-overlay.mjs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { stageServer } from './stage.mjs';
@@ -15,11 +18,6 @@ const { engines, packageManager } = JSON.parse(
   readFileSync(path.join(cwd, 'package.json'), 'utf8'),
 );
 if (process.versions.node !== engines.node) throw new Error('T3 requires Node ' + engines.node);
-const pnpm = (...args) =>
-  execFileSync(process.env.npm_execpath, args, {
-    cwd,
-    stdio: 'inherit',
-  });
 if (
   !process.env.npm_execpath ||
   !process.env.npm_config_user_agent?.startsWith(packageManager.replace('@', '/') + ' ')
@@ -32,7 +30,16 @@ const destination = path.join(root, 'dist/t3');
 // Upstream's `build` task builds @t3tools/web and copies apps/web/dist into
 // apps/server/dist/client. `build:bundle` alone only packs the server and would
 // ship a runtime with no web page.
-pnpm('--filter', '@t3tools/web', 'run', 'build');
+const web = path.join(cwd, 'apps/web');
+const vitePath = createRequire(path.join(web, 'package.json')).resolve('vite');
+const { build: buildWeb } = await import(pathToFileURL(vitePath).href);
+const previous = process.cwd();
+try {
+  process.chdir(web);
+  await buildWeb({ root: web, plugins: [referencePlugin(web)] });
+} finally {
+  process.chdir(previous);
+}
 execFileSync(process.execPath, [path.join(import.meta.dirname, 'pack-server.mjs')], {
   cwd: path.join(cwd, 'apps/server'),
   stdio: 'inherit',

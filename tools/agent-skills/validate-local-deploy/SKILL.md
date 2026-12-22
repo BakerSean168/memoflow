@@ -5,7 +5,7 @@ description: Verify a deliberately requested local Docker/prod-like deployment s
 
 # Validate local deployment
 
-Use this only when the user asks to validate local production-shaped behavior or a defect must be reproduced inside Docker. Routine development uses [AGENTS.md](../../../AGENTS.md) and `pnpm check:changed`; PR CI owns normal build-lane evidence.
+Use this only when the user asks to validate local production-shaped behavior or a defect must be reproduced inside Docker. For routine development, follow [AGENTS.md](../../../AGENTS.md). PR CI provides build evidence.
 
 Read [Local Docker](../../../docs/operations/local-docker.md) and [Runtime environments](../../../docs/operations/runtime.md). Ensure the current worktree and services are isolated from other agents and production state. Use the repository's existing tool rather than creating another validation checklist:
 

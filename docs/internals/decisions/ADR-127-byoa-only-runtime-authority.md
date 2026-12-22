@@ -21,6 +21,12 @@ updated: 2026-12-03T00:00:00Z
 
 本决策取代 ADR-091 和 ADR-098 中关于独立 AI 知识索引的部分。Desktop 通过授权的 knowledge_search 和 knowledge_get 工具提供当前 Vault 的摘要和 Markdown 原文。文档身份、引用关系及写入权限仍由原业务模块负责。无需向量扩展、分块或 JSON 替代索引。
 
+### Desktop Markdown 访问（#1808，ADR-126）
+
+固定 T3 27fcf024 的 Server 在 t3Home 启动。会话的机器、cwd、项目根和路径映射由运行环境决定。CodexAdapter 的 approval-required 默认 readOnly 作用于会话，workspaceWrite 会把 extraRoots 加入 writableRoots。ClaudeAdapter 把 cwd、extraRoots、附件目录和 --add-dir 合为 additionalDirectories，permissionMode 独立配置。两者都不能据此证明仅指定 Markdown 对文件工具和 Shell 只读。Antigravity 的客户端文件根也不证明 Shell 隔离。Pi、ACP、DSH 尚未实测。
+
+因此 MemoFlow 不向原生会话注入 Vault 根、不改项目或运行模式。未授权时禁用，已有独立读取授权时仅通过受控业务工具访问当前 Profile 的笔记集合，拒绝、撤权或锁定后停止，不切换通道。原生只读须待环境能强制限定文件类型、目录、符号链接和会话撤权后另行显式授权。外部 Agent 自有的本机权限和已读内容无法由 MemoFlow 收回。受控引用由 Repository 按绑定、相对路径和全文版本校验，业务关联和写入沿用 ADR-126。
+
 ## 后果
 
 未配置外部 Agent 时不启动内置执行器。历史 ADR 保留为决策记录；现行运行与恢复约束以本 ADR 为准。回归覆盖各 provider、工具桥接、运行时及 Desktop/API 组装。

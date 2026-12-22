@@ -1,16 +1,15 @@
 # Testing and checks
 
-Use the smallest test that proves the change, then promote verification only when crossing a boundary.
+Choose the narrowest applicable command for the [completed batch](../../AGENTS.md#verify-and-deliver). These examples are alternatives.
 
 ```bash
-# During implementation
+# Directly relevant tests
 pnpm exec vitest run <path/to/file.test.ts>
+
+# When the change spans a project
 pnpm nx run <project>:test
 
-# Before pushing a code change
-pnpm check:changed
-
-# Documentation/governance changes
+# Documentation or governance, as applicable
 pnpm nx run memoflow:docs-check
 pnpm nx run memoflow:governance-check
 ```

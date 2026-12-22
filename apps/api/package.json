@@ -50,7 +50,7 @@
     "@opentelemetry/sdk-trace": "^2.11.0",
     "@opentelemetry/sdk-trace-base": "^2.11.0",
     "@opentelemetry/semantic-conventions": "^1.43.0",
-    "@powersync/node": "1.1.0",
+    "@powersync/node": "1.4.1",
     "bcryptjs": "^3.0.3",
     "bree": "9.2.9",
     "compression": "^1.8.2",

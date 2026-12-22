@@ -56,7 +56,7 @@
     "@memoflow/powersync-schema": "workspace:*",
     "@memoflow/scheduler": "workspace:*",
     "@types/express": "^5.0.0",
-    "@powersync/node": "1.1.0",
+    "@powersync/node": "1.4.1",
     "@memoflow/goal-contracts": "workspace:*",
     "@memoflow/schedule-contracts": "workspace:*",
     "@memoflow/task-contracts": "workspace:*",

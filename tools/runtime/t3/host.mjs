@@ -116,13 +116,14 @@ export async function openProfile({
     await verifyLaunch(httpBaseUrl, desktopReadinessSecret, startup);
     startup.throwIfAborted();
     if (!testClient) {
-      await connect(httpBaseUrl, desktopBootstrapToken, startup);
+      const environmentId = await connect(httpBaseUrl, desktopBootstrapToken, startup);
       startup.throwIfAborted();
       const closed = new Promise((resolve) => {
         lifetime.addEventListener('abort', () => resolve(stop()), { once: true });
       });
       return {
         httpBaseUrl,
+        environmentId,
         signal: lifetime,
         closed,
         close: stop,
@@ -156,6 +157,7 @@ export async function openProfile({
     ]);
     return {
       ...connection,
+      httpBaseUrl,
       closed,
       close: async () => {
         controller.abort();

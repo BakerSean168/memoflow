@@ -1,41 +1,17 @@
-# MemoFlow — Agent instructions
+# MemoFlow
 
-This file is the single source of repository-wide agent instructions.
-Client integrations should reference it instead of duplicating rules.
+Use this file as the shared agent workflow. Link to it from client instructions.
 
-## Understand the codebase
+## Implement
 
-- Read relevant code, tests and configuration first. Consult [the docs](docs/README.md) for decisions and operational context. Correct outdated guidance relevant to your change.
-- Use CodeGraph for symbols and call chains and Nx for affected projects when available.
-- Respect module ownership and keep cross-surface contracts, API/IPC transport and persistence consistent.
-- Prefer the simplest implementation that meets the requirements. Avoid speculative abstractions and unnecessary compatibility layers.
+- Read the relevant code, tests and [docs](docs/README.md). Preserve unrelated changes.
+- Work on a focused branch from `main`. Independent tasks can proceed in parallel. Never force-push or push directly to `main`.
+- Keep shared contracts, API, desktop IPC and storage consistent. Add compatibility code and tests only for supported scenarios the change affects.
+- Use pinned Node.js and pnpm versions. Isolate platform dependencies, native builds, test services, databases and profiles. Never test with production data, live credentials or persistent user profiles.
 
-## Development workflow
+## Verify and deliver
 
-- Keep requirements, decisions, acceptance criteria and handoffs in GitHub Issues. Record implementation in commits and verification evidence in PRs and CI.
-- Use focused, temporary PR branches targeting `main`. Never force-push or push directly to `main`.
-- Independent tasks may proceed in parallel. Merge when required checks pass and GitHub rules and mergeability allow it.
-- For complex handoffs or interruptions, leave a short Issue checkpoint covering the branch, commit, verification, blockers and next action.
-- Preserve existing user changes and unrelated work.
-
-## Build and verify
-
-- Use the repository-pinned Node.js and pnpm versions and explicit Nx targets (`pnpm nx run <project>:<target>`).
-- Keep platform-specific dependencies and native builds isolated.
-- Run the smallest relevant tests while iterating. Add a failing regression test before fixing a logic or protocol bug. Provide before/after evidence for visual changes.
-- Verify affected surfaces and shared contracts. Run specialized tests when a change crosses their boundaries.
-- Before pushing code changes, run `pnpm check:changed`. Leave broad suites to CI unless specifically needed.
-- For documentation or governance changes, run `pnpm nx run memoflow:docs-check` and `pnpm nx run memoflow:governance-check` before pushing.
-- Use isolated services, databases and disposable test profiles. Never use production data, live credentials or persistent user profiles for testing.
-
-## Documentation
-
-- Update the canonical page when possible. Add permanent documentation only for cross-component decisions, operational procedures or non-obvious constraints.
-- Keep task plans, temporary reports, reviews and scratch logs out of the repository.
-- Encode enforceable engineering rules in tooling and configuration.
-
-## References
-
-- [Development](docs/operations/development.md)
-- [Testing](docs/operations/testing.md)
-- [Project skills](tools/agent-skills/)
+- Finish the related changes, then run the smallest set of [checks](docs/operations/testing.md) that demonstrates the result once per batch. For bug fixes, cover the failure case. For visual changes, show before and after.
+- Push and open a PR against `main` with the evidence. Leave affected-project checks to PR CI and broad suites to main and scheduled CI. Rerun locally only what a failure or a specific acceptance criterion requires.
+- Merge when required checks and GitHub rules allow. Start the next task without waiting for main CI. Follow up on failures when reported.
+- Keep decisions and handoffs in the Issue. Update canonical docs when behavior changes. Keep temporary plans and logs out of the repository.

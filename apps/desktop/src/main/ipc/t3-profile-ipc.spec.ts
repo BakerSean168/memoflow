@@ -1,3 +1,4 @@
+import { workspaceWindows } from '../runtime/t3-workspace-tabs';
 import { EventEmitter } from 'node:events';
 import { ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
@@ -19,6 +20,7 @@ vi.mock('electron', () => ({
         goToIndex: vi.fn(),
       },
       session: {},
+      ipc: { handle: vi.fn() },
       isDestroyed: () => false,
       close: vi.fn(),
       loadURL: vi.fn(),
@@ -35,6 +37,7 @@ function fixture(ready = true) {
   const mainFrame = {};
   const sender = Object.assign(new EventEmitter(), {
     mainFrame,
+    executeJavaScript: vi.fn(),
     getZoomFactor: () => 1,
     send: vi.fn(),
   });
@@ -46,6 +49,7 @@ function fixture(ready = true) {
   });
   const controller = new AbortController();
   const connection = {
+    environmentId: 'local',
     httpBaseUrl: 'http://127.0.0.1:4001',
     signal: controller.signal,
     closed: Promise.resolve(),
@@ -53,6 +57,7 @@ function fixture(ready = true) {
     authenticate: vi.fn(async () => {}),
   };
   const profiles = {
+    getCurrentIdentityId: () => 'owner',
     getActiveProfileId: () => 'p_A',
     getProfileGeneration: vi.fn(() => 1),
     openT3Session: vi.fn(async () => connection),
@@ -74,6 +79,7 @@ function fixture(ready = true) {
     controller,
     connection,
     profiles,
+    sender,
     pages: owner.contentView.addChildView.mock.calls,
   };
 }
@@ -256,6 +262,33 @@ describe('T3 native view', () => {
     expect(open({ url }).action).toBe('deny');
     expect(shell.openExternal).not.toHaveBeenCalled();
   });
+  it.each(['tools', 'chat'] as const)(
+    'does not recreate %s when locked during authentication',
+    async (surface) => {
+      const { send, connection, controller, pages } = fixture();
+      connection.authenticate.mockImplementationOnce(async () => controller.abort());
+      expect(await send({ surface })).toMatchObject({
+        ok: false,
+        error: { code: 'PROFILE_CHANGED' },
+      });
+      expect(pages).toHaveLength(1);
+      const page = pages[0]![0];
+      expect(page.webContents.close).toHaveBeenCalledOnce();
+      expect(page.webContents.loadURL).not.toHaveBeenCalled();
+      expect(page.setVisible).not.toHaveBeenCalledWith(true);
+    },
+  );
+
+  it('drops the old Tools page before loading it if the account changes during sign-in', async () => {
+    const { send, connection, profiles, pages } = fixture();
+    connection.authenticate.mockImplementationOnce(async () => {
+      profiles.getProfileGeneration.mockReturnValue(2);
+    });
+    expect((await send({ surface: 'tools' })).ok).toBe(false);
+    expect(pages[0]![0].webContents.loadURL).not.toHaveBeenCalled();
+    expect(pages[0]![0].webContents.close).toHaveBeenCalledOnce();
+  });
+
   it('drops a launch after switching accounts', async () => {
     const { send, profiles, pages } = fixture();
     const result = send();
@@ -263,4 +296,47 @@ describe('T3 native view', () => {
     expect((await result).ok).toBe(false);
     expect(pages).toHaveLength(0);
   });
+});
+
+it('limits reference requests to the active chat frame and drops replies after a Profile change', async () => {
+  const { send, pages, sender, profiles } = fixture();
+  await send();
+  const web = pages[0]![0].webContents;
+  const handle = web.ipc.handle.mock.calls[0][1];
+  web.mainFrame = {};
+  const event = { sender: web, senderFrame: web.mainFrame };
+  const key = { kind: 'goal', id: 'g-1' };
+  const refs = [{ ...key, name: '完成产品发布', source: 'tab' }];
+  const request = { action: 'resolve', keys: [key] };
+  expect(await handle({ ...event, senderFrame: {} }, request)).toBeNull();
+  expect(await handle(event, { ...request, profileId: 'p_B' })).toBeNull();
+  expect(sender.executeJavaScript).not.toHaveBeenCalled();
+  sender.executeJavaScript
+    .mockResolvedValueOnce(refs)
+    .mockResolvedValueOnce([{ ...refs[0], body: 'private' }])
+    .mockResolvedValueOnce([{ ...refs[0], id: 'other' }]);
+  expect(await handle(event, request)).toEqual(refs);
+  expect(await handle(event, request)).toBeNull();
+  expect(await handle(event, request)).toBeNull();
+  sender.executeJavaScript.mockResolvedValueOnce(refs);
+  const pending = handle(event, request);
+  profiles.getProfileGeneration.mockReturnValue(2);
+  expect(await pending).toBeNull();
+  expect(await handle(event, request)).toBeNull();
+});
+
+it('binds workspace keys to the active local chat only', async () => {
+  const { send, pages, connection, sender, controller } = fixture();
+  await send();
+  const web = pages[0]![0].webContents;
+  const view = workspaceWindows.get(connection)!;
+  web.getURL.mockReturnValue('http://127.0.0.1:4001/local/thread-1');
+  expect(view.isLive('thread-1')).toBe(true);
+  expect(view.isLive('thread-2')).toBe(false);
+  sender.executeJavaScript.mockResolvedValueOnce([{ kind: 'goal', id: 'g' }]);
+  expect(await view.snapshot('workspace_list_tabs')).toEqual([{ kind: 'goal', id: 'g' }]);
+  web.getURL.mockReturnValue('http://127.0.0.1:4001/remote/thread-1');
+  expect(view.isLive('thread-1')).toBe(false);
+  controller.abort();
+  expect(workspaceWindows.has(connection)).toBe(false);
 });

@@ -28,3 +28,9 @@ updated: 2026-09-19T00:00:00+00:00
 ## 当前 Core vNext closure
 
 Wave 0–5 与 CLEAN-6301~~6304、POC-6401、ROUTINE-5302、AI-6101~~6103、MOBILE-6201/6202、HARD-7101~~7105 已完成。SYS-3001~~3004 的 ownership、five-layer review、exact-head validation 与文档归档闭环已记录；当前没有 active convergence plan。PR #340 仍是 open/unmerged release-review target，不在本页宣称已合并 main。
+
+## Desktop T3 只读概览
+
+- `goal_task_overview` 按目标 ID 返回目标与 KR 进度、明确绑定的任务计划分页和全量计划摘要。计划按 Succeeded 计完成，单次实例用 `task_occurrence_get` 展开。没有绑定时不按名称推断关联。
+- `task_period_overview` 按用户时区和周起始日读取今天或本周，范围为左闭右开。只统计返回页中已排期的实例，完成按 Completed，逾期取 Task 的 isOverdue。今天之前仍开放的实例另列。日程为与范围相交的定时事件。每部分默认 20 条，最多 50 条，truncated 表示还有数据。
+- 两项均沿用当前 Profile 的业务授权。主域拒绝时调用失败，附加域拒绝或不可用时分别返回 denied 或 unavailable，不能解释为数量为零。

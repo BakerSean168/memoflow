@@ -23,8 +23,7 @@
  * fix and running the full fix would rewrite files outside the (empty) scope.
  *
  * This is a local developer convenience. It does not narrow the CI `Lint` gate,
- * which keeps running the full hybrid check; `check:changed` and CI stay the
- * merge authority.
+ * which keeps running the full hybrid check.
  */
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
