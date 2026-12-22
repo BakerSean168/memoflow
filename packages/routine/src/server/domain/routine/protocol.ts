@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import { asInstant, type Instant } from '@memoflow/time';
 
 export const PROTOCOL_PHASE_KINDS = [

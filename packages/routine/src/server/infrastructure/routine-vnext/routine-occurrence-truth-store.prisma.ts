@@ -6,7 +6,7 @@ import {
   ROUTINE_OCCURRENCE_TRIGGER_KINDS,
 } from '@memoflow/routine-contracts';
 import { withPrismaTransaction } from '@memoflow/database/transaction';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import { Prisma } from '@memoflow/database/prisma';
 import type { PrismaClient, RoutineInteraction, RoutineOccurrence } from '@memoflow/database';
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';

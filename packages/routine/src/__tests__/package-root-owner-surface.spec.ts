@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 const RETIRED_NAMES = [
   'ReminderApplicationPort',
@@ -82,5 +82,19 @@ describe('@memoflow/routine R4-2201C owner surface', () => {
     for (const name of CANONICAL_ROUTINE_EXPORTS) {
       expect(rootExportNames).toContain(name);
     }
+  });
+
+  it('loads the Routine mobile seam without host database or Node-only adapters', async () => {
+    vi.stubEnv('DATABASE_URL', '');
+    vi.stubEnv('DB_HOST', '');
+    vi.resetModules();
+
+    const mobile = await import('../mobile');
+
+    expect(mobile.createRoutinePowerSyncRepositories).toBeTypeOf('function');
+    expect(mobile.createRoutineConfigurationQueryService).toBeTypeOf('function');
+    expect(mobile.createRoutineCoachCommandService).toBeTypeOf('function');
+    expect(mobile.createRoutineLocalOccurrenceMaterializer).toBeTypeOf('function');
+    expect(Object.keys(mobile)).not.toContain('createRoutinePrismaRepositories');
   });
 });

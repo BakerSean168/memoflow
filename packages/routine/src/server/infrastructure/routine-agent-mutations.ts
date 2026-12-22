@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '@memoflow/shared-primitives';
 import type { z } from 'zod';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { PrismaClient } from '@memoflow/database';
@@ -395,12 +395,10 @@ export function createRoutinePowerSyncAgentMutations(
     ) => Promise<TReceipt>,
   ): Promise<TReceipt & { replayed?: boolean }> {
     if (!cx.identityId || !authority.connectionId) throw new RoutineAgentMutationError('FORBIDDEN');
-    const receiptId = createHash('sha256')
-      .update(
-        JSON.stringify([cx.identityId, authority.connectionId, capability, input.idempotencyKey]),
-      )
-      .digest('hex');
-    const digest = createHash('sha256').update(JSON.stringify(input)).digest('hex');
+    const receiptId = await sha256Hex(
+      JSON.stringify([cx.identityId, authority.connectionId, capability, input.idempotencyKey]),
+    );
+    const digest = await sha256Hex(JSON.stringify(input));
     const scheduleEvents: { identityId: string; routineId: string }[] = [];
     const overrideEvents: { identityId: string; routineId: string }[] = [];
 
@@ -492,16 +490,14 @@ export function createRoutinePowerSyncAgentMutations(
                 throw new RoutineAgentMutationError('VALIDATION_ERROR');
               throw error;
             });
-          const receiptId = createHash('sha256')
-            .update(
-              JSON.stringify([
-                cx.identityId,
-                authority.connectionId,
-                'routine.create.v1',
-                parsed.idempotencyKey,
-              ]),
-            )
-            .digest('hex');
+          const receiptId = await sha256Hex(
+            JSON.stringify([
+              cx.identityId,
+              authority.connectionId,
+              'routine.create.v1',
+              parsed.idempotencyKey,
+            ]),
+          );
           return {
             receiptId,
             result: {
@@ -562,16 +558,14 @@ export function createRoutinePowerSyncAgentMutations(
               }
               throw error;
             });
-          const receiptId = createHash('sha256')
-            .update(
-              JSON.stringify([
-                cx.identityId,
-                authority.connectionId,
-                'routine.update.v1',
-                parsed.idempotencyKey,
-              ]),
-            )
-            .digest('hex');
+          const receiptId = await sha256Hex(
+            JSON.stringify([
+              cx.identityId,
+              authority.connectionId,
+              'routine.update.v1',
+              parsed.idempotencyKey,
+            ]),
+          );
           return {
             receiptId,
             result: {
@@ -609,16 +603,14 @@ export function createRoutinePowerSyncAgentMutations(
             routineId: parsed.routineId,
             expectedVersion: parsed.expectedVersion,
           });
-          const receiptId = createHash('sha256')
-            .update(
-              JSON.stringify([
-                cx.identityId,
-                authority.connectionId,
-                'routine.delete.v1',
-                parsed.idempotencyKey,
-              ]),
-            )
-            .digest('hex');
+          const receiptId = await sha256Hex(
+            JSON.stringify([
+              cx.identityId,
+              authority.connectionId,
+              'routine.delete.v1',
+              parsed.idempotencyKey,
+            ]),
+          );
           return { receiptId, result: { routineId: parsed.routineId } };
         },
       );
@@ -646,16 +638,14 @@ export function createRoutinePowerSyncAgentMutations(
             reason: parsed.reason,
             source: 'user',
           });
-          const receiptId = createHash('sha256')
-            .update(
-              JSON.stringify([
-                cx.identityId,
-                authority.connectionId,
-                'routine.pause.v1',
-                parsed.idempotencyKey,
-              ]),
-            )
-            .digest('hex');
+          const receiptId = await sha256Hex(
+            JSON.stringify([
+              cx.identityId,
+              authority.connectionId,
+              'routine.pause.v1',
+              parsed.idempotencyKey,
+            ]),
+          );
           return {
             receiptId,
             result: {
@@ -699,16 +689,14 @@ export function createRoutinePowerSyncAgentMutations(
                 throw new RoutineAgentMutationError('VALIDATION_ERROR');
               throw error;
             });
-          const receiptId = createHash('sha256')
-            .update(
-              JSON.stringify([
-                cx.identityId,
-                authority.connectionId,
-                'routine.override.v1',
-                parsed.idempotencyKey,
-              ]),
-            )
-            .digest('hex');
+          const receiptId = await sha256Hex(
+            JSON.stringify([
+              cx.identityId,
+              authority.connectionId,
+              'routine.override.v1',
+              parsed.idempotencyKey,
+            ]),
+          );
           return {
             receiptId,
             result: {
