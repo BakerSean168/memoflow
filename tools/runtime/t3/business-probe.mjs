@@ -146,6 +146,29 @@ globalThis.probeBusiness = async (clientApi, run, sessionId) => {
       assert.equal(reply.action, 'accept');
       assert.equal(reply.content.goal, 'Edited');
     }
+    // Optional, inert unless requested: record how the host exposes each supplied definition.
+    // Directly visible tools appear in listTools(); business tools are hidden from outside
+    // clients and must be discovered on demand through tool_search(), then invoked via tool_call.
+    if (process.env.MEMOFLOW_PROBE_DISCOVERY) {
+      const supplied = process.env.MEMOFLOW_PROBE_TOOLS
+        ? JSON.parse(process.env.MEMOFLOW_PROBE_TOOLS)
+        : [];
+      writeFileSync(
+        process.env.MEMOFLOW_PROBE_DISCOVERY,
+        JSON.stringify(
+          {
+            supplied,
+            visible: [...visible],
+            discovered: [...discovered],
+            directlyVisible: supplied.filter((name) => visible.has(name)),
+            discovedOnDemand: supplied.filter((name) => !visible.has(name) && discovered.has(name)),
+            missing: supplied.filter((name) => !visible.has(name) && !discovered.has(name)),
+          },
+          null,
+          2,
+        ),
+      );
+    }
     step = 'passed';
   } finally {
     writeFileSync(process.env.MEMOFLOW_PROBE_RESULT, step);

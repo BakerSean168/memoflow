@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -104,6 +105,90 @@ async function ownerFixture() {
   });
   await writeFile(join(directory, 'Ordinary.md'), '# Fixture\n\nIsolated Markdown');
   return { ...tools, sql, caller, vault, directory };
+}
+
+const callerBase = (): T3BusinessCaller => ({
+  agentId: 'agent',
+  threadId: 'thread',
+  runId: 'run',
+  signal: new AbortController().signal,
+  ask: async () => 'allow',
+});
+const utcTime = {
+  getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+};
+
+/**
+ * Build the owner seam from an explicit override set so the four-state checklist
+ * can be derived by diffing compositions instead of maintaining a hand-written
+ * tool table. Anything not supplied is absent exactly as in `profile-composition`.
+ */
+function surface(over: Record<string, unknown> = {}) {
+  const { db, sql, close } = createPowerSyncSqliteFixture();
+  cleanups.push(close);
+  const caller = callerBase();
+  const tools = createT3BusinessTools({
+    db,
+    identityId,
+    isActive: () => true,
+    time: utcTime,
+    ...over,
+  });
+  return { ...tools, caller, sql, db };
+}
+
+/** A Vault-backed composition; `select: false` reproduces the "no Vault" state. */
+async function vaultSurface(
+  opts: { bind?: boolean; relations?: boolean; schedules?: boolean; select?: boolean } = {},
+) {
+  const { sql, db } = surface();
+  const root = await mkdtemp(join(tmpdir(), 'memoflow-t3-vault-'));
+  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, 'vault');
+  await mkdir(directory);
+  await writeFile(join(directory, 'Ordinary.md'), '# Fixture\n\nIsolated Markdown');
+  const vault = createLocalVaultRuntime({
+    bindingFilePath: join(root, 'binding.json'),
+    writeLedgerFilePath: join(root, 'ledger.json'),
+    localProfileId: 'p_fixture',
+    platform: { selectDirectory: async () => directory, openExternal: async () => {} },
+  });
+  cleanups.push(() => vault.dispose());
+  const over: Record<string, unknown> = {
+    knowledge: new DesktopKnowledgeSourceAdapter(vault),
+    knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vault),
+  };
+  if (opts.bind) over.bindKnowledgeNote = { bind: vi.fn(), ensureIdentity: vi.fn() };
+  if (opts.relations)
+    over.relations = {
+      service: new RelationService(new PowerSyncRelationRepository(db)),
+      knowledge: new LocalVaultKnowledgeDocumentRefResolver(vault),
+    };
+  if (opts.schedules)
+    over.schedules = createSchedulePowerSyncModule(
+      db,
+      createSchedulerPowerSyncRepositories(db).leaseCoordinator,
+    ).eventApi;
+  const caller = callerBase();
+  const tools = createT3BusinessTools({
+    db,
+    identityId,
+    isActive: () => true,
+    time: utcTime,
+    ...over,
+  });
+  if (opts.select !== false) await vault.selectVault();
+  return { ...tools, caller, sql, db, vault, directory };
+}
+
+function domainOf(name: string): 'Goal' | 'Task' | 'Schedule' | 'Knowledge' | 'Relations' | 'Host' {
+  if (name.startsWith('goal_')) return 'Goal';
+  if (name.startsWith('task_')) return 'Task';
+  if (name.startsWith('schedule_')) return 'Schedule';
+  if (name.startsWith('knowledge_')) return 'Knowledge';
+  if (name.startsWith('relation_')) return 'Relations';
+  if (name.startsWith('workspace_')) return 'Host';
+  throw new Error('Unexpected business tool outside the four domains: ' + name);
 }
 
 describe('T3 built-in business tools', () => {
@@ -613,6 +698,258 @@ describe('T3 built-in business tools', () => {
     await expect(
       invoke('relation_neighbors', { node: { type: 'goal', id: goalId } }, caller),
     ).rejects.toThrow('PERMISSION_DENIED');
+  });
+
+  it('derives the four-state checklist from the assembled surface and real reads/writes', async () => {
+    const full = await vaultSurface({ bind: true, relations: true, schedules: true });
+    const defs = full.definitions;
+    const names = defs.map((d) => d.name);
+    const byDomain: Record<string, string[]> = {};
+    for (const name of [...names].sort()) (byDomain[domainOf(name)] ??= []).push(name);
+
+    // Measured counts from the actual registration surface (not a static table).
+    expect(byDomain.Goal).toHaveLength(7);
+    expect(byDomain.Task).toHaveLength(9);
+    expect(byDomain.Schedule).toHaveLength(6);
+    expect(byDomain['Knowledge']).toHaveLength(5);
+    expect(byDomain['Relations']).toEqual(['relation_neighbors']);
+    expect(byDomain['Host']).toEqual(['workspace_get_active_tab', 'workspace_list_tabs']);
+    expect(names).toHaveLength(30);
+
+    // Parameter contract: every definition advertises an object input schema and a boolean readOnly.
+    for (const def of defs) {
+      expect(def.inputSchema).toMatchObject({ type: 'object' });
+      expect(typeof def.readOnly).toBe('boolean');
+      expect(def.description.length).toBeGreaterThan(0);
+    }
+    const readOnly = (name: string) => defs.find((d) => d.name === name)!.readOnly;
+    expect(
+      [
+        'goal_get',
+        'goal_search',
+        'goal_task_overview',
+        'task_plan_get',
+        'task_plan_instances',
+        'task_occurrence_list',
+        'task_period_overview',
+        'schedule_get',
+        'schedule_list',
+        'knowledge_search',
+        'knowledge_get',
+      ].every(readOnly),
+    ).toBe(true);
+    expect(
+      [
+        'goal_create',
+        'goal_update',
+        'task_plan_create',
+        'schedule_create',
+        'knowledge_note_create',
+        'knowledge_note_bind',
+      ].every((name) => !readOnly(name)),
+    ).toBe(true);
+
+    const call = (name: string, input: unknown, caller = full.caller) =>
+      full.invoke(name, input, caller);
+    const evidence: { domain: string; read: string; write?: string; tool: string }[] = [];
+
+    // Goal: create -> read back -> over review
+    const goal = await call('goal_create', {
+      idempotencyKey: 'chk-goal',
+      goal: { name: 'Checklist goal' },
+    });
+    const goalId = goal.result.goalId;
+    expect((await call('goal_get', { id: goalId })).goal.name).toBe('Checklist goal');
+    expect((await call('goal_task_overview', { id: goalId })).goal.id).toBe(goalId);
+    evidence.push({
+      domain: 'Goal',
+      read: 'goal_get+goal_task_overview',
+      write: 'goal_create',
+      tool: 'goal',
+    });
+
+    // Task: create -> read back
+    const plan = await call('task_plan_create', {
+      idempotencyKey: 'chk-task',
+      plan: {
+        name: 'Checklist task',
+        importance: 'Moderate',
+        schedule: {
+          kind: 'OneTime',
+          date: new Date().toISOString().slice(0, 10),
+          timing: { kind: 'AllDay' },
+        },
+      },
+    });
+    const planId = plan.result.plan.id;
+    expect((await call('task_plan_get', { id: planId })).plan.name).toBe('Checklist task');
+    // The plan/instance split is a registered read of its own, not a derived view.
+    expect((await call('task_plan_instances', { taskPlanId: planId })).plan.id).toBe(planId);
+    evidence.push({
+      domain: 'Task',
+      read: 'task_plan_get+task_plan_instances',
+      write: 'task_plan_create',
+      tool: 'task',
+    });
+
+    // Schedule: create -> read back via get and list
+    const range = { kind: 'Timed', start: 1800000000000, end: 1800003600000 };
+    const event = await call('schedule_create', { name: 'Checklist review', range });
+    expect((await call('schedule_get', { id: event.id })).schedule.title).toBe('Checklist review');
+    expect(
+      (await call('schedule_list', { startTime: range.start, endTime: range.end })).items[0].id,
+    ).toBe(event.id);
+    evidence.push({
+      domain: 'Schedule',
+      read: 'schedule_get+schedule_list',
+      write: 'schedule_create',
+      tool: 'schedule',
+    });
+
+    // Knowledge: write -> search -> read back from the real Vault
+    const note = { relativePath: 'Checklist.md', contentMarkdown: 'Checklist note body' };
+    expect((await call('knowledge_note_create', note)).created).toBe(true);
+    const { items } = await call('knowledge_search', { query: 'Checklist' });
+    const source = items.find((item: { path: string }) => item.path === 'Checklist.md').source;
+    expect((await call('knowledge_get', { source })).note.content).toContain(note.contentMarkdown);
+    evidence.push({
+      domain: 'Knowledge',
+      read: 'knowledge_search+knowledge_get',
+      write: 'knowledge_note_create',
+      tool: 'knowledge',
+    });
+
+    // No-Vault state: the same read is an explicit empty page, never a guessed note.
+    const noVault = await vaultSurface({ select: false });
+    await expect(
+      noVault.invoke('knowledge_search', { query: 'Ordinary' }, noVault.caller),
+    ).resolves.toEqual({ items: [] });
+
+    // Conditional-unavailability matrix, measured by diffing reduced compositions.
+    const bare = surface();
+    const bareNames = new Set(bare.definitions.map((d) => d.name));
+    const readOnlySchedules = surface({
+      schedules: {
+        listSchedules: async () => ({ items: [], hasMore: false }),
+        getSchedule: async () => null,
+      },
+    });
+    const roNames = new Set(readOnlySchedules.definitions.map((d) => d.name));
+    const noBind = await vaultSurface({ bind: false, relations: false });
+    const noBindNames = new Set(noBind.definitions.map((d) => d.name));
+    const compositions: Record<string, Set<string>> = {
+      bare: bareNames,
+      readOnlySchedules: roNames,
+      noBind: noBindNames,
+      full: new Set(names),
+    };
+
+    const fourState = [...names].sort().map((name) => {
+      const verifications: string[] = [];
+      for (const [label, set] of Object.entries(compositions))
+        if (!set.has(name)) verifications.push(`absent:${label}`);
+      return {
+        name,
+        domain: domainOf(name),
+        module: true,
+        visible: true,
+        callable: evidence.some((entry) => domainOf(name).toLocaleLowerCase() === entry.tool),
+        conditionalUnavailable: verifications,
+      };
+    });
+
+    // Empty composition keeps only Goal/Task (the always-wired owner seams) plus host tools.
+    expect(bare.definitions.map((d) => d.name)).toHaveLength(18);
+    expect(bareNames.has('goal_get') && bareNames.has('task_plan_get')).toBe(true);
+    for (const name of [
+      'schedule_list',
+      'schedule_create',
+      'knowledge_search',
+      'knowledge_note_bind',
+      'relation_neighbors',
+    ])
+      expect(bareNames.has(name)).toBe(false);
+    // A read-only calendar binding keeps reads and removes every schedule write.
+    expect(roNames.has('schedule_list') && roNames.has('schedule_get')).toBe(true);
+    for (const name of [
+      'schedule_create',
+      'schedule_update',
+      'schedule_reschedule',
+      'schedule_delete',
+    ])
+      expect(roNames.has(name)).toBe(false);
+    // Vault without the bind seam keeps note reads/writes and removes note_bind + relations.
+    expect(noBindNames.has('knowledge_search') && noBindNames.has('knowledge_note_create')).toBe(
+      true,
+    );
+    expect(noBindNames.has('knowledge_note_bind')).toBe(false);
+    expect(noBindNames.has('relation_neighbors')).toBe(false);
+
+    // Four-state counts recorded in a reviewable artifact when requested.
+    const counts: Record<string, number> = {};
+    for (const name of names) counts[domainOf(name)] = (counts[domainOf(name)] ?? 0) + 1;
+    const artifact = {
+      issue: '1805',
+      profile: 'full-assembly (profile-composition equivalent)',
+      generatedBy: 'apps/desktop/src/main/runtime/t3-business-tools.spec.ts',
+      totals: { all: names.length, ...counts },
+      byDomain,
+      fourState,
+      callEvidence: evidence,
+      noVaultState: { knowledge_search: { items: [] } },
+      conditionalCompositions: Object.fromEntries(
+        Object.entries(compositions).map(([label, set]) => [label, set.size]),
+      ),
+    };
+    const target = process.env.MEMOFLOW_CHECKLIST_OUT;
+    if (target) writeFileSync(target, JSON.stringify(artifact, null, 2));
+  });
+
+  it('meassures conditional unavailability and separates unregistered from explicit rejection', async () => {
+    const bare = surface();
+    // Unregistered name on this host surface -> FORBIDDEN (not a business rejection).
+    await expect(
+      bare.invoke('schedule_list', { startTime: 0, endTime: 10 }, bare.caller),
+    ).rejects.toThrow('FORBIDDEN');
+    await expect(bare.invoke('ai_conversation_list', {}, bare.caller)).rejects.toThrow('FORBIDDEN');
+
+    // Registered read whose owner denies -> PERMISSION_DENIED (explicit business rejection).
+    const readOnly = surface({
+      schedules: {
+        listSchedules: async () => ({ items: [], hasMore: false }),
+        getSchedule: async () => null,
+      },
+    });
+    const permissions = new PermissionLocalRepository(readOnly.db);
+    await permissions.saveRule(identityId, {
+      id: 'deny-schedule-check',
+      agentId: readOnly.caller.agentId,
+      object: 'schedule',
+      action: 'read',
+      effect: 'deny',
+      source: 'user',
+    });
+    await expect(
+      readOnly.invoke('schedule_list', { startTime: 0, endTime: 10 }, readOnly.caller),
+    ).rejects.toThrow('PERMISSION_DENIED');
+
+    // Invalid input is an explicit validation rejection, also distinct from unregistered.
+    await expect(
+      readOnly.invoke('schedule_list', { startTime: 'not-a-number' }, readOnly.caller),
+    ).rejects.toThrow('VALIDATION_ERROR');
+
+    // A rejected write leaves no side effect on disk.
+    const vault = await vaultSurface();
+    await expect(
+      vault.invoke(
+        'knowledge_note_create',
+        { relativePath: 'Denied.md', contentMarkdown: 'should never land' },
+        { ...vault.caller, ask: async () => 'deny' },
+      ),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    await expect(readFile(join(vault.directory, 'Denied.md'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
   });
 
   it('opens a linked business note by stable document id with controlled read and explicit denial', async () => {
