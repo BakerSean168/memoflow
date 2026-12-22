@@ -31,7 +31,8 @@ const DEFAULT_ALLOWED_SUBPATHS = ['.', './api', './client', './electron'];
 const STRICT_ALLOWED_SUBPATHS = {};
 
 const PACKAGE_SPECIFIC_SUBPATHS = {
-  goal: ['./analytics', './events', './schedule-execution', './schedule-projection'],
+  // ./mobile: browser-safe Goal runtime seam for the Capacitor WebView (#1689 M2).
+  goal: ['./analytics', './events', './schedule-execution', './schedule-projection', './mobile'],
   'shared-primitives': ['./*'],
   'transport-contracts': ['./*'],
   'desktop-contracts': ['./*'],

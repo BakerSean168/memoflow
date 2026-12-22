@@ -9,6 +9,7 @@ export default defineConfig({
     'src/schedule-projection/index.ts',
     'src/api/index.ts',
     'src/electron/index.ts',
+    'src/mobile/index.ts',
   ],
   format: ['esm'],
   dts: false,

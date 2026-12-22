@@ -22,11 +22,11 @@ function sameStringSet(left: readonly string[], right: readonly string[]): boole
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
-export function assertExistingGoalMatchesPortableDefinition(
+export async function assertExistingGoalMatchesPortableDefinition(
   existing: GoalPortabilitySnapshot,
   goal: GoalPortableDefinitionV3,
   resolvedLabelIds: readonly string[],
-): void {
+): Promise<void> {
   assertLifecycleCanConverge(existing, goal);
   const conflict = (field: string): never => {
     throw new Error(
@@ -56,7 +56,9 @@ export function assertExistingGoalMatchesPortableDefinition(
   for (const [index, portableKeyResult] of goal.keyResults.entries()) {
     const current = existingKeyResults[index];
     if (!current) conflict(`keyResults[${index}]`);
-    if (current.id !== deterministicKeyResultId(existing.identityId, portableKeyResult.ref)) {
+    if (
+      current.id !== (await deterministicKeyResultId(existing.identityId, portableKeyResult.ref))
+    ) {
       conflict(`keyResults[${index}].id`);
     }
     if (current.title !== portableKeyResult.title) conflict(`keyResults[${index}].title`);
@@ -93,12 +95,14 @@ export function assertExistingGoalMatchesPortableDefinition(
   for (const [index, portableRecord] of goal.records.entries()) {
     const current = records[index];
     if (!current) conflict(`records[${index}]`);
-    if (String(current.id) !== deterministicRecordId(existing.identityId, portableRecord.ref)) {
+    if (
+      String(current.id) !== (await deterministicRecordId(existing.identityId, portableRecord.ref))
+    ) {
       conflict(`records[${index}].id`);
     }
     if (
       String(current.keyResultId) !==
-      deterministicKeyResultId(existing.identityId, portableRecord.keyResultRef)
+      (await deterministicKeyResultId(existing.identityId, portableRecord.keyResultRef))
     ) {
       conflict(`records[${index}].keyResultId`);
     }
@@ -118,7 +122,9 @@ export function assertExistingGoalMatchesPortableDefinition(
   for (const [index, portableReview] of goal.reviews.entries()) {
     const current = reviews[index];
     if (!current) conflict(`reviews[${index}]`);
-    if (String(current.id) !== deterministicReviewId(existing.identityId, portableReview.ref)) {
+    if (
+      String(current.id) !== (await deterministicReviewId(existing.identityId, portableReview.ref))
+    ) {
       conflict(`reviews[${index}].id`);
     }
     const currentContext = current.systemContext;
@@ -135,27 +141,33 @@ export function assertExistingGoalMatchesPortableDefinition(
         trend: keyResult.trend,
       })),
     };
-    const portableKeyResults = portableContext.keyResults.map((keyResult) => ({
-      keyResultRef: deterministicKeyResultId(existing.identityId, keyResult.keyResultRef),
-      title: keyResult.title,
-      unit: keyResult.unit,
-      startPercentage: keyResult.startPercentage,
-      endPercentage: keyResult.endPercentage,
-      deltaPercentage: keyResult.deltaPercentage,
-      trend: keyResult.trend,
-    }));
+    const portableKeyResults = await Promise.all(
+      portableContext.keyResults.map(async (keyResult) => ({
+        keyResultRef: await deterministicKeyResultId(existing.identityId, keyResult.keyResultRef),
+        title: keyResult.title,
+        unit: keyResult.unit,
+        startPercentage: keyResult.startPercentage,
+        endPercentage: keyResult.endPercentage,
+        deltaPercentage: keyResult.deltaPercentage,
+        trend: keyResult.trend,
+      })),
+    );
     const comparablePortableContext = {
       ...portableContext,
-      signals: portableContext.signals.map((signal) =>
-        signal.kind === 'key-result-movement'
-          ? {
-              ...signal,
-              evidence: signal.evidence.map(({ keyResultRef, ...item }) => ({
-                ...item,
-                keyResultId: deterministicKeyResultId(existing.identityId, keyResultRef),
-              })),
-            }
-          : signal,
+      signals: await Promise.all(
+        portableContext.signals.map(async (signal) =>
+          signal.kind === 'key-result-movement'
+            ? {
+                ...signal,
+                evidence: await Promise.all(
+                  signal.evidence.map(async ({ keyResultRef, ...item }) => ({
+                    ...item,
+                    keyResultId: await deterministicKeyResultId(existing.identityId, keyResultRef),
+                  })),
+                ),
+              }
+            : signal,
+        ),
       ),
       keyResults: portableKeyResults,
     };

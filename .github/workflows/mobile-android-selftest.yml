@@ -16,6 +16,7 @@ on:
       - 'packages/cloud-auth/**'
       - 'packages/account-ui/**'
       - 'packages/task/**'
+      - 'packages/goal/**'
       - 'packages/powersync-schema/**'
       - 'packages/shared-primitives/**'
       - 'patches/**'

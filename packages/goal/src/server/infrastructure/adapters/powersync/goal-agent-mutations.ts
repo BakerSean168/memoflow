@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { sha256Hex } from '@memoflow/shared-primitives';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import {
@@ -46,7 +46,7 @@ export class GoalAgentMutationError extends Error {
   }
 }
 const ReceiptRowSchema = z.object({ input_digest: z.string(), result_json: z.string() });
-const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const hash = (value: unknown) => sha256Hex(JSON.stringify(value));
 
 /** External writes enter the existing Goal use cases in one real owner transaction. */
 export function createGoalPowerSyncAgentMutations(
@@ -76,13 +76,13 @@ export function createGoalPowerSyncAgentMutations(
       await authority.authorize(tx);
       const { input, replayOnly } =
         typeof source === 'function' ? await source(tx) : { input: source, replayOnly: false };
-      const receiptId = hash([
+      const receiptId = await hash([
         cx.identityId,
         authority.connectionId,
         capability,
         input.idempotencyKey,
       ]);
-      const digest = hash(input);
+      const digest = await hash(input);
       const row = await tx.getOptional<unknown>(
         'SELECT input_digest, result_json FROM goal_operation_receipts WHERE id = ? AND identity_id = ?',
         [receiptId, cx.identityId],

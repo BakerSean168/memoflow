@@ -3,7 +3,7 @@
  * 宿主（apps/api）扫描注册，替代中央 switch 的增量入口。
  */
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import type { ModuleManifest } from '@memoflow/host-runtime';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { CreateGoalUseCase } from '../application/use-cases/commands/create-goal.use-case';

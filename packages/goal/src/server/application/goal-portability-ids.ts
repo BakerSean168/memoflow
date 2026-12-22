@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '@memoflow/shared-primitives';
 import type { PortableReferenceV3 } from '@memoflow/data-portability-contracts';
 
-function stableUuid(seed: string): string {
-  const hex = createHash('sha256').update(seed, 'utf8').digest('hex').slice(0, 32).split('');
+async function stableUuid(seed: string): Promise<string> {
+  const hex = (await sha256Hex(seed)).slice(0, 32).split('');
   hex[12] = '5';
   const variant = Number.parseInt(hex[16]!, 16);
   hex[16] = ((variant & 0x3) | 0x8).toString(16);
@@ -15,18 +15,30 @@ function stableUuid(seed: string): string {
  * operation. Re-importing the same backup must resolve to the rows created by
  * the previous import instead of minting new operation-scoped ids.
  */
-export function deterministicGoalId(identityId: string, ref: PortableReferenceV3): string {
-  return `IGoalId_${stableUuid(`portable:${identityId}:goal:${ref}`)}`;
+export async function deterministicGoalId(
+  identityId: string,
+  ref: PortableReferenceV3,
+): Promise<string> {
+  return `IGoalId_${await stableUuid(`portable:${identityId}:goal:${ref}`)}`;
 }
 
-export function deterministicKeyResultId(identityId: string, ref: PortableReferenceV3): string {
-  return `IKeyResultId_${stableUuid(`portable:${identityId}:key-result:${ref}`)}`;
+export async function deterministicKeyResultId(
+  identityId: string,
+  ref: PortableReferenceV3,
+): Promise<string> {
+  return `IKeyResultId_${await stableUuid(`portable:${identityId}:key-result:${ref}`)}`;
 }
 
-export function deterministicRecordId(identityId: string, ref: PortableReferenceV3): string {
-  return `IGoalRecordId_${stableUuid(`portable:${identityId}:goal-record:${ref}`)}`;
+export async function deterministicRecordId(
+  identityId: string,
+  ref: PortableReferenceV3,
+): Promise<string> {
+  return `IGoalRecordId_${await stableUuid(`portable:${identityId}:goal-record:${ref}`)}`;
 }
 
-export function deterministicReviewId(identityId: string, ref: PortableReferenceV3): string {
-  return `IGoalReviewId_${stableUuid(`portable:${identityId}:goal-review:${ref}`)}`;
+export async function deterministicReviewId(
+  identityId: string,
+  ref: PortableReferenceV3,
+): Promise<string> {
+  return `IGoalReviewId_${await stableUuid(`portable:${identityId}:goal-review:${ref}`)}`;
 }

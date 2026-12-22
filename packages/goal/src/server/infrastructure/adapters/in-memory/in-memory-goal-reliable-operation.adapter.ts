@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import {
   assertValidBusinessOperationReceipt,
   GoalRecordReceiptInputSchema,

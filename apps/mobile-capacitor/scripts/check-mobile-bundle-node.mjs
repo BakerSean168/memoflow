@@ -3,8 +3,8 @@
  * #1688 Task offline-chain Node-reference build gate.
  *
  * Fails when Node built-ins re-enter the mobile packaging chain:
- *   1. production Task sources (`packages/task/src`, excluding tests/testing)
- *      import `node:*` or a bare Node builtin;
+ *   1. production Task/Goal sources (`packages/task/src`, `packages/goal/src`,
+ *      excluding tests/testing/electron) import `node:*` or a bare Node builtin;
  *   2. the built WebView bundle (`dist/apps/web`, or `--dist`) contains an
  *      import/require of `node:*` or a bare Node builtin.
  *
@@ -23,7 +23,10 @@ const flag = (name) => {
 };
 const skipDist = args.includes('--skip-dist');
 const distDir = path.resolve(repoRoot, flag('--dist') ?? path.join('dist', 'apps', 'web'));
-const taskSrcDir = path.join(repoRoot, 'packages', 'task', 'src');
+const sourceDirs = [
+  { label: 'task-source', dir: path.join(repoRoot, 'packages', 'task', 'src') },
+  { label: 'goal-source', dir: path.join(repoRoot, 'packages', 'goal', 'src') },
+];
 
 const NODE_BUILTINS = [
   'assert',
@@ -95,14 +98,16 @@ function scanFile(file, label, allowNodeModules = false) {
   }
 }
 
-// 1. Production Task source graph used by the mobile subpath.
-for (const file of walk(taskSrcDir)) {
-  if (!/\.(ts|tsx|js|mjs|cjs)$/.test(file)) continue;
-  const rel = path.relative(taskSrcDir, file).replaceAll(path.sep, '/');
-  if (rel.startsWith('testing/')) continue;
-  if (rel.startsWith('__tests__/') || rel.includes('/__tests__/')) continue;
-  if (rel === 'electron/index.ts' || rel.startsWith('electron/')) continue;
-  scanFile(file, 'task-source');
+// 1. Production Task/Goal source graphs used by the mobile seams.
+for (const { label, dir } of sourceDirs) {
+  for (const file of walk(dir)) {
+    if (!/\.(ts|tsx|js|mjs|cjs)$/.test(file)) continue;
+    const rel = path.relative(dir, file).replaceAll(path.sep, '/');
+    if (rel.startsWith('testing/')) continue;
+    if (rel.startsWith('__tests__/') || rel.includes('/__tests__/')) continue;
+    if (rel === 'electron/index.ts' || rel.startsWith('electron/')) continue;
+    scanFile(file, label);
+  }
 }
 
 // 2. Built WebView bundle.
@@ -125,5 +130,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  `[mobile-capacitor:no-node-in-task-chain] passed (task sources${skipDist ? '' : ' + web bundle'}).`,
+  `[mobile-capacitor:no-node-in-task-chain] passed (task+goal sources${skipDist ? '' : ' + web bundle'}).`,
 );
