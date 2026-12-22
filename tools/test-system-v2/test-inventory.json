@@ -1228,6 +1228,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/ipc/mobile-pairing-ipc.spec.ts",
+      "primarySuite": "boundary-ipc",
+      "collectors": [
+        "apps/desktop/vitest.ipc.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/ipc/provider-maintenance-runner.spec.ts",
       "primarySuite": "boundary-ipc",
       "collectors": [
@@ -1868,6 +1876,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/profile/mobile-pairing-preference.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/profile/profile-access-context.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -2012,6 +2028,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/runtime/t3-lan-addresses.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/runtime/t3-mobile-pairing.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -2125,6 +2149,14 @@
     },
     {
       "path": "apps/desktop/src/preload/allowed-channels.knowledge-workspace.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/preload/allowed-channels.mobile-pairing.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/desktop/vitest.config.ts"
@@ -6411,6 +6443,14 @@
     },
     {
       "path": "packages/desktop-contracts/src/ipc-channels.task-surface.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/desktop-contracts/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "packages/desktop-contracts/src/mobile-pairing.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/desktop-contracts/vitest.config.ts"
@@ -13202,7 +13242,7 @@
       "type": "primary",
       "suite": "boundary-ipc",
       "runner": "vitest",
-      "fileCount": 9
+      "fileCount": 10
     },
     {
       "id": "apps/desktop/vitest.main.config.ts",
@@ -13548,7 +13588,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 122
+      "fileCount": 125
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -13681,7 +13721,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 9
+      "fileCount": 10
     },
     {
       "id": "packages/goal-client/vitest.config.ts",
@@ -14658,10 +14698,10 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1218,
+    "unit": 1222,
     "integration": 61,
     "smoke": 3,
-    "boundary-ipc": 9,
+    "boundary-ipc": 10,
     "boundary-main": 21,
     "e2e": 36,
     "perf": 2,

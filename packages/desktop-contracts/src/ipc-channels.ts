@@ -126,6 +126,21 @@ export const ProfileAccessChannels = {
   AUTO_ENTER_SET: 'profile-access:auto-enter:set',
 } as const;
 
+/**
+ * Desktop mobile-pairing control surface (#1690 B2-a). Reachability is off by
+ * default; only the active unlocked Profile may toggle it or manage one-time
+ * pairing invites and grants.
+ */
+export const MobilePairingChannels = {
+  GET_STATUS: 'mobile-pairing:get-status',
+  SET_REMOTE_ACCESS: 'mobile-pairing:set-remote-access',
+  CREATE_INVITE: 'mobile-pairing:create-invite',
+  LIST_GRANTS: 'mobile-pairing:list-grants',
+  REVOKE_GRANT: 'mobile-pairing:revoke-grant',
+  REVOKE_ALL: 'mobile-pairing:revoke-all',
+  CHANGED: 'mobile-pairing:changed',
+} as const;
+
 export const CloudAuthChannels = {
   ACCOUNT_SECURITY: 'cloud-auth:account-security',
   SIGN_OUT: 'cloud-auth:sign-out',

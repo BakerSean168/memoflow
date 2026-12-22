@@ -1,4 +1,5 @@
 import { openDesktopT3 } from '../runtime/t3-profile';
+import { decodeMobilePairingInvite } from '@memoflow/desktop-contracts';
 import { ProfileAutoEnterPreference } from './profile-auto-enter-preference';
 import Database from 'better-sqlite3';
 import {
@@ -24,6 +25,28 @@ vi.mock('../utils/api-config', () => ({
 }));
 
 vi.mock('../runtime/t3-profile', () => ({ openDesktopT3: vi.fn() }));
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:os')>();
+  return {
+    ...actual,
+    networkInterfaces: vi.fn(() => ({
+      eth0: [
+        {
+          address: '192.168.50.10',
+          family: 'IPv4',
+          internal: false,
+          netmask: '',
+          mac: '',
+          cidr: null,
+        },
+      ],
+      lo: [
+        { address: '127.0.0.1', family: 'IPv4', internal: true, netmask: '', mac: '', cidr: null },
+      ],
+    })),
+  };
+});
 
 const mocks = vi.hoisted(() => ({
   shutdownPowerSync: vi.fn(),
@@ -1262,4 +1285,260 @@ describe('DesktopProfileRuntimeManager', () => {
     expect(fs.existsSync(dbPath)).toBe(true);
     expect(runtime.getActiveProfileId()).toBe(current.profileId);
   }, 15_000);
+
+  function fakeT3Connection(grantOverrides: { expiresAt?: string } = {}) {
+    const grants = new Map<
+      string,
+      {
+        credential: string;
+        scopes: readonly string[];
+        id: string;
+        createdAt: string;
+        expiresAt: string;
+      }
+    >();
+    let sequence = 0;
+    let resolveClosed: () => void = () => {};
+    const closed = new Promise<void>((resolve) => {
+      resolveClosed = resolve;
+    });
+    const close = vi.fn(async () => {
+      resolveClosed();
+    });
+    const pairing = {
+      profileId: '',
+      identityId: '',
+      environmentId: 'environment-a',
+      createGrant: vi.fn(async (input: { scopes: readonly string[]; label?: string }) => {
+        sequence += 1;
+        const id = `grant-${sequence}`;
+        const credential = `CREDENTIAL_SECRET_${sequence}`;
+        const grant = {
+          id,
+          credential,
+          scopes: [...input.scopes],
+          ...(input.label ? { label: input.label } : {}),
+          profileId: pairing.profileId,
+          identityId: pairing.identityId,
+          environmentId: pairing.environmentId,
+          expiresAt: grantOverrides.expiresAt ?? '2099-01-01T00:00:00.000Z',
+        };
+        grants.set(id, {
+          credential,
+          scopes: grant.scopes,
+          id,
+          createdAt: '2026-12-23T12:00:00.000Z',
+          expiresAt: grant.expiresAt,
+        });
+        return grant;
+      }),
+      listGrants: vi.fn(async () => {
+        return [...grants.values()].map((grant) => ({
+          id: grant.id,
+          scopes: [...grant.scopes],
+          createdAt: grant.createdAt,
+          expiresAt: grant.expiresAt,
+          profileId: pairing.profileId,
+          identityId: pairing.identityId,
+          environmentId: pairing.environmentId,
+        }));
+      }),
+      revokeGrant: vi.fn(async (id: string) => {
+        return grants.delete(id);
+      }),
+      dispose: vi.fn(async () => {
+        const revoked = grants.size;
+        grants.clear();
+        return { revoked, failed: 0 };
+      }),
+    };
+    const controller = new AbortController();
+    const connection = {
+      environmentId: 'environment-a',
+      httpBaseUrl: 'http://127.0.0.1:4001',
+      signal: controller.signal,
+      closed,
+      close,
+      authenticate: vi.fn(async () => {}),
+      pairing,
+    };
+    return { connection, pairing, grants, controller };
+  }
+
+  it('keeps remote access off by default and does not open grant management without opt-in', async () => {
+    const { descriptor } = await openSeeded();
+    const id = descriptor.profileId;
+    const first = fakeT3Connection();
+    vi.mocked(openDesktopT3).mockResolvedValueOnce(
+      first.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+    );
+    const generation = runtime.getProfileGeneration();
+    await runtime.openT3Session(id);
+    expect(vi.mocked(openDesktopT3).mock.calls[0]?.[3]).toMatchObject({
+      profileId: id,
+      identityId: descriptor.localOwnerId,
+      remoteAccessEnabled: false,
+    });
+    expect(runtime.getMobilePairingStatus(id, generation)).toEqual({
+      profileId: id,
+      remoteAccessEnabled: false,
+      lanBaseUrls: [],
+    });
+    await expect(runtime.createMobilePairingInvite(id, generation)).rejects.toMatchObject({
+      code: 'REMOTE_ACCESS_DISABLED',
+    });
+    expect(first.pairing.createGrant).not.toHaveBeenCalled();
+  });
+
+  it('rejects pairing changes for a stale generation or non-active Profile', async () => {
+    const { descriptor } = await openSeeded();
+    const generation = runtime.getProfileGeneration();
+    await expect(
+      runtime.setMobilePairingRemoteAccess('other-profile', generation, true),
+    ).rejects.toMatchObject({ code: 'PROFILE_UNAVAILABLE' });
+    await expect(
+      runtime.createMobilePairingInvite(descriptor.profileId, generation + 1),
+    ).rejects.toMatchObject({ code: 'PROFILE_UNAVAILABLE' });
+    await runtime.deactivateProfile();
+    await expect(
+      runtime.setMobilePairingRemoteAccess(descriptor.profileId, generation, true),
+    ).rejects.toMatchObject({ code: 'PROFILE_UNAVAILABLE' });
+    await expect(
+      runtime.listMobilePairingGrants(descriptor.profileId, generation),
+    ).rejects.toMatchObject({ code: 'PROFILE_UNAVAILABLE' });
+  });
+
+  it('enables LAN reachability only on explicit opt-in and restarts T3 on toggle', async () => {
+    const { descriptor } = await openSeeded();
+    const id = descriptor.profileId;
+    const first = fakeT3Connection();
+    const second = fakeT3Connection();
+    vi.mocked(openDesktopT3)
+      .mockResolvedValueOnce(
+        first.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+      )
+      .mockResolvedValueOnce(
+        second.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+      );
+    await runtime.openT3Session(id);
+    const generation = runtime.getProfileGeneration();
+    const status = await runtime.setMobilePairingRemoteAccess(id, generation, true);
+    expect(first.pairing.dispose).toHaveBeenCalledOnce();
+    expect(vi.mocked(openDesktopT3).mock.calls[0]?.[1].aborted).toBe(true);
+    expect(first.connection.close).toHaveBeenCalledOnce();
+    expect(vi.mocked(openDesktopT3).mock.calls[1]?.[3]).toMatchObject({
+      remoteAccessEnabled: true,
+    });
+    expect(status).toEqual({
+      profileId: id,
+      remoteAccessEnabled: true,
+      lanBaseUrls: ['http://192.168.50.10:4001'],
+    });
+  });
+
+  it('creates a restricted one-time invite without persisting or logging its credential', async () => {
+    const { descriptor } = await openSeeded();
+    const id = descriptor.profileId;
+    const generation = runtime.getProfileGeneration();
+    await runtime.setMobilePairingRemoteAccess(id, generation, true);
+    const first = fakeT3Connection();
+    first.pairing.profileId = id;
+    first.pairing.identityId = descriptor.localOwnerId;
+    vi.mocked(openDesktopT3).mockResolvedValueOnce(
+      first.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+    );
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const invite = await runtime.createMobilePairingInvite(id, generation, { label: 'Phone' });
+      expect(first.pairing.createGrant).toHaveBeenCalledWith({
+        scopes: ['orchestration:read'],
+        label: 'Phone',
+      });
+      const payload = decodeMobilePairingInvite(invite.code);
+      expect(payload).toMatchObject({
+        version: 1,
+        baseUrl: 'http://192.168.50.10:4001',
+        environmentId: 'environment-a',
+        identityId: descriptor.localOwnerId,
+        profileId: id,
+        grantId: 'grant-1',
+        credential: 'CREDENTIAL_SECRET_1',
+        label: 'Phone',
+      });
+      expect(invite.qrUri.startsWith('memoflow://pair?code=')).toBe(true);
+
+      const preferencePath = path.join(
+        runtime.getSharedResolver().roots.dataRoot,
+        'mobile-pairing-preferences.json',
+      );
+      expect(fs.readFileSync(preferencePath, 'utf8')).not.toContain('CREDENTIAL_SECRET_1');
+      for (const spy of [consoleLog, consoleInfo, consoleWarn]) {
+        for (const call of spy.mock.calls) {
+          expect(JSON.stringify(call)).not.toContain('CREDENTIAL_SECRET_1');
+        }
+      }
+
+      const grants = await runtime.listMobilePairingGrants(id, generation);
+      expect(grants).toHaveLength(1);
+      expect(grants[0]).toMatchObject({ id: 'grant-1', scopes: ['orchestration:read'] });
+      expect(JSON.stringify(grants)).not.toContain('CREDENTIAL_SECRET_1');
+      expect(await runtime.revokeMobilePairingGrant(id, generation, 'grant-1')).toBe(true);
+      expect(await runtime.listMobilePairingGrants(id, generation)).toEqual([]);
+    } finally {
+      consoleLog.mockRestore();
+      consoleInfo.mockRestore();
+      consoleWarn.mockRestore();
+    }
+  });
+
+  it('revokes unconsumed grants and returns to loopback when remote access is disabled', async () => {
+    const { descriptor } = await openSeeded();
+    const id = descriptor.profileId;
+    const generation = runtime.getProfileGeneration();
+    const off = fakeT3Connection();
+    const on = fakeT3Connection();
+    const backOff = fakeT3Connection();
+    on.pairing.profileId = id;
+    on.pairing.identityId = descriptor.localOwnerId;
+    vi.mocked(openDesktopT3)
+      .mockResolvedValueOnce(off.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>)
+      .mockResolvedValueOnce(on.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>)
+      .mockResolvedValueOnce(
+        backOff.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+      );
+    await runtime.openT3Session(id);
+    await runtime.setMobilePairingRemoteAccess(id, generation, true);
+    await runtime.createMobilePairingInvite(id, generation);
+    expect(on.grants.size).toBe(1);
+
+    const status = await runtime.setMobilePairingRemoteAccess(id, generation, false);
+    expect(on.pairing.dispose).toHaveBeenCalledOnce();
+    expect(on.grants.size).toBe(0);
+    expect(on.connection.close).toHaveBeenCalledOnce();
+    expect(vi.mocked(openDesktopT3).mock.calls[2]?.[3]).toMatchObject({
+      remoteAccessEnabled: false,
+    });
+    expect(status).toEqual({ profileId: id, remoteAccessEnabled: false, lanBaseUrls: [] });
+    expect(await runtime.listMobilePairingGrants(id, generation)).toEqual([]);
+  });
+
+  it('revokes all unconsumed grants on lock/deactivation', async () => {
+    const { descriptor } = await openSeeded();
+    const id = descriptor.profileId;
+    const generation = runtime.getProfileGeneration();
+    await runtime.setMobilePairingRemoteAccess(id, generation, true);
+    const active = fakeT3Connection();
+    active.pairing.profileId = id;
+    active.pairing.identityId = descriptor.localOwnerId;
+    vi.mocked(openDesktopT3).mockResolvedValueOnce(
+      active.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+    );
+    await runtime.createMobilePairingInvite(id, generation);
+    expect(active.grants.size).toBe(1);
+    await runtime.deactivateProfile();
+    expect(active.pairing.dispose).toHaveBeenCalledOnce();
+    expect(active.grants.size).toBe(0);
+  });
 });

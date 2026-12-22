@@ -28,6 +28,7 @@ interface T3Host {
     entry: string;
     signal: AbortSignal;
     env: NodeJS.ProcessEnv;
+    remoteAccessEnabled?: boolean;
     businessTools: T3BusinessTools;
     pairing?: { profileId: string; identityId: string };
   }): Promise<T3ProfileConnection>;
@@ -43,6 +44,8 @@ export function resolveT3ProfileDir(profileDir: string, repo: string) {
 export interface T3MobilePairingOptions {
   profileId: string;
   identityId: string;
+  /** Device-local per-Profile opt-in; default false keeps T3 on loopback. */
+  remoteAccessEnabled?: boolean;
   isCurrent: () => boolean;
 }
 
@@ -75,6 +78,7 @@ export async function openDesktopT3(
     },
     signal,
     env: process.env,
+    remoteAccessEnabled: mobilePairing?.remoteAccessEnabled === true,
     executable: path.join(root, process.platform === 'win32' ? 'node.exe' : 'node'),
     entry: path.join(root, 'server', 'bin.mjs'),
     ...(pairingBinding

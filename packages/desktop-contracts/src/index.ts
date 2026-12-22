@@ -172,5 +172,6 @@ export {
 export * from './profile-import';
 export * from './profile-avatar';
 export * from './profile-auto-enter';
+export * from './mobile-pairing';
 
 export * from './desktop-startup';
