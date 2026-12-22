@@ -83,7 +83,7 @@ export function createOfflineGoalApiClient(
         const parsed = AddKeyResultSchema.safeParse({ ...input, goalId: id });
         return parsed.success
           ? controller.addKeyResult(id, parsed.data, cx)
-          : error('VALIDATION_ERROR', parsed.error.message);
+          : error('VALIDATION_ERROR', 'Invalid key result');
       }),
     updateKeyResultForGoal: (id, kr, input) =>
       write((cx) => controller.updateKeyResult(id, kr, input, cx)),
@@ -94,7 +94,7 @@ export function createOfflineGoalApiClient(
         const parsed = BatchUpdateKeyResultWeightsReqSchema.safeParse(input);
         return parsed.success
           ? controller.batchUpdateKeyResultWeights(id, parsed.data, cx)
-          : error('VALIDATION_ERROR', parsed.error.message);
+          : error('VALIDATION_ERROR', 'Invalid key result weights');
       }),
     createGoalReview: (id, input) => write((cx) => controller.addReview(id, input, cx)),
     getGoalReviewsByGoal: (id) =>
@@ -110,7 +110,7 @@ export function createOfflineGoalApiClient(
         const parsed = CreateGoalRecordSchema.safeParse({ ...input, keyResultId: kr });
         return parsed.success
           ? controller.createRecord(id, kr, parsed.data, cx)
-          : error('VALIDATION_ERROR', parsed.error.message);
+          : error('VALIDATION_ERROR', 'Invalid goal record');
       }),
     updateGoalRecord: (id, kr, record, input) =>
       write((cx) => controller.updateRecord(id, kr, record, input, cx)),

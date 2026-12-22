@@ -6,7 +6,6 @@ import {
   createGoalRuntimeContribution,
   GoalWorkspaceQueryService,
 } from '@memoflow/goal/mobile';
-import { PowerSyncGoalRelationCleanupCapability } from '@memoflow/relation/mobile';
 import { PowerSyncTaskBindingReadPort } from '@memoflow/task/mobile';
 import type { UserTimeContextPort } from '@memoflow/time';
 import { createOfflineGoalApiClient } from './offline-goal-client';
@@ -21,7 +20,8 @@ export async function composeGoal(
   getIdentityId: () => string,
   requestSync: () => void,
 ) {
-  const { createGoalClientService } = await import('@memoflow/goal-client');
+  const [{ createGoalClientService }, { PowerSyncGoalRelationCleanupCapability }] =
+    await Promise.all([import('@memoflow/goal-client'), import('@memoflow/relation/mobile')]);
   const repositories = createGoalPowerSyncRepositories(db);
   const taskBindingReadPort = new PowerSyncTaskBindingReadPort(db, userTimeContextPort);
   const instance = createGoalModule({
