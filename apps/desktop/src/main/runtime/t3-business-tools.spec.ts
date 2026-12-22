@@ -709,12 +709,12 @@ describe('T3 built-in business tools', () => {
 
     // Measured counts from the actual registration surface (not a static table).
     expect(byDomain.Goal).toHaveLength(7);
-    expect(byDomain.Task).toHaveLength(8);
+    expect(byDomain.Task).toHaveLength(9);
     expect(byDomain.Schedule).toHaveLength(6);
     expect(byDomain['Knowledge']).toHaveLength(5);
     expect(byDomain['Relations']).toEqual(['relation_neighbors']);
     expect(byDomain['Host']).toEqual(['workspace_get_active_tab', 'workspace_list_tabs']);
-    expect(names).toHaveLength(29);
+    expect(names).toHaveLength(30);
 
     // Parameter contract: every definition advertises an object input schema and a boolean readOnly.
     for (const def of defs) {
@@ -729,6 +729,7 @@ describe('T3 built-in business tools', () => {
         'goal_search',
         'goal_task_overview',
         'task_plan_get',
+        'task_plan_instances',
         'task_occurrence_list',
         'task_period_overview',
         'schedule_get',
@@ -782,9 +783,11 @@ describe('T3 built-in business tools', () => {
     });
     const planId = plan.result.plan.id;
     expect((await call('task_plan_get', { id: planId })).plan.name).toBe('Checklist task');
+    // The plan/instance split is a registered read of its own, not a derived view.
+    expect((await call('task_plan_instances', { taskPlanId: planId })).plan.id).toBe(planId);
     evidence.push({
       domain: 'Task',
-      read: 'task_plan_get',
+      read: 'task_plan_get+task_plan_instances',
       write: 'task_plan_create',
       tool: 'task',
     });
@@ -856,7 +859,7 @@ describe('T3 built-in business tools', () => {
     });
 
     // Empty composition keeps only Goal/Task (the always-wired owner seams) plus host tools.
-    expect(bare.definitions.map((d) => d.name)).toHaveLength(17);
+    expect(bare.definitions.map((d) => d.name)).toHaveLength(18);
     expect(bareNames.has('goal_get') && bareNames.has('task_plan_get')).toBe(true);
     for (const name of [
       'schedule_list',
