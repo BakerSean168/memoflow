@@ -201,6 +201,69 @@ it('includes a timed event spanning midnight through the Calendar owner', async 
   });
 });
 
+it('separates a TaskPlan definition from its stored occurrence instances', async () => {
+  const { invoke, seed, deny } = fixture();
+  seed();
+  const readPlan = () => invoke('task_plan_instances', { taskPlanId: planId }, caller);
+  const overview = await readPlan();
+  expect(overview.plan).toMatchObject({
+    id: planId,
+    status: 'Active',
+    outcome: 'Open',
+    schedule: { kind: 'Recurring' },
+  });
+  // Only stored occurrences inside the caller's 30-day window: 10-31 is outside it.
+  expect(overview.instances).toMatchObject([
+    { planId, scheduleSnapshot: { date: '2026-11-01' } },
+    { planId, scheduleSnapshot: { date: '2026-11-02' } },
+  ]);
+  // A single occurrence id resolves to its owning plan, never to a plan by name.
+  await expect(
+    invoke(
+      'task_plan_instances',
+      { taskOccurrenceId: 'ITaskOccurrenceId_00000000-0000-4000-8000-000000000002' },
+      caller,
+    ),
+  ).resolves.toMatchObject({ plan: { id: planId }, instances: { 0: { planId } } });
+  await expect(invoke('task_plan_instances', {}, caller)).rejects.toThrow('VALIDATION_ERROR');
+  await expect(
+    invoke(
+      'task_plan_instances',
+      {
+        taskPlanId: planId,
+        taskOccurrenceId: 'ITaskOccurrenceId_00000000-0000-4000-8000-000000000002',
+      },
+      caller,
+    ),
+  ).rejects.toThrow('VALIDATION_ERROR');
+  await deny('task');
+  await expect(readPlan()).rejects.toThrow('PERMISSION_DENIED');
+});
+
+it('reports a OneTime plan definition with no stored instances and denies Task reads', async () => {
+  const { invoke, sql, deny } = fixture();
+  const schedule = {
+    kind: 'OneTime',
+    date: '2026-11-02',
+    timing: { kind: 'AllDay' },
+  };
+  sql
+    .prepare(
+      "INSERT INTO task_plans(id,identity_id,name,status,outcome,completion_policy,importance,schedule,version,created_at,updated_at) VALUES(?,?,'One off','Active','Open','AllowCorrection','Moderate',?,1,'2026-10-01T00:00:00Z','2026-10-01T00:00:00Z')",
+    )
+    .run(planId, identityId, JSON.stringify(schedule));
+  await expect(
+    invoke('task_plan_instances', { taskPlanId: planId }, caller),
+  ).resolves.toMatchObject({
+    plan: { id: planId, schedule: { kind: 'OneTime', date: '2026-11-02' } },
+    instances: [],
+  });
+  await deny('task');
+  await expect(invoke('task_plan_instances', { taskPlanId: planId }, caller)).rejects.toThrow(
+    'PERMISSION_DENIED',
+  );
+});
+
 it('reads owner-derived Key Result progress and keeps progress out of direct KR writes', async () => {
   const { invoke, sql } = fixture();
   const created = GatewayGoalReceiptSchema.parse(

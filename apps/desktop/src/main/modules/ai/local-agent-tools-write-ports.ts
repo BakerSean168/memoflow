@@ -104,6 +104,10 @@ export function createLocalAgentWritePorts(
   );
   const routineWrites = createRoutinePowerSyncAgentMutations(db);
   const { notificationInbox, scheduleEventApi, relationVisibility } = reads;
+  // Routine writes follow the same rule as the reads: the owner port decides
+  // whether the Routine domain is available at all. A host that selected no
+  // Routine projection publishes no Routine write tool.
+  const routineAvailable = domains?.routineQuery !== undefined;
 
   // The bridge revalidates the connection revision and the tool's write scope
   // inside every owner transaction; a port must never bypass it.
@@ -223,41 +227,46 @@ export function createLocalAgentWritePorts(
         mutationAuthority('tasks:write'),
       );
     },
-    routineCreate(input, cx) {
-      return routineWrites.create(
-        GatewayRoutineCreateSchema.parse(input),
-        cx,
-        mutationAuthority('routines:write'),
-      );
-    },
-    routineUpdate(input, cx) {
-      return routineWrites.update(
-        GatewayRoutineUpdateSchema.parse(input),
-        cx,
-        mutationAuthority('routines:write'),
-      );
-    },
-    routineDelete(input, cx) {
-      return routineWrites.delete(
-        GatewayRoutineDeleteSchema.parse(input),
-        cx,
-        mutationAuthority('routines:write'),
-      );
-    },
-    routinePause(input, cx) {
-      return routineWrites.pause(
-        GatewayRoutinePauseSchema.parse(input),
-        cx,
-        mutationAuthority('routines:write'),
-      );
-    },
-    routineOverride(input, cx) {
-      return routineWrites.override(
-        GatewayRoutineOverrideSchema.parse(input),
-        cx,
-        mutationAuthority('routines:write'),
-      );
-    },
+    routineCreate: routineAvailable
+      ? (input, cx) =>
+          routineWrites.create(
+            GatewayRoutineCreateSchema.parse(input),
+            cx,
+            mutationAuthority('routines:write'),
+          )
+      : undefined,
+    routineUpdate: routineAvailable
+      ? (input, cx) =>
+          routineWrites.update(
+            GatewayRoutineUpdateSchema.parse(input),
+            cx,
+            mutationAuthority('routines:write'),
+          )
+      : undefined,
+    routineDelete: routineAvailable
+      ? (input, cx) =>
+          routineWrites.delete(
+            GatewayRoutineDeleteSchema.parse(input),
+            cx,
+            mutationAuthority('routines:write'),
+          )
+      : undefined,
+    routinePause: routineAvailable
+      ? (input, cx) =>
+          routineWrites.pause(
+            GatewayRoutinePauseSchema.parse(input),
+            cx,
+            mutationAuthority('routines:write'),
+          )
+      : undefined,
+    routineOverride: routineAvailable
+      ? (input, cx) =>
+          routineWrites.override(
+            GatewayRoutineOverrideSchema.parse(input),
+            cx,
+            mutationAuthority('routines:write'),
+          )
+      : undefined,
     notificationMarkRead: notificationInbox
       ? async (input, cx, authority) => {
           const { id } = NotificationMarkReadInputSchema.parse(input);

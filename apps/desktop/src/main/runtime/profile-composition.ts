@@ -845,6 +845,13 @@ export async function registerBusinessModules(
     schedules: scheduleComposed.eventApi,
     knowledgeNoteWrites: knowledgeNoteAdapter,
     bindKnowledgeNote: bindGoalKnowledgeNoteService,
+    // Routine and Notification tools read and write through the very same
+    // per-Profile owners this composition already owns: the live Routine query
+    // projection (shared with the local Routine runtime) and the Notification
+    // inbox (shared with the durable notification runtime and the renderer).
+    // The owner identity still comes only from the caller binding.
+    routineQuery: routineComposed.routineQueryPort,
+    notifications: notificationComposed.inbox,
     // Cross-domain relation owner: the same service and Local Vault document
     // resolver back the hosted MCP `relation_neighbors` read, so a T3 call can
     // list a Goal/Task's linked notes only when both ends are owner-readable.
