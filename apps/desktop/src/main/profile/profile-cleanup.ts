@@ -114,7 +114,7 @@ interface ProfileCleanupMarkerFile {
 }
 
 /**
- * The subset of Electron's `Session` this flow uses. Electron 44 exposes
+ * The subset of Electron's `Session` this flow uses. Electron 45 exposes
  * `clearData`, which clears more data classes than `clearStorageData`; older or
  * stubbed sessions only need the two legacy calls.
  */
