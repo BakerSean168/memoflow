@@ -195,9 +195,6 @@ export const AIChannels = {
   RUNTIME_WORKSPACE_STOP: 'ai:runtime:workspace:stop',
   ANALYTICS_QUERY: 'ai:analytics:query',
   EVALUATION_OVERVIEW_GET: 'ai:evaluations:overview:get',
-  /** T3 Tools & MCP settings, discovery, and OAuth/Gateway control (#1701). */
-  AGENT_TOOLS: 'ai:agent-tools',
-  MCP_OAUTH: 'ai:mcp:oauth',
 } as const;
 
 export const AIStreamChannels = {

@@ -13,7 +13,6 @@ import {
 import { canLeaveBusinessSurface } from '../layouts/shell/surface-leave-protocol';
 import {
   AI_AGENT_REGISTRY_KEY,
-  AI_AGENT_TOOLS_KEY,
   AI_ASSISTANT_RUNTIME_KEY,
   AI_CLIENT_KEY,
   AI_CONFIGURATION_REVISION_KEY,
@@ -53,7 +52,6 @@ export function createAiUiHost(): AiUiHost {
     useTask: (...args) => useTask(...args),
     useGoal: (...args) => useGoal(...args),
     AI_AGENT_REGISTRY_KEY,
-    AI_AGENT_TOOLS_KEY,
     AI_ASSISTANT_RUNTIME_KEY,
     AI_CLIENT_KEY,
     AI_CONFIGURATION_REVISION_KEY,

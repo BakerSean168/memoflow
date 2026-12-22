@@ -12,7 +12,7 @@ import type { CloudAuthDesktopClientPort } from '@memoflow/cloud-auth-contracts'
 import type { ExternalAgentClientPort } from '@memoflow/cloud-auth-contracts';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { ElectronBridge } from '@memoflow/desktop-contracts';
-import type { LocalAgentClient, AgentRegistryClient, AgentToolsClient } from '@memoflow/ai-client';
+import type { LocalAgentClient, AgentRegistryClient } from '@memoflow/ai-client';
 import type { AIRuntimeSurface } from '@memoflow/ai-contracts';
 import type {
   AccountAvatarStore,
@@ -76,7 +76,6 @@ export const DATA_PORTABILITY_SERVICE_KEY: InjectionKey<IDataPortabilityService>
   Symbol('DataPortabilityService');
 export const AI_LOCAL_AGENT_KEY: InjectionKey<LocalAgentClient> = Symbol('AILocalAgent');
 export const AI_AGENT_REGISTRY_KEY: InjectionKey<AgentRegistryClient> = Symbol('AIAgentRegistry');
-export const AI_AGENT_TOOLS_KEY: InjectionKey<AgentToolsClient> = Symbol('AIAgentTools');
 /** Per-app invalidation epoch. Contains no account data, credentials or global singleton. */
 export const AI_CONFIGURATION_REVISION_KEY: InjectionKey<Ref<number>> =
   Symbol('AIConfigurationRevision');
