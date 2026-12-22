@@ -26,6 +26,27 @@ describe('Shared Relation contracts', () => {
     ).toBe(false);
   });
 
+  it('accepts an owned Schedule as an explicit relation subject', () => {
+    const SCHEDULE_ID = 'IScheduleId_550e8400-e29b-41d4-a716-446655440123';
+    const TASK_ID = 'ITaskPlanId_00000000-0000-4000-8000-000000000042';
+    expect(SubjectRefSchema.parse({ type: 'schedule', id: SCHEDULE_ID })).toEqual({
+      type: 'schedule',
+      id: SCHEDULE_ID,
+    });
+    expect(
+      RelationDTOSchema.safeParse({
+        id: 'relation-1',
+        subject: { type: 'schedule', id: SCHEDULE_ID },
+        relationType: 'related',
+        object: { type: 'task', id: TASK_ID },
+        createdAt: 1,
+      }).success,
+    ).toBe(true);
+    expect(SubjectRefSchema.safeParse({ type: 'schedule', id: '' }).success).toBe(false);
+    // Routine is still not a relation subject type.
+    expect(SubjectRefSchema.safeParse({ type: 'routine', id: SCHEDULE_ID }).success).toBe(false);
+  });
+
   it('keeps generic relation serialized semantics strict and finite', () => {
     expect(
       RelationDTOSchema.safeParse({

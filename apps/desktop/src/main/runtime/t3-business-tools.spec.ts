@@ -1717,6 +1717,97 @@ describe('T3 Routine and Notification business tools', () => {
       'PERMISSION_DENIED',
     );
   });
+
+  it('reads explicit Schedule to Task/Goal relations and never guesses unlinked schedules', async () => {
+    const { db, sql, close } = createPowerSyncSqliteFixture();
+    cleanups.push(close);
+    const relationService = new RelationService(new PowerSyncRelationRepository(db));
+    const getSchedule = vi.fn(async (id: string) =>
+      id === 'known-schedule'
+        ? {
+            id: 'known-schedule',
+            title: 'Review',
+            range: { kind: 'Timed' as const, start: 1, end: 2 },
+            version: 1,
+            createdAt: 1,
+            updatedAt: 1,
+          }
+        : null,
+    );
+    const { invoke, definitions } = createT3BusinessTools({
+      db,
+      identityId,
+      isActive: () => true,
+      time: {
+        getUserTimeContext: async () => createTimeContext({ timeZone: 'UTC', weekStartsOn: 1 }),
+      },
+      schedules: { getSchedule, listSchedules: vi.fn(async () => ({ items: [], hasMore: false })) },
+      relations: { service: relationService },
+    });
+    const caller: T3BusinessCaller = {
+      agentId: 'agent',
+      threadId: 'thread',
+      runId: 'run',
+      signal: new AbortController().signal,
+      ask: async () => 'allow',
+    };
+    // Task read port works off task_plans; insert a real row so visibility resolves.
+    const taskId = 'ITaskPlanId_00000000-0000-4000-8000-000000000888';
+    sql
+      .prepare(
+        "INSERT INTO task_plans(id,identity_id,name,status,outcome,completion_policy,importance,schedule,version,created_at,updated_at) VALUES(?,?,'Linked task','Active','Open','AllowCorrection','Moderate',?,1,'2026-10-01T00:00:00Z','2026-10-01T00:00:00Z')",
+      )
+      .run(
+        taskId,
+        identityId,
+        JSON.stringify({ kind: 'OneTime', date: '2026-11-02', timing: { kind: 'AllDay' } }),
+      );
+    const link = (subject: unknown, object: unknown) =>
+      relationService.add(
+        identityId,
+        CreateRelationReqSchema.parse({ subject, relationType: 'related', object }),
+      );
+    const scheduleTask = await link(
+      { type: 'schedule', id: 'known-schedule' },
+      { type: 'task', id: taskId },
+    );
+    // A real edge to a schedule this owner cannot resolve must be stored but hidden.
+    await link({ type: 'schedule', id: 'hidden-schedule' }, { type: 'task', id: taskId });
+
+    expect(definitions.some((tool) => tool.name === 'relation_neighbors')).toBe(true);
+    // Schedule is an accepted relation node type and returns the explicit Task edge.
+    await expect(
+      invoke('relation_neighbors', { node: { type: 'schedule', id: 'known-schedule' } }, caller),
+    ).resolves.toMatchObject({
+      items: [
+        {
+          relationId: scheduleTask.id,
+          relationType: 'related',
+          direction: 'outgoing',
+          targetNode: { type: 'task', id: taskId },
+        },
+      ],
+      hasMore: false,
+    });
+    // Reverse from the Task sees the Schedule peer.
+    await expect(
+      invoke('relation_neighbors', { node: { type: 'task', id: taskId } }, caller),
+    ).resolves.toMatchObject({
+      items: [expect.objectContaining({ targetNode: { type: 'schedule', id: 'known-schedule' } })],
+    });
+    // An unlinked schedule returns an explicit empty page, never a guessed edge.
+    await expect(
+      invoke(
+        'relation_neighbors',
+        { node: { type: 'schedule', id: 'known-schedule' }, relationType: 'depends_on' },
+        caller,
+      ),
+    ).resolves.toMatchObject({ items: [], hasMore: false });
+    // An unknown schedule id is invisible even though an edge exists: no leaking.
+    await expect(
+      invoke('relation_neighbors', { node: { type: 'schedule', id: 'hidden-schedule' } }, caller),
+    ).resolves.toMatchObject({ items: [], hasMore: false });
+  });
 });
 
 it.runIf(process.env.MEMOFLOW_T3_SMOKE === '1')(

@@ -126,7 +126,7 @@ export const readToolDescriptors = {
     requiredScope: 'relations:read',
     definition: {
       description:
-        'Read cross-domain relation neighbors for a given goal, task, or knowledge note with optional relation/target type filtering and cursor pagination. Only relations between nodes visible to the current owner are returned; edges to invisible or cross-owner nodes are omitted without leaking peer existence.',
+        'Read cross-domain relation neighbors for a given goal, task, knowledge note, or schedule with optional relation/target type filtering and cursor pagination. Only relations between nodes visible to the current owner are returned; edges to invisible or cross-owner nodes are omitted without leaking peer existence.',
       inputSchema: RelationNeighborsInputSchema,
       outputSchema: RelationNeighborsOutputSchema,
       annotations: readAnnotations,

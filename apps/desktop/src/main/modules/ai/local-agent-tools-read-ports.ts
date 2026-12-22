@@ -83,6 +83,7 @@ export function createLocalAgentOwnerReadPorts(
   };
   // Relation visibility reuses the same owner read ports as the tool surface,
   // so an edge is only returned when both ends are readable by this identity.
+  const schedule = domains?.schedules ? bindScheduleReadPort(domains.schedules) : undefined;
   const relationVisibility: RelationVisibilityChecker = {
     goal: async (id, cx, budget) => (await goal.getGoal(id, cx, budget)) !== null,
     task: async (id, cx, budget) => (await task.getTaskPlan(id, cx, budget)) !== null,
@@ -94,6 +95,11 @@ export function createLocalAgentOwnerReadPorts(
             (await domains.relations!.knowledge!.resolve(identityId, documentId.data)) !== null
           );
         }
+      : undefined,
+    // A Schedule is a relation subject only when the owner's Calendar read seam
+    // resolves that id; otherwise the edge stays invisible rather than guessed.
+    schedule: schedule
+      ? async (id, cx, budget) => (await schedule.getSchedule(id, cx, budget)) !== null
       : undefined,
   };
   const relation = domains?.relations
@@ -129,7 +135,6 @@ export function createLocalAgentOwnerReadPorts(
     domains?.notifications && isNotificationInbox(domains.notifications)
       ? domains.notifications
       : undefined;
-  const schedule = domains?.schedules ? bindScheduleReadPort(domains.schedules) : undefined;
   // Calendar writes need the owner command seam; a read-only binding cannot
   // silently gain write methods.
   const scheduleEventApi =

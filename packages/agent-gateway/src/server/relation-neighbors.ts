@@ -37,6 +37,7 @@ export interface RelationVisibilityChecker {
   goal?(id: string, context: ExecutionContext, budget?: GatewayReadBudget): Promise<boolean>;
   task?(id: string, context: ExecutionContext, budget?: GatewayReadBudget): Promise<boolean>;
   note?(id: string, identityId: string): Promise<boolean>;
+  schedule?(id: string, context: ExecutionContext, budget?: GatewayReadBudget): Promise<boolean>;
 }
 
 export interface RelationNeighborsReaderOptions {
@@ -59,6 +60,8 @@ export async function isRelationNodeVisible(
     if (type === 'goal') return (await visibility.goal?.(node.id, context, budget)) === true;
     if (type === 'task') return (await visibility.task?.(node.id, context, budget)) === true;
     if (type === 'note') return (await visibility.note?.(node.id, context.identityId)) === true;
+    if (type === 'schedule')
+      return (await visibility.schedule?.(node.id, context, budget)) === true;
     return false;
   } catch {
     return false;

@@ -180,7 +180,7 @@ it('clears online session data and defers the partition directory to the next co
     const cleanup = new ProfileCleanup(roots, clearPartition);
     const outcome = await cleanup.remove(id, finalize);
 
-    // Electron 44 clearData covers cookies/cache/storage in the live session;
+    // Electron 45 clearData covers cookies/cache/storage in the live session;
     // the older calls are not needed when it exists.
     expect(clearPartition).toHaveBeenCalledExactlyOnceWith(`persist:profile-${id}`);
     expect(clearData).toHaveBeenCalledOnce();
