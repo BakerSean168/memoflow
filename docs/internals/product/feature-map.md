@@ -33,9 +33,18 @@ Wave 0–5 与 CLEAN-6301~~6304、POC-6401、ROUTINE-5302、AI-6101~~6103、MOBI
 
 - `goal_task_overview` 按目标 ID 返回目标与 KR 进度、明确绑定的任务计划分页和全量计划摘要。计划按 Succeeded 计完成，单次实例用 `task_occurrence_get` 展开。没有绑定时不按名称推断关联。
 - `task_period_overview` 按用户时区和周起始日读取今天或本周，范围为左闭右开。只统计返回页中已排期的实例，完成按 Completed，逾期取 Task 的 isOverdue。今天之前仍开放的实例另列。日程为与范围相交的定时事件。每部分默认 20 条，最多 50 条，truncated 表示还有数据。
+- `task_plan_instances` 以任务计划或单个实例 ID 返回计划本身（含 Recurring / OneTime 计划类型）与其已存储的单次实例，窗口为调用者本地日起 30 天；不按名称推断、不合成未来实例。权限沿用 `task.read`（`task_plan_get` / `task_occurrence_list` 主域），拒绝时调用失败。
 - 两项均沿用当前 Profile 的业务授权。主域拒绝时调用失败，附加域拒绝或不可用时分别返回 denied 或 unavailable，不能解释为数量为零。
 
 ## Desktop T3 关联笔记
 
 - `relation_neighbors` 以 Goal、Task、Knowledge 笔记或 Schedule 为起点读取 `relations:read` 下的跨域关系，支持关系类型、目标类型与方向过滤。T3 绑定与 Hosted 相同的 Relation owner 和 Local Vault 文档解析器，只有关系两端都对该身份可见时才返回；指向不可见或跨 owner 节点的边直接省略，不泄露对端存在性，也不按文本搜索猜测关联。
-- 关系主体包含 note、goal、task、habit、wallet、external 与 schedule。Schedule 与 Task/Goal 等对象的关系只读显式写入的 relation 边；没有关系或 Schedule 不可见时返回显式空页，不猜测关联。Routine、Notification 仍不在 T3 授权面内。
+- 从业务对象打开关联笔记沿用 `relation_neighbors` 返回的 `knowledge` 文档 ID 交给 `knowledge_get`：`knowledge_search` / `knowledge_get` 由 T3 业务工具按 `knowledge:read` 注册，读取经 #1808 受控来源校验，换库、版本变化或重复稳定身份以 `CONFLICT` 明确拒绝。没有存储关系时返回显式空页，`knowledge.read` 被拒绝时调用失败，不按名称或文本推断关联。
+- 关系主体包含 note、goal、task、habit、wallet、external 与 schedule。Schedule 与 Task/Goal 等对象的关系只读显式写入的 relation 边；没有关系或 Schedule 不可见时返回显式空页，不猜测关联。Routine、Notification 已按各自 owner 接入 T3 授权面（见下节）。
+
+## Desktop T3 Routine 与 Notification 工具
+
+- `routine_get` / `routine_list` / `routine_upcoming` 按 `routines:read` 注册，读取当前 Profile 选中的 live Routine 查询投影（与本地 Routine runtime 同一个 owner），不是第二套读取源。
+- `routine_create` / `routine_update` / `routine_pause` / `routine_override` / `routine_delete` 按 `routines:write` 注册并落到 Routine owner mutation。`routine_delete` 落在 `routine.delete_permanent`（高风险），必须逐次人工确认，与日历删除同一形态。
+- `notification_get` / `notification_list` / `notification_unread_count` / `notification_preferences_get` 按 `notifications:read` 注册；`notification_mark_read` / `notification_mark_unread` / `notification_preferences_update` 按 `notifications:write` 注册并落到同一个 Notification inbox owner。
+- 两组工具只在宿主选中对应 owner port 时发布，端口缺席即移除工具而不放宽授权。有意不开放项保持不开放：通知 action 执行、外部发送和永久删除没有工具入口。

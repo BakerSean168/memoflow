@@ -120,7 +120,27 @@ describe('DesktopKnowledgeSourceAdapter', () => {
     });
     await expect(
       adapter.getNoteBySource('owner', { ...source, contentHash: 'b'.repeat(64) }),
-    ).resolves.toBeNull();
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('changed since it was read'),
+    });
+  });
+
+  it('refuses a source that belongs to a different Vault binding with both ids', async () => {
+    const vault = createLocalVaultPort();
+    const adapter = new DesktopKnowledgeSourceAdapter(vault);
+    await expect(
+      adapter.getNoteBySource('owner', {
+        kind: 'local_vault',
+        bindingId: 'LocalVaultBindingId_others',
+        relativePath: summary.relativePath,
+        contentHash: summary.contentHash,
+      }),
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      message: expect.stringContaining('LocalVaultBindingId_others'),
+    });
+    expect(vault.readNote).not.toHaveBeenCalled();
   });
 
   it('does not read a document from a different KnowledgeSpace', async () => {

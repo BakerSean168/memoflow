@@ -109,7 +109,7 @@ export function useT3References(sync: ReturnType<typeof useShellRouterSync>) {
     const keys = store.tabs.map(tabObject).filter((key): key is Key => !!key);
     const opened = await Promise.all(keys.map((k) => resolve(k).catch(() => null)));
     if (!valid()) return null;
-    const found = opened.filter((ref): ref is Item => !!ref && matches(ref));
+    let found = opened.filter((ref): ref is Item => !!ref && matches(ref));
     if (query) {
       const pages = await Promise.allSettled([
         goals
@@ -117,15 +117,29 @@ export function useT3References(sync: ReturnType<typeof useShellRouterSync>) {
           .then((r) =>
             r.ok ? r.data.goals.filter(owned).map((g) => item('goal', g.id, g.name)) : [],
           ),
-        tasks?.listPlans({ limit: 500 }).then((r) =>
-          r.ok
-            ? r.data.plans
-                .filter(owned)
-                .map((t) => item('task', t.id, t.name))
-                .filter(matches)
-                .slice(0, 10)
-            : [],
-        ),
+        // The task client pages at most 500 plans; keep paging so search covers plans
+        // past the first page instead of silently missing them.
+        (async () => {
+          const plans: Array<{
+            id: string;
+            name: string;
+            identityId: string;
+            deletedAt?: number | null;
+          }> = [];
+          let total = 0;
+          for (let page = 1; page <= 20; page += 1) {
+            const r = await tasks?.listPlans({ page, limit: 500 }).catch(() => null);
+            if (!r?.ok) break;
+            if (page === 1) total = r.data.total;
+            plans.push(...r.data.plans);
+            if (plans.length >= total || !r.data.plans.length) break;
+          }
+          return plans
+            .filter(owned)
+            .map((t) => item('task', t.id, t.name))
+            .filter(matches)
+            .slice(0, 10);
+        })(),
         schedules?.getSchedulesByAccount().then((r) =>
           r.ok
             ? r.data
@@ -145,8 +159,9 @@ export function useT3References(sync: ReturnType<typeof useShellRouterSync>) {
               : [],
           ),
       ]);
+      if (!valid()) return null;
       for (const page of pages)
-        if (page.status === 'fulfilled' && page.value) found.push(...page.value);
+        if (page.status === 'fulfilled' && page.value) found = found.concat(page.value);
     }
     const seen = new Set<string>();
     return valid()

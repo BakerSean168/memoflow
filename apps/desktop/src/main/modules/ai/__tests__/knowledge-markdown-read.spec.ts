@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLocalVaultRuntime } from '@memoflow/repository/electron';
@@ -107,9 +107,11 @@ it('returns a late hit and reads only the requested original lines at the observ
       ...input,
       source: { ...hit!.source, bindingId: 'other' },
     }),
-  ).resolves.toEqual({ note: null });
+  ).rejects.toThrow(/CONFLICT: The Vault changed: .*binding other/);
   await writeFile(file, 'changed');
-  await expect(call('knowledge_get', input)).resolves.toEqual({ note: null });
+  await expect(call('knowledge_get', input)).rejects.toThrow(
+    /CONFLICT: The note changed since it was read: .*content hash/,
+  );
   controller.abort();
   await expect(call('knowledge_get', input)).rejects.toThrow('FORBIDDEN');
 });
@@ -140,6 +142,47 @@ it('keeps noncontiguous matches distinct and rejects hidden notes and link alias
       range: { startLine: 3, endLine: 5 },
     }),
   ).resolves.toMatchObject({ note: { content: '~~~\n# A\n~~~\n' } });
+});
+
+it('resolves a native file hit to its controlled source and refuses a duplicate stable identity', async () => {
+  const { directory, call } = await fixture();
+  await mkdir(join(directory, 'B'));
+  await mkdir(join(directory, 'C'));
+  const documentId = 'kdoc_550e8400-e29b-41d4-a716-446655440099';
+  const hitLine = '原生命中：离线同步😀';
+  const body = `---\nmemoflow_id: ${documentId}\n---\n# A\n${hitLine}\n尾\n`;
+  await writeFile(join(directory, 'B', 'A.md'), body);
+  // Same basename and same stable identity in a different folder must never be
+  // silently associated; the resolver reports the concrete ambiguous paths.
+  await writeFile(
+    join(directory, 'C', 'A.md'),
+    `---\nmemoflow_id: ${documentId}\n---\n# A\n别的正文\n`,
+  );
+  // Simulate the agent's own native Markdown read, then resolve that hit to a
+  // controlled, re-jumpable source through the registered tools.
+  const native = await readFile(join(directory, 'B', 'A.md'), 'utf8');
+  expect(native.split('\n').find((line) => line.includes('离线同步'))).toBe(hitLine);
+  const { items } = await call('knowledge_search', { query: '离线同步' });
+  expect(items).toMatchObject([
+    { documentId, path: 'B/A.md', title: 'A', matchLines: [5], excerpt: hitLine },
+  ]);
+  const [hit] = items as {
+    documentId: string;
+    source: { bindingId: string; relativePath: string; contentHash: string };
+  }[];
+  await expect(
+    call('knowledge_get', { source: hit!.source, range: { startLine: 5, endLine: 5 } }),
+  ).resolves.toMatchObject({
+    note: {
+      content: `${hitLine}\n`,
+      title: 'A',
+      partial: true,
+      source: hit!.source,
+    },
+  });
+  await expect(call('knowledge_get', { documentId })).rejects.toThrow(
+    /CONFLICT: Knowledge document identity .*ambiguous.*B\/A\.md, C\/A\.md/,
+  );
 });
 
 it('continues inside a long line without splitting emoji or CRLF and rejects invalid ranges', () => {
