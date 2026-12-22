@@ -1,5 +1,17 @@
 import { openDesktopT3, type T3ProfileConnection } from '../runtime/t3-profile';
 import { session } from 'electron';
+import { networkInterfaces } from 'node:os';
+import {
+  createMobilePairingQrUri,
+  encodeMobilePairingInvite,
+  type MobilePairingGrantDTO,
+  type MobilePairingInviteDTO,
+  type MobilePairingInvitePayload,
+  type MobilePairingRevokeAllResultDTO,
+  type MobilePairingStatusDTO,
+} from '@memoflow/desktop-contracts';
+import { buildLanCandidateUrls } from '../runtime/t3-lan-addresses';
+import { MobilePairingPreference } from './mobile-pairing-preference';
 import { ResultErrorException } from '@memoflow/transport-contracts/result';
 import {
   ProfileCleanup,
@@ -45,6 +57,13 @@ import { countPendingSyncChanges } from '../database/powersync-crud';
 import { readProfileSqliteSnapshot } from './profile-sqlite-snapshot';
 
 const logger = createLogger('DesktopProfileRuntimeManager');
+
+/**
+ * Restricted scope set for the first mobile pairing slice (#1690 B2-a1).
+ * Never the full T3 standard client scope set; C2 tool authorization is still
+ * pending a product decision and only ever narrows/delegates this subset.
+ */
+export const MOBILE_PAIRING_RESTRICTED_SCOPES = Object.freeze(['orchestration:read'] as const);
 
 export interface PreparedProfileRuntime {
   descriptor: ProfileDescriptor;
@@ -135,6 +154,7 @@ export class DesktopProfileRuntimeManager {
   private readonly rememberedKeyStore: ElectronProfileKeyStore;
   private readonly passwordStore: ProfilePasswordStore;
   private readonly cloudSessionStore: CloudSessionStore;
+  private readonly mobilePairingPreference: MobilePairingPreference;
   private preparedUnlockKey: Buffer | null = null;
   private preparedUnlockProfileId: string | null = null;
   private activeProfileKey: Buffer | null = null;
@@ -146,6 +166,7 @@ export class DesktopProfileRuntimeManager {
     private readonly profileRegistry: ProfileRegistry,
     private readonly accountClock: Clock,
     private readonly autoEnterPreference: ProfileAutoEnterPreference,
+    mobilePairingPreference?: MobilePairingPreference,
   ) {
     this.cleanup = new ProfileCleanup(sharedResolver.roots, (partition) =>
       session.fromPartition(partition),
@@ -157,6 +178,8 @@ export class DesktopProfileRuntimeManager {
     );
     this.passwordStore = new ProfilePasswordStore(sharedResolver.roots.dataRoot);
     this.cloudSessionStore = new CloudSessionStore(sharedResolver.roots.dataRoot);
+    this.mobilePairingPreference =
+      mobilePairingPreference ?? new MobilePairingPreference(sharedResolver.roots.dataRoot);
   }
 
   setModuleRegistration(fn: ProfileModuleRegistration): void {
@@ -193,6 +216,10 @@ export class DesktopProfileRuntimeManager {
     if (!active || this.signingOut || active.descriptor.profileId !== expectedProfileId) {
       throw new Error('Profile 已切换或未解锁');
     }
+    return this.ensureT3Session(active);
+  }
+
+  private async ensureT3Session(active: ActiveProfileRuntime): Promise<T3ProfileConnection> {
     if (!this.t3) {
       const abort = new AbortController();
       const generation = this.profileGeneration;
@@ -207,6 +234,7 @@ export class DesktopProfileRuntimeManager {
       const pending = openDesktopT3(active.profileResolver.profileDir, abort.signal, active.db, {
         profileId: active.descriptor.profileId,
         identityId: active.descriptor.localOwnerId,
+        remoteAccessEnabled: this.mobilePairingPreference.get(active.descriptor.profileId),
         isCurrent: () =>
           this.activeRuntime === active &&
           this.profileGeneration === generation &&
@@ -226,6 +254,224 @@ export class DesktopProfileRuntimeManager {
     const session = await this.t3.pending;
     if (this.activeRuntime !== active || this.signingOut) throw new Error('Profile 已切换');
     return session;
+  }
+
+  private requireActiveProfile(
+    profileId: string,
+    expectedGeneration: number,
+  ): ActiveProfileRuntime {
+    const active = this.activeRuntime;
+    if (
+      !active ||
+      this.signingOut ||
+      active.descriptor.profileId !== profileId ||
+      this.profileGeneration !== expectedGeneration
+    ) {
+      throw new ResultErrorException('当前 Profile 未解锁或已切换', 'PROFILE_UNAVAILABLE');
+    }
+    return active;
+  }
+
+  private lanBaseUrlsForConnection(connection?: T3ProfileConnection): string[] {
+    if (!connection) return [];
+    try {
+      const url = new URL(connection.httpBaseUrl);
+      const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
+      return buildLanCandidateUrls(port, networkInterfaces());
+    } catch {
+      return [];
+    }
+  }
+
+  private buildMobilePairingStatus(
+    active: ActiveProfileRuntime,
+    enabled: boolean,
+  ): MobilePairingStatusDTO {
+    return {
+      profileId: active.descriptor.profileId,
+      remoteAccessEnabled: enabled,
+      lanBaseUrls: enabled ? this.lanBaseUrlsForConnection(this.t3?.connection) : [],
+    };
+  }
+
+  private async releaseT3Owner(owner: {
+    abort: AbortController;
+    pending: Promise<T3ProfileConnection>;
+    connection?: T3ProfileConnection;
+  }): Promise<void> {
+    const releasePairing = async (connection: T3ProfileConnection | null) => {
+      if (!connection?.pairing) return;
+      try {
+        const result = await connection.pairing.dispose();
+        if (result.failed > 0) {
+          logger.warn('Some T3 mobile pairing grants could not be revoked', {
+            revoked: result.revoked,
+            failed: result.failed,
+          });
+        }
+      } catch (error) {
+        logger.warn('Failed to revoke T3 mobile pairing grants', { error });
+      }
+    };
+    // Pending pairing grants are revoked while the T3 server is still alive.
+    if (owner.connection) await releasePairing(owner.connection);
+    owner.abort.abort();
+    const connection = owner.connection ?? (await owner.pending.catch(() => null));
+    if (connection && !owner.connection) await releasePairing(connection);
+    // A failed child shutdown must not skip the lifecycle cleanup that follows.
+    await connection?.close().catch((error) => logger.error('Failed to stop T3', { error }));
+  }
+
+  getMobilePairingStatus(
+    expectedProfileId: string,
+    expectedGeneration: number,
+  ): MobilePairingStatusDTO {
+    const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
+    return this.buildMobilePairingStatus(
+      active,
+      this.mobilePairingPreference.get(expectedProfileId),
+    );
+  }
+
+  /**
+   * Explicit per-Profile opt-in. Toggling always revokes outstanding grants and
+   * closes the old T3 listener before reopening in the new reachability mode.
+   */
+  setMobilePairingRemoteAccess(
+    expectedProfileId: string,
+    expectedGeneration: number,
+    enabled: boolean,
+  ): Promise<MobilePairingStatusDTO> {
+    return this.runExclusive(async () => {
+      const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
+      const current = this.mobilePairingPreference.get(expectedProfileId);
+      if (current === enabled) return this.buildMobilePairingStatus(active, enabled);
+      const existing = this.t3;
+      if (existing) {
+        this.t3 = undefined;
+        await this.releaseT3Owner(existing);
+      }
+      this.requireActiveProfile(expectedProfileId, expectedGeneration);
+      this.mobilePairingPreference.set(expectedProfileId, enabled);
+      if (existing) {
+        await this.ensureT3Session(active);
+        this.requireActiveProfile(expectedProfileId, expectedGeneration);
+      }
+      return this.buildMobilePairingStatus(active, enabled);
+    });
+  }
+
+  createMobilePairingInvite(
+    expectedProfileId: string,
+    expectedGeneration: number,
+    options: { label?: string } = {},
+  ): Promise<MobilePairingInviteDTO> {
+    return this.runExclusive(async () => {
+      const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
+      if (!this.mobilePairingPreference.get(expectedProfileId)) {
+        throw new ResultErrorException('请先开启局域网远程访问', 'REMOTE_ACCESS_DISABLED');
+      }
+      const connection = await this.ensureT3Session(active);
+      this.requireActiveProfile(expectedProfileId, expectedGeneration);
+      const pairing = connection.pairing;
+      if (!pairing) {
+        throw new ResultErrorException('当前 T3 会话未提供配对能力', 'PAIRING_UNAVAILABLE');
+      }
+      const baseUrls = this.lanBaseUrlsForConnection(connection);
+      if (baseUrls.length === 0) {
+        throw new ResultErrorException('未找到可用的局域网地址', 'LAN_ADDRESS_UNAVAILABLE');
+      }
+      const label = options.label?.trim();
+      const grant = await pairing.createGrant({
+        scopes: [...MOBILE_PAIRING_RESTRICTED_SCOPES],
+        ...(label ? { label } : {}),
+      });
+      const baseUrl = baseUrls[0]!;
+      const payload: MobilePairingInvitePayload = {
+        version: 1,
+        baseUrl,
+        environmentId: connection.environmentId || grant.environmentId,
+        identityId: grant.identityId,
+        profileId: grant.profileId,
+        grantId: grant.id,
+        credential: grant.credential,
+        ...(label ? { label } : {}),
+        expiresAt: grant.expiresAt,
+      };
+      const code = encodeMobilePairingInvite(payload);
+      return {
+        code,
+        qrUri: createMobilePairingQrUri(code),
+        baseUrl,
+        expiresAt: grant.expiresAt,
+        ...(label ? { label } : {}),
+      };
+    });
+  }
+
+  listMobilePairingGrants(
+    expectedProfileId: string,
+    expectedGeneration: number,
+  ): Promise<MobilePairingGrantDTO[]> {
+    return this.runExclusive(async () => {
+      const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
+      if (!this.t3) return [];
+      const connection = await this.ensureT3Session(active);
+      this.requireActiveProfile(expectedProfileId, expectedGeneration);
+      if (!connection.pairing) return [];
+      const rows = await connection.pairing.listGrants();
+      return rows.map((row) => ({
+        id: row.id,
+        scopes: [...row.scopes],
+        ...(row.label ? { label: row.label } : {}),
+        ...(row.subject ? { subject: row.subject } : {}),
+        createdAt: row.createdAt,
+        expiresAt: row.expiresAt,
+        profileId: row.profileId,
+        identityId: row.identityId,
+        environmentId: row.environmentId,
+      }));
+    });
+  }
+
+  revokeMobilePairingGrant(
+    expectedProfileId: string,
+    expectedGeneration: number,
+    grantId: string,
+  ): Promise<boolean> {
+    return this.runExclusive(async () => {
+      const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
+      if (!this.t3) return false;
+      const connection = await this.ensureT3Session(active);
+      if (!connection.pairing) {
+        throw new ResultErrorException('当前 T3 会话未提供配对能力', 'PAIRING_UNAVAILABLE');
+      }
+      return connection.pairing.revokeGrant(grantId);
+    });
+  }
+
+  revokeAllMobilePairingGrants(
+    expectedProfileId: string,
+    expectedGeneration: number,
+  ): Promise<MobilePairingRevokeAllResultDTO> {
+    return this.runExclusive(async () => {
+      const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
+      if (!this.t3) return { revoked: 0, failed: 0 };
+      const connection = await this.ensureT3Session(active);
+      if (!connection.pairing) return { revoked: 0, failed: 0 };
+      const rows = await connection.pairing.listGrants();
+      let revoked = 0;
+      let failed = 0;
+      for (const row of rows) {
+        try {
+          if (await connection.pairing.revokeGrant(row.id)) revoked += 1;
+          else failed += 1;
+        } catch {
+          failed += 1;
+        }
+      }
+      return { revoked, failed };
+    });
   }
 
   getActiveProfileResolver(): ProfilePathResolver | null {
@@ -683,29 +929,7 @@ export class DesktopProfileRuntimeManager {
     this.activeRuntime = null;
     const t3 = this.t3;
     this.t3 = undefined;
-    if (t3) {
-      const releasePairing = async (connection: T3ProfileConnection | null) => {
-        if (!connection?.pairing) return;
-        try {
-          const result = await connection.pairing.dispose();
-          if (result.failed > 0) {
-            logger.warn('Some T3 mobile pairing grants could not be revoked', {
-              revoked: result.revoked,
-              failed: result.failed,
-            });
-          }
-        } catch (error) {
-          logger.warn('Failed to revoke T3 mobile pairing grants', { error });
-        }
-      };
-      // Pending pairing grants are revoked while the T3 server is still alive.
-      if (t3.connection) await releasePairing(t3.connection);
-      t3.abort.abort();
-      const connection = t3.connection ?? (await t3.pending.catch(() => null));
-      if (connection && !t3.connection) await releasePairing(connection);
-      // A failed child shutdown must not skip the database and key cleanup below.
-      await connection?.close().catch((error) => logger.error('Failed to stop T3', { error }));
-    }
+    if (t3) await this.releaseT3Owner(t3);
     this.signingOut = false;
 
     if (signOutGate) this.scheduleRuntimeController = null;

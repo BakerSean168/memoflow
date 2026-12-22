@@ -30,9 +30,11 @@ import { registerManagedProviderCli } from '../ipc/provider-installation-gate';
 import { DesktopProfileRuntimeManager } from '../profile/desktop-profile-runtime-manager';
 import { registerProfileAccessIpc } from '../profile/profile-access-ipc';
 import { ProfileAutoEnterPreference } from '../profile/profile-auto-enter-preference';
+import { MobilePairingPreference } from '../profile/mobile-pairing-preference';
 import { registerProfileAvatarIpc } from '../profile/profile-avatar-ipc';
 import { registerCloudAuthIpc } from '../profile/cloud-auth-ipc';
 import { registerT3ProfileIpc } from '../ipc/t3-profile-ipc';
+import { registerMobilePairingIpc } from '../ipc/mobile-pairing-ipc';
 import { registerExternalAgentIpc } from '../profile/external-agent-ipc';
 import { CloudSessionStore } from '../profile/cloud-session-store';
 import { DesktopCloudConnectionManager } from '../profile/desktop-cloud-connection-manager';
@@ -153,11 +155,13 @@ export async function initializeShellRuntime(
   const autoEnterPreference = new ProfileAutoEnterPreference(
     path.join(sharedResolver.configDir, 'profile-auto-enter.json'),
   );
+  const mobilePairingPreference = new MobilePairingPreference(sharedResolver.roots.dataRoot);
   const profileRuntimeManager = new DesktopProfileRuntimeManager(
     sharedResolver,
     profileRegistry,
     createSystemClock(),
     autoEnterPreference,
+    mobilePairingPreference,
   );
   registerManagedProviderCli(
     sharedResolver.roots.stateRoot,
@@ -294,6 +298,9 @@ export async function initializeShellRuntime(
     windowManager,
   );
   registerT3ProfileIpc(profileRuntimeManager, () =>
+    windowManager.canNavigateToMainWindow() ? windowManager.getMainWindow() : null,
+  );
+  registerMobilePairingIpc(profileRuntimeManager, () =>
     windowManager.canNavigateToMainWindow() ? windowManager.getMainWindow() : null,
   );
   registerExternalAgentIpc({

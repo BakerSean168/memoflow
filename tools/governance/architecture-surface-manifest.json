@@ -125,7 +125,7 @@
         "file": "apps/desktop/src/main/profile/desktop-profile-runtime-manager.ts",
         "requiredRefs": [
           "openDesktopT3(active.profileResolver.profileDir, abort.signal, active.db, {",
-          "t3.abort.abort()",
+          "owner.abort.abort()",
           "connection?.close()"
         ]
       },
