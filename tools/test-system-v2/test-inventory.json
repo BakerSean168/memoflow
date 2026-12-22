@@ -2986,6 +2986,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/t3/native-websocket.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/read-json-keep-boundary.surface.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13670,7 +13678,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 32
+      "fileCount": 33
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14768,7 +14776,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1230,
+    "unit": 1231,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,
