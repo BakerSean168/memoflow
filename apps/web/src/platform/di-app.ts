@@ -39,6 +39,8 @@ import {
   MODULE_CAPSULES_KEY,
   LOGOUT_HANDLER_KEY,
   RUNTIME_SERVER_ADDRESS_KEY,
+  MOBILE_PAIRING_STORE_KEY,
+  MOBILE_PAIRING_PARSER_KEY,
   defaultModuleCapsules,
   useAuthenticationStore,
   ACCOUNT_AVATAR_STORE_KEY,
@@ -49,6 +51,8 @@ import {
 import { getResultHttpClient, handleWebSessionInvalid, webExpectedIdentity } from './http';
 import { getWebRuntime } from './mobile/runtime';
 import { createOfflineService } from './mobile/offline/offline-service';
+import { createWebPairingCredentialStore } from './mobile/pairing-credential-store';
+import { createPairingInviteParser } from './mobile/pairing-invite';
 import { getMobileTaskOfflineRuntime, shutdownMobileTaskOffline } from './mobile/offline/runtime';
 import { createLazyService } from './lazy-service';
 import { clearWebServerStateIdentity } from './server-state';
@@ -190,6 +194,11 @@ export function installAppServices(app: App): void {
   app.provide(RUNTIME_SERVER_ADDRESS_KEY, {
     baseUrl: getWebRuntime().mode === 'bundled' ? getWebRuntime().authBaseUrl : null,
   });
+  // #1690 B2-b：手机 AI 引导页的配对凭据安全存储端口（打包壳走原生安全存储，
+  // 浏览器端仅内存、不持久化；credential 不进 localStorage/日志）。
+  app.provide(MOBILE_PAIRING_STORE_KEY, createWebPairingCredentialStore());
+  // #1690 B2-b：配对码严格解析端口（格式错误/已过期/字段缺失分类，不静默）。
+  app.provide(MOBILE_PAIRING_PARSER_KEY, createPairingInviteParser());
   app.provide(LOGOUT_HANDLER_KEY, async () => {
     const authStore = useAuthenticationStore();
     const result = await authService.signOut();

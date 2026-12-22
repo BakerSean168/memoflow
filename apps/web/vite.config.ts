@@ -137,6 +137,10 @@ const webDevWorkspaceEntries = [
   ],
   ['@memoflow/desktop-contracts/ipc-channels', 'packages/desktop-contracts/src/ipc-channels.ts'],
   [
+    '@memoflow/desktop-contracts/mobile-pairing',
+    'packages/desktop-contracts/src/mobile-pairing.ts',
+  ],
+  [
     '@memoflow/desktop-contracts/profile-access',
     'packages/desktop-contracts/src/profile-access.ts',
   ],

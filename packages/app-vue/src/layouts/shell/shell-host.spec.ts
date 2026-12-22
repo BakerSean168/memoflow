@@ -35,6 +35,13 @@ import {
   DESKTOP_SYNC_STATUS_SERVICE_KEY,
   DESKTOP_UPDATE_SERVICE_KEY,
   LOGOUT_HANDLER_KEY,
+  MOBILE_PAIRING_PARSER_KEY,
+  MOBILE_PAIRING_STORE_KEY,
+} from '../../di/keys';
+import type {
+  MobilePairingCredentialRecord,
+  MobilePairingCredentialStore,
+  MobilePairingInviteLikeRecord,
 } from '../../di/keys';
 
 const hostState = vi.hoisted(() => ({ desktop: false }));
@@ -294,6 +301,148 @@ function installVisualViewport(initial: { height: number; offsetTop?: number }):
   };
 }
 
+function createTestPairingStore() {
+  const values = new Map<string, MobilePairingCredentialRecord>();
+  const key = (baseUrl: string, profile = 'default') => `${new URL(baseUrl).origin}|${profile}`;
+  return {
+    async load(baseUrl: string, profile?: string) {
+      return values.get(key(baseUrl, profile)) ?? null;
+    },
+    async save(record: MobilePairingInviteLikeRecord, profile?: string) {
+      values.set(key(record.baseUrl, profile), {
+        version: 1,
+        ...record,
+      } as MobilePairingCredentialRecord);
+    },
+    async clear(baseUrl: string, profile?: string) {
+      values.delete(key(baseUrl, profile));
+    },
+    async clearAll() {
+      values.clear();
+    },
+    values,
+  } satisfies MobilePairingCredentialStore & { values: Map<string, MobilePairingCredentialRecord> };
+}
+
+function createTestPairingParser() {
+  return {
+    parse(raw: string) {
+      const trimmed = raw.trim();
+      let code = trimmed;
+      const linkPrefix = 'memoflow://pair?code=';
+      if (trimmed.startsWith(linkPrefix)) {
+        try {
+          code = decodeURIComponent(trimmed.slice(linkPrefix.length));
+        } catch {
+          return { ok: false as const, failure: { kind: 'format' as const } };
+        }
+      }
+      if (!code.startsWith('MFPAIR1:')) {
+        return { ok: false as const, failure: { kind: 'format' as const } };
+      }
+      const encoded = code.slice('MFPAIR1:'.length);
+      try {
+        const padded =
+          encoded.replace(/-/gu, '+').replace(/_/gu, '/') +
+          '='.repeat((4 - (encoded.length % 4)) % 4);
+        const binary = atob(padded);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+        const payload = JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+        if (payload.version !== 1)
+          return { ok: false as const, failure: { kind: 'format' as const } };
+        for (const field of [
+          'baseUrl',
+          'environmentId',
+          'identityId',
+          'profileId',
+          'grantId',
+          'credential',
+          'label',
+          'expiresAt',
+        ] as const) {
+          if (payload[field] === undefined || payload[field] === null) {
+            return { ok: false as const, failure: { kind: 'missing-fields' as const, field } };
+          }
+        }
+        const url = new URL(payload.baseUrl as string);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+          return { ok: false as const, failure: { kind: 'format' as const, field: 'baseUrl' } };
+        }
+        if (Date.parse(payload.expiresAt as string) <= Date.now()) {
+          return { ok: false as const, failure: { kind: 'expired' as const } };
+        }
+        return {
+          ok: true as const,
+          invite: {
+            version: 1 as const,
+            baseUrl: url.origin,
+            environmentId: payload.environmentId as string,
+            identityId: payload.identityId as string,
+            profileId: payload.profileId as string,
+            grantId: payload.grantId as string,
+            credential: payload.credential as string,
+            label: payload.label as string,
+            expiresAt: payload.expiresAt as string,
+          },
+        };
+      } catch {
+        return { ok: false as const, failure: { kind: 'format' as const } };
+      }
+    },
+  };
+}
+
+function signedInSession() {
+  return {
+    account: {
+      id: 'account-1',
+      email: 'mobile@example.com',
+      name: 'Mobile User',
+      emailVerified: true,
+    },
+    session: { id: 'session-1', expiresAt: '2099-01-01T00:00:00.000Z' },
+  };
+}
+
+function futureIso(offsetMs = 5 * 60 * 1000): string {
+  return new Date(Date.now() + offsetMs).toISOString();
+}
+
+function b64url(value: string): string {
+  const binary = Array.from(new TextEncoder().encode(value))
+    .map((byte) => String.fromCharCode(byte))
+    .join('');
+  return btoa(binary).replace(/\+/gu, '-').replace(/\//gu, '_').replace(/=+$/u, '');
+}
+
+/** Encode through the B2-a1-compatible shape used by pairing-invite fixtures. */
+function pairCode(overrides: Record<string, unknown> = {}): string {
+  const payload: Record<string, unknown> = {
+    version: 1,
+    baseUrl: 'http://192.168.1.20:4001/',
+    environmentId: 'environment-a',
+    identityId: 'identity-a',
+    profileId: 'profile-a',
+    grantId: 'grant-a',
+    credential: 'pairing-credential-a',
+    label: 'My Desktop',
+    expiresAt: futureIso(),
+  };
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value === undefined) delete payload[key];
+    else payload[key] = value;
+  }
+  return `MFPAIR1:${b64url(JSON.stringify(payload))}`;
+}
+
+async function setTextarea(
+  wrapper: ReturnType<typeof mountHost> extends Promise<infer T> ? any : never,
+  value: string,
+) {
+  await wrapper.setValue(value);
+}
+
 /** 窄屏壳用到的文案；其余键缺失时 vue-i18n 回退到键名，不影响断言。 */
 const i18n = createI18n({
   legacy: false,
@@ -326,9 +475,43 @@ const i18n = createI18n({
             connectedTitle: '连接你的电脑',
             notReadyDescription:
               '手机 AI 需要连接已配对的电脑。当前版本尚未开放配对，暂时无法对话。',
+            unavailableDescription:
+              '手机 AI 需要连接已配对的电脑。当前版本尚未开放配对，暂时无法对话。',
             prepareTitle: '准备连接',
             prepareSteps:
               '在电脑上登录同一账号并配置好 AI，保持桌面端运行，让手机和电脑连接同一局域网。',
+            pairTitle: '配对电脑',
+            pairDescription:
+              '在电脑上开启远程配对并生成配对码后，把配对码或配对链接粘贴到下方，与这台手机建立连接。',
+            pairInputLabel: '配对码',
+            pairInputPlaceholder:
+              '粘贴电脑端生成的配对码（MFPAIR1:...）或 memoflow://pair?code=... 链接',
+            pairInputHintDeepLink: '已识别为配对链接，将从中提取配对码。',
+            pairManualHint: '配对码仅保存在本机安全存储中，不会出现在日志或普通存储里。',
+            pairAction: '配对',
+            pairClearAction: '清空',
+            pairManualTitle: '如何获取配对码',
+            connectingTitle: '连接你的电脑',
+            connectingDescription:
+              '配对码已保存在本机。手机正在等待连接已配对的电脑（网络握手尚未接入，当前不会开始对话）。',
+            pairingUnnamedLabel: '已配对的电脑',
+            pairingExpired: '配对凭据已过期，请重新向电脑获取配对码。',
+            unpairAction: '解除配对',
+            pairingUnavailableHint: '当前宿主未提供安全配对存储，配对码只能临时使用。',
+            pairingErrorFormat: '配对码格式无效，请确认粘贴的是完整的 MFPAIR1: 配对码或配对链接。',
+            pairingErrorExpired: '配对码已过期，请在电脑上重新生成后再试。',
+            pairingErrorMissing: '配对码缺少必填字段，请在电脑上重新生成完整配对码。',
+            pairingField: {
+              version: '配对码缺少版本号（version）。',
+              baseUrl: '配对码缺少电脑地址（baseUrl）。',
+              environmentId: '配对码缺少环境标识（environmentId）。',
+              identityId: '配对码缺少身份标识（identityId）。',
+              profileId: '配对码缺少配置标识（profileId）。',
+              grantId: '配对码缺少授权标识（grantId）。',
+              credential: '配对码缺少配对凭据（credential）。',
+              label: '配对码缺少电脑名称（label）。',
+              expiresAt: '配对码缺少过期时间（expiresAt）。',
+            },
           },
         },
         panel: {
@@ -344,7 +527,12 @@ const i18n = createI18n({
 async function mountHost(
   initialPath = '/',
   seed?: () => void,
-  options?: { attachTo?: Element; logoutHandler?: () => Promise<void> },
+  options?: {
+    attachTo?: Element;
+    logoutHandler?: () => Promise<void>;
+    pairingStore?: MobilePairingCredentialStore | null;
+    pairingParser?: ReturnType<typeof createPairingInviteParser> | null;
+  },
 ) {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -370,6 +558,12 @@ async function mountHost(
         [ACCOUNT_SERVICE_KEY as symbol]: accountServiceStub,
         ...(options?.logoutHandler
           ? { [LOGOUT_HANDLER_KEY as symbol]: options.logoutHandler }
+          : {}),
+        ...(options?.pairingStore
+          ? { [MOBILE_PAIRING_STORE_KEY as symbol]: options.pairingStore }
+          : {}),
+        ...(options?.pairingParser
+          ? { [MOBILE_PAIRING_PARSER_KEY as symbol]: options.pairingParser }
           : {}),
       },
       stubs: {
@@ -1382,41 +1576,185 @@ describe('MobileAiGuidePage slice 5 — AI guide page and current server', () =>
     expect(wrapper.find('[data-testid="auth-route-probe"]').exists()).toBe(true);
   });
 
-  it('keeps desktop AI unavailable when the server session is connected', async () => {
-    const { wrapper } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=ai`, () => {
-      useAuthenticationStore().hydrateCloudSession({
-        account: {
-          id: 'account-1',
-          email: 'mobile@example.com',
-          name: 'Mobile User',
-          emailVerified: true,
-        },
-        session: { id: 'session-1', expiresAt: '2099-01-01T00:00:00.000Z' },
-      });
-    });
+  it('shows unpaired with a pairing code entry when the server session has no stored pairing', async () => {
+    const store = createTestPairingStore();
+    const { wrapper } = await mountHost(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      { pairingStore: store, pairingParser: createTestPairingParser() },
+    );
 
     const guide = wrapper.get('[data-testid="mobile-ai-guide"]');
     expect(guide.attributes('data-mobile-ai-state')).toBe('connected');
-    expect(guide.attributes('data-mobile-ai-desktop-state')).toBe('unavailable');
+    expect(guide.attributes('data-mobile-ai-desktop-state')).toBe('unpaired');
     expect(wrapper.get('[data-testid="mobile-ai-server-address"]').text()).toBe(
       window.location.origin,
     );
-    // The capability is not ready yet, and the page says so instead of
-    // pretending the user can chat (A3).
-    expect(wrapper.find('[data-testid="mobile-ai-not-ready"]').exists()).toBe(true);
-    expect(wrapper.get('[data-testid="mobile-ai-prepare-steps"]').text()).toBe(
-      '在电脑上登录同一账号并配置好 AI，保持桌面端运行，让手机和电脑连接同一局域网。',
-    );
-    expect(wrapper.find('[data-testid="mobile-ai-refresh"]').exists()).toBe(false);
-    // Already connected: no connect action, and still no composer.
+    expect(wrapper.find('[data-testid="mobile-ai-pairing"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="mobile-ai-pairing-input"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="mobile-ai-title"]').text()).toBe('配对电脑');
+    expect(wrapper.find('[data-testid="mobile-ai-connecting"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="mobile-ai-connect"]').exists()).toBe(false);
-    expect(wrapper.find('textarea').exists()).toBe(false);
-
-    const desktop = guide.get('[data-testid="mobile-ai-desktop-guide"]');
-    expect(desktop.text()).toContain('连接你的电脑');
-    expect(desktop.text()).toContain('当前版本尚未开放配对，暂时无法对话。');
+    // Only the pairing-code textarea exists; no chat composer.
+    expect(wrapper.findAll('textarea')).toHaveLength(1);
+    expect(wrapper.find('[contenteditable="true"]').exists()).toBe(false);
     expect(guide.text()).not.toContain('服务器 AI');
-    expect(guide.find('button, [role="button"]').exists()).toBe(false);
+    expect(guide.attributes('data-mobile-ai-desktop-state')).not.toBe('ready');
+  });
+
+  it('stores a pasted valid invite and shows connecting — never ready', async () => {
+    const store = createTestPairingStore();
+    const { wrapper } = await mountHost(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      { pairingStore: store, pairingParser: createTestPairingParser() },
+    );
+
+    const code = pairCode({ expiresAt: futureIso() });
+    await setTextarea(wrapper.get('[data-testid="mobile-ai-pairing-input"]'), code);
+    await wrapper.get('[data-testid="mobile-ai-pairing-submit"]').trigger('click');
+    await flushPromises();
+
+    const guide = wrapper.get('[data-testid="mobile-ai-guide"]');
+    expect(guide.attributes('data-mobile-ai-desktop-state')).toBe('connecting');
+    expect(wrapper.find('[data-testid="mobile-ai-connecting"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="mobile-ai-pairing-label"]').text()).toBe('My Desktop');
+    expect(wrapper.get('[data-testid="mobile-ai-pairing-base-url"]').text()).toBe(
+      'http://192.168.1.20:4001',
+    );
+    expect(wrapper.find('[data-testid="mobile-ai-unpair"]').exists()).toBe(true);
+    expect(guide.attributes('data-mobile-ai-desktop-state')).not.toBe('ready');
+    expect(guide.text()).not.toContain('pairing-credential-a');
+    // Credential lives only in the injected store, never in localStorage.
+    expect(localStorage.getItem('memoflow.pairing')).toBeNull();
+    const stored = await store.load('http://192.168.1.20:4001', 'account-1');
+    expect(stored?.credential).toBe('pairing-credential-a');
+    // The stored scope matches the page's profile (auth identity).
+    expect(await store.load(window.location.origin, 'account-1')).toBeNull();
+  });
+
+  it('accepts a memoflow://pair?code= deep-link string pasted into the input', async () => {
+    const store = createTestPairingStore();
+    const { wrapper } = await mountHost(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      { pairingStore: store, pairingParser: createTestPairingParser() },
+    );
+
+    const uri = `memoflow://pair?code=${encodeURIComponent(pairCode({ label: 'Link Desktop' }))}`;
+    await setTextarea(wrapper.get('[data-testid="mobile-ai-pairing-input"]'), uri);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="mobile-ai-pairing-input-hint"]').exists()).toBe(true);
+    await wrapper.get('[data-testid="mobile-ai-pairing-submit"]').trigger('click');
+    await flushPromises();
+
+    expect(
+      wrapper.get('[data-testid="mobile-ai-guide"]').attributes('data-mobile-ai-desktop-state'),
+    ).toBe('connecting');
+    expect(wrapper.get('[data-testid="mobile-ai-pairing-label"]').text()).toBe('Link Desktop');
+  });
+
+  it.each([
+    ['format', 'MFPAIR1:not-valid-base64url', 'format'],
+    ['expired', pairCode({ expiresAt: '2020-01-01T00:00:00.000Z' }), 'expired'],
+    ['missing field', pairCode({ grantId: undefined }), 'missing-fields'],
+    ['non-http baseUrl', pairCode({ baseUrl: 'ftp://192.168.1.20:4001' }), 'format'],
+  ] as const)(
+    'rejects an invalid invite (%s) with an explicit error and stores nothing',
+    async (_name, input, expectedKind) => {
+      const store = createTestPairingStore();
+      const { wrapper } = await mountHost(
+        `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+        () => {
+          useAuthenticationStore().hydrateCloudSession(signedInSession());
+        },
+        { pairingStore: store, pairingParser: createTestPairingParser() },
+      );
+
+      await setTextarea(wrapper.get('[data-testid="mobile-ai-pairing-input"]'), input);
+      await wrapper.get('[data-testid="mobile-ai-pairing-submit"]').trigger('click');
+      await flushPromises();
+
+      const guide = wrapper.get('[data-testid="mobile-ai-guide"]');
+      expect(guide.attributes('data-mobile-ai-desktop-state')).toBe('unpaired');
+      const error = wrapper.get('[data-testid="mobile-ai-pairing-error"]');
+      expect(error.attributes('data-pairing-error-kind')).toBe(expectedKind);
+      expect(error.text().length).toBeGreaterThan(0);
+      expect(wrapper.find('[data-testid="mobile-ai-connecting"]').exists()).toBe(false);
+      expect(await store.load('http://192.168.1.20:4001', 'account-1')).toBeNull();
+      expect(await store.load(window.location.origin, 'account-1')).toBeNull();
+    },
+  );
+
+  it('shows a stored pairing on load and returns to unpaired after clearing it', async () => {
+    const store = createTestPairingStore();
+    await store.save(
+      {
+        version: 1,
+        baseUrl: window.location.origin,
+        environmentId: 'environment-a',
+        identityId: 'identity-a',
+        profileId: 'profile-a',
+        grantId: 'grant-a',
+        credential: 'pairing-credential-a',
+        label: 'Stored Desktop',
+        expiresAt: futureIso(),
+      },
+      'account-1',
+    );
+    const { wrapper } = await mountHost(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      { pairingStore: store, pairingParser: createTestPairingParser() },
+    );
+
+    expect(
+      wrapper.get('[data-testid="mobile-ai-guide"]').attributes('data-mobile-ai-desktop-state'),
+    ).toBe('connecting');
+    expect(wrapper.get('[data-testid="mobile-ai-pairing-label"]').text()).toBe('Stored Desktop');
+    expect(wrapper.get('[data-testid="mobile-ai-pairing-base-url"]').text()).toBe(
+      window.location.origin,
+    );
+    expect(wrapper.find('[data-testid="mobile-ai-unpair"]').exists()).toBe(true);
+
+    await wrapper.get('[data-testid="mobile-ai-unpair"]').trigger('click');
+    await flushPromises();
+
+    expect(
+      wrapper.get('[data-testid="mobile-ai-guide"]').attributes('data-mobile-ai-desktop-state'),
+    ).toBe('unpaired');
+    expect(wrapper.find('[data-testid="mobile-ai-pairing"]').exists()).toBe(true);
+    expect(await store.load(window.location.origin, 'account-1')).toBeNull();
+  });
+
+  it('treats a host without a pairing store as unpaired and reports the format error', async () => {
+    const { wrapper } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=ai`, () => {
+      useAuthenticationStore().hydrateCloudSession(signedInSession());
+    });
+
+    expect(
+      wrapper.get('[data-testid="mobile-ai-guide"]').attributes('data-mobile-ai-desktop-state'),
+    ).toBe('unpaired');
+    expect(wrapper.find('[data-testid="mobile-ai-pairing"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="mobile-ai-pairing-unavailable"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="mobile-ai-pairing-unavailable"]').text()).toContain(
+      '当前宿主未提供安全配对存储',
+    );
+
+    await setTextarea(wrapper.get('[data-testid="mobile-ai-pairing-input"]'), pairCode());
+    await wrapper.get('[data-testid="mobile-ai-pairing-submit"]').trigger('click');
+    await flushPromises();
+    expect(
+      wrapper.get('[data-testid="mobile-ai-pairing-error"]').attributes('data-pairing-error-kind'),
+    ).toBe('format');
   });
 
   it('never invents a server address when no real source is available', async () => {
