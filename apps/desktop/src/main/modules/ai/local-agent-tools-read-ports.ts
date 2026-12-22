@@ -8,6 +8,7 @@
 import { randomBytes } from 'node:crypto';
 import type {
   GoalReadPort,
+  LabelReadPort,
   NotificationReadPort,
   RelationReadPort,
   RoutineReadPort,
@@ -49,6 +50,7 @@ export interface LocalAgentOwnerReadPorts {
   readonly notificationInbox?: NotificationInboxPort;
   readonly schedule?: ScheduleReadPort;
   readonly scheduleEventApi?: ScheduleEventApplicationPort;
+  readonly labels?: LabelReadPort;
   readonly cursorSecret: string;
 }
 
@@ -131,6 +133,9 @@ export function createLocalAgentOwnerReadPorts(
   const notification = domains?.notifications
     ? bindNotificationReadPort(domains.notifications)
     : undefined;
+  // Labels are a Profile-local registry; the host supplies the same LabelService
+  // the Settings surface uses, so the tool cannot read a second owner.
+  const labels = domains?.labels;
   const notificationInbox =
     domains?.notifications && isNotificationInbox(domains.notifications)
       ? domains.notifications
@@ -152,6 +157,7 @@ export function createLocalAgentOwnerReadPorts(
     notificationInbox,
     schedule,
     scheduleEventApi,
+    labels,
     cursorSecret,
   };
 }

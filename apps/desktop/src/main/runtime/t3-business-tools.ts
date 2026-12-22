@@ -8,7 +8,11 @@ import { randomUUID } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { GatewayFailureCodeSchema, GatewayReadError } from '@memoflow/agent-gateway';
-import { registerReadTools, registerWriteTools } from '@memoflow/agent-gateway/server';
+import {
+  registerReadTools,
+  registerWriteTools,
+  registerGoalPlanTools,
+} from '@memoflow/agent-gateway/server';
 import {
   executeAuthorized,
   PermissionDeniedError,
@@ -27,7 +31,8 @@ import { createLocalWriteCall } from '../modules/ai/local-agent-tools-write-call
 import { createLocalAgentWritePorts } from '../modules/ai/local-agent-tools-write-ports';
 import { registerT3GoalTaskTools } from './t3-goal-task-tools';
 import { registerT3ReadOverviews } from './t3-read-overviews';
-import { registerT3DeleteTools, type DeleteTaskPlanFn } from './t3-delete-tools';
+import { registerT3DeleteTools, type DeleteGoalFn, type DeleteTaskPlanFn } from './t3-delete-tools';
+import { createT3ConversationReadPort } from './t3-conversation-read';
 
 type Dependencies = Pick<
   DesktopLocalAgentToolsDomains,
@@ -37,6 +42,7 @@ type Dependencies = Pick<
   | 'relations'
   | 'routineQuery'
   | 'notifications'
+  | 'labels'
 > & {
   db: IElectronDatabase;
   time: UserTimeContextPort;
@@ -45,6 +51,8 @@ type Dependencies = Pick<
   knowledge?: IKnowledgeSourcePort;
   /** Owner seam for the high-risk whole-plan delete; absent means no delete tool. */
   taskPlanDelete?: DeleteTaskPlanFn;
+  /** Owner seam for the high-risk archived-Goal delete; absent means no delete tool. */
+  goalDelete?: DeleteGoalFn;
 };
 
 /** Supplied by the authenticated T3 host, never by tool arguments. */
@@ -67,6 +75,11 @@ export interface T3BusinessCaller {
   signal: AbortSignal;
   requestId?: string;
   goalIntent?: string;
+  /**
+   * Bounded conversation projection attached by the T3 business bridge for one
+   * `ai_conversation_*` invocation. Opaque here; validated by the read port.
+   */
+  conversations?: unknown;
   ask?(operationId: string): Promise<'allow' | 'deny' | 'timeout'>;
 }
 
@@ -78,6 +91,8 @@ const readScopes = [
   'relations:read',
   'routines:read',
   'notifications:read',
+  'labels:read',
+  'ai:read',
 ];
 const writeScopes = [
   'goals:write',
@@ -115,7 +130,9 @@ export function createT3BusinessTools(deps: Dependencies) {
     relations,
     routineQuery,
     notifications,
+    labels,
     taskPlanDelete,
+    goalDelete,
   } = deps;
   const domains = {
     schedules,
@@ -124,6 +141,7 @@ export function createT3BusinessTools(deps: Dependencies) {
     relations,
     routineQuery,
     notifications,
+    labels,
   };
   const reads = createLocalAgentOwnerReadPorts(db, time, domains);
   const permissions = new PermissionLocalRepository(db);
@@ -251,6 +269,11 @@ export function createT3BusinessTools(deps: Dependencies) {
         // answering from a second, divergent owner.
         routines: routineQuery ? reads.routine : undefined,
         notifications: reads.notification,
+        labels,
+        // T3 owns conversation history, so the bridge hands one bounded
+        // projection to the invocation that asked for it. The port stays bound
+        // during discovery; only a call without data fails.
+        assistantConversation: createT3ConversationReadPort(() => caller?.conversations),
       },
       context,
       { deadlineAt: context.deadlineAt, signal },
@@ -268,6 +291,16 @@ export function createT3BusinessTools(deps: Dependencies) {
     });
     const writeCall = createLocalWriteCall(context);
     registerWriteTools(registrations, writes, context, writeScopes, writeAuthority, writeCall);
+    // Whole-plan apply reuses the very same owner write ports and per-step
+    // authorization as the primitive tools; only the composition is shared.
+    registerGoalPlanTools(registrations, {
+      writes,
+      context,
+      authority: writeAuthority,
+      call: writeCall,
+      signal,
+      deadlineAt: context.deadlineAt,
+    });
     registerKnowledgeTools({
       server: registrations,
       context,
@@ -281,6 +314,7 @@ export function createT3BusinessTools(deps: Dependencies) {
       context,
       writeCall,
       deleteTaskPlan: taskPlanDelete,
+      deleteGoal: goalDelete,
     });
     for (const name of tabOperations) {
       const active = name === 'workspace_get_active_tab';
@@ -350,7 +384,7 @@ export function createT3BusinessTools(deps: Dependencies) {
       throw new GatewayReadError('FORBIDDEN');
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) throw new GatewayReadError('VALIDATION_ERROR');
-    const result = await tool.call(parsed.data).catch((error) => {
+    const result = await Promise.resolve(tool.call(parsed.data)).catch((error) => {
       if (error instanceof GatewayReadError) throw error;
       throw new GatewayReadError('INTERNAL_ERROR');
     });
