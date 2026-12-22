@@ -65,6 +65,7 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
   'task-contracts': ['./*'],
   'task-ui': ['./host', './composables/*', './components/*', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   'schedule-ui': ['./host', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
+  schedule: ['./mobile'],
   'schedule-contracts': ['./*'],
   'setting-contracts': ['./*'],
   'cloud-auth-contracts': ['./*'],

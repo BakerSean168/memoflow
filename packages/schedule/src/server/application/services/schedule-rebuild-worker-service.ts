@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { IScheduleRepository } from '../../domain/repositories/i-schedule-repository';
 import { LeaseLostError, type LeaseCoordinatorPort } from '@memoflow/patterns/lease';
 import { ScheduleConflictDetectionService } from './schedule-conflict-detection-service';
@@ -27,7 +26,7 @@ export class ScheduleRebuildWorkerService {
     const leaseKey = 'schedule-rebuild-worker';
     const execution = await this.leaseCoordinator.execute(leaseKey, async (guard) => {
       await guard.ensureHeld();
-      const claimToken = randomUUID();
+      const claimToken = globalThis.crypto.randomUUID();
       const items = await this.scheduleRepository.claimRebuildOutboxItems(
         claimToken,
         limit,

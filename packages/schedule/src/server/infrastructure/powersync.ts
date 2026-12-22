@@ -1,24 +1,18 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { LeaseCoordinatorPort } from '@memoflow/patterns/lease';
-import type { IScheduleRepository } from '../domain';
-import { PowerSyncScheduleRepository } from './adapters/powersync/schedule-powersync.repository';
 import {
   createScheduleModule,
   type ScheduleModuleInstance,
   type ScheduleRuntimeContributionsInput,
 } from './schedule.module';
 
-export interface SchedulePowerSyncRepositories {
-  readonly scheduleRepository: IScheduleRepository;
-}
+import { createSchedulePowerSyncRepositories } from './powersync-repositories';
 
-export function createSchedulePowerSyncRepositories(
-  db: IElectronDatabase,
-): SchedulePowerSyncRepositories {
-  return {
-    scheduleRepository: new PowerSyncScheduleRepository(db),
-  };
-}
+export {
+  createSchedulePowerSyncRepositories,
+  PowerSyncScheduleRepository,
+  type SchedulePowerSyncRepositories,
+} from './powersync-repositories';
 
 export function createSchedulePowerSyncModule(
   db: IElectronDatabase,
@@ -32,5 +26,3 @@ export function createSchedulePowerSyncModule(
     runtimeContributions,
   });
 }
-
-export { PowerSyncScheduleRepository };
