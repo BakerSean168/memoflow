@@ -1,3 +1,4 @@
+import { toResultErrorException } from '@memoflow/transport-contracts/result';
 import { decodeIsoInstant, encodeIsoInstant } from '@memoflow/time';
 import { withRoutineWriteTransaction } from './powersync-write-transaction';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
@@ -64,7 +65,10 @@ export class PowerSyncRoutinePreferencesStore implements RoutinePreferencesStore
         [state.identityId, input.expectedVersion],
       );
       if (count !== 1) {
-        throw new Error('Routine preferences version conflict');
+        throw toResultErrorException(
+          { code: 'CONFLICT', message: 'Routine preferences version conflict' },
+          409,
+        );
       }
       await tx.execute(
         `UPDATE routine_preferences

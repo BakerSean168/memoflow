@@ -1252,6 +1252,9 @@ importers:
       '@memoflow/repository-client':
         specifier: workspace:*
         version: link:../../packages/repository-client
+      '@memoflow/routine':
+        specifier: workspace:*
+        version: link:../../packages/routine
       '@memoflow/routine-client':
         specifier: workspace:*
         version: link:../../packages/routine-client
