@@ -18,6 +18,7 @@ on:
       - 'packages/task/**'
       - 'packages/goal/**'
       - 'packages/routine/**'
+      - 'packages/notification/**'
       - 'packages/powersync-schema/**'
       - 'packages/shared-primitives/**'
       - 'patches/**'

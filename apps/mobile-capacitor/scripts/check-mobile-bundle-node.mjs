@@ -3,9 +3,9 @@
  * #1688 Task offline-chain Node-reference build gate.
  *
  * Fails when Node built-ins re-enter the mobile packaging chain:
- *   1. production Task/Goal/Routine sources (`packages/task/src`,
- *      `packages/goal/src`, `packages/routine/src`, excluding
- *      tests/testing/electron) import `node:*` or a bare Node builtin;
+ *   1. production Task/Goal/Routine/Notification sources (`packages/task/src`,
+ *      `packages/goal/src`, `packages/routine/src`, `packages/notification/src`,
+ *      excluding tests/testing/electron) import `node:*` or a bare Node builtin;
  *   2. the built WebView bundle (`dist/apps/web`, or `--dist`) contains an
  *      import/require of `node:*` or a bare Node builtin.
  *
@@ -28,6 +28,7 @@ const sourceDirs = [
   { label: 'task-source', dir: path.join(repoRoot, 'packages', 'task', 'src') },
   { label: 'goal-source', dir: path.join(repoRoot, 'packages', 'goal', 'src') },
   { label: 'routine-source', dir: path.join(repoRoot, 'packages', 'routine', 'src') },
+  { label: 'notification-source', dir: path.join(repoRoot, 'packages', 'notification', 'src') },
 ];
 
 const NODE_BUILTINS = [
@@ -100,7 +101,7 @@ function scanFile(file, label, allowNodeModules = false) {
   }
 }
 
-// 1. Production Task/Goal/Routine source graphs used by the mobile seams.
+// 1. Production Task/Goal/Routine/Notification source graphs used by the mobile seams.
 for (const { label, dir } of sourceDirs) {
   for (const file of walk(dir)) {
     if (!/\.(ts|tsx|js|mjs|cjs)$/.test(file)) continue;
@@ -132,5 +133,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  `[mobile-capacitor:no-node-in-task-chain] passed (task+goal+routine sources${skipDist ? '' : ' + web bundle'}).`,
+  `[mobile-capacitor:no-node-in-task-chain] passed (task+goal+routine+notification sources${skipDist ? '' : ' + web bundle'}).`,
 );

@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { randomUUID, type IdentityId } from '@memoflow/shared-primitives';
 import type {
   NotificationActionDTO,
   NotificationClientDTO,
@@ -13,7 +13,6 @@ import {
   NotificationDeliveryPlanOutcome,
   NotificationDeliveryReason,
 } from '@memoflow/notification-contracts';
-import type { IdentityId } from '@memoflow/shared-primitives';
 import type { ImportanceLevel, UrgencyLevel } from '@memoflow/shared-primitives';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { ok, error } from '@memoflow/transport-contracts/result';

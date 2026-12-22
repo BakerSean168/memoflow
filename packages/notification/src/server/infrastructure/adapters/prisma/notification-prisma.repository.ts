@@ -27,7 +27,7 @@ import {
 } from './mappers/notification-prisma.mapper';
 
 import { NotificationOutboxDispatchInputSchema } from '@memoflow/reliable-messaging-contracts';
-import { randomUUID } from 'crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 
 const notificationEventPublisher = createTypedEventPublisher<NotificationEventMap>(eventBus);
 
