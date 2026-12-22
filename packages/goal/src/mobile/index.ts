@@ -20,6 +20,8 @@ export type {
 } from '../server/infrastructure/goal.module';
 export {
   createGoalPowerSyncRepositories,
+  createGoalTaskProgressPowerSyncHandler,
+  retractTaskContributionPowerSync,
   createGoalPowerSyncDeletionTransactionRunner,
 } from '../server/infrastructure/powersync';
 export type { PowerSyncGoalRelationCleanupFactory } from '../server/infrastructure/powersync';

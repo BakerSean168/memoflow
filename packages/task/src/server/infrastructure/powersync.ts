@@ -119,7 +119,18 @@ export function createTaskPowerSyncGoalOutboxRuntime(
   goalProgressHandler: TaskGoalProgressHandler,
 ): TaskModuleRuntimeContribution {
   return createTaskGoalOutboxRuntime(
-    new TaskGoalOutboxDispatcher(new PowerSyncTaskGoalOutboxDispatchStore(db), goalProgressHandler),
+    createTaskPowerSyncGoalOutboxDispatcher(db, goalProgressHandler),
+  );
+}
+
+/** Shared by the desktop poller and foreground hosts that await a dispatch cycle. */
+export function createTaskPowerSyncGoalOutboxDispatcher(
+  db: IElectronDatabase,
+  goalProgressHandler: TaskGoalProgressHandler,
+): TaskGoalOutboxDispatcher {
+  return new TaskGoalOutboxDispatcher(
+    new PowerSyncTaskGoalOutboxDispatchStore(db),
+    goalProgressHandler,
   );
 }
 
