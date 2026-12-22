@@ -1,3 +1,4 @@
+import { toResultErrorException } from '@memoflow/transport-contracts/result';
 import { encodeIsoInstant } from '@memoflow/time';
 import { withRoutineWriteTransaction } from '../routine-vnext/powersync-write-transaction';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
@@ -73,7 +74,10 @@ export class PowerSyncRoutineTemporaryOverrideStore implements RoutineTemporaryO
         [input.identityId, input.routineId, input.expectedVersion],
       );
       if (count !== 1) {
-        throw new Error(`Routine override '${input.routineId}' version conflict`);
+        throw toResultErrorException(
+          { code: 'CONFLICT', message: `Routine override '${input.routineId}' version conflict` },
+          409,
+        );
       }
       await tx.execute(
         `UPDATE routine_temporary_overrides
@@ -98,7 +102,10 @@ export class PowerSyncRoutineTemporaryOverrideStore implements RoutineTemporaryO
             : [input.identityId, input.routineId, input.expectedVersion],
         );
         if (count !== 1) {
-          throw new Error(`Routine override '${input.routineId}' version conflict`);
+          throw toResultErrorException(
+            { code: 'CONFLICT', message: `Routine override '${input.routineId}' version conflict` },
+            409,
+          );
         }
       }
       await tx.execute(

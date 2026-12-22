@@ -27,9 +27,6 @@ export function createOfflineRoutineClient(
     } catch (cause) {
       const structured = extractStructuredResultError(cause);
       if (structured) return fail(structured);
-      // Transactional version checks in the PowerSync stores throw plain Errors.
-      if (cause instanceof Error && cause.message.endsWith(' version conflict'))
-        return error('CONFLICT', cause.message);
       if (cause instanceof TypeError) return error('VALIDATION_ERROR', cause.message);
       return error('INTERNAL_ERROR', 'Routine operation failed');
     }
