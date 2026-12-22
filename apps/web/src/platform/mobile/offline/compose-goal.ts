@@ -9,18 +9,19 @@ import {
 import { PowerSyncGoalRelationCleanupCapability } from '@memoflow/relation/mobile';
 import { PowerSyncTaskBindingReadPort } from '@memoflow/task/mobile';
 import type { UserTimeContextPort } from '@memoflow/time';
-import { createOfflineGoalClient } from './offline-goal-client';
+import { createOfflineGoalApiClient } from './offline-goal-client';
 
 async function knowledgeUnavailable(): Promise<never> {
   throw new Error('Knowledge is unavailable offline');
 }
 
-export function composeGoal(
+export async function composeGoal(
   db: IElectronDatabase,
   userTimeContextPort: UserTimeContextPort,
   getIdentityId: () => string,
   requestSync: () => void,
 ) {
+  const { createGoalClientService } = await import('@memoflow/goal-client');
   const repositories = createGoalPowerSyncRepositories(db);
   const taskBindingReadPort = new PowerSyncTaskBindingReadPort(db, userTimeContextPort);
   const instance = createGoalModule({
@@ -49,8 +50,8 @@ export function composeGoal(
       knowledgeRelationReadPort: { listEdgeRefsForGoal: knowledgeUnavailable },
       knowledgeContextReadPort: { resolveForWorkspace: knowledgeUnavailable },
     });
-    const client = createOfflineGoalClient(instance.api, workspace, getIdentityId, requestSync);
-    return { client, dispose: () => instance.dispose() };
+    const api = createOfflineGoalApiClient(instance.api, workspace, getIdentityId, requestSync);
+    return { client: createGoalClientService(api), dispose: () => instance.dispose() };
   } catch (cause) {
     instance.dispose();
     throw cause;

@@ -46,7 +46,7 @@ export interface MobileTaskOfflineRuntime {
   readonly db: PowerSyncDatabase;
   readonly dbFilename: string;
   readonly taskClient: ReturnType<typeof createOfflineTaskClient>;
-  readonly goalClient?: ReturnType<typeof composeGoal>['client'];
+  readonly goalClient?: Awaited<ReturnType<typeof composeGoal>>['client'];
   readonly taskInstance: TaskModuleInstance;
   readonly startupTiming: MobileTaskStartupTiming;
   isConnected(): boolean;
@@ -196,7 +196,7 @@ export async function initMobileTaskOffline(
 
   const activeIdentity = boundIdentity(identityAtBoot, options.getIdentityId);
   const identityScope = () => (disposed ? '' : activeIdentity());
-  let goal: ReturnType<typeof composeGoal> | undefined;
+  let goal: Awaited<ReturnType<typeof composeGoal>> | undefined;
 
   const invalidate = (
     target: 'task-plan' | 'task-occurrence' | 'goal-home',
@@ -282,7 +282,7 @@ export async function initMobileTaskOffline(
   };
   try {
     const { composeGoal } = await import('./compose-goal');
-    goal = composeGoal(electronDb, userTimeContextPort, identityScope, requestSync);
+    goal = await composeGoal(electronDb, userTimeContextPort, identityScope, requestSync);
   } catch (cause) {
     warn('Goal offline initialization failed; Task remains available', cause);
   }

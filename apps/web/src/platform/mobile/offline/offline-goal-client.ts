@@ -1,8 +1,4 @@
-import {
-  createGoalClientService,
-  type IGoalApiClient,
-  type GoalClientPort,
-} from '@memoflow/goal-client';
+import type { IGoalApiClient } from '@memoflow/goal-client';
 import {
   AddKeyResultSchema,
   BatchUpdateKeyResultWeightsReqSchema,
@@ -27,12 +23,12 @@ import { offlineContext } from './offline-context';
 
 type Call<T> = (cx: ExecutionContext) => Promise<Result<T>>;
 
-export function createOfflineGoalClient(
+export function createOfflineGoalApiClient(
   api: GoalApplicationPort,
   workspace: GoalWorkspaceQueryService,
   getIdentityId: () => string,
   requestSync: () => void,
-): GoalClientPort {
+): IGoalApiClient {
   const controller = new GoalController(createGoalTransportHandlers(api));
   async function run<T>(call: Call<T>): Promise<Result<T>> {
     const identity = getIdentityId();
@@ -55,7 +51,7 @@ export function createOfflineGoalClient(
     return result;
   }
 
-  const client: IGoalApiClient = {
+  return {
     getGoals: (params) =>
       read(QueryGoalsResSchema, (cx) =>
         controller.list({ ...params, includeKeyResults: params?.includeChildren }, cx),
@@ -125,5 +121,4 @@ export function createOfflineGoalClient(
     deleteGoalRecord: (id, kr, record, input) =>
       write((cx) => controller.deleteRecord(id, kr, record, input, cx)),
   };
-  return createGoalClientService(client);
 }

@@ -9,11 +9,11 @@ import { createOfflineService } from './offline-service';
 
 const owner = 'IdentityId_550e8400-e29b-41d4-a716-446655440001';
 
-function setup() {
+async function setup() {
   const fixture = createPowerSyncSqliteFixture();
   let identity = owner;
   const sync = vi.fn();
-  const goal = composeGoal(
+  const goal = await composeGoal(
     fixture.db,
     {
       async getUserTimeContext() {
@@ -46,7 +46,7 @@ function data<T>(result: Result<T>): T {
 }
 
 it('reads offline lists, summary, aggregate and Workspace after editing and recording progress', async () => {
-  const { client, sql, sync, loadHttp } = setup();
+  const { client, sql, sync, loadHttp } = await setup();
   const created = data(await client.createGoal({ name: 'Training' }));
   const id = created.goalId;
   const edited = data(
@@ -102,7 +102,7 @@ it('reads offline lists, summary, aggregate and Workspace after editing and reco
 });
 
 it('preserves conflicts and checks active bindings before transactional relation cleanup', async () => {
-  const { client, sql, sync, loadHttp } = setup();
+  const { client, sql, sync, loadHttp } = await setup();
   const { goalId: id, goalVersion: version } = data(await client.createGoal({ name: 'Bound' }));
   sql
     .prepare(
@@ -134,7 +134,7 @@ it('preserves conflicts and checks active bindings before transactional relation
 });
 
 it('rejects reads and writes after sign-out or identity change', async () => {
-  const { client, setIdentity, sync, loadHttp } = setup();
+  const { client, setIdentity, sync, loadHttp } = await setup();
   for (const identity of ['', crypto.randomUUID()]) {
     setIdentity(identity);
     expect(await client.listGoals()).toMatchObject({ ok: false, error: { code: 'UNAUTHORIZED' } });
