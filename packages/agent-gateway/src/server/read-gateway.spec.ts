@@ -860,6 +860,22 @@ describe('Routine hosted write capability', () => {
       }),
     );
 
+    // A Schedule is an accepted relation node type alongside goal/task/knowledge.
+    const scheduleRes = await gateway.fetch(
+      request(
+        'tools/call',
+        { node: { type: 'schedule', id: 'sched-1' }, limit: 1 },
+        'relation_neighbors',
+      ),
+      context,
+    );
+    expect(scheduleRes.status).toBe(200);
+    expect(relations.getNeighbors).toHaveBeenLastCalledWith(
+      expect.objectContaining({ node: { type: 'schedule', id: 'sched-1' } }),
+      expect.anything(),
+      expect.anything(),
+    );
+
     // Call with the returned nextCursor
     const nextCursor = callBody.result.structuredContent.nextCursor;
     relations.getNeighbors.mockResolvedValueOnce({

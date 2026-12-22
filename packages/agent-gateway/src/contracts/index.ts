@@ -162,7 +162,7 @@ export const TaskOccurrenceListOutputSchema = z.strictObject({
   asOf: TaskReadInstantSchema,
 });
 
-export const RelationNodeTypeSchema = z.enum(['goal', 'task', 'knowledge', 'note']);
+export const RelationNodeTypeSchema = z.enum(['goal', 'task', 'knowledge', 'note', 'schedule']);
 export type RelationNodeType = z.infer<typeof RelationNodeTypeSchema>;
 
 export const RelationNodeRefSchema = z.strictObject({

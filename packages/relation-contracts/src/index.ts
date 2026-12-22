@@ -11,8 +11,18 @@ import {
   KnowledgeNoteBindingCandidateSchema,
   type KnowledgeDocumentRef,
 } from '@memoflow/repository-contracts';
+import { ScheduleSubjectRefSchema } from './schedule-subject';
+export { ScheduleSubjectRefSchema } from './schedule-subject';
 
-export const SubjectTypes = ['note', 'goal', 'task', 'habit', 'wallet', 'external'] as const;
+export const SubjectTypes = [
+  'note',
+  'goal',
+  'task',
+  'habit',
+  'wallet',
+  'external',
+  'schedule',
+] as const;
 export type SubjectType = (typeof SubjectTypes)[number];
 
 export const RelationTypes = ['references', 'related', 'depends_on', 'contributes_to'] as const;
@@ -44,6 +54,7 @@ export const SubjectRefSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('task'), id: brandedId<TaskPlanId>() }).strict(),
   z.object({ type: z.literal('habit'), id: GenericUuidOrPrefixedIdSchema }).strict(),
   z.object({ type: z.literal('wallet'), id: GenericUuidOrPrefixedIdSchema }).strict(),
+  ScheduleSubjectRefSchema,
   ExternalSubjectRefSchema,
 ]);
 export type SubjectRef = z.infer<typeof SubjectRefSchema>;
