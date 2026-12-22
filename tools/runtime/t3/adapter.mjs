@@ -21,3 +21,10 @@ const impl = await import('./adapter-impl.mjs');
 export const bootstrapToken = impl.bootstrapToken;
 export const verifyLaunch = impl.verifyLaunch;
 export const connect = impl.connect;
+
+export {
+  createLockedUpstreamPairingTransport,
+  createPairingAdapter,
+  resolveDesktopT3Network,
+  validateRestrictedPairingScopes,
+} from './pairing-adapter.mjs';
