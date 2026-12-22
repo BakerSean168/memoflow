@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { IDomainEvent } from '@memoflow/shared-primitives';
 import type { IEventBus } from '@memoflow/patterns';
 import type {
@@ -65,7 +64,7 @@ export class ScheduleDomainEventPublisherService {
       'schedule-domain-event-publisher',
       async (guard) => {
         await guard.ensureHeld();
-        const claimToken = randomUUID();
+        const claimToken = globalThis.crypto.randomUUID();
         const items = await this.scheduleRepository.claimDomainEventOutboxItems(
           claimToken,
           limit,

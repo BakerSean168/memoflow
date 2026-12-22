@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '@memoflow/shared-primitives';
 import {
   SchedulePortablePayloadV3Schema,
   type SchedulePortablePayloadV3,
@@ -14,8 +14,8 @@ import { CalendarEntry as CalendarEntryEntity } from '../domain/aggregates/calen
 import { ScheduleId } from '../domain/value-objects/schedule-id';
 import type { IScheduleRepository } from '../domain/repositories/i-schedule-repository';
 
-function stableUuid(seed: string): string {
-  const hex = createHash('sha256').update(seed, 'utf8').digest('hex').slice(0, 32).split('');
+async function stableUuid(seed: string): Promise<string> {
+  const hex = (await sha256Hex(seed)).slice(0, 32).split('');
   hex[12] = '5';
   hex[16] = ((Number.parseInt(hex[16]!, 16) & 0x3) | 0x8).toString(16);
   const raw = hex.join('');
@@ -28,11 +28,11 @@ function stableUuid(seed: string): string {
  * every entry to the row created by the previous import instead of minting a new
  * operation-scoped id (which duplicated data on every re-import).
  */
-function deterministicScheduleId(
+async function deterministicScheduleId(
   context: PortableCapabilityExecutionContext,
   ref: PortableReferenceV3,
-): string {
-  return `IScheduleId_${stableUuid(`portable:${context.identityId}:schedule:${ref}`)}`;
+): Promise<string> {
+  return `IScheduleId_${await stableUuid(`portable:${context.identityId}:schedule:${ref}`)}`;
 }
 
 function same(left: unknown, right: unknown): boolean {
@@ -120,7 +120,7 @@ export class SchedulePortableCapability implements PortableCapability<SchedulePo
     let created = 0;
     let skipped = 0;
     for (const entry of target.entries) {
-      const id = deterministicScheduleId(context, entry.ref);
+      const id = await deterministicScheduleId(context, entry.ref);
       const current = await this.repository.findByIdForIdentity(context.identityId, id);
       if (current) {
         assertScheduleMatches(current, entry);
@@ -147,7 +147,7 @@ export class SchedulePortableCapability implements PortableCapability<SchedulePo
     let skipped = 0;
     const now = new Date();
     for (const entry of target.entries) {
-      const id = deterministicScheduleId(context, entry.ref);
+      const id = await deterministicScheduleId(context, entry.ref);
       const current = await this.repository.findByIdForIdentity(context.identityId, id);
       if (current) {
         assertScheduleMatches(current, entry);
