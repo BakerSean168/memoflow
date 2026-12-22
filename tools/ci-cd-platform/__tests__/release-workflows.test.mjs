@@ -837,11 +837,22 @@ test('Desktop release runtime gates execute before receipts and cannot be bypass
   assert.match(helper, /Invalid packaged-smoke workspace root/u);
   assert.match(
     helper,
-    /timeout --signal=TERM --kill-after=15s "\$\{MEMOFLOW_CI_KEYRING_TIMEOUT_SECONDS:-210\}s"[\s\S]*?xvfb-run -a -f "[^"]+" dbus-run-session -- bash -lc/u,
+    /timeout --signal=TERM --kill-after=15s "\$\{MEMOFLOW_CI_KEYRING_TIMEOUT_SECONDS:-240\}s"[\s\S]*?xvfb-run -a -f "[^"]+" dbus-run-session -- bash -lc/u,
   );
+  // The outer session timeout must outlive the Playwright test budget so the
+  // spec reports the real failure instead of the wrapper replacing it with
+  // `exit 124`; no shorter inner timeout may wrap the Nx run again.
+  const outerTimeoutSeconds = Number(
+    helper.match(/MEMOFLOW_CI_KEYRING_TIMEOUT_SECONDS:-(\d+)\}s/u)?.[1],
+  );
+  const packagedSpecTimeoutSeconds = Number(
+    packagedSpec.match(/test\.setTimeout\((\d+)_000\)/u)?.[1],
+  );
+  assert.ok(outerTimeoutSeconds > packagedSpecTimeoutSeconds);
+  assert.doesNotMatch(helper, /timeout[^\n]*\b150s\b/u);
   assert.match(
     helper,
-    /timeout --signal=TERM --kill-after=15s 150s[\s\S]*?node "\$MEMOFLOW_WORKSPACE_ROOT\/node_modules\/nx\/dist\/bin\/nx\.js"[\s\S]*?run desktop:test:packaged-smoke/u,
+    /node "\$MEMOFLOW_WORKSPACE_ROOT\/node_modules\/nx\/dist\/bin\/nx\.js"[\s\S]*?run desktop:test:packaged-smoke --outputStyle=static/u,
   );
   assert.match(helper, /gnome-keyring-daemon --login --components=secrets/u);
   assert.match(helper, /gnome-keyring-daemon --start --components=secrets/u);

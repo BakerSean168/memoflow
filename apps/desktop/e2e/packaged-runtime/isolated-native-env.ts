@@ -9,6 +9,15 @@ import path from 'node:path';
 export function createIsolatedNativeAgentEnvironment(runtimeRoot: string): NodeJS.ProcessEnv {
   const sanitized: NodeJS.ProcessEnv = {};
   for (const [name, value] of Object.entries(process.env)) {
+    // XAUTHORITY is the path of the X display authorization cookie, not a
+    // provider credential. `xvfb-run -f` points it at the Xvfb cookie while
+    // HOME is rewritten below, so dropping it leaves Electron unable to reach
+    // the X server ("Missing X server"). Keep the match exact: every other
+    // `*AUTH*` variable is still treated as a credential and stripped.
+    if (name === 'XAUTHORITY') {
+      sanitized[name] = value;
+      continue;
+    }
     if (
       /(?:TOKEN|SECRET|PASSWORD|CREDENTIAL|AUTH|API[_-]?KEY)/i.test(name) ||
       (/^(?:OPENAI|ANTHROPIC|KUNYOU|WINDHUB|DEEPSEEK|ZAI|GLM|DSH|GEMINI|GOOGLE|AGY)_/i.test(name) &&
