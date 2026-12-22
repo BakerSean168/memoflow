@@ -561,31 +561,32 @@ describe('plugin tool registry authorization rechecks', () => {
     }
   });
 
-  it('exposes a reusable guard for exact capability, owner, generation and live grant', async () => {
-    const { registry, record, tools } = setup();
-    const write = tools.checkCapability(WRITE, { ownerPluginId: PLUGIN_ID });
-    expect(write).toMatchObject({
-      pluginId: PLUGIN_ID,
-      capability: WRITE,
-      effect: 'write',
-      generation: record.generation,
-    });
-    expect(() => write.assert()).not.toThrow();
-    expect(() => tools.checkCapability(WRITE, { ownerPluginId: 'demo.other' })).toThrow(
-      'UNAVAILABLE',
-    );
-    expect(() => tools.checkCapability(READ, { effect: 'write' })).toThrow('UNAVAILABLE');
-    expect(() => tools.checkCapability(UI)).toThrow('UNAVAILABLE');
-    expect(() =>
-      tools.checkCapability(UI, { ownerPluginId: PLUGIN_ID, allowUiOnly: true }),
-    ).not.toThrow();
-    expect(() => tools.checkCapability('plugin.demo.body-summary')).toThrow('UNAVAILABLE');
+  it('keeps the UI owner face closed to agent MCP and enforces the live grant', async () => {
+    const { registry, record, tools, execute } = setup();
+    const server = fakeMcpServer();
+    tools.registerTools(server as never, toolContext());
 
-    await registry.saveGrants(PLUGIN_ID, { imports: [], exports: [READ] });
-    expect(() => write.assert()).toThrow('UNAVAILABLE');
-    const read = tools.checkCapability(READ);
+    // The UI namespace is reserved for the owning plugin frame only.
+    expect([...server.handlers.keys()]).not.toContain(UI);
+    await expect(tools.invokeOwned(PLUGIN_ID, UI, {})).resolves.toEqual({ ok: true });
+    await expect(tools.invokeOwned('demo.other', UI, {})).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+
+    // Generation replacement makes an in-flight plugin handle stale.
+    const stale = tools.invokeOwned(PLUGIN_ID, UI, {});
     record.generation += 1;
-    expect(() => read.assert()).toThrow('UNAVAILABLE');
+    await expect(stale).rejects.toMatchObject({ code: 'UNAVAILABLE' });
+    await expect(tools.invokeOwned(PLUGIN_ID, UI, {})).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+
+    // Grant revocation closes the same call path.
+    await registry.saveGrants(PLUGIN_ID, { imports: [], exports: [READ] });
+    await expect(tools.invokeOwned(PLUGIN_ID, WRITE, {})).rejects.toMatchObject({
+      code: 'UNAVAILABLE',
+    });
+    expect(execute).toHaveBeenCalled();
   });
 });
 
