@@ -112,7 +112,7 @@ import {
   type NotificationMetricsSnapshot,
 } from '../../domain/services/notification-metrics-service';
 import { NotificationSseAdapter } from '../adapters/sse/notification-sse.adapter';
-import { randomUUID } from 'crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import type { UserTimeContextPort } from '@memoflow/time';
 import {
   RealDesktopChannelDeliverer,
@@ -286,9 +286,11 @@ export function createNotificationRuntimeContribution(
     throw new Error('[FAIL-FAST] NotificationRuntime requires userTimeContextPort');
   }
 
-  const env =
-    deps?.environment ??
-    ((process.env.NODE_ENV as 'production' | 'development' | 'test') || 'development');
+  const nodeEnv =
+    typeof process !== 'undefined'
+      ? (process.env.NODE_ENV as 'production' | 'development' | 'test' | undefined)
+      : undefined;
+  const env = deps?.environment ?? (nodeEnv || 'development');
   const ownerToken = deps?.ownerToken ?? `notification-worker:${randomUUID()}`;
   const pollIntervalMs = deps?.pollIntervalMs ?? NOTIFICATION_CHANNEL_POLL_INTERVAL_MS;
   const backoffBaseMs = deps?.backoffBaseMs ?? NOTIFICATION_CHANNEL_BACKOFF_BASE_MS;

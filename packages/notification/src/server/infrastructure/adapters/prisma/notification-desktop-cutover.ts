@@ -1,4 +1,4 @@
-import { isDeepStrictEqual } from 'node:util';
+import { portableDeepEqual } from '../portable-deep-equal';
 import type { Prisma, PrismaClient } from '@memoflow/database';
 import {
   NotificationChannelType,
@@ -38,7 +38,7 @@ export async function retainDesktopRequest(
   });
   if (first) {
     const stored = NotificationSyncEventSchema.parse(JSON.parse(first.eventJson));
-    if (stored.kind !== 'requested' || !isDeepStrictEqual(stored.envelope, envelope)) {
+    if (stored.kind !== 'requested' || !portableDeepEqual(stored.envelope, envelope)) {
       throw new Error('Notification request conflicts with an immutable Fact key');
     }
     return;

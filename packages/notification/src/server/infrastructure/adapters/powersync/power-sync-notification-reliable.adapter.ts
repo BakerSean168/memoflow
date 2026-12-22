@@ -6,7 +6,7 @@
  * stale owner fencing, dead-letter query & replay, and receipt mapping for Electron desktop databases.
  */
 
-import { randomUUID } from 'crypto';
+import { randomUUID } from '@memoflow/shared-primitives';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
   decodeIsoInstant,
