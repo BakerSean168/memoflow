@@ -105,7 +105,7 @@ tools/          CI, governance, runtime and test-system tooling
 - **Language:** TypeScript 6
 - **Workspace:** Nx 24, pnpm 11
 - **Web:** Vue 3, Vite 8, Tailwind CSS 4, shadcn-vue
-- **Desktop:** Electron 44 + Vue 3
+- **Desktop:** Electron 45 + Vue 3
 - **API:** Express 5, Zod, Prisma
 - **Agent integration:** Model Context Protocol (MCP), Agent Client Protocol (ACP) and native agent adapters
 - **Data:** PostgreSQL, Redis, PowerSync
