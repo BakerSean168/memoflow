@@ -200,3 +200,89 @@ it('includes a timed event spanning midnight through the Calendar owner', async 
     schedules: { items: [{ id }] },
   });
 });
+
+it('reads owner-derived Key Result progress and keeps progress out of direct KR writes', async () => {
+  const { invoke, sql } = fixture();
+  const created = GatewayGoalReceiptSchema.parse(
+    await invoke(
+      'goal_create',
+      {
+        idempotencyKey: 'kr-goal-1',
+        goal: {
+          name: 'Quarterly',
+          initialKeyResults: [{ title: 'Ship KR', targetValue: 100, currentValue: 50, weight: 3 }],
+        },
+      },
+      caller,
+    ),
+  );
+  const id = created.result.goalId;
+  // goal_get projects the KR and the progress the Goal owner derives from measurement inputs.
+  const got = await invoke('goal_get', { id }, caller);
+  expect(got).toMatchObject({
+    goal: {
+      id,
+      keyResults: [
+        {
+          title: 'Ship KR',
+          progressPercentage: 50,
+          isCompleted: false,
+          progress: { initialValue: 0, currentValue: 50, targetValue: 100 },
+        },
+      ],
+    },
+  });
+  const krId = (got as { goal: { keyResults: { id: string }[] } }).goal.keyResults[0]!.id;
+  // The dedicated Goal/KR progress overview returns the same derived value.
+  const overview = await invoke('goal_task_overview', { id }, caller);
+  expect(overview).toMatchObject({
+    goal: { keyResults: [{ id: krId, progressPercentage: 50, isCompleted: false }] },
+  });
+  // A derived progress field is never accepted as an authoritative KR write input.
+  await expect(
+    invoke(
+      'goal_key_result_update',
+      {
+        idempotencyKey: 'kr-write-progress',
+        goalId: id,
+        keyResultId: krId,
+        changes: { expectedVersion: created.result.goalVersion, progressPercentage: 80 },
+      },
+      caller,
+    ),
+  ).rejects.toThrow('VALIDATION_ERROR');
+  // Changing the measurement input recomputes the derived progress on the next read.
+  await invoke(
+    'goal_key_result_update',
+    {
+      idempotencyKey: 'kr-write-target',
+      goalId: id,
+      keyResultId: krId,
+      changes: { expectedVersion: created.result.goalVersion, targetValue: 50 },
+    },
+    caller,
+  );
+  const reread = await invoke('goal_get', { id }, caller);
+  const rereadGoal = (
+    reread as { goal: { version: number; keyResults: Record<string, unknown>[] } }
+  ).goal;
+  expect(rereadGoal.keyResults[0]).toMatchObject({ progressPercentage: 100, isCompleted: true });
+  // A KR added through its Goal owner is owner-scoped and read back with derived progress.
+  const second = await invoke(
+    'goal_key_result_create',
+    {
+      idempotencyKey: 'kr-create-2',
+      goalId: id,
+      keyResult: { expectedVersion: rereadGoal.version, title: 'Publish KR', targetValue: 10 },
+    },
+    caller,
+  );
+  expect(second).toMatchObject({
+    result: { affectedEntityIds: { keyResultIds: [expect.any(String)] } },
+  });
+  expect(sql.prepare('SELECT COUNT(*) AS n FROM key_results').get()).toMatchObject({ n: 2 });
+  // An unknown Goal is an explicit NOT_FOUND, never a partial or guessed progress payload.
+  await expect(
+    invoke('goal_get', { id: 'IGoalId_00000000-0000-4000-8000-0000000000ff' }, caller),
+  ).rejects.toThrow('NOT_FOUND');
+});
