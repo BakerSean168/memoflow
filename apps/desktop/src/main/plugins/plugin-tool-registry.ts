@@ -134,8 +134,7 @@ export class PluginToolRegistry {
    * Validates one exact capability for a caller face and returns a guard for
    * re-checking at async boundaries. Different raw capabilities that share a
    * normalized key are never aliases: both the map key and the original
-   * `tool.name` must match. M04 host-only faces reuse this check rather than
-   * relying on hiding a tool name.
+   * `tool.name` must match.
    */
   private createAccess(
     entry: ToolEntry,
@@ -175,14 +174,6 @@ export class PluginToolRegistry {
     const state = this.createAccess(entry, capability, options);
     state.assert();
     return state;
-  }
-  /**
-   * Public reusable check path for host-only capability faces (M04): resolves
-   * the current registration entry by exact raw capability, then re-runs
-   * `assert()` before side effects and before delivering any result.
-   */
-  checkCapability(capability: string, options: PluginToolAccessOptions = {}): PluginToolAccess {
-    return this.resolveAccess(capability, options).access;
   }
   private async invokeWithinBudget(
     access: ToolAccessState,
@@ -261,34 +252,6 @@ export class PluginToolRegistry {
     const result = await this.invokeWithinBudget(access, input ?? {});
     // Re-check after the async export: a grant revoked or generation replaced
     // before delivery must discard the old value instead of returning it.
-    access.assert();
-    return access.entry.tool.outputSchema.parse(result);
-  }
-  /**
-   * Host-only contribution face (M04): exact raw capability, declared owner and
-   * expected read/write effect, with the same M02 generation, grant, timeout,
-   * cancellation and input/output checks as every other face. Agent MCP,
-   * cards and plugin UI invoke cannot reach this path.
-   */
-  async invokeHostOnly(
-    capability: string,
-    input: unknown,
-    options: {
-      readonly ownerPluginId: string;
-      readonly effect: PluginTool['effect'];
-      readonly signal: AbortSignal;
-    },
-  ): Promise<unknown> {
-    const access = this.resolveAccess(capability, {
-      ownerPluginId: options.ownerPluginId,
-      effect: options.effect,
-      allowHostOnly: true,
-    });
-    if (options.signal.aborted) {
-      throw Object.assign(new Error('UNAVAILABLE'), { code: 'CANCELLED' });
-    }
-    access.assert();
-    const result = await this.invokeWithinBudget(access, input, options.signal);
     access.assert();
     return access.entry.tool.outputSchema.parse(result);
   }
