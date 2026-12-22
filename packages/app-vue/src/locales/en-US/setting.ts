@@ -112,6 +112,75 @@ export default {
     failure: 'Could not save startup settings. The actual state has been restored.',
     unavailable: 'Auto-launch is unavailable on this device.',
   },
+  mobilePairing: {
+    title: 'Phone pairing',
+    description:
+      'When enabled, phones on the same local network can connect to this computer with a one-time pairing code. Off by default.',
+    loading: 'Loading phone pairing status…',
+    loadErrorTitle: 'Could not load phone pairing status',
+    actionErrorTitle: 'Phone pairing action did not complete',
+    remoteAccess: {
+      label: 'Allow phones on the same local network to connect',
+    },
+    lan: {
+      title: 'Local network addresses',
+      description: 'The phone must be on the same local network as this computer.',
+      none: 'No local network address was detected, so a pairing code may not be available.',
+    },
+    invite: {
+      title: 'One-time pairing code',
+      codeLabel: 'Pairing code',
+      uriLabel: 'Pairing link',
+      generate: 'Generate pairing code',
+      close: 'Close',
+      expiresAt: 'Expires at: {time}',
+      remaining: 'Time remaining: {remaining}',
+      expiredTitle: 'Pairing code expired',
+      expiredDescription: 'The pairing code was cleared automatically. Generate a new one.',
+    },
+    grants: {
+      title: 'Unconsumed pairing codes',
+      description:
+        'Only codes that have not been consumed are listed. Revoking one invalidates that code.',
+      revokeAll: 'Revoke all',
+      revoke: 'Revoke',
+      empty: 'There are no unconsumed pairing codes.',
+      unnamed: 'Unnamed device',
+      createdAt: 'Created at: {time}',
+      expiresAt: 'Expires at: {time}',
+    },
+    copy: {
+      code: 'Copy code',
+      uri: 'Copy link',
+      success: 'Copied to clipboard',
+      failure: 'Copy failed. Select the text and copy manually.',
+    },
+    confirm: {
+      cancel: 'Cancel',
+      disableTitle: 'Turn off phone pairing?',
+      disableDescription:
+        'Turning this off revokes unconsumed pairing codes and returns to local-only listening.',
+      disableConfirm: 'Turn off pairing',
+      revokeGrantTitle: 'Revoke this pairing code?',
+      revokeGrantDescription:
+        'The unconsumed pairing code will stop working immediately and cannot be used to pair.',
+      revokeGrantConfirm: 'Revoke',
+      revokeAllTitle: 'Revoke all unconsumed pairing codes?',
+      revokeAllDescription:
+        'All unconsumed pairing codes will stop working immediately and cannot be used to pair.',
+      revokeAllConfirm: 'Revoke all',
+    },
+    errors: {
+      profileUnavailable: 'Phone pairing is unavailable: {reason}',
+      invalidRequest: 'Invalid pairing request: {reason}',
+      remoteAccessDisabled: 'LAN remote access is off: {reason}',
+      pairingUnavailable: 'Pairing is unavailable in this session: {reason}',
+      lanUnavailable: 'Could not generate a pairing code: {reason}',
+      operationFailed: 'Phone pairing failed: {reason}',
+      unlockRequired: 'Unlock and enter an account first',
+      unknownReason: 'Unknown reason',
+    },
+  },
   plugins: {
     title: 'Plugins',
     description: 'Manage plugins, install official plugins and adjust access.',
@@ -409,6 +478,7 @@ export default {
   },
   groups: {
     startup: 'Startup & window',
+    mobilePairing: 'Phone pairing',
     shortcuts: 'Keyboard shortcuts',
     appearance: 'Appearance & Language',
     ai: 'AI',

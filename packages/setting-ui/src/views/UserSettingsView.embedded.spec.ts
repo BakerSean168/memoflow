@@ -163,6 +163,7 @@ describe('UserSettingsView embedded mode', () => {
       'settings-tab-data',
       'settings-tab-plugins',
       'settings-tab-startup',
+      'settings-tab-mobile-pairing',
       'settings-tab-updates',
     ]);
 

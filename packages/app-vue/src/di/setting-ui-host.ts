@@ -13,6 +13,7 @@ import {
   Palette,
   Power,
   Puzzle,
+  Smartphone,
   User,
   Wrench,
 } from '@lucide/vue';
@@ -109,6 +110,10 @@ const KeyboardSettings = lazySection(
 const PluginSettingsSection = lazySection(
   'PluginSettingsSection',
   () => import('../shared/components/PluginSettingsSection.vue'),
+);
+const MobilePairingSettingsSection = lazySection(
+  'MobilePairingSettingsSection',
+  () => import('../shared/components/MobilePairingSettingsSection.vue'),
 );
 
 /** Build the Settings renderer host from the composition-root capabilities. */
@@ -250,6 +255,16 @@ export function createSettingUiHost(useT3 = false): SettingUiHost {
       groupLabelKey: 'setting.categories.desktop',
       icon: Power,
       component: DesktopStartupSettingsSection,
+      isAvailable: (availability) => availability.desktopStartup,
+    } satisfies SettingsSectionDescriptor,
+    {
+      id: 'mobile-pairing',
+      labelKey: 'setting.groups.mobilePairing',
+      order: 165,
+      group: 'desktop',
+      groupLabelKey: 'setting.categories.desktop',
+      icon: Smartphone,
+      component: MobilePairingSettingsSection,
       isAvailable: (availability) => availability.desktopStartup,
     } satisfies SettingsSectionDescriptor,
     {
