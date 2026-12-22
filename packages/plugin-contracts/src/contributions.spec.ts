@@ -69,6 +69,24 @@ describe('versioned context and memory contributions', () => {
     expect(manifest.contributes.memory[0]?.operations.search).toBeDefined();
   });
 
+  it('keeps memory and context contributions host-only so their exports cannot be public tools', () => {
+    const manifest = PluginManifestSchema.parse(dataPluginManifest);
+    const contributions = [...manifest.contributes.contextSources, ...manifest.contributes.memory];
+    expect(contributions.length).toBeGreaterThan(0);
+    for (const contribution of contributions) expect(contribution.visibility).toBe('host');
+
+    // The contract has no public/agent scope: a non-host visibility is rejected.
+    const publicVisibility = structuredClone(dataPluginManifest);
+    (publicVisibility.contributes.memory[0] as { visibility: string }).visibility = 'agent';
+    expect(PluginManifestSchema.safeParse(publicVisibility).success).toBe(false);
+
+    // Every memory operation maps to a declared export, so host-only marking is exact.
+    const declaredExports = new Set(manifest.capabilities.exports);
+    for (const operation of Object.values(manifest.contributes.memory[0]!.operations)) {
+      if (operation) expect(declaredExports.has(operation.export)).toBe(true);
+    }
+  });
+
   it.each(Object.keys(rejectedPluginManifests))(
     'rejects the %s sample without accepting undeclared or conflicting mappings',
     (name) => {

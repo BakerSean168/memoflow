@@ -199,7 +199,7 @@ describe('AssistantRuntimeHttpClient', () => {
     expect(stream).not.toHaveBeenCalled();
   });
 
-  it('keeps legacy history while rejecting retired memory receipt fields', async () => {
+  it('drops retired memory receipts at the read boundary while keeping body, binding and handoff', async () => {
     const legacy = {
       id: 'message-old',
       conversationId: 'conversation-1',
@@ -211,6 +211,7 @@ describe('AssistantRuntimeHttpClient', () => {
     const history = { conversationId: 'conversation-1', messages: [legacy] };
     const post = vi.fn().mockResolvedValue(ok(history));
     const client = new AssistantRuntimeHttpClient(httpStub({ post }));
+    // A legacy row without the retired field is returned untouched.
     await expect(client.listMessages('conversation-1')).resolves.toEqual(history);
 
     post.mockResolvedValueOnce(
@@ -221,6 +222,21 @@ describe('AssistantRuntimeHttpClient', () => {
             ...legacy,
             id: 'message-new',
             content: 'new reply',
+            // BYOA session binding still carried for continuation.
+            localAgentSource: { connectionId: 'conn-1', modelId: 'model-1', runId: 'run-1' },
+            // Handoff: replayable native item projection survives the read.
+            items: [
+              {
+                itemId: 'item-1',
+                runId: 'run-1',
+                providerItemId: 'provider-item-1',
+                ordinal: 0,
+                kind: 'assistant_text' as const,
+                phase: 'final_answer' as const,
+                status: 'completed' as const,
+                content: 'handoff body',
+              },
+            ],
             memoryReceipt: {
               status: 'delivered',
               items: [{ status: 'delivered', sourceId: 'local.markdown', truncated: false }],
@@ -230,8 +246,20 @@ describe('AssistantRuntimeHttpClient', () => {
         ],
       }),
     );
-    const rejected = await client.listMessages('conversation-1').catch((error: unknown) => error);
-    expect(rejected).toMatchObject({ code: 'AI_RUNTIME_PROTOCOL_ERROR' });
+
+    const parsed = await client.listMessages('conversation-1');
+    const [message] = parsed.messages;
+    expect(message).toMatchObject({
+      id: 'message-new',
+      conversationId: 'conversation-1',
+      role: 'assistant',
+      content: 'new reply',
+      localAgentSource: { connectionId: 'conn-1', modelId: 'model-1', runId: 'run-1' },
+      items: [expect.objectContaining({ itemId: 'item-1', content: 'handoff body' })],
+    });
+    // The retired field is not written back into the read result.
+    expect(message).not.toHaveProperty('memoryReceipt');
+    expect(JSON.stringify(parsed)).not.toContain('memoryReceipt');
   });
 
   it('strips private and retired memory fields from streamed events', async () => {
@@ -387,6 +415,37 @@ describe('AssistantRuntimeIpcClient', () => {
       conversationId: 'conversation-1',
     });
     expect(JSON.stringify(invoke.mock.calls)).not.toContain('identityId');
+  });
+
+  it('drops retired memory receipts from IPC history reads without losing binding', async () => {
+    const history = {
+      conversationId: 'conversation-1',
+      messages: [
+        {
+          id: 'message-1',
+          conversationId: 'conversation-1',
+          role: 'assistant' as const,
+          content: 'persisted reply',
+          localAgentSource: { connectionId: 'conn-1', modelId: 'model-1', runId: 'run-1' },
+          memoryReceipt: {
+            status: 'delivered',
+            items: [{ status: 'delivered', sourceId: 'local.markdown', truncated: false }],
+          },
+          attachments: [],
+          createdAt: 1,
+        },
+      ],
+    };
+    const invoke = vi.fn(async () => ok(history));
+    const client = new AssistantRuntimeIpcClient({ invoke } as never);
+
+    const parsed = await client.listMessages('conversation-1');
+    expect(parsed.messages[0]).toMatchObject({
+      id: 'message-1',
+      content: 'persisted reply',
+      localAgentSource: { connectionId: 'conn-1', modelId: 'model-1', runId: 'run-1' },
+    });
+    expect(parsed.messages[0]).not.toHaveProperty('memoryReceipt');
   });
 
   it('pages only local history over IPC without a caller-supplied identity', async () => {

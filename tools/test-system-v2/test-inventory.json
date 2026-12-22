@@ -1740,6 +1740,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/plugins/plugin-tool-registry.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/plugins/plugin-ui-protocol.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13456,7 +13464,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 120
+      "fileCount": 121
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14564,7 +14572,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1208,
+    "unit": 1209,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 9,
