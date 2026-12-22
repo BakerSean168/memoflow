@@ -363,12 +363,15 @@ export default {
       serverLabel: 'Current server',
       serverUnknown: 'Server not confirmed yet',
       connectTitle: 'Sign in to MemoFlow',
-      connectDescription: 'After signing in, you can pair your own computer and chat using the AI configured on it.',
+      connectDescription:
+        'After signing in, you can pair your own computer and chat using the AI configured on it.',
       connectAction: 'Sign in to MemoFlow',
       connectedTitle: 'Connect your computer',
-      notReadyDescription: 'Mobile AI uses the AI configured on your paired computer. Pairing is not available in this version yet.',
+      notReadyDescription:
+        'Mobile AI uses the AI configured on your paired computer. Pairing is not available in this version yet.',
       prepareTitle: 'Prepare to connect',
-      prepareSteps: 'Sign in with the same account on your computer, configure AI, keep the desktop app running, and connect both devices to the same local network.',
+      prepareSteps:
+        'Sign in with the same account on your computer, configure AI, keep the desktop app running, and connect both devices to the same local network.',
     },
   },
 } as const;

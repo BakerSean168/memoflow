@@ -59,51 +59,51 @@ function connectServer(): void {
     <div class="min-h-0 flex-1 overflow-y-auto" data-testid="mobile-ai-scroll">
       <div class="flex flex-col gap-4 px-4 py-4">
         <div data-testid="mobile-ai-desktop-guide">
-        <section
-          v-if="desktopGuideState === 'sign-in-required'"
-          class="flex flex-col gap-3"
-          data-testid="mobile-ai-connect-guide"
-        >
-          <div class="flex flex-col gap-2">
-            <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
-              {{ t('shell.mobile.ai.connectTitle') }}
-            </h1>
-            <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
-              {{ t('shell.mobile.ai.connectDescription') }}
-            </p>
-          </div>
-          <Button
-            type="button"
-            class="h-12 w-full"
-            data-testid="mobile-ai-connect"
-            @click="connectServer"
-          >
-            <MessageSquare class="size-4" aria-hidden="true" />
-            {{ t('shell.mobile.ai.connectAction') }}
-          </Button>
-        </section>
-
-        <section v-else class="flex flex-col gap-3" data-testid="mobile-ai-not-ready">
-          <div class="flex flex-col gap-2">
-            <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
-              {{ t('shell.mobile.ai.connectedTitle') }}
-            </h1>
-            <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
-              {{ t('shell.mobile.ai.notReadyDescription') }}
-            </p>
-          </div>
           <section
-            class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
-            data-testid="mobile-ai-prepare"
+            v-if="desktopGuideState === 'sign-in-required'"
+            class="flex flex-col gap-3"
+            data-testid="mobile-ai-connect-guide"
           >
-            <p class="text-xs font-medium" data-testid="mobile-ai-prepare-title">
-              {{ t('shell.mobile.ai.prepareTitle') }}
-            </p>
-            <p class="text-xs text-muted-foreground" data-testid="mobile-ai-prepare-steps">
-              {{ t('shell.mobile.ai.prepareSteps') }}
-            </p>
+            <div class="flex flex-col gap-2">
+              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
+                {{ t('shell.mobile.ai.connectTitle') }}
+              </h1>
+              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
+                {{ t('shell.mobile.ai.connectDescription') }}
+              </p>
+            </div>
+            <Button
+              type="button"
+              class="h-12 w-full"
+              data-testid="mobile-ai-connect"
+              @click="connectServer"
+            >
+              <MessageSquare class="size-4" aria-hidden="true" />
+              {{ t('shell.mobile.ai.connectAction') }}
+            </Button>
           </section>
-        </section>
+
+          <section v-else class="flex flex-col gap-3" data-testid="mobile-ai-not-ready">
+            <div class="flex flex-col gap-2">
+              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
+                {{ t('shell.mobile.ai.connectedTitle') }}
+              </h1>
+              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
+                {{ t('shell.mobile.ai.notReadyDescription') }}
+              </p>
+            </div>
+            <section
+              class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
+              data-testid="mobile-ai-prepare"
+            >
+              <p class="text-xs font-medium" data-testid="mobile-ai-prepare-title">
+                {{ t('shell.mobile.ai.prepareTitle') }}
+              </p>
+              <p class="text-xs text-muted-foreground" data-testid="mobile-ai-prepare-steps">
+                {{ t('shell.mobile.ai.prepareSteps') }}
+              </p>
+            </section>
+          </section>
         </div>
 
         <section

@@ -324,9 +324,11 @@ const i18n = createI18n({
             connectDescription: '登录后，可配对你自己的电脑，通过电脑上已配置的 AI 进行对话。',
             connectAction: '登录 MemoFlow',
             connectedTitle: '连接你的电脑',
-            notReadyDescription: '手机 AI 需要连接已配对的电脑。当前版本尚未开放配对，暂时无法对话。',
+            notReadyDescription:
+              '手机 AI 需要连接已配对的电脑。当前版本尚未开放配对，暂时无法对话。',
             prepareTitle: '准备连接',
-            prepareSteps: '在电脑上登录同一账号并配置好 AI，保持桌面端运行，让手机和电脑连接同一局域网。',
+            prepareSteps:
+              '在电脑上登录同一账号并配置好 AI，保持桌面端运行，让手机和电脑连接同一局域网。',
           },
         },
         panel: {
@@ -1426,7 +1428,7 @@ describe('MobileAiGuidePage slice 5 — AI guide page and current server', () =>
 
       const guide = wrapper.get('[data-testid="mobile-ai-guide"]');
       expect(guide.attributes('data-mobile-ai-state')).toBe('empty');
-    expect(guide.attributes('data-mobile-ai-desktop-state')).toBe('sign-in-required');
+      expect(guide.attributes('data-mobile-ai-desktop-state')).toBe('sign-in-required');
       expect(wrapper.find('[data-testid="mobile-ai-server-address"]').exists()).toBe(false);
       expect(wrapper.get('[data-testid="mobile-ai-server-unknown"]').text()).toBe('尚未确认服务器');
       // The empty state still guides the user to the existing login entry.

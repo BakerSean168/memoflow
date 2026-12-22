@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { resolveMobileAiGuideState } from './mobile-ai-desktop';
 
 describe('resolveMobileAiGuideState', () => {
-  it.each([null, 'ready'] as const)('requires sign-in even with desktop state %s', (desktopState) => {
-    expect(resolveMobileAiGuideState({ hasSession: false, desktopState })).toBe('sign-in-required');
-  });
+  it.each([null, 'ready'] as const)(
+    'requires sign-in even with desktop state %s',
+    (desktopState) => {
+      expect(resolveMobileAiGuideState({ hasSession: false, desktopState })).toBe(
+        'sign-in-required',
+      );
+    },
+  );
 
   it.each([null, 'https://sync.example.com'])(
     'keeps missing desktop state unavailable with server address %s',
