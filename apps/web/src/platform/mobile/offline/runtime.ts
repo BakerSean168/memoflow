@@ -210,7 +210,6 @@ export async function initMobileTaskOffline(
 
   const activeIdentity = boundIdentity(identityAtBoot, options.getIdentityId);
   const identityScope = () => (disposed ? '' : activeIdentity());
-  let goal: Awaited<ReturnType<typeof composeGoal>> | undefined;
   let schedule: Awaited<ReturnType<typeof composeSchedule>> | undefined;
   let linkage: ReturnType<typeof composeTaskGoal> | undefined;
 
