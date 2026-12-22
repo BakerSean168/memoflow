@@ -128,7 +128,10 @@ export function createTaskPowerSyncGoalOutboxDispatcher(
   db: IElectronDatabase,
   goalProgressHandler: TaskGoalProgressHandler,
 ): TaskGoalOutboxDispatcher {
-  return new TaskGoalOutboxDispatcher(new PowerSyncTaskGoalOutboxDispatchStore(db), goalProgressHandler);
+  return new TaskGoalOutboxDispatcher(
+    new PowerSyncTaskGoalOutboxDispatchStore(db),
+    goalProgressHandler,
+  );
 }
 
 export function createTaskPowerSyncScheduleProjectionSource(

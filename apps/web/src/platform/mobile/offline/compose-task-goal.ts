@@ -10,6 +10,7 @@ export function composeTaskGoal(
 ) {
   const handler = createGoalTaskProgressPowerSyncHandler(db);
   let delivered = false;
+  let refreshPending = false;
   const dispatcher = createTaskPowerSyncGoalOutboxDispatcher(db, {
     async handle(event) {
       if (!event.identityId || event.identityId !== getIdentityId()) {
@@ -17,6 +18,7 @@ export function composeTaskGoal(
       }
       await handler.handle(event);
       delivered = true;
+      refreshPending = true;
     },
   });
   let active = false;
@@ -25,21 +27,25 @@ export function composeTaskGoal(
   let tail = Promise.resolve();
 
   function drain(retracted = false) {
+    // A deletion retracts inside the Task transaction, without an outbox event.
+    refreshPending ||= retracted;
     if (!active || disposed) return tail;
     // Queue another claim even when a previous claim began before this write committed.
     tail = tail.then(async () => {
       if (!active || disposed || !getIdentityId()) return;
       clearTimeout(timer);
-      let changed = retracted;
       try {
         // A successful settlement can unblock the next version in the same FIFO.
         do {
           delivered = false;
           await dispatcher.dispatchPending();
-          changed ||= delivered;
         } while (delivered && active && getIdentityId());
-        if (changed && active && getIdentityId()) await refresh();
+        if (refreshPending && active && getIdentityId()) {
+          refreshPending = false;
+          await refresh();
+        }
       } catch (cause) {
+        refreshPending = true;
         // The Task already committed. Leave durable claims to the production retry policy.
         console.warn('[mobile-task-offline] Task Goal dispatch cycle failed', cause);
       } finally {

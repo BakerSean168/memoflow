@@ -15,7 +15,11 @@ export type {
   TaskRuntimeContributionsInput,
 } from '../server/infrastructure/task.module';
 export { TaskWorkspaceQueryService } from '../server/application/services/task-workspace-query.service';
-export { createTaskPowerSyncRepositories, createTaskPowerSyncGoalOutboxRuntime, createTaskPowerSyncGoalOutboxDispatcher } from '../server/infrastructure/powersync';
+export {
+  createTaskPowerSyncRepositories,
+  createTaskPowerSyncGoalOutboxRuntime,
+  createTaskPowerSyncGoalOutboxDispatcher,
+} from '../server/infrastructure/powersync';
 export { PowerSyncTaskBindingReadPort } from '../server/infrastructure/adapters/powersync/powersync-task-binding-read-port';
 export { createTaskRuntimeContribution } from '../server/infrastructure/runtime/task.runtime';
 export { normalizeTaskRuntimeContributions } from '../server/infrastructure/normalize-runtime-contributions';

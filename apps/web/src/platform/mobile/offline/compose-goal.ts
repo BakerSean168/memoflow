@@ -66,7 +66,8 @@ export async function composeGoal(
         const detail = shallowReactive(result.data);
         refreshDetail = async () => {
           const next = await api.getGoalWorkspace(id, input);
-          if (next.ok && request === generation && getIdentityId()) Object.assign(detail, next.data);
+          if (next.ok && request === generation && getIdentityId())
+            Object.assign(detail, next.data);
         };
         return ok(detail);
       },
@@ -74,7 +75,9 @@ export async function composeGoal(
     return {
       client,
       api: instance.api,
-      async refreshDetail() { await refreshDetail?.(); },
+      async refreshDetail() {
+        await refreshDetail?.();
+      },
       dispose() {
         generation++;
         refreshDetail = undefined;

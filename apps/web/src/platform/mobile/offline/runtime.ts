@@ -294,7 +294,8 @@ export async function initMobileTaskOffline(
   };
   try {
     const [{ composeGoal }, { composeTaskGoal }] = await Promise.all([
-      import('./compose-goal'), import('./compose-task-goal'),
+      import('./compose-goal'),
+      import('./compose-task-goal'),
     ]);
     goal = await composeGoal(electronDb, userTimeContextPort, identityScope, requestSync);
     linkage = composeTaskGoal(electronDb, identityScope, async () => {

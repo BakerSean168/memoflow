@@ -115,11 +115,22 @@ export function createOfflineTaskClient(dependencies: OfflineTaskClientDependenc
         const result = await dependencies.goalApi.getGoal(goalId, identityId, true);
         if (!result.ok) return result;
         const key = result.data.keyResults?.find((item) => item.id === keyResultId);
-        return ok({ goal: toGoalReference(result.data), keyResult: key ? toKeyResultReference(key) : null });
+        return ok({
+          goal: toGoalReference(result.data),
+          keyResult: key ? toKeyResultReference(key) : null,
+        });
       },
     },
-    knowledgeRelationReadPort: { async listEdgeRefsForTask() { throw new Error('Knowledge unavailable offline'); } },
-    knowledgeContextReadPort: { async resolveForWorkspace() { return null; } },
+    knowledgeRelationReadPort: {
+      async listEdgeRefsForTask(_, { limit, offset }) {
+        return { items: [], total: 0, limit: Number(limit ?? 20), offset: Number(offset ?? 0) };
+      },
+    },
+    knowledgeContextReadPort: {
+      async resolveForWorkspace() {
+        return null;
+      },
+    },
   });
   return {
     getWorkspace(planId: string, request?: GetTaskWorkspaceReq) {
