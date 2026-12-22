@@ -10,12 +10,14 @@ import {
   UnreadCountResponseSchema,
   UpdateNotificationPreferenceSchema,
 } from '@memoflow/notification-contracts';
-import type { NotificationClientDTO } from '@memoflow/notification-contracts';
+import type {
+  ExecuteNotificationActionRes,
+  NotificationClientDTO,
+} from '@memoflow/notification-contracts';
 import type {
   CreateNotificationRequest,
   INotificationApiClient,
   NotificationListResponse,
-  QueryNotificationsRequest,
 } from '@memoflow/notification-client';
 import type { NotificationController } from '@memoflow/notification/mobile';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
@@ -23,6 +25,9 @@ import { error, ok, type Result } from '@memoflow/transport-contracts/result';
 import { offlineContext } from './offline-context';
 
 type QueryResult<T> = Promise<Result<T>>;
+type QueryNotificationsRequest = NonNullable<
+  Parameters<INotificationApiClient['findNotifications']>[0]
+>;
 
 function parseResponse<T>(parse: (value: unknown) => T, value: unknown): Result<T> {
   try {
@@ -68,7 +73,8 @@ const parseUnreadCount = (value: unknown) => UnreadCountResponseSchema.parse(val
 const parseAttentionCount = (value: unknown) => AttentionCountResponseSchema.parse(value);
 const parseCleanupResolved = (value: unknown) =>
   CleanupResolvedNotificationsResponseSchema.parse(value);
-const parseExecuteAction = (value: unknown) => ExecuteNotificationActionResponseSchema.parse(value);
+const parseExecuteAction = (value: unknown): ExecuteNotificationActionRes =>
+  ExecuteNotificationActionResponseSchema.parse(value) as ExecuteNotificationActionRes;
 const parsePreference = (value: unknown) => NotificationPreferenceResponseSchema.parse(value);
 
 export function createOfflineNotificationClient(
@@ -125,7 +131,7 @@ export function createOfflineNotificationClient(
       return write(parseCleanupResolved, (cx) => controller.cleanupResolved(cx.identityId));
     },
     executeAction(request) {
-      return write(parseExecuteAction, (cx) => {
+      return write(parseExecuteAction, async (cx) => {
         const parsed = ExecuteNotificationActionSchema.safeParse(request);
         if (!parsed.success) return error('VALIDATION_ERROR', 'Invalid notification action');
         return controller.executeAction(
@@ -146,7 +152,7 @@ export function createOfflineNotificationClient(
       return run(parsePreference, (cx) => controller.getPreferences(cx));
     },
     updatePreferences(request) {
-      return write(parsePreference, (cx) => {
+      return write(parsePreference, async (cx) => {
         const parsed = UpdateNotificationPreferenceSchema.safeParse(request);
         if (!parsed.success) return error('VALIDATION_ERROR', 'Invalid notification preferences');
         return controller.updatePreferences(parsed.data, cx);
