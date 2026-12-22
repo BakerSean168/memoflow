@@ -33,7 +33,6 @@ import type {
   WorkflowRuntimeClient,
   RuntimeUsageClient,
   AgentRegistryClient,
-  AgentToolsClient,
   LocalAgentClient,
   WorkspaceEventStreamOptions,
 } from '@memoflow/ai-client';
@@ -126,7 +125,6 @@ export interface AiUiHost extends PlatformRendererHost {
   AI_WORKFLOW_RUNTIME_KEY: InjectionKey<WorkflowRuntimeClient>;
   AI_RUNTIME_USAGE_KEY: InjectionKey<RuntimeUsageClient>;
   AI_AGENT_REGISTRY_KEY: InjectionKey<AgentRegistryClient>;
-  AI_AGENT_TOOLS_KEY?: InjectionKey<AgentToolsClient>;
   AI_LOCAL_AGENT_KEY: InjectionKey<LocalAgentClient>;
   AI_CONFIGURATION_REVISION_KEY: InjectionKey<Ref<number>>;
   ASSISTANT_SURFACE_KEY: InjectionKey<AIRuntimeSurface>;

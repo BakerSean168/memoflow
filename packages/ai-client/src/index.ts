@@ -152,7 +152,6 @@ export { type WorkflowRuntimeClient, type WorkspaceEventStreamOptions } from './
 
 export { type RuntimeUsageClient } from './runtime-usage';
 export { createLocalAgentIpcClient, type LocalAgentClient } from './local-agent';
-export { createAgentToolsIpcClient, type AgentToolsClient } from './agent-tools';
 export {
   createAgentRegistryHttpClient,
   createAgentRegistryIpcClient,
