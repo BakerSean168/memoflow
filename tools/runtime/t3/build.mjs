@@ -27,6 +27,12 @@ if (
   );
 }
 const destination = path.join(root, 'dist/t3');
+// gt-i18n is a peer of the T3 packages, not of this workspace. Bundle it from
+// the client-runtime install so the adapter's `initializeGT` and the upstream
+// marked-text errors resolve to one process-wide singleton.
+const gtI18n = createRequire(path.join(cwd, 'packages/client-runtime/package.json')).resolve(
+  'gt-i18n',
+);
 // Upstream's `build` task builds @t3tools/web and copies apps/web/dist into
 // apps/server/dist/client. `build:bundle` alone only packs the server and would
 // ship a runtime with no web page.
@@ -57,7 +63,7 @@ await build({
   bundle: true,
   target: 'node24',
   absWorkingDir: path.join(cwd, 'apps/server'),
-  alias: { effect: 'effect', '@effect/platform-node': '@effect/platform-node' },
+  alias: { effect: 'effect', '@effect/platform-node': '@effect/platform-node', 'gt-i18n': gtI18n },
   banner: {
     js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
   },
