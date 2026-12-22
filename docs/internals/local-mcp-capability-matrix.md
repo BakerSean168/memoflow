@@ -143,9 +143,11 @@ T3 提供线程、运行和 Provider 实例。Desktop 从当前 Profile 取得�
 
 搜索返回当前绑定、相对路径、全文 SHA-256、可用的文档 ID、回跳 URL 和整篇关联所需的 candidate。matchLines 为最多五个从 1 开始的正文命中行，excerpt 只截取首个命中行。仅标题或路径命中时行号为空，摘要不作为命中证据。
 
-范围读取必须带原 source 和 range（startLine、endLine 均含端点，从 1 开始）。原样保留换行，每页最多 16,000 个 UTF-16 码元，超长行以行内 startOffset 从 0 续读。用同一 source 和 nextRange 继续，null 表示本次范围结束。partial 为真时禁止用片段替换全文。来源失效需重新检索核对，拒绝或撤权即停止。范围只限制返回量，Repository 仍读取整篇，单文件上限 2 MiB。
+范围读取必须带原 source 和 range（startLine、endLine 均含端点，从 1 开始）。原样保留换行，每页最多 16,000 个 UTF-16 码元，超长行以行内 startOffset 从 0 续读。用同一 source 和 nextRange 继续，null 表示本次范围结束。partial 为真时禁止用片段替换全文。范围只限制返回量，Repository 仍读取整篇，单文件上限 2 MiB。
 
-证据：`apps/desktop/src/main/modules/ai/local-agent-knowledge-local-reads.spec.ts`（真实 `LocalVaultRuntime` + `IKnowledgeNotePersistencePort` + 外部持久客户端；create/get/update/deliver、过期 revision、重复交付与 `knowledge_get` 回读）。
+受控读取拒绝错误关联：来源属于其他 Vault 绑定（换库）、笔记内容版本变化（版本冲突）或同一稳定身份散落在多个同名路径（同名/重复身份）时，`knowledge_get` 以 `CONFLICT` 拒绝，并在错误消息中写明冲突原因与具体数据（请求与当前 bindingId、期望与当前 contentHash、重复的相对路径）。笔记文件已被删除或不在此集合时按 `NOT_FOUND` 明确提示重新检索，不静默改读到另一份文件。已有稳定身份（`KnowledgeDocumentId`）的引用保持 `KnowledgeDocumentId`、相对路径与版本，无需用户给每篇笔记补 ID；无稳定身份时按相对路径 + 全文 SHA-256 校验。
+
+证据：`apps/desktop/src/main/modules/ai/__tests__/knowledge-markdown-read.spec.ts`（真实 `LocalVaultRuntime` + 合成 Vault + PowerSync SQLite + `createT3BusinessTools` 工具注册面与权限校验；原生读取命中解析到受控 source、行范围续读、换库/版本/重复身份 `CONFLICT`、越权 `FORBIDDEN`）；`apps/desktop/src/main/modules/ai/__tests__/desktop-knowledge-source.adapter.spec.ts`（换库带双方 bindingId、版本冲突带期望/当前 hash）；`packages/repository/src/electron/local-vault-runtime.spec.ts`（重复稳定身份 `CONFLICT` 并列出路径）。
 
 ### 3.7 AI 会话与 Agent 归档
 
