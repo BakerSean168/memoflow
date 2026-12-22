@@ -19,7 +19,6 @@ import {
   createNotificationDurableRuntime,
   type NotificationDurableRuntimePort,
   type ChannelCapabilitySpec,
-  type NotificationReliableOperationPort,
 } from './runtime/notification.runtime';
 import {
   PowerSyncNotificationRepository,
@@ -37,7 +36,6 @@ import type { UserTimeContextPort } from '@memoflow/time';
 import type {
   DesktopPresentationResult,
   DesktopLocalNotificationPort,
-  NotificationRequestedWriterPort,
 } from '@memoflow/notification-contracts';
 
 import { revokeDesktopNotification } from './adapters/powersync/revoke-desktop-notification';
