@@ -102,6 +102,11 @@ export function formatMobileCapsuleCount(count: number | null): MobileCapsuleCou
   return { text: String(count), unknown: false, zero: count === 0, overflow: false };
 }
 
+/** 业务 Home 根页是否进入知识库入口视图（#1690 E1-b；只在业务根页生效）。 */
+export function isMobileKnowledgeHomeActive(atBusinessRoot: boolean, open: boolean): boolean {
+  return atBusinessRoot && open;
+}
+
 /** 胶囊导航方式。 */
 export type MobileCapsuleNavigation = 'push' | 'replace' | 'none';
 
