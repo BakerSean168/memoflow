@@ -3042,7 +3042,23 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/t3/commands.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/t3/native-websocket.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/web/src/platform/mobile/t3/rpc-session-factory.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/web/vitest.config.ts"
@@ -13788,7 +13804,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 42
+      "fileCount": 44
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14889,7 +14905,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1243,
+    "unit": 1245,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,
