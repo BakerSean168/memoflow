@@ -8,6 +8,7 @@ import {
   presentMobileAiPairingRecord,
   resolveMobileAiPairingActionForRecord,
   resolveMobileAiPairingView,
+  resolveMobileAiT3ReadonlyView,
 } from './mobile-ai-pairing-view';
 
 const NOW = Date.parse('2026-12-23T00:00:00.000Z');
@@ -280,5 +281,117 @@ describe('mobile AI pairing page state mapping', () => {
         NOW,
       ),
     ).toBeNull();
+  });
+});
+
+describe('mobile AI read-only T3 session availability view', () => {
+  const READY_BINDING = {
+    binding: BINDING,
+    generation: 3,
+  } as const;
+
+  it('maps the five read-only states with concrete reason and next-step copy', () => {
+    const cases = [
+      [
+        { binding: READY_BINDING, unavailable: null },
+        'ready',
+        null,
+        true,
+        'shell.mobile.ai.t3ReadonlyReadyLabel',
+      ],
+      [
+        { binding: null, unavailable: 'unpaired' },
+        'unpaired',
+        'unpaired',
+        false,
+        'shell.mobile.ai.t3ReadonlyUnpairedLabel',
+      ],
+      [
+        { binding: null, unavailable: 'pending' },
+        'pending',
+        'pending',
+        false,
+        'shell.mobile.ai.t3ReadonlyPendingLabel',
+      ],
+      [
+        { binding: null, unavailable: 'expired' },
+        'expired',
+        'expired',
+        false,
+        'shell.mobile.ai.t3ReadonlyExpiredLabel',
+      ],
+      [
+        { binding: null, unavailable: 'invalid' },
+        'invalid',
+        'invalid',
+        false,
+        'shell.mobile.ai.t3ReadonlyInvalidLabel',
+      ],
+      [
+        { binding: null, unavailable: 'scope-missing' },
+        'permission-required',
+        'scope-missing',
+        false,
+        'shell.mobile.ai.t3ReadonlyScopeMissingLabel',
+      ],
+      [
+        { binding: null, unavailable: 'account-mismatch' },
+        'permission-required',
+        'account-mismatch',
+        false,
+        'shell.mobile.ai.t3ReadonlyAccountMismatchLabel',
+      ],
+    ] as const;
+
+    const messageKeys = new Set<string>();
+    for (const [availability, state, reason, connectable, labelKey] of cases) {
+      const view = resolveMobileAiT3ReadonlyView(availability);
+      expect(view.state).toBe(state);
+      expect(view.reason).toBe(reason);
+      expect(view.connectable).toBe(connectable);
+      expect(view.readOnly).toBe(true);
+      expect(view.labelKey).toBe(labelKey);
+      expect(view.reasonKey).not.toBe(view.labelKey);
+      expect(view.nextStepKey).not.toBe(view.labelKey);
+      expect(view.nextStepKey).not.toBe(view.reasonKey);
+      messageKeys.add(view.reasonKey);
+      messageKeys.add(view.nextStepKey);
+      const serialized = JSON.stringify(view);
+      expect(serialized).not.toContain('credential-secret-value');
+      expect(serialized).not.toContain('access-token-secret-value');
+      expect(serialized).not.toContain('ticket');
+      expect(serialized).not.toContain('?');
+      expect('dispatchCommand' in view).toBe(false);
+      expect('send' in view).toBe(false);
+      expect('approve' in view).toBe(false);
+    }
+    // Every state/issue pair carries its own explicit reason and next step.
+    expect(messageKeys.size).toBe(cases.length * 2);
+  });
+
+  it('reports host absence, adapter errors and malformed results as explicit unavailable', () => {
+    const host = resolveMobileAiT3ReadonlyView(null);
+    expect(host).toMatchObject({
+      state: 'unavailable',
+      reason: 'host-unavailable',
+      connectable: false,
+      labelKey: 'shell.mobile.ai.t3ReadonlyHostUnavailableLabel',
+    });
+
+    const errored = resolveMobileAiT3ReadonlyView(null, { portError: true });
+    expect(errored).toMatchObject({
+      state: 'unavailable',
+      reason: 'port-error',
+      connectable: false,
+    });
+    expect(errored.reason).not.toBe(host.reason);
+
+    const malformed = resolveMobileAiT3ReadonlyView({
+      binding: null,
+      unavailable: 'unexpected-secret-value',
+    } as unknown as Parameters<typeof resolveMobileAiT3ReadonlyView>[0]);
+    expect(malformed.state).toBe('unavailable');
+    expect(malformed.reason).toBe('port-error');
+    expect(JSON.stringify(malformed)).not.toContain('unexpected-secret-value');
   });
 });

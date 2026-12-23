@@ -383,6 +383,71 @@ export const MOBILE_PAIRING_DEEPLINK_KEY: InjectionKey<MobilePairingDeepLinkPort
   Symbol('MobilePairingDeepLink');
 
 /**
+ * 手机只读 T3 会话可用性端口（#1690 C-a-4a / C-a-4b）。
+ *
+ * 宿主只在移动端平台装配真实配对会话来源 → session-adapter；Web/桌面不提供，
+ * 页面据此明确显示「不可用」。类型与 apps/web 的 session-port 对齐，适配器
+ * 通过结构类型满足；不含发送、审批或命令分发任何写入口。
+ */
+export type MobileT3SessionUnavailableReason =
+  | 'unpaired'
+  | 'pending'
+  | 'expired'
+  | 'invalid'
+  | 'scope-missing'
+  | 'account-mismatch';
+
+export interface MobileT3SessionBinding {
+  readonly binding: PairingBinding;
+  readonly generation: number;
+}
+
+export type MobileT3SessionAvailability =
+  | { readonly binding: MobileT3SessionBinding; readonly unavailable: null }
+  | { readonly binding: null; readonly unavailable: MobileT3SessionUnavailableReason };
+
+export interface MobileT3SessionValidationResult {
+  readonly valid: boolean;
+  readonly hasReadScope: boolean;
+  readonly reason?: 'missing-session' | 'expired' | 'revoked' | 'scope-missing';
+}
+
+export interface MobileT3RpcTicket {
+  readonly ticket: string;
+  readonly expiresAt: string;
+}
+
+export interface MobileT3RpcTicketRequest {
+  readonly binding: PairingBinding;
+  readonly generation: number;
+  /** Always `rpc`; media tickets never authorize orchestration subscriptions. */
+  readonly use: 'rpc';
+}
+
+export interface MobileT3SessionPort {
+  getBinding(): Promise<MobileT3SessionBinding | null>;
+  getScopes(input: {
+    readonly binding: PairingBinding;
+    readonly generation: number;
+  }): Promise<readonly string[]>;
+  validateSession(input: {
+    readonly binding: PairingBinding;
+    readonly generation: number;
+    readonly scopes: readonly string[];
+  }): Promise<MobileT3SessionValidationResult>;
+  requestRpcTicket(input: MobileT3RpcTicketRequest): Promise<MobileT3RpcTicket>;
+  getRpcSocketUrl(input: { readonly binding: PairingBinding }): Promise<string>;
+}
+
+export interface MobileT3ReadOnlySessionPort extends MobileT3SessionPort {
+  /** Read-only availability used by the mobile AI guide page. */
+  resolveSession(): Promise<MobileT3SessionAvailability>;
+}
+
+export const MOBILE_T3_SESSION_PORT_KEY: InjectionKey<MobileT3ReadOnlySessionPort> =
+  Symbol('MobileT3SessionPort');
+
+/**
  * Host-provided Assistant surface tag (ADR-035 / plan §4.2).
  * Web provides `'web'`, Desktop renderer provides `'desktop'`; shared
  * composables read this instead of sniffing `window`. The value travels

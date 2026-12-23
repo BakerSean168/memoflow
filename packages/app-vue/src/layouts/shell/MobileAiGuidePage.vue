@@ -10,11 +10,14 @@ import {
   MOBILE_PAIRING_HANDSHAKE_KEY,
   MOBILE_PAIRING_PARSER_KEY,
   MOBILE_PAIRING_STORE_KEY,
+  MOBILE_T3_SESSION_PORT_KEY,
   RUNTIME_SERVER_ADDRESS_KEY,
   type MobilePairingDeepLinkEvent,
   type MobilePairingHandshakeOutcome,
   type MobilePairingHandshakePort,
   type MobilePairingSessionStore,
+  type MobileT3ReadOnlySessionPort,
+  type MobileT3SessionAvailability,
   type PairingScope,
   type PairingSecretRecord,
 } from '../../di/keys';
@@ -35,7 +38,9 @@ import {
   mobileAiPairingIssueMessageKey,
   resolveMobileAiPairingActionForRecord,
   resolveMobileAiPairingView,
+  resolveMobileAiT3ReadonlyView,
   type MobileAiPairingView,
+  type MobileAiT3ReadonlyView,
 } from './mobile-ai-pairing-view';
 
 const { t } = useI18n();
@@ -52,6 +57,8 @@ const pairingParser = inject(MOBILE_PAIRING_PARSER_KEY, null);
 const pairingDeepLink = inject(MOBILE_PAIRING_DEEPLINK_KEY, null);
 /** 真实配对握手服务端口（#1690 B2-b2-2/3；动作只调用既有 connect/retry/disconnect/forget）。 */
 const handshake = inject<MobilePairingHandshakePort | null>(MOBILE_PAIRING_HANDSHAKE_KEY, null);
+/** 只读 T3 会话可用性端口（#1690 C-a-4b；仅移动端平台装配，页面只读 resolveSession）。 */
+const t3SessionPort = inject<MobileT3ReadOnlySessionPort | null>(MOBILE_T3_SESSION_PORT_KEY, null);
 
 /** 会话状态来源：既有账号/认证状态 store，不另造状态。 */
 const authStore = useAuthenticationStore();
@@ -105,6 +112,29 @@ const pairingErrorField = computed(() =>
     : undefined,
 );
 const pairingInput = ref('');
+
+const t3Readonly = ref<MobileAiT3ReadonlyView>(resolveMobileAiT3ReadonlyView(null));
+let t3ReadonlyRevision = 0;
+
+/** 只读查询当前配对会话可用性；迟到响应不覆盖新账号/新状态。 */
+async function refreshT3Readonly(): Promise<void> {
+  const revision = ++t3ReadonlyRevision;
+  if (!t3SessionPort) {
+    t3Readonly.value = resolveMobileAiT3ReadonlyView(null);
+    return;
+  }
+  let availability: MobileT3SessionAvailability | null = null;
+  let failed = false;
+  try {
+    availability = await t3SessionPort.resolveSession();
+  } catch {
+    failed = true;
+  }
+  if (revision !== t3ReadonlyRevision) return;
+  t3Readonly.value = resolveMobileAiT3ReadonlyView(failed ? null : availability, {
+    portError: failed,
+  });
+}
 
 const pairingView = computed(() => applyMobileAiPairingBusy(pairingState.value, pairingBusy.value));
 const desktopGuideState = computed(() =>
@@ -230,11 +260,15 @@ async function runHandshake(action: 'connect' | 'retry'): Promise<void> {
     return;
   }
   pairingBusy.value = false;
-  if (outcome.status === 'cancelled') return;
+  if (outcome.status === 'cancelled') {
+    void refreshT3Readonly();
+    return;
+  }
   pairingState.value = resolveMobileAiPairingView({
     previous: pairingState.value,
     outcome,
   });
+  void refreshT3Readonly();
 }
 
 async function submitPairingCode(): Promise<void> {
@@ -279,6 +313,7 @@ async function submitPairingCode(): Promise<void> {
   if (revision !== stateRevision) return;
   pairingInput.value = '';
   pairingBusy.value = false;
+  void refreshT3Readonly();
   await loadPairing();
 }
 
@@ -298,6 +333,7 @@ function applyDeepLinkEvent(event: MobilePairingDeepLinkEvent): void {
   }
   pairingError.value = null;
   handshake?.disconnect();
+  void refreshT3Readonly();
   void loadPairing();
 }
 
@@ -359,6 +395,7 @@ async function forgetPairing(): Promise<void> {
   if (revision !== stateRevision) return;
   pairingBusy.value = false;
   pairingState.value = resolveMobileAiPairingView();
+  void refreshT3Readonly();
 }
 
 /** 连接动作：进入既有登录入口，并带回本页地址。 */
@@ -378,6 +415,7 @@ watch(
     pairingState.value = resolveMobileAiPairingView();
     pairingLoaded.value = false;
     handshake?.disconnect();
+    void refreshT3Readonly();
     if (key === null) {
       pairingLoaded.value = true;
       return;
@@ -748,6 +786,23 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
             </form>
           </section>
         </div>
+
+        <section
+          class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
+          data-testid="mobile-ai-t3-readonly"
+          :data-t3-readonly-state="t3Readonly.state"
+          :data-t3-readonly-reason="t3Readonly.reason ?? undefined"
+        >
+          <p class="text-xs font-medium" data-testid="mobile-ai-t3-readonly-label">
+            {{ t(t3Readonly.labelKey) }}
+          </p>
+          <p class="text-xs text-muted-foreground" data-testid="mobile-ai-t3-readonly-reason">
+            {{ t(t3Readonly.reasonKey) }}
+          </p>
+          <p class="text-xs text-muted-foreground" data-testid="mobile-ai-t3-readonly-next-step">
+            {{ t(t3Readonly.nextStepKey) }}
+          </p>
+        </section>
 
         <section
           v-if="pairingLoaded && !hasPairingStore"

@@ -368,12 +368,12 @@ export default {
       connectAction: 'Sign in to MemoFlow',
       connectedTitle: 'Connect your computer',
       notReadyDescription:
-        'Mobile AI uses the AI configured on your paired computer. Pairing is not available in this version yet.',
+        'Mobile AI uses the AI configured on your paired computer. Pair with your computer first.',
       prepareTitle: 'Prepare to connect',
       prepareSteps:
         'Sign in with the same account on your computer, configure AI, keep the desktop app running, and connect both devices to the same local network.',
       unavailableDescription:
-        'Mobile AI uses the AI configured on your paired computer. Pairing is not available in this version yet.',
+        'This device cannot prepare the mobile AI pairing session. Check local secure storage and try again.',
       pairTitle: 'Pair your computer',
       pairDescription:
         'Enable remote pairing and generate a pairing code on your computer, then paste the code or pairing link below to connect this phone.',
@@ -448,6 +448,44 @@ export default {
         label: 'The pairing code is missing the computer label (label).',
         expiresAt: 'The pairing code is missing the expiry time (expiresAt).',
       },
+      t3ReadonlyReadyLabel: 'Read-only session ready',
+      t3ReadonlyReadyReason:
+        'The paired computer session includes the orchestration:read scope and can connect.',
+      t3ReadonlyReadyNextStep:
+        'Only read-only viewing is available; sending messages, approvals and command dispatch are not open yet.',
+      t3ReadonlyUnpairedLabel: 'No paired computer yet',
+      t3ReadonlyUnpairedReason: 'This account has no stored session for a paired computer yet.',
+      t3ReadonlyUnpairedNextStep:
+        'Generate a pairing code on your computer and pair from this page first.',
+      t3ReadonlyPendingLabel: 'Pairing exchange in progress',
+      t3ReadonlyPendingReason:
+        'The pairing invite has not finished exchanging with the computer, so no read-only session is available yet.',
+      t3ReadonlyPendingNextStep:
+        'Wait for the exchange to finish; if it does not respond, cancel the wait and get a new pairing code.',
+      t3ReadonlyExpiredLabel: 'Pairing session expired',
+      t3ReadonlyExpiredReason:
+        'The pairing session passed its expiry time and can no longer be used.',
+      t3ReadonlyExpiredNextStep: 'Generate a new pairing code on your computer and pair again.',
+      t3ReadonlyInvalidLabel: 'Pairing session no longer valid',
+      t3ReadonlyInvalidReason: 'The pairing session was marked invalid and can no longer be used.',
+      t3ReadonlyInvalidNextStep: 'Generate a new pairing code on your computer and pair again.',
+      t3ReadonlyScopeMissingLabel: 'Pairing permission insufficient',
+      t3ReadonlyScopeMissingReason:
+        'The current pairing session is missing the orchestration:read scope.',
+      t3ReadonlyScopeMissingNextStep: 'Pair again on your computer to grant the read-only scope.',
+      t3ReadonlyAccountMismatchLabel: 'Pairing account mismatch',
+      t3ReadonlyAccountMismatchReason:
+        'The current pairing session belongs to a different account and cannot be used by the signed-in account.',
+      t3ReadonlyAccountMismatchNextStep: 'Pair again on your computer using the current account.',
+      t3ReadonlyHostUnavailableLabel: 'Read-only session unavailable on this host',
+      t3ReadonlyHostUnavailableReason:
+        'This host does not provide the read-only session port, so a paired computer cannot be reached.',
+      t3ReadonlyHostUnavailableNextStep:
+        'Open this page in the mobile app; browser and desktop hosts only provide the pairing entry.',
+      t3ReadonlyPortErrorLabel: 'Could not read pairing session state',
+      t3ReadonlyPortErrorReason:
+        'Reading the local pairing session failed, so session availability cannot be confirmed.',
+      t3ReadonlyPortErrorNextStep: 'Check secure storage on this device and retry, or pair again.',
     },
   },
 } as const;

@@ -17,6 +17,8 @@
 import type {
   MobilePairingHandshakeCode,
   MobilePairingHandshakeOutcome,
+  MobileT3SessionAvailability,
+  MobileT3SessionUnavailableReason,
   PairingSecretRecord,
 } from '../../di/keys';
 
@@ -481,4 +483,155 @@ const ISSUE_MESSAGE_KEYS: Record<Exclude<MobileAiPairingIssue, null>, string> = 
 
 export function mobileAiPairingIssueMessageKey(issue: MobileAiPairingIssue): string | null {
   return issue === null ? null : ISSUE_MESSAGE_KEYS[issue];
+}
+
+/**
+ * Read-only T3 session availability projected for the mobile AI guide page
+ * (#1690 C-a-4b). Five user-facing states: ready (read-only), unpaired,
+ * pending, expired/invalid, permission-required; plus explicit host/protocol
+ * unavailability. No write action surface exists and no secret is copied.
+ */
+export type MobileAiT3ReadonlyState =
+  | 'ready'
+  | 'unpaired'
+  | 'pending'
+  | 'expired'
+  | 'invalid'
+  | 'permission-required'
+  | 'unavailable';
+
+export type MobileAiT3ReadonlyReason =
+  | MobileT3SessionUnavailableReason
+  | 'host-unavailable'
+  | 'port-error'
+  | null;
+
+export interface MobileAiT3ReadonlyView {
+  readonly state: MobileAiT3ReadonlyState;
+  readonly reason: MobileAiT3ReadonlyReason;
+  readonly readOnly: true;
+  readonly connectable: boolean;
+  readonly labelKey: string;
+  readonly reasonKey: string;
+  readonly nextStepKey: string;
+}
+
+interface ReadonlyCopy {
+  readonly state: MobileAiT3ReadonlyState;
+  readonly reason: MobileAiT3ReadonlyReason;
+  readonly connectable: boolean;
+  readonly labelKey: string;
+  readonly reasonKey: string;
+  readonly nextStepKey: string;
+}
+
+const READONLY_COPY: Readonly<Record<Exclude<MobileAiT3ReadonlyReason, null>, ReadonlyCopy>> = {
+  unpaired: {
+    state: 'unpaired',
+    reason: 'unpaired',
+    connectable: false,
+    labelKey: 'shell.mobile.ai.t3ReadonlyUnpairedLabel',
+    reasonKey: 'shell.mobile.ai.t3ReadonlyUnpairedReason',
+    nextStepKey: 'shell.mobile.ai.t3ReadonlyUnpairedNextStep',
+  },
+  pending: {
+    state: 'pending',
+    reason: 'pending',
+    connectable: false,
+    labelKey: 'shell.mobile.ai.t3ReadonlyPendingLabel',
+    reasonKey: 'shell.mobile.ai.t3ReadonlyPendingReason',
+    nextStepKey: 'shell.mobile.ai.t3ReadonlyPendingNextStep',
+  },
+  expired: {
+    state: 'expired',
+    reason: 'expired',
+    connectable: false,
+    labelKey: 'shell.mobile.ai.t3ReadonlyExpiredLabel',
+    reasonKey: 'shell.mobile.ai.t3ReadonlyExpiredReason',
+    nextStepKey: 'shell.mobile.ai.t3ReadonlyExpiredNextStep',
+  },
+  invalid: {
+    state: 'invalid',
+    reason: 'invalid',
+    connectable: false,
+    labelKey: 'shell.mobile.ai.t3ReadonlyInvalidLabel',
+    reasonKey: 'shell.mobile.ai.t3ReadonlyInvalidReason',
+    nextStepKey: 'shell.mobile.ai.t3ReadonlyInvalidNextStep',
+  },
+  'scope-missing': {
+    state: 'permission-required',
+    reason: 'scope-missing',
+    connectable: false,
+    labelKey: 'shell.mobile.ai.t3ReadonlyScopeMissingLabel',
+    reasonKey: 'shell.mobile.ai.t3ReadonlyScopeMissingReason',
+    nextStepKey: 'shell.mobile.ai.t3ReadonlyScopeMissingNextStep',
+  },
+  'account-mismatch': {
+    state: 'permission-required',
+    reason: 'account-mismatch',
+    connectable: false,
+    labelKey: 'shell.mobile.ai.t3ReadonlyAccountMismatchLabel',
+    reasonKey: 'shell.mobile.ai.t3ReadonlyAccountMismatchReason',
+    nextStepKey: 'shell.mobile.ai.t3ReadonlyAccountMismatchNextStep',
+  },
+  'host-unavailable': {
+    state: 'unavailable',
+    reason: 'host-unavailable',
+    connectable: false,
+    labelKey: 'shell.mobile.ai.t3ReadonlyHostUnavailableLabel',
+    reasonKey: 'shell.mobile.ai.t3ReadonlyHostUnavailableReason',
+    nextStepKey: 'shell.mobile.ai.t3ReadonlyHostUnavailableNextStep',
+  },
+  'port-error': {
+    state: 'unavailable',
+    reason: 'port-error',
+    connectable: false,
+    labelKey: 'shell.mobile.ai.t3ReadonlyPortErrorLabel',
+    reasonKey: 'shell.mobile.ai.t3ReadonlyPortErrorReason',
+    nextStepKey: 'shell.mobile.ai.t3ReadonlyPortErrorNextStep',
+  },
+};
+
+const READY_COPY: ReadonlyCopy = {
+  state: 'ready',
+  reason: null,
+  connectable: true,
+  labelKey: 'shell.mobile.ai.t3ReadonlyReadyLabel',
+  reasonKey: 'shell.mobile.ai.t3ReadonlyReadyReason',
+  nextStepKey: 'shell.mobile.ai.t3ReadonlyReadyNextStep',
+};
+
+function toReadonlyView(copy: ReadonlyCopy): MobileAiT3ReadonlyView {
+  return Object.freeze({ ...copy, readOnly: true as const });
+}
+
+function isKnownUnavailableReason(value: unknown): value is MobileT3SessionUnavailableReason {
+  return (
+    typeof value === 'string' &&
+    value in READONLY_COPY &&
+    value !== 'host-unavailable' &&
+    value !== 'port-error'
+  );
+}
+
+/**
+ * Map the DI port's availability (or its absence/failure) to an explicit
+ * read-only state with reason and next step. Unknown/malformed results fail
+ * closed to a generic explicit unavailability; error text is never forwarded.
+ */
+export function resolveMobileAiT3ReadonlyView(
+  availability: MobileT3SessionAvailability | null | undefined,
+  options: { readonly portError?: boolean } = {},
+): MobileAiT3ReadonlyView {
+  if (availability === null || availability === undefined) {
+    return toReadonlyView(READONLY_COPY[options.portError ? 'port-error' : 'host-unavailable']);
+  }
+  if (availability.binding !== null && availability.binding !== undefined) {
+    return toReadonlyView(READY_COPY);
+  }
+  const reason: unknown = availability.unavailable;
+  if (isKnownUnavailableReason(reason)) {
+    return toReadonlyView(READONLY_COPY[reason]);
+  }
+  return toReadonlyView(READONLY_COPY['port-error']);
 }
