@@ -44,7 +44,9 @@ describe('mobile T3 message.dispatch exact whitelist', () => {
       attachments: [],
       dispatchMode: { type: 'start_immediately' },
     });
-    expect(Object.keys(command).sort()).toEqual([...MOBILE_T3_COMMAND_ALLOWED_FIELDS['message.dispatch']].sort());
+    expect(Object.keys(command).sort()).toEqual(
+      [...MOBILE_T3_COMMAND_ALLOWED_FIELDS['message.dispatch']].sort(),
+    );
 
     const queued = createMobileT3MessageDispatchCommand({
       commandId: 'cmd-2',
@@ -88,7 +90,10 @@ describe('mobile T3 message.dispatch exact whitelist', () => {
     expectCommandError({ ...base, runtimeMode: undefined }, 'invalid-field');
     expectCommandError({ ...base, attachments: [{ id: 'a', name: 'f' }] }, 'invalid-attachments');
     expectCommandError({ ...base, attachments: 'none' }, 'invalid-attachments');
-    expectCommandError({ ...base, dispatchMode: { type: 'steer_active', targetRunId: 'r' } }, 'invalid-dispatch-mode');
+    expectCommandError(
+      { ...base, dispatchMode: { type: 'steer_active', targetRunId: 'r' } },
+      'invalid-dispatch-mode',
+    );
     expectCommandError({ ...base, dispatchMode: { type: 'defer_start' } }, 'invalid-dispatch-mode');
     expectCommandError({ ...base, text: '   ' }, 'empty-text');
   });
@@ -112,7 +117,10 @@ describe('mobile T3 message.dispatch exact whitelist', () => {
     expectCommandError(null, 'command-not-allowed');
     expectCommandError('message.dispatch', 'command-not-allowed');
     expect(MOBILE_T3_DISPATCH_COMMAND_RPC).toBe('orchestration.dispatchCommand');
-    expect(Object.values(MOBILE_T3_COMMAND_IDS)).toEqual(['message.dispatch', 'runtime-request.respond']);
+    expect(Object.values(MOBILE_T3_COMMAND_IDS)).toEqual([
+      'message.dispatch',
+      'runtime-request.respond',
+    ]);
   });
 
   it('validates a legitimate message command and rebuilds it from allowed fields only', () => {
@@ -254,12 +262,14 @@ describe('mobile T3 command session pre-check', () => {
       checkMobileT3CommandSession({ valid: true, hasReadScope: true, hasOperateScope: true }),
     ).toEqual({ allowed: true });
     expect(
-      checkMobileT3CommandSession(
-        { valid: true, hasReadScope: true, hasOperateScope: true },
-        [MOBILE_T3_READ_SCOPE, MOBILE_T3_OPERATE_SCOPE],
-      ),
+      checkMobileT3CommandSession({ valid: true, hasReadScope: true, hasOperateScope: true }, [
+        MOBILE_T3_READ_SCOPE,
+        MOBILE_T3_OPERATE_SCOPE,
+      ]),
     ).toEqual({ allowed: true });
-    expect(checkMobileT3CommandSession({ valid: false, hasReadScope: false, reason: 'expired' })).toEqual({
+    expect(
+      checkMobileT3CommandSession({ valid: false, hasReadScope: false, reason: 'expired' }),
+    ).toEqual({
       allowed: false,
       reason: 'session-invalid',
     });

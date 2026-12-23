@@ -24,7 +24,8 @@ export const MOBILE_T3_COMMAND_IDS = {
   runtimeRequestRespond: 'runtime-request.respond',
 } as const;
 
-export type MobileT3CommandKind = (typeof MOBILE_T3_COMMAND_IDS)[keyof typeof MOBILE_T3_COMMAND_IDS];
+export type MobileT3CommandKind =
+  (typeof MOBILE_T3_COMMAND_IDS)[keyof typeof MOBILE_T3_COMMAND_IDS];
 
 /** Exact field sets allowed on each whitelisted command. */
 export const MOBILE_T3_COMMAND_ALLOWED_FIELDS = {
@@ -157,10 +158,7 @@ export function isMobileT3ApprovalDecision(value: unknown): value is MobileT3App
   return value === 'accept' || value === 'decline';
 }
 
-function assertExactFields(
-  command: Record<string, unknown>,
-  allowed: readonly string[],
-): void {
+function assertExactFields(command: Record<string, unknown>, allowed: readonly string[]): void {
   for (const key of Object.keys(command)) {
     if (!allowed.includes(key)) throw new MobileT3CommandValidationError('invalid-field');
     // An explicit `undefined` for an optional whitelisted field (e.g. decision,
@@ -286,7 +284,9 @@ export type MobileT3CommandSessionDenyReason =
 export function checkMobileT3CommandSession(
   result: MobileT3CommandSessionCheck | null | undefined,
   scopes?: readonly string[] | null,
-): { readonly allowed: true } | { readonly allowed: false; readonly reason: MobileT3CommandSessionDenyReason } {
+):
+  | { readonly allowed: true }
+  | { readonly allowed: false; readonly reason: MobileT3CommandSessionDenyReason } {
   if (result === null || result === undefined || result.valid !== true || !result.hasReadScope) {
     return { allowed: false, reason: 'session-invalid' };
   }
