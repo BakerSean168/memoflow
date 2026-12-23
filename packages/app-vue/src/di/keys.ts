@@ -467,6 +467,76 @@ export const MOBILE_T3_SESSION_PORT_KEY: InjectionKey<MobileT3ReadOnlySessionPor
   Symbol('MobileT3SessionPort');
 
 /**
+ * Phone-facing T3 write surface (#1690 C-a-3b). The host provides the real
+ * mobile T3 channel on the native Capacitor platform only; the shape is
+ * declared structurally here (no apps/web import) so app-vue pages can inject
+ * the two public methods without reaching channel internals or a generic RPC
+ * client. `sendMessage` and `respondToApproval` are the only write entry
+ * points; no runtimeMode/modelSelection/permission override or thread creation.
+ */
+export type MobileT3ApprovalDecision = 'accept' | 'decline';
+
+export type MobileT3ActionErrorCode =
+  | 'desktop-offline'
+  | 'authorization-invalid'
+  | 'permission-insufficient'
+  | 'send-failed'
+  | 'result-unknown'
+  | 'approval-already-handled'
+  | 'approval-expired';
+
+export interface MobileT3ActionError {
+  readonly code: MobileT3ActionErrorCode;
+  /** Fixed Chinese copy; UI may translate through `i18nKey` instead. */
+  readonly message: string;
+  readonly i18nKey: string;
+}
+
+export type MobileT3ActionOutcome =
+  | {
+      readonly ok: true;
+      readonly messageId: string;
+      readonly commandId: string;
+      readonly sequence: number;
+    }
+  | { readonly ok: false; readonly error: MobileT3ActionError; readonly retryable: boolean };
+
+export interface MobileT3SendMessageOptions {
+  readonly retry?: boolean;
+  readonly previous?: { readonly commandId: string; readonly messageId: string };
+}
+
+/** The only two public write methods a page may call (channel-shaped). */
+export interface MobileT3WriteChannelPort {
+  sendMessage(
+    threadId: string,
+    text: string,
+    options?: MobileT3SendMessageOptions,
+  ): Promise<MobileT3ActionOutcome>;
+  respondToApproval(
+    threadId: string,
+    requestId: string,
+    decision: MobileT3ApprovalDecision,
+  ): Promise<MobileT3ActionOutcome>;
+}
+
+export const MOBILE_T3_WRITE_CHANNEL_KEY: InjectionKey<MobileT3WriteChannelPort> =
+  Symbol('MobileT3WriteChannel');
+
+/**
+ * Read-only mobile T3 channel snapshot projection (#1690 C-a-3b). Pages read
+ * the channel projection only; there is no second approval state source.
+ */
+export interface MobileT3ChannelView {
+  getSnapshot(): unknown;
+  subscribe(
+    listener: (event: { readonly generation: number; readonly snapshot: unknown }) => void,
+  ): () => void;
+}
+
+export const MOBILE_T3_CHANNEL_KEY: InjectionKey<MobileT3ChannelView> = Symbol('MobileT3Channel');
+
+/**
  * Host-provided Assistant surface tag (ADR-035 / plan §4.2).
  * Web provides `'web'`, Desktop renderer provides `'desktop'`; shared
  * composables read this instead of sniffing `window`. The value travels
