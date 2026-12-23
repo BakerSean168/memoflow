@@ -1206,6 +1206,8 @@ describe('MobileBusinessHome slice 3 — six capsules, counts and module routing
     // The business root shows the overview panel, not the route component.
     expect(wrapper.find('[data-testid="today-overview-probe"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="root-route-probe"]').exists()).toBe(false);
+    // #1690: the mobile knowledge entry is hidden from the business home.
+    expect(wrapper.find('[data-testid="mobile-knowledge-entry"]').exists()).toBe(false);
 
     await router.push('/goals');
     await flushPromises();
