@@ -65,7 +65,10 @@ export const RELAY_ALLOWED_RPC_METHODS = Object.freeze([
 const RELAY_ALLOWED_RPC_SET = new Set(RELAY_ALLOWED_RPC_METHODS);
 
 /** The only two write commands a paired phone may dispatch. */
-export const RELAY_ALLOWED_COMMANDS = Object.freeze(['message.dispatch', 'runtime-request.respond']);
+export const RELAY_ALLOWED_COMMANDS = Object.freeze([
+  'message.dispatch',
+  'runtime-request.respond',
+]);
 const RELAY_ALLOWED_COMMAND_SET = new Set(RELAY_ALLOWED_COMMANDS);
 
 /** Exact allowed keys per command; anything else is rejected (no runtime mode, no settings). */
@@ -301,8 +304,11 @@ export function createClientFrameDecoder() {
           if (fragments === null) continue;
           fragments.push(payload);
           if (fin) {
-            frames.push({ opcode: fragments
-                .opcode, text: Buffer.concat(fragments).toString('utf8'), payload: Buffer.alloc(0) });
+            frames.push({
+              opcode: fragments.opcode,
+              text: Buffer.concat(fragments).toString('utf8'),
+              payload: Buffer.alloc(0),
+            });
             fragments = null;
           }
           continue;
@@ -405,7 +411,8 @@ export function createMobileRelay({
   });
 
   // Minimal RFC 6455 framing for the relay's own control/error replies.
-  const encodeControlFrame = (opcode, payload) => Buffer.from([0x80 | opcode, payload.length, ...payload]);
+  const encodeControlFrame = (opcode, payload) =>
+    Buffer.from([0x80 | opcode, payload.length, ...payload]);
   const encodeTextFrame = (text) => {
     const payload = Buffer.from(text, 'utf8');
     let header;

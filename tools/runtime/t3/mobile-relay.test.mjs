@@ -136,12 +136,22 @@ test('relay dispatch command whitelist keeps only message.dispatch and runtime-r
     { type: 'thread.delete', commandId: COMMAND_ID, threadId: THREAD },
     { type: 'thread.archive', commandId: COMMAND_ID, threadId: THREAD },
     { type: 'thread.create', commandId: COMMAND_ID, threadId: THREAD },
-    { type: 'thread.runtime-mode.set', commandId: COMMAND_ID, threadId: THREAD, runtimeMode: 'full-access' },
+    {
+      type: 'thread.runtime-mode.set',
+      commandId: COMMAND_ID,
+      threadId: THREAD,
+      runtimeMode: 'full-access',
+    },
     { type: 'thread.model-selection.set', commandId: COMMAND_ID, threadId: THREAD },
     { type: 'thread.interaction-mode.set', commandId: COMMAND_ID, threadId: THREAD },
     { type: 'thread.metadata.update', commandId: COMMAND_ID, threadId: THREAD, title: 'x' },
     { type: 'thread.stop', commandId: COMMAND_ID, threadId: THREAD },
-    { type: 'runtime-request.respond', commandId: COMMAND_ID, threadId: THREAD, requestId: 'req-1' },
+    {
+      type: 'runtime-request.respond',
+      commandId: COMMAND_ID,
+      threadId: THREAD,
+      requestId: 'req-1',
+    },
     { type: 'server.updateSettings', commandId: COMMAND_ID, patch: {} },
     messageDispatch({ runtimeMode: 'full-access' }),
     messageDispatch({ extra: true }),
@@ -154,10 +164,14 @@ test('relay dispatch command whitelist keeps only message.dispatch and runtime-r
     messageDispatch({ deliveryIntent: 'force' }),
     messageDispatch({ attachments: 'not-an-array' }),
     messageDispatch({
-      attachments: [{ type: 'file', id: 'a1', name: 'a.txt', mimeType: 'text/plain', sizeBytes: 12, body: 'x' }],
+      attachments: [
+        { type: 'file', id: 'a1', name: 'a.txt', mimeType: 'text/plain', sizeBytes: 12, body: 'x' },
+      ],
     }),
     messageDispatch({
-      attachments: [{ type: 'exec', id: 'a1', name: 'a.txt', mimeType: 'text/plain', sizeBytes: 12 }],
+      attachments: [
+        { type: 'exec', id: 'a1', name: 'a.txt', mimeType: 'text/plain', sizeBytes: 12 },
+      ],
     }),
     respond({ decision: 'allow-all' }),
     respond({ answers: { q: 'x' } }),
@@ -195,10 +209,19 @@ test('relay JSON-RPC error replies are fixed text with no URL, query, token or t
 test('relay HTTP forwarder blocks unknown routes and never echoes URLs or tokens', async () => {
   const upstreamCalls = [];
   const upstream = createServer(async (request, response) => {
-    upstreamCalls.push({ method: request.method, url: request.url, authorization: request.headers.authorization });
+    upstreamCalls.push({
+      method: request.method,
+      url: request.url,
+      authorization: request.headers.authorization,
+    });
     response.setHeader('content-type', 'application/json');
     if (request.url === '/api/auth/session') {
-      response.end(JSON.stringify({ authenticated: true, scopes: ['orchestration:read', 'orchestration:operate'] }));
+      response.end(
+        JSON.stringify({
+          authenticated: true,
+          scopes: ['orchestration:read', 'orchestration:operate'],
+        }),
+      );
       return;
     }
     response.end(JSON.stringify({ ok: true }));
@@ -260,7 +283,14 @@ test('relay WebSocket forwards allowed frames and rejects unknown RPC and comman
       if (message.method === 'orchestration.dispatchCommand') {
         socket.send(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { sequence: 1 } }));
       } else if (message.method === 'orchestration.subscribeShell') {
-        socket.send(JSON.stringify({ jsonrpc: '2.0', chunk: true, id: message.id, result: [{ kind: 'snapshot' }] }));
+        socket.send(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            chunk: true,
+            id: message.id,
+            result: [{ kind: 'snapshot' }],
+          }),
+        );
       } else if (message.method === '@effect/rpc/Ping') {
         socket.send(JSON.stringify({ jsonrpc: '2.0', method: '@effect/rpc/Pong' }));
       }
@@ -272,7 +302,8 @@ test('relay WebSocket forwards allowed frames and rejects unknown RPC and comman
     createUpstreamWebSocket: (url, options) => new WebSocket(url, { headers: options.headers }),
   });
   await relay.listen();
-  const query = '?wsTicket=single-use-ticket-secret&orchestrationProtocol=2&clientCapabilities=settingsSecretReferences';
+  const query =
+    '?wsTicket=single-use-ticket-secret&orchestrationProtocol=2&clientCapabilities=settingsSecretReferences';
   const client = new WebSocket(`ws://127.0.0.1:${relay.address.port}/ws${query}`);
   const replies = [];
   client.on('message', (data) => replies.push(JSON.parse(data.toString('utf8'))));
@@ -289,20 +320,54 @@ test('relay WebSocket forwards allowed frames and rejects unknown RPC and comman
   // Allowed subscription is forwarded with the original ticket/protocol query.
   send({ jsonrpc: '2.0', id: 1, method: 'orchestration.subscribeShell', params: {} });
   await waitFor(1);
-  assert.deepEqual(replies[0], { jsonrpc: '2.0', chunk: true, id: 1, result: [{ kind: 'snapshot' }] });
+  assert.deepEqual(replies[0], {
+    jsonrpc: '2.0',
+    chunk: true,
+    id: 1,
+    result: [{ kind: 'snapshot' }],
+  });
   assert.ok(upstreamSeen[0].includes('wsTicket=single-use-ticket-secret'));
   assert.ok(upstreamSeen[0].includes('orchestrationProtocol=2'));
 
   // Allowed write command reaches upstream.
-  send({ jsonrpc: '2.0', id: 2, method: 'orchestration.dispatchCommand', params: messageDispatch() });
+  send({
+    jsonrpc: '2.0',
+    id: 2,
+    method: 'orchestration.dispatchCommand',
+    params: messageDispatch(),
+  });
   await waitFor(2);
   assert.deepEqual(replies[1], { jsonrpc: '2.0', id: 2, result: { sequence: 1 } });
 
   // Forbidden commands / methods are answered by the relay and never forwarded.
   const forbidden = [
-    [{ jsonrpc: '2.0', id: 3, method: 'orchestration.dispatchCommand', params: { type: 'thread.delete', commandId: 'c', threadId: THREAD } }, MOBILE_RELAY_ERROR.command],
-    [{ jsonrpc: '2.0', id: 4, method: 'orchestration.dispatchCommand', params: messageDispatch({ runtimeMode: 'full-access' }) }, MOBILE_RELAY_ERROR.command],
-    [{ jsonrpc: '2.0', id: 5, method: 'server.updateSettings', params: { patch: { runtimeMode: 'full-access' } } }, MOBILE_RELAY_ERROR.method],
+    [
+      {
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'orchestration.dispatchCommand',
+        params: { type: 'thread.delete', commandId: 'c', threadId: THREAD },
+      },
+      MOBILE_RELAY_ERROR.command,
+    ],
+    [
+      {
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'orchestration.dispatchCommand',
+        params: messageDispatch({ runtimeMode: 'full-access' }),
+      },
+      MOBILE_RELAY_ERROR.command,
+    ],
+    [
+      {
+        jsonrpc: '2.0',
+        id: 5,
+        method: 'server.updateSettings',
+        params: { patch: { runtimeMode: 'full-access' } },
+      },
+      MOBILE_RELAY_ERROR.method,
+    ],
     [{ jsonrpc: '2.0', id: 6, method: 'projects.mutate', params: {} }, MOBILE_RELAY_ERROR.method],
     [{ jsonrpc: '2.0', id: 7, method: 'terminal.open', params: {} }, MOBILE_RELAY_ERROR.method],
   ];
