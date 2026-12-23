@@ -12,7 +12,6 @@ import {
   resolveMobileKnowledgeMessageKey,
   resolveMobileKnowledgeReaderErrorState,
 } from './mobile-knowledge-view';
-import { isMobileKnowledgeHomeActive } from './mobile-business-home';
 
 describe('mobile knowledge view state mapping', () => {
   it('maps availability to blocking page states and unlocks only when ready', () => {
@@ -71,12 +70,6 @@ describe('mobile knowledge view state mapping', () => {
     expect(formatMobileKnowledgeUpdatedAt('2026-12-23T09:05:00.000Z')).toBe('2026-12-23 09:05');
     expect(formatMobileKnowledgeUpdatedAt('not-a-date')).toBe('');
     expect(formatMobileKnowledgeUpdatedAt(null)).toBe('');
-  });
-
-  it('only shows the knowledge home inside the business root', () => {
-    expect(isMobileKnowledgeHomeActive(true, true)).toBe(true);
-    expect(isMobileKnowledgeHomeActive(true, false)).toBe(false);
-    expect(isMobileKnowledgeHomeActive(false, true)).toBe(false);
   });
 });
 

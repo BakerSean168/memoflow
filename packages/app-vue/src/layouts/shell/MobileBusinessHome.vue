@@ -21,7 +21,6 @@
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { BookOpen } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import { useNotificationAttentionQuery } from '@memoflow/notification-ui';
 import { defaultModuleCapsules } from '../../di/navigation';
@@ -34,7 +33,6 @@ import { providePanelWidth } from './usePanelWidth';
 import {
   formatMobileCapsuleCount,
   isMobileBusinessRoot,
-  isMobileKnowledgeHomeActive,
   resolveMobileCapsuleActiveId,
   resolveMobileCapsuleNavigation,
   type MobileCapsuleCountView,
@@ -42,8 +40,6 @@ import {
 } from './mobile-business-home';
 import TodayOverviewPanel from './TodayOverviewPanel.vue';
 import PanelErrorBoundary from './PanelErrorBoundary.vue';
-import MobileKnowledgePage from './MobileKnowledgePage.vue';
-import { resolveMobileAiLoginTarget } from './mobile-ai-guide';
 
 const route = useRoute();
 const router = useRouter();
@@ -100,25 +96,6 @@ const capsules = computed<RenderedCapsule[]>(() => {
 const activeCapsuleId = computed(() => resolveMobileCapsuleActiveId(capsules.value, route.path));
 /** 业务 Home 根页显示根内容；模块路由显示单个 RouterView。 */
 const atBusinessRoot = computed(() => isMobileBusinessRoot(route.path));
-
-/** 知识库入口只在业务根页内展开；底部三栏导航保持不变。 */
-const knowledgeOpen = ref(false);
-const knowledgeViewActive = computed(() =>
-  isMobileKnowledgeHomeActive(atBusinessRoot.value, knowledgeOpen.value),
-);
-
-function openKnowledge(): void {
-  knowledgeOpen.value = true;
-}
-
-function closeKnowledge(): void {
-  knowledgeOpen.value = false;
-}
-
-function connectKnowledge(): void {
-  const target = resolveMobileAiLoginTarget(route.fullPath);
-  void router.push(target).catch(() => {});
-}
 
 function capsuleAriaLabel(entry: RenderedCapsule): string {
   if (entry.count === null) return entry.label;
@@ -263,30 +240,9 @@ onBeforeUnmount(() => {
       class="@container/panel flex min-h-0 flex-1 flex-col overflow-hidden"
       data-testid="mobile-business-content"
     >
-      <template v-if="atBusinessRoot && !knowledgeViewActive">
-        <div
-          class="flex shrink-0 items-center justify-end border-b border-border bg-background px-3 py-1.5"
-          data-testid="mobile-business-root-actions"
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            class="h-8 gap-1.5 px-2"
-            data-testid="mobile-knowledge-entry"
-            @click="openKnowledge"
-          >
-            <BookOpen class="size-4" aria-hidden="true" />
-            {{ t('shell.mobile.knowledge.entry') }}
-          </Button>
-        </div>
+      <template v-if="atBusinessRoot">
         <TodayOverviewPanel :active="true" @open-route="openHomeRoute" />
       </template>
-      <MobileKnowledgePage
-        v-else-if="atBusinessRoot"
-        @back="closeKnowledge"
-        @connect="connectKnowledge"
-      />
       <PanelErrorBoundary v-else :reset-key="route.fullPath">
         <router-view />
       </PanelErrorBoundary>
