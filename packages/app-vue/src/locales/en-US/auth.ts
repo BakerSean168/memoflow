@@ -17,8 +17,14 @@ export default {
     guest: 'Guest',
     discover: 'Discover',
     connected: 'Connected',
-    guestNote:
-      'Guest offline mode arrives in M1-B; sign in with an official or self-hosted server for now.',
+    guestNote: 'Use local mode without signing in; data stays on this device only.',
+  },
+  guest: {
+    title: 'Local guest',
+    dataOnly: 'Data is stored on this device only',
+    signIn: 'Sign in',
+    modeAction: 'Continue without signing in',
+    returnAction: 'Back to local guest',
   },
   popup: {
     completingTitle: 'Completing GitHub sign-in',

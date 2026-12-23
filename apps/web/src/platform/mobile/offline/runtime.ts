@@ -155,10 +155,12 @@ export async function initMobileTaskOffline(
   const initStartedAt = performance.now();
   const identityAtBoot = options.getIdentityId();
   if (!identityAtBoot.trim()) return null;
+  const isGuest = options.runtime.mode === 'bundled' && options.runtime.selection.kind === 'guest';
   const dbFilename = await mobileDatabaseFilename({
     serverBaseUrl: options.runtime.selection.baseUrl ?? options.runtime.authBaseUrl,
     profile: options.profile ?? 'default',
     identityId: identityAtBoot,
+    guest: isGuest,
   });
 
   const dbOpenStartedAt = performance.now();
@@ -195,11 +197,13 @@ export async function initMobileTaskOffline(
   await taskInstance.start();
   const taskFactoryMs = Math.round((performance.now() - factoryStartedAt) * 100) / 100;
 
-  const connector = new MobilePowerSyncConnector({
-    apiBaseUrl: options.runtime.apiBaseUrl,
-    getAccessToken: async () => options.runtime.getToken(),
-    guardedTables: new Set(schemaModule.POWERSYNC_VERSION_GUARDED_TABLES),
-  });
+  const connector = isGuest
+    ? null
+    : new MobilePowerSyncConnector({
+        apiBaseUrl: options.runtime.apiBaseUrl,
+        getAccessToken: async () => options.runtime.getToken(),
+        guardedTables: new Set(schemaModule.POWERSYNC_VERSION_GUARDED_TABLES),
+      });
 
   let disposed = false;
   let foreground = typeof document === 'undefined' ? true : document.visibilityState !== 'hidden';
@@ -278,11 +282,12 @@ export async function initMobileTaskOffline(
   startWatch('SELECT id, version, updated_at, deleted_at FROM task_occurrences ORDER BY id');
 
   const syncNow = () => {
-    if (disposed || !foreground || !online) return;
+    if (isGuest || !connector || disposed || !foreground || !online) return;
+    const activeConnector = connector;
     lifecycleTail = lifecycleTail.then(async () => {
       if (disposed || !foreground || !online || connected) return;
       try {
-        await db.connect(connector);
+        await db.connect(activeConnector);
         connected = true;
         log('sync connector attached', { online, foreground });
         invalidateTask('reconnect');

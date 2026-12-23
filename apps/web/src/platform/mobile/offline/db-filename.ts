@@ -17,6 +17,7 @@ import { sha256Hex } from '@memoflow/shared-primitives';
 import { OFFICIAL_SERVER_URL } from '../server-selection';
 
 export const MOBILE_DB_PREFIX = 'memoflow';
+export const GUEST_DATABASE_SERVER_SCOPE = 'memoflow-guest-device-local';
 
 export function normalizeServerOrigin(serverBaseUrl: string | null | undefined): string {
   const raw = (serverBaseUrl ?? OFFICIAL_SERVER_URL).trim();
@@ -41,9 +42,16 @@ export async function mobileDatabaseFilename(input: {
   serverBaseUrl: string | null | undefined;
   profile?: string;
   identityId: string | null | undefined;
+  guest?: boolean;
 }): Promise<string> {
-  const serverHash = (await sha256Hex(normalizeServerOrigin(input.serverBaseUrl))).slice(0, 12);
   const identity = input.identityId?.trim();
+  if (input.guest && !identity) {
+    throw new Error('Guest local identity is required for database isolation');
+  }
+  const serverScope = input.guest
+    ? GUEST_DATABASE_SERVER_SCOPE
+    : normalizeServerOrigin(input.serverBaseUrl);
+  const serverHash = (await sha256Hex(serverScope)).slice(0, 12);
   const identityHash = identity ? (await sha256Hex(identity)).slice(0, 12) : 'anonymous';
   const profile = profileSlug(input.profile ?? 'default');
   return `${MOBILE_DB_PREFIX}-${serverHash}-${profile}-${identityHash}.sqlite`;

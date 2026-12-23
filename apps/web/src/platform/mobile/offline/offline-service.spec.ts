@@ -1,5 +1,19 @@
-import { expect, it, vi } from 'vitest';
-import { createOfflineService } from './offline-service';
+import { afterEach, expect, it, vi } from 'vitest';
+import { OfflineLocalRuntimeUnavailableError, createOfflineService } from './offline-service';
+import { initWebRuntime, resetWebRuntimeForTests } from '../runtime';
+import { clearServerSelection, writeServerSelection } from '../server-selection';
+
+afterEach(() => {
+  delete (globalThis as { Capacitor?: unknown }).Capacitor;
+  clearServerSelection();
+  resetWebRuntimeForTests();
+});
+
+async function enterGuestRuntime() {
+  vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+  writeServerSelection({ kind: 'guest', baseUrl: null });
+  await initWebRuntime();
+}
 
 it('keeps the Web HTTP client lazy and caches it independently', async () => {
   const load = vi.fn(async () => ({ read: async () => 'web' }));
@@ -40,5 +54,24 @@ it('rejects a non-callable local member without loading HTTP', () => {
   const service = createOfflineService(load, () => local);
   Object.defineProperty(local, 'read', { value: null });
   expect(() => service.read()).toThrow('Offline service member read is not callable');
+  expect(load).not.toHaveBeenCalled();
+});
+
+it('guest mode never falls back to HTTP when the local service is unavailable', async () => {
+  await enterGuestRuntime();
+  const load = vi.fn(async () => ({ read: async () => 'web' }));
+  const service = createOfflineService(load, () => undefined);
+  expect(() => service.read()).toThrow(OfflineLocalRuntimeUnavailableError);
+  expect(() => service.read()).toThrow('Guest local runtime unavailable for read');
+  await Promise.resolve();
+  expect(load).not.toHaveBeenCalled();
+});
+
+it('guest mode uses the local client without loading HTTP', async () => {
+  await enterGuestRuntime();
+  const load = vi.fn(async () => ({ read: async () => 'web' }));
+  const service = createOfflineService(load, () => ({ read: async () => 'local' }));
+  expect(await service.read()).toBe('local');
+  await Promise.resolve();
   expect(load).not.toHaveBeenCalled();
 });

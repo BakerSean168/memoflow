@@ -7,6 +7,13 @@ import { AUTH_SERVICE_KEY, createAccountUiHost } from '@memoflow/app-vue/di';
 import { ACCOUNT_UI_HOST_KEY } from '@memoflow/account-ui/host';
 import WebAuthView from './WebAuthView.vue';
 import { createAuthI18n } from './i18n';
+import { loadOrCreateGuestProfile, readGuestLoginOrigin } from '../platform/mobile/guest-profile';
+import {
+  OFFICIAL_SERVER_URL,
+  readServerSelection,
+  writeServerSelection,
+} from '../platform/mobile/server-selection';
+import { initWebRuntime, resetWebRuntimeForTests } from '../platform/mobile/runtime';
 
 // The view renders account-ui password surfaces, which reach the host facade.
 const accountHost = createAccountUiHost();
@@ -168,6 +175,49 @@ describe('WebAuthView three-login surface contract', () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    delete (globalThis as { Capacitor?: unknown }).Capacitor;
+    resetWebRuntimeForTests();
+  });
+
+  it('shows the guest mode secondary action only on the bundled mobile login page', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    writeServerSelection({ kind: 'official', baseUrl: OFFICIAL_SERVER_URL });
+    await initWebRuntime();
+    const wrapper = mountView();
+    await flushPromises();
+    await nextTick();
+
+    const guestButton = wrapper.find('[data-testid="guest-mode-button"]');
+    expect(guestButton.exists()).toBe(true);
+    expect(guestButton.text()).toContain('暂不登录，使用本机模式');
+
+    wrapper.unmount();
+  });
+
+  it('returns to the original guest after abandoning the bundled login flow', async () => {
+    const guest = loadOrCreateGuestProfile();
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    writeServerSelection({ kind: 'guest', baseUrl: null });
+    await initWebRuntime();
+    const wrapper = mountView();
+    await flushPromises();
+    await nextTick();
+
+    expect(readGuestLoginOrigin()).toMatchObject({
+      source: 'guest',
+      guestIdentityId: guest.identityId,
+      guestProfile: guest.profile,
+    });
+    expect(wrapper.find('[data-testid="return-to-guest-button"]').exists()).toBe(true);
+    webAuthMocks.loginByEmail.mockResolvedValueOnce(false as never);
+    await wrapper.get('#email').setValue('person@example.com');
+    await wrapper.get('#password').setValue('Correct-password-123');
+    await wrapper.get('[data-testid="login-form"]').trigger('submit');
+    await flushPromises();
+    expect(readServerSelection()).toEqual({ kind: 'guest', baseUrl: null });
+    expect(loadOrCreateGuestProfile()).toEqual(guest);
+
+    wrapper.unmount();
   });
 
   it('exposes password login and GitHub OAuth without guest mode', async () => {

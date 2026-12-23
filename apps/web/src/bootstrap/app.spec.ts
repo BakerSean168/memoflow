@@ -53,6 +53,7 @@ const mocks = vi.hoisted(() => {
         session: { id: 'session-1', expiresAt: '2099-01-01T00:00:00.000Z' },
       },
     })),
+    offlineInit: vi.fn(),
     usePresentationPreferenceStore: vi.fn(() => ({
       theme: 'dark',
       // Stored follow-system marker; i18n must consume the resolved value.
@@ -151,7 +152,9 @@ vi.mock('../App.vue', () => ({
   default: { name: 'WebAppRoot' },
 }));
 
-vi.mock('../platform/mobile/offline/runtime', () => ({ initMobileTaskOffline: vi.fn() }));
+vi.mock('../platform/mobile/offline/runtime', () => ({
+  initMobileTaskOffline: mocks.offlineInit,
+}));
 
 vi.mock('../platform/di-app', () => ({
   installAppServices: { name: 'install-app-services' },
@@ -193,6 +196,8 @@ describe('bootstrapMainApp', () => {
     document.documentElement.lang = '';
     delete document.documentElement.dataset.accent;
     document.title = '';
+    localStorage.clear();
+    document.getElementById('app')?.remove();
     Object.defineProperty(window, 'requestIdleCallback', {
       configurable: true,
       value: mocks.requestIdleCallback,
@@ -201,6 +206,8 @@ describe('bootstrapMainApp', () => {
 
   afterEach(() => {
     delete (window as Window & { requestIdleCallback?: IdleRequestCallback }).requestIdleCallback;
+    document.getElementById('app')?.remove();
+    vi.unstubAllGlobals();
   });
 
   it('bootstraps the web app and schedules startup hooks through requestIdleCallback', async () => {
@@ -336,5 +343,73 @@ describe('bootstrapMainApp', () => {
 
     expect(mocks.authStore.reset).toHaveBeenCalledTimes(1);
     expect(mocks.installWebServerStateRuntime).not.toHaveBeenCalled();
+  }, 15_000);
+
+  it('boots bundled guest mode without account requests, cloud session or SSE', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    localStorage.setItem(
+      'memoflow.mobile.server-selection',
+      JSON.stringify({ kind: 'guest', baseUrl: null }),
+    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    mocks.authStore.isAuthenticated = false;
+    mocks.offlineInit.mockResolvedValueOnce({
+      startupTiming: { dbFilename: 'guest.sqlite' },
+    } as never);
+    const appRoot = document.createElement('div');
+    appRoot.id = 'app';
+    document.body.appendChild(appRoot);
+
+    const { bootstrapMainApp } = await import('./app');
+    await bootstrapMainApp();
+
+    expect(mocks.getSession).not.toHaveBeenCalled();
+    expect(mocks.authStore.hydrateCloudSession).not.toHaveBeenCalled();
+    expect(mocks.authStore.isAuthenticated).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mocks.createAppRouter).toHaveBeenCalledTimes(1);
+    const routerOptions = mocks.createAppRouter.mock.calls[0]?.[0] as {
+      canAccessApp?: () => boolean;
+    };
+    expect(routerOptions.canAccessApp?.()).toBe(true);
+    expect(mocks.installWebServerStateRuntime).toHaveBeenCalledWith(
+      mocks.app,
+      expect.objectContaining({ identityScope: expect.any(Function) }),
+    );
+    const offlineOptions = mocks.offlineInit.mock.calls[0]?.[0] as {
+      profile: string;
+      getIdentityId: () => string;
+    };
+    expect(offlineOptions.profile).toMatch(/^guest-/);
+    expect(offlineOptions.getIdentityId()).toMatch(/^local-guest:/);
+    expect(mocks.app.mount).toHaveBeenCalledWith('#app');
+    expect(mocks.createNotificationSseInvalidationSource).not.toHaveBeenCalled();
+    expect(mocks.sseSource.start).not.toHaveBeenCalled();
+  }, 15_000);
+
+  it('shows an explicit guest runtime failure and never falls back to HTTP', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    localStorage.setItem(
+      'memoflow.mobile.server-selection',
+      JSON.stringify({ kind: 'guest', baseUrl: null }),
+    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    mocks.authStore.isAuthenticated = false;
+    mocks.offlineInit.mockRejectedValueOnce(new Error('sqlite open failed'));
+    const appRoot = document.createElement('div');
+    appRoot.id = 'app';
+    document.body.appendChild(appRoot);
+
+    const { bootstrapMainApp } = await import('./app');
+    await bootstrapMainApp();
+
+    expect(mocks.app.mount).not.toHaveBeenCalled();
+    const failure = document.querySelector('[data-testid="guest-runtime-error"]');
+    expect(failure).not.toBeNull();
+    expect(failure?.getAttribute('role')).toBe('alert');
+    expect(mocks.createNotificationSseInvalidationSource).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   }, 15_000);
 });

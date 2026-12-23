@@ -17,7 +17,14 @@ export default {
     guest: '访客',
     discover: '发现',
     connected: '已连接',
-    guestNote: '访客离线模式将在 M1-B 提供；当前请使用官方或自建服务器登录。',
+    guestNote: '无需登录即可使用本机模式，数据仅保存在此设备。',
+  },
+  guest: {
+    title: '本机访客',
+    dataOnly: '数据仅保存在此设备',
+    signIn: '登录账号',
+    modeAction: '暂不登录，使用本机模式',
+    returnAction: '返回本机访客',
   },
   popup: {
     completingTitle: '正在完成 GitHub 登录',

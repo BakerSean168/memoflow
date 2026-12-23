@@ -87,6 +87,7 @@ export const SemanticsAndBrand: Story = {
     );
     for (const id of [
       'guest-mode-button',
+      'return-to-guest-button',
       'login-phone-input',
       'send-sms-code-button',
       'login-phone-button',

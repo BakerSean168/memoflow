@@ -2906,6 +2906,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/guest-profile.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/mobile-runtime.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13752,7 +13760,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 41
+      "fileCount": 42
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14851,7 +14859,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1240,
+    "unit": 1241,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,
