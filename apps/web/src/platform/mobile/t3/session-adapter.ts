@@ -38,6 +38,7 @@ import type {
   MobileT3RpcTicketRequest,
   MobileT3SessionBinding,
   MobileT3SessionPort,
+  MobileT3SessionValidationResult,
 } from './session-port';
 
 /** Fixed, secret-free error messages keyed by adapter error code. */

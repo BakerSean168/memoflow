@@ -284,11 +284,16 @@ export type MobilePairingHandshakeOutcome =
       readonly code: MobilePairingHandshakeCode;
     };
 
+export interface MobilePairingForgetOutcome {
+  readonly remote: 'revoked' | 'pending' | 'not-needed';
+  readonly pendingMessage: string | null;
+}
+
 export interface MobilePairingHandshakePort {
   connect(scope: PairingScope): Promise<MobilePairingHandshakeOutcome>;
   retry(scope: PairingScope): Promise<MobilePairingHandshakeOutcome>;
   disconnect(): void;
-  forget(scope: PairingScope): Promise<void>;
+  forget(scope: PairingScope): Promise<MobilePairingForgetOutcome | void>;
 }
 
 export const MOBILE_PAIRING_HANDSHAKE_KEY: InjectionKey<MobilePairingHandshakePort> =

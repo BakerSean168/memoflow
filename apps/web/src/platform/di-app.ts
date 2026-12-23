@@ -45,7 +45,7 @@ import {
   MOBILE_PAIRING_HANDSHAKE_KEY,
   MOBILE_T3_SESSION_PORT_KEY,
   type MobilePairingSessionStore,
-  type MobileT3SessionPort,
+  type MobileT3ReadOnlySessionPort,
   type MobileT3RpcTicket,
   type MobileT3RpcTicketRequest,
   type MobileT3SessionAvailability,
@@ -93,9 +93,17 @@ export interface MobileT3DiSessionPortOptions {
  * is recreated on scope changes or when a binding is lost, and late responses
  * from a superseded epoch are rejected instead of being handed out.
  */
+type MobileT3OperateSessionPort = MobileT3ReadOnlySessionPort & {
+  requireOperateSession(input: {
+    readonly binding: PairingBinding;
+    readonly generation: number;
+  }): Promise<MobileT3SessionValidationResult>;
+  invalidate(reason?: string): void;
+};
+
 export function createMobileT3DiSessionPort(
   options: MobileT3DiSessionPortOptions,
-): MobileT3SessionPort {
+): MobileT3OperateSessionPort {
   const buildAdapter = () =>
     createMobileT3SessionAdapter({
       scope: options.scope,
@@ -153,13 +161,6 @@ export function createMobileT3DiSessionPort(
     return availability;
   };
 
-  type MobileT3OperateSessionPort = MobileT3SessionPort & {
-    requireOperateSession(input: {
-      readonly binding: PairingBinding;
-      readonly generation: number;
-    }): Promise<MobileT3SessionValidationResult>;
-    invalidate(reason?: string): void;
-  };
   const port: MobileT3OperateSessionPort = {
     async resolveSession(): Promise<MobileT3SessionAvailability> {
       for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -287,7 +288,7 @@ export function createMobileT3DiSessionPort(
 export interface InstallMobileT3SessionPortOptions extends MobileT3DiSessionPortOptions {
   readonly isNative?: () => boolean;
   /** Optional prebuilt port so the host can hold the same instance for invalidation. */
-  readonly port?: MobileT3SessionPort;
+  readonly port?: MobileT3ReadOnlySessionPort;
 }
 
 export function installMobileT3SessionPort(
