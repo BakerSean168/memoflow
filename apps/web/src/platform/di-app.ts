@@ -43,6 +43,16 @@ import {
   MOBILE_PAIRING_PARSER_KEY,
   MOBILE_PAIRING_DEEPLINK_KEY,
   MOBILE_PAIRING_HANDSHAKE_KEY,
+  MOBILE_T3_SESSION_PORT_KEY,
+  type MobilePairingSessionStore,
+  type MobileT3ReadOnlySessionPort,
+  type MobileT3RpcTicket,
+  type MobileT3RpcTicketRequest,
+  type MobileT3SessionAvailability,
+  type MobileT3SessionBinding,
+  type MobileT3SessionValidationResult,
+  type PairingScope,
+  type PairingBinding,
   defaultModuleCapsules,
   useAuthenticationStore,
   ACCOUNT_AVATAR_STORE_KEY,
@@ -55,8 +65,11 @@ import { getWebRuntime } from './mobile/runtime';
 import { createOfflineService } from './mobile/offline/offline-service';
 import { createWebPairingCredentialStore } from './mobile/pairing-credential-store';
 import { createPairingInviteParser } from './mobile/pairing-invite';
-import { createPairingHttpTransport } from './mobile/pairing-http';
+import { createPairingHttpTransport, type PairingHttpTransport } from './mobile/pairing-http';
 import { createMobilePairingHandshake } from './mobile/pairing-handshake';
+import { resolvePairingScope } from './mobile/pairing-session';
+import { isCapacitorNative } from './mobile/capacitor';
+import { createMobileT3SessionAdapter } from './mobile/t3/session-adapter';
 import {
   PAIRING_AI_GUIDE_LOCATION,
   createPairingDeepLinkPort,
@@ -65,6 +78,191 @@ import {
 import { getMobileTaskOfflineRuntime, shutdownMobileTaskOffline } from './mobile/offline/runtime';
 import { createLazyService } from './lazy-service';
 import { clearWebServerStateIdentity } from './server-state';
+
+export interface MobileT3DiSessionPortOptions {
+  readonly store: MobilePairingSessionStore;
+  readonly rpcTransport: Pick<PairingHttpTransport, 'issueRpcTicket'> | null;
+  readonly scope: () => PairingScope | null;
+  readonly now?: () => number;
+}
+
+/**
+ * Wire the existing pairing-session store into the read-only session adapter
+ * for the mobile platform (#1690 C-a-4b). The wrapper keeps one monotonic
+ * exposure generation across account switch, logout and forget: the adapter
+ * is recreated on scope changes or when a binding is lost, and late responses
+ * from a superseded epoch are rejected instead of being handed out.
+ */
+export function createMobileT3DiSessionPort(
+  options: MobileT3DiSessionPortOptions,
+): MobileT3ReadOnlySessionPort {
+  const buildAdapter = () =>
+    createMobileT3SessionAdapter({
+      scope: options.scope,
+      store: options.store,
+      rpcTransport: options.rpcTransport,
+      ...(options.now ? { now: options.now } : {}),
+    });
+  let adapter = buildAdapter();
+  let lastScopeKey: string | null | undefined;
+  let epoch = 0;
+  let generationOffset = 0;
+  let lastExposedGeneration = -1;
+  let hadBinding = false;
+
+  const currentScopeKey = (): string | null => {
+    const scope = options.scope();
+    return scope ? `${scope.serverOrigin}\u0000${scope.identityId}` : null;
+  };
+
+  const supersedeGeneration = (): void => {
+    generationOffset = Math.max(generationOffset, lastExposedGeneration + 1);
+    hadBinding = false;
+  };
+
+  const rebuild = (): void => {
+    adapter = buildAdapter();
+    epoch += 1;
+  };
+
+  const syncScope = (): string | null => {
+    const key = currentScopeKey();
+    if (key === lastScopeKey) return key;
+    lastScopeKey = key;
+    if (hadBinding) supersedeGeneration();
+    rebuild();
+    return key;
+  };
+
+  const presentAvailability = (
+    availability: MobileT3SessionAvailability,
+  ): MobileT3SessionAvailability => {
+    if (availability.binding !== null) {
+      const generation = availability.binding.generation + generationOffset;
+      lastExposedGeneration = Math.max(lastExposedGeneration, generation);
+      hadBinding = true;
+      return {
+        binding: { binding: availability.binding.binding, generation },
+        unavailable: null,
+      };
+    }
+    if (hadBinding) {
+      supersedeGeneration();
+      rebuild();
+    }
+    return availability;
+  };
+
+  const port: MobileT3ReadOnlySessionPort = {
+    async resolveSession(): Promise<MobileT3SessionAvailability> {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const key = syncScope();
+        const epochAtStart = epoch;
+        const availability = await adapter.resolveSession();
+        if (epoch !== epochAtStart || currentScopeKey() !== key) continue;
+        return presentAvailability(availability);
+      }
+      return { binding: null, unavailable: 'unpaired' };
+    },
+    async getBinding(): Promise<MobileT3SessionBinding | null> {
+      const key = syncScope();
+      const epochAtStart = epoch;
+      const binding = await adapter.getBinding();
+      if (epoch !== epochAtStart || currentScopeKey() !== key) return null;
+      if (binding === null) {
+        if (hadBinding) {
+          supersedeGeneration();
+          rebuild();
+        }
+        return null;
+      }
+      const generation = binding.generation + generationOffset;
+      lastExposedGeneration = Math.max(lastExposedGeneration, generation);
+      hadBinding = true;
+      return { binding: binding.binding, generation };
+    },
+    async getScopes(input: {
+      readonly binding: PairingBinding;
+      readonly generation: number;
+    }): Promise<readonly string[]> {
+      const key = syncScope();
+      const epochAtStart = epoch;
+      const scopes = await adapter.getScopes({
+        binding: input.binding,
+        generation: input.generation - generationOffset,
+      });
+      if (epoch !== epochAtStart || currentScopeKey() !== key) {
+        throw new Error('stale-generation');
+      }
+      return scopes;
+    },
+    async validateSession(input: {
+      readonly binding: PairingBinding;
+      readonly generation: number;
+      readonly scopes: readonly string[];
+    }): Promise<MobileT3SessionValidationResult> {
+      const key = syncScope();
+      const epochAtStart = epoch;
+      const result = await adapter.validateSession({
+        binding: input.binding,
+        generation: input.generation - generationOffset,
+        scopes: input.scopes,
+      });
+      if (epoch !== epochAtStart || currentScopeKey() !== key) {
+        return { valid: false, hasReadScope: false, reason: 'missing-session' };
+      }
+      return result;
+    },
+    async requestRpcTicket(input: MobileT3RpcTicketRequest): Promise<MobileT3RpcTicket> {
+      const key = syncScope();
+      const epochAtStart = epoch;
+      const ticket = await adapter.requestRpcTicket({
+        binding: input.binding,
+        generation: input.generation - generationOffset,
+        use: input.use,
+      });
+      if (epoch !== epochAtStart || currentScopeKey() !== key) {
+        throw new Error('stale-generation');
+      }
+      return ticket;
+    },
+    async getRpcSocketUrl(input: { readonly binding: PairingBinding }): Promise<string> {
+      const key = syncScope();
+      const epochAtStart = epoch;
+      const url = await adapter.getRpcSocketUrl(input);
+      if (epoch !== epochAtStart || currentScopeKey() !== key) {
+        throw new Error('stale-generation');
+      }
+      return url;
+    },
+  };
+  return port;
+}
+
+/** Install the read-only session port only on the Capacitor mobile platform. */
+export function installMobileT3SessionPort(
+  app: Pick<App, 'provide'>,
+  options: MobileT3DiSessionPortOptions & { readonly isNative?: () => boolean },
+): boolean {
+  if (!(options.isNative ?? isCapacitorNative)()) return false;
+  app.provide(MOBILE_T3_SESSION_PORT_KEY, createMobileT3DiSessionPort(options));
+  return true;
+}
+
+function resolveCurrentMobilePairingScope(): PairingScope | null {
+  const authStore = useAuthenticationStore();
+  if (!authStore.isAuthenticated) return null;
+  const identityId = authStore.getIdentityId ?? authStore.currentIdentity?.id ?? null;
+  if (!identityId) return null;
+  const runtime = getWebRuntime();
+  const serverOrigin =
+    runtime.mode === 'bundled'
+      ? runtime.authBaseUrl
+      : typeof window !== 'undefined'
+        ? window.location.origin
+        : runtime.authBaseUrl;
+  return resolvePairingScope({ serverOrigin, identityId });
+}
 
 function createAuthService() {
   const runtime = getWebRuntime();
@@ -207,6 +405,14 @@ export function installAppServices(app: App): void {
   // 浏览器端仅内存、不持久化；credential 不进 localStorage/日志）。
   const pairingCredentialStore = createWebPairingCredentialStore();
   app.provide(MOBILE_PAIRING_STORE_KEY, pairingCredentialStore);
+  // #1690 C-a-4b：只读会话端口只在移动端平台装配（真实配对存储 → 适配器）；
+  // Web/桌面不装配，页面明确显示当前宿主不支持只读会话。
+  installMobileT3SessionPort(app, {
+    store: pairingCredentialStore,
+    rpcTransport: createPairingHttpTransport(),
+    scope: resolveCurrentMobilePairingScope,
+    isNative: isCapacitorNative,
+  });
   // #1690 B2-b2-3：引导页只调用握手服务既有接口；真实传输/单 fly 合并由服务负责。
   const pairingHandshake = createMobilePairingHandshake({
     store: pairingCredentialStore,

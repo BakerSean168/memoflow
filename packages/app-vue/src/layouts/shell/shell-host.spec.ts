@@ -38,11 +38,14 @@ import {
   MOBILE_PAIRING_HANDSHAKE_KEY,
   MOBILE_PAIRING_PARSER_KEY,
   MOBILE_PAIRING_STORE_KEY,
+  MOBILE_T3_SESSION_PORT_KEY,
 } from '../../di/keys';
 import type {
   MobilePairingHandshakeOutcome,
   MobilePairingHandshakePort,
   MobilePairingSessionStore,
+  MobileT3ReadOnlySessionPort,
+  MobileT3SessionAvailability,
   PairingScope,
   PairingSecretRecord,
 } from '../../di/keys';
@@ -602,6 +605,34 @@ const i18n = createI18n({
               label: '配对码缺少电脑名称（label）。',
               expiresAt: '配对码缺少过期时间（expiresAt）。',
             },
+            t3ReadonlyReadyLabel: '只读会话已就绪',
+            t3ReadonlyReadyReason: '已配对电脑的会话包含 orchestration:read 权限，可以连接。',
+            t3ReadonlyReadyNextStep: '当前仅支持只读查看；发送消息、审批与命令分发尚未开放。',
+            t3ReadonlyUnpairedLabel: '尚未配对电脑',
+            t3ReadonlyUnpairedReason: '当前账号还没有已配对电脑的会话记录。',
+            t3ReadonlyUnpairedNextStep: '请先在电脑上生成配对码，并在此页面完成配对。',
+            t3ReadonlyPendingLabel: '配对兑换中',
+            t3ReadonlyPendingReason: '配对邀请尚未与电脑完成兑换，暂时无法建立只读会话。',
+            t3ReadonlyPendingNextStep: '请等待兑换完成；如长时间无响应可取消等待后重新获取配对码。',
+            t3ReadonlyExpiredLabel: '配对会话已过期',
+            t3ReadonlyExpiredReason: '配对会话已超过有效期，无法继续使用。',
+            t3ReadonlyExpiredNextStep: '请在电脑上重新生成配对码并重新配对。',
+            t3ReadonlyInvalidLabel: '配对会话已失效',
+            t3ReadonlyInvalidReason: '配对会话已被标记为无效，无法继续使用。',
+            t3ReadonlyInvalidNextStep: '请在电脑上重新生成配对码并重新配对。',
+            t3ReadonlyScopeMissingLabel: '配对权限不足',
+            t3ReadonlyScopeMissingReason: '当前配对会话缺少 orchestration:read 只读权限。',
+            t3ReadonlyScopeMissingNextStep: '请在电脑上重新完成配对以授予只读权限。',
+            t3ReadonlyAccountMismatchLabel: '配对账号不匹配',
+            t3ReadonlyAccountMismatchReason: '当前配对会话属于其他账号，不能用于当前登录账号。',
+            t3ReadonlyAccountMismatchNextStep: '请使用当前账号在电脑上重新配对。',
+            t3ReadonlyHostUnavailableLabel: '当前宿主不支持只读会话',
+            t3ReadonlyHostUnavailableReason: '当前宿主未装配只读会话端口，无法连接已配对的电脑。',
+            t3ReadonlyHostUnavailableNextStep:
+              '请在手机应用的移动端打开此页面；浏览器与桌面端仅提供配对入口。',
+            t3ReadonlyPortErrorLabel: '无法读取配对会话状态',
+            t3ReadonlyPortErrorReason: '读取本机配对会话时发生错误，无法确认会话是否可用。',
+            t3ReadonlyPortErrorNextStep: '请检查本机安全存储后重试，或重新配对。',
           },
         },
         panel: {
@@ -623,6 +654,7 @@ async function mountHost(
     pairingStore?: MobilePairingSessionStore | null;
     pairingParser?: ReturnType<typeof createPairingInviteParser> | null;
     pairingHandshake?: MobilePairingHandshakePort | null;
+    t3SessionPort?: MobileT3ReadOnlySessionPort | null;
   },
 ) {
   const pinia = createPinia();
@@ -658,6 +690,9 @@ async function mountHost(
           : {}),
         ...(options?.pairingHandshake
           ? { [MOBILE_PAIRING_HANDSHAKE_KEY as symbol]: options.pairingHandshake }
+          : {}),
+        ...(options?.t3SessionPort
+          ? { [MOBILE_T3_SESSION_PORT_KEY as symbol]: options.t3SessionPort }
           : {}),
       },
       stubs: {
@@ -2260,5 +2295,232 @@ describe('MobileShell slice 6 — enablement and narrow-width acceptance', () =>
     const electron = await mountHost('/');
     expect(electron.wrapper.find('[data-testid="desktop-shell-probe"]').exists()).toBe(true);
     expect(electron.wrapper.find('[data-testid="mobile-shell"]').exists()).toBe(false);
+  });
+});
+
+describe('MobileAiGuidePage C-a-4b — read-only T3 session availability', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+  });
+
+  const READY: MobileT3SessionAvailability = {
+    binding: {
+      binding: {
+        baseUrl: 'http://192.168.1.20:4001',
+        environmentId: 'environment-a',
+        identityId: 'identity-a',
+        profileId: 'profile-a',
+        grantId: 'grant-a',
+        label: 'Desktop A',
+      },
+      generation: 2,
+    },
+    unavailable: null,
+  };
+
+  function staticPort(availability: MobileT3SessionAvailability): MobileT3ReadOnlySessionPort {
+    return {
+      resolveSession: async () => availability,
+      getBinding: async () => (availability.binding ? availability.binding : null),
+      getScopes: async () => ['orchestration:read'],
+      validateSession: async () => ({ valid: true, hasReadScope: true }),
+      requestRpcTicket: async () => {
+        throw new Error('not used');
+      },
+      getRpcSocketUrl: async () => 'ws://192.168.1.20:4001/ws',
+    };
+  }
+
+  async function mountGuide(port?: MobileT3ReadOnlySessionPort | null) {
+    return mountHost(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      {
+        pairingStore: createTestPairingStore().store,
+        pairingParser: createTestPairingParser(),
+        t3SessionPort: port,
+      },
+    );
+  }
+
+  it('shows the ready read-only state without any send, approval or command entry', async () => {
+    const { wrapper } = await mountGuide(staticPort(READY));
+    const panel = wrapper.get('[data-testid="mobile-ai-t3-readonly"]');
+    expect(panel.attributes('data-t3-readonly-state')).toBe('ready');
+    expect(panel.attributes('data-t3-readonly-reason')).toBeUndefined();
+    expect(wrapper.get('[data-testid="mobile-ai-t3-readonly-label"]').text()).toBe(
+      '只读会话已就绪',
+    );
+    expect(wrapper.get('[data-testid="mobile-ai-t3-readonly-reason"]').text()).toContain(
+      'orchestration:read',
+    );
+    expect(wrapper.get('[data-testid="mobile-ai-t3-readonly-next-step"]').text()).toContain(
+      '仅支持只读查看',
+    );
+    // No write-action surface exists; the read-only panel has no controls/inputs.
+    expect(panel.find('textarea').exists()).toBe(false);
+    expect(panel.find('input').exists()).toBe(false);
+    expect(panel.find('button').exists()).toBe(false);
+    expect(panel.find('[contenteditable="true"]').exists()).toBe(false);
+    for (const node of wrapper.findAll('[data-testid]')) {
+      const id = node.attributes('data-testid') ?? '';
+      expect(id).not.toMatch(/send|approve|dispatch|command/i);
+    }
+  });
+
+  it.each([
+    [
+      'unpaired',
+      { binding: null, unavailable: 'unpaired' } as const,
+      'unpaired',
+      '尚未配对电脑',
+      '还没有已配对电脑的会话记录',
+      '请先在电脑上生成配对码',
+    ],
+    [
+      'pending',
+      { binding: null, unavailable: 'pending' } as const,
+      'pending',
+      '配对兑换中',
+      '尚未与电脑完成兑换',
+      '请等待兑换完成',
+    ],
+    [
+      'expired',
+      { binding: null, unavailable: 'expired' } as const,
+      'expired',
+      '配对会话已过期',
+      '已超过有效期',
+      '重新生成配对码',
+    ],
+    [
+      'invalid',
+      { binding: null, unavailable: 'invalid' } as const,
+      'invalid',
+      '配对会话已失效',
+      '标记为无效',
+      '重新生成配对码',
+    ],
+    [
+      'scope-missing',
+      { binding: null, unavailable: 'scope-missing' } as const,
+      'permission-required',
+      '配对权限不足',
+      '缺少 orchestration:read 只读权限',
+      '重新完成配对',
+    ],
+    [
+      'account-mismatch',
+      { binding: null, unavailable: 'account-mismatch' } as const,
+      'permission-required',
+      '配对账号不匹配',
+      '属于其他账号',
+      '使用当前账号在电脑上重新配对',
+    ],
+  ] as const)(
+    'shows explicit reason and next step for %s',
+    async (_name, availability, state, label, reasonText, nextStepText) => {
+      const { wrapper } = await mountGuide(staticPort(availability));
+      const panel = wrapper.get('[data-testid="mobile-ai-t3-readonly"]');
+      expect(panel.attributes('data-t3-readonly-state')).toBe(state);
+      expect(panel.attributes('data-t3-readonly-reason')).toBe(availability.unavailable);
+      expect(wrapper.get('[data-testid="mobile-ai-t3-readonly-label"]').text()).toBe(label);
+      expect(wrapper.get('[data-testid="mobile-ai-t3-readonly-reason"]').text()).toContain(
+        reasonText,
+      );
+      expect(wrapper.get('[data-testid="mobile-ai-t3-readonly-next-step"]').text()).toContain(
+        nextStepText,
+      );
+    },
+  );
+
+  it('reports a missing host port as unavailable without exposing thrown error text', async () => {
+    const host = await mountGuide(null);
+    expect(
+      host.wrapper
+        .get('[data-testid="mobile-ai-t3-readonly"]')
+        .attributes('data-t3-readonly-state'),
+    ).toBe('unavailable');
+    expect(
+      host.wrapper
+        .get('[data-testid="mobile-ai-t3-readonly"]')
+        .attributes('data-t3-readonly-reason'),
+    ).toBe('host-unavailable');
+    expect(host.wrapper.get('[data-testid="mobile-ai-t3-readonly-label"]').text()).toBe(
+      '当前宿主不支持只读会话',
+    );
+
+    const failing: MobileT3ReadOnlySessionPort = {
+      ...staticPort(READY),
+      resolveSession: async () => {
+        throw new Error('accessToken=late-secret-value&ticket=secret-ticket');
+      },
+    };
+    const failed = await mountGuide(failing);
+    const panel = failed.wrapper.get('[data-testid="mobile-ai-t3-readonly"]');
+    expect(panel.attributes('data-t3-readonly-state')).toBe('unavailable');
+    expect(panel.attributes('data-t3-readonly-reason')).toBe('port-error');
+    expect(failed.wrapper.get('[data-testid="mobile-ai-guide"]').text()).not.toContain(
+      'late-secret-value',
+    );
+    expect(failed.wrapper.get('[data-testid="mobile-ai-guide"]').text()).not.toContain(
+      'secret-ticket',
+    );
+  });
+
+  it('clears old availability on account switch and ignores a late response', async () => {
+    const first = deferred<MobileT3SessionAvailability>();
+    const second = deferred<MobileT3SessionAvailability>();
+    const calls: number[] = [];
+    const port: MobileT3ReadOnlySessionPort = {
+      ...staticPort(READY),
+      resolveSession: () => {
+        calls.push(calls.length + 1);
+        return calls.length === 1 ? first.promise : second.promise;
+      },
+    };
+    const { wrapper } = await mountHost(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      {
+        pairingStore: createTestPairingStore().store,
+        pairingParser: createTestPairingParser(),
+        t3SessionPort: port,
+      },
+    );
+    expect(calls).toHaveLength(1);
+
+    useAuthenticationStore().hydrateCloudSession({
+      ...signedInSession(),
+      account: { ...signedInSession().account, id: 'account-2' },
+      session: { id: 'session-2', expiresAt: '2099-01-01T00:00:00.000Z' },
+    });
+    await flushPromises();
+    expect(calls).toHaveLength(2);
+
+    second.resolve({ binding: null, unavailable: 'unpaired' });
+    await flushPromises();
+    const panel = wrapper.get('[data-testid="mobile-ai-t3-readonly"]');
+    expect(panel.attributes('data-t3-readonly-state')).toBe('unpaired');
+    expect(panel.attributes('data-t3-readonly-reason')).toBe('unpaired');
+
+    // A late response from the old account must not overwrite the new state.
+    first.resolve(READY);
+    await flushPromises();
+    expect(panel.attributes('data-t3-readonly-state')).toBe('unpaired');
+    expect(panel.attributes('data-t3-readonly-reason')).toBe('unpaired');
+  });
+
+  it('keeps the page and view free of write-action APIs', () => {
+    const pageSource = readFileSync(resolve(__dirname, './MobileAiGuidePage.vue'), 'utf8');
+    const viewSource = readFileSync(resolve(__dirname, './mobile-ai-pairing-view.ts'), 'utf8');
+    for (const source of [pageSource, viewSource]) {
+      expect(source).not.toContain('dispatchCommand');
+      expect(source).not.toContain('orchestration.dispatchCommand');
+    }
   });
 });
