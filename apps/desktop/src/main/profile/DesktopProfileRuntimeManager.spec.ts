@@ -1453,7 +1453,7 @@ describe('DesktopProfileRuntimeManager', () => {
     try {
       const invite = await runtime.createMobilePairingInvite(id, generation, { label: 'Phone' });
       expect(first.pairing.createGrant).toHaveBeenCalledWith({
-        scopes: ['orchestration:read'],
+        scopes: ['orchestration:read', 'orchestration:operate'],
         label: 'Phone',
       });
       const payload = decodeMobilePairingInvite(invite.code);
@@ -1482,7 +1482,10 @@ describe('DesktopProfileRuntimeManager', () => {
 
       const grants = await runtime.listMobilePairingGrants(id, generation);
       expect(grants).toHaveLength(1);
-      expect(grants[0]).toMatchObject({ id: 'grant-1', scopes: ['orchestration:read'] });
+      expect(grants[0]).toMatchObject({
+        id: 'grant-1',
+        scopes: ['orchestration:read', 'orchestration:operate'],
+      });
       expect(JSON.stringify(grants)).not.toContain('CREDENTIAL_SECRET_1');
       expect(await runtime.revokeMobilePairingGrant(id, generation, 'grant-1')).toBe(true);
       expect(await runtime.listMobilePairingGrants(id, generation)).toEqual([]);
@@ -1522,6 +1525,42 @@ describe('DesktopProfileRuntimeManager', () => {
     });
     expect(status).toEqual({ profileId: id, remoteAccessEnabled: false, lanBaseUrls: [] });
     expect(await runtime.listMobilePairingGrants(id, generation)).toEqual([]);
+  });
+
+  it('refuses to mint an invite when the adapter widens the restricted scope set', async () => {
+    const { descriptor } = await openSeeded();
+    const id = descriptor.profileId;
+    const generation = runtime.getProfileGeneration();
+    await runtime.setMobilePairingRemoteAccess(id, generation, true);
+    const widened = fakeT3Connection();
+    widened.pairing.profileId = id;
+    widened.pairing.identityId = descriptor.localOwnerId;
+    widened.pairing.createGrant.mockImplementationOnce(async (input) => {
+      const grant = {
+        id: 'grant-wide',
+        credential: 'CREDENTIAL_WIDE_SECRET',
+        scopes: [...input.scopes, 'settings:write'],
+        profileId: widened.pairing.profileId,
+        identityId: widened.pairing.identityId,
+        environmentId: widened.pairing.environmentId,
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      };
+      widened.grants.set(grant.id, {
+        id: grant.id,
+        credential: grant.credential,
+        scopes: grant.scopes,
+        createdAt: '2026-12-23T12:00:00.000Z',
+        expiresAt: grant.expiresAt,
+      });
+      return grant;
+    });
+    vi.mocked(openDesktopT3).mockResolvedValueOnce(
+      widened.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+    );
+    await expect(runtime.createMobilePairingInvite(id, generation)).rejects.toMatchObject({
+      code: 'PAIRING_SCOPE_REJECTED',
+    });
+    expect(widened.pairing.revokeGrant).toHaveBeenCalledWith('grant-wide');
   });
 
   it('revokes all unconsumed grants on lock/deactivation', async () => {
