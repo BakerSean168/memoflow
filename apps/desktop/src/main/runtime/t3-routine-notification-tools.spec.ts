@@ -158,6 +158,7 @@ describe('T3 routine/notification tools', () => {
 
   it('creates an owned routine through the write owner with the canonical receipt contract', async () => {
     const { invoke, caller, sql, ask } = fixture();
+    const startDate = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     const receipt = await invoke(
       'routine_create',
       {
@@ -167,7 +168,7 @@ describe('T3 routine/notification tools', () => {
           type: 'WallClock',
           localTime: '09:00',
           timeZone: 'Asia/Shanghai',
-          startDate: '2026-12-23',
+          startDate,
         },
       },
       caller,

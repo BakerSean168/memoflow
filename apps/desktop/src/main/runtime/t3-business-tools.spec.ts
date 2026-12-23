@@ -1783,6 +1783,7 @@ describe('T3 Routine and Notification business tools', () => {
 
   it('creates an owned Routine through the confirmed owner write', async () => {
     const { invoke, caller, ask, sql } = routineFixture();
+    const startDate = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     await expect(
       invoke(
         'routine_create',
@@ -1793,7 +1794,7 @@ describe('T3 Routine and Notification business tools', () => {
             type: 'WallClock',
             localTime: '09:00',
             timeZone: 'Asia/Shanghai',
-            startDate: '2026-12-23',
+            startDate,
           },
         },
         caller,
