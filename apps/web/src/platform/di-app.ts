@@ -42,6 +42,7 @@ import {
   MOBILE_PAIRING_STORE_KEY,
   MOBILE_PAIRING_PARSER_KEY,
   MOBILE_PAIRING_DEEPLINK_KEY,
+  MOBILE_PAIRING_HANDSHAKE_KEY,
   defaultModuleCapsules,
   useAuthenticationStore,
   ACCOUNT_AVATAR_STORE_KEY,
@@ -54,6 +55,8 @@ import { getWebRuntime } from './mobile/runtime';
 import { createOfflineService } from './mobile/offline/offline-service';
 import { createWebPairingCredentialStore } from './mobile/pairing-credential-store';
 import { createPairingInviteParser } from './mobile/pairing-invite';
+import { createPairingHttpTransport } from './mobile/pairing-http';
+import { createMobilePairingHandshake } from './mobile/pairing-handshake';
 import {
   PAIRING_AI_GUIDE_LOCATION,
   createPairingDeepLinkPort,
@@ -204,6 +207,12 @@ export function installAppServices(app: App): void {
   // 浏览器端仅内存、不持久化；credential 不进 localStorage/日志）。
   const pairingCredentialStore = createWebPairingCredentialStore();
   app.provide(MOBILE_PAIRING_STORE_KEY, pairingCredentialStore);
+  // #1690 B2-b2-3：引导页只调用握手服务既有接口；真实传输/单 fly 合并由服务负责。
+  const pairingHandshake = createMobilePairingHandshake({
+    store: pairingCredentialStore,
+    transport: createPairingHttpTransport(),
+  });
+  app.provide(MOBILE_PAIRING_HANDSHAKE_KEY, pairingHandshake);
   // #1690 B2-b：配对码严格解析端口（格式错误/已过期/字段缺失分类，不静默）。
   app.provide(MOBILE_PAIRING_PARSER_KEY, createPairingInviteParser());
   // #1690 B2-b3：配对深链（memoflow://pair?code=...）结果端口；合法邀请写入同一
@@ -233,6 +242,7 @@ export function installAppServices(app: App): void {
       throw result.error;
     }
     if (!result.ok) await runtime.persistToken(null);
+    pairingHandshake.disconnect();
     await shutdownMobileTaskOffline().catch(() => undefined);
     clearWebServerStateIdentity(authStore.getIdentityId ?? '');
     authStore.reset();
