@@ -223,6 +223,78 @@ export const MOBILE_PAIRING_STORE_KEY: InjectionKey<MobilePairingSessionStore> =
 );
 
 /**
+ * Narrow page-facing pairing handshake port (#1690 B2-b2-3).
+ *
+ * The host provides the real `MobilePairingHandshake` service (B2-b2-2); the
+ * guide page only calls these four existing actions, never raw transport or
+ * storage. Outcomes are secret-free projections.
+ */
+export type MobilePairingHandshakeFailureReason = 'expired' | 'rejected' | 'exchange-unknown';
+
+export type MobilePairingHandshakeCode =
+  | 'native-unavailable'
+  | 'permission-denied'
+  | 'environment-unreachable'
+  | 'environment-mismatch'
+  | 'protocol-mismatch'
+  | 'invalid-target'
+  | 'redirect-rejected'
+  | 'environment-rejected'
+  | 'environment-invalid'
+  | 'expired-invite'
+  | 'expired-session'
+  | 'invalid-record'
+  | 'pending-restart'
+  | 'pending-storage-failed'
+  | 'exchange-uncertain'
+  | 'exchange-rejected'
+  | 'session-save-failed'
+  | 'session-verify-retryable'
+  | 'session-verify-rejected'
+  | 'storage-error'
+  | 'transport-error';
+
+export interface MobilePairingSessionSummary {
+  readonly baseUrl: string;
+  readonly environmentId: string;
+  readonly identityId: string;
+  readonly profileId: string;
+  readonly grantId: string;
+  readonly label?: string;
+  readonly scopes: readonly string[];
+  readonly sessionExpiresAt: string;
+}
+
+export type MobilePairingHandshakeOutcome =
+  | { readonly status: 'ready'; readonly session: MobilePairingSessionSummary }
+  | { readonly status: 'cancelled' }
+  | { readonly status: 'unpaired' }
+  | { readonly status: 'identity-unresolved' }
+  | { readonly status: 'unavailable'; readonly code: 'native-unavailable' }
+  | { readonly status: 'permission-required'; readonly code: 'permission-denied' }
+  | { readonly status: 'retryable'; readonly code: MobilePairingHandshakeCode }
+  | {
+      readonly status: 'invalid';
+      readonly reason: MobilePairingHandshakeFailureReason;
+      readonly code: MobilePairingHandshakeCode;
+    }
+  | {
+      readonly status: 'new-invite-required';
+      readonly reason: MobilePairingHandshakeFailureReason;
+      readonly code: MobilePairingHandshakeCode;
+    };
+
+export interface MobilePairingHandshakePort {
+  connect(scope: PairingScope): Promise<MobilePairingHandshakeOutcome>;
+  retry(scope: PairingScope): Promise<MobilePairingHandshakeOutcome>;
+  disconnect(): void;
+  forget(scope: PairingScope): Promise<void>;
+}
+
+export const MOBILE_PAIRING_HANDSHAKE_KEY: InjectionKey<MobilePairingHandshakePort> =
+  Symbol('MobilePairingHandshake');
+
+/**
  * @deprecated Legacy v1 store port shape kept only for existing host/test doubles
  * that have not migrated to `MobilePairingSessionStore`. New production code
  * must use `MOBILE_PAIRING_STORE_KEY` / `MobilePairingSessionStore`.
