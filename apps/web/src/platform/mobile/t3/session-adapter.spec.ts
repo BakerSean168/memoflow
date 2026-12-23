@@ -742,7 +742,7 @@ describe('mobile T3 session adapter secrets and errors', () => {
   });
 });
 
-describe('mobile T3 session adapter read-only surface', () => {
+describe('mobile T3 session adapter port surface (writes owned by channel/commands)', () => {
   it('exposes only the MobileT3SessionPort methods plus resolveSession', () => {
     const { adapter } = createHarness({ records: [sessionRecord()] });
     expect(Object.keys(adapter).sort()).toEqual([...MOBILE_T3_SESSION_ADAPTER_SURFACE].sort());
@@ -754,7 +754,7 @@ describe('mobile T3 session adapter read-only surface', () => {
     expect(Object.keys(MOBILE_T3_SESSION_ADAPTER_SURFACE).sort()).not.toContain('dispatchCommand');
   });
 
-  it('never contains a command-dispatch, send or approval call', async () => {
+  it('keeps writes out of the adapter: commands live in channel.ts/commands.ts, not here', async () => {
     const fs = await import('node:fs/promises');
     const path = await import('node:path');
     const source = await fs.readFile(
@@ -766,7 +766,7 @@ describe('mobile T3 session adapter read-only surface', () => {
     expect(source).not.toMatch(/\b(?:sendMessage|approve|approval|reject|deny|submit)\s*[(:]/u);
   });
 
-  it('drives the C-a-2 channel read-only with the real adapter', async () => {
+  it('drives the channel subscribe session with the real adapter (no write until called)', async () => {
     const { adapter } = createHarness({ records: [sessionRecord()] });
     const subscriptionCalls: string[] = [];
     const connectCalls: string[] = [];
@@ -827,7 +827,8 @@ describe('mobile T3 session adapter read-only surface', () => {
     expect(subscriptionCalls).toEqual(['subscribeShell:{}']);
     expect(subscriptionCalls.join(' ')).not.toContain('dispatchCommand');
     await channel.stop();
-    // The adapter surface itself is still read-only.
+    // The adapter port itself still exposes no write/dispatch method; the
+    // channel owns the whitelisted commands.
     for (const forbidden of MOBILE_T3_SESSION_ADAPTER_FORBIDDEN_SURFACE) {
       expect((adapter as unknown as Record<string, unknown>)[forbidden]).toBeUndefined();
     }
@@ -934,5 +935,125 @@ describe('mobile T3 session adapter read-only surface', () => {
     expect(typeof port.requestRpcTicket).toBe('function');
     expect(typeof port.getRpcSocketUrl).toBe('function');
     void (null as unknown as MobileT3RpcTicket);
+  });
+});
+
+describe('mobile T3 session adapter + channel write authorization (C-a-3b)', () => {
+  it('allows a dual-scope live session to send and approval only through the channel whitelist', async () => {
+    const { adapter } = createHarness({
+      records: [sessionRecord({ scopes: [MOBILE_T3_READ_SCOPE, 'orchestration:operate'] })],
+    });
+    const dispatchCalls: Array<Record<string, unknown>> = [];
+    const shellQueue: unknown[] = [];
+    let wake: (() => void) | null = null;
+    const iterable: AsyncIterable<unknown> = {
+      [Symbol.asyncIterator]() {
+        return {
+          async next(): Promise<IteratorResult<unknown>> {
+            for (;;) {
+              if (shellQueue.length > 0) return { value: shellQueue.shift(), done: false };
+              await new Promise<void>((resolve) => {
+                wake = resolve;
+              });
+            }
+          },
+        };
+      },
+    };
+    const channel = createMobileT3Channel({
+      sessionPort: adapter,
+      sessionFactory: {
+        async connect() {
+          return {
+            ready: Promise.resolve(undefined),
+            initialConfig: Promise.resolve({ environment: { environmentId: 'environment-a' } }),
+            client: {
+              'orchestration.subscribeShell': () => iterable,
+              'orchestration.subscribeThread': () => iterable,
+              'orchestration.dispatchCommand': async (command) => {
+                dispatchCalls.push(command as Record<string, unknown>);
+                return { sequence: 1 };
+              },
+            },
+          };
+        },
+      },
+      createWebSocketConstructor: () => class {} as never,
+    });
+    const started = channel.start();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    shellQueue.push({ kind: 'snapshot', snapshot: { snapshotSequence: 1, threads: [] } });
+    wake?.();
+    await started;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(channel.getSnapshot().state).toBe('online');
+
+    const sent = await channel.sendMessage('thread-1', 'hello');
+    expect(sent.ok).toBe(true);
+    expect(dispatchCalls).toHaveLength(1);
+    expect(dispatchCalls[0]).toMatchObject({
+      type: 'message.dispatch',
+      text: 'hello',
+      attachments: [],
+    });
+    await channel.stop();
+  });
+
+  it('denies writes on a legacy read-only record while keeping read access', async () => {
+    const { adapter } = createHarness({ records: [sessionRecord()] });
+    const sendResult = await (async () => {
+      const dispatchCalls: Array<Record<string, unknown>> = [];
+      const shellQueue: unknown[] = [];
+      let wake: (() => void) | null = null;
+      const iterable: AsyncIterable<unknown> = {
+        [Symbol.asyncIterator]() {
+          return {
+            async next(): Promise<IteratorResult<unknown>> {
+              for (;;) {
+                if (shellQueue.length > 0) return { value: shellQueue.shift(), done: false };
+                await new Promise<void>((resolve) => {
+                  wake = resolve;
+                });
+              }
+            },
+          };
+        },
+      };
+      const channel = createMobileT3Channel({
+        sessionPort: adapter,
+        sessionFactory: {
+          async connect() {
+            return {
+              ready: Promise.resolve(undefined),
+              initialConfig: Promise.resolve({ environment: { environmentId: 'environment-a' } }),
+              client: {
+                'orchestration.subscribeShell': () => iterable,
+                'orchestration.subscribeThread': () => iterable,
+                'orchestration.dispatchCommand': async (command) => {
+                  dispatchCalls.push(command as Record<string, unknown>);
+                  return { sequence: 1 };
+                },
+              },
+            };
+          },
+        },
+        createWebSocketConstructor: () => class {} as never,
+      });
+      const started = channel.start();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      shellQueue.push({ kind: 'snapshot', snapshot: { snapshotSequence: 1, threads: [] } });
+      wake?.();
+      await started;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(channel.getSnapshot().state).toBe('online');
+      const result = await channel.sendMessage('thread-1', 'hello');
+      expect(dispatchCalls).toHaveLength(0);
+      await channel.stop();
+      return result;
+    })();
+    expect(sendResult).toMatchObject({ ok: false, error: { code: 'permission-insufficient' } });
+    for (const secret of SECRETS) {
+      expect(JSON.stringify(sendResult)).not.toContain(secret);
+    }
   });
 });

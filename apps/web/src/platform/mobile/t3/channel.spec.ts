@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   createMobileT3Channel,
-  MOBILE_T3_FORBIDDEN_RPC_METHODS,
   MOBILE_T3_RPC_METHODS,
   MOBILE_T3_SECRET_QUERY_PARAMS,
   type MobileT3Channel,
@@ -20,7 +19,11 @@ import {
   type MobileT3SessionValidationResult,
 } from './session-port';
 import type { PairingBinding } from '@memoflow/app-vue/web-core';
-import { MOBILE_T3_READ_SCOPE } from './channel-types';
+import {
+  MOBILE_T3_ACTION_ERROR_MESSAGES,
+  MOBILE_T3_READ_SCOPE,
+  MOBILE_T3_USER_INPUT_DESKTOP_HINT,
+} from './channel-types';
 
 const BINDING: PairingBinding = {
   baseUrl: 'http://192.168.1.20:4001',
@@ -102,36 +105,87 @@ interface FakeSession {
   readonly session: MobileT3RpcSessionLike;
   readonly shellCalls: Array<Record<string, unknown>>;
   readonly threadCalls: Array<Record<string, unknown>>;
+  readonly dispatchCalls: Array<Record<string, unknown>>;
   readonly shell: PushStream<unknown>;
   readonly threads: Record<string, PushStream<unknown>>;
   readonly ready: Deferred<unknown>;
   readonly initialConfig: Deferred<unknown>;
+  /** What the fake `orchestration.dispatchCommand` resolves to (default `{ sequence: 1 }`). */
+  dispatchResult: unknown;
+  /** When set, `orchestration.dispatchCommand` rejects with this value. */
+  dispatchError: unknown;
+  /** When set, dispatch waits for this promise before settling. */
+  dispatchGate: Promise<void> | null;
+  closed: boolean;
 }
 
 function createFakeSession(): FakeSession {
   const shellCalls: Array<Record<string, unknown>> = [];
   const threadCalls: Array<Record<string, unknown>> = [];
+  const dispatchCalls: Array<Record<string, unknown>> = [];
   const shell = pushStream<unknown>();
   const threads: Record<string, PushStream<unknown>> = {};
   const ready = deferred<unknown>();
   const initialConfig = deferred<unknown>();
-  const session: MobileT3RpcSessionLike = {
-    ready: ready.promise,
-    initialConfig: initialConfig.promise,
-    client: {
-      'orchestration.subscribeShell': (input) => {
-        shellCalls.push(input);
-        return shell.iterable;
+  const state: {
+    dispatchResult: unknown;
+    dispatchError: unknown;
+    dispatchGate: Promise<void> | null;
+  } = { dispatchResult: { sequence: 1 }, dispatchError: null, dispatchGate: null };
+  const fake: FakeSession = {
+    session: {
+      ready: ready.promise,
+      initialConfig: initialConfig.promise,
+      client: {
+        'orchestration.subscribeShell': (input) => {
+          shellCalls.push(input);
+          return shell.iterable;
+        },
+        'orchestration.subscribeThread': (input) => {
+          threadCalls.push(input);
+          const threadId = String(input.threadId);
+          threads[threadId] ??= pushStream<unknown>();
+          return threads[threadId].iterable;
+        },
+        'orchestration.dispatchCommand': async (command) => {
+          dispatchCalls.push(command as Record<string, unknown>);
+          if (state.dispatchGate) await state.dispatchGate;
+          if (state.dispatchError) throw state.dispatchError;
+          return state.dispatchResult;
+        },
       },
-      'orchestration.subscribeThread': (input) => {
-        threadCalls.push(input);
-        const threadId = String(input.threadId);
-        threads[threadId] ??= pushStream<unknown>();
-        return threads[threadId].iterable;
+      close: async () => {
+        fake.closed = true;
       },
     },
+    shellCalls,
+    threadCalls,
+    dispatchCalls,
+    shell,
+    threads,
+    ready,
+    initialConfig,
+    get dispatchResult() {
+      return state.dispatchResult;
+    },
+    set dispatchResult(value: unknown) {
+      state.dispatchResult = value;
+    },
+    get dispatchError() {
+      return state.dispatchError;
+    },
+    set dispatchError(value: unknown) {
+      state.dispatchError = value;
+    },
+    get dispatchGate() {
+      return state.dispatchGate;
+    },
+    set dispatchGate(value: Promise<void> | null) {
+      state.dispatchGate = value;
+    },
+    closed: false,
   };
-  return { session, shellCalls, threadCalls, shell, threads, ready, initialConfig };
+  return fake;
 }
 
 interface FakePortOptions {
@@ -610,14 +664,15 @@ describe('mobile T3 RPC channel cleanup and secrets', () => {
     await channel.stop();
   });
 
-  it('exposes no write, approval or command dispatch surface', async () => {
+  it('keeps the generic RPC client private and only exposes the whitelisted write methods', async () => {
     expect(Object.keys(MOBILE_T3_RPC_METHODS).sort()).toEqual([
+      'dispatchCommand',
       'subscribeShell',
       'subscribeThread',
     ]);
-    expect(Object.values(MOBILE_T3_RPC_METHODS)).not.toContain(MOBILE_T3_FORBIDDEN_RPC_METHODS[0]);
 
-    // Drive a full connect + select and assert no forbidden method was called.
+    // Drive a full connect + select and assert no dispatch happened until a
+    // whitelisted command method is called.
     const invoked: string[] = [];
     const session = createFakeSession();
     const proxyClient = new Proxy(session.session.client as object, {
@@ -655,12 +710,429 @@ describe('mobile T3 RPC channel cleanup and secrets', () => {
       'orchestration.subscribeThread',
     ]);
     expect(invoked).not.toContain('orchestration.dispatchCommand');
-    for (const method of MOBILE_T3_FORBIDDEN_RPC_METHODS) {
-      expect(invoked).not.toContain(method);
-    }
+    // The private dispatchCommand helper is not part of the public surface.
     expect(typeof (channel as unknown as Record<string, unknown>).dispatchCommand).toBe(
       'undefined',
     );
+    expect(Object.keys(channel).sort()).toEqual(
+      expect.arrayContaining([
+        'getSnapshot',
+        'subscribe',
+        'start',
+        'selectThread',
+        'reconnect',
+        'stop',
+        'sendMessage',
+        'respondToApproval',
+      ]),
+    );
     await channel.stop();
+  });
+});
+describe('mobile T3 channel whitelisted writes (C-a-3b)', () => {
+  const approvalProjection = (status: 'pending' | 'resolved' | 'expired' | 'cancelled') => ({
+    thread: { id: 'thread-1' },
+    runs: [],
+    runtimeRequests: [
+      {
+        id: 'req-1',
+        kind: 'tool_call',
+        status,
+        responseCapability: { type: 'live' },
+        createdAt: '2026-12-23T00:00:00.000Z',
+      },
+    ],
+    turnItems: [
+      {
+        id: 'item-1',
+        type: 'approval_request',
+        requestId: 'req-1',
+        prompt: 'Run npm test',
+        reason: 'tool',
+        appName: 'shell',
+      },
+    ],
+  });
+  const userInputProjection = () => ({
+    thread: { id: 'thread-1' },
+    runs: [],
+    runtimeRequests: [
+      {
+        id: 'req-q',
+        kind: 'user_input',
+        status: 'pending',
+        responseCapability: { type: 'live' },
+        createdAt: '2026-12-23T00:00:00.000Z',
+      },
+    ],
+    turnItems: [
+      {
+        id: 'item-q',
+        type: 'user_input_request',
+        requestId: 'req-q',
+        questions: [{ id: 'q1', question: 'Which branch?' }],
+      },
+    ],
+  });
+
+  async function onlineThread(h: ReturnType<typeof harness>) {
+    const session = await startOnline(h, 3);
+    await h.channel.selectThread('thread-1');
+    await waitFor(() => session.threadCalls.length === 1, 'subscribeThread');
+    return session;
+  }
+
+  it('sends plain text with exact message.dispatch fields and start_immediately on an idle thread', async () => {
+    const h = harness({});
+    const session = await onlineThread(h);
+    const result = await h.channel.sendMessage('thread-1', 'hello mobile');
+    expect(result.ok).toBe(true);
+    expect(session.dispatchCalls).toHaveLength(1);
+    const command = session.dispatchCalls[0]!;
+    expect(Object.keys(command).sort()).toEqual([
+      'attachments',
+      'commandId',
+      'dispatchMode',
+      'messageId',
+      'text',
+      'threadId',
+      'type',
+    ]);
+    expect(command).toMatchObject({
+      type: 'message.dispatch',
+      threadId: 'thread-1',
+      text: 'hello mobile',
+      attachments: [],
+      dispatchMode: { type: 'start_immediately' },
+    });
+    expect(command.commandId).toBeTypeOf('string');
+    expect(command.messageId).toBeTypeOf('string');
+    for (const forbidden of [
+      'runtimeMode',
+      'modelSelection',
+      'permissions',
+      'permissionOverride',
+      'workspaceStrategy',
+      'provider',
+      'createdBy',
+      'creationSource',
+      'deliveryIntent',
+    ]) {
+      expect(command).not.toHaveProperty(forbidden);
+    }
+    await h.channel.stop();
+  });
+
+  it('uses queue_after_active while the thread is active', async () => {
+    const h = harness({});
+    const session = await onlineThread(h);
+    // Thread active per shell status.
+    session.shell.push({
+      kind: 'thread.patched',
+      sequence: 4,
+      location: 'active',
+      threadId: 'thread-1',
+      patch: { status: 'running' },
+    });
+    await waitFor(() => h.channel.getSnapshot().threads[0]?.status === 'running');
+    const result = await h.channel.sendMessage('thread-1', 'queued');
+    expect(result.ok).toBe(true);
+    expect(session.dispatchCalls[0]?.dispatchMode).toEqual({ type: 'queue_after_active' });
+    await h.channel.stop();
+  });
+
+  it('refuses sends when offline, without a thread, with empty text or without operate permission', async () => {
+    const h = harness({});
+    // Not started / offline.
+    const offline = await h.channel.sendMessage('thread-1', 'hi');
+    expect(offline).toMatchObject({ ok: false, error: { code: 'desktop-offline' } });
+    expect(JSON.stringify(offline)).not.toContain('Thread');
+
+    const session = await onlineThread(h);
+    const noThread = await h.channel.sendMessage('', 'hi');
+    expect(noThread).toMatchObject({ ok: false, error: { code: 'send-failed' } });
+    const blank = await h.channel.sendMessage('thread-1', '   ');
+    expect(blank).toMatchObject({ ok: false, error: { code: 'send-failed' } });
+    expect(session.dispatchCalls).toHaveLength(0);
+
+    // Legacy read-only pairing: requireOperateSession reports no operate scope.
+    const legacyPort = createFakePort({
+      operateValidation: { valid: true, hasReadScope: true, hasOperateScope: false },
+    });
+    const legacy = harness({ port: legacyPort });
+    await onlineThread(legacy);
+    const denied = await legacy.channel.sendMessage('thread-1', 'hi');
+    expect(denied).toMatchObject({
+      ok: false,
+      error: {
+        code: 'permission-insufficient',
+        message: MOBILE_T3_ACTION_ERROR_MESSAGES['permission-insufficient'],
+      },
+    });
+    expect(legacy.sessions[0]!.dispatchCalls).toHaveLength(0);
+    expect(legacy.channel.getSnapshot().lastActionError?.code).toBe('permission-insufficient');
+    await h.channel.stop();
+    await legacy.channel.stop();
+  });
+
+  it('rejects approval decisions outside accept/decline and forged/expired/handled requests', async () => {
+    const h = harness({});
+    const session = await onlineThread(h);
+    session.threads['thread-1']!.push({
+      kind: 'snapshot',
+      snapshotSequence: 1,
+      projection: approvalProjection('pending'),
+    });
+    await waitFor(() => h.channel.getSnapshot().pendingRequests?.approvals.length === 1);
+    expect(h.channel.getSnapshot().pendingRequests?.approvals[0]).toMatchObject({
+      requestId: 'req-1',
+      requestKind: 'tool_call',
+      canRespond: true,
+      responseCapability: 'live',
+    });
+
+    // acceptAlways / acceptForSession / fullAccessOverride are not represented as decisions.
+    const always = await h.channel.respondToApproval('thread-1', 'req-1', 'acceptAlways' as never);
+    expect(always).toMatchObject({ ok: false, error: { code: 'permission-insufficient' } });
+    expect(session.dispatchCalls).toHaveLength(0);
+
+    // Forged request id is refused as expired.
+    const forged = await h.channel.respondToApproval('thread-1', 'req-forged', 'accept');
+    expect(forged).toMatchObject({ ok: false, error: { code: 'approval-expired' } });
+    expect(session.dispatchCalls).toHaveLength(0);
+
+    // Resolved (handled on another device) request is reported as handled.
+    session.threads['thread-1']!.push({
+      kind: 'snapshot',
+      snapshotSequence: 2,
+      projection: approvalProjection('resolved'),
+    });
+    await waitFor(() => h.channel.getSnapshot().pendingRequests?.approvals.length === 0);
+    const handled = await h.channel.respondToApproval('thread-1', 'req-1', 'accept');
+    expect(handled).toMatchObject({ ok: false, error: { code: 'approval-already-handled' } });
+
+    // Expired request.
+    session.threads['thread-1']!.push({
+      kind: 'snapshot',
+      snapshotSequence: 3,
+      projection: approvalProjection('expired'),
+    });
+    await waitFor(() => h.channel.getSnapshot().selectedThread?.sequence === 3);
+    const expired = await h.channel.respondToApproval('thread-1', 'req-1', 'decline');
+    expect(expired).toMatchObject({ ok: false, error: { code: 'approval-expired' } });
+    expect(session.dispatchCalls).toHaveLength(0);
+    await h.channel.stop();
+  });
+
+  it('dispatches one exact runtime-request.respond command for a live pending approval', async () => {
+    const h = harness({});
+    const session = await onlineThread(h);
+    session.threads['thread-1']!.push({
+      kind: 'snapshot',
+      snapshotSequence: 1,
+      projection: approvalProjection('pending'),
+    });
+    await waitFor(() => h.channel.getSnapshot().pendingRequests?.approvals.length === 1);
+    const result = await h.channel.respondToApproval('thread-1', 'req-1', 'accept');
+    expect(result.ok).toBe(true);
+    expect(session.dispatchCalls).toHaveLength(1);
+    const command = session.dispatchCalls[0]!;
+    expect(Object.keys(command).sort()).toEqual([
+      'commandId',
+      'decision',
+      'requestId',
+      'threadId',
+      'type',
+    ]);
+    expect(command).toMatchObject({
+      type: 'runtime-request.respond',
+      threadId: 'thread-1',
+      requestId: 'req-1',
+      decision: 'accept',
+    });
+    for (const forbidden of [
+      'answers',
+      'acceptAlways',
+      'acceptForSession',
+      'fullAccessOverride',
+      'feedback',
+    ]) {
+      expect(command).not.toHaveProperty(forbidden);
+    }
+    await h.channel.stop();
+  });
+
+  it('shows user_input as a desktop-only hint and never as an answerable approval', async () => {
+    const h = harness({});
+    const session = await onlineThread(h);
+    session.threads['thread-1']!.push({
+      kind: 'snapshot',
+      snapshotSequence: 1,
+      projection: userInputProjection(),
+    });
+    await waitFor(() => h.channel.getSnapshot().pendingRequests?.userInputs.length === 1);
+    const pending = h.channel.getSnapshot().pendingRequests!;
+    expect(pending.approvals).toEqual([]);
+    expect(pending.userInputs[0]).toMatchObject({
+      requestId: 'req-q',
+      desktopHint: MOBILE_T3_USER_INPUT_DESKTOP_HINT,
+    });
+    const attempt = await h.channel.respondToApproval('thread-1', 'req-q', 'accept');
+    expect(attempt).toMatchObject({ ok: false, error: { code: 'permission-insufficient' } });
+    expect(session.dispatchCalls).toHaveLength(0);
+    await h.channel.stop();
+  });
+
+  it('dispatches only once for rapid repeated send taps and blocks duplicate submit while in flight', async () => {
+    const h = harness({});
+    const session = await onlineThread(h);
+    const gate = deferred<void>();
+    session.dispatchGate = gate.promise;
+    const first = h.channel.sendMessage('thread-1', 'once');
+    // Wait until the first send is actually in flight at the dispatch seam.
+    await waitFor(() => session.dispatchCalls.length === 1, 'first dispatch');
+    const duplicate = await h.channel.sendMessage('thread-1', 'once');
+    expect(duplicate).toMatchObject({
+      ok: false,
+      error: { code: 'result-unknown' },
+      retryable: true,
+    });
+    expect(session.dispatchCalls).toHaveLength(1);
+    gate.resolve();
+    expect(await first).toMatchObject({ ok: true });
+    expect(session.dispatchCalls).toHaveLength(1);
+    await h.channel.stop();
+  });
+
+  it('keeps the id group on an unknown send outcome and reuses it only on explicit retry', async () => {
+    const h = harness({});
+    const session = await onlineThread(h);
+    session.dispatchError = { _tag: 'RpcClientError', reason: 'transport' };
+    const lost = await h.channel.sendMessage('thread-1', 'hello');
+    expect(lost).toMatchObject({
+      ok: false,
+      error: {
+        code: 'result-unknown',
+        message: MOBILE_T3_ACTION_ERROR_MESSAGES['result-unknown'],
+      },
+      retryable: true,
+    });
+    expect(session.dispatchCalls).toHaveLength(1);
+    const firstCommand = session.dispatchCalls[0]!;
+
+    // Auto normalization never resends; only the explicit retry reuses the ids.
+    session.dispatchError = null;
+    const retried = await h.channel.sendMessage('thread-1', 'hello', { retry: true });
+    expect(retried).toMatchObject({ ok: true });
+    expect(session.dispatchCalls).toHaveLength(2);
+    expect(session.dispatchCalls[1]!.commandId).toBe(firstCommand.commandId);
+    expect(session.dispatchCalls[1]!.messageId).toBe(firstCommand.messageId);
+
+    // A brand new message gets a fresh id group.
+    await h.channel.sendMessage('thread-1', 'another');
+    expect(session.dispatchCalls).toHaveLength(3);
+    expect(session.dispatchCalls[2]!.commandId).not.toBe(firstCommand.commandId);
+    expect(session.dispatchCalls[2]!.messageId).not.toBe(firstCommand.messageId);
+    await h.channel.stop();
+  });
+
+  it('does not resend an approval whose outcome is unknown, and never flips the decision', async () => {
+    const h = harness({});
+    const session = await onlineThread(h);
+    session.threads['thread-1']!.push({
+      kind: 'snapshot',
+      snapshotSequence: 1,
+      projection: approvalProjection('pending'),
+    });
+    await waitFor(() => h.channel.getSnapshot().pendingRequests?.approvals.length === 1);
+    session.dispatchError = { _tag: 'RpcClientError', reason: 'transport' };
+    const first = await h.channel.respondToApproval('thread-1', 'req-1', 'accept');
+    expect(first).toMatchObject({ ok: false, error: { code: 'result-unknown' } });
+    session.dispatchError = null;
+    const opposite = await h.channel.respondToApproval('thread-1', 'req-1', 'decline');
+    expect(opposite).toMatchObject({ ok: false, error: { code: 'result-unknown' } });
+    expect(session.dispatchCalls).toHaveLength(1);
+    await h.channel.stop();
+  });
+
+  it('maps authorization failures and relay rejections to stable error codes without raw text', async () => {
+    const port = createFakePort({
+      operateValidation: { valid: true, hasReadScope: true, hasOperateScope: true },
+    });
+    const h = harness({ port });
+    const session = await onlineThread(h);
+    session.dispatchError = {
+      _tag: 'EnvironmentAuthorizationError',
+      message: 'token secret-1 denied',
+    };
+    const denied = await h.channel.sendMessage('thread-1', 'hi');
+    expect(denied).toMatchObject({ ok: false, error: { code: 'permission-insufficient' } });
+    expect(JSON.stringify(denied)).not.toContain('secret-1');
+
+    session.dispatchError = { _tag: 'RpcClientError', reason: 'transport' };
+    const unknown = await h.channel.sendMessage('thread-1', 'hi');
+    expect(unknown).toMatchObject({ ok: false, error: { code: 'result-unknown' } });
+    expect(JSON.stringify(h.channel.getSnapshot())).not.toContain('transport');
+
+    session.dispatchError = null;
+    session.dispatchResult = { sequence: 7 };
+    const ok = await h.channel.sendMessage('thread-1', 'hi');
+    expect(ok).toMatchObject({ ok: true, sequence: 7 });
+    expect(h.channel.getSnapshot().lastActionError).toBeNull();
+    await h.channel.stop();
+  });
+
+  it('drops a late write result from a superseded generation and never writes it to the UI', async () => {
+    const first = createFakeSession();
+    const second = createFakeSession();
+    const h = harness({ sessions: [first, second] });
+    const session = await onlineThread(h);
+    const gate = deferred<void>();
+    session.dispatchGate = gate.promise;
+    const pendingSend = h.channel.sendMessage('thread-1', 'old generation');
+    await waitFor(() => session.dispatchCalls.length === 1);
+
+    // Reconnect bumps to generation 2 before the old send settles.
+    second.ready.resolve(undefined);
+    second.initialConfig.resolve({});
+    await h.channel.reconnect();
+    second.shell.push(SNAPSHOT_ITEM(1));
+    await waitFor(
+      () => h.channel.getSnapshot().generation === 2 && h.channel.getSnapshot().state === 'online',
+    );
+    gate.resolve();
+    const late = await pendingSend;
+    expect(late).toMatchObject({ ok: false, error: { code: 'authorization-invalid' } });
+    expect(h.channel.getSnapshot().lastActionError?.code).toBe('authorization-invalid');
+    expect(second.dispatchCalls).toHaveLength(0);
+    await h.channel.stop();
+  });
+
+  it('reuses approval projection from snapshot and incremental runtime-request events', async () => {
+    const h = harness({});
+    const session = await onlineThread(h);
+    session.threads['thread-1']!.push({
+      kind: 'snapshot',
+      snapshotSequence: 4,
+      projection: approvalProjection('pending'),
+    });
+    await waitFor(() => h.channel.getSnapshot().pendingRequests?.approvals.length === 1);
+    session.threads['thread-1']!.push({
+      kind: 'event',
+      sequence: 5,
+      event: {
+        type: 'runtime-request.updated',
+        payload: {
+          id: 'req-1',
+          kind: 'tool_call',
+          status: 'resolved',
+          responseCapability: { type: 'live' },
+          createdAt: '2026-12-23T00:00:00.000Z',
+        },
+      },
+    });
+    await waitFor(() => h.channel.getSnapshot().pendingRequests?.approvals.length === 0);
+    expect(h.channel.getSnapshot().selectedThread?.sequence).toBe(5);
+    await h.channel.stop();
   });
 });

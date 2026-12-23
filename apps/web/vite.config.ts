@@ -2,6 +2,7 @@
 import { defineConfig, loadEnv, type HotUpdateOptions, type Plugin, type ProxyOptions } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
+import { existsSync, mkdirSync, readFileSync, copyFileSync } from 'node:fs';
 import path from 'node:path';
 import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 import {
@@ -320,6 +321,44 @@ export default defineConfig(({ mode, command }) => {
       // Tailwind CSS 4 plugin — handles CSS-first configuration. The small
       // adapter above is bundled-dev-only and leaves classic dev/build untouched.
       ...createTailwindPlugins(useBundledDev),
+      // #1690 C-a-3b: the pinned T3 mobile client artifact is built on demand
+      // into dist/t3-mobile (`tools/runtime/t3/build-mobile-client.mjs`). Plain
+      // browser builds ship without it; when present it is served as a static
+      // on-demand module (`/t3-mobile/client.mjs`) and never imported statically.
+      {
+        name: 'memoflow-mobile-t3-client-artifact',
+        configureServer(server) {
+          server.middlewares.use((req, res, next) => {
+            const url = req.url ?? '';
+            const pathname = url.split('?')[0] ?? url;
+            if (pathname !== '/t3-mobile/client.mjs' && pathname !== '/t3-mobile/revision') {
+              next();
+              return;
+            }
+            const file = path.resolve(workspaceRoot, 'dist', pathname.slice(1));
+            if (!existsSync(file)) {
+              res.statusCode = 404;
+              res.setHeader('content-type', 'text/plain; charset=utf-8');
+              res.end('client-unavailable');
+              return;
+            }
+            res.statusCode = 200;
+            res.setHeader('content-type', 'text/javascript; charset=utf-8');
+            res.end(readFileSync(file));
+          });
+        },
+        generateBundle() {
+          const sourceDir = path.resolve(workspaceRoot, 'dist/t3-mobile');
+          if (!existsSync(path.join(sourceDir, 'client.mjs'))) return;
+          const bundlePath = path.resolve(workspaceRoot, 'dist/apps/web/t3-mobile/client.mjs');
+          mkdirSync(path.dirname(bundlePath), { recursive: true });
+          copyFileSync(path.join(sourceDir, 'client.mjs'), bundlePath);
+          const revision = path.join(sourceDir, 'revision');
+          if (existsSync(revision)) {
+            copyFileSync(revision, path.join(path.dirname(bundlePath), 'revision'));
+          }
+        },
+      },
       nxReadySignal(),
     ].filter(Boolean),
     server: {

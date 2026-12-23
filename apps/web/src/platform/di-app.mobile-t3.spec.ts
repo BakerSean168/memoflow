@@ -1,12 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  MOBILE_T3_CHANNEL_KEY,
   MOBILE_T3_SESSION_PORT_KEY,
+  MOBILE_T3_WRITE_CHANNEL_KEY,
   type MobilePairingSessionStore,
   type PairingBinding,
   type PairingScope,
   type PairingSecretRecord,
 } from '@memoflow/app-vue/web-core';
-import { createMobileT3DiSessionPort, installMobileT3SessionPort } from './di-app';
+import {
+  createMobileT3DiSessionPort,
+  installMobileT3SessionPort,
+  installMobileT3WriteChannel,
+} from './di-app';
 import { createMobilePairingHandshake } from './mobile/pairing-handshake';
 import type { PairingHttpTransport } from './mobile/pairing-http';
 
@@ -466,5 +472,104 @@ describe('mobile T3 read-only DI wiring', () => {
     for (const secret of SECRET_PARTS) {
       expect(message).not.toContain(secret);
     }
+  });
+});
+
+describe('mobile T3 write channel DI wiring (C-a-3b)', () => {
+  const store: MobilePairingSessionStore = {
+    load: async () => null,
+    replace: async () => undefined,
+    clear: async () => undefined,
+  };
+
+  it('provides only the two write methods and the channel view on the native platform', () => {
+    const app = { provide: vi.fn() };
+    expect(
+      installMobileT3WriteChannel(app, {
+        sessionPort: createMobileT3DiSessionPort({
+          store,
+          rpcTransport: null,
+          scope: () => SCOPE_A,
+          now: () => NOW,
+        }),
+        isNative: () => false,
+      }),
+    ).toBe(false);
+    expect(app.provide).not.toHaveBeenCalled();
+
+    expect(
+      installMobileT3WriteChannel(app, {
+        sessionPort: createMobileT3DiSessionPort({
+          store,
+          rpcTransport: null,
+          scope: () => SCOPE_A,
+          now: () => NOW,
+        }),
+        isNative: () => true,
+        createWebSocketConstructor: () => undefined,
+      }),
+    ).toBe(true);
+    expect(app.provide).toHaveBeenCalledTimes(2);
+    expect(app.provide).toHaveBeenCalledWith(MOBILE_T3_WRITE_CHANNEL_KEY, expect.any(Object));
+    expect(app.provide).toHaveBeenCalledWith(MOBILE_T3_CHANNEL_KEY, expect.any(Object));
+    const writePort = app.provide.mock.calls[0]![1] as Record<string, unknown>;
+    expect(Object.keys(writePort).sort()).toEqual(['respondToApproval', 'sendMessage']);
+    // No generic RPC client, dispatch helper or approval state source is exposed.
+    for (const forbidden of [
+      'dispatchCommand',
+      'orchestration.dispatchCommand',
+      'client',
+      'sessionFactory',
+      'approvals',
+      'runtimeMode',
+      'modelSelection',
+    ]) {
+      expect(forbidden in writePort).toBe(false);
+    }
+    const view = app.provide.mock.calls[1]![1] as Record<string, unknown>;
+    expect(Object.keys(view).sort()).toEqual(['getSnapshot', 'subscribe']);
+    const snapshot = (view.getSnapshot as () => Record<string, unknown>)();
+    expect(snapshot.state).toBe('idle');
+    expect(snapshot.pendingRequests).toEqual({ approvals: [], userInputs: [] });
+    expect(snapshot.lastActionError).toBeNull();
+  });
+
+  it('reports client-unavailable when the host has no native WebSocket plugin', async () => {
+    const records = new Map<string, PairingSecretRecord>();
+    records.set(
+      JSON.stringify(SCOPE_A),
+      sessionRecord(SCOPE_A, 'a', 'session-a') as unknown as PairingSecretRecord,
+    );
+    const harnessStore: MobilePairingSessionStore = {
+      async load(target) {
+        return records.get(JSON.stringify(target)) ?? null;
+      },
+      async replace() {},
+      async clear() {},
+    };
+    const port = createMobileT3DiSessionPort({
+      store: harnessStore,
+      rpcTransport: null,
+      scope: () => SCOPE_A,
+      now: () => NOW,
+    });
+    const app = { provide: vi.fn() };
+    installMobileT3WriteChannel(app, {
+      sessionPort: port,
+      isNative: () => true,
+      createWebSocketConstructor: () => undefined,
+      artifactBaseUrl: '/',
+    });
+    const view = app.provide.mock.calls[1]![1] as Record<string, unknown>;
+    const snapshot = (view.getSnapshot as () => Record<string, unknown>)();
+    // No connection started: channel is idle and has no write error;
+    // the factory's fixed client-unavailable state is covered by
+    // rpc-session-factory.spec.ts (artifact/socket missing).
+    expect(snapshot.state).toBe('idle');
+    const writePort = app.provide.mock.calls[0]![1] as {
+      sendMessage: (threadId: string, text: string) => Promise<Record<string, unknown>>;
+    };
+    const offline = await writePort.sendMessage('thread-1', 'hi');
+    expect(offline).toMatchObject({ ok: false, error: { code: 'desktop-offline' } });
   });
 });

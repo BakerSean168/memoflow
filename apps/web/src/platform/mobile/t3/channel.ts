@@ -1,6 +1,7 @@
 /**
- * Mobile T3 RPC channel (#1690 C-a-2): session validation, shell/thread
- * subscriptions and streaming merge for the phone's read-only desktop AI view.
+ * Mobile T3 RPC channel (#1690 C-a-2 / C-a-3b): session validation, shell/thread
+ * subscriptions, streaming merge and the two whitelisted write commands
+ * (message send + approval response) for the phone's desktop AI view.
  *
  * The channel is split from host wiring (C-a-4): it receives a
  * `MobileT3SessionPort` (binding + generation, validation, RPC ticket, socket
@@ -12,26 +13,55 @@
  * `orchestration.subscribeThread({ threadId })`. After the first shell
  * snapshot lands the channel state becomes `online`.
  *
- * Read-only guarantees:
- * - only the two read-only RPC methods are referenced; there is no
- *   write/approval/command dispatch surface (C-a-3 owns that after the C2 gate)
- *   and `orchestration.dispatchCommand` is never called;
+ * Write surface (C-a-3b, C2 option A): the phone is a trusted paired device
+ * with the desktop's current permission settings — no phone-side permission
+ * tier, no runtimeMode/modelSelection/permission override, no thread creation.
+ * Only `sendMessage(threadId, text)` and
+ * `respondToApproval(threadId, requestId, decision)` are public; a private
+ * `dispatchCommand` validates binding, permission, current generation, online
+ * state and the exact command whitelist (`commands.ts`) before dispatching
+ * `orchestration.dispatchCommand`.
+ *
+ * Invariants:
+ * - a generic RPC client is never exposed; `orchestration.dispatchCommand` is
+ *   only reachable through the validated whitelist;
  * - reconnect always takes a fresh snapshot — no `afterSequence` resume;
  * - every frame is tagged with the session generation; late frames from a
- *   superseded generation are dropped before they reach state;
- * - errors carry fixed, redacted messages — never a ticket, access token or
- *   URL query string;
- * - `stop()` releases subscriptions, listeners and timers.
+ *   superseded generation are dropped before they reach state, and in-flight
+ *   write results from a superseded generation are never written to the UI;
+ * - pending approvals come only from the selected thread projection
+ *   (`deriveMobileT3PendingRequests` mirrors the pinned
+ *   `derivePendingThreadRequests`); there is no second approval state source;
+ * - errors carry fixed, redacted messages/keys — never an `Error.message`,
+ *   response body, ticket, access token or URL query string;
+ * - `stop()`/`closeActive()` release subscriptions, listeners and the real RPC
+ *   session (`session.close` when the factory provides one).
  */
 import {
+  createMobileT3ActionError,
   MOBILE_T3_READ_SCOPE,
+  type MobileT3ActionError,
+  type MobileT3ActionErrorCode,
   type MobileT3ChannelError,
   type MobileT3ChannelErrorCode,
   type MobileT3ChannelEvent,
   type MobileT3ChannelSnapshot,
   type MobileT3ChannelState,
+  type MobileT3PendingRequests,
+  type MobileT3SendMessageResult,
   type MobileT3SelectedThreadState,
 } from './channel-types';
+import {
+  checkMobileT3CommandSession,
+  createMobileT3MessageDispatchCommand,
+  createMobileT3RuntimeRequestRespondCommand,
+  MOBILE_T3_ALLOWED_APPROVAL_DECISIONS,
+  MOBILE_T3_COMMAND_IDS,
+  MobileT3CommandValidationError,
+  type MobileT3ApprovalDecision,
+  type MobileT3MessageDispatchMode,
+  type MobileT3WhitelistedCommand,
+} from './commands';
 import {
   buildMobileT3SocketUrl,
   MOBILE_T3_TICKET_QUERY_PARAM,
@@ -39,9 +69,12 @@ import {
 } from './session-port';
 import {
   createThreadStream,
+  deriveMobileT3PendingRequests,
+  lookupMobileT3RuntimeRequest,
   type MobileT3ShellState,
   type MobileT3ThreadState,
 } from './thread-stream';
+import type { PairingBinding } from '@memoflow/app-vue/web-core';
 
 /** Fixed, secret-free messages keyed by error code. */
 const CHANNEL_ERROR_MESSAGES: Record<MobileT3ChannelErrorCode, string> = {
@@ -50,6 +83,7 @@ const CHANNEL_ERROR_MESSAGES: Record<MobileT3ChannelErrorCode, string> = {
   'connect-failed': 'Could not connect to the desktop T3 channel.',
   'subscription-failed': 'The desktop T3 subscription failed.',
   closed: 'The desktop T3 channel closed.',
+  'client-unavailable': 'The mobile desktop client is not available in this build.',
 };
 
 export function createChannelError(code: MobileT3ChannelErrorCode): MobileT3ChannelError {
@@ -57,12 +91,14 @@ export function createChannelError(code: MobileT3ChannelErrorCode): MobileT3Chan
 }
 
 /**
- * Read-only RPC method names used by this slice. `orchestration.dispatchCommand`
- * is deliberately absent; tests assert it never appears in a request.
+ * Fixed RPC method names the channel may reference. Subscriptions are
+ * read-only; `dispatchCommand` is only reached through the validated command
+ * whitelist in `commands.ts` (never a generic RPC client).
  */
 export const MOBILE_T3_RPC_METHODS = {
   subscribeShell: 'orchestration.subscribeShell',
   subscribeThread: 'orchestration.subscribeThread',
+  dispatchCommand: 'orchestration.dispatchCommand',
 } as const;
 
 export const MOBILE_T3_SUBSCRIBE_SHELL_INPUT: Readonly<Record<string, never>> = {};
@@ -78,7 +114,11 @@ export interface MobileT3RpcSessionLike {
     readonly 'orchestration.subscribeThread': (
       input: Record<string, unknown>,
     ) => AsyncIterable<unknown>;
+    /** Whitelisted write commands only; validated by the command whitelist before use. */
+    readonly 'orchestration.dispatchCommand': (command: unknown) => Promise<unknown>;
   };
+  /** Releases the pinned client session scope/socket when available. */
+  readonly close?: () => Promise<void>;
 }
 
 export interface MobileT3RpcSessionConnectInput {
@@ -88,6 +128,10 @@ export interface MobileT3RpcSessionConnectInput {
   readonly WebSocketConstructor: MobileT3WebSocketConstructor;
   readonly environmentId: string;
   readonly label: string;
+  /** Relay HTTP origin for the prepared target (derived from the socket URL when absent). */
+  readonly httpBaseUrl?: string;
+  readonly wsBaseUrl?: string;
+  readonly descriptor?: unknown;
 }
 
 /**
@@ -97,6 +141,8 @@ export interface MobileT3RpcSessionConnectInput {
  */
 export interface MobileT3RpcSessionFactory {
   connect(input: MobileT3RpcSessionConnectInput): Promise<MobileT3RpcSessionLike>;
+  /** Release the active RPC session (scope, socket) when the factory owns one. */
+  close?(): Promise<void>;
 }
 
 /** Socket constructor handed to the pinned client / test transport. */
@@ -124,9 +170,36 @@ export interface MobileT3Channel {
   selectThread(threadId: string | null): Promise<void>;
   /** Reconnect with a fresh snapshot (never afterSequence resume). */
   reconnect(): Promise<void>;
-  /** Stop, release subscriptions/listeners/timers; idempotent. */
+  /** Stop, release subscriptions/listeners/the RPC session; idempotent. */
   stop(): Promise<void>;
+  /**
+   * Send plain text to an existing thread (whitelisted `message.dispatch`).
+   * `dispatchMode` follows the thread's active state (`start_immediately` when
+   * idle, `queue_after_active` when active). Retried with the same ids only
+   * after the user explicitly clicks retry (`retry` flag).
+   */
+  sendMessage(
+    threadId: string,
+    text: string,
+    options?: MobileT3SendMessageOptions,
+  ): Promise<MobileT3SendMessageResult>;
+  /** Accept or decline one live pending approval (whitelisted `runtime-request.respond`). */
+  respondToApproval(
+    threadId: string,
+    requestId: string,
+    decision: MobileT3ApprovalDecision,
+  ): Promise<MobileT3SendMessageResult>;
   readonly stopped: boolean;
+}
+
+export interface MobileT3SendMessageOptions {
+  /**
+   * User-confirmed retry of an unconfirmed message: reuses the same
+   * commandId/messageId group generated when the user first tapped send.
+   */
+  readonly retry?: boolean;
+  /** Pending group ids from a previous unconfirmed send (used with `retry: true`). */
+  readonly previous?: { readonly commandId: string; readonly messageId: string };
 }
 
 const EMPTY_SNAPSHOT: MobileT3ChannelSnapshot = {
@@ -137,14 +210,58 @@ const EMPTY_SNAPSHOT: MobileT3ChannelSnapshot = {
   threadsLoaded: false,
   selectedThread: null,
   error: null,
+  pendingRequests: { approvals: [], userInputs: [] },
+  lastActionError: null,
 };
 
 interface ActiveConnection {
   readonly generation: number;
+  readonly binding: PairingBinding;
   readonly session: MobileT3RpcSessionLike;
   shellAbort: AbortController | null;
   threadAbort: AbortController | null;
   threadId: string | null;
+}
+
+interface InFlightSend {
+  readonly threadId: string;
+  readonly text: string;
+  readonly commandId: string;
+  readonly messageId: string;
+  readonly generation: number;
+  state: 'sending' | 'unknown';
+}
+
+/** Safely read a reasoning string from a dispatch failure without exposing it to UI. */
+function dispatchFailureTag(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) return null;
+  const record = error as {
+    readonly _tag?: unknown;
+    readonly code?: unknown;
+    readonly reason?: unknown;
+    readonly message?: unknown;
+  };
+  if (typeof record._tag === 'string') return record._tag;
+  // Adapter/port errors carry a fixed code (`stale-generation`, `expired`, ...).
+  if (typeof record.code === 'string') return record.code;
+  if (typeof record.reason === 'string') return record.reason;
+  return null;
+}
+
+function dispatchFailureCode(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null) return null;
+  const record = error as { readonly cause?: unknown; readonly errorCode?: unknown };
+  const deep = (value: unknown, depth: number): string | null => {
+    if (depth > 4 || typeof value !== 'object' || value === null) return null;
+    const candidate = value as {
+      readonly code?: unknown;
+      readonly reason?: unknown;
+      readonly cause?: unknown;
+    };
+    if (typeof candidate.code === 'string') return candidate.code;
+    return deep(candidate.cause, depth + 1);
+  };
+  return typeof record.errorCode === 'string' ? record.errorCode : deep(record.cause, 0);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -176,8 +293,9 @@ function selectedThreadView(thread: MobileT3ThreadState): MobileT3SelectedThread
 }
 
 /**
- * Create the read-only mobile T3 channel. No host wiring and no write path
- * live here; C-a-4 owns how the session port and fixed-version client are built.
+ * Create the mobile T3 channel. Host wiring owns how the session port and the
+ * fixed-version client factory are built; the channel owns read subscriptions
+ * and the two whitelisted write commands (C-a-3b).
  */
 export function createMobileT3Channel(options: MobileT3ChannelOptions): MobileT3Channel {
   const listeners = new Set<(event: MobileT3ChannelEvent) => void>();
@@ -189,6 +307,10 @@ export function createMobileT3Channel(options: MobileT3ChannelOptions): MobileT3
   let active: ActiveConnection | null = null;
   let snapshot: MobileT3ChannelSnapshot = { ...EMPTY_SNAPSHOT };
   let lastPublishedKey = '';
+  let lastActionError: MobileT3ActionError | null = null;
+  let inFlightSend: InFlightSend | null = null;
+  const inFlightApprovals = new Map<string, string>();
+  const uncertainApprovals = new Set<string>();
 
   function buildSnapshot(
     shell: MobileT3ShellState,
@@ -202,6 +324,8 @@ export function createMobileT3Channel(options: MobileT3ChannelOptions): MobileT3
       threadsLoaded: shell.loaded,
       selectedThread: selectedThreadView(thread),
       error,
+      pendingRequests: deriveMobileT3PendingRequests(thread.projection),
+      lastActionError,
     };
   }
 
@@ -262,6 +386,10 @@ export function createMobileT3Channel(options: MobileT3ChannelOptions): MobileT3
     connection.threadAbort?.abort();
     connection.shellAbort = null;
     connection.threadAbort = null;
+    const session = connection.session;
+    if (typeof session.close === 'function') {
+      void Promise.resolve(session.close()).catch(() => undefined);
+    }
   }
 
   async function subscribeShell(connection: ActiveConnection): Promise<void> {
@@ -398,14 +526,20 @@ export function createMobileT3Channel(options: MobileT3ChannelOptions): MobileT3
         environmentId: binding.environmentId,
         label: options.label ?? binding.label ?? 'Desktop T3',
       });
-    } catch {
-      fail('connect-failed', isCurrent);
+    } catch (connectError) {
+      const unavailable =
+        typeof connectError === 'object' &&
+        connectError !== null &&
+        (connectError as { readonly code?: unknown }).code === 'client-unavailable';
+      // Built client missing in this host: fail closed with the fixed state; never leak text.
+      fail(unavailable ? 'client-unavailable' : 'connect-failed', isCurrent);
       return;
     }
     if (!isCurrent()) return;
 
     const connection: ActiveConnection = {
       generation: connectionGeneration,
+      binding,
       session,
       shellAbort: null,
       threadAbort: null,
@@ -437,6 +571,345 @@ export function createMobileT3Channel(options: MobileT3ChannelOptions): MobileT3
 
     // Re-subscribe a previously selected thread after a reconnect (fresh snapshot).
     if (connection.threadId !== null) void subscribeThread(connection, connection.threadId);
+  }
+
+  // ── C-a-3b: whitelisted write commands (send text + approval response) ──
+
+  function setActionError(code: MobileT3ActionErrorCode | null): void {
+    lastActionError = code === null ? null : createMobileT3ActionError(code);
+  }
+
+  function writeFailure(
+    code: MobileT3ActionErrorCode,
+    retryable: boolean,
+  ): MobileT3SendMessageResult {
+    setActionError(code);
+    publish();
+    return { ok: false, error: createMobileT3ActionError(code), retryable };
+  }
+
+  function classifySessionFailure(error: unknown): MobileT3ActionErrorCode {
+    const tag = dispatchFailureTag(error);
+    if (error instanceof MobileT3CommandValidationError) {
+      if (error.code === 'invalid-decision') return 'permission-insufficient';
+      return 'send-failed';
+    }
+    if (tag === 'stale-generation') return 'authorization-invalid';
+    if (tag === 'expired') return 'authorization-invalid';
+    if (tag === 'scope-missing') return 'permission-insufficient';
+    return 'send-failed';
+  }
+
+  /** Re-check account, Profile, environment, binding, permission and generation before a write. */
+  async function recheckWriteAccess(
+    connection: ActiveConnection,
+    threadId: string,
+  ): Promise<
+    { readonly ok: true } | { readonly ok: false; readonly code: MobileT3ActionErrorCode }
+  > {
+    if (stopped || state !== 'online' || active !== connection) {
+      return { ok: false, code: 'desktop-offline' };
+    }
+    if (connection.generation !== generation) {
+      return { ok: false, code: 'authorization-invalid' };
+    }
+    if (typeof threadId !== 'string' || threadId.length === 0) {
+      return { ok: false, code: 'send-failed' };
+    }
+    if (connection.binding.environmentId !== environmentId) {
+      return { ok: false, code: 'authorization-invalid' };
+    }
+    let currentBinding: { readonly binding: PairingBinding; readonly generation: number } | null;
+    try {
+      currentBinding = await options.sessionPort.getBinding();
+    } catch {
+      return { ok: false, code: 'desktop-offline' };
+    }
+    if (
+      stopped ||
+      state !== 'online' ||
+      active !== connection ||
+      generation !== connection.generation
+    ) {
+      return { ok: false, code: 'authorization-invalid' };
+    }
+    if (currentBinding === null) return { ok: false, code: 'authorization-invalid' };
+    const stored = currentBinding.binding;
+    if (
+      stored.baseUrl !== connection.binding.baseUrl ||
+      stored.environmentId !== connection.binding.environmentId ||
+      stored.identityId !== connection.binding.identityId ||
+      stored.profileId !== connection.binding.profileId ||
+      stored.grantId !== connection.binding.grantId
+    ) {
+      return { ok: false, code: 'authorization-invalid' };
+    }
+    // Require `orchestration:operate`? The C-a-3a adapter re-validates the
+    // stored live session (read + operate intersection); the read scope is
+    // always checked here, and a port without requireOperateSession denies.
+    const requireOperate = options.sessionPort.requireOperateSession;
+    if (typeof requireOperate !== 'function') {
+      return { ok: false, code: 'permission-insufficient' };
+    }
+    let validation;
+    try {
+      validation = await requireOperate.call(options.sessionPort, {
+        binding: connection.binding,
+        generation: connection.generation,
+      });
+    } catch (error) {
+      return { ok: false, code: classifySessionFailure(error) };
+    }
+    if (
+      stopped ||
+      state !== 'online' ||
+      active !== connection ||
+      generation !== connection.generation
+    ) {
+      return { ok: false, code: 'authorization-invalid' };
+    }
+    const check = checkMobileT3CommandSession(validation);
+    if (!check.allowed) {
+      return {
+        ok: false,
+        code:
+          check.reason === 'session-invalid' || check.reason === 'scope-missing'
+            ? 'authorization-invalid'
+            : 'permission-insufficient',
+      };
+    }
+    return { ok: true };
+  }
+
+  /**
+   * Private dispatch path shared by sendMessage/respondToApproval. Validates
+   * the exact command whitelist one final time and only calls
+   * `orchestration.dispatchCommand` on the active connection.
+   */
+  async function dispatchCommand(
+    connection: ActiveConnection,
+    command: MobileT3WhitelistedCommand,
+  ): Promise<
+    | { readonly ok: true; readonly sequence: number }
+    | { readonly ok: false; readonly code: MobileT3ActionErrorCode; readonly retryable: boolean }
+  > {
+    if (
+      stopped ||
+      state !== 'online' ||
+      active !== connection ||
+      connection.generation !== generation
+    ) {
+      return { ok: false, code: 'authorization-invalid', retryable: false };
+    }
+    const method = connection.session.client['orchestration.dispatchCommand'];
+    if (typeof method !== 'function') {
+      return { ok: false, code: 'desktop-offline', retryable: true };
+    }
+    try {
+      const result = await method(command);
+      if (stopped || active !== connection || connection.generation !== generation) {
+        // Late result from a superseded generation never lands in the current UI.
+        return { ok: false, code: 'authorization-invalid', retryable: false };
+      }
+      const record =
+        typeof result === 'object' && result !== null
+          ? (result as { readonly sequence?: unknown })
+          : null;
+      const sequence = typeof record?.sequence === 'number' ? record.sequence : 0;
+      return { ok: true, sequence };
+    } catch (error) {
+      if (stopped || active !== connection || connection.generation !== generation) {
+        return { ok: false, code: 'authorization-invalid', retryable: false };
+      }
+      const tag = dispatchFailureTag(error);
+      const code = dispatchFailureCode(error);
+      if (
+        tag === 'EnvironmentAuthorizationError' ||
+        code === 'MOBILE_RELAY_FORBIDDEN' ||
+        code === 'MOBILE_RELAY_METHOD_REJECTED' ||
+        code === 'MOBILE_RELAY_COMMAND_REJECTED' ||
+        code === 'MOBILE_RELAY_PAYLOAD_REJECTED'
+      ) {
+        return { ok: false, code: 'permission-insufficient', retryable: false };
+      }
+      if (tag === 'stale-generation' || tag === 'expired') {
+        return { ok: false, code: 'authorization-invalid', retryable: false };
+      }
+      if (
+        tag === 'RpcClientError' ||
+        tag === 'ConnectionTransientError' ||
+        tag === 'SocketError' ||
+        tag === 'timeout'
+      ) {
+        // The frame may or may not have reached the host; never auto-resend.
+        return { ok: false, code: 'result-unknown', retryable: true };
+      }
+      if (tag === 'OrchestrationDispatchCommandError') {
+        const status = dispatchFailureCode(error);
+        if (status === 'THREAD_NOT_FOUND' || status === 'ENVIRONMENT_NOT_FOUND') {
+          return { ok: false, code: 'approval-expired', retryable: false };
+        }
+      }
+      return { ok: false, code: 'send-failed', retryable: true };
+    }
+  }
+
+  function threadActiveState(threadId: string): boolean {
+    const row = stream.getShellState().threads.find((thread) => thread.id === threadId);
+    if (row === undefined) return false;
+    if (row.pendingRuntimeRequest !== undefined) return true;
+    return !['idle', 'completed', 'stopped', 'failed', 'cancelled'].includes(row.status);
+  }
+
+  /** Last unconfirmed send group reused on an explicit user-confirmed retry. */
+  let lastSendGroup: {
+    readonly threadId: string;
+    readonly text: string;
+    readonly commandId: string;
+    readonly messageId: string;
+  } | null = null;
+
+  let messageIdSequence = 0;
+
+  function nextMessageId(prefix: string): string {
+    messageIdSequence += 1;
+    const random = Math.random().toString(36).slice(2, 8);
+    const clock = Date.now().toString(36);
+    return `${prefix}-${clock}-${messageIdSequence}-${random}`;
+  }
+
+  async function sendMessage(
+    threadId: string,
+    text: string,
+    sendOptions: MobileT3SendMessageOptions = {},
+  ): Promise<MobileT3SendMessageResult> {
+    const connection = active;
+    if (stopped || state !== 'online' || connection === null) {
+      return writeFailure('desktop-offline', false);
+    }
+    if (inFlightSend !== null) {
+      // Sending in progress: forbid duplicate submit of the same message.
+      return writeFailure('result-unknown', true);
+    }
+    // Ids are generated once when the user taps send; an explicit retry may
+    // reuse the unconfirmed group (or the group generated by this call).
+    const unconfirmed =
+      lastSendGroup !== null && lastSendGroup.threadId === threadId ? lastSendGroup : null;
+    const retrying =
+      sendOptions.retry === true &&
+      (sendOptions.previous !== undefined || (unconfirmed !== null && unconfirmed.text === text));
+    const previous = sendOptions.previous ?? unconfirmed ?? undefined;
+    const commandId = retrying && previous ? previous.commandId : nextMessageId('cmd');
+    const messageId = retrying && previous ? previous.messageId : nextMessageId('msg');
+    const dispatchMode: MobileT3MessageDispatchMode['type'] = threadActiveState(threadId)
+      ? 'queue_after_active'
+      : 'start_immediately';
+    let command: MobileT3WhitelistedCommand;
+    try {
+      command = createMobileT3MessageDispatchCommand({
+        commandId,
+        threadId,
+        messageId,
+        text,
+        dispatchMode,
+      });
+    } catch {
+      return writeFailure('send-failed', false);
+    }
+    const access = await recheckWriteAccess(connection, threadId);
+    if (!access.ok) return writeFailure(access.code, access.code === 'desktop-offline');
+    const flight: InFlightSend = {
+      threadId,
+      text,
+      commandId,
+      messageId,
+      generation: connection.generation,
+      state: 'sending',
+    };
+    inFlightSend = flight;
+    const result = await dispatchCommand(connection, command);
+    if (inFlightSend === flight) inFlightSend = null;
+    if (result.ok) {
+      lastSendGroup = null;
+      setActionError(null);
+      publish();
+      return { ok: true, messageId, commandId, sequence: result.sequence };
+    }
+    // Unknown outcome: keep the id group so only a user-confirmed retry resends it.
+    if (result.code === 'result-unknown') {
+      lastSendGroup = { threadId, text, commandId, messageId };
+    }
+    return writeFailure(result.code, result.retryable);
+  }
+
+  async function respondToApproval(
+    threadId: string,
+    requestId: string,
+    decision: MobileT3ApprovalDecision,
+  ): Promise<MobileT3SendMessageResult> {
+    const connection = active;
+    if (stopped || state !== 'online' || connection === null) {
+      return writeFailure('desktop-offline', false);
+    }
+    if (!(MOBILE_T3_ALLOWED_APPROVAL_DECISIONS as readonly string[]).includes(decision)) {
+      return writeFailure('permission-insufficient', false);
+    }
+    if (inFlightApprovals.has(requestId)) {
+      return writeFailure('result-unknown', true);
+    }
+    // An unknown approval outcome is only re-read from the projection; never
+    // auto-resend a decision (especially not the opposite one) in this slice.
+    if (uncertainApprovals.has(`${connection.generation}:${requestId}`)) {
+      return writeFailure('result-unknown', true);
+    }
+    // Only a real, still-pending, live approval may be answered.
+    const projection = stream.getThreadState().projection;
+    const current = deriveMobileT3PendingRequests(projection);
+    const approval = current.approvals.find((candidate) => candidate.requestId === requestId);
+    if (approval === undefined) {
+      const lookup = lookupMobileT3RuntimeRequest(projection, requestId);
+      if (lookup.kind === 'handled') return writeFailure('approval-already-handled', false);
+      if (lookup.kind === 'expired') return writeFailure('approval-expired', false);
+      if (lookup.kind === 'user_input') return writeFailure('permission-insufficient', false);
+      // Forged or unknown approval id is refused like an expired request.
+      return writeFailure('approval-expired', false);
+    }
+    if (!approval.canRespond || approval.responseCapability !== 'live') {
+      return writeFailure('approval-expired', false);
+    }
+    const commandId = nextMessageId('cm');
+    let command: MobileT3WhitelistedCommand;
+    try {
+      command = createMobileT3RuntimeRequestRespondCommand({
+        commandId,
+        threadId,
+        requestId,
+        decision,
+      });
+    } catch {
+      return writeFailure('permission-insufficient', false);
+    }
+    const access = await recheckWriteAccess(connection, threadId);
+    if (!access.ok) return writeFailure(access.code, access.code === 'desktop-offline');
+    inFlightApprovals.set(requestId, decision);
+    let result;
+    try {
+      result = await dispatchCommand(connection, command);
+    } finally {
+      inFlightApprovals.delete(requestId);
+    }
+    // If the outcome is unknown do not resend or auto-flip a decision; the next
+    // read/projection confirms the request state.
+    if (result.ok) {
+      uncertainApprovals.delete(`${connection.generation}:${requestId}`);
+      setActionError(null);
+      publish();
+      return { ok: true, messageId: requestId, commandId, sequence: result.sequence };
+    }
+    if (result.code === 'result-unknown') {
+      uncertainApprovals.add(`${connection.generation}:${requestId}`);
+    }
+    return writeFailure(result.code, result.retryable);
   }
 
   const channel: MobileT3Channel = {
@@ -475,15 +948,23 @@ export function createMobileT3Channel(options: MobileT3ChannelOptions): MobileT3
       if (stopped) return;
       await connect();
     },
+    sendMessage,
+    respondToApproval,
     async stop() {
       if (stopped) return;
       stopped = true;
+      inFlightSend = null;
+      lastSendGroup = null;
+      inFlightApprovals.clear();
+      uncertainApprovals.clear();
       closeActive();
+      void options.sessionFactory.close?.().catch(() => undefined);
       stream.setConnectionState('disconnected');
       stream.dispose();
       listeners.clear();
       state = 'disconnected';
       error = null;
+      lastActionError = null;
       snapshot = { ...EMPTY_SNAPSHOT, state };
       lastPublishedKey = '';
     },
@@ -494,9 +975,6 @@ export function createMobileT3Channel(options: MobileT3ChannelOptions): MobileT3
 
   return channel;
 }
-
-/** Read-only boundary: these RPC method names must never be called by this slice. */
-export const MOBILE_T3_FORBIDDEN_RPC_METHODS = ['orchestration.dispatchCommand'] as const;
 
 /**
  * Query parameter names that carry credentials in a socket URL. Tests assert

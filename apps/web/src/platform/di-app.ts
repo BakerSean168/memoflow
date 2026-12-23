@@ -44,8 +44,13 @@ import {
   MOBILE_PAIRING_DEEPLINK_KEY,
   MOBILE_PAIRING_HANDSHAKE_KEY,
   MOBILE_T3_SESSION_PORT_KEY,
+  MOBILE_T3_WRITE_CHANNEL_KEY,
+  MOBILE_T3_CHANNEL_KEY,
   type MobilePairingSessionStore,
   type MobileT3ReadOnlySessionPort,
+  type MobileT3ChannelView,
+  type MobileT3WriteChannelPort,
+  type MobileT3SessionPort,
   type MobileT3RpcTicket,
   type MobileT3RpcTicketRequest,
   type MobileT3SessionAvailability,
@@ -70,6 +75,11 @@ import { createMobilePairingHandshake } from './mobile/pairing-handshake';
 import { resolvePairingScope } from './mobile/pairing-session';
 import { isCapacitorNative } from './mobile/capacitor';
 import { createMobileT3SessionAdapter } from './mobile/t3/session-adapter';
+import { createMobileT3Channel, type MobileT3Channel } from './mobile/t3/channel';
+import { createMobileT3RpcSessionFactory } from './mobile/t3/rpc-session-factory';
+import { getCapacitorGlobal } from './mobile/capacitor';
+import { createCapacitorSocketBridge } from './mobile/t3/socket-bridge';
+import { createNativeWebSocketConstructor } from './mobile/t3/native-websocket';
 import {
   PAIRING_AI_GUIDE_LOCATION,
   createPairingDeepLinkPort,
@@ -300,6 +310,72 @@ export function installMobileT3SessionPort(
   return true;
 }
 
+/**
+ * Build the production native WebSocket constructor for the mobile T3 client
+ * (#1690 C-a-3b): the Capacitor `MobileT3Socket` plugin wrapped by
+ * `createCapacitorSocketBridge` -> `createNativeWebSocketConstructor`. Returns
+ * `undefined` outside a native shell or when the plugin is absent, so the
+ * factory reports the fixed `client-unavailable` state instead of a fake socket.
+ */
+export function createMobileT3NativeWebSocketConstructor() {
+  const capacitor = getCapacitorGlobal();
+  const bridge = createCapacitorSocketBridge(
+    capacitor?.Plugins?.MobileT3Socket as Parameters<typeof createCapacitorSocketBridge>[0],
+  );
+  if (!bridge) return undefined;
+  return createNativeWebSocketConstructor({ bridge });
+}
+
+/**
+ * Install the mobile T3 write channel (#1690 C-a-3b) on the native platform
+ * only. The session port stays authentication/authorization only; the channel
+ * builds and validates the two whitelisted commands (`message.dispatch`,
+ * `runtime-request.respond`) and publishes the single projection snapshot.
+ * Pages get the narrow `MobileT3WriteChannelPort` + `MobileT3ChannelView`;
+ * a generic RPC client is never provided.
+ */
+export function installMobileT3WriteChannel(
+  app: Pick<App, 'provide'>,
+  options: {
+    readonly sessionPort: MobileT3SessionPort;
+    readonly isNative?: () => boolean;
+    readonly channel?: MobileT3Channel;
+    readonly createWebSocketConstructor?: () => ReturnType<
+      typeof createMobileT3NativeWebSocketConstructor
+    >;
+    readonly label?: string;
+    readonly artifactBaseUrl?: string;
+  },
+): boolean {
+  if (!(options.isNative ?? isCapacitorNative)()) return false;
+  const createWebSocketConstructor =
+    options.createWebSocketConstructor ?? createMobileT3NativeWebSocketConstructor;
+  const sessionFactory = createMobileT3RpcSessionFactory({
+    createWebSocketConstructor: () => createWebSocketConstructor() ?? (undefined as never),
+    ...(options.artifactBaseUrl ? { artifactBaseUrl: options.artifactBaseUrl } : {}),
+  });
+  const channel =
+    options.channel ??
+    createMobileT3Channel({
+      sessionPort: options.sessionPort,
+      sessionFactory,
+      createWebSocketConstructor: () => createWebSocketConstructor() ?? (undefined as never),
+      ...(options.label ? { label: options.label } : {}),
+    });
+  const writePort: MobileT3WriteChannelPort = {
+    sendMessage: (threadId, text, sendOptions) => channel.sendMessage(threadId, text, sendOptions),
+    respondToApproval: (threadId, requestId, decision) =>
+      channel.respondToApproval(threadId, requestId, decision),
+  };
+  const view: MobileT3ChannelView = {
+    getSnapshot: () => channel.getSnapshot(),
+    subscribe: (listener) => channel.subscribe(listener as never),
+  };
+  app.provide(MOBILE_T3_WRITE_CHANNEL_KEY, writePort);
+  app.provide(MOBILE_T3_CHANNEL_KEY, view);
+  return true;
+}
+
 function resolveCurrentMobilePairingScope(): PairingScope | null {
   const authStore = useAuthenticationStore();
   if (!authStore.isAuthenticated) return null;
@@ -472,6 +548,12 @@ export function installAppServices(app: App): void {
     scope: resolveCurrentMobilePairingScope,
     isNative: isCapacitorNative,
     port: t3SessionPort,
+  });
+  // #1690 C-a-3b：写命令通道只在移动端平台装配（会话端口负责认证授权，
+  // 通道负责执行白名单命令）；浏览器宿主不提供，页面显示 client-unavailable。
+  installMobileT3WriteChannel(app, {
+    sessionPort: t3SessionPort,
+    isNative: isCapacitorNative,
   });
   // #1690 B2-b2-3：引导页只调用握手服务既有接口；真实传输/单 fly 合并由服务负责。
   const pairingHandshake = createMobilePairingHandshake({
