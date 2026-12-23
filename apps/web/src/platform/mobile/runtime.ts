@@ -11,6 +11,7 @@ import type { ServerInfo } from '@memoflow/cloud-auth-contracts';
 import { isCapacitorNative } from './capacitor';
 import {
   OFFICIAL_SERVER_URL,
+  guestServerSelection,
   readServerSelection,
   writeServerSelection,
   type ServerSelection,
@@ -114,6 +115,20 @@ class BundledRuntime implements WebRuntime {
   }
 
   async persistToken(token: string | null): Promise<void> {
+    if (!token && this.selectionValue.kind === 'guest') {
+      // Guest profiles never hold or read cloud credentials.
+      this.tokenValue = null;
+      return;
+    }
+    if (token && !this.selectionValue.baseUrl) {
+      // An explicit successful cloud sign-in from guest mode becomes the new
+      // server selection; only the token itself triggers this switch.
+      const serverUrl = OFFICIAL_SERVER_URL;
+      this.selectionValue = { kind: 'official', baseUrl: serverUrl };
+      this.serverInfoValue = null;
+      writeServerSelection(this.selectionValue);
+      this.tokenStore = await this.resolveTokenStore(serverUrl);
+    }
     if (token) {
       if (!this.selectionValue.baseUrl) throw new Error('Missing server');
       await this.tokenStore.save(token);
@@ -154,7 +169,7 @@ class BundledRuntime implements WebRuntime {
   /** Load the persisted token for the current selection (called at boot). */
   async hydrate(selection: ServerSelection): Promise<void> {
     this.selectionValue = selection;
-    if (!selection.baseUrl) return;
+    if (selection.kind === 'guest' || !selection.baseUrl) return;
     this.tokenStore = await this.resolveTokenStore(selection.baseUrl);
     this.tokenValue = await this.tokenStore.load().catch(() => null);
   }
@@ -164,6 +179,11 @@ let currentRuntime: WebRuntime = createWebRuntime();
 
 export function getWebRuntime(): WebRuntime {
   return currentRuntime;
+}
+
+/** Whether the runtime is the device-local bundled guest lane. */
+export function isGuestRuntime(runtime: WebRuntime = getWebRuntime()): boolean {
+  return runtime.mode === 'bundled' && runtime.selection.kind === 'guest';
 }
 
 /**
@@ -176,9 +196,14 @@ export async function initWebRuntime(profile = 'default'): Promise<WebRuntime> {
     return currentRuntime;
   }
   const stored = readServerSelection();
-  const selection =
-    stored.kind === 'guest' ? { kind: 'official' as const, baseUrl: OFFICIAL_SERVER_URL } : stored;
+  // Preserve the real guest selection: never rewrite it into the official
+  // cloud account lane on boot.
+  const selection = stored.kind === 'guest' ? guestServerSelection() : stored;
   const runtime = new BundledRuntime(selection, null, profile);
+  if (selection.kind === 'guest') {
+    currentRuntime = runtime;
+    return runtime;
+  }
   await runtime.hydrate(selection);
   currentRuntime = runtime;
   return runtime;

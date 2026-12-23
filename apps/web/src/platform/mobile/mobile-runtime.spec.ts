@@ -19,7 +19,97 @@ import {
 import { createAuthorizedEventSource } from './fetch-event-source';
 import { mobileDatabaseFilename } from './offline/db-filename';
 import { loadWebAuthCapabilities } from '../../auth/capabilities';
-import { initWebRuntime, resetWebRuntimeForTests, type WebRuntime } from './runtime';
+import {
+  initWebRuntime,
+  isGuestRuntime,
+  resetWebRuntimeForTests,
+  type WebRuntime,
+} from './runtime';
+import {
+  enterGuestMode,
+  loadOrCreateGuestProfile,
+  readGuestLoginOrigin,
+  readGuestProfile,
+  recordGuestLoginOrigin,
+  returnToGuestMode,
+} from './guest-profile';
+
+const offlineMocks = vi.hoisted(() => ({
+  connect: vi.fn(async () => undefined),
+  disconnect: vi.fn(async () => undefined),
+  init: vi.fn(async () => undefined),
+  close: vi.fn(async () => undefined),
+}));
+
+vi.mock('@powersync/capacitor', () => ({
+  PowerSyncDatabase: class {
+    init = offlineMocks.init;
+    connect = offlineMocks.connect;
+    disconnect = offlineMocks.disconnect;
+    close = offlineMocks.close;
+    async *watch() {
+      yield { rows: { _array: [] } };
+    }
+    getAll = vi.fn(async () => []);
+    getOptional = vi.fn(async () => null);
+    get = vi.fn(async () => null);
+    execute = vi.fn(async () => undefined);
+    writeTransaction = vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback({}));
+  },
+}));
+
+vi.mock('@memoflow/powersync-schema', () => ({
+  PowerSyncAppSchema: {},
+  POWERSYNC_VERSION_GUARDED_TABLES: [],
+}));
+
+vi.mock('@memoflow/task/mobile', () => ({
+  createTaskModule: vi.fn(() => ({
+    api: {},
+    start: vi.fn(async () => undefined),
+    dispose: vi.fn(async () => undefined),
+  })),
+  createTaskPowerSyncRepositories: vi.fn(() => ({
+    taskPlanRepository: {},
+    taskOccurrenceRepository: {},
+    taskWriteTransactionRunner: {},
+  })),
+  createTaskRuntimeContribution: vi.fn(() => ({})),
+  TaskWorkspaceQueryService: class {},
+  TaskPlanController: class {},
+  TaskOccurrenceController: class {},
+  createTaskTransportHandlers: vi.fn(() => ({ plan: {}, occurrence: {} })),
+}));
+
+vi.mock('./offline/compose-goal', () => ({
+  composeGoal: vi.fn(async () => ({
+    api: { getKeyResultMeasurementContext: vi.fn() },
+    client: {},
+    dispose: vi.fn(),
+    refreshDetail: vi.fn(async () => undefined),
+  })),
+}));
+
+vi.mock('./offline/compose-task-goal', () => ({
+  composeTaskGoal: vi.fn(() => ({
+    setForeground: vi.fn(async () => undefined),
+    drain: vi.fn(async () => undefined),
+    dispose: vi.fn(async () => undefined),
+  })),
+  retractTaskContribution: vi.fn(async () => undefined),
+}));
+
+vi.mock('./offline/compose-schedule', () => ({
+  composeSchedule: vi.fn(async () => ({ client: {}, dispose: vi.fn() })),
+}));
+
+vi.mock('./offline/compose-notification', () => ({
+  composeNotification: vi.fn(async () => ({ client: {}, dispose: vi.fn() })),
+}));
+
+vi.mock('./offline/compose-routine', () => ({
+  composeRoutine: vi.fn(() => ({ client: {}, reconnect: vi.fn(), dispose: vi.fn() })),
+}));
 
 const SERVER_INFO = {
   apiBase: 'https://self.example.com',
@@ -189,6 +279,101 @@ describe('server selection', () => {
     storage.setItem('memoflow.mobile.server-selection', JSON.stringify({ kind: 'guest' }));
     expect(readServerSelection(storage)).toEqual({ kind: 'guest', baseUrl: null });
   });
+});
+
+describe('guest local runtime', () => {
+  it('boots without cloud credentials, preserves guest selection and reads no token', async () => {
+    const get = vi.fn(async () => ({ value: undefined }));
+    vi.stubGlobal('Capacitor', {
+      isNativePlatform: () => true,
+      Plugins: {
+        SecureStoragePlugin: { get, set: vi.fn(), remove: vi.fn() },
+      },
+    });
+    enterGuestMode();
+    const runtime = await initWebRuntime();
+    expect(isGuestRuntime(runtime)).toBe(true);
+    expect(runtime.selection).toEqual({ kind: 'guest', baseUrl: null });
+    expect(runtime.getToken()).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+    expect(readServerSelection().kind).toBe('guest');
+  });
+
+  it('never makes an account request on guest startup', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    enterGuestMode();
+    const runtime = await initWebRuntime();
+    const getSession = vi.fn();
+    await expect(resolveStartupSession(runtime, { getSession })).resolves.toBeNull();
+    expect(getSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps the same guest identity and database after a failed or cancelled login', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    const { profile } = enterGuestMode();
+    recordGuestLoginOrigin();
+    expect(readGuestLoginOrigin()).toMatchObject({
+      guestIdentityId: profile.identityId,
+      guestProfile: profile.profile,
+    });
+    const runtime = await initWebRuntime();
+    await runtime.configureServer({ kind: 'official', baseUrl: OFFICIAL_SERVER_URL }, null);
+    expect(readServerSelection().kind).toBe('official');
+    const restored = returnToGuestMode();
+    expect(restored).toEqual(profile);
+    expect(readServerSelection()).toEqual({ kind: 'guest', baseUrl: null });
+    const rebooted = await initWebRuntime();
+    expect(isGuestRuntime(rebooted)).toBe(true);
+    expect(loadOrCreateGuestProfile()).toEqual(profile);
+    expect(readGuestProfile()).toEqual(profile);
+  });
+
+  it('uses a separate database file for guest and cloud identities', async () => {
+    const guest = loadOrCreateGuestProfile();
+    const cloud = await mobileDatabaseFilename({
+      serverBaseUrl: OFFICIAL_SERVER_URL,
+      profile: 'default',
+      identityId: 'IdentityId_cloud',
+    });
+    const guestDb = await mobileDatabaseFilename({
+      serverBaseUrl: OFFICIAL_SERVER_URL,
+      profile: guest.profile,
+      identityId: guest.identityId,
+      guest: true,
+    });
+    expect(guestDb).toMatch(/^memoflow-[0-9a-f]{12}-guest-[0-9a-f]+-[0-9a-f]{12}\.sqlite$/);
+    expect(guestDb).not.toBe(cloud);
+    await expect(
+      mobileDatabaseFilename({
+        serverBaseUrl: OFFICIAL_SERVER_URL,
+        profile: guest.profile,
+        identityId: '',
+        guest: true,
+      }),
+    ).rejects.toThrow('Guest local identity is required');
+  });
+
+  it('opens the local guest database without connecting PowerSync', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    offlineMocks.connect.mockClear();
+    offlineMocks.disconnect.mockClear();
+    const { profile } = enterGuestMode();
+    const runtime = await initWebRuntime();
+    const { initMobileTaskOffline, shutdownMobileTaskOffline } = await import('./offline/runtime');
+    const offline = await initMobileTaskOffline({
+      runtime,
+      profile: profile.profile,
+      getIdentityId: () => profile.identityId,
+    });
+    expect(offline).not.toBeNull();
+    expect(offline?.dbFilename).toContain('-guest-');
+    expect(offline?.isConnected()).toBe(false);
+    offline?.requestSync('guest');
+    await Promise.resolve();
+    expect(offlineMocks.connect).not.toHaveBeenCalled();
+    expect(offlineMocks.disconnect).not.toHaveBeenCalled();
+    await shutdownMobileTaskOffline();
+  }, 20_000);
 });
 
 describe('token store', () => {

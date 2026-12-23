@@ -5,6 +5,7 @@ import {
 } from '@memoflow/cloud-auth-contracts';
 import { sha256Hex } from '@memoflow/shared-primitives';
 import type { WebRuntime } from './runtime';
+import { isGuestRuntime } from './runtime';
 import { sessionSnapshotStore } from './token-store';
 
 const snapshotSchema = CloudAuthResponseSchema.pick({ account: true, session: true });
@@ -14,6 +15,8 @@ export async function resolveStartupSession(
   runtime: WebRuntime,
   client: Pick<CloudSessionClientPort, 'getSession'>,
 ): Promise<CloudSessionState | null> {
+  // Guest mode must not make any account request or read cloud credentials.
+  if (isGuestRuntime(runtime)) return null;
   const token = runtime.getToken();
   const origin = runtime.authBaseUrl;
   const result = await client.getSession();

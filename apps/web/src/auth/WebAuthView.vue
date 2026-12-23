@@ -13,6 +13,12 @@ import { loadWebAuthCapabilities } from './capabilities';
 import { useWebAuth } from './useWebAuth';
 import { getWebRuntime } from '../platform/mobile/runtime';
 import {
+  enterGuestMode,
+  readGuestLoginOrigin,
+  recordGuestLoginOrigin,
+  returnToGuestMode,
+} from '../platform/mobile/guest-profile';
+import {
   applyAuthLocale,
   applyAuthTheme,
   normalizeLocale,
@@ -133,7 +139,23 @@ const receipt = computed(() => authStore.passwordMutationError);
 const passwordLoading = computed(() => passwordActions.isLoading.value);
 const localSuccessMessage = ref<string | null>(null);
 
-onMounted(refreshCapabilities);
+const hasGuestOrigin = ref(false);
+function enterLocalGuestMode() {
+  enterGuestMode();
+  window.location.replace(returnTo);
+}
+function returnToLocalGuest() {
+  returnToGuestMode();
+  window.location.replace('/');
+}
+
+onMounted(() => {
+  if (isBundled && runtime.selection.kind === 'guest') {
+    recordGuestLoginOrigin();
+  }
+  hasGuestOrigin.value = isBundled && readGuestLoginOrigin() !== null;
+  void refreshCapabilities();
+});
 
 const INPUT_CLASS =
   'h-10 rounded-md border-white/10 bg-white/[0.05] px-3 text-sm text-white placeholder:text-white/25 focus-visible:border-blue-400/60 focus-visible:ring-1 focus-visible:ring-blue-400/40 aria-[invalid=true]:border-red-400/70';
@@ -575,6 +597,16 @@ watch([newPassword, confirmNewPassword], () => {
           <Loader2 v-if="isLoading && action === 'login'" class="mr-2 h-4 w-4 animate-spin" />
           {{ t(isLoading && action === 'login' ? 'auth.login.submitting' : 'auth.login.submit') }}
         </Button>
+        <Button
+          v-if="isBundled"
+          data-testid="guest-mode-button"
+          type="button"
+          variant="outline"
+          :disabled="isLoading"
+          @click="enterLocalGuestMode"
+        >
+          {{ t('auth.guest.modeAction', '暂不登录，使用本机模式') }}
+        </Button>
         <Button v-if="probeFailed" type="button" variant="outline" @click="refreshCapabilities">
           无法获取 GitHub 登录状态，点击重试
         </Button>
@@ -779,6 +811,18 @@ watch([newPassword, confirmNewPassword], () => {
           @click="switchScene('login')"
         >
           {{ t('auth.verify.backToLogin') }}
+        </Button>
+      </div>
+      <div v-if="isBundled && hasGuestOrigin" class="mt-2 flex justify-center">
+        <Button
+          type="button"
+          variant="link"
+          data-testid="return-to-guest-button"
+          class="h-auto p-0 text-sm text-white/55 hover:text-white"
+          :disabled="isLoading"
+          @click="returnToLocalGuest"
+        >
+          {{ t('auth.guest.returnAction', '返回本机访客') }}
         </Button>
       </div>
     </section>

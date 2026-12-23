@@ -9,8 +9,17 @@ export type ServerKind = 'official' | 'self-hosted' | 'guest';
 
 export interface ServerSelection {
   readonly kind: ServerKind;
-  /** Resolved HTTPS origin; null for the guest entry (reserved for M1-B). */
+  /** Resolved HTTPS origin; null for the device-local guest selection. */
   readonly baseUrl: string | null;
+}
+
+/** Device-local guest selection: no cloud server is contacted. */
+export function guestServerSelection(): ServerSelection {
+  return { kind: 'guest', baseUrl: null };
+}
+
+export function isGuestServerSelection(selection: ServerSelection): boolean {
+  return selection.kind === 'guest';
 }
 
 /** Public official cloud endpoint. */

@@ -22,10 +22,12 @@ let disposed = false;
 let pendingStartupCancel: (() => void) | null = null;
 
 /** Create + install the web server-state runtime and remember it. */
-export function installWebServerStateRuntime(app: App): ServerStateRuntime {
-  const authStore = useAuthenticationStore();
+export function installWebServerStateRuntime(
+  app: App,
+  options?: { readonly identityScope?: () => string },
+): ServerStateRuntime {
   const runtime = installServerStateRuntime(app, 'web', {
-    identityScope: () => authStore.getIdentityId ?? '',
+    identityScope: options?.identityScope ?? (() => useAuthenticationStore().getIdentityId ?? ''),
   });
   currentRuntime = runtime;
   disposed = false;

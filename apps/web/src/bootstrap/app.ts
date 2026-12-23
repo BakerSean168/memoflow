@@ -33,10 +33,28 @@ import {
   registerWebServerStateStartupCancel,
 } from '../platform/server-state';
 import { createCloudAuthHttpClient } from '@memoflow/cloud-auth';
-import { getWebRuntime, initWebRuntime } from '../platform/mobile/runtime';
+import { getWebRuntime, initWebRuntime, isGuestRuntime } from '../platform/mobile/runtime';
+import {
+  isValidGuestProfile,
+  loadOrCreateGuestProfile,
+  type GuestProfile,
+} from '../platform/mobile/guest-profile';
 import { createAuthorizedEventSource } from '../platform/mobile/fetch-event-source';
 import { resolveStartupSession } from '../platform/mobile/startup-session';
 import { initMobileTaskOffline } from '../platform/mobile/offline/runtime';
+
+function showGuestRuntimeFailure(): void {
+  if (typeof document === 'undefined') return;
+  const container = document.getElementById('app');
+  if (!container) return;
+  const alert = document.createElement('div');
+  alert.setAttribute('role', 'alert');
+  alert.setAttribute('data-testid', 'guest-runtime-error');
+  alert.className =
+    'flex min-h-screen items-center justify-center bg-neutral-950 px-6 text-center text-sm text-red-200';
+  alert.textContent = '本机数据初始化失败，请重启应用后重试。';
+  container.replaceChildren(alert);
+}
 
 export async function bootstrapMainApp() {
   const bootStartedAt = performance.now();
@@ -46,6 +64,7 @@ export async function bootstrapMainApp() {
   await initWebRuntime();
   const runtimeInitMs = Math.round((performance.now() - bootStartedAt) * 100) / 100;
   const webRuntime = getWebRuntime();
+  const guestMode = isGuestRuntime(webRuntime);
 
   const app = createApp(App);
 
@@ -55,23 +74,36 @@ export async function bootstrapMainApp() {
 
   const authStore = useAuthenticationStore();
   authStore.setIsInitializing(true);
-  const authClient = createCloudAuthHttpClient({
-    baseUrl: webRuntime.authBaseUrl,
-    baseUrlProvider: () => getWebRuntime().authBaseUrl,
-    tokenProvider: getWebRuntime().tokenProvider,
-    credentials: webRuntime.withCredentials ? 'include' : 'omit',
-  });
-  const cloudSession = await resolveStartupSession(webRuntime, authClient);
-  const authSessionMs = Math.round((performance.now() - bootStartedAt) * 100) / 100;
-  if (cloudSession?.account && cloudSession.session) {
-    authStore.hydrateCloudSession(cloudSession);
-    // 认证完成并取得 identity 后创建/安装 server-state runtime（§3.1：每个 renderer 恰好一个）。
-    installWebServerStateRuntime(app);
-  } else {
+  let guestProfile: GuestProfile | null = null;
+  let authSessionMs = 0;
+  if (guestMode) {
+    // Local guest mode: create/load the device guest identity and never contact
+    // the account server or read cloud credentials.
+    guestProfile = loadOrCreateGuestProfile();
     authStore.reset();
-    window.location.replace('/auth');
-    return;
+    installWebServerStateRuntime(app, {
+      identityScope: () => guestProfile?.identityId ?? '',
+    });
+  } else {
+    const authClient = createCloudAuthHttpClient({
+      baseUrl: webRuntime.authBaseUrl,
+      baseUrlProvider: () => getWebRuntime().authBaseUrl,
+      tokenProvider: getWebRuntime().tokenProvider,
+      credentials: webRuntime.withCredentials ? 'include' : 'omit',
+    });
+    const cloudSession = await resolveStartupSession(webRuntime, authClient);
+    authSessionMs = Math.round((performance.now() - bootStartedAt) * 100) / 100;
+    if (cloudSession?.account && cloudSession.session) {
+      authStore.hydrateCloudSession(cloudSession);
+      // 认证完成并取得 identity 后创建/安装 server-state runtime（§3.1：每个 renderer 恰好一个）。
+      installWebServerStateRuntime(app);
+    } else {
+      authStore.reset();
+      window.location.replace('/auth');
+      return;
+    }
   }
+  const currentIdentityScope = () => guestProfile?.identityId ?? authStore.getIdentityId ?? '';
 
   // The Settings host is provided before the first theme application: the
   // renderer chrome sync reads `getDesktopAuthApi` from it (#1677 决策 2).
@@ -89,7 +121,9 @@ export async function bootstrapMainApp() {
 
   const router = createAppRouter({
     history: createWebHistory(),
-    canAccessApp: () => authStore.isAuthenticated,
+    canAccessApp: () =>
+      authStore.isAuthenticated ||
+      (guestMode && guestProfile !== null && isValidGuestProfile(guestProfile)),
   });
   router.beforeEach(() => progressStart());
   router.afterEach((to) => {
@@ -102,8 +136,29 @@ export async function bootstrapMainApp() {
 
   // Bundled Capacitor shell (#1688 M1-B): compose the Task offline runtime on
   // the local SQLite database before the UI injects TASK_SERVICE_KEY. A boot
-  // failure keeps the HTTP client as fallback instead of blocking the shell.
-  if (webRuntime.mode === 'bundled') {
+  // failure in guest mode shows an explicit fault with no HTTP fallback.
+  if (webRuntime.mode === 'bundled' && guestMode && guestProfile) {
+    try {
+      const offline = await initMobileTaskOffline({
+        runtime: webRuntime,
+        profile: guestProfile.profile,
+        getIdentityId: () => guestProfile?.identityId ?? '',
+        bootStartedAt,
+      });
+      if (!offline) throw new Error('Guest local runtime unavailable');
+      if (typeof window !== 'undefined') {
+        window.__memoflowMobileStartupTiming = {
+          ...offline.startupTiming,
+          runtimeInitMs,
+          authSessionMs,
+        };
+      }
+    } catch (error) {
+      console.error('[mobile-task-offline] guest local runtime failed', error);
+      showGuestRuntimeFailure();
+      return;
+    }
+  } else if (webRuntime.mode === 'bundled') {
     try {
       const offline = await initMobileTaskOffline({
         runtime: webRuntime,
@@ -142,13 +197,16 @@ export async function bootstrapMainApp() {
     if (isWebServerStateDisposed()) return;
     const runtime = getWebServerStateRuntime();
     if (!runtime) return;
-    const identityScope = () => authStore.getIdentityId ?? '';
+    const identityScope = currentIdentityScope;
     const notificationHook = createNotificationStartupHook({
       dispatcher: runtime.dispatcher,
       identityScope,
     });
     notificationHook.start();
     registerWebServerStateSource(notificationHook);
+
+    // Guest mode never starts the cloud SSE stream or account requests.
+    if (guestMode) return;
 
     // Cursor is scoped by identity so account B never inherits account A's cursor (P2-5).
     // cursor 按 identity 隔离，账户 B 不会继承账户 A 的游标（P2-5）。

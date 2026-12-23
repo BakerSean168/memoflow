@@ -18,7 +18,16 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { ChevronRight, Download, Info, LogOut, RefreshCw, Settings, UserPen } from '@lucide/vue';
+import {
+  ChevronRight,
+  Download,
+  Info,
+  LogIn,
+  LogOut,
+  RefreshCw,
+  Settings,
+  UserPen,
+} from '@lucide/vue';
 import { Button, Dialog } from '@memoflow/ui-vue-shadcn';
 import type { DesktopSyncSnapshotDTO, DesktopUpdateSnapshotDTO } from '@memoflow/desktop-contracts';
 import {
@@ -61,7 +70,55 @@ const userName = computed<string | undefined>(
   () => accountStore.currentAccount?.profile?.nickname ?? authStore.currentIdentity?.name,
 );
 const accountEmail = computed<string | null>(() => authStore.currentIdentity?.email ?? null);
-const displayName = computed(() => userName.value || t('shell.guest'));
+
+// ── 本机访客：持久化的本机访客资料 + 未登录状态（不伪造 isAuthenticated） ──
+function readStoredGuestProfile(): { identityId: string; profile: string } | null {
+  try {
+    const raw = localStorage.getItem('memoflow.mobile.guest-profile');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { identityId?: unknown; profile?: unknown };
+    if (
+      typeof parsed.identityId !== 'string' ||
+      !parsed.identityId.startsWith('local-guest:') ||
+      typeof parsed.profile !== 'string' ||
+      !parsed.profile.startsWith('guest-')
+    ) {
+      return null;
+    }
+    return { identityId: parsed.identityId, profile: parsed.profile };
+  } catch {
+    return null;
+  }
+}
+const storedGuestProfile = readStoredGuestProfile();
+const isGuestMode = computed(() => storedGuestProfile !== null && !authStore.isAuthenticated);
+
+const displayName = computed(() =>
+  isGuestMode.value ? t('auth.guest.title') : userName.value || t('shell.guest'),
+);
+function recordGuestLoginPointer(): void {
+  try {
+    localStorage.setItem(
+      'memoflow.mobile.guest-login-origin',
+      JSON.stringify({
+        source: 'guest',
+        ...(storedGuestProfile
+          ? {
+              guestIdentityId: storedGuestProfile.identityId,
+              guestProfile: storedGuestProfile.profile,
+            }
+          : {}),
+        recordedAt: new Date().toISOString(),
+      }),
+    );
+  } catch {
+    // Best-effort pointer persistence for the post-login merge prompt.
+  }
+}
+function handleGuestLogin(): void {
+  recordGuestLoginPointer();
+  void router.push('/auth').catch(() => {});
+}
 
 // ── 当前服务器地址（只投影真实来源，无来源不显示） ──
 const runtimeServer = inject(RUNTIME_SERVER_ADDRESS_KEY, null);
@@ -273,10 +330,17 @@ async function handleSignOut(): Promise<void> {
               >
                 {{ accountEmail }}
               </p>
+              <p
+                v-if="isGuestMode"
+                class="truncate text-xs text-muted-foreground"
+                data-testid="mobile-me-guest-note"
+              >
+                {{ t('auth.guest.dataOnly', '数据仅保存在此设备') }}
+              </p>
             </div>
           </div>
           <div
-            v-if="serverAddress"
+            v-if="serverAddress && !isGuestMode"
             class="flex min-w-0 items-center gap-2 border-t border-border pt-3"
             data-testid="mobile-me-server"
           >
@@ -293,8 +357,32 @@ async function handleSignOut(): Promise<void> {
           </div>
         </section>
 
+        <!-- 访客：提供登录账号入口 -->
+        <section
+          v-if="isGuestMode"
+          class="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
+          data-testid="mobile-me-guest-login-section"
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            class="flex h-12 w-full items-center justify-start gap-3 rounded-none px-3 text-sm font-normal"
+            data-testid="mobile-me-guest-login"
+            @click="handleGuestLogin"
+          >
+            <LogIn class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span class="min-w-0 flex-1 truncate text-left">
+              {{ t('auth.guest.signIn', '登录账号') }}
+            </span>
+            <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </Button>
+        </section>
+
         <!-- 账号与个人资料 -->
-        <section class="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
+        <section
+          v-if="!isGuestMode"
+          class="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
+        >
           <Button
             type="button"
             variant="ghost"
@@ -380,7 +468,10 @@ async function handleSignOut(): Promise<void> {
         </section>
 
         <!-- 退出登录：独立放末尾 -->
-        <section class="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
+        <section
+          v-if="!isGuestMode"
+          class="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
+        >
           <Button
             type="button"
             variant="ghost"
