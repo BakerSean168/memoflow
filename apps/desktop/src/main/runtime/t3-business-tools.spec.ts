@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { writeFileSync } from 'node:fs';
+import { realpathSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createLocalVaultRuntime } from '@memoflow/repository/electron';
 import { createSchedulePowerSyncModule } from '@memoflow/schedule';
 import { PowerSyncTaskBindingReadPort } from '@memoflow/task';
@@ -38,6 +38,12 @@ const cleanups: (() => void | Promise<void>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+/** Canonical directory identity, tolerating Windows 8.3 names and casing. */
+function canonicalVaultRoot(directory: string): string {
+  const real = realpathSync.native(resolve(directory));
+  return process.platform === 'win32' ? real.toLowerCase() : real;
+}
 
 function fixture() {
   const { db, sql, close } = createPowerSyncSqliteFixture();
@@ -1293,9 +1299,11 @@ describe('T3 built-in business tools', () => {
     const source = items.find((item: { path: string }) => item.path === 'Checklist.md').source;
     expect((await call('knowledge_get', { source })).note.content).toContain(note.contentMarkdown);
     // The agent receives the real bound directory, so its own file tools can read the Markdown.
-    expect(await call('knowledge_vault_locate', {})).toMatchObject({
-      vault: { rootPath: full.directory, health: 'Available', displayName: expect.any(String) },
+    const located = await call('knowledge_vault_locate', {});
+    expect(located).toMatchObject({
+      vault: { health: 'Available', displayName: expect.any(String) },
     });
+    expect(canonicalVaultRoot(located.vault.rootPath)).toBe(canonicalVaultRoot(full.directory));
     evidence.push({
       domain: 'Knowledge',
       read: 'knowledge_search+knowledge_get',
