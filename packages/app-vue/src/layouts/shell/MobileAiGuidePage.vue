@@ -7,28 +7,36 @@ import { Button, Textarea } from '@memoflow/ui-vue-shadcn';
 import { useAuthenticationStore } from '@memoflow/account-ui';
 import {
   MOBILE_PAIRING_DEEPLINK_KEY,
+  MOBILE_PAIRING_HANDSHAKE_KEY,
   MOBILE_PAIRING_PARSER_KEY,
   MOBILE_PAIRING_STORE_KEY,
   RUNTIME_SERVER_ADDRESS_KEY,
   type MobilePairingDeepLinkEvent,
+  type MobilePairingHandshakeOutcome,
+  type MobilePairingHandshakePort,
   type MobilePairingSessionStore,
   type PairingScope,
+  type PairingSecretRecord,
 } from '../../di/keys';
 import { resolveMobileServerAddress } from './mobile-me-page';
 import { resolveMobileAiConnectionState, resolveMobileAiLoginTarget } from './mobile-ai-guide';
 import {
   createPairingInviteSecretRecord,
   detectPairingInviteInputKind,
-  isPairingExpired,
   looksLikePairingInviteInput,
-  presentMobileAiPairing,
-  resolveMobileAiGuideStateFromPairing,
   resolveMobilePairingScope,
   type MobileAiPairingInviteRecord,
-  type MobileAiPairingRecordLike,
-  type MobileAiPairingView,
   type PairingInviteFailureView,
 } from './mobile-ai-desktop';
+import {
+  applyMobileAiPairingBusy,
+  applyMobileAiPairingCancel,
+  applyMobileAiPairingDisconnect,
+  mobileAiPairingIssueMessageKey,
+  resolveMobileAiPairingActionForRecord,
+  resolveMobileAiPairingView,
+  type MobileAiPairingView,
+} from './mobile-ai-pairing-view';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -42,6 +50,8 @@ const pairingStore: unknown = inject(MOBILE_PAIRING_STORE_KEY, null);
 const pairingParser = inject(MOBILE_PAIRING_PARSER_KEY, null);
 /** 配对深链结果端口（#1690 B2-b3；宿主把冷/热启动结果交过来，页面不碰 Capacitor）。 */
 const pairingDeepLink = inject(MOBILE_PAIRING_DEEPLINK_KEY, null);
+/** 真实配对握手服务端口（#1690 B2-b2-2/3；动作只调用既有 connect/retry/disconnect/forget）。 */
+const handshake = inject<MobilePairingHandshakePort | null>(MOBILE_PAIRING_HANDSHAKE_KEY, null);
 
 /** 会话状态来源：既有账号/认证状态 store，不另造状态。 */
 const authStore = useAuthenticationStore();
@@ -72,12 +82,6 @@ const pairingScope = computed<PairingScope | null>(() =>
   }),
 );
 
-interface LegacyPairingStore {
-  load(baseUrl: string, profile?: string): Promise<MobileAiPairingRecordLike | null>;
-  save(record: MobileAiPairingInviteRecord, profile?: string): Promise<void>;
-  clear(baseUrl: string, profile?: string): Promise<void>;
-}
-
 function resolveSessionPairingStore(store: unknown): MobilePairingSessionStore | null {
   if (!store || typeof store !== 'object') return null;
   const candidate = store as Partial<MobilePairingSessionStore>;
@@ -88,22 +92,10 @@ function resolveSessionPairingStore(store: unknown): MobilePairingSessionStore |
     : null;
 }
 
-function resolveLegacyPairingStore(store: unknown): LegacyPairingStore | null {
-  if (!store || typeof store !== 'object') return null;
-  const candidate = store as Partial<LegacyPairingStore>;
-  if (typeof (store as { replace?: unknown }).replace === 'function') return null;
-  return typeof candidate.load === 'function' &&
-    typeof candidate.save === 'function' &&
-    typeof candidate.clear === 'function'
-    ? (candidate as LegacyPairingStore)
-    : null;
-}
-
 const sessionPairingStore = resolveSessionPairingStore(pairingStore);
-const legacyPairingStore = resolveLegacyPairingStore(pairingStore);
-const hasPairingStore = sessionPairingStore !== null || legacyPairingStore !== null;
+const hasPairingStore = sessionPairingStore !== null;
 
-const pairingView = ref<MobileAiPairingView>(presentMobileAiPairing(null));
+const pairingState = ref<MobileAiPairingView>(resolveMobileAiPairingView());
 const pairingLoaded = ref(false);
 const pairingBusy = ref(false);
 const pairingError = ref<PairingInviteFailureView | null>(null);
@@ -114,51 +106,136 @@ const pairingErrorField = computed(() =>
 );
 const pairingInput = ref('');
 
+const pairingView = computed(() => applyMobileAiPairingBusy(pairingState.value, pairingBusy.value));
 const desktopGuideState = computed(() =>
-  resolveMobileAiGuideStateFromPairing({
-    hasSession: authStore.isAuthenticated,
-    pairing: { paired: pairingView.value.added },
-  }),
+  authStore.isAuthenticated ? pairingView.value.state : 'sign-in-required',
 );
 
-const pairingExpired = computed(() => isPairingExpired(pairingView.value));
 const inputKind = computed(() => detectPairingInviteInputKind(pairingInput.value));
 const canSubmitPairing = computed(
   () => looksLikePairingInviteInput(pairingInput.value) && !pairingBusy.value,
 );
+const issueMessage = computed(() => {
+  const key = mobileAiPairingIssueMessageKey(pairingView.value.issue);
+  return key ? t(key) : '';
+});
+const connectionStatusKey = computed(() => {
+  switch (pairingView.value.connectionStatus) {
+    case 'connected':
+      return 'shell.mobile.ai.pairingStatusConnected';
+    case 'verifying':
+      return 'shell.mobile.ai.pairingStatusVerifying';
+    case 'disconnected':
+      return 'shell.mobile.ai.pairingStatusDisconnected';
+    default:
+      return null;
+  }
+});
+const showInviteForm = computed(() =>
+  ['unpaired', 'invalid', 'uncertain'].includes(pairingView.value.state),
+);
+const inviteFormTitleKey = computed(() => {
+  if (pairingView.value.state === 'invalid') return 'shell.mobile.ai.pairingInvalidTitle';
+  if (pairingView.value.state === 'uncertain') return 'shell.mobile.ai.pairingUncertainTitle';
+  return 'shell.mobile.ai.pairTitle';
+});
+const inviteFormActionKey = computed(() =>
+  pairingView.value.state === 'unpaired'
+    ? 'shell.mobile.ai.pairAction'
+    : 'shell.mobile.ai.pairingRepairAction',
+);
 
-let loadRevision = 0;
-async function loadPairing(): Promise<void> {
-  const revision = ++loadRevision;
-  const scope = pairingScope.value;
-  if (!hasPairingStore || !scope) {
-    pairingView.value = presentMobileAiPairing(null);
-    pairingLoaded.value = true;
-    return;
-  }
-  try {
-    if (sessionPairingStore) {
-      const record = await sessionPairingStore.load(scope);
-      if (revision === loadRevision) pairingView.value = presentMobileAiPairing(record);
-    } else if (legacyPairingStore) {
-      const record = await legacyPairingStore.load(scope.serverOrigin, scope.identityId);
-      if (revision === loadRevision) pairingView.value = presentMobileAiPairing(record);
-    }
-  } catch {
-    if (revision === loadRevision) pairingView.value = presentMobileAiPairing(null);
-  } finally {
-    if (revision === loadRevision) pairingLoaded.value = true;
-  }
+function scopeKeyOf(scope: PairingScope | null): string | null {
+  return scope ? `${scope.serverOrigin}\u0000${scope.identityId}` : null;
 }
 
-watch(
-  pairingScope,
-  () => {
-    pairingError.value = null;
-    void loadPairing();
-  },
-  { immediate: true },
+const activePairingKey = computed(() =>
+  authStore.isAuthenticated ? scopeKeyOf(pairingScope.value) : null,
 );
+
+let stateRevision = 0;
+
+async function loadPairing(): Promise<void> {
+  const revision = ++stateRevision;
+  const scope = pairingScope.value;
+  if (!sessionPairingStore || !scope || !authStore.isAuthenticated) {
+    if (revision === stateRevision) {
+      pairingState.value = resolveMobileAiPairingView();
+      pairingLoaded.value = true;
+      pairingBusy.value = false;
+    }
+    return;
+  }
+  pairingLoaded.value = false;
+  let record: PairingSecretRecord | null = null;
+  let loadFailed = false;
+  try {
+    record = await sessionPairingStore.load(scope);
+  } catch {
+    loadFailed = true;
+  }
+  if (
+    revision !== stateRevision ||
+    scopeKeyOf(pairingScope.value) !== scopeKeyOf(scope) ||
+    !authStore.isAuthenticated
+  ) {
+    return;
+  }
+  pairingLoaded.value = true;
+  if (loadFailed) {
+    pairingState.value = resolveMobileAiPairingView({
+      previous: pairingState.value,
+      outcome: { status: 'retryable', code: 'storage-error' },
+    });
+    return;
+  }
+  pairingState.value = resolveMobileAiPairingView({ record });
+  const action = resolveMobileAiPairingActionForRecord(record);
+  if (!action) return;
+  if (!handshake) {
+    pairingState.value = resolveMobileAiPairingView({
+      previous: pairingState.value,
+      outcome: { status: 'unavailable', code: 'native-unavailable' },
+    });
+    return;
+  }
+  void runHandshake(action);
+}
+
+async function runHandshake(action: 'connect' | 'retry'): Promise<void> {
+  if (pairingBusy.value) return;
+  const scope = pairingScope.value;
+  if (!scope || !authStore.isAuthenticated) return;
+  if (!handshake) {
+    pairingState.value = resolveMobileAiPairingView({
+      previous: pairingState.value,
+      outcome: { status: 'unavailable', code: 'native-unavailable' },
+    });
+    return;
+  }
+  const revision = ++stateRevision;
+  pairingBusy.value = true;
+  pairingError.value = null;
+  let outcome: MobilePairingHandshakeOutcome;
+  try {
+    outcome = action === 'connect' ? await handshake.connect(scope) : await handshake.retry(scope);
+  } catch {
+    outcome = { status: 'retryable', code: 'transport-error' };
+  }
+  if (
+    revision !== stateRevision ||
+    scopeKeyOf(pairingScope.value) !== scopeKeyOf(scope) ||
+    !authStore.isAuthenticated
+  ) {
+    return;
+  }
+  pairingBusy.value = false;
+  if (outcome.status === 'cancelled') return;
+  pairingState.value = resolveMobileAiPairingView({
+    previous: pairingState.value,
+    outcome,
+  });
+}
 
 async function submitPairingCode(): Promise<void> {
   if (pairingBusy.value) return;
@@ -166,7 +243,7 @@ async function submitPairingCode(): Promise<void> {
   if (raw.length === 0) return;
   pairingError.value = null;
   const scope = pairingScope.value;
-  if (!hasPairingStore || !scope) {
+  if (!sessionPairingStore || !scope) {
     pairingError.value = { kind: 'format' };
     return;
   }
@@ -177,33 +254,32 @@ async function submitPairingCode(): Promise<void> {
     pairingError.value = parsed.failure;
     return;
   }
+  const invite: MobileAiPairingInviteRecord = {
+    version: 1,
+    baseUrl: parsed.invite.baseUrl,
+    environmentId: parsed.invite.environmentId,
+    identityId: parsed.invite.identityId,
+    profileId: parsed.invite.profileId,
+    grantId: parsed.invite.grantId,
+    credential: parsed.invite.credential,
+    ...(parsed.invite.label !== undefined ? { label: parsed.invite.label } : {}),
+    expiresAt: parsed.invite.expiresAt,
+  };
+  const revision = ++stateRevision;
   pairingBusy.value = true;
   try {
-    const invite: MobileAiPairingInviteRecord = {
-      version: 1,
-      baseUrl: parsed.invite.baseUrl,
-      environmentId: parsed.invite.environmentId,
-      identityId: parsed.invite.identityId,
-      profileId: parsed.invite.profileId,
-      grantId: parsed.invite.grantId,
-      credential: parsed.invite.credential,
-      ...(parsed.invite.label !== undefined ? { label: parsed.invite.label } : {}),
-      expiresAt: parsed.invite.expiresAt,
-    };
-    if (sessionPairingStore) {
-      const record = createPairingInviteSecretRecord(invite);
-      await sessionPairingStore.replace(scope, record);
-      pairingView.value = presentMobileAiPairing(record);
-    } else if (legacyPairingStore) {
-      await legacyPairingStore.save(invite, scope.identityId);
-      pairingView.value = presentMobileAiPairing(invite);
-    }
-    pairingInput.value = '';
+    await sessionPairingStore.replace(scope, createPairingInviteSecretRecord(invite));
   } catch {
-    pairingError.value = { kind: 'format' };
-  } finally {
-    pairingBusy.value = false;
+    if (revision === stateRevision) {
+      pairingError.value = { kind: 'format' };
+      pairingBusy.value = false;
+    }
+    return;
   }
+  if (revision !== stateRevision) return;
+  pairingInput.value = '';
+  pairingBusy.value = false;
+  await loadPairing();
 }
 
 function pairWithCode(): void {
@@ -221,6 +297,7 @@ function applyDeepLinkEvent(event: MobilePairingDeepLinkEvent): void {
     return;
   }
   pairingError.value = null;
+  handshake?.disconnect();
   void loadPairing();
 }
 
@@ -235,27 +312,53 @@ onBeforeUnmount(() => {
   stopDeepLink = null;
 });
 
-async function unpair(): Promise<void> {
+function cancelPairingWait(): void {
+  if (pairingView.value.state !== 'exchange-pending') return;
+  ++stateRevision;
+  pairingBusy.value = false;
+  handshake?.disconnect();
+  pairingState.value = applyMobileAiPairingCancel(pairingState.value);
+}
+
+function disconnectPairing(): void {
+  if (pairingBusy.value || pairingView.value.state !== 'ready') return;
+  ++stateRevision;
+  pairingBusy.value = false;
+  handshake?.disconnect();
+  pairingState.value = applyMobileAiPairingDisconnect(pairingState.value);
+}
+
+function retryPairing(): void {
+  void runHandshake('retry');
+}
+
+async function forgetPairing(): Promise<void> {
   if (pairingBusy.value) return;
-  pairingError.value = null;
   const scope = pairingScope.value;
-  if (!hasPairingStore || !scope) {
-    pairingView.value = presentMobileAiPairing(null);
+  if (!scope || !handshake) {
+    pairingState.value = resolveMobileAiPairingView({
+      previous: pairingState.value,
+      outcome: { status: 'unavailable', code: 'native-unavailable' },
+    });
     return;
   }
+  const revision = ++stateRevision;
+  pairingError.value = null;
   pairingBusy.value = true;
   try {
-    if (sessionPairingStore) {
-      await sessionPairingStore.clear(scope);
-    } else if (legacyPairingStore) {
-      await legacyPairingStore.clear(scope.serverOrigin, scope.identityId);
-    }
+    await handshake.forget(scope);
   } catch {
-    // 清除失败按仍保留处理，不伪造已解除。
-  } finally {
-    pairingView.value = presentMobileAiPairing(null);
+    if (revision !== stateRevision) return;
     pairingBusy.value = false;
+    pairingState.value = resolveMobileAiPairingView({
+      previous: pairingState.value,
+      outcome: { status: 'retryable', code: 'storage-error' },
+    });
+    return;
   }
+  if (revision !== stateRevision) return;
+  pairingBusy.value = false;
+  pairingState.value = resolveMobileAiPairingView();
 }
 
 /** 连接动作：进入既有登录入口，并带回本页地址。 */
@@ -264,12 +367,24 @@ function connectServer(): void {
   void router.push(target).catch(() => {});
 }
 
-// 登录会话就绪后重新读取当前作用域的配对凭据（页面首次挂载时可能尚未有 scope）。
+// 账户切换/退出/服务器切换：旧任务失效，页面回到未配对或新身份状态。
 watch(
-  () => authStore.isAuthenticated,
-  (signedIn) => {
-    if (signedIn) void loadPairing();
+  activePairingKey,
+  (key, previousKey) => {
+    if (key === previousKey) return;
+    ++stateRevision;
+    pairingBusy.value = false;
+    pairingError.value = null;
+    pairingState.value = resolveMobileAiPairingView();
+    pairingLoaded.value = false;
+    handshake?.disconnect();
+    if (key === null) {
+      pairingLoaded.value = true;
+      return;
+    }
+    void loadPairing();
   },
+  { immediate: true },
 );
 
 const PAIRING_ERROR_FIELDS = new Set([
@@ -303,21 +418,12 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
     data-testid="mobile-ai-guide"
     :data-mobile-ai-state="connectionState"
     :data-mobile-ai-desktop-state="desktopGuideState"
+    :data-mobile-ai-pairing-state="pairingView.state"
+    :data-mobile-ai-pairing-issue="pairingView.issue ?? undefined"
   >
     <div class="min-h-0 flex-1 overflow-y-auto" data-testid="mobile-ai-scroll">
       <div class="flex flex-col gap-4 px-4 py-4">
         <div data-testid="mobile-ai-desktop-guide">
-          <p
-            v-if="pairingError"
-            id="mobile-ai-pairing-error"
-            class="mb-3 text-xs text-destructive"
-            role="alert"
-            data-testid="mobile-ai-pairing-error"
-            :data-pairing-error-kind="pairingError.kind"
-            :data-pairing-error-field="pairingErrorField"
-          >
-            {{ t(pairingErrorKey(pairingError)) }}
-          </p>
           <section
             v-if="desktopGuideState === 'sign-in-required'"
             class="flex flex-col gap-3"
@@ -343,16 +449,234 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
           </section>
 
           <section
-            v-else-if="desktopGuideState === 'unpaired'"
+            v-else-if="pairingView.state === 'exchange-pending'"
+            class="flex flex-col gap-3"
+            data-testid="mobile-ai-pairing-pending"
+          >
+            <div class="flex flex-col gap-2">
+              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
+                {{ t('shell.mobile.ai.connectingTitle') }}
+              </h1>
+              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
+                {{ t('shell.mobile.ai.pairingPendingDescription') }}
+              </p>
+            </div>
+            <section
+              class="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
+              data-testid="mobile-ai-pairing-summary"
+            >
+              <p class="text-sm font-medium" data-testid="mobile-ai-pairing-label">
+                {{ pairingView.label ?? t('shell.mobile.ai.pairingUnnamedLabel') }}
+              </p>
+              <p
+                class="min-w-0 break-all text-xs text-muted-foreground"
+                data-testid="mobile-ai-pairing-base-url"
+              >
+                {{ pairingView.baseUrl }}
+              </p>
+              <p
+                v-if="pairingView.environmentId"
+                class="min-w-0 break-all text-xs text-muted-foreground"
+                data-testid="mobile-ai-pairing-environment"
+              >
+                {{ t('shell.mobile.ai.pairingEnvironmentLabel') }}: {{ pairingView.environmentId }}
+              </p>
+            </section>
+            <p
+              v-if="pairingView.pending"
+              class="text-xs text-muted-foreground"
+              role="status"
+              data-testid="mobile-ai-pairing-progress"
+            >
+              {{ t('shell.mobile.ai.pairingPendingProgress') }}
+            </p>
+            <Button
+              v-if="pairingView.canCancel"
+              type="button"
+              variant="outline"
+              class="h-12 w-full"
+              data-testid="mobile-ai-pairing-cancel"
+              :disabled="!pairingView.canCancel"
+              @click="cancelPairingWait"
+            >
+              <X class="size-4" aria-hidden="true" />
+              {{ t('shell.mobile.ai.pairingPendingCancelAction') }}
+            </Button>
+          </section>
+
+          <section
+            v-else-if="pairingView.state === 'ready'"
+            class="flex flex-col gap-3"
+            data-testid="mobile-ai-pairing-ready"
+          >
+            <div class="flex flex-col gap-2">
+              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
+                {{ t('shell.mobile.ai.pairingReadyTitle') }}
+              </h1>
+              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
+                {{ t('shell.mobile.ai.pairingReadyDescription') }}
+              </p>
+            </div>
+            <section
+              class="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
+              data-testid="mobile-ai-pairing-summary"
+            >
+              <p class="text-sm font-medium" data-testid="mobile-ai-pairing-label">
+                {{ pairingView.label ?? t('shell.mobile.ai.pairingUnnamedLabel') }}
+              </p>
+              <p
+                class="min-w-0 break-all text-xs text-muted-foreground"
+                data-testid="mobile-ai-pairing-base-url"
+              >
+                {{ pairingView.baseUrl }}
+              </p>
+              <p
+                v-if="pairingView.environmentId"
+                class="min-w-0 break-all text-xs text-muted-foreground"
+                data-testid="mobile-ai-pairing-environment"
+              >
+                {{ t('shell.mobile.ai.pairingEnvironmentLabel') }}: {{ pairingView.environmentId }}
+              </p>
+              <div
+                class="flex items-center justify-between gap-2"
+                data-testid="mobile-ai-pairing-connection-status"
+                :data-connection-status="pairingView.connectionStatus ?? ''"
+              >
+                <span class="text-xs text-muted-foreground">
+                  {{ t('shell.mobile.ai.pairingConnectionStatusLabel') }}
+                </span>
+                <span class="text-xs font-medium">
+                  {{ connectionStatusKey ? t(connectionStatusKey) : '' }}
+                </span>
+              </div>
+            </section>
+            <Button
+              v-if="pairingView.canConnect"
+              type="button"
+              class="h-12 w-full"
+              data-testid="mobile-ai-pairing-reconnect"
+              :disabled="!pairingView.canConnect"
+              @click="retryPairing"
+            >
+              <Link2 class="size-4" aria-hidden="true" />
+              {{ t('shell.mobile.ai.pairingReconnectAction') }}
+            </Button>
+            <Button
+              v-if="pairingView.canDisconnect"
+              type="button"
+              variant="outline"
+              class="h-12 w-full"
+              data-testid="mobile-ai-pairing-disconnect"
+              :disabled="!pairingView.canDisconnect"
+              @click="disconnectPairing"
+            >
+              {{ t('shell.mobile.ai.pairingDisconnectAction') }}
+            </Button>
+            <Button
+              v-if="pairingView.canForget"
+              type="button"
+              variant="outline"
+              class="h-12 w-full"
+              data-testid="mobile-ai-pairing-forget"
+              :disabled="!pairingView.canForget"
+              @click="forgetPairing"
+            >
+              <X class="size-4" aria-hidden="true" />
+              {{ t('shell.mobile.ai.pairingForgetAction') }}
+            </Button>
+          </section>
+
+          <section
+            v-else-if="
+              pairingView.state === 'retryable' || pairingView.state === 'permission-required'
+            "
+            class="flex flex-col gap-3"
+            data-testid="mobile-ai-pairing-retry"
+          >
+            <div class="flex flex-col gap-2">
+              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
+                {{ t('shell.mobile.ai.connectingTitle') }}
+              </h1>
+              <p
+                class="text-sm text-destructive"
+                role="alert"
+                data-testid="mobile-ai-pairing-issue"
+              >
+                {{ issueMessage }}
+              </p>
+            </div>
+            <section
+              class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
+              data-testid="mobile-ai-prepare"
+            >
+              <p class="text-xs font-medium" data-testid="mobile-ai-prepare-title">
+                {{ t('shell.mobile.ai.prepareTitle') }}
+              </p>
+              <p class="text-xs text-muted-foreground" data-testid="mobile-ai-prepare-steps">
+                {{ t('shell.mobile.ai.prepareSteps') }}
+              </p>
+            </section>
+            <Button
+              type="button"
+              class="h-12 w-full"
+              data-testid="mobile-ai-pairing-retry"
+              :disabled="!pairingView.canConnect"
+              @click="retryPairing"
+            >
+              <Link2 class="size-4" aria-hidden="true" />
+              {{ t('shell.mobile.ai.pairingRetryAction') }}
+            </Button>
+          </section>
+
+          <section
+            v-else-if="pairingView.state === 'unavailable'"
+            class="flex flex-col gap-3"
+            data-testid="mobile-ai-not-ready"
+          >
+            <div class="flex flex-col gap-2">
+              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
+                {{ t('shell.mobile.ai.connectedTitle') }}
+              </h1>
+              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
+                {{ issueMessage || t('shell.mobile.ai.unavailableDescription') }}
+              </p>
+            </div>
+            <section
+              class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
+              data-testid="mobile-ai-prepare"
+            >
+              <p class="text-xs font-medium" data-testid="mobile-ai-prepare-title">
+                {{ t('shell.mobile.ai.prepareTitle') }}
+              </p>
+              <p class="text-xs text-muted-foreground" data-testid="mobile-ai-prepare-steps">
+                {{ t('shell.mobile.ai.prepareSteps') }}
+              </p>
+            </section>
+          </section>
+
+          <section
+            v-else-if="showInviteForm"
             class="flex flex-col gap-3"
             data-testid="mobile-ai-pairing"
           >
             <div class="flex flex-col gap-2">
               <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
-                {{ t('shell.mobile.ai.pairTitle') }}
+                {{ t(inviteFormTitleKey) }}
               </h1>
-              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
+              <p
+                v-if="pairingView.state === 'unpaired'"
+                class="text-sm text-muted-foreground"
+                data-testid="mobile-ai-description"
+              >
                 {{ t('shell.mobile.ai.pairDescription') }}
+              </p>
+              <p
+                v-else
+                class="text-sm text-destructive"
+                role="alert"
+                data-testid="mobile-ai-pairing-issue"
+              >
+                {{ issueMessage }}
               </p>
             </div>
             <form
@@ -360,6 +684,17 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
               data-testid="mobile-ai-pairing-form"
               @submit.prevent="pairWithCode"
             >
+              <p
+                v-if="pairingError"
+                id="mobile-ai-pairing-error"
+                class="text-xs text-destructive"
+                role="alert"
+                data-testid="mobile-ai-pairing-error"
+                :data-pairing-error-kind="pairingError.kind"
+                :data-pairing-error-field="pairingErrorField"
+              >
+                {{ t(pairingErrorKey(pairingError)) }}
+              </p>
               <label class="text-xs text-muted-foreground" for="mobile-ai-pairing-input">
                 {{ t('shell.mobile.ai.pairInputLabel') }}
               </label>
@@ -393,7 +728,7 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
                   @click="pairWithCode"
                 >
                   <Link2 class="size-4" aria-hidden="true" />
-                  {{ t('shell.mobile.ai.pairAction') }}
+                  {{ t(inviteFormActionKey) }}
                 </Button>
                 <Button
                   v-if="pairingInput.length > 0"
@@ -411,119 +746,6 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
                 {{ t('shell.mobile.ai.pairManualHint') }}
               </p>
             </form>
-          </section>
-
-          <section
-            v-else-if="desktopGuideState === 'connecting'"
-            class="flex flex-col gap-3"
-            data-testid="mobile-ai-connecting"
-          >
-            <div class="flex flex-col gap-2">
-              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
-                {{ t('shell.mobile.ai.connectingTitle') }}
-              </h1>
-              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
-                {{ t('shell.mobile.ai.connectingDescription') }}
-              </p>
-            </div>
-            <section
-              class="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
-              data-testid="mobile-ai-pairing-summary"
-            >
-              <p class="text-sm font-medium" data-testid="mobile-ai-pairing-label">
-                {{ pairingView.label ?? t('shell.mobile.ai.pairingUnnamedLabel') }}
-              </p>
-              <p
-                class="min-w-0 break-all text-xs text-muted-foreground"
-                data-testid="mobile-ai-pairing-base-url"
-              >
-                {{ pairingView.baseUrl }}
-              </p>
-              <p
-                v-if="pairingExpired"
-                class="text-xs text-destructive"
-                role="status"
-                data-testid="mobile-ai-pairing-expired"
-              >
-                {{ t('shell.mobile.ai.pairingExpired') }}
-              </p>
-            </section>
-            <section
-              class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
-              data-testid="mobile-ai-prepare"
-            >
-              <p class="text-xs font-medium" data-testid="mobile-ai-prepare-title">
-                {{ t('shell.mobile.ai.prepareTitle') }}
-              </p>
-              <p class="text-xs text-muted-foreground" data-testid="mobile-ai-prepare-steps">
-                {{ t('shell.mobile.ai.prepareSteps') }}
-              </p>
-            </section>
-            <Button
-              type="button"
-              variant="outline"
-              class="h-12 w-full"
-              data-testid="mobile-ai-unpair"
-              :disabled="pairingBusy"
-              @click="unpair"
-            >
-              <X class="size-4" aria-hidden="true" />
-              {{ t('shell.mobile.ai.unpairAction') }}
-            </Button>
-          </section>
-
-          <section
-            v-else-if="desktopGuideState === 'unavailable'"
-            class="flex flex-col gap-3"
-            data-testid="mobile-ai-not-ready"
-          >
-            <div class="flex flex-col gap-2">
-              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
-                {{ t('shell.mobile.ai.connectedTitle') }}
-              </h1>
-              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
-                {{ t('shell.mobile.ai.unavailableDescription') }}
-              </p>
-            </div>
-            <section
-              class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
-              data-testid="mobile-ai-prepare"
-            >
-              <p class="text-xs font-medium" data-testid="mobile-ai-prepare-title">
-                {{ t('shell.mobile.ai.prepareTitle') }}
-              </p>
-              <p class="text-xs text-muted-foreground" data-testid="mobile-ai-prepare-steps">
-                {{ t('shell.mobile.ai.prepareSteps') }}
-              </p>
-            </section>
-          </section>
-
-          <section
-            v-else
-            class="flex flex-col gap-3"
-            data-testid="mobile-ai-desktop-status"
-            :data-mobile-ai-desktop-state="desktopGuideState"
-          >
-            <div class="flex flex-col gap-2">
-              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
-                {{ t('shell.mobile.ai.connectedTitle') }}
-              </h1>
-              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
-                {{ t('shell.mobile.ai.unavailableDescription') }}
-              </p>
-            </div>
-            <Button
-              v-if="pairingView.added"
-              type="button"
-              variant="outline"
-              class="h-12 w-full"
-              data-testid="mobile-ai-unpair"
-              :disabled="pairingBusy"
-              @click="unpair"
-            >
-              <X class="size-4" aria-hidden="true" />
-              {{ t('shell.mobile.ai.unpairAction') }}
-            </Button>
           </section>
         </div>
 

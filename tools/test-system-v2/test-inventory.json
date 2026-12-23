@@ -5104,6 +5104,16 @@
       ]
     },
     {
+      "path": "packages/app-vue/src/layouts/shell/mobile-ai-pairing-view.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
       "path": "packages/app-vue/src/layouts/shell/notificationCapsulePreview.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13229,7 +13239,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 110
+      "fileCount": 111
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -13764,7 +13774,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 110
+      "fileCount": 111
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14373,6 +14383,7 @@
       "packages/app-vue/src/layouts/shell/conversation-selection.spec.ts",
       "packages/app-vue/src/layouts/shell/desktop-update-shell-indicator.presentation.spec.ts",
       "packages/app-vue/src/layouts/shell/mobile-ai-desktop.spec.ts",
+      "packages/app-vue/src/layouts/shell/mobile-ai-pairing-view.spec.ts",
       "packages/app-vue/src/layouts/shell/notificationCapsulePreview.spec.ts",
       "packages/app-vue/src/layouts/shell/panel-cache-key.spec.ts",
       "packages/app-vue/src/layouts/shell/panelGeometry.spec.ts",
@@ -14792,7 +14803,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1233,
+    "unit": 1234,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,

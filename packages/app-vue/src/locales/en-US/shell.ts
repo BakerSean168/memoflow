@@ -387,8 +387,44 @@ export default {
       pairClearAction: 'Clear',
       pairManualTitle: 'How to get a pairing code',
       connectingTitle: 'Connect your computer',
-      connectingDescription:
-        'The pairing code is stored on this device. The phone is waiting to connect to the paired computer (the network handshake is not available yet, so no conversation starts).',
+      connectingDescription: 'The pairing info is saved. Connecting to your computer.',
+      pairingPendingDescription:
+        'Exchanging the pairing invite and connecting to your computer, please wait.',
+      pairingPendingProgress: 'Connecting…',
+      pairingPendingCancelAction: 'Cancel wait',
+      pairingEnvironmentLabel: 'Computer environment',
+      pairingReadyTitle: 'Paired computer',
+      pairingReadyDescription:
+        'This phone is paired with your computer and the pairing session is active.',
+      pairingConnectionStatusLabel: 'Connection status',
+      pairingStatusConnected: 'Connected',
+      pairingStatusVerifying: 'Verifying connection',
+      pairingStatusDisconnected: 'Disconnected',
+      pairingReconnectAction: 'Reconnect',
+      pairingDisconnectAction: 'Disconnect',
+      pairingForgetAction: 'Forget pairing',
+      pairingRetryAction: 'Retry',
+      pairingRepairAction: 'Pair again',
+      pairingInvalidTitle: 'Pairing no longer valid',
+      pairingUncertainTitle: 'A new pairing invite is required',
+      pairingIssuePermissionDenied:
+        'Local network access was denied. Allow local network access in system settings and retry.',
+      pairingIssueEnvironmentMismatch:
+        'The computer environment does not match the pairing invite. Generate a new pairing code on the intended computer and pair again.',
+      pairingIssueExpired:
+        'The pairing invite has expired. Generate a new pairing code on your computer and pair again.',
+      pairingIssueNetworkUnreachable:
+        'Cannot reach the computer. Make sure both devices are on the same local network and the desktop app is running, then retry.',
+      pairingIssueDesktopRejected:
+        'The computer rejected this pairing request. Check the pairing status on your computer and generate a new pairing code.',
+      pairingIssueProtocolMismatch:
+        'The computer protocol version is incompatible. Update the desktop app and generate a new pairing code.',
+      pairingIssueExchangeUnknown:
+        'The pairing request was sent but the result is unknown. To avoid reusing the one-time invite, get a new pairing code from your computer.',
+      pairingIssueNativeUnavailable:
+        'Local network pairing is not available on this device. Try again in the mobile app.',
+      pairingIssueStorageError:
+        'Could not save the pairing state. Check secure storage on this device and retry.',
       pairingUnnamedLabel: 'Paired computer',
       pairingExpired:
         'The pairing credential has expired. Get a new pairing code from your computer.',
