@@ -2914,6 +2914,22 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/notifications/native.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/web/src/platform/mobile/notifications/permission.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/offline/compose-task-goal.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13756,7 +13772,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 39
+      "fileCount": 41
     },
     {
       "id": "packages/account-client/vitest.config.ts",

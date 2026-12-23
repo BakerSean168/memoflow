@@ -57,6 +57,26 @@ const args = process.argv.slice(2);
 const noSync = args.includes('--no-sync');
 const violations = [];
 
+// Self-built plugins are registered directly in MainActivity instead of via
+// capacitor.plugins.json / Gradle module wiring.
+const EXPECTED_SELF_REGISTERED_PLUGINS = [
+  'MobileLanPlugin',
+  'MobileT3SocketPlugin',
+  'MobileNotificationPlugin',
+];
+const mainActivityPath = path.join(
+  APP_DIR,
+  'android',
+  'app',
+  'src',
+  'main',
+  'java',
+  'top',
+  'bakersean',
+  'memoflow',
+  'MainActivity.java',
+);
+
 function fail(message) {
   violations.push(message);
 }
@@ -168,6 +188,17 @@ for (const expected of EXPECTED_PLUGINS) {
   }
 }
 
+const mainActivity = existsSync(mainActivityPath) ? readFileSync(mainActivityPath, 'utf8') : null;
+if (mainActivity === null) {
+  fail(`MainActivity is missing: ${path.relative(APP_DIR, mainActivityPath)}`);
+} else {
+  for (const pluginClass of EXPECTED_SELF_REGISTERED_PLUGINS) {
+    if (!mainActivity.includes(`registerPlugin(${pluginClass}.class)`)) {
+      fail(`Missing registerPlugin(${pluginClass}.class) in MainActivity.java.`);
+    }
+  }
+}
+
 if (violations.length > 0) {
   console.error('[mobile-capacitor:plugin-registration] FAIL');
   for (const violation of violations) console.error(`  - ${violation}`);
@@ -175,5 +206,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  `[mobile-capacitor:plugin-registration] passed: ${EXPECTED_PLUGINS.length} expected plugins registered (${EXPECTED_PLUGINS.map((p) => p.pkg).join(', ')}).`,
+  `[mobile-capacitor:plugin-registration] passed: ${EXPECTED_PLUGINS.length} expected plugins registered (${EXPECTED_PLUGINS.map((p) => p.pkg).join(', ')}); ${EXPECTED_SELF_REGISTERED_PLUGINS.length} self-registered plugins present (${EXPECTED_SELF_REGISTERED_PLUGINS.join(', ')}).`,
 );
