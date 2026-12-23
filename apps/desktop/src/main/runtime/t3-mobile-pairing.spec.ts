@@ -156,6 +156,30 @@ describe('T3 mobile pairing binding', () => {
     await expect(pairing.dispose()).resolves.toEqual({ revoked: 1, failed: 0 });
   });
 
+  it('only delegates fixed-purpose revokeSelf while the Profile is unlocked', async () => {
+    const { raw } = createRawPairing();
+    let unlocked = true;
+    const revokeSelf = vi.fn(async (token: string) => token === 'phone-token');
+    const connection = {
+      environmentId: 'environment-a',
+      signal: openSignal(),
+      pairing: { ...raw, revokeSelf },
+    };
+    const binding = createT3MobilePairingBinding({
+      profileId: 'profile-a',
+      identityId: 'identity-a',
+      isCurrent: () => unlocked,
+    });
+    bindT3MobilePairing(connection, binding);
+    await expect(connection.pairing!.revokeSelf!('phone-token')).resolves.toBe(true);
+    expect(revokeSelf).toHaveBeenCalledWith('phone-token');
+    unlocked = false;
+    await expect(connection.pairing!.revokeSelf!('phone-token')).rejects.toThrow(
+      /current unlocked Profile/,
+    );
+    expect(revokeSelf).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects the old capability after an account switch and revokes its outstanding grant', async () => {
     const { raw, grants } = createRawPairing();
     let currentProfile = 'profile-a';

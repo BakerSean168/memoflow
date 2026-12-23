@@ -30,7 +30,7 @@ import type {
   PairingSecretRecord,
 } from '@memoflow/app-vue/web-core';
 import {
-  PAIRING_OAUTH_SCOPE,
+  PAIRING_OAUTH_READ_SCOPE,
   PairingHttpError,
   createPairingLocalNetworkPermissionRequester,
   type PairingEnvironmentDescriptor,
@@ -106,6 +106,16 @@ export class PairingHandshakeError extends Error {
   }
 }
 
+/** Fixed pending-revoke task kept in secure storage until the desktop is reachable. */
+export interface PendingPairingRevoke {
+  readonly version: 2;
+  readonly kind: 'pending-revoke';
+  readonly baseUrl: string;
+  readonly grantId: string;
+  readonly accessToken: string;
+  readonly requestedAt: string;
+}
+
 export interface MobilePairingHandshakeOptions {
   readonly store: MobilePairingSessionStore;
   readonly transport: PairingHttpTransport | null;
@@ -114,6 +124,25 @@ export interface MobilePairingHandshakeOptions {
   /** Defaults to the Capacitor `MobileLan` plugin when present. */
   readonly requestLocalNetworkPermission?: () => Promise<{ readonly granted: boolean }>;
   readonly now?: () => number;
+  /** Optional hook invoked after a local invalidation (unpair/logout/switch). */
+  readonly onInvalidated?: (reason: 'unpair' | 'logout' | 'switch') => void;
+  /** Optional pending-revoke store; kept beside the session store in secure storage. */
+  readonly pendingRevokeStore?: PendingPairingRevokeStore | null;
+}
+
+export interface PairingForgetOutcome {
+  readonly remote: 'revoked' | 'pending' | 'not-needed';
+  readonly pendingMessage: string | null;
+}
+
+/** Fixed secret-free copy shown when the desktop is offline during unpair. */
+export const PAIRING_REVOKE_PENDING_MESSAGE = '已从此手机解除连接，桌面端授权将在重新连接后撤销。';
+
+/** Minimal storage used to persist pending revoke tasks (never a session record). */
+export interface PendingPairingRevokeStore {
+  load(scope: PairingScope): Promise<PendingPairingRevoke | null>;
+  save(scope: PairingScope, task: PendingPairingRevoke): Promise<void>;
+  clear(scope: PairingScope): Promise<void>;
 }
 
 const STALE = { status: 'cancelled' } as const satisfies PairingHandshakeOutcome;
@@ -171,12 +200,18 @@ function isTransientStatus(status: number | undefined): boolean {
   return status !== undefined && (status === 408 || status === 429 || status >= 500);
 }
 
+/**
+ * Upstream `permissions` is the complete set; `scopes` is a legacy
+ * compatibility field. Prefer `permissions` when present (an empty array
+ * denies and is never bypassed by a stale `scopes` list), fall back to
+ * `scopes` only when `permissions` is absent, and deny when both are missing.
+ */
 function sessionGrantsRequiredScope(state: PairingSessionState): boolean {
   if (state.permissions !== undefined) {
-    return state.permissions.includes(PAIRING_OAUTH_SCOPE);
+    return state.permissions.includes(PAIRING_OAUTH_READ_SCOPE);
   }
-  if (state.scopes !== undefined) return state.scopes.includes(PAIRING_OAUTH_SCOPE);
-  return true;
+  if (state.scopes !== undefined) return state.scopes.includes(PAIRING_OAUTH_READ_SCOPE);
+  return false;
 }
 
 interface InFlight {
@@ -196,6 +231,8 @@ export class MobilePairingHandshake {
   private readonly nativeAvailable: boolean;
   private readonly requestPermission: (() => Promise<{ readonly granted: boolean }>) | null;
   private readonly now: () => number;
+  private readonly pendingStore: PendingPairingRevokeStore | null;
+  private readonly onInvalidated: ((reason: 'unpair' | 'logout' | 'switch') => void) | null;
   private generation = 0;
   private activeScopeKey: string | null = null;
   private inFlight: InFlight | null = null;
@@ -207,6 +244,8 @@ export class MobilePairingHandshake {
     this.requestPermission =
       options.requestLocalNetworkPermission ?? createPairingLocalNetworkPermissionRequester();
     this.now = options.now ?? Date.now;
+    this.pendingStore = options.pendingRevokeStore ?? null;
+    this.onInvalidated = options.onInvalidated ?? null;
   }
 
   connect(scope: PairingScope): Promise<PairingHandshakeOutcome> {
@@ -222,21 +261,94 @@ export class MobilePairingHandshake {
     this.generation += 1;
     this.activeScopeKey = null;
     this.clearInFlight();
+    this.onInvalidated?.('logout');
   }
 
-  /** Unpair: invalidate in-flight tasks and clear the stored record for scope. */
-  async forget(scope: PairingScope): Promise<void> {
+  /**
+   * Unpair: bump generation, abort in-flight work, then attempt the remote
+   * revoke while the original account scope is still readable and only after
+   * that clear the stored session. When the desktop is unreachable the old
+   * session is rejected locally at once and a pending-revoke task stays in
+   * secure storage for the reconnect flush; the outcome never claims the
+   * remote grant was revoked.
+   */
+  async forget(scope: PairingScope): Promise<PairingForgetOutcome> {
     const valid = assertPairingScope(scope);
     const key = pairingScopeKey(valid);
+    const originalScope = valid;
     this.generation += 1;
     if (this.activeScopeKey === key || this.activeScopeKey === null) {
       this.activeScopeKey = null;
     }
     this.clearInFlight();
+    this.onInvalidated?.('unpair');
+
+    let record: PairingSecretRecord | null = null;
     try {
-      await this.store.clear(valid);
+      record = await this.store.load(originalScope);
+    } catch {
+      record = null;
+    }
+    let remote: 'revoked' | 'pending' | 'not-needed' = 'not-needed';
+    if (record !== null && record.kind === 'session') {
+      remote = await this.tryRevokeSelf(originalScope, record.baseUrl, record.accessToken);
+      if (remote === 'pending') {
+        try {
+          await this.pendingStore?.save(originalScope, {
+            version: 2,
+            kind: 'pending-revoke',
+            baseUrl: record.baseUrl,
+            grantId: record.grantId,
+            accessToken: record.accessToken,
+            requestedAt: new Date(this.now()).toISOString(),
+          });
+        } catch {
+          // A failed pending-task write must not leave the old grant usable on
+          // this phone: the local session clear below is still attempted.
+        }
+      }
+    }
+    try {
+      await this.store.clear(originalScope);
     } catch {
       throw new PairingHandshakeError('storage-error', 'Failed to clear pairing session');
+    }
+    return { remote, pendingMessage: remote === 'pending' ? PAIRING_REVOKE_PENDING_MESSAGE : null };
+  }
+
+  /**
+   * Flush a pending-revoke task once the desktop is reachable again: revoke
+   * the stored access token, never name another client, and clear the task
+   * only after the desktop confirmed the revoke.
+   */
+  async flushPendingRevoke(scope: PairingScope): Promise<'cleared' | 'pending' | 'none'> {
+    const valid = assertPairingScope(scope);
+    const pending = await this.pendingStore?.load(valid).catch(() => null);
+    if (!pending) return 'none';
+    if (!this.transport?.revokeSelf) return 'pending';
+    try {
+      const revoked = await this.transport.revokeSelf(pending.baseUrl, pending.accessToken);
+      if (!revoked) return 'pending';
+      await this.pendingStore?.clear(valid);
+      return 'cleared';
+    } catch {
+      return 'pending';
+    }
+  }
+
+  private async tryRevokeSelf(
+    scope: PairingScope,
+    baseUrl: string,
+    accessToken: string,
+  ): Promise<'revoked' | 'pending'> {
+    if (!this.transport?.revokeSelf) return 'pending';
+    const generationAtStart = this.generation;
+    try {
+      const revoked = await this.transport.revokeSelf(baseUrl, accessToken);
+      if (generationAtStart !== this.generation) return 'pending';
+      return revoked ? 'revoked' : 'pending';
+    } catch {
+      return 'pending';
     }
   }
 

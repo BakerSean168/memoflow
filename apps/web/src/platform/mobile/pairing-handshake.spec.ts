@@ -715,3 +715,99 @@ describe('secret redaction', () => {
     expect(serialized).not.toContain(DESKTOP_A);
   });
 });
+
+describe('C-a-3a write/revoke closure', () => {
+  it('carries operate scope from the exchanged token into the stored session', async () => {
+    const guarded = createGuardedStore();
+    await guarded.store.replace(SCOPE_A, pairingSecretFromInvite(INVITE_A));
+    const { transport } = createTransport({
+      exchange: async () => ({
+        ...ACCESS_TOKEN,
+        scopes: ['orchestration:read', 'orchestration:operate'],
+      }),
+      session: async () => ({
+        authenticated: true,
+        scopes: ['orchestration:read', 'orchestration:operate'],
+        permissions: ['orchestration:read', 'orchestration:operate'],
+        sessionId: 'session-a',
+      }),
+    });
+    const handshake = createHandshake(transport, guarded.store);
+    const outcome = await handshake.connect(SCOPE_A);
+    expect(outcome.status).toBe('ready');
+    if (outcome.status !== 'ready') throw new Error('expected ready');
+    expect(outcome.session.scopes).toEqual(['orchestration:read', 'orchestration:operate']);
+  });
+
+  it('refuses a permissions: [] session even when legacy scopes still lists read', async () => {
+    const guarded = createGuardedStore();
+    await guarded.store.replace(SCOPE_A, pairingSecretFromInvite(INVITE_A));
+    const { transport } = createTransport({
+      session: async () => ({
+        authenticated: true,
+        scopes: ['orchestration:read', 'orchestration:operate'],
+        permissions: [],
+      }),
+    });
+    const handshake = createHandshake(transport, guarded.store);
+    const outcome = await handshake.connect(SCOPE_A);
+    expect(outcome).toEqual({
+      status: 'invalid',
+      reason: 'rejected',
+      code: 'session-verify-rejected',
+    });
+    expect(await guarded.base.load(SCOPE_A)).toMatchObject({ kind: 'invalid', reason: 'rejected' });
+  });
+
+  it('falls back to scopes only when permissions is absent and denies when both are missing', async () => {
+    for (const sessionImpl of [
+      async () => ({ authenticated: true, scopes: ['orchestration:read'] }),
+      async () => ({ authenticated: true, permissions: ['orchestration:read'] }),
+    ]) {
+      const guarded = createGuardedStore();
+      await guarded.store.replace(SCOPE_A, pairingSecretFromInvite(INVITE_A));
+      const { transport } = createTransport({ session: sessionImpl });
+      const handshake = createHandshake(transport, guarded.store);
+      expect((await handshake.connect(SCOPE_A)).status).toBe('ready');
+    }
+    const guarded = createGuardedStore();
+    await guarded.store.replace(SCOPE_A, pairingSecretFromInvite(INVITE_A));
+    const { transport } = createTransport({
+      session: async () => ({ authenticated: true }),
+    });
+    const handshake = createHandshake(transport, guarded.store);
+    expect(await handshake.connect(SCOPE_A)).toEqual({
+      status: 'invalid',
+      reason: 'rejected',
+      code: 'session-verify-rejected',
+    });
+  });
+
+  it('tells the truth when the desktop is offline during unpair and keeps the revoke pending', async () => {
+    const guarded = createGuardedStore();
+    await guarded.store.replace(SCOPE_A, {
+      version: 2,
+      kind: 'session',
+      baseUrl: DESKTOP_A,
+      environmentId: 'environment-a',
+      identityId: 'desktop-identity-a',
+      profileId: 'profile-a',
+      grantId: 'grant-a',
+      accessToken: 'access-token-secret-a',
+      tokenType: 'Bearer',
+      scopes: ['orchestration:read', 'orchestration:operate'],
+      sessionExpiresAt: '2027-01-01T00:00:00.000Z',
+      sessionId: 'session-a',
+    });
+    const { transport } = createTransport({
+      revokeSelf: async () => {
+        throw new PairingHttpError('timeout', 'Pairing request timed out');
+      },
+    });
+    const handshake = createHandshake(transport, guarded.store);
+    const outcome = await handshake.forget(SCOPE_A);
+    expect(outcome.remote).toBe('pending');
+    expect(outcome.pendingMessage).toBe('已从此手机解除连接，桌面端授权将在重新连接后撤销。');
+    expect(await guarded.base.load(SCOPE_A)).toBeNull();
+  });
+});

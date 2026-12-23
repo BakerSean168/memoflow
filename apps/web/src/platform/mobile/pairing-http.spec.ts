@@ -5,6 +5,7 @@ import {
   PAIRING_OAUTH_CLIENT_LABEL,
   PAIRING_OAUTH_GRANT_TYPE,
   PAIRING_OAUTH_SCOPE,
+  PAIRING_OAUTH_SCOPES,
   PAIRING_OAUTH_SUBJECT_TOKEN_TYPE,
   PAIRING_ROUTES,
   PairingHttpError,
@@ -34,7 +35,7 @@ const TOKEN_RESPONSE = {
   issued_token_type: PAIRING_OAUTH_ACCESS_TOKEN_TYPE,
   token_type: 'Bearer',
   expires_in: 3600,
-  scope: 'orchestration:read',
+  scope: 'orchestration:read orchestration:operate',
 };
 
 function createBridge(overrides: Partial<PairingLanBridge> = {}) {
@@ -91,7 +92,7 @@ describe('fixed pairing routes and OAuth request encoding', () => {
     expect(body).toContain(
       `requested_token_type=${encodeURIComponent(PAIRING_OAUTH_ACCESS_TOKEN_TYPE)}`,
     );
-    expect(body).toContain(`scope=${encodeURIComponent(PAIRING_OAUTH_SCOPE)}`);
+    expect(body).toContain('scope=orchestration%3Aread+orchestration%3Aoperate');
     expect(body).toContain(`client_device_type=${PAIRING_OAUTH_CLIENT_DEVICE_TYPE}`);
     expect(body).toContain(`client_label=MemoFlow+mobile`);
     expect(body).toContain('subject_token=pair%2Bsecret%2F%3D%26+value');
@@ -100,7 +101,8 @@ describe('fixed pairing routes and OAuth request encoding', () => {
       'urn:t3:params:oauth:token-type:environment-bootstrap',
     );
     expect(PAIRING_OAUTH_ACCESS_TOKEN_TYPE).toBe('urn:ietf:params:oauth:token-type:access_token');
-    expect(PAIRING_OAUTH_SCOPE).toBe('orchestration:read');
+    expect(PAIRING_OAUTH_SCOPE).toBe('orchestration:read orchestration:operate');
+    expect(PAIRING_OAUTH_SCOPES).toEqual(['orchestration:read', 'orchestration:operate']);
     expect(PAIRING_OAUTH_CLIENT_DEVICE_TYPE).toBe('mobile');
     expect(body).not.toContain('pair+secret');
   });
@@ -183,7 +185,7 @@ describe('native bridge transport', () => {
     expect(token).toEqual({
       accessToken: 'access-token-secret',
       tokenType: 'Bearer',
-      scopes: ['orchestration:read'],
+      scopes: ['orchestration:read', 'orchestration:operate'],
       expiresInSeconds: 3600,
     });
     const exchangeInput = bridge.exchange.mock.calls[0]?.[0];
@@ -191,7 +193,7 @@ describe('native bridge transport', () => {
     expect(exchangeInput.body).toContain(
       'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange',
     );
-    expect(exchangeInput.body).toContain('scope=orchestration%3Aread');
+    expect(exchangeInput.body).toContain('scope=orchestration%3Aread+orchestration%3Aoperate');
     expect(exchangeInput.body).toContain('client_device_type=mobile');
     expect(Object.keys(exchangeInput).sort()).toEqual(['baseUrl', 'body', 'requestId']);
 
@@ -368,5 +370,72 @@ describe('native bridge transport', () => {
       }),
     )!;
     await expect(failing()).resolves.toEqual({ granted: false });
+  });
+});
+
+describe('C-a-3a scope split and fixed-purpose revoke', () => {
+  it('splits token scope by spaces and rejects substring or partial grants', async () => {
+    const partial = createPairingHttpTransport(
+      createBridge({
+        exchange: vi.fn(async () => ({
+          status: 200,
+          data: { ...TOKEN_RESPONSE, scope: 'orchestration:operate' },
+        })),
+      }),
+    )!;
+    await expect(partial.exchange(DESKTOP, 'pairing-credential-secret')).rejects.toMatchObject({
+      code: 'invalid-response',
+    });
+    const sub = createPairingHttpTransport(
+      createBridge({
+        exchange: vi.fn(async () => ({
+          status: 200,
+          data: { ...TOKEN_RESPONSE, scope: 'orchestration:read:extra orchestration:operate' },
+        })),
+      }),
+    )!;
+    await expect(sub.exchange(DESKTOP, 'pairing-credential-secret')).rejects.toMatchObject({
+      code: 'invalid-response',
+    });
+    const valid = createPairingHttpTransport(
+      createBridge({
+        exchange: vi.fn(async () => ({
+          status: 200,
+          data: { ...TOKEN_RESPONSE, scope: 'orchestration:operate orchestration:read' },
+        })),
+      }),
+    )!;
+    const token = await valid.exchange(DESKTOP, 'pairing-credential-secret');
+    expect(token.scopes).toEqual(['orchestration:operate', 'orchestration:read']);
+  });
+
+  it('encodes only the fixed read+operate request set', () => {
+    expect(() => encodePairingOAuthExchangeBody('cred', ['orchestration:read'])).toThrow(
+      PairingHttpError,
+    );
+    expect(() =>
+      encodePairingOAuthExchangeBody('cred', ['orchestration:read', 'access:write']),
+    ).toThrow(PairingHttpError);
+  });
+
+  it('revokes only through the fixed-purpose bridge input without naming another client', async () => {
+    const revokeSelf = vi.fn(async () => ({ status: 200, data: { revoked: true } }));
+    const bridge = createBridge({ revokeSelf });
+    const transport = createPairingHttpTransport(bridge)!;
+    await expect(transport.revokeSelf!(DESKTOP, 'access-token-secret')).resolves.toBe(true);
+    const input = revokeSelf.mock.calls[0]![0] as unknown as Record<string, unknown>;
+    expect(input).toEqual({
+      baseUrl: DESKTOP,
+      accessToken: 'access-token-secret',
+      requestId: expect.any(String),
+      purpose: 'clients-revoke',
+    });
+    expect(input).not.toHaveProperty('sessionId');
+    expect(input).not.toHaveProperty('clientId');
+
+    const missing = createPairingHttpTransport(createBridge())!;
+    await expect(missing.revokeSelf!(DESKTOP, 'access-token-secret')).rejects.toMatchObject({
+      code: 'native-unavailable',
+    });
   });
 });

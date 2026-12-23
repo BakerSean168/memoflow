@@ -42,6 +42,34 @@ const T3_MANAGEMENT_SCOPES = new Set([
   'relay:configure',
 ]);
 
+/** Mobile pairing scopes: C-a-3a issues exactly read + operate. */
+export const MOBILE_PAIRING_SCOPES = Object.freeze(['orchestration:read', 'orchestration:operate']);
+
+const MOBILE_PAIRING_SCOPE_SET = new Set(MOBILE_PAIRING_SCOPES);
+
+/**
+ * Exact set check for the mobile pairing signing entry. Rejects extra
+ * management scopes, a missing read scope, duplicates and forged operate.
+ */
+export function assertMobilePairingScopes(scopes) {
+  if (!Array.isArray(scopes) || scopes.length !== MOBILE_PAIRING_SCOPES.length) {
+    throw new PairingAdapterError(
+      'PAIRING_SCOPE_REJECTED',
+      'Mobile pairing requires exactly orchestration:read and orchestration:operate',
+    );
+  }
+  if (
+    scopes.some((scope) => typeof scope !== 'string' || !MOBILE_PAIRING_SCOPE_SET.has(scope)) ||
+    new Set(scopes).size !== MOBILE_PAIRING_SCOPES.length
+  ) {
+    throw new PairingAdapterError(
+      'PAIRING_SCOPE_REJECTED',
+      'Mobile pairing requires exactly orchestration:read and orchestration:operate',
+    );
+  }
+  return Object.freeze([...scopes]);
+}
+
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 const ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
 
@@ -156,7 +184,10 @@ function normalizeScopeList(value) {
 
 function normalizeGrantRow(row, binding) {
   if (!row || typeof row !== 'object') throw new Error('Invalid pairing link');
-  const scopes = normalizeScopeList(row.permissions ?? row.scopes);
+  // `permissions` is the complete set; `scopes` is the legacy compatibility
+  // field. Prefer permissions when present (an empty array is a real grant of
+  // nothing and must not be bypassed by a stale scopes list).
+  const scopes = normalizeScopeList(row.permissions !== undefined ? row.permissions : row.scopes);
   const createdAt = toIsoString(row.createdAt);
   const expiresAt = toIsoString(row.expiresAt);
   const label = typeof row.label === 'string' && row.label.length > 0 ? row.label : undefined;
@@ -206,6 +237,15 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
 
   let disposed = false;
   let disposing;
+  /**
+   * C-a-3a lifecycle map: grantId -> consumed client sessionId. The desktop
+   * records the phone's session id when it confirms the session (the phone
+   * sends it through the relay's fixed-purpose session confirmation), so
+   * revoking the pairing link also revokes the exchanged client session.
+   */
+  const exchangedSessions = new Map();
+  /** Live client sessions revoked through the fixed revoke-self route. */
+  const revokedSessions = new Set();
 
   const currentlyActive = () => {
     try {
@@ -281,15 +321,87 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
       .map((row) => normalizeGrantRow(row, normalizedBinding));
   }
 
-  async function revokeGrant(id) {
-    assertUnlocked();
-    const linkId = requireString(id, 'pairing credential id');
-    const revoked = await upstream.revoke(linkId);
+  function registerExchangedSession(grantId, sessionId) {
+    const linkId = requireString(grantId, 'pairing credential id');
+    const sid = requireString(sessionId, 'client session id');
+    exchangedSessions.set(linkId, sid);
+    return true;
+  }
+
+  function sessionIdForGrant(grantId) {
+    return exchangedSessions.get(grantId) ?? null;
+  }
+
+  async function revokeClientSession(sessionId) {
+    if (typeof upstream.revokeClientSession !== 'function') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'Pairing upstream does not support client session revocation',
+      );
+    }
+    const sid = requireString(sessionId, 'client session id');
+    const revoked = await upstream.revokeClientSession(sid);
     if (typeof revoked !== 'boolean') {
       throw new PairingAdapterError(
         'PAIRING_UPSTREAM_INVALID',
         'T3 returned an invalid revoke result',
       );
+    }
+    if (revoked) revokedSessions.add(sid);
+    return revoked;
+  }
+
+  /**
+   * Fixed-purpose revoke for the phone itself: resolve the session behind its
+   * own access token and revoke only that session. Never accepts a caller
+   * supplied session id, so no other client can be targeted.
+   */
+  async function revokeOwnSession(accessToken) {
+    assertUnlocked();
+    if (typeof upstream.revokeSelf !== 'function') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'Pairing upstream does not support self revocation',
+      );
+    }
+    const token = requireString(accessToken, 'accessToken');
+    const revoked = await upstream.revokeSelf(token);
+    if (typeof revoked !== 'boolean') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid revoke result',
+      );
+    }
+    if (revoked) {
+      for (const [grantId, sessionId] of exchangedSessions) {
+        if (sessionId === upstream.sessionIdForToken?.(token)) exchangedSessions.delete(grantId);
+      }
+    }
+    return revoked;
+  }
+
+  async function revokeGrant(id) {
+    assertUnlocked();
+    const linkId = requireString(id, 'pairing credential id');
+    // A grant the phone already exchanged no longer exists as an active link;
+    // the upstream link revoke answers false but the associated client
+    // session must still be revoked (C-a-3a).
+    const exchangedSessionId = exchangedSessions.get(linkId);
+    let revoked = await upstream.revoke(linkId);
+    if (typeof revoked !== 'boolean') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid revoke result',
+      );
+    }
+    if (exchangedSessionId && typeof upstream.revokeClientSession === 'function') {
+      try {
+        const sessionRevoked = await upstream.revokeClientSession(exchangedSessionId);
+        if (sessionRevoked === true) revoked = true;
+      } catch {
+        // The link is revoked; the session sweep on dispose retries it.
+      }
+      exchangedSessions.delete(linkId);
     }
     return revoked;
   }
@@ -302,6 +414,20 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
       if (!Array.isArray(rows)) {
         failed += 1;
       } else {
+        // Sessions exchanged from links that are gone (consumed) must be
+        // revoked too: the link row no longer lists them, but the client
+        // session it minted stays alive until revoked here.
+        const activeIds = new Set(rows.map((row) => row?.id));
+        for (const [linkId, sessionId] of [...exchangedSessions]) {
+          if (typeof upstream.revokeClientSession !== 'function') continue;
+          try {
+            const sessionRevoked = await upstream.revokeClientSession(sessionId);
+            if (sessionRevoked === true) revoked += 1;
+            exchangedSessions.delete(linkId);
+          } catch {
+            failed += 1;
+          }
+        }
         for (const row of rows) {
           if (!row || typeof row.id !== 'string' || row.id.length === 0) {
             failed += 1;
@@ -353,6 +479,10 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
     revokeGrant,
     revokeAll,
     dispose,
+    registerExchangedSession,
+    sessionIdForGrant,
+    revokeClientSession,
+    revokeOwnSession,
   };
 }
 
@@ -542,7 +672,9 @@ export function createLockedUpstreamPairingTransport({
     }
     return rows.map((row) => {
       if (!row || typeof row !== 'object') throw new Error('Invalid pairing link');
-      const scopes = normalizeScopeList(row.permissions ?? row.scopes);
+      const scopes = normalizeScopeList(
+        row.permissions !== undefined ? row.permissions : row.scopes,
+      );
       return {
         id: requireString(row.id, 'pairing link id'),
         scopes,
