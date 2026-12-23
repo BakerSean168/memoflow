@@ -286,7 +286,9 @@ export class DesktopProfileRuntimeManager {
   private lanBaseUrlsForConnection(connection?: T3ProfileConnection): string[] {
     if (!connection) return [];
     try {
-      const url = new URL(connection.httpBaseUrl);
+      // C-a-3a: when the mobile relay owns the LAN listener, phones must use
+      // the relay port, never the loopback upstream T3 port.
+      const url = new URL(connection.relayBaseUrl ?? connection.httpBaseUrl);
       const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
       return buildLanCandidateUrls(port, networkInterfaces());
     } catch {

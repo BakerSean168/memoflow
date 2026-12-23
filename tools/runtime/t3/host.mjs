@@ -176,16 +176,6 @@ export async function openProfile({
     );
     await verifyLaunch(httpBaseUrl, desktopReadinessSecret, startup);
     startup.throwIfAborted();
-    if (remoteAccessEnabled && !testClient) {
-      mobileRelay = createMobileRelay({
-        upstreamHttpOrigin: httpBaseUrl,
-        listenHost: '0.0.0.0',
-        listenPort: relayPort,
-        createUpstreamWebSocket: createUpstreamWebSocket ?? upstreamWebSocketConstructor(),
-      });
-      await mobileRelay.listen();
-      startup.throwIfAborted();
-    }
     if (!testClient) {
       const environmentId = await connect(httpBaseUrl, desktopBootstrapToken, startup);
       startup.throwIfAborted();
@@ -204,6 +194,19 @@ export async function openProfile({
         });
       }
       const pairingConnection = pairingAdapter;
+      if (remoteAccessEnabled && pairing) {
+        // C-a-3a: only after the environmentId pairing binding succeeded, the
+        // LAN relay starts with the same whitelist and pairing origin. The
+        // upstream T3 process itself stays on loopback.
+        mobileRelay = createMobileRelay({
+          upstreamHttpOrigin: httpBaseUrl,
+          listenHost: '0.0.0.0',
+          listenPort: relayPort,
+          createUpstreamWebSocket: createUpstreamWebSocket ?? upstreamWebSocketConstructor(),
+        });
+        await mobileRelay.listen();
+        startup.throwIfAborted();
+      }
       const closed = new Promise((resolve) => {
         lifetime.addEventListener('abort', () => resolve(stop()), { once: true });
       });
