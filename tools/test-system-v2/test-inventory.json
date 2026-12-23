@@ -13720,7 +13720,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 35
+      "fileCount": 37
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14819,7 +14819,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1234,
+    "unit": 1236,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,
