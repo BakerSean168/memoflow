@@ -63,7 +63,10 @@ export function createGuestProfile(
   const raw = uuid();
   return {
     identityId: `${GUEST_IDENTITY_PREFIX}${raw}`,
-    profile: `guest-${raw.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8).toLowerCase()}`,
+    profile: `guest-${raw
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .slice(0, 8)
+      .toLowerCase()}`,
     createdAt: now().toISOString(),
   };
 }

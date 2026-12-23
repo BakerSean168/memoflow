@@ -32,7 +32,10 @@ function fakeStorage(): Storage {
 
 describe('guest profile', () => {
   it('creates an explicit local guest identity and separate profile', () => {
-    const profile = createGuestProfile(() => new Date('2026-12-23T00:00:00.000Z'), () => '1234abcd-0000-4000-8000-000000000000');
+    const profile = createGuestProfile(
+      () => new Date('2026-12-23T00:00:00.000Z'),
+      () => '1234abcd-0000-4000-8000-000000000000',
+    );
     expect(profile.identityId).toBe(`${GUEST_IDENTITY_PREFIX}1234abcd-0000-4000-8000-000000000000`);
     expect(profile.profile).toBe('guest-1234abcd');
     expect(profile.createdAt).toBe('2026-12-23T00:00:00.000Z');
@@ -76,7 +79,10 @@ describe('guest profile', () => {
 
   it('replaces corrupt stored guest state instead of reusing it', () => {
     const storage = fakeStorage();
-    storage.setItem(GUEST_PROFILE_STORAGE_KEY, JSON.stringify({ identityId: '', profile: 'default' }));
+    storage.setItem(
+      GUEST_PROFILE_STORAGE_KEY,
+      JSON.stringify({ identityId: '', profile: 'default' }),
+    );
     expect(readGuestProfile(storage)).toBeNull();
     const profile = loadOrCreateGuestProfile(storage);
     expect(isValidGuestProfile(profile)).toBe(true);

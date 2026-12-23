@@ -123,10 +123,11 @@ class BundledRuntime implements WebRuntime {
     if (token && !this.selectionValue.baseUrl) {
       // An explicit successful cloud sign-in from guest mode becomes the new
       // server selection; only the token itself triggers this switch.
-      this.selectionValue = { kind: 'official', baseUrl: OFFICIAL_SERVER_URL };
+      const serverUrl = OFFICIAL_SERVER_URL;
+      this.selectionValue = { kind: 'official', baseUrl: serverUrl };
       this.serverInfoValue = null;
       writeServerSelection(this.selectionValue);
-      this.tokenStore = await this.resolveTokenStore(this.selectionValue.baseUrl);
+      this.tokenStore = await this.resolveTokenStore(serverUrl);
     }
     if (token) {
       if (!this.selectionValue.baseUrl) throw new Error('Missing server');
