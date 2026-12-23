@@ -107,7 +107,9 @@ const ALLOWED_PORT_METHODS = [
   'getBinding',
   'getRpcSocketUrl',
   'getScopes',
+  'invalidate',
   'requestRpcTicket',
+  'requireOperateSession',
   'resolveSession',
   'validateSession',
 ];
@@ -186,7 +188,7 @@ describe('mobile T3 read-only DI wiring', () => {
         generation: firstBinding.generation,
         scopes: ['orchestration:read'],
       }),
-    ).toEqual({ valid: true, hasReadScope: true });
+    ).toEqual({ valid: true, hasReadScope: true, hasOperateScope: false });
     expect(
       await harness.port.getScopes({
         binding: firstBinding.binding,
@@ -296,7 +298,7 @@ describe('mobile T3 read-only DI wiring', () => {
         generation: restored.generation,
         scopes: ['orchestration:read'],
       }),
-    ).toEqual({ valid: true, hasReadScope: true });
+    ).toEqual({ valid: true, hasReadScope: true, hasOperateScope: false });
   });
 
   it('reports unpaired and rejects the old generation after a real forget clears the store', async () => {
@@ -376,6 +378,54 @@ describe('mobile T3 read-only DI wiring', () => {
     const lateResult = await oldCall;
     expect(lateResult.binding?.binding.identityId).toBe('account-2');
     expect(lateResult.binding?.generation).toBe(newGeneration);
+  });
+
+  it('denies operate on a legacy read-only record and allows it only with the dual grant', async () => {
+    const legacy = createHarness();
+    legacy.records.set(JSON.stringify(SCOPE_A), sessionRecord(SCOPE_A, 'a', 'session-a'));
+    const legacyBinding = (await legacy.port.resolveSession()).binding!;
+    expect(
+      await legacy.port.requireOperateSession({
+        binding: legacyBinding.binding,
+        generation: legacyBinding.generation,
+      }),
+    ).toMatchObject({ valid: true, hasReadScope: true, hasOperateScope: false });
+    await expect(
+      legacy.port.requestRpcTicket({
+        binding: legacyBinding.binding,
+        generation: legacyBinding.generation,
+        use: 'rpc',
+      }),
+    ).resolves.toMatchObject({ ticket: RPC_TICKET });
+
+    const dual = createHarness();
+    const record = sessionRecord(SCOPE_A, 'a', 'session-a');
+    dual.records.set(JSON.stringify(SCOPE_A), {
+      ...record,
+      scopes: ['orchestration:read', 'orchestration:operate'],
+    });
+    const dualBinding = (await dual.port.resolveSession()).binding!;
+    expect(
+      await dual.port.requireOperateSession({
+        binding: dualBinding.binding,
+        generation: dualBinding.generation,
+      }),
+    ).toMatchObject({ valid: true, hasReadScope: true, hasOperateScope: true });
+
+    dual.port.invalidate();
+    await expect(
+      dual.port.requestRpcTicket({
+        binding: dualBinding.binding,
+        generation: dualBinding.generation,
+        use: 'rpc',
+      }),
+    ).rejects.toMatchObject({ code: 'stale-generation' });
+    expect(
+      await dual.port.requireOperateSession({
+        binding: dualBinding.binding,
+        generation: dualBinding.generation,
+      }),
+    ).toMatchObject({ valid: false, hasOperateScope: false });
   });
 
   it('maps storage and transport failures to fixed secret-free errors', async () => {

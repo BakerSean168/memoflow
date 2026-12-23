@@ -12,7 +12,10 @@ import { pathToFileURL } from 'node:url';
 /** The native page owns the T3 client. Credentials never cross renderer IPC. */
 export interface T3ProfileConnection {
   readonly environmentId: string;
+  /** Loopback T3 origin (desktop side only). */
   readonly httpBaseUrl: string;
+  /** LAN relay origin when remote pairing is enabled; upstream stays on loopback. */
+  readonly relayBaseUrl?: string;
   readonly signal: AbortSignal;
   readonly closed: Promise<void>;
   authenticate(session: Electron.Session): Promise<void>;

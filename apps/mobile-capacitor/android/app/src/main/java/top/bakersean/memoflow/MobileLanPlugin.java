@@ -79,6 +79,11 @@ public class MobileLanPlugin extends Plugin {
   static final String OP_EXCHANGE = "exchange";
   static final String OP_SESSION = "session";
   static final String OP_RPC_TICKET = "issueRpcTicket";
+  static final String OP_REVOKE_SELF = "revokeSelf";
+  static final String PATH_CLIENT_REVOKE = "/api/auth/clients/revoke";
+  static final String SCOPE_READ_OPERATE = "orchestration:read orchestration:operate";
+  /** Revoke is a body-less POST scoped by the bearer token alone. */
+  static final boolean METHOD_REVOKE_HAS_NO_BODY = true;
 
   static final int LOCAL_NETWORK_PERMISSION_MIN_SDK = 36;
   static final int CONNECT_TIMEOUT_MS = 10_000;
@@ -167,6 +172,68 @@ public class MobileLanPlugin extends Plugin {
   @PluginMethod
   public void issueRpcTicket(final PluginCall call) {
     dispatchFixedOperation(call, OP_RPC_TICKET);
+  }
+
+  /**
+   * Fixed-purpose revoke: asks the desktop relay to revoke the client session
+   * behind this phone's own access token. The call may never name another
+   * client or session id; those inputs are rejected outright.
+   */
+  /**
+   * True only when the call names no other client/session target. The revoke
+   * route is fixed-purpose: the bearer token alone decides which session is
+   * revoked.
+   */
+  static boolean hasNoClientTargetFields(final String sessionId, final String clientId) {
+    return sessionId == null && clientId == null;
+  }
+
+  @PluginMethod
+  public void revokeSelf(final PluginCall call) {
+    String baseUrl = call.getString("baseUrl");
+    String accessToken = call.getString("accessToken");
+    String requestId = call.getString("requestId");
+    if (!isValidRequestId(requestId)) {
+      reject(call, "INVALID_REQUEST", "requestId is invalid");
+      return;
+    }
+    if (
+      !hasNoClientTargetFields(call.getString("sessionId"), call.getString("clientId")) ||
+      call.getString("targetSessionId") != null
+    ) {
+      reject(call, "INVALID_REQUEST", "Revoke targets the current client only");
+      return;
+    }
+    if (!isValidAccessToken(accessToken)) {
+      reject(call, "INVALID_REQUEST", "Access token is invalid");
+      return;
+    }
+    String origin;
+    try {
+      origin = normalizeTargetOrigin(baseUrl);
+    } catch (MobileLanException error) {
+      reject(call, error.code, error.getMessage());
+      return;
+    }
+    if (allowedOrigin == null || !allowedOrigin.equals(origin)) {
+      reject(call, "TARGET_NOT_INVITED", "Target does not match the invited desktop origin");
+      return;
+    }
+    if (!hasLocalNetworkPermission()) {
+      reject(call, "LOCAL_NETWORK_PERMISSION_DENIED", "Local network permission is required");
+      return;
+    }
+    RequestSpec spec = new RequestSpec(
+      methodFor(OP_REVOKE_SELF),
+      pathFor(OP_REVOKE_SELF),
+      null,
+      accessToken
+    );
+    if (!executor.isShutdown()) {
+      executor.submit(() -> performRequest(call, requestId, origin, spec));
+    } else {
+      reject(call, "PLUGIN_UNAVAILABLE", "Native LAN transport is unavailable");
+    }
   }
 
   @PluginMethod
@@ -391,6 +458,7 @@ public class MobileLanPlugin extends Plugin {
         return "GET";
       case OP_EXCHANGE:
       case OP_RPC_TICKET:
+      case OP_REVOKE_SELF:
         return "POST";
       default:
         throw new IllegalArgumentException("Unsupported pairing operation");
@@ -407,6 +475,8 @@ public class MobileLanPlugin extends Plugin {
         return PATH_SESSION;
       case OP_RPC_TICKET:
         return PATH_RPC_TICKET;
+      case OP_REVOKE_SELF:
+        return PATH_CLIENT_REVOKE;
       default:
         throw new IllegalArgumentException("Unsupported pairing operation");
     }
@@ -578,13 +648,26 @@ public class MobileLanPlugin extends Plugin {
     }
     String[] pairs = body.split("&", -1);
     Set<String> seen = new HashSet<>();
+    String scope = null;
     for (String pair : pairs) {
       int separator = pair.indexOf('=');
       if (separator <= 0 || separator == pair.length() - 1) return false;
       String key = pair.substring(0, separator);
       if (!OAUTH_FORM_KEYS.contains(key) || !seen.add(key)) return false;
+      if ("scope".equals(key)) scope = pair.substring(separator + 1);
     }
-    return seen.equals(OAUTH_FORM_KEYS);
+    if (!seen.equals(OAUTH_FORM_KEYS)) return false;
+    return isAllowedOAuthScope(scope);
+  }
+
+  /**
+   * The exchange form may only request the fixed read + operate scope set
+   * (URL-encoded space is `+`). Missing or extra scopes are rejected.
+   */
+  static boolean isAllowedOAuthScope(final String encodedScope) {
+    if (encodedScope == null) return false;
+    return encodedScope.equals("orchestration%3Aread+orchestration%3Aoperate")
+      || encodedScope.equals("orchestration%3Aread%20orchestration%3Aoperate");
   }
 
   private static void reject(final PluginCall call, final String code, final String message) {

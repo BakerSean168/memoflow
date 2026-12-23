@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import {
+  MOBILE_PAIRING_SCOPES,
   PairingAdapterError,
   T3_STANDARD_CLIENT_SCOPES,
+  assertMobilePairingScopes,
   createLockedUpstreamPairingTransport,
   createPairingAdapter,
   resolveDesktopT3Network,
@@ -153,6 +155,43 @@ test('refuses missing, management and full-standard pairing scopes', () => {
     /unique/,
   );
   assert.deepEqual(validateRestrictedPairingScopes(['orchestration:read']), ['orchestration:read']);
+});
+
+test('mobile pairing scopes are exactly read + operate and reject extra, missing or forged scopes', () => {
+  assert.deepEqual(MOBILE_PAIRING_SCOPES, ['orchestration:read', 'orchestration:operate']);
+  assert.deepEqual(assertMobilePairingScopes(['orchestration:read', 'orchestration:operate']), [
+    'orchestration:read',
+    'orchestration:operate',
+  ]);
+  const rejected = [
+    [],
+    ['orchestration:read'],
+    ['orchestration:operate'],
+    ['orchestration:read', 'orchestration:operate', 'access:write'],
+    ['orchestration:read', 'orchestration:operate', 'access:read'],
+    ['orchestration:read', 'orchestration:operate', 'providers:manage'],
+    ['orchestration:read', 'orchestration:operate', 'settings:write'],
+    ['orchestration:read', 'orchestration:operate', 'filesystem:read'],
+    ['orchestration:read', 'orchestration:operate', 'orchestration:operate'],
+    ['orchestration:read', 'orchestration:read'],
+    ['orchestration:read', 'orchestration:operate:extra'],
+    ['orchestration:read', 'orchestration:operate '],
+    ['orchestration:read orchestration:operate'],
+    [null],
+  ];
+  for (const scopes of rejected) {
+    assert.throws(
+      () => assertMobilePairingScopes(scopes),
+      (error) => error instanceof PairingAdapterError && error.code === 'PAIRING_SCOPE_REJECTED',
+      JSON.stringify(scopes),
+    );
+  }
+  assert.throws(
+    () => assertMobilePairingScopes('orchestration:read orchestration:operate'),
+    /exactly/,
+  );
+  const frozen = assertMobilePairingScopes(['orchestration:operate', 'orchestration:read']);
+  assert.equal(Object.isFrozen(frozen), true);
 });
 
 test('creates restricted one-time grants bound to the profile, identity and environment', async () => {
@@ -598,4 +637,53 @@ test('locked upstream transport re-exchanges with a time-windowed bootstrap cred
     server.close();
     await once(server, 'close');
   }
+});
+
+test('C-a-3a revoke closure revokes both the pairing link and the exchanged client session', async () => {
+  const store = createFakeGrantStore();
+  const revokedSessions = [];
+  const upstream = {
+    ...store.upstream,
+    async revokeClientSession(sessionId) {
+      revokedSessions.push(sessionId);
+      return true;
+    },
+  };
+  const adapter = createPairingAdapter({ binding, upstream, isActive: () => true });
+  const grant = await adapter.createGrant({
+    scopes: ['orchestration:read', 'orchestration:operate'],
+  });
+  // The phone exchanged the grant for a client session; the desktop records
+  // the mapping when the session is confirmed.
+  store.consume(grant.credential);
+  assert.equal(adapter.registerExchangedSession(grant.id, 'session-1'), true);
+  assert.equal(adapter.sessionIdForGrant(grant.id), 'session-1');
+  assert.equal(await adapter.revokeGrant(grant.id), true);
+  assert.deepEqual(revokedSessions, ['session-1']);
+  assert.equal(adapter.sessionIdForGrant(grant.id), null);
+
+  // Self revoke only targets the session resolved from the phone's own token.
+  const self = await adapter.createGrant({
+    scopes: ['orchestration:read', 'orchestration:operate'],
+  });
+  store.consume(self.credential);
+  adapter.registerExchangedSession(self.id, 'session-2');
+  const selfRevoked = [];
+  const selfUpstream = {
+    ...upstream,
+    async revokeSelf(token) {
+      selfRevoked.push(token);
+      return true;
+    },
+    sessionIdForToken: () => 'session-2',
+  };
+  const selfAdapter = createPairingAdapter({
+    binding,
+    upstream: selfUpstream,
+    isActive: () => true,
+  });
+  selfAdapter.registerExchangedSession(self.id, 'session-2');
+  assert.equal(await selfAdapter.revokeOwnSession('phone-access-token'), true);
+  assert.deepEqual(selfRevoked, ['phone-access-token']);
+  await assert.rejects(selfAdapter.revokeOwnSession(''), /accessToken is required/);
 });

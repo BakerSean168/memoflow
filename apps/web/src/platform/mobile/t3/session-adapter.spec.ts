@@ -297,7 +297,7 @@ describe('mobile T3 session adapter port behavior', () => {
       generation: 0,
       scopes,
     });
-    expect(validation).toEqual({ valid: true, hasReadScope: true });
+    expect(validation).toEqual({ valid: true, hasReadScope: true, hasOperateScope: false });
   });
 
   it.each([
@@ -613,7 +613,11 @@ describe('mobile T3 session adapter generation and stale-ticket isolation', () =
       generation: 1,
       scopes,
     });
-    expect(currentValidation).toEqual({ valid: true, hasReadScope: true });
+    expect(currentValidation).toEqual({
+      valid: true,
+      hasReadScope: true,
+      hasOperateScope: false,
+    });
     const staleValidation = await adapter.validateSession({
       binding: third!.binding,
       generation: 0,
@@ -860,6 +864,65 @@ describe('mobile T3 session adapter read-only surface', () => {
       expect(serialized).not.toContain(secret);
     }
     await channel.stop();
+  });
+
+  it('reports hasOperateScope only when the stored token grant and live scopes both list operate', async () => {
+    const legacy = createHarness({ records: [sessionRecord()] }).adapter;
+    expect(
+      await legacy.validateSession({
+        binding: BINDING_A,
+        generation: 0,
+        scopes: [MOBILE_T3_READ_SCOPE, 'orchestration:operate'],
+      }),
+    ).toEqual({ valid: true, hasReadScope: true, hasOperateScope: false });
+    expect(await legacy.requireOperateSession({ binding: BINDING_A, generation: 0 })).toMatchObject(
+      { valid: true, hasReadScope: true, hasOperateScope: false },
+    );
+
+    const dual = createHarness({
+      records: [sessionRecord({ scopes: [MOBILE_T3_READ_SCOPE, 'orchestration:operate'] })],
+    }).adapter;
+    expect(
+      await dual.validateSession({
+        binding: BINDING_A,
+        generation: 0,
+        scopes: [MOBILE_T3_READ_SCOPE, 'orchestration:operate'],
+      }),
+    ).toEqual({ valid: true, hasReadScope: true, hasOperateScope: true });
+    expect(
+      await dual.validateSession({
+        binding: BINDING_A,
+        generation: 0,
+        scopes: [MOBILE_T3_READ_SCOPE],
+      }),
+    ).toEqual({ valid: true, hasReadScope: true, hasOperateScope: false });
+    expect(await dual.requireOperateSession({ binding: BINDING_A, generation: 0 })).toMatchObject({
+      valid: true,
+      hasReadScope: true,
+      hasOperateScope: true,
+    });
+  });
+
+  it('rejects old tickets and socket URLs after invalidate bumps the generation', async () => {
+    const { adapter, ticketCalls } = createHarness({
+      records: [sessionRecord({ scopes: [MOBILE_T3_READ_SCOPE, 'orchestration:operate'] })],
+    });
+    const first = await adapter.getBinding();
+    expect(first?.generation).toBe(0);
+    adapter.invalidate();
+    const after = await adapter.getBinding();
+    expect(after?.generation).toBe(1);
+    await expectAdapterError(
+      adapter.requestRpcTicket({ binding: BINDING_A, generation: 0, use: 'rpc' }),
+      'stale-generation',
+    );
+    expect(ticketCalls).toHaveLength(0);
+    expect(
+      await adapter.requireOperateSession({ binding: BINDING_A, generation: 0 }),
+    ).toMatchObject({ valid: false, hasOperateScope: false, reason: 'missing-session' });
+    expect(
+      await adapter.requireOperateSession({ binding: BINDING_A, generation: 1 }),
+    ).toMatchObject({ valid: true, hasOperateScope: true });
   });
 
   it('keeps the MobileT3SessionPort contract shape available as a type', () => {

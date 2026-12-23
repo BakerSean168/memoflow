@@ -135,6 +135,7 @@ function createFakeSession(): FakeSession {
 }
 
 interface FakePortOptions {
+  readonly operateValidation?: MobileT3SessionValidationResult;
   readonly binding?: MobileT3SessionBinding | null;
   readonly scopes?: readonly string[];
   readonly validation?: MobileT3SessionValidationResult;
@@ -170,6 +171,19 @@ function createFakePort(options: FakePortOptions = {}) {
     async getRpcSocketUrl(input) {
       calls.push({ method: 'getRpcSocketUrl', input });
       return options.socketUrl ?? SOCKET_BASE;
+    },
+    async requireOperateSession(input) {
+      calls.push({ method: 'requireOperateSession', input });
+      return (
+        options.operateValidation ?? {
+          valid: true,
+          hasReadScope: true,
+          hasOperateScope: true,
+        }
+      );
+    },
+    invalidate() {
+      calls.push({ method: 'invalidate' });
     },
   };
   return { port, calls };

@@ -59,11 +59,22 @@ import { readProfileSqliteSnapshot } from './profile-sqlite-snapshot';
 const logger = createLogger('DesktopProfileRuntimeManager');
 
 /**
- * Restricted scope set for the first mobile pairing slice (#1690 B2-a1).
- * Never the full T3 standard client scope set; C2 tool authorization is still
- * pending a product decision and only ever narrows/delegates this subset.
+ * Restricted scope set for mobile pairing (#1690 B2-a1, C-a-3a).
+ * New pairings receive exactly read + operate. Legacy read-only records are not
+ * upgraded; route gates narrow `orchestration:operate` to the mobile relay
+ * whitelist. Never the full T3 standard client scope set.
  */
-export const MOBILE_PAIRING_RESTRICTED_SCOPES = Object.freeze(['orchestration:read'] as const);
+export const MOBILE_PAIRING_RESTRICTED_SCOPES = Object.freeze([
+  'orchestration:read',
+  'orchestration:operate',
+] as const);
+
+function hasExactMobilePairingScopes(scopes: readonly string[]): boolean {
+  return (
+    scopes.length === MOBILE_PAIRING_RESTRICTED_SCOPES.length &&
+    MOBILE_PAIRING_RESTRICTED_SCOPES.every((scope) => scopes.includes(scope))
+  );
+}
 
 export interface PreparedProfileRuntime {
   descriptor: ProfileDescriptor;
@@ -275,7 +286,9 @@ export class DesktopProfileRuntimeManager {
   private lanBaseUrlsForConnection(connection?: T3ProfileConnection): string[] {
     if (!connection) return [];
     try {
-      const url = new URL(connection.httpBaseUrl);
+      // C-a-3a: when the mobile relay owns the LAN listener, phones must use
+      // the relay port, never the loopback upstream T3 port.
+      const url = new URL(connection.relayBaseUrl ?? connection.httpBaseUrl);
       const port = Number(url.port) || (url.protocol === 'https:' ? 443 : 80);
       return buildLanCandidateUrls(port, networkInterfaces());
     } catch {
@@ -386,6 +399,12 @@ export class DesktopProfileRuntimeManager {
         scopes: [...MOBILE_PAIRING_RESTRICTED_SCOPES],
         ...(label ? { label } : {}),
       });
+      // Exact-set assertion on the desktop signing entry: an adapter that
+      // widens or narrows the set must not silently produce an invite.
+      if (!hasExactMobilePairingScopes(grant.scopes)) {
+        await pairing.revokeGrant(grant.id).catch(() => undefined);
+        throw new ResultErrorException('配对权限超出限制', 'PAIRING_SCOPE_REJECTED');
+      }
       const baseUrl = baseUrls[0]!;
       const payload: MobilePairingInvitePayload = {
         version: 1,

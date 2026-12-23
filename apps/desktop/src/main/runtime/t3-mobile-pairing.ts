@@ -42,6 +42,8 @@ export interface T3MobilePairingCapability {
   createGrant(input: { scopes: readonly string[]; label?: string }): Promise<T3MobilePairingGrant>;
   listGrants(): Promise<readonly T3MobilePairingEntry[]>;
   revokeGrant(id: string): Promise<boolean>;
+  /** Fixed-purpose revoke of the phone's own exchanged client session. */
+  revokeSelf?(accessToken: string): Promise<boolean>;
   dispose(): Promise<T3MobilePairingDisposeResult>;
 }
 
@@ -128,6 +130,13 @@ export function bindT3MobilePairing<T extends T3MobilePairingConnection>(
     async revokeGrant(id: string) {
       assertUnlocked();
       return raw.revokeGrant(id);
+    },
+    async revokeSelf(accessToken: string) {
+      assertUnlocked();
+      if (typeof raw.revokeSelf !== 'function') {
+        throw new Error('T3 mobile pairing revokeSelf is unavailable');
+      }
+      return raw.revokeSelf(accessToken);
     },
     async dispose() {
       return raw.dispose();

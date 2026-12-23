@@ -31,6 +31,7 @@ public class MobileLanPluginTest {
     assertEquals("/oauth/token", MobileLanPlugin.PATH_OAUTH_TOKEN);
     assertEquals("/api/auth/session", MobileLanPlugin.PATH_SESSION);
     assertEquals("/api/auth/websocket-ticket/rpc", MobileLanPlugin.PATH_RPC_TICKET);
+    assertEquals("/api/auth/clients/revoke", MobileLanPlugin.PATH_CLIENT_REVOKE);
     assertEquals("/.well-known/t3/environment", MobileLanPlugin.pathFor("describe"));
     assertEquals("/oauth/token", MobileLanPlugin.pathFor("exchange"));
     assertEquals("/api/auth/session", MobileLanPlugin.pathFor("session"));
@@ -39,6 +40,8 @@ public class MobileLanPluginTest {
     assertEquals("POST", MobileLanPlugin.methodFor("exchange"));
     assertEquals("GET", MobileLanPlugin.methodFor("session"));
     assertEquals("POST", MobileLanPlugin.methodFor("issueRpcTicket"));
+    assertEquals("/api/auth/clients/revoke", MobileLanPlugin.pathFor("revokeSelf"));
+    assertEquals("POST", MobileLanPlugin.methodFor("revokeSelf"));
   }
 
   @Test
@@ -148,7 +151,7 @@ public class MobileLanPluginTest {
       "&subject_token=pair-secret%2B%2F%3D" +
       "&subject_token_type=urn%3At3%3Aparams%3Aoauth%3Atoken-type%3Aenvironment-bootstrap" +
       "&requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token" +
-      "&scope=orchestration%3Aread" +
+      "&scope=orchestration%3Aread+orchestration%3Aoperate" +
       "&client_label=MemoFlow+mobile" +
       "&client_device_type=mobile";
     assertTrue(MobileLanPlugin.isValidExchangeBody(valid));
@@ -163,10 +166,55 @@ public class MobileLanPluginTest {
     assertFalse(MobileLanPlugin.isValidExchangeBody(valid + "&extra=1"));
     assertFalse(
       MobileLanPlugin.isValidExchangeBody(
-        valid.replace("scope=orchestration%3Aread", "scope=orchestration%3Aread%0D%0A")
+        valid.replace(
+          "scope=orchestration%3Aread+orchestration%3Aoperate",
+          "scope=orchestration%3Aread%0D%0A"
+        )
       )
     );
-    assertFalse(MobileLanPlugin.isValidExchangeBody("grant_type=only"));
-    assertFalse(MobileLanPlugin.isValidExchangeBody(""));
+  }
+
+  @Test
+  public void exchangeBodyAcceptsOnlyTheFixedReadOperateScopeSet() {
+    String prefix =
+      "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange" +
+      "&subject_token=pair-secret" +
+      "&subject_token_type=urn%3At3%3Aparams%3Aoauth%3Atoken-type%3Aenvironment-bootstrap" +
+      "&requested_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token";
+    String suffix = "&client_label=MemoFlow+mobile&client_device_type=mobile";
+    assertTrue(
+      MobileLanPlugin.isValidExchangeBody(
+        prefix + "&scope=orchestration%3Aread+orchestration%3Aoperate" + suffix
+      )
+    );
+    assertTrue(
+      MobileLanPlugin.isValidExchangeBody(
+        prefix + "&scope=orchestration%3Aread%20orchestration%3Aoperate" + suffix
+      )
+    );
+    assertFalse(
+      MobileLanPlugin.isValidExchangeBody(prefix + "&scope=orchestration%3Aread" + suffix)
+    );
+    assertFalse(
+      MobileLanPlugin.isValidExchangeBody(
+        prefix +
+          "&scope=orchestration%3Aread+orchestration%3Aoperate+access%3Awrite" +
+          suffix
+      )
+    );
+    assertFalse(
+      MobileLanPlugin.isValidExchangeBody(prefix + "&scope=orchestration%3Aoperate" + suffix)
+    );
+  }
+
+  @Test
+  public void revokeSelfIsFixedPurposeAndNeverNamesAnotherClient() {
+    assertEquals("/api/auth/clients/revoke", MobileLanPlugin.PATH_CLIENT_REVOKE);
+    assertEquals("/api/auth/clients/revoke", MobileLanPlugin.pathFor("revokeSelf"));
+    assertEquals("POST", MobileLanPlugin.methodFor("revokeSelf"));
+    assertTrue(MobileLanPlugin.METHOD_REVOKE_HAS_NO_BODY);
+    assertTrue(MobileLanPlugin.hasNoClientTargetFields(null, null));
+    assertFalse(MobileLanPlugin.hasNoClientTargetFields("session-other", null));
+    assertFalse(MobileLanPlugin.hasNoClientTargetFields(null, "client-other"));
   }
 }

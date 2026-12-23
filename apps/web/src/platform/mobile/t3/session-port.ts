@@ -11,7 +11,15 @@
  * slice ships only the interface, pure helpers and tests with fakes.
  */
 import type { PairingBinding } from '@memoflow/app-vue/web-core';
-import { MOBILE_T3_READ_SCOPE } from './channel-types';
+import { MOBILE_T3_OPERATE_SCOPE, MOBILE_T3_READ_SCOPE } from './channel-types';
+
+/**
+ * Mobile session contract (#1690 C-a-3a): the single formal port, shared with
+ * `@memoflow/app-vue/web-core` (`MobileT3ReadOnlySessionPort` is an alias).
+ * Legacy read-only pairings keep a valid binding with only `orchestration:read`;
+ * operate requires `orchestration:operate` from the token, the live session
+ * and the current binding (intersection checked at each write).
+ */
 
 /** Fixed upstream protocol version the pinned client announces on the socket. */
 export const MOBILE_T3_ORCHESTRATION_PROTOCOL_VERSION = '2';
@@ -35,6 +43,8 @@ export interface MobileT3SessionBinding {
 export interface MobileT3SessionValidationResult {
   readonly valid: boolean;
   readonly hasReadScope: boolean;
+  /** True only when the current token, live session and binding all carry `orchestration:operate`. */
+  readonly hasOperateScope?: boolean;
   readonly reason?: 'missing-session' | 'expired' | 'revoked' | 'scope-missing';
 }
 
@@ -84,6 +94,21 @@ export interface MobileT3SessionPort {
   requestRpcTicket(input: MobileT3RpcTicketRequest): Promise<MobileT3RpcTicket>;
   /** Base RPC socket address (scheme/host/port/path, no credentials). */
   getRpcSocketUrl(input: { readonly binding: PairingBinding }): Promise<string>;
+  /**
+   * Re-check the live session right before a write: the current binding must
+   * still carry `orchestration:operate` and have the same generation. Never
+   * upgrades or redeems a legacy read-only pairing. Optional on the shared
+   * port so older test doubles stay valid; the adapter always provides it.
+   */
+  requireOperateSession?(input: {
+    readonly binding: PairingBinding;
+    readonly generation: number;
+  }): Promise<MobileT3SessionValidationResult>;
+  /**
+   * Unified invalidation entry: bump the generation so every old ticket,
+   * socket and in-flight operation is rejected. Does not touch storage.
+   */
+  invalidate?(reason?: string): void;
 }
 
 /**
@@ -93,6 +118,11 @@ export interface MobileT3SessionPort {
  */
 export function hasMobileT3ReadScope(scopes: readonly string[]): boolean {
   return scopes.includes(MOBILE_T3_READ_SCOPE);
+}
+
+/** Exact `orchestration:operate` match for the mobile write whitelist. */
+export function hasMobileT3OperateScope(scopes: readonly string[]): boolean {
+  return scopes.includes(MOBILE_T3_OPERATE_SCOPE);
 }
 
 /**

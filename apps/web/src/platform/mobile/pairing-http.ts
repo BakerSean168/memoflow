@@ -31,7 +31,15 @@ export const PAIRING_OAUTH_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:token-
 export const PAIRING_OAUTH_SUBJECT_TOKEN_TYPE =
   'urn:t3:params:oauth:token-type:environment-bootstrap';
 export const PAIRING_OAUTH_ACCESS_TOKEN_TYPE = 'urn:ietf:params:oauth:token-type:access_token';
-export const PAIRING_OAUTH_SCOPE = 'orchestration:read';
+/** Requested and expected read / operate scopes (#1690 C-a-3a). */
+export const PAIRING_OAUTH_READ_SCOPE = 'orchestration:read';
+export const PAIRING_OAUTH_OPERATE_SCOPE = 'orchestration:operate';
+export const PAIRING_OAUTH_SCOPES = Object.freeze([
+  PAIRING_OAUTH_READ_SCOPE,
+  PAIRING_OAUTH_OPERATE_SCOPE,
+] as const);
+/** Space-delimited scopes requested in the OAuth token-exchange form. */
+export const PAIRING_OAUTH_SCOPE = PAIRING_OAUTH_SCOPES.join(' ');
 export const PAIRING_OAUTH_CLIENT_DEVICE_TYPE = 'mobile';
 export const PAIRING_OAUTH_CLIENT_LABEL = 'MemoFlow mobile';
 
@@ -90,13 +98,24 @@ export interface PairingRpcTicket {
 
 export interface PairingHttpTransport {
   describe(baseUrl: string, signal?: AbortSignal): Promise<PairingEnvironmentDescriptor>;
-  exchange(baseUrl: string, credential: string, signal?: AbortSignal): Promise<PairingAccessToken>;
+  exchange(
+    baseUrl: string,
+    credential: string,
+    signal?: AbortSignal,
+    scopes?: readonly string[],
+  ): Promise<PairingAccessToken>;
   session(baseUrl: string, accessToken: string, signal?: AbortSignal): Promise<PairingSessionState>;
   issueRpcTicket(
     baseUrl: string,
     accessToken: string,
     signal?: AbortSignal,
   ): Promise<PairingRpcTicket>;
+  /**
+   * Ask the desktop relay to revoke the client session behind this phone's own
+   * access token. No other client/session id can be named. Optional so existing
+   * test doubles keep working; production bridges provide it.
+   */
+  revokeSelf?(baseUrl: string, accessToken: string, signal?: AbortSignal): Promise<boolean>;
 }
 
 export interface PairingLanNativeResponse {
@@ -113,6 +132,19 @@ export interface PairingLanExchangeInput {
   readonly baseUrl: string;
   readonly body: string;
   readonly requestId: string;
+  /** Fixed entry purpose: the restricted token-exchange form only. */
+  readonly purpose?: 'pairing-exchange';
+}
+
+export interface PairingLanRevokeInput {
+  readonly baseUrl: string;
+  readonly accessToken: string;
+  readonly requestId: string;
+  /** Fixed entry purpose: revoke the phone's own client session only. */
+  readonly purpose: 'clients-revoke';
+  /** Never present: callers cannot name another client/session. */
+  readonly sessionId?: never;
+  readonly clientId?: never;
 }
 
 export interface PairingLanTokenInput {
@@ -131,6 +163,8 @@ export interface PairingLanBridge {
   exchange(input: PairingLanExchangeInput): Promise<PairingLanNativeResponse>;
   session(input: PairingLanTokenInput): Promise<PairingLanNativeResponse>;
   issueRpcTicket(input: PairingLanTokenInput): Promise<PairingLanNativeResponse>;
+  /** Fixed-purpose revoke of the phone's own client session via the relay; no client/session id. */
+  revokeSelf?(input: PairingLanRevokeInput): Promise<PairingLanNativeResponse>;
   abort?(input: PairingLanAbortInput): Promise<void> | void;
   requestLocalNetworkPermission?():
     | Promise<{ readonly granted?: boolean } | undefined>
@@ -280,17 +314,31 @@ export function normalizePairingTarget(baseUrl: string): NormalizedPairingTarget
   return { origin: parsed.origin, baseUrl: parsed.origin };
 }
 
-/** Encode the fixed OAuth token-exchange form body for the mobile device type. */
-export function encodePairingOAuthExchangeBody(credential: string): string {
+/**
+ * Encode the fixed OAuth token-exchange form body for the mobile device type.
+ * The requested scope set is fixed to read + operate (space-delimited).
+ */
+export function encodePairingOAuthExchangeBody(
+  credential: string,
+  scopes: readonly string[] = PAIRING_OAUTH_SCOPES,
+): string {
   if (!isNonEmptyString(credential)) {
     throw new PairingHttpError('invalid-input', 'Pairing credential is required');
+  }
+  if (
+    !Array.isArray(scopes) ||
+    scopes.length !== PAIRING_OAUTH_SCOPES.length ||
+    !PAIRING_OAUTH_SCOPES.every((scope) => scopes.includes(scope)) ||
+    new Set(scopes).size !== scopes.length
+  ) {
+    throw new PairingHttpError('invalid-input', 'Pairing scope request is invalid');
   }
   return new URLSearchParams({
     grant_type: PAIRING_OAUTH_GRANT_TYPE,
     subject_token: credential,
     subject_token_type: PAIRING_OAUTH_SUBJECT_TOKEN_TYPE,
     requested_token_type: PAIRING_OAUTH_ACCESS_TOKEN_TYPE,
-    scope: PAIRING_OAUTH_SCOPE,
+    scope: scopes.join(' '),
     client_label: PAIRING_OAUTH_CLIENT_LABEL,
     client_device_type: PAIRING_OAUTH_CLIENT_DEVICE_TYPE,
   }).toString();
@@ -397,6 +445,9 @@ function parseAccessToken(data: Record<string, unknown>): PairingAccessToken {
   ) {
     throw new PairingHttpError('invalid-response', 'Pairing token response was invalid');
   }
+  // Token scope is whitespace-delimited; split on single spaces exactly and
+  // compare each entry, never substring-match. Keep the granted set verbatim
+  // (no local scope synthesis).
   const scopes = scope.split(' ').filter((entry) => entry.length > 0);
   if (
     scopes.length === 0 ||
@@ -404,7 +455,7 @@ function parseAccessToken(data: Record<string, unknown>): PairingAccessToken {
   ) {
     throw new PairingHttpError('invalid-response', 'Pairing token scope was invalid');
   }
-  if (!scopes.includes(PAIRING_OAUTH_SCOPE)) {
+  if (!scopes.includes(PAIRING_OAUTH_READ_SCOPE)) {
     throw new PairingHttpError('invalid-response', 'Pairing token scope was not granted');
   }
   return {
@@ -554,6 +605,29 @@ export function createPairingHttpTransport(
         bridge.issueRpcTicket({ baseUrl: target.baseUrl, accessToken, requestId }),
       );
       return parseRpcTicket(readSuccessResponse(response));
+    },
+    async revokeSelf(baseUrl, accessToken, signal) {
+      const target = normalizePairingTarget(baseUrl);
+      if (!isNonEmptyString(accessToken)) {
+        throw new PairingHttpError('invalid-input', 'Pairing access token is required');
+      }
+      if (typeof bridge.revokeSelf !== 'function') {
+        throw new PairingHttpError('native-unavailable', 'Native LAN transport is unavailable');
+      }
+      const requestId = createRequestId();
+      const response = await invokeBridge(bridge, signal, requestId, () =>
+        bridge.revokeSelf!({
+          baseUrl: target.baseUrl,
+          accessToken,
+          requestId,
+          purpose: 'clients-revoke',
+        }),
+      );
+      const data = readSuccessResponse(response);
+      if (typeof data.revoked !== 'boolean') {
+        throw new PairingHttpError('invalid-response', 'Pairing revoke response was invalid');
+      }
+      return data.revoked;
     },
   };
 }
