@@ -403,6 +403,18 @@ export default {
       pairingReconnectAction: 'Reconnect',
       pairingDisconnectAction: 'Disconnect',
       pairingForgetAction: 'Forget pairing',
+      pairingUnpairConfirmTitle: 'Remove pairing?',
+      pairingUnpairConfirmDescription:
+        'Removing the pairing clears the pairing authorization stored on this device. The old authorization can no longer be used; pair again to continue.',
+      pairingUnpairConfirmAction: 'Remove pairing',
+      pairingUnpairConfirmCancel: 'Cancel',
+      pairingUnpairErrorStorage:
+        'Could not remove the pairing: the pairing record stored on this device could not be cleared. Check secure storage on this device and retry.',
+      pairingUnpairErrorNativeUnavailable:
+        'Could not remove the pairing: local pairing is not available on this device. Try again in the mobile app later.',
+      pairingUnpairNoticeTitle: 'Pairing removed',
+      pairingUnpairNoticeDescription:
+        'The old pairing authorization is no longer valid and cannot be used to call your computer. Pair again to continue.',
       pairingRetryAction: 'Retry',
       pairingRepairAction: 'Pair again',
       pairingInvalidTitle: 'Pairing no longer valid',

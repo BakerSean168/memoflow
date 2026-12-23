@@ -569,6 +569,18 @@ const i18n = createI18n({
             pairingReconnectAction: '重新连接',
             pairingDisconnectAction: '断开连接',
             pairingForgetAction: '忘记配对',
+            pairingUnpairConfirmTitle: '解除配对？',
+            pairingUnpairConfirmDescription:
+              '解除配对后，本机保存的配对授权会被清除，旧授权将不可再用；如需继续使用，请重新配对。',
+            pairingUnpairConfirmAction: '解除配对',
+            pairingUnpairConfirmCancel: '取消',
+            pairingUnpairErrorStorage:
+              '解除配对失败：无法清除本机保存的配对记录。请检查本机安全存储后重试。',
+            pairingUnpairErrorNativeUnavailable:
+              '解除配对失败：当前设备不支持本地配对服务。请稍后在手机应用中重试。',
+            pairingUnpairNoticeTitle: '已解除配对',
+            pairingUnpairNoticeDescription:
+              '旧的配对授权已失效，无法继续调用；如需再次使用，请重新配对。',
             pairingRetryAction: '重试',
             pairingRepairAction: '重新配对',
             pairingInvalidTitle: '配对已失效',
@@ -2051,12 +2063,14 @@ describe('MobileAiGuidePage slice 5 — AI guide page and current server', () =>
     ).toBe('connected');
     expect(calls.retry).toHaveLength(2);
 
+    confirmState.answer = true;
     await wrapper.get('[data-testid="mobile-ai-pairing-forget"]').trigger('click');
     await flushPromises();
     expect(guide.attributes('data-mobile-ai-desktop-state')).toBe('unpaired');
     expect(wrapper.find('[data-testid="mobile-ai-pairing"]').exists()).toBe(true);
     expect(calls.forget).toEqual([scope]);
     expect(await store.store.load(scope)).toBeNull();
+    expect(wrapper.find('[data-testid="mobile-ai-pairing-unpair-notice"]').exists()).toBe(true);
   });
 
   it('clears old state on account switch and ignores late responses', async () => {
@@ -2522,5 +2536,367 @@ describe('MobileAiGuidePage C-a-4b — read-only T3 session availability', () =>
       expect(source).not.toContain('dispatchCommand');
       expect(source).not.toContain('orchestration.dispatchCommand');
     }
+  });
+});
+
+describe('MobileAiGuidePage D — unpair entry, confirmation and old grant invalidation', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+    confirmState.calls.length = 0;
+    confirmState.answer = false;
+  });
+
+  const UNPAIRED_AVAILABILITY: MobileT3SessionAvailability = {
+    binding: null,
+    unavailable: 'unpaired',
+  };
+  const READY_AVAILABILITY: MobileT3SessionAvailability = {
+    binding: {
+      binding: {
+        baseUrl: 'http://192.168.1.20:4001',
+        environmentId: 'environment-d',
+        identityId: 'desktop-identity-d',
+        profileId: 'profile-d',
+        grantId: 'grant-d',
+        label: 'Desktop D',
+      },
+      generation: 4,
+    },
+    unavailable: null,
+  };
+
+  function storedSessionRecord(): PairingSecretRecord {
+    return {
+      version: 2,
+      kind: 'session',
+      baseUrl: 'http://192.168.1.20:4001',
+      environmentId: 'environment-d',
+      identityId: 'desktop-identity-d',
+      profileId: 'profile-d',
+      grantId: 'grant-d',
+      accessToken: 'access-token-secret-d',
+      tokenType: 'Bearer',
+      scopes: ['orchestration:read'],
+      sessionExpiresAt: futureIso(60 * 60 * 1000),
+      label: 'Stored Desktop D',
+    };
+  }
+
+  function createAvailabilityPort(
+    resolve: () => Promise<MobileT3SessionAvailability>,
+  ): MobileT3ReadOnlySessionPort {
+    return {
+      resolveSession: resolve,
+      getBinding: async () => (await resolve()).binding,
+      getScopes: async () => ['orchestration:read'],
+      validateSession: async () => ({ valid: true, hasReadScope: true }),
+      requestRpcTicket: async () => {
+        throw new Error('not used');
+      },
+      getRpcSocketUrl: async () => 'ws://192.168.1.20:4001/ws',
+    };
+  }
+
+  async function mountReadyGuide(
+    options: {
+      forget?: (scope: PairingScope, clear: () => Promise<void>) => Promise<void>;
+      port?: (store: ReturnType<typeof createTestPairingStore>) => MobileT3ReadOnlySessionPort;
+    } = {},
+  ) {
+    const store = createTestPairingStore();
+    const scope: PairingScope = {
+      serverOrigin: window.location.origin,
+      identityId: 'account-1',
+    };
+    await store.store.replace(scope, storedSessionRecord());
+    const { handshake, calls } = createTestPairingHandshake({
+      retry: async () => readyHandshakeOutcome({ label: 'Stored Desktop D' }),
+      forget: options.forget
+        ? (target) => options.forget!(target, async () => store.store.clear(target))
+        : async (target) => {
+            await store.store.clear(target);
+          },
+    });
+    const mounted = await mountHost(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      {
+        pairingStore: store.store,
+        pairingParser: createTestPairingParser(),
+        pairingHandshake: handshake,
+        ...(options.port ? { t3SessionPort: options.port(store) } : {}),
+      },
+    );
+    return { ...mounted, store, scope, handshake, calls };
+  }
+
+  it('shows the unpair entry only in the paired ready state', async () => {
+    const unpaired = await mountHost(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      {
+        pairingStore: createTestPairingStore().store,
+        pairingParser: createTestPairingParser(),
+      },
+    );
+    expect(
+      unpaired.wrapper
+        .get('[data-testid="mobile-ai-guide"]')
+        .attributes('data-mobile-ai-desktop-state'),
+    ).toBe('unpaired');
+    expect(unpaired.wrapper.find('[data-testid="mobile-ai-pairing-forget"]').exists()).toBe(false);
+
+    const pendingStore = createTestPairingStore();
+    const pendingScope: PairingScope = {
+      serverOrigin: window.location.origin,
+      identityId: 'account-1',
+    };
+    await pendingStore.store.replace(pendingScope, {
+      version: 2,
+      kind: 'invite',
+      baseUrl: 'http://192.168.1.20:4001',
+      environmentId: 'environment-d',
+      identityId: 'desktop-identity-d',
+      profileId: 'profile-d',
+      grantId: 'grant-d',
+      credential: 'pairing-credential-d',
+      expiresAt: futureIso(10 * 60 * 1000),
+      label: 'Pending Desktop',
+    });
+    const pendingHandshake = createTestPairingHandshake({
+      connect: () => deferred<MobilePairingHandshakeOutcome>().promise,
+    });
+    const pending = await mountHost(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      {
+        pairingStore: pendingStore.store,
+        pairingParser: createTestPairingParser(),
+        pairingHandshake: pendingHandshake.handshake,
+      },
+    );
+    expect(
+      pending.wrapper
+        .get('[data-testid="mobile-ai-guide"]')
+        .attributes('data-mobile-ai-desktop-state'),
+    ).toBe('exchange-pending');
+    expect(pending.wrapper.find('[data-testid="mobile-ai-pairing-forget"]').exists()).toBe(false);
+
+    const invalidStore = createTestPairingStore();
+    await invalidStore.store.replace(pendingScope, {
+      version: 2,
+      kind: 'invalid',
+      baseUrl: 'http://192.168.1.20:4001',
+      environmentId: 'environment-d',
+      identityId: 'desktop-identity-d',
+      profileId: 'profile-d',
+      grantId: 'grant-d',
+      reason: 'expired',
+      label: 'Invalid Desktop',
+    });
+    const invalid = await mountHost(
+      `/?${MOBILE_SECTION_QUERY_KEY}=ai`,
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      {
+        pairingStore: invalidStore.store,
+        pairingParser: createTestPairingParser(),
+      },
+    );
+    expect(
+      invalid.wrapper
+        .get('[data-testid="mobile-ai-guide"]')
+        .attributes('data-mobile-ai-desktop-state'),
+    ).toBe('invalid');
+    expect(invalid.wrapper.find('[data-testid="mobile-ai-pairing-forget"]').exists()).toBe(false);
+
+    const ready = await mountReadyGuide();
+    expect(
+      ready.wrapper
+        .get('[data-testid="mobile-ai-guide"]')
+        .attributes('data-mobile-ai-desktop-state'),
+    ).toBe('ready');
+    const forgetButton = ready.wrapper.get('[data-testid="mobile-ai-pairing-forget"]');
+    expect(forgetButton.exists()).toBe(true);
+    expect(forgetButton.text()).toContain('解除配对');
+  });
+
+  it('asks for confirmation and does not forget when the confirmation is cancelled', async () => {
+    const { wrapper, calls } = await mountReadyGuide();
+    confirmState.answer = false;
+    await wrapper.get('[data-testid="mobile-ai-pairing-forget"]').trigger('click');
+    await flushPromises();
+
+    expect(confirmState.calls).toHaveLength(1);
+    expect(confirmState.calls[0]).toMatchObject({
+      title: '解除配对？',
+      description:
+        '解除配对后，本机保存的配对授权会被清除，旧授权将不可再用；如需继续使用，请重新配对。',
+      confirmText: '解除配对',
+      cancelText: '取消',
+      variant: 'destructive',
+    });
+    expect(calls.forget).toHaveLength(0);
+    expect(
+      wrapper.get('[data-testid="mobile-ai-guide"]').attributes('data-mobile-ai-desktop-state'),
+    ).toBe('ready');
+    expect(wrapper.find('[data-testid="mobile-ai-pairing-unpair-notice"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-ai-pairing-unpair-error"]').exists()).toBe(false);
+  });
+
+  it('calls forget after confirmation and returns to unpaired with explicit notice and unpaired port', async () => {
+    const { wrapper, store, scope, calls } = await mountReadyGuide({
+      port: (currentStore) =>
+        createAvailabilityPort(async () =>
+          currentStore.values.size > 0 ? READY_AVAILABILITY : UNPAIRED_AVAILABILITY,
+        ),
+    });
+    expect(
+      wrapper.get('[data-testid="mobile-ai-t3-readonly"]').attributes('data-t3-readonly-state'),
+    ).toBe('ready');
+
+    confirmState.answer = true;
+    await wrapper.get('[data-testid="mobile-ai-pairing-forget"]').trigger('click');
+    await flushPromises();
+
+    expect(confirmState.calls).toHaveLength(1);
+    expect(calls.forget).toEqual([scope]);
+    expect(await store.store.load(scope)).toBeNull();
+    expect(
+      wrapper.get('[data-testid="mobile-ai-guide"]').attributes('data-mobile-ai-desktop-state'),
+    ).toBe('unpaired');
+    expect(wrapper.find('[data-testid="mobile-ai-pairing-forget"]').exists()).toBe(false);
+    expect(wrapper.get('[data-testid="mobile-ai-pairing-unpair-notice-title"]').text()).toBe(
+      '已解除配对',
+    );
+    const noticeDescription = wrapper
+      .get('[data-testid="mobile-ai-pairing-unpair-notice-description"]')
+      .text();
+    expect(noticeDescription).toContain('旧的配对授权已失效');
+    expect(noticeDescription).toContain('重新配对');
+    const panel = wrapper.get('[data-testid="mobile-ai-t3-readonly"]');
+    expect(panel.attributes('data-t3-readonly-state')).toBe('unpaired');
+    expect(panel.attributes('data-t3-readonly-reason')).toBe('unpaired');
+    expect(wrapper.get('[data-testid="mobile-ai-guide"]').text()).not.toContain(
+      'access-token-secret-d',
+    );
+  });
+
+  it('shows a fixed reason when forget fails and lets the user retry without leaking secrets', async () => {
+    const leakedError = new Error(
+      'clear failed credential=leak-credential accessToken=leak-token ticket=leak-ticket url=http://192.168.1.20:4001/?token=leak-query',
+    );
+    let attempts = 0;
+    const { wrapper, store, scope, calls } = await mountReadyGuide({
+      forget: async (_scope, clear) => {
+        attempts += 1;
+        if (attempts === 1) throw leakedError;
+        await clear();
+      },
+    });
+    confirmState.answer = true;
+
+    await wrapper.get('[data-testid="mobile-ai-pairing-forget"]').trigger('click');
+    await flushPromises();
+    expect(calls.forget).toHaveLength(1);
+    expect(
+      wrapper.get('[data-testid="mobile-ai-guide"]').attributes('data-mobile-ai-desktop-state'),
+    ).toBe('ready');
+    const errorNode = wrapper.get('[data-testid="mobile-ai-pairing-unpair-error"]');
+    expect(errorNode.attributes('data-unpair-error-kind')).toBe('storage-error');
+    expect(errorNode.text()).toContain('解除配对失败');
+    expect(errorNode.text()).toContain('本机安全存储');
+    const textAfterFailure = wrapper.get('[data-testid="mobile-ai-guide"]').text();
+    for (const secret of [
+      'leak-credential',
+      'leak-token',
+      'leak-ticket',
+      'leak-query',
+      'accessToken',
+      'ticket=',
+      'credential=',
+    ]) {
+      expect(textAfterFailure).not.toContain(secret);
+    }
+    expect(wrapper.find('[data-testid="mobile-ai-pairing-unpair-notice"]').exists()).toBe(false);
+    expect(await store.store.load(scope)).not.toBeNull();
+
+    await wrapper.get('[data-testid="mobile-ai-pairing-forget"]').trigger('click');
+    await flushPromises();
+    expect(confirmState.calls).toHaveLength(2);
+    expect(calls.forget).toHaveLength(2);
+    expect(
+      wrapper.get('[data-testid="mobile-ai-guide"]').attributes('data-mobile-ai-desktop-state'),
+    ).toBe('unpaired');
+    expect(wrapper.find('[data-testid="mobile-ai-pairing-unpair-error"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-ai-pairing-unpair-notice"]').exists()).toBe(true);
+    expect(await store.store.load(scope)).toBeNull();
+  });
+
+  it('keeps the read-only port unpaired and ignores a late response from before forget', async () => {
+    let holdNext: ReturnType<typeof deferred<MobileT3SessionAvailability>> | null = null;
+    const { wrapper, store } = await mountReadyGuide({
+      port: (currentStore) =>
+        createAvailabilityPort(() => {
+          if (holdNext) {
+            const held = holdNext;
+            holdNext = null;
+            return held.promise;
+          }
+          return Promise.resolve(
+            currentStore.values.size > 0 ? READY_AVAILABILITY : UNPAIRED_AVAILABILITY,
+          );
+        }),
+    });
+    const panel = wrapper.get('[data-testid="mobile-ai-t3-readonly"]');
+    expect(panel.attributes('data-t3-readonly-state')).toBe('ready');
+
+    // Start a read-only refresh whose response will arrive after unpairing.
+    await wrapper.get('[data-testid="mobile-ai-pairing-disconnect"]').trigger('click');
+    await flushPromises();
+    const lateResponse = deferred<MobileT3SessionAvailability>();
+    holdNext = lateResponse;
+    await wrapper.get('[data-testid="mobile-ai-pairing-reconnect"]').trigger('click');
+    await flushPromises();
+    expect(holdNext).toBeNull();
+
+    confirmState.answer = true;
+    await wrapper.get('[data-testid="mobile-ai-pairing-forget"]').trigger('click');
+    await flushPromises();
+    expect(
+      await store.store.load({ serverOrigin: window.location.origin, identityId: 'account-1' }),
+    ).toBeNull();
+    expect(
+      wrapper.get('[data-testid="mobile-ai-guide"]').attributes('data-mobile-ai-desktop-state'),
+    ).toBe('unpaired');
+    expect(panel.attributes('data-t3-readonly-state')).toBe('unpaired');
+    expect(panel.attributes('data-t3-readonly-reason')).toBe('unpaired');
+
+    // The stale pre-forget generation result (ready) must not overwrite unpaired.
+    lateResponse.resolve(READY_AVAILABILITY);
+    await flushPromises();
+    expect(panel.attributes('data-t3-readonly-state')).toBe('unpaired');
+    expect(panel.attributes('data-t3-readonly-reason')).toBe('unpaired');
+  });
+
+  it('exposes no write actions and uses the shared dialog instead of native confirm', async () => {
+    const { wrapper } = await mountReadyGuide();
+    for (const node of wrapper.findAll('[data-testid]')) {
+      const id = node.attributes('data-testid') ?? '';
+      expect(id).not.toMatch(/send|approve|dispatch|command/i);
+    }
+    expect(wrapper.find('textarea').exists()).toBe(false);
+    const pageSource = readFileSync(resolve(__dirname, './MobileAiGuidePage.vue'), 'utf8');
+    expect(pageSource).not.toContain('window.confirm');
+    expect(pageSource).not.toContain('window.prompt');
+    expect(pageSource).not.toContain('dispatchCommand');
+    expect(pageSource).not.toContain('orchestration.dispatchCommand');
   });
 });

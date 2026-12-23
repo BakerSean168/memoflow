@@ -485,6 +485,18 @@ export function mobileAiPairingIssueMessageKey(issue: MobileAiPairingIssue): str
   return issue === null ? null : ISSUE_MESSAGE_KEYS[issue];
 }
 
+/** Failure classes for unpairing; only fixed, secret-free copy keys are exposed. */
+export type MobileAiPairingUnpairError = 'storage-error' | 'native-unavailable';
+
+const UNPAIR_ERROR_MESSAGE_KEYS: Record<MobileAiPairingUnpairError, string> = {
+  'storage-error': 'shell.mobile.ai.pairingUnpairErrorStorage',
+  'native-unavailable': 'shell.mobile.ai.pairingUnpairErrorNativeUnavailable',
+};
+
+export function mobileAiPairingUnpairErrorKey(error: MobileAiPairingUnpairError): string {
+  return UNPAIR_ERROR_MESSAGE_KEYS[error];
+}
+
 /**
  * Read-only T3 session availability projected for the mobile AI guide page
  * (#1690 C-a-4b). Five user-facing states: ready (read-only), unpaired,

@@ -379,6 +379,18 @@ export default {
       pairingReconnectAction: '重新连接',
       pairingDisconnectAction: '断开连接',
       pairingForgetAction: '忘记配对',
+      pairingUnpairConfirmTitle: '解除配对？',
+      pairingUnpairConfirmDescription:
+        '解除配对后，本机保存的配对授权会被清除，旧授权将不可再用；如需继续使用，请重新配对。',
+      pairingUnpairConfirmAction: '解除配对',
+      pairingUnpairConfirmCancel: '取消',
+      pairingUnpairErrorStorage:
+        '解除配对失败：无法清除本机保存的配对记录。请检查本机安全存储后重试。',
+      pairingUnpairErrorNativeUnavailable:
+        '解除配对失败：当前设备不支持本地配对服务。请稍后在手机应用中重试。',
+      pairingUnpairNoticeTitle: '已解除配对',
+      pairingUnpairNoticeDescription:
+        '旧的配对授权已失效，无法继续调用；如需再次使用，请重新配对。',
       pairingRetryAction: '重试',
       pairingRepairAction: '重新配对',
       pairingInvalidTitle: '配对已失效',

@@ -5,6 +5,7 @@ import {
   applyMobileAiPairingCancel,
   applyMobileAiPairingDisconnect,
   mobileAiPairingIssueMessageKey,
+  mobileAiPairingUnpairErrorKey,
   presentMobileAiPairingRecord,
   resolveMobileAiPairingActionForRecord,
   resolveMobileAiPairingView,
@@ -213,6 +214,17 @@ describe('mobile AI pairing page state mapping', () => {
     // Every failure class has its own reason/next-step copy, never one generic message.
     expect(keys.size).toBe(cases.length);
     expect(mobileAiPairingIssueMessageKey(null)).toBeNull();
+  });
+
+  it('maps unpair failure classes to distinct fixed secret-free copy keys', () => {
+    const storageKey = mobileAiPairingUnpairErrorKey('storage-error');
+    const nativeKey = mobileAiPairingUnpairErrorKey('native-unavailable');
+    expect(storageKey).toBe('shell.mobile.ai.pairingUnpairErrorStorage');
+    expect(nativeKey).toBe('shell.mobile.ai.pairingUnpairErrorNativeUnavailable');
+    expect(new Set([storageKey, nativeKey]).size).toBe(2);
+    for (const key of [storageKey, nativeKey]) {
+      expect(key).not.toMatch(/credential|accessToken|ticket|\?/i);
+    }
   });
 
   it('disables duplicate actions while pending and keeps only cancel available during exchange', () => {
