@@ -357,9 +357,10 @@ onBeforeUnmount(() => {
           data-testid="mobile-knowledge-results"
         >
           <li v-for="result in results" :key="result.id">
-            <button
+            <Button
               type="button"
-              class="flex w-full flex-col gap-1 rounded-xl border border-border bg-card px-3 py-2.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+              variant="ghost"
+              class="flex h-auto w-full flex-col items-stretch justify-start gap-1 whitespace-normal rounded-xl border border-border bg-card px-3 py-2.5 text-left font-normal text-foreground hover:bg-accent hover:text-foreground active:scale-100 focus-visible:ring-2 focus-visible:ring-ring"
               data-testid="mobile-knowledge-result"
               :data-result-id="result.id"
               @click="openResult(result)"
@@ -384,7 +385,7 @@ onBeforeUnmount(() => {
                   })
                 }}</span
               >
-            </button>
+            </Button>
           </li>
         </ul>
 
