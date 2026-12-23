@@ -7,8 +7,10 @@
  * owns that after the C2 gate.
  */
 
-/** Auth scope required by the read-only RPC subscriptions. */
+/** Auth scope required by the RPC shell/thread subscriptions. */
 export const MOBILE_T3_READ_SCOPE = 'orchestration:read' as const;
+/** Auth scope required for the two whitelisted write commands (#1690 C-a-3a). */
+export const MOBILE_T3_OPERATE_SCOPE = 'orchestration:operate' as const;
 
 /** Lifecycle of one mobile T3 RPC channel instance. */
 export type MobileT3ChannelState =

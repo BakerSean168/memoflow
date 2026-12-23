@@ -409,6 +409,8 @@ export type MobileT3SessionAvailability =
 export interface MobileT3SessionValidationResult {
   readonly valid: boolean;
   readonly hasReadScope: boolean;
+  /** True only when token, live session and binding all carry `orchestration:operate`. */
+  readonly hasOperateScope?: boolean;
   readonly reason?: 'missing-session' | 'expired' | 'revoked' | 'scope-missing';
 }
 
@@ -437,8 +439,20 @@ export interface MobileT3SessionPort {
   }): Promise<MobileT3SessionValidationResult>;
   requestRpcTicket(input: MobileT3RpcTicketRequest): Promise<MobileT3RpcTicket>;
   getRpcSocketUrl(input: { readonly binding: PairingBinding }): Promise<string>;
+  /**
+   * Re-check the live binding right before a write (requires
+   * `orchestration:operate`). Optional on the shared type so older host
+   * doubles stay valid; the mobile adapter always provides it.
+   */
+  requireOperateSession?(input: {
+    readonly binding: PairingBinding;
+    readonly generation: number;
+  }): Promise<MobileT3SessionValidationResult>;
+  /** Unified invalidation entry: bump generation and reject old tickets/sockets/in-flight writes. */
+  invalidate?(reason?: string): void;
 }
 
+/** Legacy alias for the single formal mobile session contract (`MobileT3SessionPort`). */
 export interface MobileT3ReadOnlySessionPort extends MobileT3SessionPort {
   /** Read-only availability used by the mobile AI guide page. */
   resolveSession(): Promise<MobileT3SessionAvailability>;

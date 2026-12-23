@@ -45,7 +45,7 @@ import {
   MOBILE_PAIRING_HANDSHAKE_KEY,
   MOBILE_T3_SESSION_PORT_KEY,
   type MobilePairingSessionStore,
-  type MobileT3ReadOnlySessionPort,
+  type MobileT3SessionPort,
   type MobileT3RpcTicket,
   type MobileT3RpcTicketRequest,
   type MobileT3SessionAvailability,
@@ -95,7 +95,7 @@ export interface MobileT3DiSessionPortOptions {
  */
 export function createMobileT3DiSessionPort(
   options: MobileT3DiSessionPortOptions,
-): MobileT3ReadOnlySessionPort {
+): MobileT3SessionPort {
   const buildAdapter = () =>
     createMobileT3SessionAdapter({
       scope: options.scope,
@@ -153,7 +153,14 @@ export function createMobileT3DiSessionPort(
     return availability;
   };
 
-  const port: MobileT3ReadOnlySessionPort = {
+  type MobileT3OperateSessionPort = MobileT3SessionPort & {
+    requireOperateSession(input: {
+      readonly binding: PairingBinding;
+      readonly generation: number;
+    }): Promise<MobileT3SessionValidationResult>;
+    invalidate(reason?: string): void;
+  };
+  const port: MobileT3OperateSessionPort = {
     async resolveSession(): Promise<MobileT3SessionAvailability> {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const key = syncScope();
@@ -209,7 +216,12 @@ export function createMobileT3DiSessionPort(
         scopes: input.scopes,
       });
       if (epoch !== epochAtStart || currentScopeKey() !== key) {
-        return { valid: false, hasReadScope: false, reason: 'missing-session' };
+        return {
+          valid: false,
+          hasReadScope: false,
+          hasOperateScope: false,
+          reason: 'missing-session',
+        };
       }
       return result;
     },
@@ -235,17 +247,55 @@ export function createMobileT3DiSessionPort(
       }
       return url;
     },
+    async requireOperateSession(input: {
+      readonly binding: PairingBinding;
+      readonly generation: number;
+    }): Promise<MobileT3SessionValidationResult> {
+      const key = syncScope();
+      const epochAtStart = epoch;
+      const result = await adapter.requireOperateSession({
+        binding: input.binding,
+        generation: input.generation - generationOffset,
+      });
+      if (epoch !== epochAtStart || currentScopeKey() !== key) {
+        return {
+          valid: false,
+          hasReadScope: false,
+          hasOperateScope: false,
+          reason: 'missing-session',
+        };
+      }
+      // A legacy read-only pairing stays readable: `valid` reflects the
+      // session binding and `hasOperateScope: false` lets the caller show the
+      // fixed unpair-and-reconnect message. Only a missing/expired/revoked
+      // session is invalid.
+      return result;
+    },
+    invalidate(): void {
+      // Unified invalidation: bump the exposure epoch so every older
+      // generation, ticket, socket and in-flight write is rejected, then
+      // invalidate the underlying adapter's generation too.
+      supersedeGeneration();
+      epoch += 1;
+      adapter.invalidate();
+    },
   };
   return port;
 }
 
 /** Install the read-only session port only on the Capacitor mobile platform. */
+export interface InstallMobileT3SessionPortOptions extends MobileT3DiSessionPortOptions {
+  readonly isNative?: () => boolean;
+  /** Optional prebuilt port so the host can hold the same instance for invalidation. */
+  readonly port?: MobileT3SessionPort;
+}
+
 export function installMobileT3SessionPort(
   app: Pick<App, 'provide'>,
-  options: MobileT3DiSessionPortOptions & { readonly isNative?: () => boolean },
+  options: InstallMobileT3SessionPortOptions,
 ): boolean {
   if (!(options.isNative ?? isCapacitorNative)()) return false;
-  app.provide(MOBILE_T3_SESSION_PORT_KEY, createMobileT3DiSessionPort(options));
+  app.provide(MOBILE_T3_SESSION_PORT_KEY, options.port ?? createMobileT3DiSessionPort(options));
   return true;
 }
 
@@ -405,18 +455,28 @@ export function installAppServices(app: App): void {
   // 浏览器端仅内存、不持久化；credential 不进 localStorage/日志）。
   const pairingCredentialStore = createWebPairingCredentialStore();
   app.provide(MOBILE_PAIRING_STORE_KEY, pairingCredentialStore);
+  // #1690 C-a-3a：解除配对、切号、退出时统一失效旧会话（递增代际、拒绝旧
+  // ticket/WS/在途操作），失效发生在安全存储清理与原账号作用域仍可读之前。
+  const pairingTransport = createPairingHttpTransport();
   // #1690 C-a-4b：只读会话端口只在移动端平台装配（真实配对存储 → 适配器）；
   // Web/桌面不装配，页面明确显示当前宿主不支持只读会话。
+  const t3SessionPort = createMobileT3DiSessionPort({
+    store: pairingCredentialStore,
+    rpcTransport: pairingTransport,
+    scope: resolveCurrentMobilePairingScope,
+  });
   installMobileT3SessionPort(app, {
     store: pairingCredentialStore,
-    rpcTransport: createPairingHttpTransport(),
+    rpcTransport: pairingTransport,
     scope: resolveCurrentMobilePairingScope,
     isNative: isCapacitorNative,
+    port: t3SessionPort,
   });
   // #1690 B2-b2-3：引导页只调用握手服务既有接口；真实传输/单 fly 合并由服务负责。
   const pairingHandshake = createMobilePairingHandshake({
     store: pairingCredentialStore,
-    transport: createPairingHttpTransport(),
+    transport: pairingTransport,
+    onInvalidated: () => t3SessionPort.invalidate?.(),
   });
   app.provide(MOBILE_PAIRING_HANDSHAKE_KEY, pairingHandshake);
   // #1690 B2-b：配对码严格解析端口（格式错误/已过期/字段缺失分类，不静默）。

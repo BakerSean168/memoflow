@@ -17,8 +17,12 @@
  * - `requestRpcTicket` asks the existing restricted transport
  *   (`issueRpcTicket`), never an invite/exchange call. Plaintext tickets,
  *   access tokens and URL query strings never enter an error or log;
- * - read-only: no dispatchCommand / send / approval surface exists here. C-a-3
- *   owns writes after the C2 gate; C-a-4b owns DI/page wiring.
+ * - C-a-3a: carry `orchestration:operate` when (and only when) the stored
+ *   live session lists it; legacy read-only records keep read access and
+ *   expose `hasOperateScope: false` with the fixed message
+ *   `MOBILE_T3_OPERATE_UNAVAILABLE_MESSAGE`. No token exchange, credential
+ *   swap or scope upgrade happens here, and no command dispatch method exists
+ *   on the adapter surface (C-a-3b owns actual send/approval calls).
  */
 import type {
   MobilePairingSessionStore,
@@ -28,7 +32,7 @@ import type {
 } from '@memoflow/app-vue/web-core';
 import type { PairingHttpTransport, PairingRpcTicket } from '../pairing-http';
 import { assertPairingScope } from '../pairing-session';
-import { MOBILE_T3_READ_SCOPE } from './channel-types';
+import { MOBILE_T3_OPERATE_SCOPE, MOBILE_T3_READ_SCOPE } from './channel-types';
 import type {
   MobileT3RpcTicket,
   MobileT3RpcTicketRequest,
@@ -109,6 +113,11 @@ export interface MobileT3SessionAdapter extends MobileT3SessionPort {
    * + generation, or an explicit unavailable reason (never a generic error).
    */
   resolveSession(): Promise<MobileT3SessionAvailability>;
+  requireOperateSession(input: {
+    readonly binding: PairingBinding;
+    readonly generation: number;
+  }): Promise<MobileT3SessionValidationResult>;
+  invalidate(reason?: string): void;
 }
 
 const DEFAULT_RPC_SOCKET_PATH = '/ws';
@@ -129,6 +138,10 @@ function toBinding(record: PairingBinding): PairingBinding {
 }
 
 /** Identity string that changes whenever the account/session changes. */
+/** C-a-3a: legacy read-only pairings keep read; writes are denied with this text. */
+export const MOBILE_T3_OPERATE_UNAVAILABLE_MESSAGE =
+  '当前配对仅支持查看，请解除配对后重新连接桌面端。';
+
 function sessionIdentityKey(scope: PairingScope, record: PairingSecretRecord): string {
   const sessionId =
     record.kind === 'session' && record.sessionId !== undefined && record.sessionId.length > 0
@@ -231,6 +244,8 @@ export function createMobileT3SessionAdapter(
   let generation = 0;
   /** Identity key that produced `generation`; bumped on any identity change. */
   let identityKey: string | null = null;
+  /** Set by `invalidate()` so the next bind bumps the generation. */
+  let invalidated = false;
 
   async function resolveScope(): Promise<PairingScope | null> {
     let candidate: PairingScope | null;
@@ -272,6 +287,14 @@ export function createMobileT3SessionAdapter(
       const key = sessionIdentityKey(scope, record);
       if (identityKey === null) {
         identityKey = key;
+        // `invalidate()` drops the identity key so the next bind always bumps
+        // the generation; a superseded generation then rejects old tickets,
+        // sockets and in-flight writes. The first bind after construction
+        // keeps generation 0.
+        if (invalidated) {
+          invalidated = false;
+          generation += 1;
+        }
       } else if (identityKey !== key) {
         identityKey = key;
         generation += 1;
@@ -387,7 +410,22 @@ export function createMobileT3SessionAdapter(
       if (!callerScopes.includes(MOBILE_T3_READ_SCOPE)) {
         return { valid: false, hasReadScope: false, reason: 'scope-missing' };
       }
-      return { valid: true, hasReadScope: true };
+      // Operate is the intersection of the token grant (the stored record)
+      // and the live session scopes; legacy read-only records stay false and
+      // are never upgraded here.
+      const current = await currentRecord();
+      if (
+        current.record === null ||
+        current.record.kind !== 'session' ||
+        !sameBinding(current.record, input.binding)
+      ) {
+        return { valid: false, hasReadScope: false, reason: 'missing-session' };
+      }
+      const tokenScopes = current.record.scopes;
+      const hasOperateScope =
+        callerScopes.includes(MOBILE_T3_OPERATE_SCOPE) &&
+        tokenScopes.includes(MOBILE_T3_OPERATE_SCOPE);
+      return { valid: true, hasReadScope: true, hasOperateScope };
     },
     async requestRpcTicket(input: MobileT3RpcTicketRequest): Promise<MobileT3RpcTicket> {
       if (input.use !== 'rpc') throw fixedError('unavailable');
@@ -416,6 +454,83 @@ export function createMobileT3SessionAdapter(
       if (!sameBinding(latest.binding.binding, input.binding)) throw fixedError('unavailable');
       return { ticket: minted.ticket, expiresAt: minted.expiresAt };
     },
+    async requireOperateSession(input: {
+      readonly binding: PairingBinding;
+      readonly generation: number;
+    }): Promise<MobileT3SessionValidationResult> {
+      const availability = await loadResolved();
+      if (availability.binding === null) {
+        switch (availability.unavailable) {
+          case 'expired':
+            return { valid: false, hasReadScope: false, hasOperateScope: false, reason: 'expired' };
+          case 'invalid':
+            return { valid: false, hasReadScope: false, hasOperateScope: false, reason: 'revoked' };
+          case 'scope-missing':
+            return {
+              valid: false,
+              hasReadScope: false,
+              hasOperateScope: false,
+              reason: 'scope-missing',
+            };
+          case 'unpaired':
+          case 'pending':
+          case 'account-mismatch':
+            return {
+              valid: false,
+              hasReadScope: false,
+              hasOperateScope: false,
+              reason: 'missing-session',
+            };
+        }
+      }
+      if (input.generation !== generation) {
+        return {
+          valid: false,
+          hasReadScope: false,
+          hasOperateScope: false,
+          reason: 'missing-session',
+        };
+      }
+      if (availability.binding.generation !== generation) {
+        return {
+          valid: false,
+          hasReadScope: false,
+          hasOperateScope: false,
+          reason: 'missing-session',
+        };
+      }
+      if (!sameBinding(availability.binding.binding, input.binding)) {
+        return {
+          valid: false,
+          hasReadScope: false,
+          hasOperateScope: false,
+          reason: 'missing-session',
+        };
+      }
+      const record = await resolveLinkedSessionRecord({
+        binding: input.binding,
+        generation: input.generation,
+      });
+      if (input.generation !== generation) {
+        return {
+          valid: false,
+          hasReadScope: false,
+          hasOperateScope: false,
+          reason: 'missing-session',
+        };
+      }
+      const hasRead = record.scopes.includes(MOBILE_T3_READ_SCOPE);
+      const hasOperate = hasRead && record.scopes.includes(MOBILE_T3_OPERATE_SCOPE);
+      if (!hasRead) {
+        return {
+          valid: false,
+          hasReadScope: false,
+          hasOperateScope: false,
+          reason: 'scope-missing',
+        };
+      }
+      return { valid: true, hasReadScope: true, hasOperateScope: hasOperate };
+    },
     async getRpcSocketUrl(input: { readonly binding: PairingBinding }): Promise<string> {
       const availability = await loadResolved();
       if (availability.binding === null) throw unavailableError(availability.unavailable);
@@ -438,6 +553,12 @@ export function createMobileT3SessionAdapter(
     },
     async resolveSession() {
       return resolveSession();
+    },
+    invalidate() {
+      // Drop the identity key so the next resolve bumps the generation and
+      // rejects every ticket, socket and in-flight write minted before now.
+      identityKey = null;
+      invalidated = true;
     },
   };
 
@@ -468,5 +589,7 @@ export const MOBILE_T3_SESSION_ADAPTER_SURFACE = [
   'validateSession',
   'requestRpcTicket',
   'getRpcSocketUrl',
+  'requireOperateSession',
+  'invalidate',
   'resolveSession',
 ] as const;
