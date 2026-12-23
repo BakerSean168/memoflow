@@ -1,5 +1,7 @@
 /**
- * Read-only pairing-session adapter for the mobile T3 channel (#1690 C-a-4a).
+ * Pairing-session adapter for the mobile T3 channel (#1690 C-a-4a, C-a-3a).
+ * Authentication/authorization only; C-a-3b write commands are built and
+ * dispatched by the channel (`channel.ts` + `commands.ts`), not here.
  *
  * Adapts the B2-b2-1/B2-b2-2 pairing session layer into the C-a-2
  * `MobileT3SessionPort`:
@@ -21,8 +23,8 @@
  *   live session lists it; legacy read-only records keep read access and
  *   expose `hasOperateScope: false` with the fixed message
  *   `MOBILE_T3_OPERATE_UNAVAILABLE_MESSAGE`. No token exchange, credential
- *   swap or scope upgrade happens here, and no command dispatch method exists
- *   on the adapter surface (C-a-3b owns actual send/approval calls).
+ *   swap or scope upgrade happens here. Actual send/approval commands are
+ *   built and dispatched by the channel (`commands.ts` / `channel.ts`).
  */
 import type {
   MobilePairingSessionStore,
@@ -110,8 +112,8 @@ export interface MobileT3SessionAdapterOptions {
 
 export interface MobileT3SessionAdapter extends MobileT3SessionPort {
   /**
-   * Read-only availability check: maps the current pairing record to a binding
-   * + generation, or an explicit unavailable reason (never a generic error).
+   * Availability check: maps the current pairing record to a binding +
+   * generation, or an explicit unavailable reason (never a generic error).
    */
   resolveSession(): Promise<MobileT3SessionAvailability>;
   requireOperateSession(input: {
@@ -228,9 +230,10 @@ function sameBinding(left: PairingBinding, right: PairingBinding): boolean {
 }
 
 /**
- * Read-only session adapter factory. The returned object exposes exactly the
- * `MobileT3SessionPort` methods plus the read-only `resolveSession` check; no
- * write, approval or command-dispatch surface exists.
+ * Session adapter factory. The returned object exposes exactly the
+ * `MobileT3SessionPort` methods plus the `resolveSession` availability check;
+ * no write, approval or command-dispatch surface exists here (the channel +
+ * commands.ts own the whitelisted write commands).
  */
 export function createMobileT3SessionAdapter(
   options: MobileT3SessionAdapterOptions,
@@ -567,9 +570,11 @@ export function createMobileT3SessionAdapter(
 }
 
 /**
- * Read-only boundary: the adapter never exposes a command-dispatch, send or
- * approval method. C-a-3 owns writes after the C2 gate; tests assert none of
- * these names exist on the adapter surface.
+ * Boundary (C-a-3b): the adapter is the authentication/authorization port
+ * (`MobileT3SessionPort`) only. Write commands are built and dispatched by
+ * the channel (`channel.ts` + `commands.ts`), never implemented here; the
+ * adapter keeps no command-dispatch, send or approval implementation. The
+ * generic command-dispatch name stays forbidden on the port surface.
  */
 export const MOBILE_T3_SESSION_ADAPTER_FORBIDDEN_SURFACE = [
   'dispatchCommand',

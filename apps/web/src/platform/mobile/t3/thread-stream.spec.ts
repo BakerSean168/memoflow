@@ -3,9 +3,12 @@ import {
   applyShellDelta,
   applyThreadItem,
   createThreadStream,
+  deriveMobileT3PendingRequests,
+  lookupMobileT3RuntimeRequest,
   type MobileT3ThreadItemLike,
   type MobileT3ThreadState,
 } from './thread-stream';
+import { MOBILE_T3_USER_INPUT_DESKTOP_HINT } from './channel-types';
 
 function shellSnapshot(sequence: number, threads: Array<Record<string, unknown>>) {
   return {
@@ -293,5 +296,232 @@ describe('createThreadStream generation isolation', () => {
     );
     expect(dropped).toEqual(['disposed']);
     expect(stream.getThreadState().threadId).toBeNull();
+  });
+});
+
+describe('mobile T3 live projection helpers (C-a-3b)', () => {
+  it('adds the shell pendingRuntimeRequest summary to thread rows and clears it', () => {
+    const stream = createThreadStream();
+    stream.setGeneration(1);
+    stream.ingest({
+      type: 'shell',
+      generation: 1,
+      item: {
+        kind: 'snapshot',
+        snapshot: {
+          snapshotSequence: 3,
+          threads: [
+            {
+              id: 'thread-1',
+              projectId: 'project-1',
+              title: 'First',
+              status: 'running',
+              updatedAt: '2026-01-01T00:00:00.000Z',
+              branch: null,
+              pendingRuntimeRequest: {
+                id: 'req-1',
+                kind: 'tool_call',
+                createdAt: '2026-01-01T00:00:00.000Z',
+                blocking: true,
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(stream.getShellState().threads[0]?.pendingRuntimeRequest).toEqual({
+      id: 'req-1',
+      kind: 'tool_call',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      blocking: true,
+    });
+
+    stream.ingest({
+      type: 'shell',
+      generation: 1,
+      item: {
+        kind: 'thread.patched',
+        sequence: 4,
+        location: 'active',
+        threadId: 'thread-1',
+        patch: { pendingRuntimeRequest: null, status: 'idle' },
+      },
+    });
+    expect(stream.getShellState().threads[0]?.pendingRuntimeRequest).toBeUndefined();
+    expect(stream.getShellState().threads[0]?.status).toBe('idle');
+  });
+
+  it('derives pending approvals and user input hints from the single projection source', () => {
+    const projection = {
+      thread: { id: 'thread-1' },
+      runtimeRequests: [
+        {
+          id: 'req-a',
+          kind: 'tool_call',
+          status: 'pending',
+          responseCapability: { type: 'live' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'req-resolved',
+          kind: 'tool_call',
+          status: 'resolved',
+          responseCapability: { type: 'live' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'req-old',
+          kind: 'tool_call',
+          status: 'pending',
+          responseCapability: { type: 'not_resumable' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'req-in',
+          kind: 'user_input',
+          status: 'pending',
+          responseCapability: { type: 'live' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+        {
+          id: 'req-auth',
+          kind: 'auth_refresh',
+          status: 'pending',
+          responseCapability: { type: 'live' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+      turnItems: [
+        {
+          id: 'item-a',
+          type: 'approval_request',
+          requestId: 'req-a',
+          prompt: 'Run tests',
+          reason: 'tool',
+          appName: 'shell',
+        },
+        { id: 'item-in', type: 'user_input_request', requestId: 'req-in', questions: [] },
+      ],
+    };
+    const pending = deriveMobileT3PendingRequests(projection);
+    expect(pending.approvals).toEqual([
+      {
+        requestId: 'req-a',
+        requestKind: 'tool_call',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        detail: 'Run tests',
+        reason: 'tool',
+        appName: 'shell',
+        responseCapability: 'live',
+        canRespond: true,
+      },
+      {
+        requestId: 'req-old',
+        requestKind: 'tool_call',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        responseCapability: 'not_resumable',
+        canRespond: false,
+      },
+    ]);
+    // user_input is never shaped as an approval; it carries the desktop hint.
+    expect(pending.userInputs).toHaveLength(1);
+    expect(pending.userInputs[0]).toMatchObject({
+      requestId: 'req-in',
+      desktopHint: MOBILE_T3_USER_INPUT_DESKTOP_HINT,
+    });
+    expect(pending.approvals.map((a) => a.requestId)).not.toContain('req-in');
+  });
+
+  it('applies incremental runtime-request.updated and turn-item.updated events to the projection', () => {
+    const base = threadState({
+      projection: { thread: { id: 'thread-1' }, runtimeRequests: [], turnItems: [] },
+    });
+    const withRequest = applyThreadItem(base, {
+      kind: 'event',
+      sequence: 4,
+      event: {
+        type: 'runtime-request.updated',
+        payload: {
+          id: 'req-1',
+          kind: 'tool_call',
+          status: 'pending',
+          responseCapability: { type: 'live' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    });
+    expect(deriveMobileT3PendingRequests(withRequest.projection).approvals).toHaveLength(1);
+
+    const completed = applyThreadItem(withRequest, {
+      kind: 'event',
+      sequence: 5,
+      event: {
+        type: 'runtime-request.updated',
+        payload: {
+          id: 'req-1',
+          kind: 'tool_call',
+          status: 'resolved',
+          responseCapability: { type: 'live' },
+          createdAt: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    });
+    expect(deriveMobileT3PendingRequests(completed.projection).approvals).toEqual([]);
+    expect(lookupMobileT3RuntimeRequest(completed.projection, 'req-1').kind).toBe('handled');
+    expect(lookupMobileT3RuntimeRequest(completed.projection, 'forged').kind).toBe('unknown');
+
+    const withCard = applyThreadItem(completed, {
+      kind: 'event',
+      sequence: 6,
+      event: {
+        type: 'turn-item.updated',
+        payload: { id: 'card-1', type: 'approval_request', requestId: 'req-2', prompt: 'Go' },
+      },
+    });
+    expect(
+      (withCard.projection as { turnItems: ReadonlyArray<{ id: string }> }).turnItems.map(
+        (i) => i.id,
+      ),
+    ).toEqual(['card-1']);
+  });
+
+  it('reads the pending summary from shell deltas on existing rows', () => {
+    const stream = createThreadStream();
+    stream.setGeneration(1);
+    stream.ingest({
+      type: 'shell',
+      generation: 1,
+      item: {
+        kind: 'snapshot',
+        snapshot: shellSnapshot(1, [{ id: 'thread-1' }]),
+      },
+    });
+    stream.ingest({
+      type: 'shell',
+      generation: 1,
+      item: {
+        kind: 'thread.updated',
+        sequence: 2,
+        location: 'active',
+        thread: {
+          id: 'thread-1',
+          projectId: 'project-1',
+          title: 'First',
+          status: 'running',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+          branch: null,
+          pendingRuntimeRequest: {
+            id: 'req-2',
+            kind: 'user_input',
+            createdAt: '2026-01-01T00:00:00.000Z',
+          },
+        },
+      },
+    });
+    expect(stream.getShellState().threads[0]?.pendingRuntimeRequest).toEqual({
+      id: 'req-2',
+      kind: 'user_input',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    });
   });
 });

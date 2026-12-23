@@ -14,15 +14,24 @@
  *   late frame from a superseded generation is dropped;
  * - `dispose` releases callbacks and drops late frames.
  *
- * No write path, approval path or command dispatch exists here. The reducer
- * only produces immutable read state for the UI.
+ * C-a-3b: the reducer exposes the pinned-client live-projection helpers
+ * (`applyThreadStreamItem`, `applyShellStreamEvent`, `derivePendingThreadRequests`)
+ * through `mobileT3Reducers` when the built client artifact is available; the
+ * channel publishes pending approvals from the single projection source and
+ * adds `pendingRuntimeRequest` to shell rows. No write path or approval state
+ * of its own exists here.
  */
-import type {
-  MobileT3ChannelState,
-  MobileT3ShellDeltaLike,
-  MobileT3ShellSnapshotLike,
-  MobileT3ThreadShellLike,
-  MobileT3ThreadSummary,
+import {
+  MOBILE_T3_USER_INPUT_DESKTOP_HINT,
+  type MobileT3ChannelState,
+  type MobileT3PendingApproval,
+  type MobileT3PendingRequests,
+  type MobileT3PendingUserInput,
+  type MobileT3ShellDeltaLike,
+  type MobileT3ShellPendingRuntimeRequest,
+  type MobileT3ShellSnapshotLike,
+  type MobileT3ThreadShellLike,
+  type MobileT3ThreadSummary,
 } from './channel-types';
 
 const MAX_TEXT_DELTA_CHARS = 2_000_000;
@@ -47,6 +56,11 @@ export interface MobileT3ThreadItemLike {
   readonly offset?: number;
   readonly chunk?: string;
   readonly done?: boolean;
+  readonly hasMoreHistory?: boolean;
+  readonly historyCursor?: string | null;
+  readonly latestLocalTurnOrdinal?: number | null;
+  readonly occurredAt?: string;
+  readonly updatedAt?: string;
 }
 
 export interface MobileT3ThreadState {
@@ -99,16 +113,71 @@ function firstString(...values: readonly unknown[]): string {
   return '';
 }
 
-function toSummary(thread: MobileT3ThreadShellLike): MobileT3ThreadSummary {
+function normalizeShellDateTime(value: unknown): string | null {
+  if (typeof value === 'string' && value.length > 0) return value;
+  if (typeof value === 'object' && value !== null) {
+    const candidate = value as { readonly toISOString?: () => string };
+    if (typeof candidate.toISOString === 'function') {
+      try {
+        return candidate.toISOString();
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/** Shell pending-runtime-request summary from a thread row (pinned contract shape). */
+export function toShellPendingRuntimeRequest(
+  value: unknown,
+): MobileT3ShellPendingRuntimeRequest | null {
+  const record = asRecord(value);
+  if (record === null) return null;
+  const id = stringOrNull(record.id);
+  const kind = stringOrNull(record.kind);
+  if (id === null || kind === null) return null;
+  const createdAt = normalizeShellDateTime(record.createdAt) ?? '';
+  return {
+    id,
+    kind,
+    createdAt,
+    ...(typeof record.blocking === 'boolean' ? { blocking: record.blocking } : {}),
+    ...(typeof record.userOnly === 'boolean' ? { userOnly: record.userOnly } : {}),
+  };
+}
+
+function toSummary(
+  thread: MobileT3ThreadShellLike & { readonly pendingRuntimeRequest?: unknown },
+): MobileT3ThreadSummary {
+  const pending = toShellPendingRuntimeRequest(thread.pendingRuntimeRequest);
   return {
     id: firstString(thread.id),
     projectId: firstString(thread.projectId),
     title: firstString(thread.title),
     status: firstString(thread.status) || 'idle',
     // Contract timestamps decode to DateTime objects; keep a stable read string.
-    updatedAt: stringOrNull(thread.updatedAt),
+    updatedAt: normalizeShellDateTime(thread.updatedAt),
     branch: stringOrNull(thread.branch),
+    ...(pending === null ? {} : { pendingRuntimeRequest: pending }),
   };
+}
+
+function samePendingSummary(
+  left: MobileT3ThreadSummary['pendingRuntimeRequest'],
+  right: MobileT3ThreadSummary['pendingRuntimeRequest'],
+): boolean {
+  if (left === right) return true;
+  if (left === null && right === null) return true;
+  if (left === undefined && right === undefined) return true;
+  if (left === null || left === undefined || right === null || right === undefined) return false;
+  return (
+    left.id === right.id &&
+    left.kind === right.kind &&
+    left.createdAt === right.createdAt &&
+    left.blocking === right.blocking &&
+    left.userOnly === right.userOnly
+  );
 }
 
 function sameSummary(left: MobileT3ThreadSummary, right: MobileT3ThreadSummary): boolean {
@@ -118,7 +187,8 @@ function sameSummary(left: MobileT3ThreadSummary, right: MobileT3ThreadSummary):
     left.title === right.title &&
     left.status === right.status &&
     left.updatedAt === right.updatedAt &&
-    left.branch === right.branch
+    left.branch === right.branch &&
+    samePendingSummary(left.pendingRuntimeRequest, right.pendingRuntimeRequest)
   );
 }
 
@@ -200,7 +270,9 @@ export function applyShellDelta(
   }
 }
 
-function summarizeThreads(rows: ReadonlyArray<MobileT3ThreadShellLike>): MobileT3ThreadSummary[] {
+function summarizeThreads(
+  rows: ReadonlyArray<MobileT3ThreadShellLike & { readonly pendingRuntimeRequest?: unknown }>,
+): MobileT3ThreadSummary[] {
   return rows.map(toSummary);
 }
 
@@ -272,12 +344,44 @@ export function applyThreadItem(
   if (item.kind === 'event') {
     const eventType = item.event?.type;
     const payload = asRecord(item.event?.payload);
-    if (eventType === 'thread.updated' && payload !== null) {
-      const existing = asRecord(state.projection);
-      if (existing !== null) {
+    const existing = asRecord(state.projection);
+    if (existing !== null) {
+      if (eventType === 'thread.updated' && payload !== null) {
         return {
           ...state,
           projection: { ...existing, thread: payload.thread ?? existing.thread },
+          sequence,
+          status: 'live',
+        };
+      }
+      // runtime-request.updated: upsert the request by id (approval create/update/resolve/expire).
+      if (
+        eventType === 'runtime-request.updated' &&
+        payload !== null &&
+        typeof payload.id === 'string'
+      ) {
+        const requests = Array.isArray(existing.runtimeRequests)
+          ? [...existing.runtimeRequests]
+          : [];
+        const index = requests.findIndex((candidate) => asRecord(candidate)?.id === payload.id);
+        if (index === -1) requests.push(payload);
+        else requests[index] = payload;
+        return {
+          ...state,
+          projection: { ...existing, runtimeRequests: requests },
+          sequence,
+          status: 'live',
+        };
+      }
+      // turn-item.updated: upsert approval_request/question cards by id.
+      if (eventType === 'turn-item.updated' && payload !== null && typeof payload.id === 'string') {
+        const turnItems = Array.isArray(existing.turnItems) ? [...existing.turnItems] : [];
+        const index = turnItems.findIndex((candidate) => asRecord(candidate)?.id === payload.id);
+        if (index === -1) turnItems.push(payload);
+        else turnItems[index] = payload;
+        return {
+          ...state,
+          projection: { ...existing, turnItems },
           sequence,
           status: 'live',
         };
@@ -286,6 +390,68 @@ export function applyThreadItem(
     return { ...state, sequence, status: 'live' };
   }
   return { ...state, sequence, status: 'live' };
+}
+
+/**
+ * Derive pending approvals and pending user inputs from the pinned thread
+ * projection exactly like upstream `derivePendingThreadRequests`: a request is
+ * pending only while `status === 'pending'`; an approval is answerable on the
+ * phone only when its response capability is `live`. `user_input` requests are
+ * never shaped as approvals — they carry the fixed desktop-only hint.
+ */
+export function deriveMobileT3PendingRequests(projection: unknown): MobileT3PendingRequests {
+  const record = asRecord(projection);
+  if (record === null) return { approvals: [], userInputs: [] };
+  const runtimeRequests = Array.isArray(record.runtimeRequests) ? record.runtimeRequests : [];
+  const turnItems = Array.isArray(record.turnItems) ? record.turnItems : [];
+  const approvals: MobileT3PendingApproval[] = [];
+  const userInputs: MobileT3PendingUserInput[] = [];
+  for (const rawRequest of runtimeRequests) {
+    const request = asRecord(rawRequest);
+    if (request === null) continue;
+    if (request.status !== 'pending') continue;
+    const kind = typeof request.kind === 'string' ? request.kind : '';
+    const requestId = typeof request.id === 'string' ? request.id : '';
+    if (requestId.length === 0) continue;
+    const capabilityRecord = asRecord(request.responseCapability);
+    const capability =
+      typeof capabilityRecord?.type === 'string' ? capabilityRecord.type : 'not_resumable';
+    const createdAt = normalizeShellDateTime(request.createdAt) ?? '';
+    if (kind === 'user_input') {
+      userInputs.push({
+        requestId,
+        createdAt,
+        responseCapability: capability as MobileT3PendingUserInput['responseCapability'],
+        desktopHint: MOBILE_T3_USER_INPUT_DESKTOP_HINT,
+      });
+      continue;
+    }
+    if (kind === 'auth_refresh' || kind === 'dynamic_tool_call') continue;
+    const item = [...turnItems]
+      .reverse()
+      .map(asRecord)
+      .find(
+        (candidate) => candidate?.type === 'approval_request' && candidate.requestId === requestId,
+      );
+    const responseCapability = capability === 'live' ? 'live' : 'not_resumable';
+    approvals.push({
+      requestId,
+      requestKind: kind,
+      createdAt,
+      ...(item !== null && item !== undefined && typeof item.prompt === 'string'
+        ? { detail: item.prompt }
+        : {}),
+      ...(item !== null && item !== undefined && typeof item.reason === 'string'
+        ? { reason: item.reason }
+        : {}),
+      ...(item !== null && item !== undefined && typeof item.appName === 'string'
+        ? { appName: item.appName }
+        : {}),
+      responseCapability,
+      canRespond: responseCapability === 'live',
+    });
+  }
+  return { approvals, userInputs };
 }
 
 export interface MobileT3ThreadStream {
@@ -459,4 +625,38 @@ export function createThreadStream(
       threadState = { threadId: null, projection: null, sequence: 0, status: 'idle', generation };
     },
   };
+}
+
+/**
+ * Look up one runtime request in the thread projection without shaping it:
+ * `pending` only when status is still pending, `handled` when resolved,
+ * `expired` when cancelled/expired, `user_input` when it is a question, and
+ * `unknown` when the projection does not contain it (forged / stale id).
+ */
+export function lookupMobileT3RuntimeRequest(
+  projection: unknown,
+  requestId: string,
+): {
+  readonly kind: 'pending' | 'handled' | 'expired' | 'user_input' | 'unknown';
+  readonly requestKind?: string;
+  readonly responseCapability?: 'live' | 'message' | 'not_resumable';
+} {
+  const record = asRecord(projection);
+  const runtimeRequests = Array.isArray(record?.runtimeRequests) ? record!.runtimeRequests : [];
+  const found = runtimeRequests
+    .map(asRecord)
+    .find((candidate) => candidate !== null && candidate.id === requestId);
+  if (found === null || found === undefined) return { kind: 'unknown' };
+  const requestKind = typeof found.kind === 'string' ? found.kind : '';
+  const capabilityRecord = asRecord(found.responseCapability);
+  const capabilityType = typeof capabilityRecord?.type === 'string' ? capabilityRecord.type : '';
+  const responseCapability: 'live' | 'message' | 'not_resumable' =
+    capabilityType === 'live' || capabilityType === 'message' ? capabilityType : 'not_resumable';
+  const status = typeof found.status === 'string' ? found.status : '';
+  if (requestKind === 'user_input') return { kind: 'user_input', requestKind, responseCapability };
+  if (status === 'pending') return { kind: 'pending', requestKind, responseCapability };
+  if (status === 'cancelled' || status === 'expired') {
+    return { kind: 'expired', requestKind, responseCapability };
+  }
+  return { kind: 'handled', requestKind, responseCapability };
 }
