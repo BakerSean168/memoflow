@@ -18,6 +18,7 @@
  * Usage:
  *   node ./tools/runtime/t3/build-mobile-client.mjs
  *   node ./tools/runtime/t3/build-mobile-client.mjs --out dist/t3-mobile
+ *   node ./tools/runtime/t3/build-mobile-client.mjs --copy-web   # also copy into web build output
  */
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -118,6 +119,34 @@ export async function buildMobileClient({ outDir = path.join(root, 'dist/t3-mobi
   return { pin, outDir, entry, outfile: path.join(outDir, 'client.mjs') };
 }
 
+/**
+ * Copy the built artifact into a web build output directory so the mobile
+ * WebView serves `/t3-mobile/client.mjs` on demand (the Vue page never imports
+ * it statically). Absent in plain browser builds: the page then reports the
+ * fixed `client-unavailable` state.
+ */
+export function copyMobileClientIntoWebOutput({
+  outDir = path.join(root, 'dist/t3-mobile'),
+  webOutDir = path.join(root, 'dist/apps/web'),
+} = {}) {
+  const source = path.join(outDir, 'client.mjs');
+  if (!existsSync(source)) {
+    throw new Error(
+      'Mobile T3 client artifact is missing at ' +
+        path.relative(root, source) +
+        '; run build-mobile-client first.',
+    );
+  }
+  const destinationDir = path.join(webOutDir, 't3-mobile');
+  mkdirSync(destinationDir, { recursive: true });
+  const destination = path.join(destinationDir, 'client.mjs');
+  writeFileSync(destination, readFileSync(source));
+  const revision = path.join(outDir, 'revision');
+  if (existsSync(revision))
+    writeFileSync(path.join(destinationDir, 'revision'), readFileSync(revision));
+  return { outfile: destination, webOutDir };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const outIndex = process.argv.indexOf('--out');
   const outDir =
@@ -127,6 +156,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     verifyClientToolchain();
     const result = await buildMobileClient({ outDir });
+    if (process.argv.includes('--copy-web')) copyMobileClientIntoWebOutput({ outDir });
     console.log('[t3-mobile] built ' + path.relative(root, result.outfile) + ' at ' + result.pin);
   } catch (error) {
     console.error('[t3-mobile] ' + (error instanceof Error ? error.message : String(error)));

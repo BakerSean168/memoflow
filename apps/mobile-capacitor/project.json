@@ -8,7 +8,7 @@
     "check-mobile-bundle-node": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": ["web:build"],
+      "dependsOn": ["web:build", "prepare-mobile-t3-client"],
       "options": {
         "command": "node ./scripts/check-mobile-bundle-node.mjs",
         "cwd": "apps/mobile-capacitor"
@@ -52,7 +52,7 @@
     "build-android-debug": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": ["web:build", "check-mobile-bundle-node"],
+      "dependsOn": ["web:build", "check-mobile-bundle-node", "prepare-mobile-t3-client"],
       "options": {
         "command": "node ./scripts/android-gradle.mjs debug",
         "cwd": "apps/mobile-capacitor"
@@ -61,7 +61,7 @@
     "build-android-release": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": ["web:build", "check-mobile-bundle-node"],
+      "dependsOn": ["web:build", "check-mobile-bundle-node", "prepare-mobile-t3-client"],
       "options": {
         "command": "node ./scripts/android-gradle.mjs release",
         "cwd": "apps/mobile-capacitor"
@@ -73,6 +73,14 @@
       "options": {
         "command": "node ./scripts/android-gradle.mjs open",
         "cwd": "apps/mobile-capacitor"
+      }
+    },
+    "prepare-mobile-t3-client": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node ./tools/runtime/t3/build-mobile-client.mjs --copy-web",
+        "cwd": "{workspaceRoot}"
       }
     }
   }
