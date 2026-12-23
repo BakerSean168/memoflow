@@ -264,7 +264,7 @@ describe('mobile T3 RPC session factory', () => {
     const broken = createMobileT3RpcSessionFactory({
       WebSocketConstructor: connectInput().WebSocketConstructor,
       importClientArtifact: async (): Promise<MobileT3ClientEntryModule> =>
-        ({} as MobileT3ClientEntryModule),
+        ({}) as MobileT3ClientEntryModule,
     });
     await expect(broken.connect(connectInput())).rejects.toBeInstanceOf(
       MobileT3ClientUnavailableError,

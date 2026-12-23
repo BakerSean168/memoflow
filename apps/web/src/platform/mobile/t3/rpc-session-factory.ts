@@ -39,7 +39,6 @@ export class MobileT3ClientUnavailableError extends Error {
   }
 }
 
-
 /** Fixed artifact name produced by `tools/runtime/t3/build-mobile-client.mjs`. */
 export const MOBILE_T3_CLIENT_ARTIFACT_PATH = 't3-mobile/client.mjs' as const;
 
@@ -55,7 +54,9 @@ export interface MobileT3ClientEntryModule {
     readonly PrimaryConnectionTarget: new (input: Record<string, unknown>) => unknown;
     readonly RpcSession: { readonly make: (options: Record<string, unknown>) => unknown };
   };
-  readonly makeNativeWebSocketLayer: (webSocketConstructor: MobileT3WebSocketConstructor) => unknown;
+  readonly makeNativeWebSocketLayer: (
+    webSocketConstructor: MobileT3WebSocketConstructor,
+  ) => unknown;
   readonly streamToAsyncIterable: (stream: unknown) => AsyncIterable<unknown>;
 }
 
@@ -228,16 +229,17 @@ export function createMobileT3RpcSessionFactory(
         // `effectApi` shape; the generator yields already-evaluated Effect values
         // so the fake runtime in tests can drive the same code path.
         const serviceEffect = effectApi.provide(
-          (entry.clientConnection.RpcSession.make as (options: Record<string, unknown>) => unknown)({
-            omitKeybindings: true,
-          }),
+          (entry.clientConnection.RpcSession.make as (options: Record<string, unknown>) => unknown)(
+            {
+              omitKeybindings: true,
+            },
+          ),
           entry.Layer.fresh(wsLayer),
         );
         const sessionEffect = effectApi.gen(function* (): Generator<unknown, unknown, unknown> {
           const opened: unknown = yield serviceEffect;
           const sessionRecord = opened as { readonly _tag?: string; readonly value?: unknown };
-          const sessionValue =
-            sessionRecord._tag === 'serviceValue' ? sessionRecord.value : opened;
+          const sessionValue = sessionRecord._tag === 'serviceValue' ? sessionRecord.value : opened;
           return yield (sessionValue as { connect: (value: unknown) => unknown }).connect(
             connection,
           );
