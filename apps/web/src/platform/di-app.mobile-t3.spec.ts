@@ -7,6 +7,7 @@ import {
   type PairingSecretRecord,
 } from '@memoflow/app-vue/web-core';
 import { createMobileT3DiSessionPort, installMobileT3SessionPort } from './di-app';
+import { createMobilePairingHandshake } from './mobile/pairing-handshake';
 import type { PairingHttpTransport } from './mobile/pairing-http';
 
 const NOW = Date.parse('2026-12-23T00:00:00.000Z');
@@ -92,6 +93,7 @@ function createHarness() {
   });
   return {
     port,
+    store,
     records,
     calls,
     ticketError,
@@ -295,6 +297,50 @@ describe('mobile T3 read-only DI wiring', () => {
         scopes: ['orchestration:read'],
       }),
     ).toEqual({ valid: true, hasReadScope: true });
+  });
+
+  it('reports unpaired and rejects the old generation after a real forget clears the store', async () => {
+    const harness = createHarness();
+    const record = sessionRecord(SCOPE_A, 'a', 'session-a');
+    harness.records.set(JSON.stringify(SCOPE_A), record);
+    const before = (await harness.port.resolveSession()).binding!;
+
+    const handshake = createMobilePairingHandshake({
+      store: harness.store,
+      transport: null,
+    });
+    await handshake.forget(SCOPE_A);
+    expect(harness.records.has(JSON.stringify(SCOPE_A))).toBe(false);
+
+    expect(await harness.port.resolveSession()).toEqual({ binding: null, unavailable: 'unpaired' });
+    await expect(
+      harness.port.getScopes({ binding: before.binding, generation: before.generation }),
+    ).rejects.toMatchObject({ code: 'stale-generation' });
+    expect(
+      await harness.port.validateSession({
+        binding: before.binding,
+        generation: before.generation,
+        scopes: ['orchestration:read'],
+      }),
+    ).toEqual({ valid: false, hasReadScope: false, reason: 'missing-session' });
+    await expect(
+      harness.port.requestRpcTicket({
+        binding: before.binding,
+        generation: before.generation,
+        use: 'rpc',
+      }),
+    ).rejects.toMatchObject({ code: 'stale-generation' });
+    expect(harness.calls.issueRpcTicket).toBe(0);
+    let socketMessage = '';
+    try {
+      await harness.port.getRpcSocketUrl({ binding: before.binding });
+    } catch (error) {
+      socketMessage = error instanceof Error ? error.message : String(error);
+    }
+    expect(socketMessage).toBe('The phone is not paired with a desktop yet.');
+    for (const secret of SECRET_PARTS) {
+      expect(socketMessage).not.toContain(secret);
+    }
   });
 
   it('drops a late response from a superseded account instead of returning it', async () => {

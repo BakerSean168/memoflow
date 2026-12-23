@@ -3,7 +3,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Link2, MessageSquare, Server, X } from '@lucide/vue';
-import { Button, Textarea } from '@memoflow/ui-vue-shadcn';
+import { Button, Textarea, useConfirm } from '@memoflow/ui-vue-shadcn';
 import { useAuthenticationStore } from '@memoflow/account-ui';
 import {
   MOBILE_PAIRING_DEEPLINK_KEY,
@@ -36,9 +36,11 @@ import {
   applyMobileAiPairingCancel,
   applyMobileAiPairingDisconnect,
   mobileAiPairingIssueMessageKey,
+  mobileAiPairingUnpairErrorKey,
   resolveMobileAiPairingActionForRecord,
   resolveMobileAiPairingView,
   resolveMobileAiT3ReadonlyView,
+  type MobileAiPairingUnpairError,
   type MobileAiPairingView,
   type MobileAiT3ReadonlyView,
 } from './mobile-ai-pairing-view';
@@ -106,6 +108,9 @@ const pairingState = ref<MobileAiPairingView>(resolveMobileAiPairingView());
 const pairingLoaded = ref(false);
 const pairingBusy = ref(false);
 const pairingError = ref<PairingInviteFailureView | null>(null);
+const pairingUnpairError = ref<MobileAiPairingUnpairError | null>(null);
+/** True only after an explicit unpair succeeded, until the next pairing attempt/scope change. */
+const pairingUnpairedNotice = ref(false);
 const pairingErrorField = computed(() =>
   pairingError.value !== null && 'field' in pairingError.value
     ? pairingError.value.field
@@ -220,6 +225,7 @@ async function loadPairing(): Promise<void> {
     return;
   }
   pairingState.value = resolveMobileAiPairingView({ record });
+  if (record) pairingUnpairedNotice.value = false;
   const action = resolveMobileAiPairingActionForRecord(record);
   if (!action) return;
   if (!handshake) {
@@ -246,6 +252,8 @@ async function runHandshake(action: 'connect' | 'retry'): Promise<void> {
   const revision = ++stateRevision;
   pairingBusy.value = true;
   pairingError.value = null;
+  pairingUnpairError.value = null;
+  pairingUnpairedNotice.value = false;
   let outcome: MobilePairingHandshakeOutcome;
   try {
     outcome = action === 'connect' ? await handshake.connect(scope) : await handshake.retry(scope);
@@ -276,6 +284,8 @@ async function submitPairingCode(): Promise<void> {
   const raw = pairingInput.value.trim();
   if (raw.length === 0) return;
   pairingError.value = null;
+  pairingUnpairError.value = null;
+  pairingUnpairedNotice.value = false;
   const scope = pairingScope.value;
   if (!sessionPairingStore || !scope) {
     pairingError.value = { kind: 'format' };
@@ -332,6 +342,8 @@ function applyDeepLinkEvent(event: MobilePairingDeepLinkEvent): void {
     return;
   }
   pairingError.value = null;
+  pairingUnpairError.value = null;
+  pairingUnpairedNotice.value = false;
   handshake?.disconnect();
   void refreshT3Readonly();
   void loadPairing();
@@ -352,6 +364,7 @@ function cancelPairingWait(): void {
   if (pairingView.value.state !== 'exchange-pending') return;
   ++stateRevision;
   pairingBusy.value = false;
+  pairingUnpairError.value = null;
   handshake?.disconnect();
   pairingState.value = applyMobileAiPairingCancel(pairingState.value);
 }
@@ -360,6 +373,7 @@ function disconnectPairing(): void {
   if (pairingBusy.value || pairingView.value.state !== 'ready') return;
   ++stateRevision;
   pairingBusy.value = false;
+  pairingUnpairError.value = null;
   handshake?.disconnect();
   pairingState.value = applyMobileAiPairingDisconnect(pairingState.value);
 }
@@ -368,32 +382,44 @@ function retryPairing(): void {
   void runHandshake('retry');
 }
 
+/** Unpair: confirm through the shared styled dialog, then clear the stored grant. */
 async function forgetPairing(): Promise<void> {
-  if (pairingBusy.value) return;
+  if (pairingBusy.value || pairingView.value.state !== 'ready') return;
   const scope = pairingScope.value;
-  if (!scope || !handshake) {
-    pairingState.value = resolveMobileAiPairingView({
-      previous: pairingState.value,
-      outcome: { status: 'unavailable', code: 'native-unavailable' },
-    });
+  const confirmed = await useConfirm({
+    title: t('shell.mobile.ai.pairingUnpairConfirmTitle'),
+    description: t('shell.mobile.ai.pairingUnpairConfirmDescription'),
+    confirmText: t('shell.mobile.ai.pairingUnpairConfirmAction'),
+    cancelText: t('shell.mobile.ai.pairingUnpairConfirmCancel'),
+    variant: 'destructive',
+  });
+  if (!confirmed) return;
+  if (pairingBusy.value) return;
+  if (!handshake) {
+    pairingUnpairError.value = 'native-unavailable';
     return;
   }
+  if (!scope || !authStore.isAuthenticated) {
+    pairingUnpairError.value = 'storage-error';
+    return;
+  }
+  if (scopeKeyOf(pairingScope.value) !== scopeKeyOf(scope)) return;
   const revision = ++stateRevision;
   pairingError.value = null;
+  pairingUnpairError.value = null;
+  pairingUnpairedNotice.value = false;
   pairingBusy.value = true;
   try {
     await handshake.forget(scope);
   } catch {
     if (revision !== stateRevision) return;
     pairingBusy.value = false;
-    pairingState.value = resolveMobileAiPairingView({
-      previous: pairingState.value,
-      outcome: { status: 'retryable', code: 'storage-error' },
-    });
+    pairingUnpairError.value = 'storage-error';
     return;
   }
   if (revision !== stateRevision) return;
   pairingBusy.value = false;
+  pairingUnpairedNotice.value = true;
   pairingState.value = resolveMobileAiPairingView();
   void refreshT3Readonly();
 }
@@ -412,6 +438,8 @@ watch(
     ++stateRevision;
     pairingBusy.value = false;
     pairingError.value = null;
+    pairingUnpairError.value = null;
+    pairingUnpairedNotice.value = false;
     pairingState.value = resolveMobileAiPairingView();
     pairingLoaded.value = false;
     handshake?.disconnect();
@@ -610,6 +638,16 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
             >
               {{ t('shell.mobile.ai.pairingDisconnectAction') }}
             </Button>
+            <p
+              v-if="pairingUnpairError"
+              id="mobile-ai-pairing-unpair-error"
+              class="text-xs text-destructive"
+              role="alert"
+              data-testid="mobile-ai-pairing-unpair-error"
+              :data-unpair-error-kind="pairingUnpairError"
+            >
+              {{ t(mobileAiPairingUnpairErrorKey(pairingUnpairError)) }}
+            </p>
             <Button
               v-if="pairingView.canForget"
               type="button"
@@ -617,10 +655,11 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
               class="h-12 w-full"
               data-testid="mobile-ai-pairing-forget"
               :disabled="!pairingView.canForget"
+              :aria-describedby="pairingUnpairError ? 'mobile-ai-pairing-unpair-error' : undefined"
               @click="forgetPairing"
             >
               <X class="size-4" aria-hidden="true" />
-              {{ t('shell.mobile.ai.pairingForgetAction') }}
+              {{ t('shell.mobile.ai.unpairAction') }}
             </Button>
           </section>
 
@@ -717,6 +756,22 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
                 {{ issueMessage }}
               </p>
             </div>
+            <section
+              v-if="pairingView.state === 'unpaired' && pairingUnpairedNotice"
+              class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
+              role="status"
+              data-testid="mobile-ai-pairing-unpair-notice"
+            >
+              <p class="text-xs font-medium" data-testid="mobile-ai-pairing-unpair-notice-title">
+                {{ t('shell.mobile.ai.pairingUnpairNoticeTitle') }}
+              </p>
+              <p
+                class="text-xs text-muted-foreground"
+                data-testid="mobile-ai-pairing-unpair-notice-description"
+              >
+                {{ t('shell.mobile.ai.pairingUnpairNoticeDescription') }}
+              </p>
+            </section>
             <form
               class="flex flex-col gap-2"
               data-testid="mobile-ai-pairing-form"
