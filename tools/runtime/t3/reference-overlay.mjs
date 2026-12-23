@@ -74,19 +74,85 @@ export function referenceOverlay(web) {
   ]);
   edit('hooks/useHandleNewThread.ts', '', [
     [
-      '    if (emptyStoredDraftThread) {',
-      '    if (emptyStoredDraftThread && !window.memoFlowReferences) {',
+      '    const seedPrompt = (draftId: DraftId) => {\n' +
+        '      if (options?.prompt === undefined) return;\n' +
+        '      if (hasContent(draftId)) return;\n' +
+        '      setPrompt(draftId, options.prompt);\n' +
+        '    };',
+      '    const seedPrompt = (draftId: DraftId) => {\n' +
+        '      if (options?.prompt === undefined) return;\n' +
+        '      if (hasContent(draftId)) return;\n' +
+        '      setPrompt(draftId, options.prompt);\n' +
+        '    };\n' +
+        '    const seedActiveBusinessRefs = async (targetDraftId: DraftId) => {\n' +
+        '      if (options?.prompt !== undefined || !window.memoFlowReferences || hasContent(targetDraftId)) return;\n' +
+        '      const initial = await window.memoFlowReferences({ action: "active" }).catch(() => null);\n' +
+        '      const routeTarget = getCurrentRouteTarget();\n' +
+        '      if (\n' +
+        '        initial?.length &&\n' +
+        '        routeTarget?.kind === "draft" &&\n' +
+        '        routeTarget.draftId === targetDraftId &&\n' +
+        '        getDraftSession(targetDraftId)?.promotedTo == null &&\n' +
+        '        !hasContent(targetDraftId)\n' +
+        '      ) {\n' +
+        '        useComposerDraftStore.getState().setBusinessRefs(targetDraftId, initial);\n' +
+        '      }\n' +
+        '    };',
     ],
     [
-      '      latestActiveDraftThread &&',
-      '      !window.memoFlowReferences && latestActiveDraftThread &&',
+      '        if (\n' +
+        '          routeTargetAfterWrites?.kind === "draft" &&\n' +
+        '          routeTargetAfterWrites.draftId === emptyStoredDraftThread.draftId\n' +
+        '        ) {\n' +
+        '          return opened;\n' +
+        '        }\n' +
+        '        await router.navigate({\n' +
+        '          to: "/draft/$draftId",\n' +
+        '          params: { draftId: emptyStoredDraftThread.draftId },\n' +
+        '          replace: options?.replace ?? false,\n' +
+        '        });\n' +
+        '        return opened;',
+      '        if (\n' +
+        '          !(\n' +
+        '            routeTargetAfterWrites?.kind === "draft" &&\n' +
+        '            routeTargetAfterWrites.draftId === emptyStoredDraftThread.draftId\n' +
+        '          )\n' +
+        '        ) {\n' +
+        '          await router.navigate({\n' +
+        '            to: "/draft/$draftId",\n' +
+        '            params: { draftId: emptyStoredDraftThread.draftId },\n' +
+        '            replace: options?.replace ?? false,\n' +
+        '          });\n' +
+        '        }\n' +
+        '        await seedActiveBusinessRefs(emptyStoredDraftThread.draftId);\n' +
+        '        return opened;',
     ],
     [
-      '      seedPrompt(draftId);',
-      '      seedPrompt(draftId);\n' +
-        '      if (options?.prompt === undefined && window.memoFlowReferences && !hasContent(draftId)) {\n' +
-        '        const initial = await window.memoFlowReferences({action:"active"}).catch(()=>null);\n' +
-        '        if (initial?.length && getDraftSession(draftId) && !hasContent(draftId)) useComposerDraftStore.getState().setBusinessRefs(draftId,initial);\n      }',
+      '      seedPrompt(currentRouteTarget.draftId);\n' +
+        '      return Promise.resolve({\n' +
+        '        draftId: currentRouteTarget.draftId,\n' +
+        '        threadId: latestActiveDraftThread.threadId,\n' +
+        '      });',
+      '      seedPrompt(currentRouteTarget.draftId);\n' +
+        '      return seedActiveBusinessRefs(currentRouteTarget.draftId).then(() => ({\n' +
+        '        draftId: currentRouteTarget.draftId,\n' +
+        '        threadId: latestActiveDraftThread.threadId,\n' +
+        '      }));',
+    ],
+    [
+      '      await router.navigate({\n' +
+        '        to: "/draft/$draftId",\n' +
+        '        params: { draftId },\n' +
+        '        replace: options?.replace ?? false,\n' +
+        '      });\n' +
+        '      return { draftId, threadId };',
+      '      await router.navigate({\n' +
+        '        to: "/draft/$draftId",\n' +
+        '        params: { draftId },\n' +
+        '        replace: options?.replace ?? false,\n' +
+        '      });\n' +
+        '      await seedActiveBusinessRefs(draftId);\n' +
+        '      return { draftId, threadId };',
     ],
   ]);
   edit(
