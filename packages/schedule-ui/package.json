@@ -11,10 +11,12 @@
   "exports": {
     "./style.css": "./dist/schedule-ui.css",
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./host": {
+      "@memoflow/source": "./src/schedule-ui-host.ts",
       "types": "./dist/schedule-ui-host.d.ts",
       "import": "./dist/host.js"
     }
@@ -44,11 +46,12 @@
     "vue": "^3.5.48"
   },
   "devDependencies": {
+    "@memoflow/setting-contracts": "workspace:*",
+    "@memoflow/task-ui": "workspace:*",
+    "@memoflow/test-utils": "workspace:*",
     "@vitejs/plugin-vue": "6.1.2",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "vite": "8.4.4",
-    "vite-plugin-dts": "5.1.2",
-    "@memoflow/setting-contracts": "workspace:*",
-    "@memoflow/test-utils": "workspace:*"
+    "vite-plugin-dts": "5.1.2"
   }
 }

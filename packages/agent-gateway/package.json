@@ -8,10 +8,12 @@
   ],
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./server": {
+      "@memoflow/source": "./src/server/index.ts",
       "types": "./dist/server/index.d.ts",
       "import": "./dist/server/index.js"
     }

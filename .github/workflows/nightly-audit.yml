@@ -97,7 +97,7 @@ jobs:
           NODE_OPTIONS: --require=${{ github.workspace }}/tools/ci/node-process-bootstrap.cjs
           DELIVERY_LANE: coverage
           TEST_REPORT_NAME: coverage
-        run: node ./tools/test-system-v2/run-command.mjs -- pnpm exec nx run-many -t test:coverage --projects="${{ steps.detect-coverage.outputs.projects }}" --parallel=2 --outputStyle=static
+        run: node ./tools/test/system-v2/run-command.mjs -- pnpm exec nx run-many -t test:coverage --projects="${{ steps.detect-coverage.outputs.projects }}" --parallel=2 --outputStyle=static
       - uses: ./.github/actions/publish-lane-evidence
         with: { lane: coverage }
 
@@ -174,14 +174,14 @@ jobs:
           NODE_OPTIONS: --require=${{ github.workspace }}/tools/ci/node-process-bootstrap.cjs
           DELIVERY_LANE: web
           TEST_REPORT_NAME: web-flow-audit
-        run: node ./tools/test-system-v2/run-command.mjs -- pnpm exec nx run web:e2e:audit
+        run: node ./tools/test/system-v2/run-command.mjs -- pnpm exec nx run web:e2e:audit
       - name: Run secure AI Provider acceptance
         if: ${{ !cancelled() }}
         env:
           DELIVERY_LANE: web
           TEST_REPORT_NAME: web-ai-provider-audit
           E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
-        run: node ./tools/test-system-v2/run-command.mjs -- pnpm exec nx run web:e2e:ai-provider
+        run: node ./tools/test/system-v2/run-command.mjs -- pnpm exec nx run web:e2e:ai-provider
       - name: Upload audit reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -264,7 +264,7 @@ jobs:
         # PowerSync signing keys come from the tracked .env.development; the
         # collector throws instead of skipping when they are absent. The wrapper
         # owns the Xvfb/D-Bus/gnome-keyring session the Electron side requires.
-        run: node ./tools/test-system-v2/run-command.mjs -- apps/web/scripts/run-linux-sync-e2e-with-keyring.sh web:e2e:sync
+        run: node ./tools/test/system-v2/run-command.mjs -- apps/web/scripts/run-linux-sync-e2e-with-keyring.sh web:e2e:sync
       - name: Upload sync evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -359,7 +359,7 @@ jobs:
           NODE_OPTIONS: '--require=${{ github.workspace }}/tools/ci/node-process-bootstrap.cjs'
           DELIVERY_LANE: performance
           TEST_REPORT_NAME: performance-experiment
-        run: node ./tools/test-system-v2/run-command.mjs -- pnpm exec nx run task:test:perf:experiment
+        run: node ./tools/test/system-v2/run-command.mjs -- pnpm exec nx run task:test:perf:experiment
       - uses: ./.github/actions/publish-lane-evidence
         with: { lane: performance }
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

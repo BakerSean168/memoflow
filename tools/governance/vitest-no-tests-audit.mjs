@@ -114,15 +114,56 @@ function collectConfigFiles() {
 
 function collectRootVitestProjects() {
   const rootConfig = readFileSync(join(ROOT, 'vitest.config.ts'), 'utf8');
-  const projects = [];
-  const projectPattern = /['"](\.\/(?:apps|packages)\/[^'"]*vitest[^'"]*\.config\.ts)['"]/g;
+  const included = new Set();
+  const excluded = new Set();
+  // The root registry discovers projects through glob patterns, so the audit has to
+  // expand them the same way instead of reading a hand-written project list.
+  const projectPattern = /['"](!?\.?\/?(?:apps|packages)\/[^'"]*\.config\.ts)['"]/g;
 
   let match;
   while ((match = projectPattern.exec(rootConfig)) !== null) {
-    projects.push(match[1].replace(/^\.\//, '').replaceAll('\\', '/'));
+    const entry = match[1];
+    const negated = entry.startsWith('!');
+    const normalized = (negated ? entry.slice(1) : entry)
+      .replace(/^\.\//, '')
+      .replaceAll('\\', '/');
+    for (const project of expandProjectPattern(normalized)) {
+      (negated ? excluded : included).add(project);
+    }
   }
 
-  return projects.sort();
+  return [...included].filter((project) => !excluded.has(project)).sort();
+}
+
+function expandProjectPattern(pattern) {
+  if (!pattern.includes('*')) {
+    return existsSync(join(ROOT, pattern)) ? [pattern] : [];
+  }
+
+  const matcher = new RegExp(
+    `^${pattern
+      .split('*')
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('[^/]+')}$`,
+  );
+  const matches = [];
+
+  for (const group of ['apps', 'packages']) {
+    const groupDir = join(ROOT, group);
+    if (!existsSync(groupDir)) continue;
+
+    for (const entry of readdirSync(groupDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+
+      for (const file of readdirSync(join(groupDir, entry.name), { withFileTypes: true })) {
+        if (!file.isFile()) continue;
+        const candidate = `${group}/${entry.name}/${file.name}`;
+        if (matcher.test(candidate)) matches.push(candidate);
+      }
+    }
+  }
+
+  return matches;
 }
 
 function countTestFiles(root) {

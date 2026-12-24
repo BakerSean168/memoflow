@@ -1,16 +1,13 @@
 import path from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
-import { createWorkspaceSourceAliasEntries } from '../../vite.workspace-aliases.ts';
-
-const workspaceRoot = path.resolve(import.meta.dirname, '../..');
+import { createWorkspaceAliasEntries } from '../../workspace-resolution.ts';
 
 export default defineConfig({
   plugins: [vue()],
+  // Workspace packages resolve through their own export map.
   resolve: {
-    alias: createWorkspaceSourceAliasEntries(workspaceRoot, [
-      ['@memoflow/time', 'packages/time/src/index.ts'],
-    ]),
+    alias: createWorkspaceAliasEntries(path.resolve(import.meta.dirname, '../..')),
   },
   test: {
     environment: 'happy-dom',

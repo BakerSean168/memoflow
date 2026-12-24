@@ -3,34 +3,7 @@ import { defineConfig, mergeConfig } from 'vitest/config';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Alias, UserConfig } from 'vite';
-import {
-  createReliableMessagingContractsAliasEntries,
-  createOperationsContractsAliasEntries,
-  createAccountContractsAliasEntries,
-  createNotificationContractsAliasEntries,
-  createContractsAliasEntries,
-  createSharedPrimitivesAliasEntries,
-  createTransportContractsAliasEntries,
-  createLabelContractsAliasEntries,
-  createRelationContractsAliasEntries,
-  createDataPortabilityContractsAliasEntries,
-  createGoalContractsAliasEntries,
-  createTaskContractsAliasEntries,
-  createGoalUiAliasEntries,
-  createNotificationClientAliasEntries,
-  createRepositoryClientAliasEntries,
-  createRepositoryContractsAliasEntries,
-  createNotificationUiAliasEntries,
-  createTaskUiAliasEntries,
-  createRepositoryUiAliasEntries,
-  createSettingContractsAliasEntries,
-  createSettingClientAliasEntries,
-  createSettingUiAliasEntries,
-  createGoalWorkspaceContractsAliasEntries,
-  createTaskWorkspaceContractsAliasEntries,
-  createDesktopContractsAliasEntries,
-  createHostRuntimeAliasEntries,
-} from './vite.workspace-aliases.ts';
+import { createWorkspaceAliasEntries } from './workspace-resolution.ts';
 
 /**
  * Shared Vitest configuration for all projects
@@ -257,43 +230,6 @@ export function createSharedConfig(options: SharedConfigOptions) {
   } = options;
   const projectSrc = path.resolve(projectRoot, './src');
   const workspaceRoot = path.resolve(projectRoot, '../..');
-  const commonWorkspacePackages = [
-    'account',
-    'account-client',
-    'account-contracts',
-    'account-ui',
-    'agent-gateway',
-    'ai',
-    'app-vue',
-    'assets',
-    'authentication',
-    'cloud-auth',
-    'dashboard',
-    'data-portability',
-    'editor',
-    'goal',
-    'http-client',
-    'label',
-    'markdown',
-    'notification',
-    'patterns',
-    'powersync-schema',
-    'relation',
-    'routine',
-    'routine-contracts',
-    'routine-client',
-    'routine-ui',
-    'repository',
-    'schedule',
-    'schedule-client',
-    'schedule-contracts',
-    'schedule-ui',
-    'scheduler',
-    'schedule-orchestration',
-    'setting',
-    'task',
-    'time',
-  ] as const;
 
   const resolvedAliases: Record<string, string> = Object.fromEntries(
     Object.entries(aliases).map(([key, value]) => [
@@ -310,53 +246,8 @@ export function createSharedConfig(options: SharedConfigOptions) {
         : entry.replacement,
   }));
 
-  const commonWorkspaceAliasEntries: Alias[] = [
-    {
-      find: /^@memoflow\/database\/transaction$/,
-      replacement: path.resolve(workspaceRoot, 'packages/database/src/transaction.ts'),
-    },
-    {
-      find: /^@memoflow\/database\/prisma$/,
-      replacement: path.resolve(workspaceRoot, 'packages/database/src/generated/prisma/client.js'),
-    },
-    {
-      find: /^@memoflow\/database\/powersync$/,
-      replacement: path.resolve(workspaceRoot, 'packages/database/src/powersync-schema.ts'),
-    },
-    {
-      find: /^@memoflow\/utils\/(.+)$/,
-      replacement: path.resolve(workspaceRoot, 'packages/utils/src/$1'),
-    },
-    {
-      find: /^@memoflow\/test-utils\/(.+)$/,
-      replacement: path.resolve(workspaceRoot, 'packages/test-utils/src/$1'),
-    },
-    {
-      find: /^@memoflow\/ai\/adapters$/,
-      replacement: path.resolve(workspaceRoot, 'packages/ai/src/adapters/index.ts'),
-    },
-    ...commonWorkspacePackages.map(
-      (packageName) =>
-        ({
-          find: new RegExp(`^@memoflow\\/${packageName}\\/(.+)$`),
-          replacement: path.resolve(workspaceRoot, `packages/${packageName}/src/$1`),
-        }) satisfies Alias,
-    ),
-  ];
-
-  const commonBareAliases: Record<string, string> = Object.fromEntries([
-    ['@memoflow/database', path.resolve(workspaceRoot, 'packages/database/src/index.ts')],
-    ['@memoflow/utils', path.resolve(workspaceRoot, 'packages/utils/src/index.ts')],
-    ['@memoflow/test-utils', path.resolve(workspaceRoot, 'packages/test-utils/src/index.ts')],
-    ...commonWorkspacePackages.map((packageName) => [
-      `@memoflow/${packageName}`,
-      path.resolve(workspaceRoot, `packages/${packageName}/src/index.ts`),
-    ]),
-  ]);
-
   // Common aliases for all projects
   const baseAliases: Record<string, string> = {
-    ...commonBareAliases,
     ...resolvedAliases,
     '@': projectSrc,
     '@/': `${projectSrc}/`,
@@ -368,33 +259,7 @@ export function createSharedConfig(options: SharedConfigOptions) {
 
   const finalAliasEntries: Alias[] = [
     ...resolvedAliasEntries,
-    ...commonWorkspaceAliasEntries,
-    ...createReliableMessagingContractsAliasEntries(workspaceRoot),
-    ...createOperationsContractsAliasEntries(workspaceRoot),
-    ...createAccountContractsAliasEntries(workspaceRoot),
-    ...createNotificationContractsAliasEntries(workspaceRoot),
-    ...createContractsAliasEntries(workspaceRoot),
-    ...createSharedPrimitivesAliasEntries(workspaceRoot),
-    ...createTransportContractsAliasEntries(workspaceRoot),
-    ...createLabelContractsAliasEntries(workspaceRoot),
-    ...createRelationContractsAliasEntries(workspaceRoot),
-    ...createDataPortabilityContractsAliasEntries(workspaceRoot),
-    ...createGoalContractsAliasEntries(workspaceRoot),
-    ...createTaskContractsAliasEntries(workspaceRoot),
-    ...createGoalUiAliasEntries(workspaceRoot),
-    ...createNotificationClientAliasEntries(workspaceRoot),
-    ...createRepositoryClientAliasEntries(workspaceRoot),
-    ...createRepositoryContractsAliasEntries(workspaceRoot),
-    ...createNotificationUiAliasEntries(workspaceRoot),
-    ...createTaskUiAliasEntries(workspaceRoot),
-    ...createRepositoryUiAliasEntries(workspaceRoot),
-    ...createSettingContractsAliasEntries(workspaceRoot),
-    ...createSettingClientAliasEntries(workspaceRoot),
-    ...createSettingUiAliasEntries(workspaceRoot),
-    ...createGoalWorkspaceContractsAliasEntries(workspaceRoot),
-    ...createTaskWorkspaceContractsAliasEntries(workspaceRoot),
-    ...createDesktopContractsAliasEntries(workspaceRoot),
-    ...createHostRuntimeAliasEntries(workspaceRoot),
+    ...createWorkspaceAliasEntries(workspaceRoot),
     ...baseAliasEntries,
   ];
 

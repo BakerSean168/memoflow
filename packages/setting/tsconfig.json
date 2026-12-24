@@ -4,13 +4,7 @@
     "lib": ["ES2020"],
     "types": ["node", "vitest/globals"],
     "paths": {
-      "@/*": ["./src/*"],
-      "@memoflow/database": ["../database/src/index.ts"],
-      "@memoflow/setting-contracts": ["../setting-contracts/src/index.ts"],
-      "@memoflow/setting-contracts/*": ["../setting-contracts/src/*.ts"],
-      "@memoflow/data-portability-contracts": ["../data-portability-contracts/src/index.ts"],
-      "@memoflow/utils": ["../utils/src/index.ts"],
-      "@memoflow/utils/result": ["../utils/src/result/index.ts"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src"],

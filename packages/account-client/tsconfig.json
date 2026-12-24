@@ -4,14 +4,7 @@
     "lib": ["ES2020"],
     "types": ["node", "vitest/globals"],
     "paths": {
-      "@/*": ["./src/*"],
-      "@memoflow/account-contracts": ["../account-contracts/src/index.ts"],
-      "@memoflow/account-contracts/*": ["../account-contracts/src/*.ts"],
-      "@memoflow/desktop-contracts": ["../desktop-contracts/src/index.ts"],
-      "@memoflow/desktop-contracts/*": ["../desktop-contracts/src/*.ts"],
-      "@memoflow/http-client": ["../http-client/src/index.ts"],
-      "@memoflow/ipc-client": ["../ipc-client/src/index.ts"],
-      "@memoflow/transport-contracts": ["../transport-contracts/src/index.ts"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src"],

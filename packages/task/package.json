@@ -1,7 +1,7 @@
 {
   "name": "@memoflow/task",
   "version": "0.0.1",
-  "description": "\u4efb\u52a1\u6a21\u5757 - \u4efb\u52a1\u6a21\u677f\u3001\u5b9e\u4f8b\u4e0e\u4f9d\u8d56\u7ba1\u7406",
+  "description": "任务模块 - 任务模板、实例与依赖管理",
   "type": "module",
   "files": [
     "dist"
@@ -11,34 +11,42 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./analytics": {
+      "@memoflow/source": "./src/analytics/index.ts",
       "types": "./dist/analytics/index.d.ts",
       "import": "./dist/analytics/index.js"
     },
     "./api": {
+      "@memoflow/source": "./src/api/index.ts",
       "types": "./dist/api/index.d.ts",
       "import": "./dist/api/index.js"
     },
     "./schedule-execution": {
+      "@memoflow/source": "./src/schedule-execution/index.ts",
       "types": "./dist/schedule-execution/index.d.ts",
       "import": "./dist/schedule-execution/index.js"
     },
     "./schedule-projection": {
+      "@memoflow/source": "./src/schedule-projection/index.ts",
       "types": "./dist/schedule-projection/index.d.ts",
       "import": "./dist/schedule-projection/index.js"
     },
     "./testing": {
+      "@memoflow/source": "./src/testing/index.ts",
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
     },
     "./electron": {
+      "@memoflow/source": "./src/electron/index.ts",
       "types": "./dist/electron/index.d.ts",
       "import": "./dist/electron/index.js"
     },
     "./mobile": {
+      "@memoflow/source": "./src/mobile/index.ts",
       "types": "./dist/mobile/index.d.ts",
       "import": "./dist/mobile/index.js"
     }

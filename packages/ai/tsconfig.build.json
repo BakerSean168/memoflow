@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "customConditions": [],
     "declaration": true,
     "emitDeclarationOnly": true,
     "declarationMap": true,
@@ -9,30 +10,7 @@
     "outDir": "./dist",
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.build.tsbuildinfo",
     "paths": {
-      "@/*": ["./src/*"],
-      "@memoflow/database": ["../database/dist/index.d.ts"],
-      "@memoflow/database/prisma": ["../database/dist/generated/prisma/client.d.ts"],
-      "@memoflow/http-client": ["../http-client/dist/index.d.ts"],
-      "@memoflow/transport-contracts": ["../transport-contracts/dist/index.d.ts"],
-      "@memoflow/transport-contracts/*": [
-        "../transport-contracts/dist/*/index.d.ts",
-        "../transport-contracts/dist/*.d.ts"
-      ],
-      "@memoflow/utils": ["../utils/dist/index.d.ts"],
-      "@memoflow/markdown": ["../markdown/dist/index.d.ts"],
-      "@memoflow/utils/*": ["../utils/dist/*/index.d.ts", "../utils/dist/*.d.ts"],
-      "@memoflow/ai-contracts": ["../ai-contracts/dist/index.d.ts"],
-      "@memoflow/ai-contracts/*": [
-        "../ai-contracts/dist/*.d.ts",
-        "../ai-contracts/dist/*/index.d.ts"
-      ],
-      "@memoflow/ai-client": ["../ai-client/dist/index.d.ts"],
-      "@memoflow/ai-client/*": ["../ai-client/dist/*.d.ts", "../ai-client/dist/*/index.d.ts"],
-      "@memoflow/desktop-contracts": ["../desktop-contracts/dist/index.d.ts"],
-      "@memoflow/desktop-contracts/*": [
-        "../desktop-contracts/dist/*.d.ts",
-        "../desktop-contracts/dist/*/index.d.ts"
-      ]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src"],

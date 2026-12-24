@@ -4,6 +4,29 @@ import goalReferenceFixtureViteConfig from '../e2e/goal/reference/vite.config';
 import schedulePresentationViteConfig from '../e2e/schedule/presentation-authority/vite.config';
 import taskVisualGrammarFixtureViteConfig from '../e2e/task/visual-grammar/vite.config';
 
+interface AliasEntry {
+  find: string | RegExp;
+  replacement: string;
+}
+
+/**
+ * Resolve a workspace specifier through a Vite alias table.
+ *
+ * Workspace packages resolve through their own export map: the alias entries
+ * are rendered from the `@memoflow/source` condition of every package, so the
+ * table is the single source of truth for "which file does this specifier
+ * reach".
+ */
+function workspaceAliasTarget(aliases: unknown, specifier: string): string | undefined {
+  const entries = (aliases ?? []) as AliasEntry[];
+  for (const entry of entries) {
+    const matches =
+      typeof entry.find === 'string' ? entry.find === specifier : entry.find.test(specifier);
+    if (matches) return String(entry.replacement).replace(/\\/g, '/');
+  }
+  return undefined;
+}
+
 describe('web Vite development configuration', () => {
   afterEach(() => vi.unstubAllEnvs());
   it('routes both versioned APIs and Better Auth through the shared /api boundary', async () => {
@@ -41,22 +64,18 @@ describe('web Vite development configuration', () => {
       expect(config.build?.rolldownOptions).toMatchObject({
         experimental: { devMode: { lazy: false } },
       });
-      expect(config.resolve?.alias).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            find: '@memoflow/http-client',
-            replacement: expect.stringContaining('/packages/http-client/src/index.ts'),
-          }),
-          expect.objectContaining({
-            find: '@memoflow/time',
-            replacement: expect.stringContaining('/packages/time/src/index.ts'),
-          }),
-          expect.objectContaining({
-            find: '@memoflow/utils/shared',
-            replacement: expect.stringContaining('/packages/utils/src/shared/index.ts'),
-          }),
-        ]),
-      );
+      // Workspace packages resolve through their package export map: the
+      // `@memoflow/source` condition points every subpath at its source file,
+      // and the alias table is rendered from those conditions.
+      for (const [specifier, sourcePath] of [
+        ['@memoflow/http-client', 'packages/http-client/src/index.ts'],
+        ['@memoflow/time', 'packages/time/src/index.ts'],
+        ['@memoflow/utils/shared', 'packages/utils/src/shared/index.ts'],
+      ] as const) {
+        expect(workspaceAliasTarget(config.resolve?.alias, specifier), specifier).toContain(
+          sourcePath,
+        );
+      }
     } finally {
       if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = previousNodeEnv;
@@ -173,14 +192,12 @@ describe('web Vite development configuration', () => {
       });
 
       expect(config.experimental?.bundledDev).toBe(false);
-      expect(config.resolve?.alias).not.toEqual(
-        expect.arrayContaining([expect.objectContaining({ find: '@memoflow/http-client' })]),
-      );
-      expect(config.resolve?.alias).not.toEqual(
-        expect.arrayContaining([expect.objectContaining({ find: '@memoflow/time' })]),
-      );
-      expect(config.resolve?.alias).not.toEqual(
-        expect.arrayContaining([expect.objectContaining({ find: '@memoflow/utils/shared' })]),
+      // The classic unbundled server still resolves workspace packages from
+      // source: the alias table is rendered from the package export maps, so a
+      // concurrent `packages/*/dist` rewrite cannot change the served module
+      // graph.
+      expect(workspaceAliasTarget(config.resolve?.alias, '@memoflow/http-client')).toContain(
+        'packages/http-client/src/index.ts',
       );
     } finally {
       if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
@@ -202,11 +219,6 @@ describe('web Vite development configuration', () => {
         isPreview: false,
       });
 
-      const aliases = (config.resolve?.alias ?? []) as Array<{
-        find: string | RegExp;
-        replacement: string;
-      }>;
-
       // #598: the nightly audit runs on a cold checkout with no packages/*/dist.
       // Every UI package the app shell imports must resolve to source, including
       // each exported subpath, or the shell never loads and every spec times out.
@@ -216,9 +228,9 @@ describe('web Vite development configuration', () => {
         ['@memoflow/schedule-ui', 'packages/schedule-ui/src/index.ts'],
         ['@memoflow/schedule-ui/host', 'packages/schedule-ui/src/schedule-ui-host.ts'],
       ] as const) {
-        const alias = aliases.find((entry) => entry.find === specifier);
-        expect(alias, specifier).toBeDefined();
-        expect(String(alias?.replacement).replace(/\\/g, '/')).toContain(`/${sourcePath}`);
+        expect(workspaceAliasTarget(config.resolve?.alias, specifier), specifier).toContain(
+          sourcePath,
+        );
       }
     } finally {
       if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
@@ -279,18 +291,14 @@ describe('E2E fixture Vite configuration', () => {
     ['task-visual-grammar', taskVisualGrammarFixtureViteConfig],
   ] as const) {
     it(`resolves Repository UI from source on the cold lane: ${name}`, () => {
-      const aliases = (config.resolve?.alias ?? []) as Array<{
-        find: string | RegExp;
-        replacement: string;
-      }>;
-
       for (const [specifier, sourcePath] of [
         ['@memoflow/repository-ui/host', 'packages/repository-ui/src/repository-ui-host.ts'],
         ['@memoflow/repository-ui', 'packages/repository-ui/src/index.ts'],
       ] as const) {
-        const alias = aliases.find((entry) => entry.find === specifier);
-        expect(alias, `${name}: ${specifier}`).toBeDefined();
-        expect(String(alias?.replacement).replace(/\\/g, '/')).toContain(`/${sourcePath}`);
+        expect(
+          workspaceAliasTarget(config.resolve?.alias, specifier),
+          `${name}: ${specifier}`,
+        ).toContain(sourcePath);
       }
     });
   }

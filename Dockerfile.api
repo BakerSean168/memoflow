@@ -23,7 +23,7 @@ RUN corepack enable && corepack prepare pnpm@${PNPM_VERSION} --activate
 WORKDIR /app
 
 COPY tools/build/normalize-generated-prisma.mjs ./tools/build/normalize-generated-prisma.mjs
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json tsconfig.workspace-src.json tsconfig.workspace-dist.json tsconfig.json nx.json vitest.shared.ts vite.workspace-aliases.ts ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json tsconfig.workspace-src.json tsconfig.workspace-dist.json tsconfig.json nx.json vitest.shared.ts workspace-resolution.ts ./
 COPY patches ./patches
 
 # Copy only the package manifests in the API/migrator build closure so source
@@ -141,7 +141,7 @@ COPY packages/transport-contracts ./packages/transport-contracts
 COPY packages/utils ./packages/utils
 COPY tools/mcp ./tools/mcp
 COPY tools/build ./tools/build
-COPY tools/nx-test-system ./tools/nx-test-system
+COPY tools/test/nx-test-system ./tools/test/nx-test-system
 
 # Build the package surfaces consumed by production and the one-shot migrator.
 # Cache Nx data independently from pnpm's content-addressed store.

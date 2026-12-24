@@ -18,7 +18,7 @@ export const DISPATCH_JOB_IDS = Object.freeze([
 export const LINT_TASKS = Object.freeze([
   {
     key: 'workspace:lint',
-    command: ['node', 'tools/quality/lint-hybrid.mjs'],
+    command: ['node', 'tools/quality/lint.mjs', '--workspace'],
   },
   {
     key: 'workspace:format',
@@ -176,7 +176,7 @@ export const VISUAL_PR_GREP = String.raw`1280px light$|440px dark$|840px light$|
 export function taskCommand(task) {
   if (task.command) return task.command;
   if (task.executor === 'web-shard')
-    return ['node', 'tools/test-system-v2/run-web-shard.mjs', task.shard];
+    return ['node', 'tools/test/system-v2/run-web-shard.mjs', task.shard];
   const args = [
     'pnpm',
     'exec',

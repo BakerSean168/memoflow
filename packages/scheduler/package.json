@@ -11,18 +11,22 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./api": {
+      "@memoflow/source": "./src/api/index.ts",
       "types": "./dist/api/index.d.ts",
       "import": "./dist/api/index.js"
     },
     "./client": {
+      "@memoflow/source": "./src/client/index.ts",
       "types": "./dist/client/index.d.ts",
       "import": "./dist/client/index.js"
     },
     "./electron": {
+      "@memoflow/source": "./src/electron/index.ts",
       "types": "./dist/electron/index.d.ts",
       "import": "./dist/electron/index.js"
     }

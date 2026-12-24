@@ -62,14 +62,14 @@ jobs:
           NODE_OPTIONS: --require=${{ github.workspace }}/tools/ci/node-process-bootstrap.cjs
           DELIVERY_LANE: web
           TEST_REPORT_NAME: web-flow-audit
-        run: node ./tools/test-system-v2/run-command.mjs -- pnpm exec nx run web:e2e:audit
+        run: node ./tools/test/system-v2/run-command.mjs -- pnpm exec nx run web:e2e:audit
       - name: Run secure AI Provider acceptance
         if: ${{ !cancelled() }}
         env:
           DELIVERY_LANE: web
           TEST_REPORT_NAME: web-ai-provider-audit
           E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
-        run: node ./tools/test-system-v2/run-command.mjs -- pnpm exec nx run web:e2e:ai-provider
+        run: node ./tools/test/system-v2/run-command.mjs -- pnpm exec nx run web:e2e:ai-provider
       - name: Record successful exact-source acceptance
         env:
           EXPECTED_SHA: ${{ inputs.sha }}

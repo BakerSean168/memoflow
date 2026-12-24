@@ -11,14 +11,17 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./server": {
+      "@memoflow/source": "./src/server/index.ts",
       "types": "./dist/server/index.d.ts",
       "import": "./dist/server/index.js"
     },
     "./client": {
+      "@memoflow/source": "./src/client/index.ts",
       "types": "./dist/client/index.d.ts",
       "import": "./dist/client/index.js"
     }

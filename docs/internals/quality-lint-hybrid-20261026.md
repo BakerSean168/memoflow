@@ -35,18 +35,20 @@ The Nx boundary policy has **35 scoped/layered/tiered constraints**. The single
 source of truth is [`tools/quality/nx-boundary-policy.mjs`](../../tools/quality/nx-boundary-policy.mjs):
 both `eslint.config.ts` and the derived Oxlint bridge blocks in `.oxlintrc.json`
 consume it, and the runtime gate no longer imports `eslint.config.ts`.
-`tools/quality/oxlint-policy.mjs` asserts the Oxlint base rule **and every
-file-scoped override** deep-equal the canonical policy (including
-`checkDynamicDependenciesExceptions`), failing closed on drift. Edit
-`nx-boundary-policy.mjs` only; never hand-edit the derived `.oxlintrc.json`
-boundary blocks. A negative-control test suite covers forbidden imports,
+`tools/quality/sync-oxlint-boundary.mjs` **generates** the Oxlint bridge blocks
+from that policy: `--write` renders the base rule and every file-scoped
+override into `.oxlintrc.json`, and `--check` fails closed when the checked-in
+file drifted (including `checkDynamicDependenciesExceptions`). The runtime
+gate runs the same check. Edit `nx-boundary-policy.mjs` only, then run
+`node ./tools/quality/sync-oxlint-boundary.mjs --write`; never hand-edit the
+derived `.oxlintrc.json` boundary blocks. A negative-control test suite covers forbidden imports,
 allowed engine exceptions, Vue `v-for :key`, product-time restrictions, and
 Storybook.
 
 ## File-level fast feedback (`check:focus`, #1752 slice A)
 
 `pnpm check:focus` is the local pre-commit smoke, not a merge gate. It runs
-`fmt --check --changed` and then `tools/quality/lint-files.mjs`, which is
+`fmt --check --changed` and then `tools/quality/lint.mjs --files`, which is
 **Oxlint-first**:
 
 1. Oxlint checks changed script files and Vue SFCs in one batch.
@@ -58,7 +60,7 @@ projects. Projects with a `lint` target but no `lint-oxc` target still run
 ESLint on the whole project.
 
 A per-file list cannot prove a structural change, so the runner **falls back to
-the authoritative full hybrid lint** (`lint-hybrid.mjs`) for:
+the authoritative full hybrid lint** (`lint.mjs --workspace`) for:
 
 - untracked files (raw Oxlint would otherwise miss them, and it lacks the Nx
   project graph needed for reliable module-boundary checks on new files),
@@ -90,7 +92,7 @@ and `isResidual` — so there is no second scope judgement, and it is
 2. `eslint --fix` then repairs **only the residual files** whose owner rules
    Oxlint cannot fix (the same `isResidual` set as the check lanes).
 
-The same plan is then **re-checked** through `lint-files.mjs`. `--fix` leaves
+The same plan is then **re-checked** through `lint.mjs --files`. `--fix` leaves
 unfixable diagnostics in place, so an ESLint-only error that cannot be repaired
 still fails the run with a non-zero exit code instead of a silent green. The
 narrow path only ever passes the changed files to either engine, so it cannot
@@ -167,8 +169,8 @@ pnpm lint:residual
 pnpm lint:fix        # incremental: Oxlint --fix then residual ESLint --fix
 pnpm lint:fix:all    # full explicit ESLint fix (rollback entry)
 pnpm check:focus
-node ./tools/quality/lint-files.mjs --files <paths…>  # explicit file-level run
-node ./tools/quality/lint-fix.mjs --files <paths…>    # explicit file-level fix
+node ./tools/quality/lint.mjs --files <paths…>   # explicit file-level run
+node ./tools/quality/lint.mjs --fix --files <paths…>  # explicit file-level fix
 pnpm format:check
 node --test tools/quality/__tests__/*.test.mjs
 ```

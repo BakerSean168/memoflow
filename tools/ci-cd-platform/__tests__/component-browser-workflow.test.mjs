@@ -55,7 +55,7 @@ test('Provider acceptance is Nightly-only with Postgres, a full lane input and s
   assert.equal(audit.steps[provider].env.E2E_PREBUILT_ARTIFACT, undefined);
   const entry = await readFile('apps/web/e2e/helpers/start-api-server.ts', 'utf8');
   assert.match(entry, /buildApiApp\(workspaceRoot\)/u);
-  const ownership = JSON.parse(await readFile('tools/test-system-v2/e2e-ownership.json', 'utf8'));
+  const ownership = JSON.parse(await readFile('tools/test/system-v2/e2e-ownership.json', 'utf8'));
   assert.equal(ownership.collectors['apps/web/playwright.config.ts'].lane, 'nightly');
 });
 

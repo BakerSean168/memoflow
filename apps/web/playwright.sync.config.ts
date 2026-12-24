@@ -38,7 +38,7 @@ function createSyncApiServer() {
 }
 
 export default defineConfig({
-  tsconfig: '../../tsconfig.workspace-src.json',
+  tsconfig: '../../tsconfig.workspace-paths.json',
   testDir: './e2e',
   testMatch: inventory
     ? ['**/sync/*.spec.ts', '**/shell/*.spec.ts', '**/desktop-screenshots/*.spec.ts']

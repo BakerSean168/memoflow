@@ -22,11 +22,7 @@
 
     // 路径别名：仅用于包内部导入
     "paths": {
-      "@/*": ["./src/*"],
-      "@memoflow/database": ["../../packages/database/src/index.ts"],
-      "@memoflow/database/prisma": ["../../packages/database/src/generated/prisma/client.js"],
-      "@memoflow/utils": ["../../packages/utils/src/index.ts"],
-      "@memoflow/utils/*": ["../../packages/utils/src/*/index.ts"]
+      "@/*": ["./src/*"]
     }
   },
 

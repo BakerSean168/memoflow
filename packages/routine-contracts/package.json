@@ -10,10 +10,12 @@
   ],
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./method-library": {
+      "@memoflow/source": "./src/method-library/index.ts",
       "types": "./dist/method-library/index.d.ts",
       "import": "./dist/method-library/index.js"
     }

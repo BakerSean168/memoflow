@@ -8,42 +8,54 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./components/ui/button": {
+      "@memoflow/source": "./src/components/ui/button/index.ts",
       "types": "./dist/components/ui/button/index.d.ts",
       "import": "./dist/components/ui/button/index.js"
     },
     "./components/ui/card": {
+      "@memoflow/source": "./src/components/ui/card/index.ts",
       "types": "./dist/components/ui/card/index.d.ts",
       "import": "./dist/components/ui/card/index.js"
     },
     "./components/ui/input": {
+      "@memoflow/source": "./src/components/ui/input/index.ts",
       "types": "./dist/components/ui/input/index.d.ts",
       "import": "./dist/components/ui/input/index.js"
     },
     "./components/ui/label": {
+      "@memoflow/source": "./src/components/ui/label/index.ts",
       "types": "./dist/components/ui/label/index.d.ts",
       "import": "./dist/components/ui/label/index.js"
     },
     "./components/ui/sonner": {
+      "@memoflow/source": "./src/components/ui/sonner/index.ts",
       "types": "./dist/components/ui/sonner/index.d.ts",
       "import": "./dist/components/ui/sonner/index.js"
     },
     "./components/ui/tabs": {
+      "@memoflow/source": "./src/components/ui/tabs/index.ts",
       "types": "./dist/components/ui/tabs/index.d.ts",
       "import": "./dist/components/ui/tabs/index.js"
     },
     "./components/ui/tooltip": {
+      "@memoflow/source": "./src/components/ui/tooltip/index.ts",
       "types": "./dist/components/ui/tooltip/index.d.ts",
       "import": "./dist/components/ui/tooltip/index.js"
     },
     "./composables/useProgressBar": {
+      "@memoflow/source": "./src/composables/useProgressBar.ts",
       "types": "./dist/composables/useProgressBar.d.ts",
       "import": "./dist/composables/useProgressBar.js"
     },
-    "./globals.css": "./src/styles/globals.css"
+    "./globals.css": {
+      "@memoflow/source": "./src/styles/globals.css",
+      "default": "./src/styles/globals.css"
+    }
   },
   "files": [
     "dist",

@@ -177,7 +177,7 @@
       "cache": false,
       "parallelism": false,
       "options": {
-        "command": "node ../../tools/test-system-v2/run-boundary.mjs",
+        "command": "node ../../tools/test/system-v2/run-boundary.mjs",
         "cwd": "apps/desktop"
       }
     },

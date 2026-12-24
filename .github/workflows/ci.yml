@@ -130,7 +130,7 @@ jobs:
           console.log(import.meta.resolve('typescript'), pkg.name, pkg.version, 'ts.version', ts.version);
           NODE
       - name: T3 parity gate
-        run: node ./tools/test-system-v2/run-t3-parity.mjs
+        run: node ./tools/test/system-v2/run-t3-parity.mjs
       - name: Full workspace lint, format, sync and governance
         run: node ./tools/ci-cd-platform/run-ci-tasks.mjs lint
       - uses: ./.github/actions/publish-task-receipts

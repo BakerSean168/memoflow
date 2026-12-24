@@ -4,19 +4,7 @@
     "lib": ["ES2020"],
     "types": ["node", "vitest/globals"],
     "paths": {
-      "@/*": ["./src/*"],
-      "@memoflow/database/transaction": ["../database/src/transaction.ts"],
-      "@memoflow/database": ["../database/src/index.ts"],
-      "@memoflow/notification-contracts": ["../notification-contracts/src/index.ts"],
-      "@memoflow/notification-contracts/*": ["../notification-contracts/src/*.ts"],
-      "@memoflow/schedule-contracts": ["../schedule-contracts/src/index.ts"],
-      "@memoflow/schedule-contracts/*": ["../schedule-contracts/src/*.ts"],
-      "@memoflow/operations-contracts": ["../operations-contracts/src/index.ts"],
-      "@memoflow/operations-contracts/*": ["../operations-contracts/src/*.ts"],
-      "@memoflow/utils": ["../utils/src/index.ts"],
-      "@memoflow/utils/result": ["../utils/src/result/index.ts"],
-      "@memoflow/patterns": ["../patterns/src/index.ts"],
-      "@memoflow/patterns/operations": ["../patterns/src/operations/index.ts"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src"],

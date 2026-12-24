@@ -10,14 +10,17 @@
   ],
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./host": {
+      "@memoflow/source": "./src/setting-ui-host.ts",
       "types": "./dist/setting-ui-host.d.ts",
       "import": "./dist/host.js"
     },
     "./sections": {
+      "@memoflow/source": "./src/sections.ts",
       "types": "./dist/sections.d.ts",
       "import": "./dist/sections.js"
     }

@@ -2,12 +2,7 @@
   "extends": "../../tsconfig.workspace-src.json",
   "compilerOptions": {
     "noEmit": true,
-    "types": ["node", "vitest/globals"],
-    "paths": {
-      "@memoflow/test-utils": ["../../packages/test-utils/src/index.ts"],
-      "@memoflow/utils": ["../../packages/utils/src/index.ts"],
-      "@memoflow/utils/*": ["../../packages/utils/src/*/index.ts", "../../packages/utils/src/*.ts"]
-    }
+    "types": ["node", "vitest/globals"]
   },
   "include": ["src/**/*.ts"]
 }

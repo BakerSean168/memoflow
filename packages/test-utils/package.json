@@ -6,14 +6,38 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts",
-    "./helpers": "./src/helpers/index.ts",
-    "./helpers/*": "./src/helpers/*.ts",
-    "./mocks": "./src/mocks/index.ts",
-    "./fixtures": "./src/fixtures/index.ts",
-    "./fixtures/*": "./src/fixtures/*.ts",
-    "./setup": "./src/setup/database.ts",
-    "./setup/*": "./src/setup/*.ts"
+    ".": {
+      "@memoflow/source": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./helpers": {
+      "@memoflow/source": "./src/helpers/index.ts",
+      "default": "./src/helpers/index.ts"
+    },
+    "./helpers/*": {
+      "@memoflow/source": "./src/helpers/*.ts",
+      "default": "./src/helpers/*.ts"
+    },
+    "./mocks": {
+      "@memoflow/source": "./src/mocks/index.ts",
+      "default": "./src/mocks/index.ts"
+    },
+    "./fixtures": {
+      "@memoflow/source": "./src/fixtures/index.ts",
+      "default": "./src/fixtures/index.ts"
+    },
+    "./fixtures/*": {
+      "@memoflow/source": "./src/fixtures/*.ts",
+      "default": "./src/fixtures/*.ts"
+    },
+    "./setup": {
+      "@memoflow/source": "./src/setup/database.ts",
+      "default": "./src/setup/database.ts"
+    },
+    "./setup/*": {
+      "@memoflow/source": "./src/setup/*.ts",
+      "default": "./src/setup/*.ts"
+    }
   },
   "dependencies": {
     "@memoflow/database": "workspace:*",

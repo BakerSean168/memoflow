@@ -389,7 +389,7 @@ if (process.env.FAIL_COMMAND === 'true') process.exit(17);
             GITHUB_STEP_SUMMARY: '',
           };
           const args = [
-            'tools/test-system-v2/run-command.mjs',
+            'tools/test/system-v2/run-command.mjs',
             '--',
             'pnpm',
             'exec',

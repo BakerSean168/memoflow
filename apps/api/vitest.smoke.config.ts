@@ -2,25 +2,18 @@
 import { defineConfig } from 'vitest/config';
 import path from 'node:path';
 import { createVitestReportConfig } from '../../vitest.shared.ts';
-import {
-  domainResolveAtAlias,
-  taskDeepImportResolver,
-  taskResolveAliases,
-} from '../../vitest.workspace-helpers';
+import { domainResolveAtAlias } from '../../vitest.workspace-helpers';
+import { createWorkspaceAliasEntries } from '../../workspace-resolution.ts';
 
 export default defineConfig({
-  plugins: [taskDeepImportResolver, domainResolveAtAlias],
+  plugins: [domainResolveAtAlias],
   resolve: {
     alias: [
+      ...createWorkspaceAliasEntries(path.resolve(import.meta.dirname, '../..')),
       {
         find: /^@\/(.+)/,
         replacement: path.resolve(import.meta.dirname, '../../packages/task/src/$1'),
       },
-      {
-        find: /^@memoflow\/ai\/testing$/,
-        replacement: path.resolve(import.meta.dirname, '../../packages/ai/src/testing/index.ts'),
-      },
-      ...taskResolveAliases,
     ],
   },
   test: {

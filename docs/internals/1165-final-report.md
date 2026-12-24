@@ -50,13 +50,13 @@ print('unified', collections.Counter(c['classification'] for c in inventory['cas
 
 `adapters/compare.test.mjs` 枚举 `expected/`，克隆 reference 后注入 fold、ordinal、summaryIndex、tool label 破坏，再用 `firstDifference` 比较。它没有调用 MemoFlow 投影。`src/t3-parity/*.parity.spec.ts` 调用真实 `deriveMessagesTimelineRows`，但用测试内构造输入和断言，不读取上述 JSON。`baseline-trace.parity.spec.ts` 也不是同源 driver → persistence → UI 回放。
 
-`tools/test-system-v2/run-t3-parity.mjs` 同时发现 `src/t3-parity` 和 `tests/t3-parity`，由 Vitest 单 worker 执行；`.github/workflows/ci.yml` 的 `T3 parity gate` 已调用它（#1174）。因此已有 CI 入口与比较器负例门禁，但**尚无这批 golden 对目标投影输出的差分门禁**。runner 还允许无测试通过，不能只凭命令存在推定测试覆盖成立。
+`tools/test/system-v2/run-t3-parity.mjs` 同时发现 `src/t3-parity` 和 `tests/t3-parity`，由 Vitest 单 worker 执行；`.github/workflows/ci.yml` 的 `T3 parity gate` 已调用它（#1174）。因此已有 CI 入口与比较器负例门禁，但**尚无这批 golden 对目标投影输出的差分门禁**。runner 还允许无测试通过，不能只凭命令存在推定测试覆盖成立。
 
 本轮读取并检索的命令：
 
 ```sh
-cat tools/test-system-v2/run-t3-parity.mjs
-rg -n 'expected|readFile|deriveMessagesTimelineRows|firstDifference' packages/ai-ui/src/t3-parity/*.spec.ts packages/ai-ui/tests/t3-parity/adapters/*.mjs tools/test-system-v2/run-t3-parity.mjs
+cat tools/test/system-v2/run-t3-parity.mjs
+rg -n 'expected|readFile|deriveMessagesTimelineRows|firstDifference' packages/ai-ui/src/t3-parity/*.spec.ts packages/ai-ui/tests/t3-parity/adapters/*.mjs tools/test/system-v2/run-t3-parity.mjs
 rg -n 't3-parity' .github/workflows/ci.yml
 ```
 

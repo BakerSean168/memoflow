@@ -10,42 +10,52 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./domain": {
+      "@memoflow/source": "./src/domain/index.ts",
       "types": "./dist/domain/index.d.ts",
       "import": "./dist/domain/index.js"
     },
     "./errors": {
+      "@memoflow/source": "./src/errors/index.ts",
       "types": "./dist/errors/index.d.ts",
       "import": "./dist/errors/index.js"
     },
     "./frontend": {
+      "@memoflow/source": "./src/frontend/index.ts",
       "types": "./dist/frontend/index.d.ts",
       "import": "./dist/frontend/index.js"
     },
     "./lifecycle": {
+      "@memoflow/source": "./src/lifecycle/index.ts",
       "types": "./dist/lifecycle/index.d.ts",
       "import": "./dist/lifecycle/index.js"
     },
     "./logger": {
+      "@memoflow/source": "./src/logger/index.ts",
       "types": "./dist/logger/index.d.ts",
       "import": "./dist/logger/index.js"
     },
     "./result": {
+      "@memoflow/source": "./src/result/index.ts",
       "types": "./dist/result/index.d.ts",
       "import": "./dist/result/index.js"
     },
     "./shared": {
+      "@memoflow/source": "./src/shared/index.ts",
       "types": "./dist/shared/index.d.ts",
       "import": "./dist/shared/index.js"
     },
     "./validation": {
+      "@memoflow/source": "./src/validation/index.ts",
       "types": "./dist/validation/index.d.ts",
       "import": "./dist/validation/index.js"
     },
     "./winston": {
+      "@memoflow/source": "./src/winston.ts",
       "types": "./dist/winston.d.ts",
       "import": "./dist/winston.js"
     }

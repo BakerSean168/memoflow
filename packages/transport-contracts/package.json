@@ -10,14 +10,17 @@
   ],
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./result": {
+      "@memoflow/source": "./src/result/index.ts",
       "types": "./dist/result/index.d.ts",
       "import": "./dist/result/index.js"
     },
     "./*": {
+      "@memoflow/source": "./src/*.ts",
       "types": "./dist/*.d.ts",
       "import": "./dist/*.js"
     }

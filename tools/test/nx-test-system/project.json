@@ -1,0 +1,8 @@
+{
+  "name": "nx-test-system",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "library",
+  "root": "tools/test/nx-test-system",
+  "sourceRoot": "tools/test/nx-test-system/src",
+  "tags": ["scope:tools", "type:plugin", "layer:testing"]
+}

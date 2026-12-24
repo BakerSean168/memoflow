@@ -1,11 +1,32 @@
 import path from 'node:path';
-import {
-  WORKSPACE_DEEP_IMPORT_SPECIFIER,
-  createWorkspaceAliasPattern,
-  createWorkspaceAliasTargets,
-  getWorkspacePackage,
-} from './tools/workspace-package-map.ts';
+import type { Alias } from 'vite';
 
+/**
+ * Bind a domain package's own `@/` root alias to its `src` directory.
+ *
+ * Used by the integration suites, which run without the shared project config and therefore
+ * need to bind the root alias to the package that owns the suite.
+ */
+export function createPackageRootAliasEntries(projectRoot: string): Alias[] {
+  return [
+    {
+      find: /^@\/(.+)/,
+      replacement: path.resolve(projectRoot, './src/$1'),
+    },
+  ];
+}
+
+/**
+ * Cross-package `@/` root alias resolver for Vitest.
+ *
+ * A project-local `resolve.alias` can only bind `@/` to the project that owns the config. This
+ * plugin resolves `@/<subpath>` imports against the *importing* package's `src` directory, so a
+ * domain package can use its own root alias from inside another workspace project.
+ *
+ * Workspace package specifiers (`@memoflow/*`) are not handled here: they resolve through the
+ * alias entries rendered from the `@memoflow/source` export condition of every workspace package
+ * (`workspace-resolution.ts`).
+ */
 export const domainResolveAtAlias = {
   name: 'domain-resolve-at-alias',
   enforce: 'pre' as const,
@@ -31,7 +52,6 @@ export const domainResolveAtAlias = {
       'account',
       'account-contracts',
       'notification',
-      'editor',
       'repository',
       'schedule',
       'scheduler',
@@ -55,141 +75,3 @@ export const domainResolveAtAlias = {
     });
   },
 };
-
-export const taskDeepImportResolver = {
-  name: 'task-deep-import-resolver',
-  enforce: 'pre' as const,
-  async resolveId(
-    this: {
-      resolve: (id: string, importer: string, opts: Record<string, unknown>) => Promise<unknown>;
-    },
-    source: string,
-    importer: string | undefined,
-    options: Record<string, unknown>,
-  ) {
-    const match = source.match(/^@memoflow\/task\/(.+)/);
-    if (!match || !importer) return null;
-    const subpath = match[1];
-    const taskSrc = path.resolve(import.meta.dirname, 'packages/task/src');
-
-    const directFile = path.resolve(taskSrc, `${subpath}.ts`);
-    const directResult = await this.resolve(directFile, importer, {
-      ...options,
-      skipSelf: true,
-    });
-    if (directResult) return directResult;
-
-    const indexFile = path.resolve(taskSrc, subpath, 'index.ts');
-    const indexResult = await this.resolve(indexFile, importer, {
-      ...options,
-      skipSelf: true,
-    });
-    if (indexResult) return indexResult;
-
-    return null;
-  },
-};
-
-const domainAliasPackages = [
-  'database',
-  'powersync-schema',
-  'utils',
-  'patterns',
-  'test-utils',
-  'cloud-auth-contracts',
-  'time',
-  'schedule',
-  'scheduler',
-  'routine-contracts',
-  'routine-client',
-  'account-ui',
-  'routine-ui',
-  'routine',
-  'notification',
-  'account-contracts',
-  'account',
-  'repository',
-  'goal',
-  'shared-primitives',
-  'transport-contracts',
-  'reliable-messaging-contracts',
-  'notification-contracts',
-  'repository-contracts',
-  'repository-client',
-  'notification-client',
-  'setting-contracts',
-  'setting-client',
-  'notification-ui',
-  'setting-ui',
-  'ui-host-contracts',
-  'task-ui',
-  'repository-ui',
-  'operations-contracts',
-  'label-contracts',
-  'markdown',
-  'relation-contracts',
-  'data-portability-contracts',
-  'ai-contracts',
-  'ai-ui',
-  'ai-client',
-  'goal-contracts',
-  'goal-ui',
-  'task-contracts',
-  'schedule-contracts',
-  'schedule-client',
-  'schedule-ui',
-  'goal-workspace-contracts',
-  'task-workspace-contracts',
-  'desktop-contracts',
-  'host-runtime',
-  'task',
-  'schedule-orchestration',
-  'agent-gateway',
-  'cloud-auth',
-] as const;
-
-export const domainResolveAliases = domainAliasPackages.flatMap((packageName) => {
-  const definition = getWorkspacePackage(packageName);
-
-  return createWorkspaceAliasTargets([packageName], {
-    // Vitest only aliases the bare setting-contracts import; Vite also needs the deep alias.
-    includeDeepImport: packageName !== 'setting-contracts',
-  }).map(({ specifier, target }) => {
-    const literal =
-      (specifier === '' && !definition.bareAliasPattern) ||
-      (specifier !== '' &&
-        specifier !== WORKSPACE_DEEP_IMPORT_SPECIFIER &&
-        definition.literalSubpaths);
-
-    return {
-      find: literal
-        ? specifier === ''
-          ? `@memoflow/${packageName}`
-          : `@memoflow/${packageName}/${specifier}`
-        : createWorkspaceAliasPattern(packageName, specifier),
-      replacement: path.resolve(import.meta.dirname, `./packages/${packageName}/src/${target}`),
-    };
-  });
-});
-
-export const taskResolveAliases = [
-  {
-    find: /^@\/(.+)/,
-    replacement: path.resolve(import.meta.dirname, './packages/task/src/$1'),
-  },
-  ...domainResolveAliases,
-];
-
-export function createPackageResolveAliases(
-  packageName: string,
-  extraAliases: Array<{ find: string | RegExp; replacement: string }> = [],
-) {
-  return [
-    {
-      find: /^@\/(.+)/,
-      replacement: path.resolve(import.meta.dirname, `./packages/${packageName}/src/$1`),
-    },
-    ...extraAliases,
-    ...domainResolveAliases,
-  ];
-}

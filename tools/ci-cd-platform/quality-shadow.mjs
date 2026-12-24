@@ -9,14 +9,14 @@ import { UNIT_JOB_IDS, unitJobEnabled } from './lib/unit-shards.mjs';
 
 export const QUALITY_CHILDREN = Object.freeze({
   static:
-    'node ./tools/test-system-v2/run-command.mjs -- pnpm exec nx affected -t lint --parallel=3 --exclude=memoflow --outputStyle=static',
+    'node ./tools/test/system-v2/run-command.mjs -- pnpm exec nx affected -t lint --parallel=3 --exclude=memoflow --outputStyle=static',
   ...Object.fromEntries(
     UNIT_JOB_IDS.map((id) => [id, `node ./tools/ci-cd-platform/run-unit-shard.mjs ${id}`]),
   ),
   typecheck:
-    'node ./tools/test-system-v2/run-command.mjs -- pnpm exec nx affected -t typecheck --parallel=3 --outputStyle=static',
+    'node ./tools/test/system-v2/run-command.mjs -- pnpm exec nx affected -t typecheck --parallel=3 --outputStyle=static',
   build:
-    "node ./tools/test-system-v2/run-command.mjs -- pnpm exec nx affected -t build --parallel=3 --exclude='contracts,utils,ui-core,assets,sync-client' --outputStyle=static",
+    "node ./tools/test/system-v2/run-command.mjs -- pnpm exec nx affected -t build --parallel=3 --exclude='contracts,utils,ui-core,assets,sync-client' --outputStyle=static",
 });
 
 export const QUALITY_CHILD_NAMES = Object.freeze(Object.keys(QUALITY_CHILDREN));

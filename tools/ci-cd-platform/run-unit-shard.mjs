@@ -44,7 +44,7 @@ for (const [index, task] of manifest.unitShards.find((shard) => shard.id === id)
   const result = spawnSync(
     process.execPath,
     [
-      'tools/test-system-v2/run-command.mjs',
+      'tools/test/system-v2/run-command.mjs',
       '--',
       'pnpm',
       'exec',

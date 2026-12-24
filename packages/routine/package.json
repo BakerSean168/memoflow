@@ -11,34 +11,42 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./schedule-execution": {
+      "@memoflow/source": "./src/schedule-execution/index.ts",
       "types": "./dist/schedule-execution/index.d.ts",
       "import": "./dist/schedule-execution/index.js"
     },
     "./schedule-execution/routine": {
+      "@memoflow/source": "./src/schedule-execution/routine.ts",
       "types": "./dist/schedule-execution/routine.d.ts",
       "import": "./dist/schedule-execution/routine.js"
     },
     "./schedule-projection": {
+      "@memoflow/source": "./src/schedule-projection/index.ts",
       "types": "./dist/schedule-projection/index.d.ts",
       "import": "./dist/schedule-projection/index.js"
     },
     "./schedule-projection/routine": {
+      "@memoflow/source": "./src/schedule-projection/routine.ts",
       "types": "./dist/schedule-projection/routine.d.ts",
       "import": "./dist/schedule-projection/routine.js"
     },
     "./routine-runtime": {
+      "@memoflow/source": "./src/routine-runtime/index.ts",
       "types": "./dist/routine-runtime/index.d.ts",
       "import": "./dist/routine-runtime/index.js"
     },
     "./mobile": {
+      "@memoflow/source": "./src/mobile/index.ts",
       "types": "./dist/mobile/index.d.ts",
       "import": "./dist/mobile/index.js"
     },
     "./server": {
+      "@memoflow/source": "./src/server/index.ts",
       "types": "./dist/server/index.d.ts",
       "import": "./dist/server/index.js"
     }

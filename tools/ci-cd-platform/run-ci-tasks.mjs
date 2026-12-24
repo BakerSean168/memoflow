@@ -48,7 +48,7 @@ const run = async (command, name) => {
   const result = await new Promise((resolve) => {
     const child = spawn(
       process.execPath,
-      ['tools/test-system-v2/run-command.mjs', '--', ...command],
+      ['tools/test/system-v2/run-command.mjs', '--', ...command],
       {
         stdio: 'inherit',
         env: { ...process.env, TEST_REPORT_NAME: name, TEST_RETRY_INFRASTRUCTURE: 'false' },

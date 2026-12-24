@@ -46,7 +46,7 @@ assert.equal(
 const apiServeCommand = apiProject.targets?.serve?.options?.command ?? '';
 assert.match(
   apiServeCommand,
-  /tsx\/dist\/cli\.mjs watch --tsconfig \.\.\/\.\.\/tsconfig\.workspace-src\.json/u,
+  /tsx\/dist\/cli\.mjs watch --tsconfig \.\.\/\.\.\/tsconfig\.workspace-paths\.json/u,
   'api:serve must resolve workspace packages from source so dependency dist rebuilds do not restart host-dev',
 );
 assert.ok(

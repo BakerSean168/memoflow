@@ -7,10 +7,12 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./host": {
+      "@memoflow/source": "./src/account-ui-host.ts",
       "types": "./dist/account-ui-host.d.ts",
       "import": "./dist/host.js"
     }

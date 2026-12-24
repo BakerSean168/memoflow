@@ -59,7 +59,14 @@ export default defineConfig({
         'web-shell-core': path.resolve(__dirname, 'src/web-shell-core.ts'),
         'web-bootstrap': path.resolve(__dirname, 'src/web-bootstrap.ts'),
         'web-i18n': path.resolve(__dirname, 'src/web-i18n.ts'),
-        'platform/server-state': path.resolve(__dirname, 'src/platform/server-state/index.ts'),
+        // The entry name must keep the `index` segment: the source lives in a
+        // directory, and a bundle named `platform/server-state.js` would shadow
+        // the declaration directory `platform/server-state/` for consumers that
+        // resolve `dist/index.d.ts` relative imports.
+        'platform/server-state/index': path.resolve(
+          __dirname,
+          'src/platform/server-state/index.ts',
+        ),
         'locales/production-messages': path.resolve(
           __dirname,
           'src/locales/production-messages.ts',

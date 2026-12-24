@@ -8,14 +8,17 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./images": {
+      "@memoflow/source": "./src/images/index.ts",
       "types": "./dist/images/index.d.ts",
       "import": "./dist/images/index.js"
     },
     "./audio": {
+      "@memoflow/source": "./src/audio/index.ts",
       "types": "./dist/audio/index.d.ts",
       "import": "./dist/audio/index.js"
     }

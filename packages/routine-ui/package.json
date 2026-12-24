@@ -7,26 +7,32 @@
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./host": {
+      "@memoflow/source": "./src/routine-ui-host.ts",
       "types": "./dist/routine-ui-host.d.ts",
       "import": "./dist/host.js"
     },
     "./components/RoutineCapsulePreview": {
+      "@memoflow/source": "./src/components/RoutineCapsulePreview.vue",
       "types": "./dist/components/RoutineCapsulePreview.vue.d.ts",
       "import": "./dist/components/RoutineCapsulePreview.js"
     },
     "./components/RoutineUpcomingWidget": {
+      "@memoflow/source": "./src/components/RoutineUpcomingWidget.vue",
       "types": "./dist/components/RoutineUpcomingWidget.vue.d.ts",
       "import": "./dist/components/RoutineUpcomingWidget.js"
     },
     "./views/RoutineConfigurationView": {
+      "@memoflow/source": "./src/views/RoutineConfigurationView.vue",
       "types": "./dist/views/RoutineConfigurationView.vue.d.ts",
       "import": "./dist/views/RoutineConfigurationView.js"
     },
     "./composables/routineUpcomingCache": {
+      "@memoflow/source": "./src/composables/routineUpcomingCache.ts",
       "types": "./dist/composables/routineUpcomingCache.d.ts",
       "import": "./dist/composables/routineUpcomingCache.js"
     }

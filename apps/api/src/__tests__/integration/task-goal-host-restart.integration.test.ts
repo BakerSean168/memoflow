@@ -129,7 +129,7 @@ describe('API host Task -> Goal restart recovery', () => {
     const tsxPath = path.resolve(__dirname, '../../../../../node_modules/tsx/dist/cli.mjs');
     const workspaceTsconfigPath = path.resolve(
       __dirname,
-      '../../../../../tsconfig.workspace-src.json',
+      '../../../../../tsconfig.workspace-paths.json',
     );
 
     const child = await execFileAsync(

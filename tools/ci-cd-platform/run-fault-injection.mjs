@@ -22,7 +22,7 @@ async function executeOracle(input) {
   try {
     const { stdout } = await execFile(
       process.execPath,
-      [path.resolve('tools/test-system-v2/oracle.mjs')],
+      [path.resolve('tools/test/system-v2/oracle.mjs')],
       { env: { ...process.env, ORACLE_INPUT: JSON.stringify(input) } },
     );
     return JSON.parse(stdout.trim());

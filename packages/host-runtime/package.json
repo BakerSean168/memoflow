@@ -10,10 +10,12 @@
   ],
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./electron-ipc": {
+      "@memoflow/source": "./src/electron-ipc/index.ts",
       "types": "./dist/electron-ipc/index.d.ts",
       "import": "./dist/electron-ipc/index.js"
     }

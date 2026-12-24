@@ -2,7 +2,7 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig, mergeConfig } from 'vitest/config';
 import path from 'node:path';
 import { createSharedConfig } from '../../vitest.shared.ts';
-import { createUiVueSourceAliasEntries } from '../../vite.workspace-aliases.ts';
+import { createUiVueRootAliasEntries } from '../../workspace-resolution.ts';
 
 const workspaceRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -10,16 +10,7 @@ export default mergeConfig(
   createSharedConfig({
     projectRoot: import.meta.dirname,
     environment: 'happy-dom',
-    aliasEntries: createUiVueSourceAliasEntries(workspaceRoot),
-    aliases: {
-      '@memoflow/account-client': '../../packages/account-client/src/index.ts',
-      '@memoflow/ipc-client': '../../packages/ipc-client/src/index.ts',
-      '@memoflow/ai-client': '../../packages/ai-client/src/index.ts',
-      '@memoflow/ai/testing': '../../packages/ai/src/testing/index.ts',
-      '@memoflow/goal-client': '../../packages/goal-client/src/index.ts',
-      '@memoflow/task-client': '../../packages/task-client/src/index.ts',
-      '@memoflow/repository-client': '../../packages/repository-client/src/index.ts',
-    },
+    aliasEntries: createUiVueRootAliasEntries(workspaceRoot),
   }),
   defineConfig({
     root: import.meta.dirname,

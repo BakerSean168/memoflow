@@ -13,8 +13,12 @@
   ],
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./fixtures/plugin-packages": {
+      "@memoflow/source": "./fixtures/plugin-packages.ts"
     }
   }
 }
