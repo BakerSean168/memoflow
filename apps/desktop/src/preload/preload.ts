@@ -42,7 +42,10 @@ function isAllowedChannel(channel: string): channel is AllowedChannel {
 // on the callback object) keeps it intact across Electron's contextBridge proxy
 // boundary, where arbitrary properties set on proxied functions are not visible.
 type ListenerCallback = (...args: unknown[]) => void;
-const eventListeners = new Map<string, Map<ListenerCallback, (...args: unknown[]) => void>>();
+// The wrapped listener keeps Electron's real `IpcRendererEvent`-first signature so
+// it is assignable to both `ipcRenderer.on`/`removeListener` and the tracking map.
+type WrappedListener = (event: Electron.IpcRendererEvent, ...args: unknown[]) => void;
+const eventListeners = new Map<string, Map<ListenerCallback, WrappedListener>>();
 
 /**
  * @constant electronAPI
@@ -84,7 +87,7 @@ const electronAPI = {
     }
 
     // Wrap callback to strip the event object from arguments, exposing only data
-    const wrappedCallback = (_event: Electron.IpcRendererEvent, ...args: unknown[]) => {
+    const wrappedCallback: WrappedListener = (_event, ...args) => {
       callback(...args);
     };
 
