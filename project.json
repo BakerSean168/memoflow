@@ -62,6 +62,7 @@
         "{workspaceRoot}/project.json",
         "{workspaceRoot}/product.identity.json",
         "{workspaceRoot}/tools/docs/check-docs-config.mjs",
+        "{workspaceRoot}/tools/build/generate-workspace-paths.mjs",
         "{workspaceRoot}/tools/governance/apply-product-identity.mjs",
         "{workspaceRoot}/tools/governance/product-identity-audit.mjs",
         "{workspaceRoot}/tools/governance/product-identity.schema.json",

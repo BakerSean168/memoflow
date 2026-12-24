@@ -1,10 +1,17 @@
 {
-  // Playwright's TypeScript transform does not support the `@memoflow/source`
-  // export condition, so the browser suites resolve workspace packages through
-  // this path map. It is generated from the workspace package export maps by
+  // Workspace packages resolve through the `@memoflow/source` export
+  // condition, which TypeScript activates through `customConditions`. Two
+  // consumers cannot use export conditions: Playwright's TypeScript transform
+  // and the `tsx` runtime (the API dev server and its integration fixtures).
+  // They resolve workspace packages through this path map instead.
+  //
+  // It is generated from the workspace package export maps by
   // tools/build/generate-workspace-paths.mjs — never hand-edit it.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
+    // `baseUrl` anchors the root-relative path targets for consumers that
+    // require one (the `tsx` resolver rejects relative targets without it).
+    "baseUrl": ".",
     "paths": {
       "@memoflow/account": ["packages/account/src/index.ts"],
       "@memoflow/account-client": ["packages/account-client/src/index.ts"],

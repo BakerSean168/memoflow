@@ -17,4 +17,4 @@ pnpm-lock.yaml
 /graph.json
 packages/database/src/generated
 tools/test/system-v2/test-inventory.json
-tsconfig.workspace-playwright.json
+tsconfig.workspace-paths.json

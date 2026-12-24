@@ -23,7 +23,7 @@
       "{workspaceRoot}/tsconfig.base.json",
       "{workspaceRoot}/tsconfig.workspace-src.json",
       "{workspaceRoot}/tsconfig.workspace-dist.json",
-      "{workspaceRoot}/tsconfig.workspace-playwright.json",
+      "{workspaceRoot}/tsconfig.workspace-paths.json",
       "{workspaceRoot}/vitest.shared.ts",
       "{workspaceRoot}/vitest.workspace-helpers.ts",
       "{workspaceRoot}/workspace-resolution.ts",

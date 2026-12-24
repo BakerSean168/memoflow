@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const toolDir = path.dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = path.resolve(toolDir, '../..');
-const target = path.join(workspaceRoot, 'tsconfig.workspace-playwright.json');
+const target = path.join(workspaceRoot, 'tsconfig.workspace-paths.json');
 const packagesDir = path.join(workspaceRoot, 'packages');
 
 export const WORKSPACE_SOURCE_CONDITION = '@memoflow/source';
@@ -58,12 +58,19 @@ export function renderWorkspacePathsConfig(paths) {
     )
     .join(',\n');
   return `{
-  // Playwright's TypeScript transform does not support the \`@memoflow/source\`
-  // export condition, so the browser suites resolve workspace packages through
-  // this path map. It is generated from the workspace package export maps by
+  // Workspace packages resolve through the \`@memoflow/source\` export
+  // condition, which TypeScript activates through \`customConditions\`. Two
+  // consumers cannot use export conditions: Playwright's TypeScript transform
+  // and the \`tsx\` runtime (the API dev server and its integration fixtures).
+  // They resolve workspace packages through this path map instead.
+  //
+  // It is generated from the workspace package export maps by
   // tools/build/generate-workspace-paths.mjs — never hand-edit it.
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
+    // \`baseUrl\` anchors the root-relative path targets for consumers that
+    // require one (the \`tsx\` resolver rejects relative targets without it).
+    "baseUrl": ".",
     "paths": {
 ${entries}
     }
@@ -80,7 +87,7 @@ export function syncWorkspacePaths({ write = false } = {}) {
     const current = readFileSync(target, 'utf8');
     if (current !== rendered) {
       console.error(
-        '[workspace-paths] tsconfig.workspace-playwright.json drifted from the package export maps',
+        '[workspace-paths] tsconfig.workspace-paths.json drifted from the package export maps',
       );
       return 1;
     }
@@ -92,7 +99,7 @@ export function syncWorkspacePaths({ write = false } = {}) {
 
   writeFileSync(target, rendered);
   console.log(
-    `[workspace-paths] regenerated tsconfig.workspace-playwright.json (${Object.keys(paths).length} paths)`,
+    `[workspace-paths] regenerated tsconfig.workspace-paths.json (${Object.keys(paths).length} paths)`,
   );
   return 0;
 }

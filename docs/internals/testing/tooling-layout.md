@@ -66,9 +66,10 @@ Each consumer activates that export map in the way it supports:
   is used instead of the export condition because Vite's condition list is
   shared with its dependency pre-bundling, where an extra condition changes
   how third-party packages resolve.
-- Playwright's TypeScript transform does not support export conditions, so the
-  browser suites use the generated path map
-  `tsconfig.workspace-playwright.json`.
+- Playwright's TypeScript transform does not support export conditions, and
+  neither does the `tsx` runtime (the API dev server and its integration
+  fixtures), so both use the generated path map
+  `tsconfig.workspace-paths.json`.
 
 ```sh
 node ./tools/build/generate-workspace-paths.mjs --write   # regenerate

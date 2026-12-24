@@ -9,7 +9,7 @@
  * - TypeScript reaches the sources through the custom export condition
  *   (`tsconfig.workspace-src.json` → `customConditions`).
  * - Playwright's TypeScript transform does not support export conditions, so it
- *   uses the generated `tsconfig.workspace-playwright.json` path map.
+ *   uses the generated `tsconfig.workspace-paths.json` path map.
  * - Vite and Vitest use the alias entries rendered here from the same export
  *   maps, so a workspace package resolves to its source entrypoint without a
  *   hand-maintained alias table. The alias form is used instead of the export
@@ -55,6 +55,16 @@ function sourceTarget(value: unknown): string | null {
   return typeof target === 'string' ? target : null;
 }
 
+/** The published target of an export entry, or `null` when it publishes none. */
+function publishedTarget(value: unknown): string | null {
+  if (typeof value === 'string') return value;
+  const source = sourceTarget(value);
+  if (source) return source;
+  if (!value || typeof value !== 'object') return null;
+  const target = (value as Record<string, string>).import;
+  return typeof target === 'string' ? target : null;
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -74,14 +84,12 @@ export function createWorkspaceAliasEntries(workspaceRoot: string): Alias[] {
   for (const manifest of workspacePackageManifests(workspaceRoot)) {
     const srcDir = path.join(manifest.dir, 'src');
     for (const [key, value] of Object.entries(manifest.exports)) {
-      const source = sourceTarget(value);
-      if (!source) continue;
-      const resolved = path.join(manifest.dir, source.replace(/^\.\//, ''));
-
       if (key === '.') {
+        const source = sourceTarget(value);
+        if (!source) continue;
         bare.push({
           find: new RegExp(`^${escapeRegExp(manifest.name)}$`),
-          replacement: resolved,
+          replacement: path.join(manifest.dir, source.replace(/^\.\//, '')),
         });
         continue;
       }
@@ -92,6 +100,14 @@ export function createWorkspaceAliasEntries(workspaceRoot: string): Alias[] {
         });
         continue;
       }
+      // A published asset (for example the packaged `./style.css`) has no
+      // source condition; it still owns its specifier, so the exact entry
+      // points at the published target instead of letting the deep-import
+      // pattern rewrite it into the package source directory.
+      const published = publishedTarget(value);
+      const source = sourceTarget(value);
+      if (!published && !source) continue;
+      const resolved = path.join(manifest.dir, (source ?? published!).replace(/^\.\//, ''));
       // The exact entry is anchored so a deeper import (`<pkg>/helpers/x`) is
       // not swallowed by the `<pkg>/helpers` entry.
       exact.push({
