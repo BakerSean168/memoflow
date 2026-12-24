@@ -19,9 +19,9 @@ import { describe, expect, it } from 'vitest';
 {
   /**
    * Phase 2 freezes `packages/transport-contracts/src/execution-context.ts` as the
-   * only `ExecutionContext` body. `context.ts` keeps a deprecated alias only;
-   * the legacy feature-private copy is retired in the adapter rollout. The context
-   * stays metadata-only — no Prisma/repository/business-aggregate fields.
+   * only `ExecutionContext` body. The legacy `context.ts` alias file has been
+   * removed; `execution-context.ts` keeps a deprecated `Context` alias only.
+   * The context stays metadata-only — no Prisma/repository/business-aggregate fields.
    */
   const here = dirname(fileURLToPath(import.meta.url));
 
@@ -79,14 +79,6 @@ import { describe, expect, it } from 'vitest';
       expect(source).toMatch(/export type Context = ExecutionContext;/);
     });
 
-    it('context.ts declares no duplicate interface body — alias only', () => {
-      const source = readFileSync(join(here, 'context.ts'), 'utf8');
-      expect(source).toMatch(/export type Context = ExecutionContext;/);
-      expect(source).not.toMatch(/interface Context\b/);
-      expect(source).not.toMatch(/interface ExecutionContext\b/);
-      expect(source).toContain('@deprecated');
-    });
-
     it('metadata-only forbidden inventory: no transport/auth/business fields', () => {
       const source = readFileSync(join(here, 'execution-context.ts'), 'utf8');
       expect(detectForbiddenContextFields(source)).toEqual([]);
@@ -126,7 +118,7 @@ import { describe, expect, it } from 'vitest';
       expect(index).toContain(
         "export type { ExecutionContext, ExecutionSource, RequestContext } from './execution-context'",
       );
-      expect(index).toContain("export type { Context } from './context'");
+      expect(index).not.toContain("from './context'");
     });
   });
 }

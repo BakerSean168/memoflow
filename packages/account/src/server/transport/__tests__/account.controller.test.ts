@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ok, fail, isOk } from '@memoflow/transport-contracts/result';
 import { AccountController } from '../account.controller';
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { AccountApplicationPort } from '../../application';
 
 // ---------------------------------------------------------------------------
@@ -17,7 +17,7 @@ function createMockApi(): AccountApplicationPort {
   } as unknown as AccountApplicationPort;
 }
 
-const FAKE_CONTEXT: Context = {
+const FAKE_CONTEXT: ExecutionContext = {
   identityId: 'test-identity-123',
   deviceId: 'device-456',
 };

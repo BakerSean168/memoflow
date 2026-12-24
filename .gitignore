@@ -50,6 +50,7 @@ coverage
 
 # Code quality reports
 jscpd-report
+reports/
 reports/quality/
 reports/ci-tasks/
 

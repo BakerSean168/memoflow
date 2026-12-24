@@ -1,7 +1,7 @@
 /** Product Notification controller shared by HTTP and IPC transports. */
 import type { Result } from '@memoflow/transport-contracts/result';
 import { fail, ok } from '@memoflow/transport-contracts/result';
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { NotificationInboxPort } from '../application';
 import { NotificationQuerySchema } from '@memoflow/notification-contracts';
 import type {
@@ -15,14 +15,14 @@ import { formatZodErrors } from '@memoflow/utils/result';
 export class NotificationController {
   constructor(private readonly inbox: NotificationInboxPort) {}
 
-  async create(input: CreateNotificationReq, ctx: Context): Promise<Result<unknown>> {
+  async create(input: CreateNotificationReq, ctx: ExecutionContext): Promise<Result<unknown>> {
     return this.inbox.createNotification({
       ...input,
       identityId: ctx.identityId,
     });
   }
 
-  async list(query: Record<string, unknown>, ctx: Context): Promise<Result<unknown>> {
+  async list(query: Record<string, unknown>, ctx: ExecutionContext): Promise<Result<unknown>> {
     const parsed = NotificationQuerySchema.safeParse(query);
     if (!parsed.success) {
       return fail({
@@ -37,15 +37,15 @@ export class NotificationController {
     });
   }
 
-  async get(id: string, ctx: Context): Promise<Result<unknown>> {
+  async get(id: string, ctx: ExecutionContext): Promise<Result<unknown>> {
     return this.inbox.getNotification(id, ctx.identityId);
   }
 
-  async markAsRead(id: string, ctx: Context): Promise<Result<unknown>> {
+  async markAsRead(id: string, ctx: ExecutionContext): Promise<Result<unknown>> {
     return this.inbox.markAsRead(id, ctx.identityId);
   }
 
-  async markAsUnread(id: string, ctx: Context): Promise<Result<unknown>> {
+  async markAsUnread(id: string, ctx: ExecutionContext): Promise<Result<unknown>> {
     return this.inbox.markAsUnread(id, ctx.identityId);
   }
 
@@ -66,7 +66,7 @@ export class NotificationController {
 
   async batchMarkAsRead(
     input: MarkAsReadBatchReq,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<{ updatedCount: number }>> {
     const result = await this.inbox.batchMarkAsRead(input, ctx.identityId);
     if (!result.ok) return result as Result<{ updatedCount: number }>;
@@ -78,13 +78,13 @@ export class NotificationController {
     return this.inbox.cleanupResolvedNotifications(identityId);
   }
 
-  async getPreferences(ctx: Context): Promise<Result<unknown>> {
+  async getPreferences(ctx: ExecutionContext): Promise<Result<unknown>> {
     return this.inbox.getPreferences(ctx.identityId);
   }
 
   async updatePreferences(
     input: UpdateNotificationPreferenceReq,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<unknown>> {
     return this.inbox.updatePreferences(input, ctx.identityId);
   }
@@ -92,7 +92,7 @@ export class NotificationController {
   async executeAction(
     notificationId: string,
     actionKey: string,
-    ctx: Context,
+    ctx: ExecutionContext,
     snoozeDurationMs?: number,
   ): Promise<Result<ExecuteNotificationActionRes>> {
     return this.inbox.executeAction(notificationId, actionKey, ctx.identityId, snoozeDurationMs);

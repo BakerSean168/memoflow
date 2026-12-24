@@ -1,5 +1,5 @@
 import type { Result } from '@memoflow/transport-contracts/result';
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type {
   ScheduledInvocationDiagnostic,
   ScheduledInvocationDiagnosticQuery,
@@ -9,8 +9,11 @@ import type {
 export interface SchedulerApplicationPort {
   listInvocations(
     query: ScheduledInvocationDiagnosticQuery,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<ScheduledInvocationDiagnostic[]>>;
-  getInvocation(id: string, ctx: Context): Promise<Result<ScheduledInvocationDiagnostic | null>>;
-  listDueInvocations(ctx: Context): Promise<Result<ScheduledInvocationDiagnostic[]>>;
+  getInvocation(
+    id: string,
+    ctx: ExecutionContext,
+  ): Promise<Result<ScheduledInvocationDiagnostic | null>>;
+  listDueInvocations(ctx: ExecutionContext): Promise<Result<ScheduledInvocationDiagnostic[]>>;
 }

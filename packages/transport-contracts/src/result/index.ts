@@ -7,7 +7,6 @@
 export * from './core';
 export * from './public-failure';
 export * from './failure-policy';
-export * from './failure-compat';
 export * from './error-presentation';
 export * from './email-verification';
 

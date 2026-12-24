@@ -2,7 +2,6 @@ import type { TaskGoalProgressRule } from '@memoflow/task-contracts';
 import type { KeyResultCalculationMethod } from '@memoflow/goal-contracts';
 import type {
   ChecklistItemDefinitionDTO,
-  TaskGoalBindingTriggerValue,
   TaskPlanClientDTO,
   TaskPlanSchedule,
 } from '@memoflow/task-contracts';
@@ -18,17 +17,10 @@ export type TaskPlanStateFilter =
   | 'abandoned'
   | 'archived';
 
-export interface TaskGoalContributionViewModel {
-  value: number;
-  trigger: TaskGoalBindingTriggerValue;
-}
-
 export interface TaskGoalBindingViewModel {
   goalId: string;
   keyResultId: string | null;
   progressRule?: TaskGoalProgressRule | null;
-  /** @deprecated Input compatibility only. */
-  contribution?: TaskGoalContributionViewModel;
 }
 
 export interface TaskGoalBindingDisplay {

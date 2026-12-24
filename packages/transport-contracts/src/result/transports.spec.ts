@@ -8,7 +8,6 @@ import {
   fail,
   ok,
   publicFailureToHttpStatus,
-  toLegacyResultError,
 } from './index';
 import { fromHttpResponse, toHttpResponse } from './http';
 import { fromIpcResult, isIpcResultEnvelope, toIpcResult } from './ipc';
@@ -140,7 +139,7 @@ describe('result transport context support', () => {
   it('preserves typed public failure semantics through HTTP and IPC without cause leakage', () => {
     const failure = createPublicFailure(TransportFailureRegistry, 'TEST_UNAVAILABLE', {});
     const result = fail({
-      ...toLegacyResultError(failure, 'Service temporarily unavailable'),
+      ...{ code: failure.code, message: 'Service temporarily unavailable', failure },
       cause: new Error('private provider failure'),
     });
 

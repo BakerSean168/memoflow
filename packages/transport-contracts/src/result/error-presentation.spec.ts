@@ -4,7 +4,6 @@ import {
   FailureCategories,
   createPublicFailure,
   defineFailureRegistry,
-  toLegacyResultError,
 } from './index';
 import { presentErrorMessage } from './error-presentation';
 
@@ -59,7 +58,7 @@ describe('presentErrorMessage', () => {
 
   it('resolves a PublicFailure-shaped error by its code', () => {
     const failure = createPublicFailure(TestFailureRegistry, 'NOT_FOUND', {});
-    const resultError = toLegacyResultError(failure, 'Provider raw message');
+    const resultError = { code: failure.code, message: 'Provider raw message', failure };
     expect(presentErrorMessage(resultError)).toBe('资源不存在');
   });
 });

@@ -34,16 +34,16 @@ import { BusinessRuleViolationError } from '@memoflow/utils/errors';
 
 Available subpaths:
 
-| Subpath                      | Contents                                                                                   |
-| ---------------------------- | ------------------------------------------------------------------------------------------ |
-| `@memoflow/utils/logger`     | `createLogger`, `ILogger`, `LoggerFactory`, `LogLevel`                                     |
-| `@memoflow/utils/domain`     | `Entity`, `AggregateRoot`, `ValueObject`, `eventBus`, `createIdType`                       |
-| `@memoflow/utils/errors`     | `DomainError`, `BusinessRuleViolationError`, `NotFoundError`, `mapInfraErrorToResultError` |
-| `@memoflow/utils/shared`     | `generateUUID`, `toDateOrNull`, `parseJson`, `envConfig`                                   |
-| `@memoflow/utils/result`     | `ok`, `fail`, `Result`, `expressAdapter`, `ipcAdapter`, `RouteRegistrar`                   |
-| `@memoflow/utils/frontend`   | `getEnvironmentConfig`, `LoadingState`, `debounce/throttle`                                |
-| `@memoflow/utils/validation` | `FormValidator`, `BuiltinValidators`                                                       |
-| `@memoflow/utils/lifecycle`  | `InitializationManager`, `InitializationPhase`, `WebInitializationManager`, `ModuleGroup`  |
+| Subpath                      | Contents                                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------------------------- |
+| `@memoflow/utils/logger`     | `createLogger`, `ILogger`, `LoggerFactory`, `LogLevel`                                    |
+| `@memoflow/utils/domain`     | `Entity`, `AggregateRoot`, `ValueObject`, `eventBus`, `createIdType`                      |
+| `@memoflow/utils/errors`     | `DomainError`, `BusinessRuleViolationError`, `NotFoundError`, `mapInfraErrorToFailure`    |
+| `@memoflow/utils/shared`     | `generateUUID`, `toDateOrNull`, `parseJson`, `envConfig`                                  |
+| `@memoflow/utils/result`     | `ok`, `fail`, `Result`, `expressAdapter`, `ipcAdapter`, `RouteRegistrar`                  |
+| `@memoflow/utils/frontend`   | `getEnvironmentConfig`, `LoadingState`, `debounce/throttle`                               |
+| `@memoflow/utils/validation` | `FormValidator`, `BuiltinValidators`                                                      |
+| `@memoflow/utils/lifecycle`  | `InitializationManager`, `InitializationPhase`, `WebInitializationManager`, `ModuleGroup` |
 
 An ESLint `no-restricted-imports` warning enforces this for new code.
 

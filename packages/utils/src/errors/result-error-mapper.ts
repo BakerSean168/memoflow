@@ -1,4 +1,4 @@
-import type { ResultError, StructuredResultError } from '@memoflow/transport-contracts/result';
+import type { StructuredResultError } from '@memoflow/transport-contracts/result';
 import { extractStructuredResultError } from '@memoflow/transport-contracts/result';
 import { createDiagnosticFailure, type MappedResultFailure } from './diagnostic-failure';
 import { mapPrismaError } from './prisma-error-mapper';
@@ -64,22 +64,5 @@ export function mapInfraErrorToFailure(
       statusCode: 500,
     },
     diagnostic: createDiagnosticFailure({ operation, cause: error }),
-  };
-}
-
-/**
- * Legacy mapper preserving the existing ResultError-with-cause behavior.
- *
- * New code must prefer {@link mapInfraErrorToFailure}. This compatibility wrapper
- * remains until all legacy call sites explicitly record diagnostics.
- */
-export function mapInfraErrorToResultError(
-  error: unknown,
-  fallbackMessage = 'Operation failed',
-): ResultError {
-  const mapped = mapInfraErrorToFailure(error, fallbackMessage);
-  return {
-    ...mapped.publicError,
-    cause: mapped.diagnostic?.cause,
   };
 }

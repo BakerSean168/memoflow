@@ -14,7 +14,7 @@ import {
   TaskLabelOwnershipError,
   type ITaskPlanRepository,
 } from '../../../domain/repositories/i-task-plan-repository';
-import { mapInfraErrorToResultError } from '@memoflow/utils/errors';
+import { mapInfraErrorToFailure } from '@memoflow/utils/errors';
 import { OptimisticConcurrencyError } from '../../../domain/errors/optimistic-concurrency.error';
 
 export interface TaskWriteRepositories {
@@ -63,7 +63,8 @@ export function mapTaskWriteErrorToResultError(
     return { code: 'BAD_REQUEST', message: error.message, context: ctx, cause };
   }
 
-  return mapInfraErrorToResultError(error, fallbackMessage);
+  const mapped = mapInfraErrorToFailure(error, fallbackMessage);
+  return { ...mapped.publicError, cause: mapped.diagnostic?.cause };
 }
 
 /** Finish potentially slow cross-module reads before opening the write
