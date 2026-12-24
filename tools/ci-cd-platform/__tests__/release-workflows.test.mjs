@@ -1117,8 +1117,13 @@ function Start-Sleep {
   $script:tick += 1
   if ($script:tick -gt 15) { throw 'The drain did not become quiescent' }
 }
-Stop-And-Drain-MemoFlowProcesses -TimeoutSeconds 5
+$settled = Stop-And-Drain-MemoFlowProcesses -Deadline ([DateTime]::UtcNow.AddSeconds(60))
+if (-not $settled) { throw 'The settled handoff was reported as unsettled' }
 if (-not $script:drained -or $script:tick -lt 5) { throw 'Late installer launch was not drained' }
+
+# An expired deadline is a reported failure, never a second competing timeout.
+$expired = Stop-And-Drain-MemoFlowProcesses -Deadline ([DateTime]::UtcNow.AddSeconds(-1))
+if ($expired -ne $false) { throw 'An expired deadline did not report an unsettled handoff' }
 
 # A different updater is not part of this test process tree.
 function Get-CimInstance {
@@ -1133,7 +1138,7 @@ function Get-CimInstance {
   throw 'CIM denied'
 }
 $rejected = $false
-try { Stop-And-Drain-MemoFlowProcesses -TimeoutSeconds 5 }
+try { Stop-And-Drain-MemoFlowProcesses -Deadline ([DateTime]::UtcNow.AddSeconds(60)) }
 catch { $rejected = $_.Exception.Message -eq 'CIM denied' }
 if (-not $rejected) { throw 'Unavailable process snapshot did not fail closed' }
 Write-Output 'LATE_NSIS_HANDOFF=PASS'
@@ -1154,3 +1159,36 @@ Write-Output 'LATE_NSIS_HANDOFF=PASS'
     }
   },
 );
+
+test('Windows NSIS update gate owns a single deadline and records the handoff installer', async () => {
+  const source = await readRepoFile('apps/desktop/scripts/run-windows-update-e2e.ps1');
+  const drainStart = source.indexOf('function Stop-And-Drain-MemoFlowProcesses');
+  const drainEnd = source.indexOf('function Get-E2EStatus', drainStart);
+  assert.ok(drainStart >= 0 && drainEnd > drainStart);
+  const drain = source.slice(drainStart, drainEnd);
+
+  // The drain must not own a deadline: a nested timeout used to expire before
+  // the silent NSIS update could finish replacing the whole application.
+  assert.doesNotMatch(drain, /TimeoutSeconds/u);
+  assert.doesNotMatch(drain, /throw "MemoFlow installer\/app processes did not settle/u);
+  assert.match(drain, /\[DateTime\]\$Deadline/u);
+  assert.match(drain, /return \$true/u);
+  assert.match(drain, /return \$false/u);
+
+  // The update phase hands its own deadline to the drain, and a reported
+  // failure always becomes one explicit failure exit with diagnostics.
+  assert.match(
+    source,
+    /if \(-not \(Stop-And-Drain-MemoFlowProcesses -Deadline \$handoffDeadline\)\) \{/u,
+  );
+  assert.match(
+    source,
+    /\$handoffDeadline = \$deadline\.AddSeconds\(-\$controlledVerificationSeconds\)/u,
+  );
+  assert.doesNotMatch(source, /Stop-And-Drain-MemoFlowProcesses -TimeoutSeconds/u);
+  assert.doesNotMatch(source, /did not settle within/u);
+  assert.match(source, /NSIS handoff did not settle before the Desktop Update E2E deadline/u);
+  assert.match(source, /-StatusPath \$statusPath/u);
+  assert.match(source, /handoffInstallers/u);
+  assert.match(source, /lastStatus/u);
+});
