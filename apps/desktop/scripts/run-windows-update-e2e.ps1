@@ -92,16 +92,17 @@ function Get-MemoFlowUpdateInstallers {
   })
 }
 
-function Stop-And-Drain-MemoFlowProcesses([int]$TimeoutSeconds = 30) {
-  $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+function Stop-And-Drain-MemoFlowProcesses([DateTime]$Deadline) {
   $emptyPolls = 0
+  $startedAt = [DateTime]::UtcNow
 
-  while ([DateTime]::UtcNow -lt $deadline) {
+  while ([DateTime]::UtcNow -lt $Deadline) {
     # An installer still copying files can launch --updated after two quiet
     # application samples. Wait for it to finish; never kill it mid-install.
     $installers = @(Get-MemoFlowUpdateInstallers)
     if ($installers.Count -gt 0) {
-      Write-Host "[update-e2e] Waiting for NSIS handoff installers=$($installers.Count)"
+      $elapsed = [int](([DateTime]::UtcNow - $startedAt).TotalSeconds)
+      Write-Host "[update-e2e] Waiting for NSIS handoff installers=$($installers.Count) elapsed=${elapsed}s"
       $emptyPolls = 0
       Start-Sleep -Seconds 1
       continue
@@ -112,7 +113,7 @@ function Stop-And-Drain-MemoFlowProcesses([int]$TimeoutSeconds = 30) {
       $emptyPolls += 1
       # Require two quiet samples: NSIS can spawn --updated after the first
       # process exits. A one-shot Stop-Process does not prove the handoff is idle.
-      if ($emptyPolls -ge 2) { return }
+      if ($emptyPolls -ge 2) { return $true }
     }
     else {
       $emptyPolls = 0
@@ -129,7 +130,12 @@ function Stop-And-Drain-MemoFlowProcesses([int]$TimeoutSeconds = 30) {
     Start-Sleep -Seconds 1
   }
 
-  throw "MemoFlow installer/app processes did not settle within $TimeoutSeconds seconds"
+  # The caller owns the single failure exit and writes the process/install
+  # diagnostics. A nested timeout here used to expire long before a silent
+  # NSIS update could finish replacing the whole application, so the drain
+  # never owned a deadline of its own.
+  Write-Host '[update-e2e] NSIS handoff did not settle before the caller deadline'
+  return $false
 }
 
 function Get-E2EStatus([string]$Path) {
@@ -162,7 +168,9 @@ function Write-FailureDiagnostics(
   [string]$Path,
   [string]$InstalledExecutable,
   [System.Diagnostics.Process]$BaseProcess,
-  [Nullable[DateTime]]$BaseExitedAt
+  [Nullable[DateTime]]$BaseExitedAt,
+  [string]$ExpectedVersion = '',
+  [string]$StatusPath = ''
 ) {
   $processes = @()
   try {
@@ -177,6 +185,25 @@ function Write-FailureDiagnostics(
   }
   catch {
     $processes = @()
+  }
+
+  # The handoff installer is the process that decides when the silent NSIS
+  # update finished. Record it explicitly: without this the only evidence of an
+  # unsettled handoff was a bare timeout message.
+  $handoffInstallers = @()
+  try {
+    $handoffInstallers = @(
+      Get-MemoFlowUpdateInstallers |
+        Select-Object ProcessId, Name, ExecutablePath, CommandLine, CreationDate
+    )
+  }
+  catch {
+    $handoffInstallers = @()
+  }
+
+  $lastStatus = $null
+  if (-not [string]::IsNullOrWhiteSpace($StatusPath)) {
+    $lastStatus = Get-E2EStatus $StatusPath
   }
 
   $updaterCacheFiles = @()
@@ -200,12 +227,16 @@ function Write-FailureDiagnostics(
 
   $diagnostics = [ordered]@{
     recordedAt = [DateTime]::UtcNow.ToString('o')
+    expectedVersion = $ExpectedVersion
     installedExecutable = $InstalledExecutable
+    installedExecutableExists = Test-Path -LiteralPath $InstalledExecutable
     installedVersion = Get-InstalledProductVersion $InstalledExecutable
     baseProcessId = if ($null -ne $BaseProcess) { $BaseProcess.Id } else { $null }
     baseProcessHasExited = if ($null -ne $BaseProcess) { $BaseProcess.HasExited } else { $null }
     # PowerShell unwraps a bound Nullable[DateTime] as DateTime; .Value throws under StrictMode.
     baseExitedAt = if ($null -ne $BaseExitedAt) { ([DateTime]$BaseExitedAt).ToUniversalTime().ToString('o') } else { $null }
+    lastStatus = $lastStatus
+    handoffInstallers = $handoffInstallers
     matchingProcesses = $processes
     updaterCacheFiles = $updaterCacheFiles
   }
@@ -279,6 +310,10 @@ $server = Start-Process -FilePath $python -ArgumentList @(
 ) -PassThru -WindowStyle Hidden
 
 $feedUrl = "http://127.0.0.1:$port"
+# The controlled N+1 launch verifies the install receipt after the NSIS
+# handoff settles. This is the window reserved for that verification, and the
+# handoff budget is derived from it.
+$controlledVerificationSeconds = 120
 $baseProcess = $null
 $manualRelaunchCount = 0
 $baseExitedAt = $null
@@ -309,8 +344,11 @@ try {
 
   # If the assisted NSIS template launches the app even for a silent install,
   # terminate that uncontrolled first launch before applying the isolated E2E
-  # userData/feed environment below.
-  Stop-And-Drain-MemoFlowProcesses -TimeoutSeconds 30
+  # userData/feed environment below. The base installer already exited here,
+  # so this phase only waits for the application it may have started.
+  if (-not (Stop-And-Drain-MemoFlowProcesses -Deadline ([DateTime]::UtcNow.AddSeconds(30)))) {
+    throw 'MemoFlow installer/app processes did not settle after the base installation'
+  }
 
   $installedExecutable = Wait-ForInstalledExecutable -TimeoutSeconds 60
   Write-Host "[update-e2e] Installed executable: $installedExecutable"
@@ -326,6 +364,10 @@ try {
   $baseProcess = Start-Process -FilePath $installedExecutable -PassThru
 
   $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+  # The controlled N+1 verification owns a reserved window after the NSIS
+  # handoff settles. Deriving the handoff budget from the single E2E deadline
+  # keeps the drain from starving the verification that proves the update.
+  $handoffDeadline = $deadline.AddSeconds(-$controlledVerificationSeconds)
   while ([DateTime]::UtcNow -lt $deadline) {
     $status = Get-E2EStatus $statusPath
     if ($null -ne $status) {
@@ -366,7 +408,23 @@ try {
           ($now - $baseExitedAt).TotalSeconds -ge 20
         ) {
           Write-Host '[update-e2e] Settling NSIS auto-relaunch before controlled N+1 verification'
-          Stop-And-Drain-MemoFlowProcesses -TimeoutSeconds 30
+          # One deadline for the whole Desktop Update E2E. The silent NSIS
+          # update deletes the old installation and extracts the new one, so the
+          # handoff installer legitimately stays alive far longer than a fixed
+          # 30 second budget allowed; the previous nested deadline expired
+          # before the install could finish and failed with no diagnostics.
+          if (-not (Stop-And-Drain-MemoFlowProcesses -Deadline $handoffDeadline)) {
+            $diagnosticsPath = Join-Path $runtimeRoot 'failure-diagnostics.json'
+            Write-FailureDiagnostics `
+              -Path $diagnosticsPath `
+              -InstalledExecutable $installedExecutable `
+              -BaseProcess $baseProcess `
+              -BaseExitedAt $baseExitedAt `
+              -ExpectedVersion $ExpectedVersion `
+              -StatusPath $statusPath
+            Write-Host "[update-e2e] wrote failure diagnostics: $diagnosticsPath"
+            throw "NSIS handoff did not settle before the Desktop Update E2E deadline of $TimeoutSeconds seconds"
+          }
           $staleCandidateRecoveryAttempted = $true
 
           $candidateEnvironment = @{
@@ -388,12 +446,12 @@ try {
           # A verified candidate writes candidate-verified before quitting;
           # the status check at the top of this loop wins over this branch.
           if ($controlledCandidateProcess.HasExited -and $controlledAge -ge 5) {
-            Write-FailureDiagnostics -Path (Join-Path $runtimeRoot 'failure-diagnostics.json') -InstalledExecutable $installedExecutable -BaseProcess $baseProcess -BaseExitedAt $baseExitedAt
+            Write-FailureDiagnostics -Path (Join-Path $runtimeRoot 'failure-diagnostics.json') -InstalledExecutable $installedExecutable -BaseProcess $baseProcess -BaseExitedAt $baseExitedAt -ExpectedVersion $ExpectedVersion -StatusPath $statusPath
             throw "Controlled N+1 process exited before candidate-verified (pid=$($controlledCandidateProcess.Id))"
           }
-          if ($controlledAge -ge 120) {
-            Write-FailureDiagnostics -Path (Join-Path $runtimeRoot 'failure-diagnostics.json') -InstalledExecutable $installedExecutable -BaseProcess $baseProcess -BaseExitedAt $baseExitedAt
-            throw "Controlled N+1 process did not verify its update receipt within 120 seconds"
+          if ($controlledAge -ge $controlledVerificationSeconds) {
+            Write-FailureDiagnostics -Path (Join-Path $runtimeRoot 'failure-diagnostics.json') -InstalledExecutable $installedExecutable -BaseProcess $baseProcess -BaseExitedAt $baseExitedAt -ExpectedVersion $ExpectedVersion -StatusPath $statusPath
+            throw "Controlled N+1 process did not verify its update receipt within $controlledVerificationSeconds seconds"
           }
         }
       }
@@ -411,7 +469,9 @@ try {
       -Path $diagnosticsPath `
       -InstalledExecutable $installedExecutable `
       -BaseProcess $baseProcess `
-      -BaseExitedAt $baseExitedAt
+      -BaseExitedAt $baseExitedAt `
+      -ExpectedVersion $ExpectedVersion `
+      -StatusPath $statusPath
     Write-Host "[update-e2e] wrote failure diagnostics: $diagnosticsPath"
     throw "Desktop Update E2E did not reach candidate-verified within $TimeoutSeconds seconds"
   }

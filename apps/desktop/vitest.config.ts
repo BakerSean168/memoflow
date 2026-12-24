@@ -41,6 +41,11 @@ export default defineConfig({
     ...(sharedConfig.test ?? {}),
     name: 'desktop',
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    // Match the repository-wide package default (createPackageVitestConfig).
+    // The desktop suites build real SQLite/PowerSync fixtures per test and
+    // run far slower on a loaded Windows CI runner than on a developer
+    // machine, where Vitest's 5 second default expired mid-suite.
+    testTimeout: 10000,
     // Boundary files have one primary owner and are run by the boundary target.
     exclude: [
       'src/main/ipc/**/*.{test,spec}.{ts,tsx}',
