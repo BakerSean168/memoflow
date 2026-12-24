@@ -5,7 +5,7 @@ import {
   type PlannerConflictProjection,
 } from '@memoflow/schedule-contracts';
 import type { TaskOccurrenceClientDTO, TaskPlanClientDTO } from '@memoflow/task-contracts';
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { Result } from '@memoflow/transport-contracts/result';
 import { unwrap } from '@memoflow/transport-contracts/result';
 import { createTimeFacade, type UserTimeContext } from '@memoflow/time';
@@ -27,7 +27,7 @@ export interface PlannerReadAdapterDeps {
   readonly scheduleEvents: {
     listEvents(
       query: { readonly identityId: string; readonly startTime: number; readonly endTime: number },
-      context: Context,
+      context: ExecutionContext,
     ): Promise<Result<unknown>>;
   };
   readonly tasks: {
@@ -49,7 +49,7 @@ export interface PlannerReadAdapterDeps {
   ): readonly PlannerConflictProjection[];
 }
 
-function ownerContext(identityId: string, startedAt: number): Context {
+function ownerContext(identityId: string, startedAt: number): ExecutionContext {
   const requestId = `ai-planner:${identityId}:${startedAt}`;
   return { identityId, requestId, traceId: requestId, startedAt, source: 'system' };
 }

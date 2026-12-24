@@ -1,7 +1,7 @@
 /** Canonical Setting controller shared by HTTP and IPC. */
 import type { Result } from '@memoflow/transport-contracts/result';
 import { fail, ok } from '@memoflow/transport-contracts/result';
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import {
   ExportSettingsSchema,
   ImportSettingsSchema,
@@ -34,11 +34,14 @@ export class SettingController {
     });
   }
 
-  async getPreferenceProfile(ctx: Context): Promise<Result<unknown>> {
+  async getPreferenceProfile(ctx: ExecutionContext): Promise<Result<unknown>> {
     return ok(await this.api.getPreferenceProfile(ctx.identityId));
   }
 
-  async getPreferenceNamespace(namespaceInput: unknown, ctx: Context): Promise<Result<unknown>> {
+  async getPreferenceNamespace(
+    namespaceInput: unknown,
+    ctx: ExecutionContext,
+  ): Promise<Result<unknown>> {
     const parsed = PreferenceNamespaceSchema.safeParse(namespaceInput);
     if (!parsed.success) {
       return fail({ code: 'VALIDATION_ERROR', message: 'Invalid preference namespace' });
@@ -49,7 +52,7 @@ export class SettingController {
   async patchPreferenceNamespace(
     namespaceInput: unknown,
     input: unknown,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<unknown>> {
     const namespace = PreferenceNamespaceSchema.safeParse(namespaceInput);
     const body = PatchPreferenceNamespaceBodySchema.safeParse(input);
@@ -77,7 +80,7 @@ export class SettingController {
   async resetPreferenceNamespace(
     namespaceInput: unknown,
     input: unknown,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<unknown>> {
     const namespace = PreferenceNamespaceSchema.safeParse(namespaceInput);
     const body = ResetPreferenceNamespaceBodySchema.safeParse(input);
@@ -92,7 +95,7 @@ export class SettingController {
     return this.preferenceConflict(result) ? this.conflictResult(result) : ok(result);
   }
 
-  async resetUserPreferences(input: unknown, ctx: Context): Promise<Result<unknown>> {
+  async resetUserPreferences(input: unknown, ctx: ExecutionContext): Promise<Result<unknown>> {
     const body = ResetUserPreferencesBodySchema.safeParse(input);
     if (!body.success) {
       return fail({ code: 'VALIDATION_ERROR', message: 'Invalid preference reset request' });
@@ -101,7 +104,7 @@ export class SettingController {
     return this.preferenceConflict(result) ? this.conflictResult(result) : ok(result);
   }
 
-  async exportSettings(input: unknown, ctx: Context): Promise<Result<unknown>> {
+  async exportSettings(input: unknown, ctx: ExecutionContext): Promise<Result<unknown>> {
     const parsed = ExportSettingsSchema.safeParse(input);
     if (!parsed.success) {
       return fail({
@@ -113,7 +116,7 @@ export class SettingController {
     return ok(await this.api.exportSettings(ctx.identityId));
   }
 
-  async importSettings(input: unknown, ctx: Context): Promise<Result<unknown>> {
+  async importSettings(input: unknown, ctx: ExecutionContext): Promise<Result<unknown>> {
     const parsed = ImportSettingsSchema.safeParse(input);
     if (!parsed.success) {
       return fail({

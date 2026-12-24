@@ -11,7 +11,7 @@
  */
 
 import type { Result } from '@memoflow/transport-contracts/result';
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import { isOk, ok } from '@memoflow/transport-contracts/result';
 import type {
   GetTaskOccurrencesByRangeReq,
@@ -69,7 +69,10 @@ export class TaskOccurrenceController {
   /**
    * Get occurrence by ID
    */
-  async getOccurrence(id: string, ctx: Context): Promise<Result<TaskOccurrenceClientDTO | null>> {
+  async getOccurrence(
+    id: string,
+    ctx: ExecutionContext,
+  ): Promise<Result<TaskOccurrenceClientDTO | null>> {
     return await this.useCases.getTaskOccurrence(id, ctx.identityId);
   }
 
@@ -119,7 +122,7 @@ export class TaskOccurrenceController {
   async completeOccurrence(
     id: string,
     input: CompleteTaskOccurrenceReq,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<TaskOccurrenceClientDTO>> {
     const result = await this.useCases.complete(id, ctx.identityId, input);
     if (!isOk(result)) {
@@ -129,7 +132,10 @@ export class TaskOccurrenceController {
     return ok(result.data.occurrence);
   }
 
-  async uncompleteOccurrence(id: string, ctx: Context): Promise<Result<TaskOccurrenceClientDTO>> {
+  async uncompleteOccurrence(
+    id: string,
+    ctx: ExecutionContext,
+  ): Promise<Result<TaskOccurrenceClientDTO>> {
     const result = await this.useCases.uncomplete(id, ctx.identityId);
     if (!isOk(result)) {
       return result as Result<TaskOccurrenceClientDTO>;
@@ -144,7 +150,7 @@ export class TaskOccurrenceController {
   async skipOccurrence(
     id: string,
     input: SkipTaskOccurrenceReq,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<TaskOccurrenceClientDTO>> {
     const result = await this.useCases.skip(id, ctx.identityId, input);
     if (!isOk(result)) {
@@ -158,7 +164,7 @@ export class TaskOccurrenceController {
   async markOccurrenceMissed(
     id: string,
     input: MarkTaskOccurrenceMissedReq,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<TaskOccurrenceClientDTO>> {
     const result = await this.useCases.markMissed(id, ctx.identityId, input);
     if (!isOk(result)) {
@@ -170,7 +176,10 @@ export class TaskOccurrenceController {
   /**
    * Start occurrence
    */
-  async startOccurrence(id: string, ctx: Context): Promise<Result<TaskOccurrenceClientDTO>> {
+  async startOccurrence(
+    id: string,
+    ctx: ExecutionContext,
+  ): Promise<Result<TaskOccurrenceClientDTO>> {
     return await this.useCases.start(id, ctx.identityId);
   }
 
@@ -178,7 +187,7 @@ export class TaskOccurrenceController {
   async setOccurrenceChecklistItem(
     id: string,
     input: SetTaskOccurrenceChecklistItemReq,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<TaskOccurrenceClientDTO>> {
     const result = await this.useCases.setOccurrenceChecklistItem(id, ctx.identityId, input);
     if (!isOk(result)) return result as Result<TaskOccurrenceClientDTO>;
@@ -189,7 +198,7 @@ export class TaskOccurrenceController {
   async rescheduleOccurrence(
     id: string,
     input: RescheduleTaskInput,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<TaskOccurrenceClientDTO>> {
     return this.useCases.reschedule(id, ctx.identityId, input);
   }
@@ -197,7 +206,7 @@ export class TaskOccurrenceController {
   /**
    * Delete occurrence
    */
-  async deleteOccurrence(id: string, ctx: Context): Promise<Result<null>> {
+  async deleteOccurrence(id: string, ctx: ExecutionContext): Promise<Result<null>> {
     const result = await this.useCases.deleteOccurrence(id, ctx.identityId);
     if (!isOk(result)) {
       return result as Result<null>;

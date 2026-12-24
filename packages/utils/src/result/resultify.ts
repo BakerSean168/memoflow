@@ -1,6 +1,6 @@
 import type { Result } from '@memoflow/transport-contracts/result';
 import { fail, ok } from '@memoflow/transport-contracts/result';
-import { mapInfraErrorToResultError } from '../errors/result-error-mapper';
+import { mapInfraErrorToFailure } from '../errors/result-error-mapper';
 
 /**
  * Runs async work and converts thrown exceptions into Result failures.
@@ -12,6 +12,7 @@ export async function resultify<T>(
   try {
     return ok(await work());
   } catch (error) {
-    return fail(mapInfraErrorToResultError(error, fallbackMessage));
+    const mapped = mapInfraErrorToFailure(error, fallbackMessage);
+    return fail({ ...mapped.publicError, cause: mapped.diagnostic?.cause });
   }
 }

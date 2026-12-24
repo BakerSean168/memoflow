@@ -26,7 +26,7 @@ import type {
   BindToGoalReq,
   AbandonTaskPlanReq,
 } from '@memoflow/task-contracts';
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { GoalId } from '@memoflow/goal-contracts';
 import { IdentityId } from '@memoflow/utils/domain';
 import type { CreateTaskPlanUseCase } from '../application/use-cases/commands/create-task-plan.use-case';
@@ -74,7 +74,7 @@ export class TaskPlanController {
 
   private toTemplateQuery(
     filters: ListTaskPlanFilters | undefined,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): QueryTaskPlansInternal {
     return {
       identityId: IdentityId.of(ctx.identityId),
@@ -93,7 +93,10 @@ export class TaskPlanController {
    * Create new task plan (with Zod validation)
    * Identity is injected from Context, not from request payload
    */
-  async createPlan(input: CreateTaskPlanReq, ctx: Context): Promise<Result<CreateTaskPlanRes>> {
+  async createPlan(
+    input: CreateTaskPlanReq,
+    ctx: ExecutionContext,
+  ): Promise<Result<CreateTaskPlanRes>> {
     // Assemble internal input with identityId from Context
     const createInput: CreateTaskPlanInput = {
       identityId: IdentityId.of(ctx.identityId),
@@ -121,7 +124,7 @@ export class TaskPlanController {
   /**
    * Get plan by ID
    */
-  async getPlan(id: string, ctx: Context): Promise<Result<TaskPlanClientDTO | null>> {
+  async getPlan(id: string, ctx: ExecutionContext): Promise<Result<TaskPlanClientDTO | null>> {
     const result = await this.useCases.getPlan(id, ctx.identityId);
 
     if (!isOk(result)) {
@@ -137,7 +140,7 @@ export class TaskPlanController {
    */
   async listPlans(
     filters: ListTaskPlanFilters | undefined,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<{ plans: TaskPlanClientDTO[]; total: number }>> {
     const result = await this.useCases.listPlans(this.toTemplateQuery(filters, ctx));
 
@@ -158,7 +161,7 @@ export class TaskPlanController {
   async updatePlan(
     id: string,
     input: UpdateTaskPlanReq,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<TaskPlanClientDTO>> {
     return await this.useCases.updatePlan(id, ctx.identityId, {
       name: input.name,
@@ -176,7 +179,7 @@ export class TaskPlanController {
   /**
    * Delete plan
    */
-  async deletePlan(id: string, ctx: Context): Promise<Result<null>> {
+  async deletePlan(id: string, ctx: ExecutionContext): Promise<Result<null>> {
     const result = await this.useCases.deletePlan(id, ctx.identityId);
     if (!isOk(result)) {
       return result as Result<null>;
@@ -188,7 +191,7 @@ export class TaskPlanController {
   /**
    * Activate plan
    */
-  async activatePlan(id: string, ctx: Context): Promise<Result<TaskPlanClientDTO>> {
+  async activatePlan(id: string, ctx: ExecutionContext): Promise<Result<TaskPlanClientDTO>> {
     const result = await this.useCases.activatePlan(id, ctx.identityId);
 
     if (!isOk(result)) {
@@ -201,7 +204,7 @@ export class TaskPlanController {
   /**
    * Pause plan
    */
-  async pausePlan(id: string, ctx: Context): Promise<Result<TaskPlanClientDTO>> {
+  async pausePlan(id: string, ctx: ExecutionContext): Promise<Result<TaskPlanClientDTO>> {
     const result = await this.useCases.pausePlan(id, ctx.identityId);
 
     if (!isOk(result)) {
@@ -214,14 +217,14 @@ export class TaskPlanController {
   /**
    * Archive plan
    */
-  async archivePlan(id: string, ctx: Context): Promise<Result<TaskPlanClientDTO>> {
+  async archivePlan(id: string, ctx: ExecutionContext): Promise<Result<TaskPlanClientDTO>> {
     return await this.useCases.archivePlan(id, ctx.identityId);
   }
 
   async abandonPlan(
     id: string,
     request: AbandonTaskPlanReq,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<TaskPlanClientDTO>> {
     return await this.useCases.abandonPlan(id, ctx.identityId, request);
   }
@@ -232,7 +235,7 @@ export class TaskPlanController {
   async generateOccurrences(
     id: string,
     input: GenerateOccurrencesReq,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<TaskOccurrenceClientDTO[]>> {
     return await this.useCases.generateOccurrences(id, ctx.identityId, input);
   }
@@ -242,7 +245,7 @@ export class TaskPlanController {
    */
   async getOccurrencesByPlan(
     planId: string,
-    ctx: Context,
+    ctx: ExecutionContext,
     range?: TaskPlanOccurrencesQuery,
   ): Promise<Result<TaskOccurrenceClientDTO[]>> {
     const result = await this.useCases.listOccurrencesByPlan(planId, ctx.identityId);
@@ -276,7 +279,7 @@ export class TaskPlanController {
   async bindToGoal(
     id: string,
     input: BindToGoalReq,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<TaskPlanClientDTO>> {
     return await this.useCases.bindToGoal(id, ctx.identityId, input);
   }
@@ -284,7 +287,7 @@ export class TaskPlanController {
   /**
    * Unbind plan from goal
    */
-  async unbindFromGoal(id: string, ctx: Context): Promise<Result<TaskPlanClientDTO>> {
+  async unbindFromGoal(id: string, ctx: ExecutionContext): Promise<Result<TaskPlanClientDTO>> {
     return await this.useCases.unbindFromGoal(id, ctx.identityId);
   }
 }

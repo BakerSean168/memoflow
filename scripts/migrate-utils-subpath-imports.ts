@@ -67,7 +67,6 @@ map('@memoflow/utils/errors', [
   'mapPrismaError',
   'PrismaErrorMapping',
   'isPrismaError',
-  'mapInfraErrorToResultError',
 ]);
 
 // Shared

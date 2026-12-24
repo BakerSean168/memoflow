@@ -1,5 +1,5 @@
 import type { Result } from '@memoflow/transport-contracts/result';
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { OperationTimelineEntry, OperationAuditRecord } from '@memoflow/operations-contracts';
 import type {
   CompleteKnowledgeRepositoryInstallationReq,
@@ -46,11 +46,11 @@ import type {
  */
 export interface RepositoryApplicationPort {
   startKnowledgeRepositoryInstallation(
-    ctx: Context,
+    ctx: ExecutionContext,
     request: StartKnowledgeRepositoryInstallationReq,
   ): Promise<Result<StartKnowledgeRepositoryInstallationRes>>;
   completeKnowledgeRepositoryInstallation(
-    ctx: Context,
+    ctx: ExecutionContext,
     request: CompleteKnowledgeRepositoryInstallationReq,
   ): Promise<Result<CompleteKnowledgeRepositoryInstallationRes>>;
   receiveGithubInstallationSetup(request: {
@@ -65,82 +65,82 @@ export interface RepositoryApplicationPort {
     >
   >;
   getKnowledgeRepositoryInstallationIntentStatus(
-    ctx: Context,
+    ctx: ExecutionContext,
     intentId: string,
   ): Promise<Result<KnowledgeRepositoryInstallationIntentStatusResponse>>;
   finalizeKnowledgeRepositoryInstallationIntent(
-    ctx: Context,
+    ctx: ExecutionContext,
     intentId: string,
   ): Promise<Result<CompleteKnowledgeRepositoryInstallationRes>>;
   listKnowledgeRepositoryConnections(
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<ListKnowledgeRepositoryConnectionsRes>>;
   refreshKnowledgeRepositoryObservation(
-    ctx: Context,
+    ctx: ExecutionContext,
     connectionId: string,
   ): Promise<Result<KnowledgeRemoteBindingClientDTO>>;
   connectKnowledgeRepository(
-    ctx: Context,
+    ctx: ExecutionContext,
     request: CreateKnowledgeRepositoryConnectionReq,
   ): Promise<Result<KnowledgeRemoteBindingClientDTO>>;
   disconnectKnowledgeRepository(
-    ctx: Context,
+    ctx: ExecutionContext,
     connectionId: string,
     purgeCloudData?: boolean,
   ): Promise<Result<DisconnectKnowledgeRepositoryConnectionRes>>;
   issueDesktopKnowledgeRepositoryToken(
-    ctx: Context,
+    ctx: ExecutionContext,
     connectionId: string,
   ): Promise<Result<KnowledgeRepositoryInstallationTokenRes>>;
   previewKnowledgeRepositoryReconciliation(
-    ctx: Context,
+    ctx: ExecutionContext,
     connectionId: string,
     request: PreviewKnowledgeRepositoryReconciliationReq,
   ): Promise<Result<KnowledgeRepositoryReconciliationPreview>>;
   confirmKnowledgeRepositoryHead(
-    ctx: Context,
+    ctx: ExecutionContext,
     connectionId: string,
     request: ConfirmKnowledgeRepositoryHeadReq,
   ): Promise<Result<KnowledgeRemoteBindingClientDTO>>;
   listKnowledgeNoteProjections(
-    ctx: Context,
+    ctx: ExecutionContext,
     request: ListKnowledgeNoteProjectionsReq,
   ): Promise<Result<KnowledgeNoteProjectionListResponse>>;
   listReferenceableKnowledgeDocuments(
-    ctx: Context,
+    ctx: ExecutionContext,
     request: ListReferenceableKnowledgeDocumentsReq,
   ): Promise<Result<ReferenceableKnowledgeDocumentListResponse>>;
   listKnowledgeNoteTree(
-    ctx: Context,
+    ctx: ExecutionContext,
     request: ListKnowledgeNoteTreeReq,
   ): Promise<Result<KnowledgeNoteTreeResponse>>;
   resolveKnowledgeNoteReference(
-    ctx: Context,
+    ctx: ExecutionContext,
     request: ResolveKnowledgeNoteReferenceReq,
   ): Promise<Result<KnowledgeNoteProjectionClientDTO>>;
   getKnowledgeNoteProjection(
-    ctx: Context,
+    ctx: ExecutionContext,
     projectionId: string,
   ): Promise<Result<KnowledgeNoteProjectionClientDTO>>;
   getKnowledgeNoteLinkGraph(
-    ctx: Context,
+    ctx: ExecutionContext,
     projectionId: string,
     request: GetKnowledgeNoteLinkGraphReq,
   ): Promise<Result<KnowledgeNoteLinkGraphResponse>>;
   listKnowledgeAttachmentProjections(
-    ctx: Context,
+    ctx: ExecutionContext,
     request: ListKnowledgeAttachmentProjectionsReq,
   ): Promise<Result<KnowledgeAttachmentProjectionListResponse>>;
   getKnowledgeAttachmentContent(
-    ctx: Context,
+    ctx: ExecutionContext,
     projectionId: string,
   ): Promise<Result<KnowledgeAttachmentContentResponse>>;
   createConfirmedKnowledgeNote(
-    ctx: Context,
+    ctx: ExecutionContext,
     request: CreateConfirmedKnowledgeNoteReq,
   ): Promise<Result<CreateConfirmedKnowledgeNoteResponse>>;
   adoptKnowledgeDocument(
-    ctx: Context,
+    ctx: ExecutionContext,
     request: AdoptKnowledgeDocumentReq,
   ): Promise<Result<AdoptKnowledgeDocumentResponse>>;
   ingestGithubWebhook(request: {
@@ -150,18 +150,18 @@ export interface RepositoryApplicationPort {
     rawBody: string;
   }): Promise<Result<{ accepted: boolean; duplicate: boolean; reason?: string }>>;
   listKnowledgeWriteRequests(
-    ctx: Context,
+    ctx: ExecutionContext,
     request: ListKnowledgeWriteRequestsReq,
   ): Promise<Result<ListKnowledgeWriteRequestsRes>>;
   replayKnowledgeWriteRequestProjection(
-    ctx: Context,
+    ctx: ExecutionContext,
     writeRequestId: string,
   ): Promise<Result<KnowledgeWriteRequestReplayResponse>>;
   /** W7: 按 identity 查询 knowledge projection operation timeline */
-  queryKnowledgeTimeline(ctx: Context): Promise<Result<OperationTimelineEntry[]>>;
+  queryKnowledgeTimeline(ctx: ExecutionContext): Promise<Result<OperationTimelineEntry[]>>;
   /** W7: 查询操作审计记录（actor 最小权限） */
   getOperationAudit(
-    ctx: Context,
+    ctx: ExecutionContext,
     request?: { source?: string; operationId?: string; limit?: number },
   ): Promise<Result<OperationAuditRecord[]>>;
 }

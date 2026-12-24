@@ -7,7 +7,7 @@
 
 import type { Result } from '@memoflow/transport-contracts/result';
 import { fail, ok } from '@memoflow/transport-contracts/result';
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { ScheduleEventApplicationPort } from '../application';
 import {
   CreateScheduleRequestSchema,
@@ -23,7 +23,7 @@ import { formatZodErrors } from '@memoflow/utils/result';
 export class ScheduleEventController {
   constructor(private readonly api: ScheduleEventApplicationPort) {}
 
-  async create(input: unknown, ctx: Context): Promise<Result<unknown>> {
+  async create(input: unknown, ctx: ExecutionContext): Promise<Result<unknown>> {
     const parsed = CreateScheduleRequestSchema.safeParse(input);
     if (!parsed.success) {
       return fail({
@@ -40,15 +40,18 @@ export class ScheduleEventController {
     return this.api.createEvent(parsed.data, ctx);
   }
 
-  async get(id: string, ctx: Context): Promise<Result<unknown>> {
+  async get(id: string, ctx: ExecutionContext): Promise<Result<unknown>> {
     return this.api.getEvent(id, ctx);
   }
 
-  async getAll(ctx: Context): Promise<Result<unknown>> {
+  async getAll(ctx: ExecutionContext): Promise<Result<unknown>> {
     return this.api.listAllEvents(ctx);
   }
 
-  async getByTimeRange(query: Record<string, unknown>, ctx: Context): Promise<Result<unknown>> {
+  async getByTimeRange(
+    query: Record<string, unknown>,
+    ctx: ExecutionContext,
+  ): Promise<Result<unknown>> {
     const startTime = Number(query.startTime);
     const endTime = Number(query.endTime);
 
@@ -68,7 +71,7 @@ export class ScheduleEventController {
     return this.api.listEvents(internalQuery, ctx);
   }
 
-  async update(id: string, input: unknown, ctx: Context): Promise<Result<unknown>> {
+  async update(id: string, input: unknown, ctx: ExecutionContext): Promise<Result<unknown>> {
     const parsed = UpdateScheduleRequestSchema.safeParse(input);
     if (!parsed.success) {
       return fail({
@@ -80,7 +83,7 @@ export class ScheduleEventController {
     return this.api.updateEvent(id, parsed.data, ctx);
   }
 
-  async delete(id: string, input: unknown, ctx: Context): Promise<Result<null>> {
+  async delete(id: string, input: unknown, ctx: ExecutionContext): Promise<Result<null>> {
     const parsed = DeleteScheduleRequestSchema.safeParse(input);
     if (!parsed.success) {
       return fail({
@@ -94,11 +97,11 @@ export class ScheduleEventController {
     return ok(null);
   }
 
-  async getConflicts(id: string, ctx: Context): Promise<Result<unknown>> {
+  async getConflicts(id: string, ctx: ExecutionContext): Promise<Result<unknown>> {
     return this.api.getConflicts(id, ctx);
   }
 
-  async detectConflicts(input: unknown, ctx: Context): Promise<Result<unknown>> {
+  async detectConflicts(input: unknown, ctx: ExecutionContext): Promise<Result<unknown>> {
     const parsed = DetectConflictsRequestSchema.safeParse(input);
     if (!parsed.success) {
       return fail({
@@ -118,7 +121,10 @@ export class ScheduleEventController {
     return this.api.detectConflicts(internalQuery);
   }
 
-  async createWithConflictDetection(input: unknown, ctx: Context): Promise<Result<unknown>> {
+  async createWithConflictDetection(
+    input: unknown,
+    ctx: ExecutionContext,
+  ): Promise<Result<unknown>> {
     const parsed = CreateScheduleRequestSchema.safeParse(input);
     if (!parsed.success) {
       return fail({
@@ -130,7 +136,11 @@ export class ScheduleEventController {
     return this.api.createEventWithConflictDetection(parsed.data, ctx);
   }
 
-  async resolveConflict(id: string, input: unknown, ctx: Context): Promise<Result<unknown>> {
+  async resolveConflict(
+    id: string,
+    input: unknown,
+    ctx: ExecutionContext,
+  ): Promise<Result<unknown>> {
     const parsed = ResolveConflictRequestSchema.safeParse(input);
     if (!parsed.success) {
       return fail({

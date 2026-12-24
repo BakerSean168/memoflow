@@ -78,13 +78,6 @@ const ipcWorkspaceAliasEntries = [
     ),
   },
   {
-    find: '@memoflow/transport-contracts/result/failure-compat',
-    replacement: resolve(
-      import.meta.dirname,
-      '../../packages/transport-contracts/src/result/failure-compat.ts',
-    ),
-  },
-  {
     find: '@memoflow/transport-contracts/result/failure-policy',
     replacement: resolve(
       import.meta.dirname,

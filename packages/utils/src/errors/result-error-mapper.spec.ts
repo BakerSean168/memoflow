@@ -5,11 +5,10 @@ import {
   ResultErrorException,
   createPublicFailure,
   defineFailureRegistry,
-  toLegacyResultError,
 } from '@memoflow/transport-contracts/result';
 import type { ILogger } from '@memoflow/shared-primitives';
 import { recordDiagnosticFailure } from './diagnostic-failure';
-import { mapInfraErrorToFailure, mapInfraErrorToResultError } from './result-error-mapper';
+import { mapInfraErrorToFailure } from './result-error-mapper';
 
 const TestFailureRegistry = defineFailureRegistry({
   TEST_PROVIDER_UNAVAILABLE: {
@@ -50,7 +49,13 @@ describe('mapInfraErrorToFailure', () => {
   it('preserves a typed public failure while keeping its cause internal', () => {
     const failure = createPublicFailure(TestFailureRegistry, 'TEST_PROVIDER_UNAVAILABLE', {});
     const cause = new Error('upstream TLS diagnostics');
-    const legacy = toLegacyResultError(failure, 'Provider unavailable');
+    const legacy = {
+      code: failure.code,
+      message: 'Provider unavailable',
+      failure,
+      details: undefined,
+      context: undefined,
+    };
     const mapped = mapInfraErrorToFailure(
       new ResultErrorException(
         legacy.message,
@@ -98,18 +103,6 @@ describe('mapInfraErrorToFailure', () => {
         providerCode: 'P2002',
       }),
     );
-  });
-
-  it('keeps the legacy mapper behavior for unmigrated callers', () => {
-    const cause = new Error('legacy cause');
-    const mapped = mapInfraErrorToResultError(cause, 'Safe failure');
-
-    expect(mapped).toEqual({
-      code: 'INTERNAL_ERROR',
-      message: 'Safe failure',
-      statusCode: 500,
-      cause,
-    });
   });
 });
 

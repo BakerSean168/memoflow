@@ -22,7 +22,6 @@ export default createTsupConfig({
     'src/result/core.ts',
     'src/result/email-verification.ts',
     'src/result/error-presentation.ts',
-    'src/result/failure-compat.ts',
     'src/result/failure-policy.ts',
     'src/result/http.ts',
     'src/result/ipc.ts',

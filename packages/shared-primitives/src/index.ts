@@ -1,4 +1,4 @@
-export type { Instant, InstantMs } from './instant';
+export type { Instant } from './instant';
 export type { TransferDate } from './transfer-date';
 export * from './ymd';
 export type { Hm } from './hm';

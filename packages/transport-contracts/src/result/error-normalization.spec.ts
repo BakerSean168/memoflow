@@ -5,7 +5,6 @@ import {
   createPublicFailure,
   defineFailureRegistry,
   strictFailureDetails,
-  toLegacyResultError,
 } from './index';
 import { z } from 'zod';
 import { normalizeResultError, translateResultErrorMessage } from './error-presentation';
@@ -29,7 +28,7 @@ describe('typed Result error compatibility', () => {
   it('preserves a valid public failure and treats its code as canonical', () => {
     const failure = createPublicFailure(AuthFailureRegistry, 'AUTH_INVALID_CREDENTIALS', {});
     const normalized = normalizeResultError({
-      ...toLegacyResultError(failure, 'Safe fallback'),
+      ...{ code: failure.code, message: 'Safe fallback', failure },
       code: 'UNAUTHORIZED',
     });
 
@@ -55,7 +54,7 @@ describe('typed Result error compatibility', () => {
     });
 
     expect(
-      translateResultErrorMessage(toLegacyResultError(failure, 'Fallback'), t, {
+      translateResultErrorMessage({ code: failure.code, message: 'Fallback', failure }, t, {
         scope: 'auth',
       }),
     ).toBe('Retry after 5000');

@@ -13,8 +13,3 @@
  * `assertInstant`, finite checks).
  */
 export type Instant = number;
-
-/**
- * @deprecated Use Instant. Alias retained for docs migration only.
- */
-export type InstantMs = Instant;

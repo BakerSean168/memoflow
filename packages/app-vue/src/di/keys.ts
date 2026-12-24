@@ -300,43 +300,6 @@ export const MOBILE_PAIRING_HANDSHAKE_KEY: InjectionKey<MobilePairingHandshakePo
   Symbol('MobilePairingHandshake');
 
 /**
- * @deprecated Legacy v1 store port shape kept only for existing host/test doubles
- * that have not migrated to `MobilePairingSessionStore`. New production code
- * must use `MOBILE_PAIRING_STORE_KEY` / `MobilePairingSessionStore`.
- */
-export interface MobilePairingCredentialRecord {
-  readonly version: 1;
-  readonly baseUrl: string;
-  readonly environmentId: string;
-  readonly identityId: string;
-  readonly profileId: string;
-  readonly grantId: string;
-  readonly credential: string;
-  readonly label?: string;
-  readonly expiresAt: string;
-}
-
-/** @deprecated Use `MobilePairingSessionStore`. */
-export interface MobilePairingCredentialStore {
-  load(baseUrl: string, profile?: string): Promise<MobilePairingCredentialRecord | null>;
-  save(record: MobilePairingInviteLikeRecord, profile?: string): Promise<void>;
-  clear(baseUrl: string, profile?: string): Promise<void>;
-  clearAll(): Promise<void>;
-}
-
-/** Save input accepted by the legacy store port; hosts normalize it to a record. */
-export interface MobilePairingInviteLikeRecord {
-  readonly baseUrl: string;
-  readonly environmentId: string;
-  readonly identityId: string;
-  readonly profileId: string;
-  readonly grantId: string;
-  readonly credential: string;
-  readonly label?: string;
-  readonly expiresAt: string;
-}
-
-/**
  * 手机 AI 配对码解析端口（#1690 B2-b）。宿主（web / Capacitor 壳）注入严格
  * 校验实现；返回的失败分为格式错误 / 已过期 / 字段缺失，页面据此给出明确原因。
  */

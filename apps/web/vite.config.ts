@@ -82,10 +82,6 @@ const webDevWorkspaceEntries = [
   ],
   ['@memoflow/transport-contracts/result/core', 'packages/transport-contracts/src/result/core.ts'],
   [
-    '@memoflow/transport-contracts/result/failure-compat',
-    'packages/transport-contracts/src/result/failure-compat.ts',
-  ],
-  [
     '@memoflow/transport-contracts/result/failure-policy',
     'packages/transport-contracts/src/result/failure-policy.ts',
   ],

@@ -1,4 +1,4 @@
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { ScheduledInvocationDiagnosticQuery } from '@memoflow/schedule-contracts';
 import type { SchedulerApplicationPort } from '../application';
 
@@ -6,15 +6,15 @@ import type { SchedulerApplicationPort } from '../application';
 export class SchedulerController {
   constructor(private readonly api: SchedulerApplicationPort) {}
 
-  listInvocations(query: ScheduledInvocationDiagnosticQuery, ctx: Context) {
+  listInvocations(query: ScheduledInvocationDiagnosticQuery, ctx: ExecutionContext) {
     return this.api.listInvocations(query, ctx);
   }
 
-  getInvocation(id: string, ctx: Context) {
+  getInvocation(id: string, ctx: ExecutionContext) {
     return this.api.getInvocation(id, ctx);
   }
 
-  listDueInvocations(ctx: Context) {
+  listDueInvocations(ctx: ExecutionContext) {
     return this.api.listDueInvocations(ctx);
   }
 }

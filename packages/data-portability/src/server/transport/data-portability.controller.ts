@@ -6,7 +6,7 @@
 
 import type { Result } from '@memoflow/transport-contracts/result';
 import { fail, ok } from '@memoflow/transport-contracts/result';
-import type { Context } from '@memoflow/transport-contracts';
+import type { ExecutionContext } from '@memoflow/transport-contracts';
 import {
   ExportServerHeldDataDisclosureReqSchema,
   ExportPortableDataV3ReqSchema,
@@ -26,7 +26,7 @@ export class DataPortabilityController {
 
   async exportPortableDataV3(
     input: unknown,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<ExportPortableDataV3Res>> {
     const parsed = ExportPortableDataV3ReqSchema.safeParse(input);
     if (!parsed.success) {
@@ -41,7 +41,7 @@ export class DataPortabilityController {
 
   async dryRunPortableDataV3(
     input: unknown,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<PortableDataV3ImportRes>> {
     const parsed = PortableDataV3ImportReqSchema.safeParse(input);
     if (!parsed.success) {
@@ -56,7 +56,7 @@ export class DataPortabilityController {
 
   async applyPortableDataV3(
     input: unknown,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<PortableDataV3ImportRes>> {
     const parsed = PortableDataV3ImportReqSchema.safeParse(input);
     if (!parsed.success) {
@@ -75,7 +75,7 @@ export class ServerHeldDataDisclosureController {
 
   async exportServerHeldDataDisclosure(
     input: unknown,
-    ctx: Context,
+    ctx: ExecutionContext,
   ): Promise<Result<ExportServerHeldDataDisclosureRes>> {
     const parsed = ExportServerHeldDataDisclosureReqSchema.safeParse(input);
     if (!parsed.success) {
