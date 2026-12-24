@@ -25,11 +25,10 @@ const configPath = path.join(workspaceRoot, '.oxlintrc.json');
 function formatConfig(file) {
   const require = createRequire(import.meta.url);
   const packageRoot = path.dirname(require.resolve('oxfmt/package.json'));
-  const result = spawnSync(
-    process.execPath,
-    [path.join(packageRoot, 'bin', 'oxfmt'), file],
-    { cwd: workspaceRoot, encoding: 'utf8' },
-  );
+  const result = spawnSync(process.execPath, [path.join(packageRoot, 'bin', 'oxfmt'), file], {
+    cwd: workspaceRoot,
+    encoding: 'utf8',
+  });
   if (result.status !== 0) {
     console.warn(
       `[oxlint-boundary] formatter did not run cleanly; run \`node ./tools/quality/fmt.mjs --write\` before committing`,

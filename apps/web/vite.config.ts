@@ -7,7 +7,7 @@ import path from 'node:path';
 import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 import {
   createUiVueRootAliasEntries,
-  createWorkspaceResolveOptions,
+  createWorkspaceAliasEntries,
 } from '../../workspace-resolution.ts';
 
 /**
@@ -97,6 +97,7 @@ export default defineConfig(({ mode, command }) => {
   // condition points every subpath at its source entrypoint. Only the shared UI
   // library's `@/` root aliases stay explicit.
   const resolveAliases = [
+    ...createWorkspaceAliasEntries(workspaceRoot),
     ...(isDev ? createUiVueRootAliasEntries(workspaceRoot) : []),
     {
       find: '@',
@@ -161,7 +162,9 @@ export default defineConfig(({ mode, command }) => {
     root: configDir,
     envDir: workspaceRoot,
     envPrefix: 'VITE_',
-    ...createWorkspaceResolveOptions(resolveAliases),
+    resolve: {
+      alias: resolveAliases,
+    },
     plugins: [
       vue({
         template: {

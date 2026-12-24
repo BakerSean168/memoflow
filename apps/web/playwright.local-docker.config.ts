@@ -10,7 +10,7 @@ if (!webOrigin || !apiOrigin) {
 }
 
 export default defineConfig({
-  tsconfig: '../../tsconfig.workspace-src.json',
+  tsconfig: '../../tsconfig.workspace-playwright.json',
   testDir: './e2e',
   testMatch: [
     '**/authentication/auth-login.spec.ts',

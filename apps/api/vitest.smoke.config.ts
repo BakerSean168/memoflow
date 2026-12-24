@@ -3,16 +3,19 @@ import { defineConfig } from 'vitest/config';
 import path from 'node:path';
 import { createVitestReportConfig } from '../../vitest.shared.ts';
 import { domainResolveAtAlias } from '../../vitest.workspace-helpers';
-import { createWorkspaceResolveOptions } from '../../workspace-resolution.ts';
+import { createWorkspaceAliasEntries } from '../../workspace-resolution.ts';
 
 export default defineConfig({
   plugins: [domainResolveAtAlias],
-  ...createWorkspaceResolveOptions([
-    {
-      find: /^@\/(.+)/,
-      replacement: path.resolve(import.meta.dirname, '../../packages/task/src/$1'),
-    },
-  ]),
+  resolve: {
+    alias: [
+      ...createWorkspaceAliasEntries(path.resolve(import.meta.dirname, '../..')),
+      {
+        find: /^@\/(.+)/,
+        replacement: path.resolve(import.meta.dirname, '../../packages/task/src/$1'),
+      },
+    ],
+  },
   test: {
     // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
     clearMocks: false,

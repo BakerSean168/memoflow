@@ -23,10 +23,12 @@
       "{workspaceRoot}/tsconfig.base.json",
       "{workspaceRoot}/tsconfig.workspace-src.json",
       "{workspaceRoot}/tsconfig.workspace-dist.json",
+      "{workspaceRoot}/tsconfig.workspace-playwright.json",
       "{workspaceRoot}/vitest.shared.ts",
       "{workspaceRoot}/vitest.workspace-helpers.ts",
       "{workspaceRoot}/workspace-resolution.ts",
       "{workspaceRoot}/tools/build/tsup.base.config.ts",
+      "{workspaceRoot}/tools/build/generate-workspace-paths.mjs",
       "{workspaceRoot}/package.json",
       "{workspaceRoot}/pnpm-workspace.yaml"
     ]

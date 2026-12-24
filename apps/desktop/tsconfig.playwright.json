@@ -1,5 +1,5 @@
 {
-  "extends": "../../tsconfig.workspace-src.json",
+  "extends": "../../tsconfig.workspace-playwright.json",
   "compilerOptions": {
     // Playwright applies paths to .mts importers only when allowJs is enabled.
     "allowJs": true

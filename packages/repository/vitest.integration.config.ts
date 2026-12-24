@@ -5,13 +5,18 @@ import {
   createPackageRootAliasEntries,
   domainResolveAtAlias,
 } from '../../vitest.workspace-helpers';
-import { createWorkspaceResolveOptions } from '../../workspace-resolution.ts';
+import { createWorkspaceAliasEntries } from '../../workspace-resolution.ts';
 import { createVitestReportConfig } from '../../vitest.shared.ts';
 import { createIntegrationTestEnv } from '../test-utils/src/setup/database';
 
 export default defineConfig({
   plugins: [domainResolveAtAlias],
-  ...createWorkspaceResolveOptions(createPackageRootAliasEntries(import.meta.dirname)),
+  resolve: {
+    alias: [
+      ...createWorkspaceAliasEntries(path.resolve(import.meta.dirname, '../..')),
+      ...createPackageRootAliasEntries(import.meta.dirname),
+    ],
+  },
   test: {
     // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
     clearMocks: false,

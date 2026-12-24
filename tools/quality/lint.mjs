@@ -327,9 +327,7 @@ export async function runHybridLint({
   execute = runChild,
 } = {}) {
   const config = JSON.parse(await readFile(path.join(workspaceRoot, '.oxlintrc.json'), 'utf8'));
-  console.log(
-    `[Oxlint policy] ${checkBoundaryPolicy(config)} dependency constraints verified`,
-  );
+  console.log(`[Oxlint policy] ${checkBoundaryPolicy(config)} dependency constraints verified`);
 
   // ESLint's Nx rule reads the on-disk graph synchronously. Starting it while
   // Oxlint is still building that graph can skip rules or leave a partial locator.

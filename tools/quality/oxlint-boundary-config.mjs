@@ -58,9 +58,7 @@ function isBoundaryOverride(entry) {
  */
 export function applyBoundaryPolicy(config) {
   const overrides = config.overrides ?? [];
-  const expected = new Map(
-    buildBoundaryOverrides().map((entry) => [filesKey(entry.files), entry]),
-  );
+  const expected = new Map(buildBoundaryOverrides().map((entry) => [filesKey(entry.files), entry]));
   const seen = new Set();
 
   const next = [];
@@ -101,10 +99,7 @@ export function checkBoundaryPolicy(config, policy = {}) {
     Array.isArray(base?.depConstraints) && base.depConstraints.length > 0,
     'Missing canonical Nx boundary constraints',
   );
-  assert(
-    config.jsPlugins?.includes(BOUNDARY_PLUGIN),
-    'Missing Nx Oxlint boundary bridge',
-  );
+  assert(config.jsPlugins?.includes(BOUNDARY_PLUGIN), 'Missing Nx Oxlint boundary bridge');
   assert.deepEqual(
     config.rules?.[BOUNDARY_RULE],
     ['error', base],

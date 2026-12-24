@@ -3,7 +3,7 @@ import { defineConfig, mergeConfig } from 'vitest/config';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Alias, UserConfig } from 'vite';
-import { workspaceClientConditions, workspaceServerConditions } from './workspace-resolution.ts';
+import { createWorkspaceAliasEntries } from './workspace-resolution.ts';
 
 /**
  * Shared Vitest configuration for all projects
@@ -229,6 +229,7 @@ export function createSharedConfig(options: SharedConfigOptions) {
     aliasEntries = [],
   } = options;
   const projectSrc = path.resolve(projectRoot, './src');
+  const workspaceRoot = path.resolve(projectRoot, '../..');
 
   const resolvedAliases: Record<string, string> = Object.fromEntries(
     Object.entries(aliases).map(([key, value]) => [
@@ -256,19 +257,15 @@ export function createSharedConfig(options: SharedConfigOptions) {
     .sort(([a], [b]) => b.length - a.length)
     .map(([find, replacement]) => ({ find, replacement }));
 
-  const finalAliasEntries: Alias[] = [...resolvedAliasEntries, ...baseAliasEntries];
+  const finalAliasEntries: Alias[] = [
+    ...resolvedAliasEntries,
+    ...createWorkspaceAliasEntries(workspaceRoot),
+    ...baseAliasEntries,
+  ];
 
   return defineConfig({
     resolve: {
       alias: finalAliasEntries,
-      // Workspace packages resolve through their own export map; the
-      // `@memoflow/source` condition points every subpath at its source entrypoint.
-      conditions: workspaceClientConditions,
-    },
-    ssr: {
-      resolve: {
-        conditions: workspaceServerConditions,
-      },
     },
     test: {
       globals: true,

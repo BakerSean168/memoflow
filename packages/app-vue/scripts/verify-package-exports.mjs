@@ -13,8 +13,19 @@ const packageRoot = new URL('../', import.meta.url);
 const packageJson = JSON.parse(readFileSync(new URL('package.json', packageRoot), 'utf8'));
 
 for (const [subpath, conditions] of Object.entries(packageJson.exports)) {
-  for (const target of Object.values(conditions)) {
-    assert.match(target, /^\.\/dist\//, `${subpath} must resolve from dist`);
+  // A plain string export publishes one built target; an object export maps
+  // conditions to targets.
+  const targets =
+    typeof conditions === 'string' ? [['default', conditions]] : Object.entries(conditions);
+
+  for (const [condition, target] of targets) {
+    // The `@memoflow/source` condition publishes the TypeScript source tree;
+    // every other condition publishes the built package.
+    const expectedRoot = condition === '@memoflow/source' ? './src/' : './dist/';
+    assert.ok(
+      target.startsWith(expectedRoot),
+      `${subpath} ${condition} target must resolve from ${expectedRoot}: ${target}`,
+    );
     assert.ok(
       existsSync(new URL(target.slice(2), packageRoot)),
       `${subpath} target is missing: ${target}`,

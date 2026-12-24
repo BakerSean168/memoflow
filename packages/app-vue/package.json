@@ -77,7 +77,7 @@
     "./platform/server-state": {
       "@memoflow/source": "./src/platform/server-state/index.ts",
       "types": "./dist/platform/server-state/index.d.ts",
-      "import": "./dist/platform/server-state.js"
+      "import": "./dist/platform/server-state/index.js"
     },
     "./locales/production-messages": {
       "@memoflow/source": "./src/locales/production-messages.ts",

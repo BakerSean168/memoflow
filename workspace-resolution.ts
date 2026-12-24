@@ -1,59 +1,113 @@
 /**
  * Workspace package resolution for Vite and Vitest.
  *
- * Every workspace package publishes a `@memoflow/source` export condition that points at its
- * TypeScript sources (`packages/<name>/package.json` → `exports`). Activating that condition
- * makes Vite resolve `@memoflow/*` specifiers through the package's own export map, so the
- * repository needs no per-package alias table to reach a sibling package's source entrypoint.
+ * Every workspace package publishes a `@memoflow/source` export condition that
+ * points at its TypeScript sources (`packages/<name>/package.json` →
+ * `exports`). That export map is the single source of truth for workspace
+ * package resolution:
  *
- * The published `types`/`import` conditions stay the resolution path for production builds and
- * for consumers that do not enable the custom condition.
+ * - TypeScript reaches the sources through the custom export condition
+ *   (`tsconfig.workspace-src.json` → `customConditions`).
+ * - Playwright's TypeScript transform does not support export conditions, so it
+ *   uses the generated `tsconfig.workspace-playwright.json` path map.
+ * - Vite and Vitest use the alias entries rendered here from the same export
+ *   maps, so a workspace package resolves to its source entrypoint without a
+ *   hand-maintained alias table. The alias form is used instead of the export
+ *   condition because Vite's own condition list is shared with its dependency
+ *   pre-bundling, where an extra condition changes how third-party packages
+ *   resolve.
  */
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { defaultClientConditions, defaultServerConditions, type Alias } from 'vite';
+import type { Alias } from 'vite';
 
 /** Custom export condition published by every workspace package. */
 export const WORKSPACE_SOURCE_CONDITION = '@memoflow/source';
 
-/** Export conditions for browser-facing resolution (Vite client environment). */
-export const workspaceClientConditions = [WORKSPACE_SOURCE_CONDITION, ...defaultClientConditions];
+/** The packages that own a workspace export map. */
+function workspacePackageManifests(workspaceRoot: string) {
+  const packagesDir = path.join(workspaceRoot, 'packages');
+  const manifests: Array<{ name: string; dir: string; exports: Record<string, unknown> }> = [];
 
-/** Export conditions for server-side resolution (Vite SSR environment, Vitest node runtime). */
-export const workspaceServerConditions = [WORKSPACE_SOURCE_CONDITION, ...defaultServerConditions];
+  for (const entry of readdirSync(packagesDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const manifestPath = path.join(packagesDir, entry.name, 'package.json');
+    let manifest: { name?: string; exports?: Record<string, unknown> };
+    try {
+      manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    } catch {
+      continue;
+    }
+    if (!manifest.name?.startsWith('@memoflow/')) continue;
+    manifests.push({
+      name: manifest.name,
+      dir: path.join(packagesDir, entry.name),
+      exports: manifest.exports ?? {},
+    });
+  }
 
-/**
- * Prepend the workspace source condition to an existing export condition list.
- *
- * Vite replaces (rather than extends) the default condition list when `resolve.conditions` is
- * set, so callers that need their own list must add the workspace condition explicitly.
- */
-export function withWorkspaceSourceCondition(conditions: readonly string[] = []): string[] {
-  return [
-    WORKSPACE_SOURCE_CONDITION,
-    ...conditions.filter((condition) => condition !== WORKSPACE_SOURCE_CONDITION),
-  ];
+  return manifests;
+}
+
+function sourceTarget(value: unknown): string | null {
+  if (!value || typeof value !== 'object') return null;
+  const target = (value as Record<string, string>)[WORKSPACE_SOURCE_CONDITION];
+  return typeof target === 'string' ? target : null;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
- * Build the `resolve` options that resolve workspace packages to their sources.
+ * Render the alias entries that resolve workspace packages to their sources.
  *
- * Project-local aliases (for example the `@/` root alias) stay explicit; only the
- * `@memoflow/*` package specifiers are handed to the export map. The SSR block is required
- * because Vite reads the server-side conditions from `ssr.resolve.conditions` instead of
- * `resolve.conditions`.
+ * Order matters: Vite matches alias entries in order, so the exact subpath
+ * entries come first, the deep-import pattern second and the bare package
+ * entry last (a bare entry would otherwise swallow every subpath).
  */
-export function createWorkspaceResolveOptions(alias: Alias[] = []) {
-  return {
-    resolve: {
-      alias,
-      conditions: workspaceClientConditions,
-    },
-    ssr: {
-      resolve: {
-        conditions: workspaceServerConditions,
-      },
-    },
-  };
+export function createWorkspaceAliasEntries(workspaceRoot: string): Alias[] {
+  const exact: Alias[] = [];
+  const deep: Alias[] = [];
+  const bare: Alias[] = [];
+
+  for (const manifest of workspacePackageManifests(workspaceRoot)) {
+    const srcDir = path.join(manifest.dir, 'src');
+    for (const [key, value] of Object.entries(manifest.exports)) {
+      const source = sourceTarget(value);
+      if (!source) continue;
+      const resolved = path.join(manifest.dir, source.replace(/^\.\//, ''));
+
+      if (key === '.') {
+        bare.push({
+          find: new RegExp(`^${escapeRegExp(manifest.name)}$`),
+          replacement: resolved,
+        });
+        continue;
+      }
+      if (key.includes('*')) {
+        deep.push({
+          find: new RegExp(`^${escapeRegExp(manifest.name)}\\/(.+)$`),
+          replacement: `${srcDir}/$1`,
+        });
+        continue;
+      }
+      // The exact entry is anchored so a deeper import (`<pkg>/helpers/x`) is
+      // not swallowed by the `<pkg>/helpers` entry.
+      exact.push({
+        find: new RegExp(`^${escapeRegExp(`${manifest.name}${key.slice(1)}`)}$`),
+        replacement: resolved,
+      });
+    }
+    // Deep imports that the export map does not name resolve inside the
+    // package source directory, mirroring the historical workspace alias table.
+    deep.push({
+      find: new RegExp(`^${escapeRegExp(manifest.name)}\\/(.+)$`),
+      replacement: `${srcDir}/$1`,
+    });
+  }
+
+  return [...exact, ...deep, ...bare];
 }
 
 /**
@@ -64,7 +118,7 @@ export function createWorkspaceResolveOptions(alias: Alias[] = []) {
  * instead of being repeated by every consumer config.
  */
 export function createUiVueRootAliasEntries(workspaceRoot: string): Alias[] {
-  const uiVueRoot = path.resolve(workspaceRoot, 'packages/ui-vue-shadcn/src');
+  const uiVueRoot = path.join(workspaceRoot, 'packages/ui-vue-shadcn/src');
 
   return [
     {

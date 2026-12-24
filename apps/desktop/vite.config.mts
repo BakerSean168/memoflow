@@ -11,7 +11,7 @@ import {
 } from './runtime-external.config.mjs';
 import {
   createUiVueRootAliasEntries,
-  withWorkspaceSourceCondition,
+  createWorkspaceAliasEntries,
 } from '../../workspace-resolution.ts';
 import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 
@@ -50,6 +50,7 @@ export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, workspaceRoot, '');
   Object.assign(process.env, env);
   const rendererAliases = [
+    ...createWorkspaceAliasEntries(workspaceRoot),
     ...(isDev ? createUiVueRootAliasEntries(workspaceRoot) : []),
     {
       find: '@main',
@@ -84,9 +85,6 @@ export default defineConfig(({ command, mode }) => {
   return {
     assetsInclude: ['**/*.icns'],
     resolve: {
-      // Workspace packages resolve through their own export map; the
-      // `@memoflow/source` condition points every subpath at its source entrypoint.
-      conditions: withWorkspaceSourceCondition(['import', 'module', 'default']),
       dedupe: ['vue', 'vue-router', 'pinia', 'vue-i18n'],
       alias: rendererAliases,
     },

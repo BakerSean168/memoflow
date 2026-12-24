@@ -5,8 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import {
   createUiVueRootAliasEntries,
-  workspaceClientConditions,
-  workspaceServerConditions,
+  createWorkspaceAliasEntries,
 } from '../../../workspace-resolution.ts';
 
 const workspace = path.resolve(import.meta.dirname, '../../..');
@@ -45,6 +44,7 @@ const config: StorybookConfig = {
     // `@memoflow/*` specifier resolves through the package export map, so only
     // the local test-host seams stay explicit aliases.
     const localAliases = [
+      ...createWorkspaceAliasEntries(workspace),
       ...createUiVueRootAliasEntries(workspace),
       { find: '@goal-ui-test-host', replacement: path.resolve(workspace, 'packages/app-vue/src') },
       { find: '@task-ui-test-host', replacement: path.resolve(workspace, 'packages/app-vue/src') },
@@ -62,20 +62,12 @@ const config: StorybookConfig = {
       plugins: [vue(), ...(config.plugins ?? []), tailwindcss()],
       resolve: {
         ...config.resolve,
-        conditions: workspaceClientConditions,
         alias: [
           ...localAliases,
           ...(Array.isArray(aliases)
             ? aliases
             : Object.entries(aliases).map(([find, replacement]) => ({ find, replacement }))),
         ],
-      },
-      ssr: {
-        ...config.ssr,
-        resolve: {
-          ...config.ssr?.resolve,
-          conditions: workspaceServerConditions,
-        },
       },
       build: { ...config.build, chunkSizeWarningLimit: 1500 },
     };

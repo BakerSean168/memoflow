@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
-  tsconfig: '../../tsconfig.workspace-src.json',
+  tsconfig: '../../tsconfig.workspace-playwright.json',
   testDir: './e2e/conversation/selection',
   testMatch: '*.spec.ts',
   workers: 1,

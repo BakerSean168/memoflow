@@ -24,7 +24,8 @@ export function createPackageRootAliasEntries(projectRoot: string): Alias[] {
  * domain package can use its own root alias from inside another workspace project.
  *
  * Workspace package specifiers (`@memoflow/*`) are not handled here: they resolve through the
- * `@memoflow/source` export condition declared by every workspace package.
+ * alias entries rendered from the `@memoflow/source` export condition of every workspace package
+ * (`workspace-resolution.ts`).
  */
 export const domainResolveAtAlias = {
   name: 'domain-resolve-at-alias',
