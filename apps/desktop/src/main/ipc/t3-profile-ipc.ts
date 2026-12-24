@@ -110,7 +110,14 @@ export function createViews(
       const key = 't3code:client-settings:v1';
       const language = ${JSON.stringify(language)};
       let settings = {};
-      try { settings = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch {}
+      try {
+        settings = JSON.parse(localStorage.getItem(key) || '{}') || {};
+      } catch (error) {
+        // Corrupt settings JSON: reset to {} but keep a diagnostic trail instead of
+        // silently discarding the parse failure.
+        console.warn('[t3-profile] failed to parse client settings, resetting to {}', error);
+        settings = {};
+      }
       if (settings.language === language) return;
       localStorage.setItem(key, JSON.stringify({ ...settings, language }));
       window.dispatchEvent(new CustomEvent('t3code:local_storage_change', { detail: { key } }));

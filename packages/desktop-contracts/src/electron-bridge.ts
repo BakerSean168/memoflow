@@ -22,8 +22,9 @@ export interface ElectronBridge {
 
   /**
    * Listen for main-process push messages.
+   * @returns An unsubscribe function that removes this listener.
    */
-  on(channel: string, callback: (...args: unknown[]) => void): void;
+  on(channel: string, callback: (...args: unknown[]) => void): () => void;
 
   /**
    * Remove a push-message listener.

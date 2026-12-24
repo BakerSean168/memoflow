@@ -22,6 +22,15 @@ export class ScheduleRebuildWorkerService {
     private readonly metrics?: UnifiedOperationMetricsRecorder,
   ) {}
 
+  /**
+   * 记录后台轮询（processOutbox 抛出）的运行时错误，避免静默吞错。
+   * 通过 metrics 记录 failed 计数，并在控制台输出诊断信息。
+   */
+  recordRuntimeError(worker: string, err: unknown): void {
+    this.metrics?.recordWorker(worker, 'failed');
+    console.error(`[${worker}] background poll failed`, err);
+  }
+
   async processOutbox(identityId?: string, limit = 50): Promise<ProcessOutboxResult> {
     const leaseKey = 'schedule-rebuild-worker';
     const execution = await this.leaseCoordinator.execute(leaseKey, async (guard) => {
@@ -130,8 +139,9 @@ export class ScheduleRebuildWorkerRuntime {
       try {
         this.activeProcess = this.workerService.processOutbox();
         await this.activeProcess;
-      } catch (_err) {
-        // Log background worker error silently
+      } catch (err) {
+        // 后台轮询失败不应静默：记录错误并计入 failed 指标，便于观测。
+        this.workerService.recordRuntimeError?.('schedule-rebuild', err);
       } finally {
         this.activeProcess = null;
         if (this.running) {
