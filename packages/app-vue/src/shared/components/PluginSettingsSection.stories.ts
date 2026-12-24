@@ -58,6 +58,7 @@ function renderSection(initial: PluginManagementSummary[], fail = false) {
         },
         on() {
           // The plugin manager only invokes the main process; it never listens.
+          return () => {};
         },
         off() {
           // The plugin manager only invokes the main process; it never listens.

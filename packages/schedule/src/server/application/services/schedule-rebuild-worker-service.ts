@@ -1,7 +1,10 @@
 import type { IScheduleRepository } from '../../domain/repositories/i-schedule-repository';
 import { LeaseLostError, type LeaseCoordinatorPort } from '@memoflow/patterns/lease';
 import { ScheduleConflictDetectionService } from './schedule-conflict-detection-service';
-import type { UnifiedOperationMetricsRecorder } from '@memoflow/patterns/operations';
+import type {
+  OperationMetricModule,
+  UnifiedOperationMetricsRecorder,
+} from '@memoflow/patterns/operations';
 
 export interface ProcessOutboxResult {
   processedCount: number;
@@ -26,7 +29,7 @@ export class ScheduleRebuildWorkerService {
    * 记录后台轮询（processOutbox 抛出）的运行时错误，避免静默吞错。
    * 通过 metrics 记录 failed 计数，并在控制台输出诊断信息。
    */
-  recordRuntimeError(worker: string, err: unknown): void {
+  recordRuntimeError(worker: OperationMetricModule, err: unknown): void {
     this.metrics?.recordWorker(worker, 'failed');
     console.error(`[${worker}] background poll failed`, err);
   }

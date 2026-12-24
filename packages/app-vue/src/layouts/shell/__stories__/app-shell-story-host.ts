@@ -336,6 +336,9 @@ function installDesktopBridge(profileId: string, now: number): DesktopBridgeInst
       const bucket = listeners.get(channel) ?? new Set();
       bucket.add(callback);
       listeners.set(channel, bucket);
+      return () => {
+        listeners.get(channel)?.delete(callback);
+      };
     },
     off(channel, callback) {
       listeners.get(channel)?.delete(callback);

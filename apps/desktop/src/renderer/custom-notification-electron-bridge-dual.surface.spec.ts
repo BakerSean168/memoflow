@@ -38,7 +38,7 @@ describe('custom notification ElectronBridge dual retired (residual 911/941)', (
       'invoke(channel: string, ...args: unknown[]): Promise<unknown>',
     );
     expect(desktopContracts).toContain(
-      'on(channel: string, callback: (...args: unknown[]) => void): void',
+      'on(channel: string, callback: (...args: unknown[]) => void): () => void',
     );
     expect(desktopContracts).toContain(
       'off(channel: string, callback: (...args: unknown[]) => void): void',
