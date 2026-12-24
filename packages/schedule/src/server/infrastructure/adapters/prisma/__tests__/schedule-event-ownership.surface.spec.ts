@@ -81,11 +81,12 @@ describe('schedule event ownership surface', () => {
   });
 
   it('HTTP and Electron event get/update/delete pass identity context', () => {
-    expect(controller).toContain('async get(id: string, ctx: Context)');
-    expect(controller).toContain('async update(id: string, input: unknown, ctx: Context)');
-    expect(controller).toContain('async delete(id: string, input: unknown, ctx: Context');
-    expect(controller).toContain('async getConflicts(id: string, ctx: Context)');
-    expect(controller).toContain('async resolveConflict(id: string, input: unknown, ctx: Context)');
+    expect(controller).toContain('async get(id: string, ctx: ExecutionContext)');
+    expect(controller).toContain('async update(id: string, input: unknown, ctx: ExecutionContext)');
+    expect(controller).toContain('async delete(id: string, input: unknown, ctx: ExecutionContext');
+    expect(controller).toContain('async getConflicts(id: string, ctx: ExecutionContext)');
+    expect(controller).toContain('async resolveConflict(');
+    expect(controller).toContain('ctx: ExecutionContext,');
     expect(routes).toContain('controller.get(req.params!.id, ctx)');
     expect(routes).toContain('controller.update(req.params!.id, req.body, ctx)');
     expect(routes).toContain('controller.delete(req.params!.id, req.body, ctx)');
