@@ -123,8 +123,8 @@ describe('createScheduleElectronModule lifecycle', () => {
     mocks.handlers.clear();
   });
 
-  it('register installs all channels WITHOUT starting the runtime (delayed start)', () => {
-    moduleDef.register(context);
+  it('register installs all channels WITHOUT starting the runtime (delayed start)', async () => {
+    await moduleDef.register(context);
 
     for (const channel of desktopScheduleChannels) {
       expect(mocks.handlers.has(channel), `Expected ${channel} to be registered`).toBe(true);
@@ -134,7 +134,7 @@ describe('createScheduleElectronModule lifecycle', () => {
   });
 
   it('runtime controller start/stop is idempotent and drives the same instance', async () => {
-    moduleDef.register(context);
+    await moduleDef.register(context);
 
     await moduleDef.runtime.start();
     await moduleDef.runtime.start();
@@ -149,7 +149,7 @@ describe('createScheduleElectronModule lifecycle', () => {
   });
 
   it('destroy stops the runtime once and removes all channels', async () => {
-    moduleDef.register(context);
+    await moduleDef.register(context);
     await moduleDef.runtime.start();
     expect(fake.start).toHaveBeenCalledTimes(1);
 
@@ -164,30 +164,30 @@ describe('createScheduleElectronModule lifecycle', () => {
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('throws on a second register() call (single registration per handle)', () => {
-    moduleDef.register(context);
+  it('throws on a second register() call (single registration per handle)', async () => {
+    await moduleDef.register(context);
 
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
     expect(fake.start).not.toHaveBeenCalled();
   });
 
   it('throws on register() after destroy()', async () => {
-    moduleDef.register(context);
+    await moduleDef.register(context);
     await moduleDef.destroy?.();
 
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
   });
 
   it('routes IPC calls through the controllers to the same instance ports', async () => {
     fake.eventApi.listAllEvents.mockResolvedValue(ok([] as never));
-    moduleDef.register(context);
+    await moduleDef.register(context);
 
     const listResult = await registered(ScheduleChannels.LIST)(undefined, undefined);
     expect(listResult).toMatchObject({ ok: true });
     expect(fake.eventApi.listAllEvents).toHaveBeenCalledTimes(1);
   });
 
-  it('removes the channels installed before ipcMain.handle() throws mid-registration', () => {
+  it('removes the channels installed before ipcMain.handle() throws mid-registration', async () => {
     const registeredFirst: string[] = [];
     mocks.handle
       .mockImplementationOnce((channel: string, handler: (...args: unknown[]) => unknown) => {
@@ -202,7 +202,7 @@ describe('createScheduleElectronModule lifecycle', () => {
         throw new Error(`Attempted to register a second handler for '${channel}'`);
       });
 
-    expect(() => moduleDef.register(context)).toThrow('second handler');
+    await expect(moduleDef.register(context)).rejects.toThrow('second handler');
 
     expect(mocks.handlers.size).toBe(0);
     expect(mocks.removeHandler.mock.calls.map(([channel]) => channel)).toEqual([
@@ -212,10 +212,10 @@ describe('createScheduleElectronModule lifecycle', () => {
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect(fake.start).not.toHaveBeenCalled();
 
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
   });
 
-  it('rethrows the original registration error even if dispose also throws', () => {
+  it('rethrows the original registration error even if dispose also throws', async () => {
     mocks.handle.mockImplementationOnce((channel: string) => {
       throw new Error(`Attempted to register a second handler for '${channel}'`);
     });
@@ -223,32 +223,32 @@ describe('createScheduleElectronModule lifecycle', () => {
       throw new Error('dispose failed');
     });
 
-    expect(() => moduleDef.register(context)).toThrow('second handler');
+    await expect(moduleDef.register(context)).rejects.toThrow('second handler');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect(mocks.handlers.size).toBe(0);
   });
 
-  it('destroy() after a failed registration neither disposes again nor re-removes channels', () => {
+  it('destroy() after a failed registration neither disposes again nor re-removes channels', async () => {
     mocks.handle.mockImplementationOnce((channel: string) => {
       throw new Error(`Attempted to register a second handler for '${channel}'`);
     });
 
-    expect(() => moduleDef.register(context)).toThrow('second handler');
+    await expect(moduleDef.register(context)).rejects.toThrow('second handler');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect(mocks.handlers.size).toBe(0);
     const removeHandlerCallsAfterFailedRegister = mocks.removeHandler.mock.calls.length;
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
 
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect(mocks.removeHandler.mock.calls.length).toBe(removeHandlerCallsAfterFailedRegister);
   });
 
-  it('register works with a context that has no db property (no db read for assembly)', () => {
+  it('register works with a context that has no db property (no db read for assembly)', async () => {
     const contextWithoutDb = { ...context } as IElectronModuleContext;
     delete (contextWithoutDb as Record<string, unknown>).db;
 
-    expect(() => moduleDef.register(contextWithoutDb)).not.toThrow();
+    await expect(moduleDef.register(contextWithoutDb)).resolves.toBeUndefined();
     expect(fake.start).not.toHaveBeenCalled();
   });
 });

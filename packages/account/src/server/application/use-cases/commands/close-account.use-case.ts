@@ -8,8 +8,8 @@ import { ok, error } from '@memoflow/transport-contracts/result';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { CloseAccountReq } from '@memoflow/account-contracts';
 import type {
-  AccountClosureCoordinator,
   AccountClosureReceipt,
+  IAccountClosureCoordinator,
 } from '../../services/account-closure-coordinator';
 import { AccountClosureFailureError } from '../../services/account-closure-failure';
 
@@ -18,7 +18,7 @@ export type CloseAccountCommand = CloseAccountReq & {
 };
 
 export class CloseAccountUseCase {
-  constructor(private readonly coordinator: AccountClosureCoordinator) {}
+  constructor(private readonly coordinator: IAccountClosureCoordinator) {}
 
   async execute(
     request: CloseAccountCommand,

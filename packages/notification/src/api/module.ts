@@ -32,48 +32,28 @@
  * API 传输层（本模块）与 Electron IPC 传输层消费同一个 port，
  * 从而从构造上保证跨宿主行为一致。
  *
- * Per-handle state machine (`created -> registered | failed`, then any state
- * -> `disposed`):
- * - register(): only allowed from `created`. Builds the routes from
- *   `instance.api`, calls `instance.start()`, and ONLY THEN mounts them at
- *   `/notifications` — a failed start happens before any `router.use(...)`
- *   call, so the host router never observes a route for a handle that did not
- *   start. On success the handle moves to `registered`; a second register()
- *   throws. On any failure it cleans up (best-effort dispose, logged if dispose
- *   itself throws), moves to `failed`, and rethrows the ORIGINAL error.
- * - destroy(): always allowed and always idempotent. A handle in `failed` is a
- *   terminal no-op too. For a live handle the state is set to `disposed`
- *   BEFORE `instance.dispose()` runs, so a reentrant/retry destroy stays a
- *   no-op even if dispose throws (destroy may propagate that error).
+ * Lifecycle is owned by the shared `createDomainApiModule` factory: a handle
+ * may register once from `created`; `register()` builds routes from
+ * `instance.api`, awaits `instance.start()`, then mounts them at
+ * `/notifications` with rollback on any mount error; a failed registration
+ * disposes the instance (best-effort, logged) and rethrows the ORIGINAL error;
+ * `destroy()` is always allowed and idempotent and awaits `instance.dispose()`.
  *
- * 每个 handle 的状态机（`created -> registered | failed`，之后任意状态 ->
- * `disposed`）：
- * - register()：仅允许从 `created` 进入。用 `instance.api` 构建路由、调用
- *   `instance.start()`，之后才挂载到 `/notifications`——start 失败发生在任何
- *   `router.use(...)` 之前。成功则进入 `registered`，重复 register() 抛错；
- *   任何失败先清理（best-effort dispose，若 dispose 自身抛错则记录日志），
- *   进入 `failed` 并重新抛出原始错误。
- * - destroy()：任何状态都允许，且始终幂等。处于 `failed` 的 handle 也是
- *   终态 no-op。对存活 handle，在 `instance.dispose()` 执行前先把状态置为
- *   `disposed`，因此即使 dispose 抛错（该错误可向外传播），重入/重试 destroy
- *   仍为 no-op。
+ * 生命周期由共享 `createDomainApiModule` 工厂托管：handle 仅可从 `created` 注册
+ * 一次；register() 用 `instance.api` 构建路由、await `instance.start()`，之后再
+ * 挂载到 `/notifications`（任一挂载抛错都会回滚 stack）；注册失败会 best-effort
+ * dispose 实例（记录日志）并重新抛出原始错误；destroy() 任何状态都允许且始终
+ * 幂等，并 await `instance.dispose()`。
  */
 
-import type { ServerModuleHandle, ServerTransportModuleContext } from '@memoflow/host-runtime';
-import { createLogger } from '@memoflow/utils/logger';
+import {
+  createDomainApiModule,
+  mountDomainRoutes,
+  type DomainApiModuleHandle,
+  type ServerTransportModuleContext,
+} from '@memoflow/host-runtime';
 import type { NotificationModuleInstance } from '../server/infrastructure';
 import { registerNotificationRoutes } from './routes';
-
-const logger = createLogger('NotificationApi');
-
-/**
- * Per-handle lifecycle state. Only 'created' may enter 'registered' (or
- * 'failed' on a registration error); any state may end in 'disposed'.
- *
- * 每个 handle 的生命周期状态。只有 'created' 可以进入 'registered'
- * （或注册失败时进入 'failed'）；任意状态都可以结束于 'disposed'。
- */
-type ModuleHandleState = 'created' | 'registered' | 'disposed' | 'failed';
 
 /**
  * Transport-only context for 通知 registration — reuses the canonical
@@ -89,7 +69,7 @@ export type NotificationApiModuleContext = ServerTransportModuleContext;
  * Notification API module handle extending the shared lifecycle contract.
  * Notification API 模块 handle，继承共享生命周期契约。
  */
-export interface NotificationApiModuleDef extends ServerModuleHandle<NotificationApiModuleContext> {
+export interface NotificationApiModuleDef extends DomainApiModuleHandle<NotificationApiModuleContext> {
   /** Notification-owned stable delivery preference portability capability. */
   readonly portableCapability: NotificationModuleInstance['portableCapability'];
   /** Notification-owned Fact/Inbox and typed Interaction portability capability. */
@@ -124,63 +104,30 @@ export function createNotificationApiModule(
   if (!options?.instance) {
     throw new Error('[FAIL-CLOSED] createNotificationApiModule requires options.instance');
   }
-  let state: ModuleHandleState = 'created';
+
+  const handle = createDomainApiModule<NotificationApiModuleContext>({
+    name: 'Notification',
+    instance: options.instance,
+    async register(context) {
+      // Build the routes BEFORE starting the instance and BEFORE mounting:
+      // a failed start must not leave any route installed on the host router.
+      const notificationRoutes = registerNotificationRoutes(
+        options.instance.api,
+        options.instance.operations,
+        context.middleware,
+        context.openApiRegistry,
+      );
+
+      await options.instance.start();
+
+      // Mount only after a successful start, with rollback on any mount error.
+      mountDomainRoutes(context.router, [['/notifications', notificationRoutes]]);
+    },
+  });
 
   return {
-    name: 'Notification',
+    ...handle,
     portableCapability: options.instance.portableCapability,
     portableFactCapability: options.instance.portableFactCapability,
-
-    register(context) {
-      if (state !== 'created') {
-        throw new Error(
-          `NotificationApiModule.register() called while in '${state}' state; a handle may only register once from 'created'`,
-        );
-      }
-
-      const { router, middleware, openApiRegistry } = context;
-
-      try {
-        // Build the routes BEFORE starting the instance and BEFORE mounting:
-        // a failed start must not leave any route installed on the host router.
-        const notificationRoutes = registerNotificationRoutes(
-          options.instance.api,
-          options.instance.operations,
-          middleware,
-          openApiRegistry,
-        );
-
-        options.instance.start();
-
-        const stackLen = router.stack.length;
-        try {
-          router.use('/notifications', notificationRoutes);
-        } catch (mountError) {
-          router.stack.length = stackLen;
-          throw mountError;
-        }
-
-        state = 'registered';
-      } catch (error) {
-        state = 'failed';
-        try {
-          options.instance.dispose();
-        } catch (disposeError) {
-          logger.error(
-            'NotificationApiModule: instance dispose failed during failed registration',
-            disposeError,
-          );
-        }
-        throw error;
-      }
-    },
-
-    destroy() {
-      if (state === 'disposed' || state === 'failed') {
-        return;
-      }
-      state = 'disposed';
-      options.instance.dispose();
-    },
   };
 }

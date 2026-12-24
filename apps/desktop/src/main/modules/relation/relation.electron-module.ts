@@ -4,7 +4,10 @@ import {
   type IElectronModule,
   type IElectronModuleContext,
 } from '@memoflow/desktop-contracts';
-import { withAuthenticatedIdentity } from '@memoflow/host-runtime/electron-ipc';
+import {
+  registerAuthenticatedIdentityIpcChannel,
+  withAuthenticatedIdentity,
+} from '@memoflow/host-runtime/electron-ipc';
 import {
   BindGoalKnowledgeNoteReqSchema,
   GoalKnowledgeLinkReqSchema,
@@ -46,76 +49,75 @@ export function createGoalKnowledgeElectronModule(
     register(context: IElectronModuleContext) {
       if (registered) throw new Error('GoalKnowledgeElectronModule may only register once');
       registered = true;
-      ipcMain.handle(RelationChannels.GOAL_KNOWLEDGE_LINK, (_event, request: unknown) =>
-        withAuthenticatedIdentity(context, async (identityId) => {
-          const parsed = GoalKnowledgeLinkReqSchema.safeParse(request);
-          if (!parsed.success)
-            return fail({ code: 'VALIDATION_ERROR', message: 'Invalid Goal Knowledge link' });
+      registerAuthenticatedIdentityIpcChannel({
+        ipcMain,
+        channel: RelationChannels.GOAL_KNOWLEDGE_LINK,
+        schema: GoalKnowledgeLinkReqSchema,
+        invalidMessage: 'Invalid Goal Knowledge link',
+        authenticate: (run) => withAuthenticatedIdentity(context, run),
+        run: async (input, identityId) => {
           try {
-            return ok(await options.service.link(identityId, parsed.data));
+            return ok(await options.service.link(identityId, input));
           } catch {
             return fail({ code: 'NOT_FOUND', message: 'Knowledge document not found' });
           }
-        }),
-      );
-      ipcMain.handle(RelationChannels.GOAL_KNOWLEDGE_UNLINK, (_event, request: unknown) =>
-        withAuthenticatedIdentity(context, async (identityId) => {
-          const parsed = GoalKnowledgeLinkReqSchema.safeParse(request);
-          if (!parsed.success)
-            return fail({ code: 'VALIDATION_ERROR', message: 'Invalid Goal Knowledge unlink' });
-          return ok({ unlinked: await options.service.unlink(identityId, parsed.data) });
-        }),
-      );
-      ipcMain.handle(RelationChannels.GOAL_KNOWLEDGE_LIST, (_event, request: unknown) =>
-        withAuthenticatedIdentity(context, async (identityId) => {
-          const parsed = GoalKnowledgeListReqSchema.safeParse(request);
-          if (!parsed.success)
-            return fail({ code: 'VALIDATION_ERROR', message: 'Invalid Goal id' });
-          return ok(await options.service.listForGoal(identityId, parsed.data));
-        }),
-      );
-      ipcMain.handle(RelationChannels.GOAL_KNOWLEDGE_REVERSE_LIST, (_event, request: unknown) =>
-        withAuthenticatedIdentity(context, async (identityId) => {
-          const parsed = GoalsForKnowledgeReqSchema.safeParse(request);
-          if (!parsed.success)
-            return fail({
-              code: 'VALIDATION_ERROR',
-              message: 'Invalid Knowledge document reference',
-            });
-          return ok(await options.service.listGoalsForKnowledge(identityId, parsed.data));
-        }),
-      );
-      ipcMain.handle(RelationChannels.GOAL_KNOWLEDGE_SUBJECTS, (_event, request: unknown) =>
-        withAuthenticatedIdentity(context, async (identityId) => {
-          const parsed = GoalsForKnowledgeReqSchema.safeParse(request);
-          if (!parsed.success)
-            return fail({
-              code: 'VALIDATION_ERROR',
-              message: 'Invalid Knowledge document reference',
-            });
+        },
+      });
+      registerAuthenticatedIdentityIpcChannel({
+        ipcMain,
+        channel: RelationChannels.GOAL_KNOWLEDGE_UNLINK,
+        schema: GoalKnowledgeLinkReqSchema,
+        invalidMessage: 'Invalid Goal Knowledge unlink',
+        authenticate: (run) => withAuthenticatedIdentity(context, run),
+        run: async (input, identityId) =>
+          ok({ unlinked: await options.service.unlink(identityId, input) }),
+      });
+      registerAuthenticatedIdentityIpcChannel({
+        ipcMain,
+        channel: RelationChannels.GOAL_KNOWLEDGE_LIST,
+        schema: GoalKnowledgeListReqSchema,
+        invalidMessage: 'Invalid Goal id',
+        authenticate: (run) => withAuthenticatedIdentity(context, run),
+        run: async (input, identityId) => ok(await options.service.listForGoal(identityId, input)),
+      });
+      registerAuthenticatedIdentityIpcChannel({
+        ipcMain,
+        channel: RelationChannels.GOAL_KNOWLEDGE_REVERSE_LIST,
+        schema: GoalsForKnowledgeReqSchema,
+        invalidMessage: 'Invalid Knowledge document reference',
+        authenticate: (run) => withAuthenticatedIdentity(context, run),
+        run: async (input, identityId) =>
+          ok(await options.service.listGoalsForKnowledge(identityId, input)),
+      });
+      registerAuthenticatedIdentityIpcChannel({
+        ipcMain,
+        channel: RelationChannels.GOAL_KNOWLEDGE_SUBJECTS,
+        schema: GoalsForKnowledgeReqSchema,
+        invalidMessage: 'Invalid Knowledge document reference',
+        authenticate: (run) => withAuthenticatedIdentity(context, run),
+        run: async (input, identityId) => {
           if (!options.listKnowledgeSubjectLinks)
             return fail({
               code: 'SERVICE_UNAVAILABLE',
               message: 'Knowledge note links require the Desktop Local Vault',
             });
-          return ok(await options.listKnowledgeSubjectLinks(identityId, parsed.data));
-        }),
-      );
-      ipcMain.handle(RelationChannels.GOAL_KNOWLEDGE_BIND, (_event, request: unknown) =>
-        withAuthenticatedIdentity(context, async (identityId) => {
-          const parsed = BindGoalKnowledgeNoteReqSchema.safeParse(request);
-          if (!parsed.success)
-            return fail({
-              code: 'VALIDATION_ERROR',
-              message: 'Invalid Goal Knowledge note binding',
-            });
+          return ok(await options.listKnowledgeSubjectLinks(identityId, input));
+        },
+      });
+      registerAuthenticatedIdentityIpcChannel({
+        ipcMain,
+        channel: RelationChannels.GOAL_KNOWLEDGE_BIND,
+        schema: BindGoalKnowledgeNoteReqSchema,
+        invalidMessage: 'Invalid Goal Knowledge note binding',
+        authenticate: (run) => withAuthenticatedIdentity(context, run),
+        run: async (input, identityId) => {
           if (!options.bindGoalKnowledgeNote)
             return fail({
               code: 'SERVICE_UNAVAILABLE',
               message: 'Goal Knowledge note binding requires the Desktop Local Vault',
             });
           try {
-            return ok(await options.bindGoalKnowledgeNote(identityId, parsed.data));
+            return ok(await options.bindGoalKnowledgeNote(identityId, input));
           } catch (error) {
             // Keep the failure distinction the old handler lost: a conflict is not
             // a missing document, and an unwritable Vault is not either.
@@ -130,8 +132,8 @@ export function createGoalKnowledgeElectronModule(
               message: 'Goal Knowledge note binding failed',
             });
           }
-        }),
-      );
+        },
+      });
     },
     destroy() {
       ipcMain.removeHandler(RelationChannels.GOAL_KNOWLEDGE_LINK);

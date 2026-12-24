@@ -92,9 +92,9 @@ describe('createDataPortabilityElectronModule lifecycle', () => {
     moduleDef = createDataPortabilityElectronModule({ instance: fake.instance });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     try {
-      moduleDef.destroy?.();
+      await moduleDef.destroy?.();
     } catch {
       // destroy() may propagate a dispose error by design; don't leak it into unrelated tests.
     }
@@ -102,8 +102,8 @@ describe('createDataPortabilityElectronModule lifecycle', () => {
     mocks.handlers.clear();
   });
 
-  it('registers all data-portability channels and starts the instance once', () => {
-    moduleDef.register(context);
+  it('registers all data-portability channels and starts the instance once', async () => {
+    await moduleDef.register(context);
 
     for (const channel of Object.values(DataPortabilityChannels)) {
       expect(mocks.handlers.has(channel), `Expected ${channel} to be registered`).toBe(true);
@@ -112,18 +112,18 @@ describe('createDataPortabilityElectronModule lifecycle', () => {
     expect(fake.start).toHaveBeenCalledTimes(1);
   });
 
-  it('throws on a second register() call (single registration per handle)', () => {
-    moduleDef.register(context);
+  it('throws on a second register() call (single registration per handle)', async () => {
+    await moduleDef.register(context);
 
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
     expect(fake.start).toHaveBeenCalledTimes(1);
   });
 
-  it('throws on register() after destroy()', () => {
-    moduleDef.register(context);
-    moduleDef.destroy?.();
+  it('throws on register() after destroy()', async () => {
+    await moduleDef.register(context);
+    await moduleDef.destroy?.();
 
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
   });
 
   it('routes IPC calls through the controller to the same instance api', async () => {
@@ -134,7 +134,7 @@ describe('createDataPortabilityElectronModule lifecycle', () => {
         summary: { capabilityKeys: [], warnings: [] },
       } as never),
     );
-    moduleDef.register(context);
+    await moduleDef.register(context);
 
     const result = await registered(DataPortabilityChannels.EXPORT)(undefined, {
       capabilities: ['preferences'],
@@ -143,10 +143,10 @@ describe('createDataPortabilityElectronModule lifecycle', () => {
     expect(fake.api.exportPortableDataV3).toHaveBeenCalledTimes(1);
   });
 
-  it('destroy removes all channels and disposes exactly once (second call no-ops)', () => {
-    moduleDef.register(context);
+  it('destroy removes all channels and disposes exactly once (second call no-ops)', async () => {
+    await moduleDef.register(context);
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     for (const channel of Object.values(DataPortabilityChannels)) {
       expect(mocks.handlers.has(channel)).toBe(false);
     }
@@ -155,26 +155,26 @@ describe('createDataPortabilityElectronModule lifecycle', () => {
     );
     expect(fake.dispose).toHaveBeenCalledTimes(1);
 
-    moduleDef.destroy?.();
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('disposes, removes all channels, and rethrows when start() throws, leaving a handle that cannot be re-registered', () => {
+  it('disposes, removes all channels, and rethrows when start() throws, leaving a handle that cannot be re-registered', async () => {
     fake.start.mockImplementation(() => {
       throw new Error('start failed');
     });
 
-    expect(() => moduleDef.register(context)).toThrow('start failed');
+    await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect(mocks.handlers.size).toBe(0);
 
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
     expect(fake.start).toHaveBeenCalledTimes(1);
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('removes the channels installed before ipcMain.handle() throws mid-registration', () => {
+  it('removes the channels installed before ipcMain.handle() throws mid-registration', async () => {
     const allChannels = Object.values(DataPortabilityChannels);
     mocks.handle
       .mockImplementationOnce((channel: string, handler: (...args: unknown[]) => unknown) => {
@@ -184,7 +184,7 @@ describe('createDataPortabilityElectronModule lifecycle', () => {
         throw new Error(`Attempted to register a second handler for '${channel}'`);
       });
 
-    expect(() => moduleDef.register(context)).toThrow('second handler');
+    await expect(moduleDef.register(context)).rejects.toThrow('second handler');
 
     expect(mocks.handlers.size).toBe(0);
     expect(mocks.removeHandler).toHaveBeenCalledWith(allChannels[0]);
@@ -192,10 +192,10 @@ describe('createDataPortabilityElectronModule lifecycle', () => {
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect(fake.start).not.toHaveBeenCalled();
 
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
   });
 
-  it('rethrows the original registration error even if dispose also throws', () => {
+  it('rethrows the original registration error even if dispose also throws', async () => {
     fake.start.mockImplementation(() => {
       throw new Error('start failed');
     });
@@ -203,32 +203,32 @@ describe('createDataPortabilityElectronModule lifecycle', () => {
       throw new Error('dispose failed');
     });
 
-    expect(() => moduleDef.register(context)).toThrow('start failed');
+    await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect(mocks.handlers.size).toBe(0);
   });
 
-  it('destroy() after a failed registration neither disposes again nor re-removes channels', () => {
+  it('destroy() after a failed registration neither disposes again nor re-removes channels', async () => {
     fake.start.mockImplementation(() => {
       throw new Error('start failed');
     });
 
-    expect(() => moduleDef.register(context)).toThrow('start failed');
+    await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect(mocks.handlers.size).toBe(0);
     const removeHandlerCallsAfterFailedRegister = mocks.removeHandler.mock.calls.length;
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
 
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect(mocks.removeHandler.mock.calls.length).toBe(removeHandlerCallsAfterFailedRegister);
   });
 
-  it('register works with a context that has no db property (no db read for assembly)', () => {
+  it('register works with a context that has no db property (no db read for assembly)', async () => {
     const contextWithoutDb = { ...context } as IElectronModuleContext;
     delete (contextWithoutDb as Record<string, unknown>).db;
 
-    expect(() => moduleDef.register(contextWithoutDb)).not.toThrow();
+    await expect(moduleDef.register(contextWithoutDb)).resolves.toBeUndefined();
     expect(fake.start).toHaveBeenCalledTimes(1);
   });
 });

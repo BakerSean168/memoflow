@@ -131,42 +131,34 @@ async function mergeIntoNaturalKeyRow(
   record: Record<string, unknown>,
 ): Promise<boolean> {
   const where = buildNaturalKeyWhere(tableName, record);
-  const lookup = delegate as unknown as {
-    findFirst?: (args: {
-      where: Record<string, unknown>;
-      select: { id: true };
-    }) => Promise<{ id: string } | null>;
-  };
-  if (!where || typeof lookup.findFirst !== 'function') return false;
+  const findFirst = delegate.findFirst;
+  if (!where || typeof findFirst !== 'function') return false;
 
-  const existing = await lookup.findFirst({ where, select: { id: true } });
-  if (!existing || existing.id === uploadedId) return false;
+  const existing = await findFirst({ where, select: { id: true } });
+  const existingId = typeof existing?.id === 'string' ? existing.id : null;
+  if (!existingId || existingId === uploadedId) return false;
 
   const data = { ...record };
   delete data.id;
   // The lookup is already tenant scoped; keep the write scoped as well so a
   // future refactor cannot turn this merge into a cross-identity update.
-  const updateWhere: Record<string, unknown> = { id: existing.id };
+  const updateWhere: Record<string, unknown> = { id: existingId };
   if (IDENTITY_ID_TABLES.has(tableName)) updateWhere.identityId = record.identityId;
   await delegate.update({ where: updateWhere, data });
   logger.warn('PowerSync CRUD natural-key conflict merged into existing row', {
     table: tableName,
     uploadedId,
-    canonicalId: existing.id,
+    canonicalId: existingId,
     naturalKey: where,
   });
   return true;
 }
 
-interface TenantScopedWriter {
-  createMany(args: {
-    data: Record<string, unknown>;
-    skipDuplicates: true;
-  }): Promise<{ count: number }>;
-  updateMany(args: {
-    where: Record<string, unknown>;
-    data: Record<string, unknown>;
-  }): Promise<{ count: number }>;
+/** Reads a Prisma `{ count }` bulk-write result without a cast at the call site. */
+function readCount(result: unknown): number | undefined {
+  return typeof result === 'object' && result !== null && 'count' in result
+    ? (result as { count?: number }).count
+    : undefined;
 }
 
 function genericWriteWhere(
@@ -206,18 +198,19 @@ async function executeGenericPut(
     return;
   }
 
-  const writer = delegate as unknown as TenantScopedWriter;
-  if (typeof writer.createMany !== 'function' || typeof writer.updateMany !== 'function') {
+  const createMany = delegate.createMany;
+  const updateMany = delegate.updateMany;
+  if (typeof createMany !== 'function' || typeof updateMany !== 'function') {
     throw new Error(`Tenant-scoped PowerSync write unavailable for ${tableName}`);
   }
-  await writer.createMany({ data: record, skipDuplicates: true });
+  await createMany({ data: record, skipDuplicates: true });
   const data = { ...record };
   delete data.id;
-  const updated = await writer.updateMany({
+  const updated = await updateMany({
     where: genericWriteWhere(tableName, operation.id, identityId),
     data,
   });
-  if (updated.count !== 1) {
+  if (readCount(updated) !== 1) {
     throw new PowerSyncRowIdentityConflictError(tableName, operation.id);
   }
 }
@@ -688,24 +681,19 @@ export async function executeCrudBatch(
     }
 
     if (tableName === 'routine_interactions') {
-      const model = delegate as unknown as {
-        findFirst(args: {
-          where: Record<string, unknown>;
-        }): Promise<Record<string, unknown> | null>;
-        upsert(args: Record<string, unknown>): Promise<Record<string, unknown>>;
-      };
-      const current = await model.findFirst({ where: { id, identityId } });
+      const model = delegate;
+      const current = (await model.findFirst?.({ where: { id, identityId } })) ?? null;
       const record = buildPutRecord(tableName, identityId, op);
       const isLocal = (row: Record<string, unknown> | null) =>
         typeof row?.metadataJson === 'string' &&
         JSON.parse(row.metadataJson).protocolVersion === 'local-v2';
       if (isLocal(record) || isLocal(current)) {
         if (opType !== 'PUT') throw new Error('Local-v2 routine interactions are immutable');
-        const canonical = await model.upsert({
+        const canonical = (await model.upsert({
           where: { idempotencyKey: record.idempotencyKey },
           create: record,
           update: {},
-        });
+        } as never)) as Record<string, unknown>;
         for (const [key, value] of Object.entries(record)) {
           if (key === 'id') continue;
           if (
@@ -734,11 +722,11 @@ export async function executeCrudBatch(
         }
         if (Object.keys(patchData).length === 0) break;
         if (IDENTITY_ID_TABLES.has(tableName)) {
-          const writer = delegate as unknown as TenantScopedWriter;
-          if (typeof writer.updateMany !== 'function') {
+          const updateMany = delegate.updateMany;
+          if (typeof updateMany !== 'function') {
             throw new Error(`Tenant-scoped PowerSync write unavailable for ${tableName}`);
           }
-          await writer.updateMany({
+          await updateMany({
             where: genericWriteWhere(tableName, id, identityId),
             data: patchData,
           });

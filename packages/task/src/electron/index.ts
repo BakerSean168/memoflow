@@ -33,48 +33,33 @@
  * Express API 传输层与本 Electron IPC 传输层消费同一个 port，
  * 从而从构造上保证跨宿主行为一致。
  *
- * Per-handle state machine (`created -> registered | failed`, then any state
- * -> `disposed`):
- * - register(): only allowed from `created`. Builds the controllers from
- *   `moduleInstance.api`, registers all IPC handlers, then AWAITS `moduleInstance.start()`
- *   — channel registration happens BEFORE start, so a handler-build failure
- *   leaves no runtime side effects. On success the handle moves to
- *   `registered`; a second register() throws. On any failure it reverses
- *   exactly the channels installed by THIS call, best-effort awaits the
- *   module instance dispose (logged if dispose itself throws), moves to `failed`, and
- *   rethrows the ORIGINAL error. A failed handle must not be re-registered.
- * - destroy(): always allowed and always idempotent. A handle in `failed` is
- *   a terminal no-op too: the occurrence was already disposed and the installed
- *   channels already removed by the register() failure path. For a live handle
- *   it first removes all task channels, then sets the state to `disposed`
- *   BEFORE `await moduleInstance.dispose()` runs, so a reentrant/retry destroy stays
- *   a no-op even if dispose throws (destroy may propagate that error).
+ * Lifecycle is owned by the shared `createDomainApiModule` factory: a handle
+ * may register once from `created`; `register()` installs every IPC handler
+ * BEFORE awaiting `instance.start()` (a handler-build failure leaves no runtime
+ * side effects), rolls back exactly the channels installed by THIS call on any
+ * failure, disposes the instance (best-effort, logged) and rethrows the
+ * ORIGINAL error; `destroy()` removes all task channels, then awaits
+ * `instance.dispose()` — idempotent, with the state flipped to `disposed`
+ * before dispose runs.
  *
- * 每个 handle 的状态机（`created -> registered | failed`，之后任意状态 ->
- * `disposed`）：
- * - register()：仅允许从 `created` 进入。用 `occurrence.api` 构建 controller、
- *   注册全部 IPC handler，然后 await `moduleInstance.start()`——handler 先于 start
- *   注册，因此 handler 注册失败不会留下任何 runtime 副作用。成功则进入
- *   `registered`，重复 register() 抛错；任何失败会逆向移除本次调用已安装的
- *   通道、best-effort await 实例 dispose（若 dispose 自身抛错则记录日志）、
- *   进入 `failed` 并重新抛出原始错误。failed 的 handle 不得再次注册。
- * - destroy()：任何状态都允许，且始终幂等。处于 `failed` 的 handle 也是
- *   终态 no-op——其实例已 dispose、已安装通道也已在 register() 的失败路径中
- *   移除。对存活 handle，先移除全部任务通道，再把状态置为 `disposed` 之后再
- *   `await moduleInstance.dispose()`，因此即使 dispose 抛错（该错误可向外传播），
- *   重入/重试 destroy 仍为 no-op。
- *
- * The module instance is owned by the factory closure, not by a package-level
- * singleton. Re-registering the returned module handle does not create a second
- * module instance; the explicit state machine above is per-handle state.
- *
- * 实例由工厂闭包持有，而不是包级 singleton。重复注册返回的 module handle
- * 不会创建第二个实例；上述显式状态机即每个 handle 自己的状态。
+ * 生命周期由共享 `createDomainApiModule` 工厂托管：handle 仅可从 `created` 注册
+ * 一次；register() 先注册全部 IPC handler 再 await `instance.start()`（handler
+ * 注册失败不会留下 runtime 副作用），任何失败都会逆向移除本次已安装的通道、
+ * best-effort dispose 实例（记录日志）并重新抛出原始错误；destroy() 先移除全部
+ * 任务通道，再 await `instance.dispose()`——幂等，且在 dispose 之前已把状态置为
+ * `disposed`。
  */
 
 import { ipcMain } from 'electron';
 import { ok } from '@memoflow/transport-contracts/result';
 import { TaskChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
+import { withAuthenticatedValidation, withAuthenticatedValue } from './authenticated-ipc';
+import {
+  createDomainApiModule,
+  createIpcChannelRegistry,
+  registerValidatedIpcChannel,
+  type IpcChannelRegistry,
+} from '@memoflow/host-runtime/electron-ipc';
 import {
   AbandonTaskPlanInvocationSchema,
   BindTaskToGoalInvocationSchema,
@@ -96,44 +81,6 @@ import type { TaskModuleInstance } from '../server/infrastructure';
 import { createTaskTransportHandlers } from '../server/transport';
 import { TaskOccurrenceController } from '../server/transport/task-occurrence.controller';
 import { TaskPlanController } from '../server/transport/task-plan.controller';
-import { withAuthenticatedValidation, withAuthenticatedValue } from './authenticated-ipc';
-
-/**
- * Registers an object-payload IPC channel with adapter-owned validation.
- *
- * The returned handler runs inside the authenticated context, projects the
- * wire payload into the canonical contract input, validates it via the real
- * `ipcAdapterWithValidation`, and only then calls the controller. This is the
- * task-module registration fixture — it is NOT a parallel validation helper.
- *
- * 注册带 adapter 校验的 object-payload IPC 通道：handler 在鉴权 context 内把
- * wire payload 投影为 canonical contract 输入，经真实
- * `ipcAdapterWithValidation` 校验后才调用 controller。这是 task 模块的
- * 注册 fixture，不是平行 validation helper。
- */
-function registerValidatedChannel<TInput, TOutput>(
-  ctx: IElectronModuleContext,
-  channel: string,
-  schema: ZodLikeSchema<TInput>,
-  controllerFn: (
-    data: TInput,
-    context: import('@memoflow/transport-contracts').ExecutionContext,
-  ) => Promise<import('@memoflow/transport-contracts/result').Result<TOutput>>,
-  projectArgs: (args: unknown) => unknown,
-): void {
-  ipcMain.handle(channel, (event, args) =>
-    withAuthenticatedValidation(ctx, schema, controllerFn, projectArgs)(event, args),
-  );
-}
-
-/** Minimal structural schema interface (avoid hard Zod dependency in the seam). */
-interface ZodLikeSchema<TInput> {
-  safeParse(
-    data: unknown,
-  ):
-    | { success: true; data: TInput }
-    | { success: false; error: { issues: Array<{ path: PropertyKey[]; message: string }> } };
-}
 
 const logger = createLogger('TaskElectron');
 const allChannels = Object.values(TaskChannels);
@@ -149,15 +96,6 @@ function normalizeTemplateListParams(params: Record<string, unknown> | undefined
 }
 
 /**
- * Per-handle lifecycle state. Only 'created' may enter 'registered' (or
- * 'failed' on a registration error); any state may end in 'disposed'.
- *
- * 每个 handle 的生命周期状态。只有 'created' 可以进入 'registered'
- * （或注册失败时进入 'failed'）；任意状态都可以结束于 'disposed'。
- */
-type ModuleHandleState = 'created' | 'registered' | 'disposed' | 'failed';
-
-/**
  * Task Electron module handle.
  * 任务 Electron 模块 handle。
  *
@@ -171,7 +109,7 @@ type ModuleHandleState = 'created' | 'registered' | 'disposed' | 'failed';
 export interface TaskElectronModuleDef {
   readonly name: string;
   register(context: IElectronModuleContext): Promise<void>;
-  destroy?(): Promise<void>;
+  destroy(): Promise<void>;
 }
 
 /**
@@ -206,19 +144,48 @@ export function createTaskElectronModule(
   if (!options?.instance) {
     throw new Error('[FAIL-CLOSED] createTaskElectronModule requires options.instance');
   }
-  let state: ModuleHandleState = 'created';
+  // Created lazily per register() call so each handle owns exactly the
+  // channels it installed.
+  let registry: IpcChannelRegistry | null = null;
 
-  return {
+  return createDomainApiModule<IElectronModuleContext>({
     name: 'Task',
-
+    errorLabel: 'TaskElectronModule',
+    instance: options.instance,
     async register(ctx) {
-      if (state !== 'created') {
-        throw new Error(
-          `TaskElectronModule.register() called while in '${state}' state; a handle may only register once from 'created'`,
-        );
-      }
-
-      const installed: string[] = [];
+      const channels = createIpcChannelRegistry(ipcMain);
+      registry = channels;
+      /**
+       * Registers an object-payload IPC channel with adapter-owned validation
+       * through the shared `registerValidatedIpcChannel` helper.
+       * 通过共享 `registerValidatedIpcChannel` 助手注册带 adapter 校验的
+       * object-payload IPC 通道。
+       */
+      const registerValidatedChannel = <TInput>(
+        channel: string,
+        schema: Parameters<typeof registerValidatedIpcChannel<TInput>>[0]['schema'],
+        controllerFn: Parameters<typeof registerValidatedIpcChannel<TInput>>[0]['controllerFn'],
+        project?: (args: unknown) => unknown,
+      ): void => {
+        channels.install(channel, () => {
+          registerValidatedIpcChannel({
+            ipcMain,
+            channel,
+            schema,
+            // `withAuthenticatedValidation` resolves the auth context from the
+            // module context (ctx), so the per-package wrapper supplies it here.
+            adapter: (schemaArg, controllerFnArg, projectArgs) =>
+              withAuthenticatedValidation(ctx, schemaArg, controllerFnArg, projectArgs),
+            controllerFn,
+            project,
+          });
+        });
+      };
+      const registerChannel = (channel: string, handler: (...args: any[]) => unknown): void => {
+        channels.install(channel, () => {
+          ipcMain.handle(channel, handler);
+        });
+      };
 
       try {
         const handlers = createTaskTransportHandlers(options.instance.api);
@@ -227,7 +194,6 @@ export function createTaskElectronModule(
 
         // --- Plan channels ---
         registerValidatedChannel(
-          ctx,
           TaskChannels.PLAN_LIST,
           ListTaskPlanFiltersSchema,
           (data, requestContext) => templateController.listPlans(data, requestContext),
@@ -238,23 +204,18 @@ export function createTaskElectronModule(
                 : undefined,
             ),
         );
-        installed.push(TaskChannels.PLAN_LIST);
-        ipcMain.handle(TaskChannels.PLAN_GET, (_, payload) =>
+        registerChannel(TaskChannels.PLAN_GET, (_, payload) =>
           withAuthenticatedValue(ctx, async (requestContext) =>
             templateController.getPlan(payload?.id ?? payload, requestContext),
           ),
         );
-        installed.push(TaskChannels.PLAN_GET);
         registerValidatedChannel(
-          ctx,
           TaskChannels.PLAN_CREATE,
           CreateTaskPlanSchema,
           (data, requestContext) => templateController.createPlan(data, requestContext),
           (args) => args,
         );
-        installed.push(TaskChannels.PLAN_CREATE);
         registerValidatedChannel(
-          ctx,
           TaskChannels.PLAN_UPDATE,
           UpdateTaskPlanInvocationSchema,
           (data, requestContext) =>
@@ -264,9 +225,7 @@ export function createTaskElectronModule(
             body: (args as { request?: unknown }).request,
           }),
         );
-        installed.push(TaskChannels.PLAN_UPDATE);
         registerValidatedChannel(
-          ctx,
           TaskChannels.PLAN_DELETE,
           TaskPlanIdCommandInvocationSchema,
           async (data, requestContext) => {
@@ -276,25 +235,19 @@ export function createTaskElectronModule(
           },
           (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
         );
-        installed.push(TaskChannels.PLAN_DELETE);
         registerValidatedChannel(
-          ctx,
           TaskChannels.PLAN_ARCHIVE,
           TaskPlanIdCommandInvocationSchema,
           (data, requestContext) => templateController.archivePlan(data.params.id, requestContext),
           (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
         );
-        installed.push(TaskChannels.PLAN_ARCHIVE);
         registerValidatedChannel(
-          ctx,
           TaskChannels.PLAN_ACTIVATE,
           TaskPlanIdCommandInvocationSchema,
           (data, requestContext) => templateController.activatePlan(data.params.id, requestContext),
           (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
         );
-        installed.push(TaskChannels.PLAN_ACTIVATE);
         registerValidatedChannel(
-          ctx,
           TaskChannels.PLAN_ABANDON,
           AbandonTaskPlanInvocationSchema,
           (data, requestContext) =>
@@ -304,17 +257,13 @@ export function createTaskElectronModule(
             body: (args as { request?: unknown }).request,
           }),
         );
-        installed.push(TaskChannels.PLAN_ABANDON);
         registerValidatedChannel(
-          ctx,
           TaskChannels.PLAN_PAUSE,
           TaskPlanIdCommandInvocationSchema,
           (data, requestContext) => templateController.pausePlan(data.params.id, requestContext),
           (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
         );
-        installed.push(TaskChannels.PLAN_PAUSE);
         registerValidatedChannel(
-          ctx,
           TaskChannels.PLAN_GENERATE_OCCURRENCES,
           GenerateOccurrencesInvocationSchema,
           (data, requestContext) =>
@@ -324,8 +273,7 @@ export function createTaskElectronModule(
             body: (args as { request?: unknown }).request,
           }),
         );
-        installed.push(TaskChannels.PLAN_GENERATE_OCCURRENCES);
-        ipcMain.handle(TaskChannels.PLAN_GET_OCCURRENCES, (_, payload) =>
+        registerChannel(TaskChannels.PLAN_GET_OCCURRENCES, (_, payload) =>
           withAuthenticatedValue(ctx, async (requestContext) => {
             return templateController.getOccurrencesByPlan(payload?.planId, requestContext, {
               from: payload?.from,
@@ -333,9 +281,7 @@ export function createTaskElectronModule(
             });
           }),
         );
-        installed.push(TaskChannels.PLAN_GET_OCCURRENCES);
         registerValidatedChannel(
-          ctx,
           TaskChannels.PLAN_BIND_GOAL,
           BindTaskToGoalInvocationSchema,
           (data, requestContext) =>
@@ -345,19 +291,16 @@ export function createTaskElectronModule(
             body: (args as { request?: unknown }).request,
           }),
         );
-        installed.push(TaskChannels.PLAN_BIND_GOAL);
         registerValidatedChannel(
-          ctx,
           TaskChannels.PLAN_UNBIND_GOAL,
           TaskPlanIdCommandInvocationSchema,
           (data, requestContext) =>
             templateController.unbindFromGoal(data.params.id, requestContext),
           (args) => ({ params: { id: (args as { planId?: string }).planId } }),
         );
-        installed.push(TaskChannels.PLAN_UNBIND_GOAL);
 
         // --- Occurrence channels ---
-        ipcMain.handle(TaskChannels.OCCURRENCE_LIST, (_, params) =>
+        registerChannel(TaskChannels.OCCURRENCE_LIST, (_, params) =>
           withAuthenticatedValue(ctx, async (requestContext) => {
             if (params?.planId) {
               return handlers.occurrence.listByTemplate(params.planId, requestContext.identityId);
@@ -370,9 +313,7 @@ export function createTaskElectronModule(
             return handlers.occurrence.listByAccount(requestContext.identityId);
           }),
         );
-        installed.push(TaskChannels.OCCURRENCE_LIST);
         registerValidatedChannel(
-          ctx,
           TaskChannels.OCCURRENCE_LIST_BY_DATE_RANGE,
           GetTaskOccurrencesByRangeSchema,
           (data, requestContext) =>
@@ -387,24 +328,19 @@ export function createTaskElectronModule(
             };
           },
         );
-        installed.push(TaskChannels.OCCURRENCE_LIST_BY_DATE_RANGE);
-        ipcMain.handle(TaskChannels.OCCURRENCE_GET, (_, payload) =>
+        registerChannel(TaskChannels.OCCURRENCE_GET, (_, payload) =>
           withAuthenticatedValue(ctx, async (requestContext) =>
             instanceController.getOccurrence(payload?.id ?? payload, requestContext),
           ),
         );
-        installed.push(TaskChannels.OCCURRENCE_GET);
         registerValidatedChannel(
-          ctx,
           TaskChannels.OCCURRENCE_CREATE,
           TaskOccurrenceIdCommandInvocationSchema,
           (data, requestContext) =>
             instanceController.startOccurrence(data.params.id, requestContext),
           (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
         );
-        installed.push(TaskChannels.OCCURRENCE_CREATE);
         registerValidatedChannel(
-          ctx,
           TaskChannels.OCCURRENCE_DELETE,
           TaskOccurrenceIdCommandInvocationSchema,
           async (data, requestContext) => {
@@ -417,9 +353,7 @@ export function createTaskElectronModule(
           },
           (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
         );
-        installed.push(TaskChannels.OCCURRENCE_DELETE);
         registerValidatedChannel(
-          ctx,
           TaskChannels.OCCURRENCE_COMPLETE,
           CompleteTaskOccurrenceInvocationSchema,
           (data, requestContext) =>
@@ -429,18 +363,14 @@ export function createTaskElectronModule(
             body: (args as { request?: unknown }).request,
           }),
         );
-        installed.push(TaskChannels.OCCURRENCE_COMPLETE);
         registerValidatedChannel(
-          ctx,
           TaskChannels.OCCURRENCE_UNCOMPLETE,
           TaskOccurrenceIdCommandInvocationSchema,
           (data, requestContext) =>
             instanceController.uncompleteOccurrence(data.params.id, requestContext),
           (args) => ({ params: { id: (args as { id?: string }).id ?? (args as string) } }),
         );
-        installed.push(TaskChannels.OCCURRENCE_UNCOMPLETE);
         registerValidatedChannel(
-          ctx,
           TaskChannels.OCCURRENCE_SKIP,
           SkipTaskOccurrenceInvocationSchema,
           (data, requestContext) =>
@@ -450,9 +380,7 @@ export function createTaskElectronModule(
             body: (args as { request?: unknown }).request,
           }),
         );
-        installed.push(TaskChannels.OCCURRENCE_SKIP);
         registerValidatedChannel(
-          ctx,
           TaskChannels.OCCURRENCE_MARK_MISSED,
           MarkTaskOccurrenceMissedInvocationSchema,
           (data, requestContext) =>
@@ -462,9 +390,7 @@ export function createTaskElectronModule(
             body: (args as { request?: unknown }).request,
           }),
         );
-        installed.push(TaskChannels.OCCURRENCE_MARK_MISSED);
         registerValidatedChannel(
-          ctx,
           TaskChannels.OCCURRENCE_CHECKLIST_SET,
           SetTaskOccurrenceChecklistItemInvocationSchema,
           (data, requestContext) =>
@@ -478,9 +404,7 @@ export function createTaskElectronModule(
             body: (args as { request?: unknown }).request,
           }),
         );
-        installed.push(TaskChannels.OCCURRENCE_CHECKLIST_SET);
         registerValidatedChannel(
-          ctx,
           TaskChannels.OCCURRENCE_RESCHEDULE,
           RescheduleTaskOccurrenceInvocationSchema,
           (data, requestContext) =>
@@ -496,43 +420,19 @@ export function createTaskElectronModule(
             };
           },
         );
-        installed.push(TaskChannels.OCCURRENCE_RESCHEDULE);
 
         await options.instance.start();
-        state = 'registered';
 
         logger.info('Task module registered');
       } catch (error) {
-        state = 'failed';
-        for (let i = installed.length - 1; i >= 0; i--) {
-          ipcMain.removeHandler(installed[i]);
-        }
-        try {
-          await options.instance.dispose();
-        } catch (disposeError) {
-          logger.error(
-            'TaskElectron: module instance dispose failed during failed registration',
-            disposeError,
-          );
-        }
+        channels.rollback();
         throw error;
       }
     },
-
-    async destroy() {
-      if (state === 'disposed' || state === 'failed') {
-        return;
-      }
-
-      for (const channel of allChannels) {
-        ipcMain.removeHandler(channel);
-      }
-      state = 'disposed';
-
-      await options.instance.dispose();
-      logger.info('Task module destroyed');
+    onDestroy() {
+      registry?.removeAll(allChannels);
     },
-  };
+  });
 }
 
 export { createTaskPowerSyncScheduleProjectionSource } from '../server/infrastructure';

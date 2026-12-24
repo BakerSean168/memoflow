@@ -120,7 +120,7 @@ describe('createScheduleApiModule lifecycle', () => {
     const moduleDef = createScheduleApiModule({ instance: fake.instance });
 
     await moduleDef.register(context);
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
 
     await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
   });
@@ -128,11 +128,11 @@ describe('createScheduleApiModule lifecycle', () => {
   it('destroy disposes exactly once and is idempotent', async () => {
     const moduleDef = createScheduleApiModule({ instance: fake.instance });
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
 
-    moduleDef.destroy?.();
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
@@ -175,7 +175,7 @@ describe('createScheduleApiModule lifecycle', () => {
     await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
@@ -201,7 +201,7 @@ describe('createScheduleApiModule lifecycle', () => {
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect((routerStub as unknown as { stack: unknown[] }).stack).toEqual([preExisting]);
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 

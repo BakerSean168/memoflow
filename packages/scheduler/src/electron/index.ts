@@ -2,6 +2,11 @@
 import { ipcMain } from 'electron';
 import { SchedulerChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
 import type { ScheduledInvocationDiagnosticQuery } from '@memoflow/schedule-contracts';
+import {
+  createDomainApiModule,
+  createIpcChannelRegistry,
+  type IpcChannelRegistry,
+} from '@memoflow/host-runtime/electron-ipc';
 import { createLogger } from '@memoflow/utils/logger';
 import type { SchedulerModuleInstance } from '../server/infrastructure';
 import { SchedulerController } from '../server/transport';
@@ -9,12 +14,11 @@ import { withAuthenticatedValue } from './authenticated-ipc';
 
 const logger = createLogger('SchedulerElectron');
 const schedulerChannels = Object.values(SchedulerChannels);
-type State = 'created' | 'registered' | 'disposed' | 'failed';
 
 export interface SchedulerElectronModuleDef {
   readonly name: string;
-  register(context: IElectronModuleContext): void;
-  destroy?(): Promise<void> | void;
+  register(context: IElectronModuleContext): Promise<void>;
+  destroy(): Promise<void>;
   readonly runtime: { start(): Promise<void>; stop(): Promise<void> };
 }
 export interface SchedulerElectronModuleOptions {
@@ -27,7 +31,6 @@ export function createSchedulerElectronModule(
   if (!options?.instance) {
     throw new Error('[FAIL-CLOSED] createSchedulerElectronModule requires options.instance');
   }
-  let state: State = 'created';
   let runtimeStarted = false;
   const runtime = {
     async start() {
@@ -44,57 +47,59 @@ export function createSchedulerElectronModule(
     },
   };
 
-  return {
+  // Created lazily per register() call so each handle owns exactly the
+  // channels it installed.
+  let registry: IpcChannelRegistry | null = null;
+
+  const handle = createDomainApiModule<IElectronModuleContext>({
     name: 'Scheduler',
-    runtime,
+    errorLabel: 'SchedulerElectronModule',
+    instance: options.instance,
     register(ctx) {
-      if (state !== 'created') {
-        throw new Error(
-          `SchedulerElectronModule.register() called while in '${state}' state; a handle may only register once from 'created'`,
-        );
-      }
-      const installed: string[] = [];
+      const channels = createIpcChannelRegistry(ipcMain);
+      registry = channels;
+      const install = <T>(channel: string, fn: () => T) =>
+        channels.install(channel, () => void fn());
+
       try {
         const controller = new SchedulerController(options.instance.api);
-        ipcMain.handle(
-          SchedulerChannels.INVOCATION_LIST,
-          async (_event, query?: ScheduledInvocationDiagnosticQuery) =>
-            withAuthenticatedValue(ctx, (requestContext) =>
-              controller.listInvocations(query ?? {}, requestContext),
-            ),
-        );
-        installed.push(SchedulerChannels.INVOCATION_LIST);
-        ipcMain.handle(
-          SchedulerChannels.INVOCATION_GET_BY_ID,
-          async (_event, invocationId: string) =>
-            withAuthenticatedValue(ctx, (requestContext) =>
-              controller.getInvocation(invocationId, requestContext),
-            ),
-        );
-        installed.push(SchedulerChannels.INVOCATION_GET_BY_ID);
-        ipcMain.handle(SchedulerChannels.INVOCATION_GET_DUE, async () =>
-          withAuthenticatedValue(ctx, (requestContext) =>
-            controller.listDueInvocations(requestContext),
+        install(SchedulerChannels.INVOCATION_LIST, () =>
+          ipcMain.handle(
+            SchedulerChannels.INVOCATION_LIST,
+            async (_event, query?: ScheduledInvocationDiagnosticQuery) =>
+              withAuthenticatedValue(ctx, (requestContext) =>
+                controller.listInvocations(query ?? {}, requestContext),
+              ),
           ),
         );
-        installed.push(SchedulerChannels.INVOCATION_GET_DUE);
-        state = 'registered';
+        install(SchedulerChannels.INVOCATION_GET_BY_ID, () =>
+          ipcMain.handle(
+            SchedulerChannels.INVOCATION_GET_BY_ID,
+            async (_event, invocationId: string) =>
+              withAuthenticatedValue(ctx, (requestContext) =>
+                controller.getInvocation(invocationId, requestContext),
+              ),
+          ),
+        );
+        install(SchedulerChannels.INVOCATION_GET_DUE, () =>
+          ipcMain.handle(SchedulerChannels.INVOCATION_GET_DUE, async () =>
+            withAuthenticatedValue(ctx, (requestContext) =>
+              controller.listDueInvocations(requestContext),
+            ),
+          ),
+        );
       } catch (error) {
-        state = 'failed';
-        for (const channel of installed.reverse()) ipcMain.removeHandler(channel);
-        void options.instance
-          .dispose()
-          .catch((disposeError) =>
-            logger.error('Scheduler dispose failed after IPC registration failure', disposeError),
-          );
+        channels.rollback();
         throw error;
       }
     },
-    async destroy() {
-      if (state === 'disposed' || state === 'failed') return;
-      for (const channel of schedulerChannels) ipcMain.removeHandler(channel);
-      state = 'disposed';
-      await runtime.stop();
+    onDestroy() {
+      registry?.removeAll(schedulerChannels);
     },
+  });
+
+  return {
+    ...handle,
+    runtime,
   };
 }

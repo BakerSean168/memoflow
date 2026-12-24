@@ -31,43 +31,21 @@
  * Express API 传输层与本 Electron IPC 传输层消费同一个 port，
  * 从而从构造上保证跨宿主行为一致。
  *
- * Per-handle state machine (`created -> registered | failed`, then any state
- * -> `disposed`):
- * - register(): only allowed from `created`. Builds the controllers from
- *   `instance.api`, registers all IPC handlers, then calls `instance.start()`
- *   — channel registration happens BEFORE start, so a handler-build failure
- *   leaves no runtime side effects. On success the handle moves to
- *   `registered`; a second register() throws. On any failure it reverses
- *   exactly the channels installed by THIS call, best-effort disposes the
- *   instance (logged if dispose itself throws), moves to `failed`, and
- *   rethrows the ORIGINAL error. A failed handle must not be re-registered.
- * - destroy(): always allowed and always idempotent. A handle in `failed` is
- *   a terminal no-op too: the instance was already disposed and the installed
- *   channels already removed by the register() failure path. For a live handle
- *   it first removes all goal channels, then sets the state to `disposed`
- *   BEFORE `instance.dispose()` runs, so a reentrant/retry destroy stays a
- *   no-op even if dispose throws (destroy may propagate that error).
+ * Lifecycle is owned by the shared `createDomainApiModule` factory: a handle
+ * may register once from `created`; `register()` installs every IPC handler
+ * BEFORE awaiting `instance.start()` (a handler-build failure leaves no runtime
+ * side effects), rolls back exactly the channels installed by THIS call on any
+ * failure, disposes the instance (best-effort, logged) and rethrows the
+ * ORIGINAL error; `destroy()` removes all goal channels, then awaits
+ * `instance.dispose()` — idempotent, with the state flipped to `disposed`
+ * before dispose runs.
  *
- * 每个 handle 的状态机（`created -> registered | failed`，之后任意状态 ->
- * `disposed`）：
- * - register()：仅允许从 `created` 进入。用 `instance.api` 构建 controller、
- *   注册全部 IPC handler，然后调用 `instance.start()`——handler 先于 start
- *   注册，因此 handler 注册失败不会留下任何 runtime 副作用。成功则进入
- *   `registered`，重复 register() 抛错；任何失败会逆向移除本次调用已安装的
- *   通道、best-effort dispose 实例（若 dispose 自身抛错则记录日志）、进入
- *   `failed` 并重新抛出原始错误。failed 的 handle 不得再次注册。
- * - destroy()：任何状态都允许，且始终幂等。处于 `failed` 的 handle 也是
- *   终态 no-op——其实例已 dispose、已安装通道也已在 register() 的失败路径中
- *   移除。对存活 handle，先移除全部目标通道，再把状态置为 `disposed` 之后再
- *   调用 `instance.dispose()`，因此即使 dispose 抛错（该错误可向外传播），
- *   重入/重试 destroy 仍为 no-op。
- *
- * The instance is owned by the factory closure, not by a package-level
- * singleton. Re-registering the returned module handle does not create a second
- * instance; the explicit state machine above is per-handle state.
- *
- * 实例由工厂闭包持有，而不是包级 singleton。重复注册返回的 module handle
- * 不会创建第二个实例；上述显式状态机即每个 handle 自己的状态。
+ * 生命周期由共享 `createDomainApiModule` 工厂托管：handle 仅可从 `created` 注册
+ * 一次；register() 先注册全部 IPC handler 再 await `instance.start()`（handler
+ * 注册失败不会留下 runtime 副作用），任何失败都会逆向移除本次已安装的通道、
+ * best-effort dispose 实例（记录日志）并重新抛出原始错误；destroy() 先移除全部
+ * 目标通道，再 await `instance.dispose()`——幂等，且在 dispose 之前已把状态置为
+ * `disposed`。
  */
 
 import { ipcMain } from 'electron';
@@ -77,7 +55,17 @@ import type { ExecutionContext } from '@memoflow/transport-contracts';
 import type { GoalModuleInstance } from '../server/infrastructure';
 import { GoalController } from '../server/transport/goal.controller';
 import { createGoalTransportHandlers } from '../server/transport';
-import { withAuthenticatedValidation, withAuthenticatedValue } from './authenticated-ipc';
+import {
+  withAuthenticatedValidation,
+  withAuthenticatedValue,
+  type ZodLikeSchema,
+} from './authenticated-ipc';
+import {
+  createDomainApiModule,
+  createIpcChannelRegistry,
+  registerValidatedIpcChannel,
+  type IpcChannelRegistry,
+} from '@memoflow/host-runtime/electron-ipc';
 import {
   AddKeyResultInvocationSchema,
   BatchKeyResultWeightsInvocationSchema,
@@ -101,56 +89,6 @@ const logger = createLogger('GoalElectron');
 const allChannels = Object.values(GoalChannels);
 
 /**
- * Registers a positional IPC channel with adapter-owned validation.
- *
- * The returned handler runs inside the authenticated context, projects the
- * positional args into the canonical contract input, validates it via the real
- * `ipcAdapterWithValidation`, and only then calls the controller. This is the
- * goal-module registration fixture — it is NOT a parallel validation helper.
- *
- * 注册带 adapter 校验的 positional IPC 通道：handler 在鉴权 context 内把
- * positional args 投影为 canonical contract 输入，经真实
- * `ipcAdapterWithValidation` 校验后才调用 controller。这是 goal 模块的
- * 注册 fixture，不是平行 validation helper。
- */
-function registerValidatedChannel<TInput, TOutput>(
-  ctx: IElectronModuleContext,
-  channel: string,
-  schema: ZodLikeSchema<TInput>,
-  controllerFn: (
-    data: TInput,
-    context: ExecutionContext,
-  ) => Promise<import('@memoflow/transport-contracts/result').Result<TOutput>>,
-  projectArgs?: (args: unknown[]) => unknown,
-): void {
-  ipcMain.handle(channel, (event, ...positionalArgs) =>
-    withAuthenticatedValidation(ctx, schema, controllerFn, (args) => {
-      const list = Array.isArray(args) ? (args as unknown[]) : [args];
-      // Single-object payload channels validate the first arg directly.
-      return projectArgs ? projectArgs(list) : list[0];
-    })(event, positionalArgs),
-  );
-}
-
-/** Minimal structural schema interface (avoid hard Zod dependency in the seam). */
-interface ZodLikeSchema<TInput> {
-  safeParse(
-    data: unknown,
-  ):
-    | { success: true; data: TInput }
-    | { success: false; error: { issues: Array<{ path: PropertyKey[]; message: string }> } };
-}
-
-/**
- * Per-handle lifecycle state. Only 'created' may enter 'registered' (or
- * 'failed' on a registration error); any state may end in 'disposed'.
- *
- * 每个 handle 的生命周期状态。只有 'created' 可以进入 'registered'
- * （或注册失败时进入 'failed'）；任意状态都可以结束于 'disposed'。
- */
-type ModuleHandleState = 'created' | 'registered' | 'disposed' | 'failed';
-
-/**
  * Goal Electron module handle.
  * 目标 Electron 模块 handle。
  *
@@ -163,8 +101,8 @@ type ModuleHandleState = 'created' | 'registered' | 'disposed' | 'failed';
  */
 export interface GoalElectronModuleDef {
   readonly name: string;
-  register(context: IElectronModuleContext): void;
-  destroy?(): void;
+  register(context: IElectronModuleContext): Promise<void>;
+  destroy(): Promise<void>;
 }
 
 /**
@@ -199,120 +137,136 @@ export function createGoalElectronModule(
   if (!options?.instance) {
     throw new Error('[FAIL-CLOSED] createGoalElectronModule requires options.instance');
   }
-  let state: ModuleHandleState = 'created';
+  // Created lazily per register() call so each handle owns exactly the
+  // channels it installed.
+  let registry: IpcChannelRegistry | null = null;
 
-  return {
+  return createDomainApiModule<IElectronModuleContext>({
     name: 'Goal',
-
-    register(ctx) {
-      if (state !== 'created') {
-        throw new Error(
-          `GoalElectronModule.register() called while in '${state}' state; a handle may only register once from 'created'`,
-        );
-      }
-
-      const installed: string[] = [];
+    errorLabel: 'GoalElectronModule',
+    instance: options.instance,
+    async register(ctx) {
+      const channels = createIpcChannelRegistry(ipcMain);
+      registry = channels;
+      /**
+       * Registers a positional IPC channel with adapter-owned validation
+       * through the shared `registerValidatedIpcChannel` helper. The wire
+       * positional args are collected into an array and projected to the
+       * canonical contract input before validation (goal convention).
+       * 通过共享 `registerValidatedIpcChannel` 助手注册带 adapter 校验的
+       * positional IPC 通道：wire positional 参数被收集为数组，校验前投影为
+       * canonical contract 输入（goal 约定）。
+       */
+      const registerValidatedChannel = <TInput>(
+        channel: string,
+        schema: ZodLikeSchema<TInput>,
+        controllerFn: Parameters<typeof registerValidatedIpcChannel<TInput>>[0]['controllerFn'],
+        projectArgs?: (args: unknown[]) => unknown,
+      ): void => {
+        channels.install(channel, () => {
+          registerValidatedIpcChannel({
+            ipcMain,
+            channel,
+            schema,
+            payload: 'positional',
+            // `withAuthenticatedValidation` resolves the auth context from the
+            // module context (ctx), so the per-package wrapper supplies it here.
+            adapter: (schemaArg, controllerFnArg, projectArgsFn) =>
+              withAuthenticatedValidation(ctx, schemaArg, controllerFnArg, projectArgsFn),
+            controllerFn,
+            project: (args) => {
+              const list = Array.isArray(args) ? (args as unknown[]) : [args];
+              // Single-object payload channels validate the first arg directly.
+              return projectArgs ? projectArgs(list) : list[0];
+            },
+          });
+        });
+      };
+      const registerChannel = (channel: string, handler: (...args: any[]) => unknown): void => {
+        channels.install(channel, () => {
+          ipcMain.handle(channel, handler);
+        });
+      };
 
       try {
         const goalController = new GoalController(
           createGoalTransportHandlers(options.instance.api),
         );
-        ipcMain.handle(GoalChannels.LIST, async (_event, params) =>
+        registerChannel(GoalChannels.LIST, async (_event, params) =>
           withAuthenticatedValue(ctx, async (requestContext: ExecutionContext) =>
             // Pass filters only - identityId is injected from requestContext inside controller
             goalController.list(params ?? {}, requestContext),
           ),
         );
-        installed.push(GoalChannels.LIST);
-        ipcMain.handle(GoalChannels.HOME_SUMMARY, async () =>
+        registerChannel(GoalChannels.HOME_SUMMARY, async () =>
           withAuthenticatedValue(ctx, async (requestContext: ExecutionContext) =>
             goalController.homeSummary(requestContext),
           ),
         );
-        installed.push(GoalChannels.HOME_SUMMARY);
-        ipcMain.handle(GoalChannels.GET, async (_event, id, includeChildren = true) =>
+        registerChannel(GoalChannels.GET, async (_event, id, includeChildren = true) =>
           withAuthenticatedValue(ctx, async (requestContext: ExecutionContext) =>
             goalController.get(id, requestContext, includeChildren),
           ),
         );
-        installed.push(GoalChannels.GET);
-        registerValidatedChannel(
-          ctx,
-          GoalChannels.CREATE,
-          CreateGoalSchema,
-          (data, requestContext) => goalController.create(data, requestContext),
+        registerValidatedChannel(GoalChannels.CREATE, CreateGoalSchema, (data, requestContext) =>
+          goalController.create(data, requestContext),
         );
-        installed.push(GoalChannels.CREATE);
         // Issue #4 fix: route update through auth + adapter validation
         // 问题 #4 修复：将更新操作路由到认证 + adapter 校验
         registerValidatedChannel(
-          ctx,
           GoalChannels.UPDATE,
           UpdateGoalInvocationSchema,
           (data, requestContext) =>
             goalController.update(data.params.id, data.body, requestContext),
           (args) => ({ params: { id: args[0] }, body: args[1] }),
         );
-        installed.push(GoalChannels.UPDATE);
         // Issue #4 fix: route delete through auth + adapter validation
         // 问题 #4 修复：将删除操作路由到认证 + adapter 校验
         registerValidatedChannel(
-          ctx,
           GoalChannels.DELETE,
           DeleteGoalInvocationSchema,
           (data, requestContext) =>
             goalController.delete(data.params.id, data.query.expectedVersion, requestContext),
           (args) => ({ params: { id: args[0] }, query: args[1] }),
         );
-        installed.push(GoalChannels.DELETE);
         // Issue #4 fix: route archive through auth + adapter validation
         // 问题 #4 修复：将归档操作路由到认证 + adapter 校验
         registerValidatedChannel(
-          ctx,
           GoalChannels.ARCHIVE,
           GoalStatusCommandInvocationSchema,
           (data, requestContext) =>
             goalController.archive(data.params.id, data.body.expectedVersion, requestContext),
           (args) => ({ params: { id: args[0] }, body: args[1] }),
         );
-        installed.push(GoalChannels.ARCHIVE);
         registerValidatedChannel(
-          ctx,
           GoalChannels.ABANDON,
           GoalStatusCommandInvocationSchema,
           (data, requestContext) =>
             goalController.abandon(data.params.id, data.body.expectedVersion, requestContext),
           (args) => ({ params: { id: args[0] }, body: args[1] }),
         );
-        installed.push(GoalChannels.ABANDON);
         registerValidatedChannel(
-          ctx,
           GoalChannels.PLAN,
           GoalStatusCommandInvocationSchema,
           (data, requestContext) =>
             goalController.plan(data.params.id, data.body.expectedVersion, requestContext),
           (args) => ({ params: { id: args[0] }, body: args[1] }),
         );
-        installed.push(GoalChannels.PLAN);
         registerValidatedChannel(
-          ctx,
           GoalChannels.ACTIVATE,
           GoalStatusCommandInvocationSchema,
           (data, requestContext) =>
             goalController.activate(data.params.id, data.body.expectedVersion, requestContext),
           (args) => ({ params: { id: args[0] }, body: args[1] }),
         );
-        installed.push(GoalChannels.ACTIVATE);
         registerValidatedChannel(
-          ctx,
           GoalChannels.COMPLETE,
           GoalStatusCommandInvocationSchema,
           (data, requestContext) =>
             goalController.complete(data.params.id, data.body.expectedVersion, requestContext),
           (args) => ({ params: { id: args[0] }, body: args[1] }),
         );
-        installed.push(GoalChannels.COMPLETE);
-        ipcMain.handle(GoalChannels.SEARCH, async (_event, params) =>
+        registerChannel(GoalChannels.SEARCH, async (_event, params) =>
           withAuthenticatedValue(ctx, async (requestContext: ExecutionContext) =>
             goalController.search(
               String(params?.query ?? ''),
@@ -321,24 +275,19 @@ export function createGoalElectronModule(
             ),
           ),
         );
-        installed.push(GoalChannels.SEARCH);
-        ipcMain.handle(GoalChannels.AGGREGATE, async (_, id) =>
+        registerChannel(GoalChannels.AGGREGATE, async (_, id) =>
           withAuthenticatedValue(ctx, async (requestContext: ExecutionContext) =>
             goalController.getAggregate(id, requestContext),
           ),
         );
-        installed.push(GoalChannels.AGGREGATE);
         registerValidatedChannel(
-          ctx,
           GoalChannels.CLONE,
           CloneGoalInvocationSchema,
           (data, requestContext) =>
             goalController.cloneGoal(data.params.id, data.body, requestContext),
           (args) => ({ params: { id: args[0] }, body: args[1] ?? {} }),
         );
-        installed.push(GoalChannels.CLONE);
         registerValidatedChannel(
-          ctx,
           GoalChannels.KEY_RESULT_ADD,
           AddKeyResultInvocationSchema,
           (data, requestContext) =>
@@ -348,15 +297,12 @@ export function createGoalElectronModule(
             body: { ...(args[1] as Record<string, unknown>), goalId: args[0] },
           }),
         );
-        installed.push(GoalChannels.KEY_RESULT_ADD);
-        ipcMain.handle(GoalChannels.KEY_RESULT_LIST, async (_, goalId) =>
+        registerChannel(GoalChannels.KEY_RESULT_LIST, async (_, goalId) =>
           withAuthenticatedValue(ctx, async (requestContext: ExecutionContext) =>
             goalController.getKeyResults(goalId, requestContext),
           ),
         );
-        installed.push(GoalChannels.KEY_RESULT_LIST);
         registerValidatedChannel(
-          ctx,
           GoalChannels.KEY_RESULT_UPDATE,
           UpdateKeyResultInvocationSchema,
           (data, requestContext) =>
@@ -368,9 +314,7 @@ export function createGoalElectronModule(
             ),
           (args) => ({ params: { id: args[0], krId: args[1] }, body: args[2] }),
         );
-        installed.push(GoalChannels.KEY_RESULT_UPDATE);
         registerValidatedChannel(
-          ctx,
           GoalChannels.KEY_RESULT_DELETE,
           DeleteKeyResultInvocationSchema,
           (data, requestContext) =>
@@ -382,18 +326,14 @@ export function createGoalElectronModule(
             ),
           (args) => ({ params: { id: args[0], krId: args[1] }, query: args[2] }),
         );
-        installed.push(GoalChannels.KEY_RESULT_DELETE);
         registerValidatedChannel(
-          ctx,
           GoalChannels.KEY_RESULT_BATCH_UPDATE_WEIGHTS,
           BatchKeyResultWeightsInvocationSchema,
           (data, requestContext) =>
             goalController.batchUpdateKeyResultWeights(data.params.id, data.body, requestContext),
           (args) => ({ params: { id: args[0] }, body: args[1] }),
         );
-        installed.push(GoalChannels.KEY_RESULT_BATCH_UPDATE_WEIGHTS);
         registerValidatedChannel(
-          ctx,
           GoalChannels.REVIEW_CREATE,
           CreateReviewInvocationSchema,
           (data, requestContext) =>
@@ -403,9 +343,7 @@ export function createGoalElectronModule(
             body: { ...(args[1] as Record<string, unknown>), goalId: args[0] },
           }),
         );
-        installed.push(GoalChannels.REVIEW_CREATE);
         registerValidatedChannel(
-          ctx,
           GoalChannels.REVIEW_CONTEXT,
           ReviewContextInvocationSchema,
           (data, requestContext) =>
@@ -419,15 +357,12 @@ export function createGoalElectronModule(
             query: typeof args[1] === 'number' ? { windowDays: args[1] } : (args[1] ?? {}),
           }),
         );
-        installed.push(GoalChannels.REVIEW_CONTEXT);
-        ipcMain.handle(GoalChannels.REVIEW_LIST, async (_, goalId) =>
+        registerChannel(GoalChannels.REVIEW_LIST, async (_, goalId) =>
           withAuthenticatedValue(ctx, async (requestContext: ExecutionContext) =>
             goalController.listReviews(goalId, requestContext),
           ),
         );
-        installed.push(GoalChannels.REVIEW_LIST);
         registerValidatedChannel(
-          ctx,
           GoalChannels.REVIEW_UPDATE,
           UpdateReviewInvocationSchema,
           (data, requestContext) =>
@@ -439,9 +374,7 @@ export function createGoalElectronModule(
             ),
           (args) => ({ params: { id: args[0], reviewId: args[1] }, body: args[2] }),
         );
-        installed.push(GoalChannels.REVIEW_UPDATE);
         registerValidatedChannel(
-          ctx,
           GoalChannels.REVIEW_DELETE,
           DeleteReviewInvocationSchema,
           (data, requestContext) =>
@@ -453,9 +386,7 @@ export function createGoalElectronModule(
             ),
           (args) => ({ params: { id: args[0], reviewId: args[1] }, query: args[2] }),
         );
-        installed.push(GoalChannels.REVIEW_DELETE);
         registerValidatedChannel(
-          ctx,
           GoalChannels.RECORD_CREATE,
           CreateRecordInvocationSchema,
           (data, requestContext) =>
@@ -470,9 +401,7 @@ export function createGoalElectronModule(
             body: { ...(args[2] as Record<string, unknown>), keyResultId: args[1] },
           }),
         );
-        installed.push(GoalChannels.RECORD_CREATE);
         registerValidatedChannel(
-          ctx,
           GoalChannels.RECORD_UPDATE,
           UpdateRecordInvocationSchema,
           (data, requestContext) =>
@@ -488,8 +417,7 @@ export function createGoalElectronModule(
             body: args[3],
           }),
         );
-        installed.push(GoalChannels.RECORD_UPDATE);
-        ipcMain.handle(
+        registerChannel(
           GoalChannels.RECORD_LIST_BY_KEY_RESULT,
           async (_, goalId, keyResultId, params) =>
             withAuthenticatedValue(ctx, async (requestContext: ExecutionContext) =>
@@ -501,15 +429,12 @@ export function createGoalElectronModule(
               ),
             ),
         );
-        installed.push(GoalChannels.RECORD_LIST_BY_KEY_RESULT);
-        ipcMain.handle(GoalChannels.RECORD_LIST_BY_GOAL, async (_, goalId, params) =>
+        registerChannel(GoalChannels.RECORD_LIST_BY_GOAL, async (_, goalId, params) =>
           withAuthenticatedValue(ctx, async (requestContext: ExecutionContext) =>
             goalController.listRecordsByGoal(goalId, params ?? undefined, requestContext),
           ),
         );
-        installed.push(GoalChannels.RECORD_LIST_BY_GOAL);
         registerValidatedChannel(
-          ctx,
           GoalChannels.RECORD_DELETE,
           DeleteRecordInvocationSchema,
           (data, requestContext) =>
@@ -522,42 +447,18 @@ export function createGoalElectronModule(
             ),
           (args) => ({ params: { id: args[0], krId: args[1], recordId: args[2] }, query: args[3] }),
         );
-        installed.push(GoalChannels.RECORD_DELETE);
-        options.instance.start();
-        state = 'registered';
+        await options.instance.start();
 
         logger.info('Goal module registered');
       } catch (error) {
-        state = 'failed';
-        for (let i = installed.length - 1; i >= 0; i--) {
-          ipcMain.removeHandler(installed[i]);
-        }
-        try {
-          options.instance.dispose();
-        } catch (disposeError) {
-          logger.error(
-            'GoalElectron: instance dispose failed during failed registration',
-            disposeError,
-          );
-        }
+        channels.rollback();
         throw error;
       }
     },
-
-    destroy() {
-      if (state === 'disposed' || state === 'failed') {
-        return;
-      }
-
-      for (const channel of allChannels) {
-        ipcMain.removeHandler(channel);
-      }
-      state = 'disposed';
-
-      options.instance.dispose();
-      logger.info('Goal module destroyed');
+    onDestroy() {
+      registry?.removeAll(allChannels);
     },
-  };
+  });
 }
 
 export { createGoalPowerSyncScheduleProjectionSource } from '../server/infrastructure';
