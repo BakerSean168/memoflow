@@ -1,6 +1,9 @@
 import type { ServerModuleHandle, ServerTransportModuleContext } from '@memoflow/host-runtime';
+import { createLogger } from '@memoflow/utils/logger';
 import type { SchedulerModuleInstance } from '../server/infrastructure';
 import { registerSchedulerRoutes } from './routes';
+
+const logger = createLogger('SchedulerApi');
 
 export type SchedulerApiModuleContext = ServerTransportModuleContext;
 export interface SchedulerApiModuleDef extends ServerModuleHandle<SchedulerApiModuleContext> {}
@@ -42,14 +45,19 @@ export function createSchedulerApiModule(
         state = 'failed';
         try {
           await options.instance.dispose();
-        } catch {}
+        } catch (disposeError) {
+          logger.error(
+            'SchedulerApiModule: module instance dispose failed during failed registration',
+            disposeError,
+          );
+        }
         throw error;
       }
     },
-    destroy() {
+    async destroy() {
       if (state === 'disposed' || state === 'failed') return;
       state = 'disposed';
-      void options.instance.dispose();
+      await options.instance.dispose();
     },
   };
 }

@@ -140,4 +140,60 @@ describe('ScheduleLeaseCoordinator.acquire/release (R3a 宿主启动路径)', ()
     expect(result.acquired).toBe(true);
     await coordinator.release(SCHEDULE_LEASE_KEY, result.ownerToken);
   });
+
+  it('does not leak the previous heartbeat timer when acquire is called twice', async () => {
+    vi.useFakeTimers();
+    try {
+      const repo = mockRepository();
+      const coordinator = new ScheduleLeaseCoordinator(repo, {
+        ttlMs: 6_000,
+        renewalIntervalMs: 1_000,
+      });
+
+      await coordinator.acquire(SCHEDULE_LEASE_KEY);
+      // Second acquire on the same key must clear the first timer.
+      await coordinator.acquire(SCHEDULE_LEASE_KEY);
+
+      // Only one heartbeat should remain: one renew per interval, not two.
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(vi.mocked(repo.renew).mock.calls.length).toBe(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('awaits an in-flight renewal before releasing so it cannot extend a released lease', async () => {
+    vi.useFakeTimers();
+    try {
+      let resolveRenew: ((renewed: boolean) => void) | undefined;
+      const repo = mockRepository({
+        renew: vi.fn(
+          () =>
+            new Promise<boolean>((resolve) => {
+              resolveRenew = resolve;
+            }),
+        ),
+      });
+      const coordinator = new ScheduleLeaseCoordinator(repo, {
+        ttlMs: 6_000,
+        renewalIntervalMs: 1_000,
+      });
+
+      const acquired = await coordinator.acquire(SCHEDULE_LEASE_KEY);
+      // Advance one interval so a heartbeat renewal is in flight (unresolved).
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(repo.renew).toHaveBeenCalledTimes(1);
+
+      // Release must wait for the in-flight renewal before touching the repository.
+      const releasePromise = coordinator.release(SCHEDULE_LEASE_KEY, acquired.ownerToken);
+      await Promise.resolve();
+      expect(repo.release).not.toHaveBeenCalled();
+
+      resolveRenew?.(true);
+      await releasePromise;
+      expect(repo.release).toHaveBeenCalledWith(SCHEDULE_LEASE_KEY, acquired.ownerToken);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

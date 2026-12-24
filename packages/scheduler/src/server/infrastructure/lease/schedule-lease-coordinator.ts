@@ -36,7 +36,13 @@ export class ScheduleLeaseCoordinator implements LeaseCoordinatorPort {
   /** R3a：acquire 路径持有的活跃租约（owner → 心跳 timer）。 */
   private readonly activeLeases = new Map<
     string,
-    { ownerToken: string; timer: NodeJS.Timeout; isHeld: () => boolean }
+    {
+      ownerToken: string;
+      timer: NodeJS.Timeout;
+      isHeld: () => boolean;
+      /** 等待进行中的续约完成（release 前调用，避免已释放租约被续约延长）。 */
+      awaitRenewal: () => Promise<void>;
+    }
   >();
 
   constructor(
@@ -138,6 +144,14 @@ export class ScheduleLeaseCoordinator implements LeaseCoordinatorPort {
     }
     if (!acquired) return { acquired: false };
 
+    // 重复 acquire 同一 leaseKey：先清理旧租约的心跳 timer，避免 timer 泄漏。
+    // 旧租约的 owner 已失效（被本次抢占覆盖），这里只做本地清理，不触碰仓储。
+    const previous = this.activeLeases.get(leaseKey);
+    if (previous) {
+      clearInterval(previous.timer);
+      this.activeLeases.delete(leaseKey);
+    }
+
     let held = true;
     let renewal: Promise<void> | null = null;
     const renew = async (): Promise<void> => {
@@ -160,6 +174,9 @@ export class ScheduleLeaseCoordinator implements LeaseCoordinatorPort {
       ownerToken,
       timer,
       isHeld: () => held,
+      awaitRenewal: async () => {
+        await renewal;
+      },
     });
 
     return { acquired: true, ownerToken };
@@ -173,6 +190,8 @@ export class ScheduleLeaseCoordinator implements LeaseCoordinatorPort {
     if (entry && entry.ownerToken === ownerToken) {
       clearInterval(entry.timer);
       this.activeLeases.delete(leaseKey);
+      // 等待进行中的续约完成，避免 release 之后仍在飞行的 renew() 把已释放租约延长。
+      await entry.awaitRenewal();
       await this.repository.release(leaseKey, ownerToken).catch(() => undefined);
     }
   }
