@@ -52,7 +52,10 @@ export function collectWorkspacePaths(root = workspaceRoot) {
 
 export function renderWorkspacePathsConfig(paths) {
   const entries = Object.entries(paths)
-    .map(([specifier, targets]) => `      "${specifier}": [${targets.map((t) => `"${t}"`).join(', ')}]`)
+    .map(
+      ([specifier, targets]) =>
+        `      "${specifier}": [${targets.map((t) => `"${t}"`).join(', ')}]`,
+    )
     .join(',\n');
   return `{
   // Playwright's TypeScript transform does not support the \`@memoflow/source\`
