@@ -49,6 +49,7 @@ import {
   createDomainApiModule,
   createIpcChannelRegistry,
   type IpcChannelRegistry,
+  type IpcListener,
 } from '@memoflow/host-runtime/electron-ipc';
 import { SettingChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
 import {
@@ -148,10 +149,7 @@ export function createSettingElectronModule(
     async register(ctx: IElectronModuleContext) {
       const channels = createIpcChannelRegistry(ipcMain);
       registry = channels;
-      const install = (
-        channel: (typeof allChannels)[number],
-        handler: (...args: any[]) => unknown,
-      ) => {
+      const install = (channel: (typeof allChannels)[number], handler: IpcListener) => {
         channels.install(channel, () => {
           ipcMain.handle(channel, handler);
         });

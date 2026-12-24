@@ -42,9 +42,11 @@ function getHandler(channel: string): IpcHandler {
   return call![1] as IpcHandler;
 }
 
-function registerModule(context: IElectronModuleContext): DataPortabilityElectronModuleDef {
+async function registerModule(
+  context: IElectronModuleContext,
+): Promise<DataPortabilityElectronModuleDef> {
   const module = composeDataPortability({ portableCapabilities: [preferencesCapability] });
-  module.register(context);
+  await module.register(context);
   return module;
 }
 
@@ -55,19 +57,19 @@ describe('DataPortabilityElectronModule V3 IPC surface', () => {
     vi.clearAllMocks();
   });
 
-  it('registers only the V3 export, dry-run and apply channels', () => {
-    const module = registerModule(createContext());
+  it('registers only the V3 export, dry-run and apply channels', async () => {
+    const module = await registerModule(createContext());
     const registeredChannels = electronMock.handle.mock.calls.map(([channel]) => channel);
     expect(registeredChannels).toEqual([
       DataPortabilityChannels.EXPORT,
       DataPortabilityChannels.DRY_RUN,
       DataPortabilityChannels.APPLY,
     ]);
-    module.destroy?.();
+    await module.destroy();
   });
 
   it('exports V3 data and round-trips through dry-run then apply', async () => {
-    const module = registerModule(createContext());
+    const module = await registerModule(createContext());
     const exportResult = (await getHandler(DataPortabilityChannels.EXPORT)(
       {},
       {
@@ -96,11 +98,11 @@ describe('DataPortabilityElectronModule V3 IPC surface', () => {
     )) as { ok: boolean; data: { dryRun: boolean } };
     expect(dryRun).toMatchObject({ ok: true, data: { dryRun: true } });
     expect(apply).toMatchObject({ ok: true, data: { dryRun: false } });
-    module.destroy?.();
+    await module.destroy();
   });
 
   it('rejects malformed and banned V3 input with structured validation errors', async () => {
-    const module = registerModule(createContext());
+    const module = await registerModule(createContext());
     const malformed = await getHandler(DataPortabilityChannels.DRY_RUN)(
       {},
       { content: '{bad json' },
@@ -121,12 +123,12 @@ describe('DataPortabilityElectronModule V3 IPC surface', () => {
       },
     );
     expect(banned).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
-    module.destroy?.();
+    await module.destroy();
   });
 
-  it('removes all registered handlers on destroy', () => {
-    const module = registerModule(createContext());
-    module.destroy?.();
+  it('removes all registered handlers on destroy', async () => {
+    const module = await registerModule(createContext());
+    await module.destroy();
     expect(electronMock.removeHandler).toHaveBeenCalledTimes(3);
     for (const channel of Object.values(DataPortabilityChannels)) {
       expect(electronMock.removeHandler).toHaveBeenCalledWith(channel);

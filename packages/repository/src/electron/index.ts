@@ -4,6 +4,7 @@ import {
   createDomainApiModule,
   createIpcChannelRegistry,
   type IpcChannelRegistry,
+  type IpcListener,
 } from '@memoflow/host-runtime/electron-ipc';
 import { RepositoryChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
 import {
@@ -85,7 +86,7 @@ export function createRepositoryElectronModule(
     async register(ctx: IElectronModuleContext) {
       const channels = createIpcChannelRegistry(ipcMain);
       registry = channels;
-      const registerChannel = (channel: string, handler: (...args: any[]) => unknown): void => {
+      const registerChannel = (channel: string, handler: IpcListener): void => {
         channels.install(channel, () => {
           ipcMain.handle(channel, handler);
         });

@@ -91,7 +91,7 @@ describe('composeDataPortability V3 assembly', () => {
     );
   });
 
-  it('mounts and starts the V3 transport instance', () => {
+  it('mounts and starts the V3 transport instance', async () => {
     const composed = composeDataPortability({ db: fakeDb });
     const instance = createDataPortabilityModule.mock.results[0]!.value;
     const start = vi.spyOn(instance, 'start');
@@ -104,10 +104,10 @@ describe('composeDataPortability V3 assembly', () => {
       openApiRegistry: undefined,
     };
 
-    composed.module.register(context);
+    await expect(composed.module.register(context)).resolves.toBeUndefined();
     expect(routerUse).toHaveBeenCalledWith('/data-portability', expect.anything());
     expect(start).toHaveBeenCalledOnce();
-    composed.module.destroy?.();
+    await composed.module.destroy();
     expect(dispose).toHaveBeenCalledOnce();
   });
 });

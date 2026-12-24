@@ -180,7 +180,7 @@ describe('composeAccount structural registration', () => {
     routerUse = vi.fn();
   });
 
-  it('mounts /accounts on the router and starts the owned instance', () => {
+  it('mounts /accounts on the router and starts the owned instance', async () => {
     const composed = composeAccount({
       db: fakeDb,
       cloudAuth: fakeCloudAuth,
@@ -202,12 +202,12 @@ describe('composeAccount structural registration', () => {
       openApiRegistry: undefined,
     };
 
-    expect(() => composed.module.register(context)).not.toThrow();
+    await expect(composed.module.register(context)).resolves.toBeUndefined();
     expect(routerUse).toHaveBeenCalledWith('/accounts', expect.anything());
 
     expect(startSpy).toHaveBeenCalledTimes(1);
 
-    composed.module.destroy?.();
+    await composed.module.destroy();
     expect(disposeSpy).toHaveBeenCalledTimes(1);
   });
 });

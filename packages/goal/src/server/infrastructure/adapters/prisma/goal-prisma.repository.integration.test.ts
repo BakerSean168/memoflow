@@ -606,7 +606,7 @@ describe('GoalApiModule.register() lifecycle (W4 P2-1)', () => {
 
     const router = Router();
 
-    expect(() =>
+    await expect(
       module.register({
         router,
         middleware: {
@@ -614,12 +614,12 @@ describe('GoalApiModule.register() lifecycle (W4 P2-1)', () => {
           requireRole: () => (() => undefined) as never,
         },
       } as never),
-    ).not.toThrow();
+    ).resolves.toBeUndefined();
 
     // Routes were actually registered on the shared router
     const routeCount = router.stack.length;
     expect(routeCount).toBeGreaterThan(0);
 
-    module.destroy?.();
+    await module.destroy();
   });
 });

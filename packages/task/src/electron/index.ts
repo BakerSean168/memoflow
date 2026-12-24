@@ -59,6 +59,7 @@ import {
   createIpcChannelRegistry,
   registerValidatedIpcChannel,
   type IpcChannelRegistry,
+  type IpcListener,
 } from '@memoflow/host-runtime/electron-ipc';
 import {
   AbandonTaskPlanInvocationSchema,
@@ -181,7 +182,7 @@ export function createTaskElectronModule(
           });
         });
       };
-      const registerChannel = (channel: string, handler: (...args: any[]) => unknown): void => {
+      const registerChannel = (channel: string, handler: IpcListener): void => {
         channels.install(channel, () => {
           ipcMain.handle(channel, handler);
         });

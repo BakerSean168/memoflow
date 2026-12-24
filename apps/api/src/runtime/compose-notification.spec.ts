@@ -186,7 +186,7 @@ describe('composeNotification structural registration', () => {
     routerUse = vi.fn();
   });
 
-  it('mounts /notifications on the router and starts the owned instance', () => {
+  it('mounts /notifications on the router and starts the owned instance', async () => {
     const composed = composeNotification({
       db: fakeDb,
       closureChecker,
@@ -208,12 +208,12 @@ describe('composeNotification structural registration', () => {
       openApiRegistry: undefined,
     };
 
-    expect(() => composed.module.register(context)).not.toThrow();
+    await expect(composed.module.register(context)).resolves.toBeUndefined();
     expect(routerUse).toHaveBeenCalledWith('/notifications', expect.anything());
 
     expect(startSpy).toHaveBeenCalledTimes(1);
 
-    composed.module.destroy?.();
+    await composed.module.destroy();
     expect(disposeSpy).toHaveBeenCalledTimes(1);
   });
 });
