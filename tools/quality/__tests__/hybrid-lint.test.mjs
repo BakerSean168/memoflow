@@ -7,16 +7,20 @@ import test from 'node:test';
 import storybook from 'eslint-plugin-storybook';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isResidual, listResidualFiles } from '../eslint-residual.mjs';
-import { assertBoundaryPolicyMatches } from '../oxlint-policy.mjs';
-import { runHybridLint } from '../lint-hybrid.mjs';
-import { classifyTargets, detectFallback, runFileLint } from '../lint-files.mjs';
-import { fixFallbackAction, runFixLint, runFullFix } from '../lint-fix.mjs';
+import { checkBoundaryPolicy } from '../oxlint-boundary-config.mjs';
 import {
   affectedProjectsArgs,
+  classifyTargets,
+  detectFallback,
+  fixFallbackAction,
   planAffectedLint,
   residualInScope,
   runAffectedLint,
-} from '../lint-affected.mjs';
+  runFileLint,
+  runFixLint,
+  runFullFix,
+  runHybridLint,
+} from '../lint.mjs';
 import {
   boundaryAllowOverrides,
   boundaryDisabledFiles,
@@ -108,12 +112,12 @@ async function probeIn(file, content, execute) {
 
 test('authoritative Nx boundary policy must match the Oxlint bridge exactly', async () => {
   const oxlintConfig = JSON.parse(await readFile(path.join(root, '.oxlintrc.json'), 'utf8'));
-  assert.ok(assertBoundaryPolicyMatches(oxlintConfig, policy) >= 31);
+  assert.ok(checkBoundaryPolicy(oxlintConfig, policy) >= 31);
   const drift = structuredClone(oxlintConfig);
   drift.rules['@nx/enforce-module-boundaries'][1].depConstraints.pop();
-  assert.throws(() => assertBoundaryPolicyMatches(drift, policy));
+  assert.throws(() => checkBoundaryPolicy(drift, policy));
   drift.jsPlugins = [];
-  assert.throws(() => assertBoundaryPolicyMatches(drift, policy));
+  assert.throws(() => checkBoundaryPolicy(drift, policy));
 
   // Override drift must fail closed too, not just the base rule: the old guard
   // only compared the first rule and let the file-scoped copies rot (33 vs 35).
@@ -124,7 +128,7 @@ test('authoritative Nx boundary policy must match the Oxlint bridge exactly', as
       item.files?.[0] === 'packages/schedule-ui/src/test/test-host.ts',
   );
   scheduleOverride.rules['@nx/enforce-module-boundaries'][1].depConstraints.pop();
-  assert.throws(() => assertBoundaryPolicyMatches(overrideDrift, policy));
+  assert.throws(() => checkBoundaryPolicy(overrideDrift, policy));
 
   const exceptionDrift = structuredClone(oxlintConfig);
   const aiOverride = exceptionDrift.overrides.find(
@@ -135,7 +139,7 @@ test('authoritative Nx boundary policy must match the Oxlint bridge exactly', as
   aiOverride.rules['@nx/enforce-module-boundaries'][1].checkDynamicDependenciesExceptions = [
     '@memoflow/database',
   ];
-  assert.throws(() => assertBoundaryPolicyMatches(exceptionDrift, policy));
+  assert.throws(() => checkBoundaryPolicy(exceptionDrift, policy));
 });
 
 test('eslint.config.ts derives every boundary rule from the canonical policy module', async () => {

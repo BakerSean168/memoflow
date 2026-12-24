@@ -17,7 +17,7 @@ static-analysis、unit、typecheck、build、verification-children、web-flow-sh
 不一致、needs 漂移都判红。`main` Ruleset 只要求 `CI Check` 这一个 status check（2026-10-19 切换）；七个 Oracle 和
 `Delivery Observation` 仍然运行并输出诊断，但不再是 required check。
 
-Oracle 使用 `tools/test-system-v2/lib/oracle.mjs` 的同一状态机：未受影响且 child skipped 是成功，
+Oracle 使用 `tools/test/system-v2/lib/oracle.mjs` 的同一状态机：未受影响且 child skipped 是成功，
 应执行但 skipped/cancelled/failed 是失败，detector failure 会 fail closed。GitHub ruleset 的 active
 required context（仅 `CI Check`）由 `.github/rulesets/main.json` 声明，并由 `ruleset-check` 校验名称一致性。
 
@@ -26,16 +26,16 @@ prepared Boundary runner 内分别执行；integration、smoke 和每个 Web sha
 真实数据库、浏览器和性能 target 均关闭 Nx cache。
 
 Web Flow 的核心 spec 由 `apps/web/web-flow-specs.mjs` 唯一列出。
-`tools/test-system-v2/web-spec-durations.json`（version 2，含 `generatedAt`、`observedAt` 与 `source`）保存多次 CI
+`tools/test/system-v2/web-spec-durations.json`（version 2，含 `generatedAt`、`observedAt` 与 `source`）保存多次 CI
 run 的逐 spec 中位耗时；`run-web-shard.mjs <i>/<n>` 在每个 shard 现场用 `lib/shard-balance.mjs` 的确定性
 LPT 计算分片，缺少历史的 spec 取中位数。`observedAt` 来自报告的 `stats.startTime`，保留各 spec
 及整体最早参与统计的观测时间；刷新时间 `generatedAt` 不会使旧数据变新。观测超过 21 天、日期缺失/
 无效/处于未来或缺项时输出 `::warning::`；刷新工具拒绝无效或未来的报告日期。
 `web-shards.test.mjs` / `shard-balance.test.mjs` 校验无遗漏、无重复、最慢 N 个分布在不同 shard、
 结果与输入顺序无关。刷新：下载 `web-flow-*-results` artifact 后运行
-`node tools/test-system-v2/refresh-web-spec-durations.mjs --source "<runs>" <results.json...>`。
+`node tools/test/system-v2/refresh-web-spec-durations.mjs --source "<runs>" <results.json...>`。
 
-`tools/test-system-v2/run-command.mjs` 输出结构化 timing/report，并使用
+`tools/test/system-v2/run-command.mjs` 输出结构化 timing/report，并使用
 `failure-classification.mjs` 区分 assertion、infrastructure、process-crash、timeout 和 flaky；只有
 明确 infrastructure 或 process crash 才自动重试一次。成功 run 不上传大体积浏览器证据，失败时保留
 trace、video、screenshot 和 JSON report。
@@ -63,9 +63,9 @@ seed 的排序/service budget；真实 GC、memory 和长采样在 `performance-
 本地对应入口：
 
 ```bash
-node tools/test-system-v2/inventory.mjs --check
-node tools/test-system-v2/ruleset-check.mjs
-node --test tools/test-system-v2/__tests__/*.test.mjs
+node tools/test/system-v2/inventory.mjs --check
+node tools/test/system-v2/ruleset-check.mjs
+node --test tools/test/system-v2/__tests__/*.test.mjs
 node tools/ci-cd-platform/schema-check.mjs
 node tools/ci-cd-platform/registry-check.mjs
 node --test tools/ci-cd-platform/__tests__/*.test.mjs

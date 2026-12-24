@@ -143,15 +143,15 @@ test('e2e / playwright words outside apps/web do not select Web Flow', () => {
 });
 
 test('test harness registries select validation, timing history selects Web Flow', () => {
-  assert.deepEqual(classifyRisk(['tools/test-system-v2/test-inventory.json']).matchedLevels, [
+  assert.deepEqual(classifyRisk(['tools/test/system-v2/test-inventory.json']).matchedLevels, [
     'package',
   ]);
-  assert.deepEqual(classifyRisk(['tools/test-system-v2/e2e-ownership.json']).matchedLevels, [
+  assert.deepEqual(classifyRisk(['tools/test/system-v2/e2e-ownership.json']).matchedLevels, [
     'package',
   ]);
-  assert.equal(classifyRisk(['tools/test-system-v2/web-spec-durations.json']).level, 'web-flow');
+  assert.equal(classifyRisk(['tools/test/system-v2/web-spec-durations.json']).level, 'web-flow');
   // Harness code stays fail-closed.
-  assert.equal(classifyRisk(['tools/test-system-v2/run-web-shard.mjs']).level, 'root');
+  assert.equal(classifyRisk(['tools/test/system-v2/run-web-shard.mjs']).level, 'root');
 });
 
 test('PR measurement lanes stay off even for root scope or an explicit full PR', () => {

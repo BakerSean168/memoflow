@@ -5,92 +5,141 @@
   "exports": {
     "./style.css": "./dist/app-vue.css",
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./web-overlays": {
+      "@memoflow/source": "./src/web-overlays.ts",
       "types": "./dist/web-overlays.d.ts",
       "import": "./dist/web-overlays.js"
     },
     "./di": {
+      "@memoflow/source": "./src/di/index.ts",
       "types": "./dist/di/index.d.ts",
       "import": "./dist/di/index.js"
     },
     "./di/keys": {
+      "@memoflow/source": "./src/di/keys.ts",
       "types": "./dist/di/keys.d.ts",
       "import": "./dist/di/keys.js"
     },
     "./di/schedule-ui-host": {
+      "@memoflow/source": "./src/di/schedule-ui-host.ts",
       "types": "./dist/di/schedule-ui-host.d.ts",
       "import": "./dist/di/schedule-ui-host.js"
     },
     "./desktop": {
+      "@memoflow/source": "./src/desktop.ts",
       "types": "./dist/desktop.d.ts",
       "import": "./dist/desktop.js"
     },
     "./shared/utils/desktop-profile-access": {
+      "@memoflow/source": "./src/shared/utils/desktop-profile-access.ts",
       "types": "./dist/shared/utils/desktop-profile-access.d.ts",
       "import": "./dist/shared/utils/desktop-profile-access.js"
     },
     "./shared/utils/product-time": {
+      "@memoflow/source": "./src/shared/utils/product-time.ts",
       "types": "./dist/shared/utils/product-time.d.ts",
       "import": "./dist/shared/utils/product-time.js"
     },
     "./plugins/i18n": {
+      "@memoflow/source": "./src/plugins/i18n.ts",
       "types": "./dist/plugins/i18n.d.ts",
       "import": "./dist/plugins/i18n.js"
     },
     "./router": {
+      "@memoflow/source": "./src/router/index.ts",
       "types": "./dist/router/index.d.ts",
       "import": "./dist/router/index.js"
     },
     "./web-core": {
+      "@memoflow/source": "./src/web-core.ts",
       "types": "./dist/web-core.d.ts",
       "import": "./dist/web-core.js"
     },
     "./web-shell-core": {
+      "@memoflow/source": "./src/web-shell-core.ts",
       "types": "./dist/web-shell-core.d.ts",
       "import": "./dist/web-shell-core.js"
     },
     "./web-bootstrap": {
+      "@memoflow/source": "./src/web-bootstrap.ts",
       "types": "./dist/web-bootstrap.d.ts",
       "import": "./dist/web-bootstrap.js"
     },
     "./web-i18n": {
+      "@memoflow/source": "./src/web-i18n.ts",
       "types": "./dist/web-i18n.d.ts",
       "import": "./dist/web-i18n.js"
     },
     "./platform/server-state": {
+      "@memoflow/source": "./src/platform/server-state/index.ts",
       "types": "./dist/platform/server-state/index.d.ts",
       "import": "./dist/platform/server-state.js"
     },
     "./locales/production-messages": {
+      "@memoflow/source": "./src/locales/production-messages.ts",
       "types": "./dist/locales/production-messages.d.ts",
       "import": "./dist/locales/production-messages.js"
     },
     "./layouts/shell/AppShell.vue": {
+      "@memoflow/source": "./src/layouts/shell/AppShell.vue",
       "types": "./dist/layouts/shell/AppShell.vue.d.ts",
       "import": "./dist/layouts/shell/AppShell.vue.js"
     },
     "./layouts/shell/previews/ScheduleCapsulePreview.vue": {
+      "@memoflow/source": "./src/layouts/shell/previews/ScheduleCapsulePreview.vue",
       "types": "./dist/layouts/shell/previews/ScheduleCapsulePreview.vue.d.ts",
       "import": "./dist/layouts/shell/previews/ScheduleCapsulePreview.vue.js"
     },
     "./layouts/shell/useAppShellStore": {
+      "@memoflow/source": "./src/layouts/shell/useAppShellStore.ts",
       "types": "./dist/layouts/shell/useAppShellStore.d.ts",
       "import": "./dist/layouts/shell/useAppShellStore.js"
     },
     "./layouts/shell/usePanelWidth": {
+      "@memoflow/source": "./src/layouts/shell/usePanelWidth.ts",
       "types": "./dist/layouts/shell/usePanelWidth.d.ts",
       "import": "./dist/layouts/shell/usePanelWidth.js"
     },
     "./shared/components/GlobalConfirmDialog.vue": {
+      "@memoflow/source": "./src/shared/components/GlobalConfirmDialog.vue",
       "types": "./dist/shared/components/GlobalConfirmDialog.vue.d.ts",
       "import": "./dist/shared/components/GlobalConfirmDialog.vue.js"
     },
     "./components/shared/ListPageShell.vue": {
+      "@memoflow/source": "./src/components/shared/ListPageShell.vue",
       "types": "./dist/components/shared/ListPageShell.vue.d.ts",
       "import": "./dist/components/shared/ListPageShell.vue.js"
+    },
+    "./di/ai-ui-host": {
+      "@memoflow/source": "./src/di/ai-ui-host.ts"
+    },
+    "./di/task-ui-host": {
+      "@memoflow/source": "./src/di/task-ui-host.ts"
+    },
+    "./layouts/shell/ConversationSidebar.vue": {
+      "@memoflow/source": "./src/layouts/shell/ConversationSidebar.vue"
+    },
+    "./layouts/shell/WindowHeader.vue": {
+      "@memoflow/source": "./src/layouts/shell/WindowHeader.vue"
+    },
+    "./layouts/shell/plugin-nav-capsules": {
+      "@memoflow/source": "./src/layouts/shell/plugin-nav-capsules.ts"
+    },
+    "./shared/components/ProductDateTimePicker.vue": {
+      "@memoflow/source": "./src/shared/components/ProductDateTimePicker.vue"
+    },
+    "./shared/components/ProductEditorFrame.vue": {
+      "@memoflow/source": "./src/shared/components/ProductEditorFrame.vue"
+    },
+    "./shared/components/ProductSingleSelectFilter.vue": {
+      "@memoflow/source": "./src/shared/components/ProductSingleSelectFilter.vue"
+    },
+    "./shared/keyboard/runtime": {
+      "@memoflow/source": "./src/shared/keyboard/runtime.ts"
     }
   },
   "dependencies": {

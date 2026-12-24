@@ -96,7 +96,7 @@ Release 不能由 Release Workflow 存在就自动推断每一个测试已参与
 
 ## 3. 初始统计（2026-10-30 于本分支实测，语义均为自动候选）
 
-基线：main@30618e2db。运行 `node tools/test-system-v2/architecture.mjs --summary` 得到。
+基线：main@30618e2db。运行 `node tools/test/system-v2/architecture.mjs --summary` 得到。
 
 Primary Suite **完全未变**：unit 1147、integration 58、smoke 3、
 boundary 18、e2e 41、perf 2、governance 89；总计 **1358** 个文件。
@@ -124,7 +124,7 @@ Stories 单独索引，不包含在 1358 个 Primary Files，也不自动算作 
 
 ## 4. 行为风险矩阵与治理契约
 
-权威矩阵文件：tools/test-system-v2/behavior-risk-matrix.json（v2）。
+权威矩阵文件：tools/test/system-v2/behavior-risk-matrix.json（v2）。
 包含风险 ID、严重度、行为、失败影响、期望四维、采样测试文件、审核状态、
 具体 behaviorClaim、verifiedDimensions、knownGaps；查询可见缺失的维度、类型、环境或阶段。
 
@@ -143,18 +143,18 @@ Desktop IPC、桌面更新、数据库迁移、Owner 隔离、视觉布局、AI 
 
 从仓库根目录执行（可用 package script pnpm test:architecture，以下避免依赖启动副作用，直接用 node）：
 
-    node tools/test-system-v2/architecture.mjs --summary
-    node tools/test-system-v2/architecture.mjs --type component --domain goal
-    node tools/test-system-v2/architecture.mjs --dimension accessibility --environment simulated-dom
-    node tools/test-system-v2/architecture.mjs --dimension visual --environment real-browser
-    node tools/test-system-v2/architecture.mjs --dimension ai-evaluation --evaluation-mode recorded-replay
-    node tools/test-system-v2/architecture.mjs --role source-constraint
-    node tools/test-system-v2/architecture.mjs --phase pr --phase-status conditional
-    node tools/test-system-v2/architecture.mjs --phase nightly --phase-status not-confirmed
-    node tools/test-system-v2/architecture.mjs --risk AI-EVAL-QUALITY
-    node tools/test-system-v2/architecture.mjs --stories --domain task
-    node tools/test-system-v2/architecture.mjs --check
-    node tools/test-system-v2/inventory.mjs --check
+    node tools/test/system-v2/architecture.mjs --summary
+    node tools/test/system-v2/architecture.mjs --type component --domain goal
+    node tools/test/system-v2/architecture.mjs --dimension accessibility --environment simulated-dom
+    node tools/test/system-v2/architecture.mjs --dimension visual --environment real-browser
+    node tools/test/system-v2/architecture.mjs --dimension ai-evaluation --evaluation-mode recorded-replay
+    node tools/test/system-v2/architecture.mjs --role source-constraint
+    node tools/test/system-v2/architecture.mjs --phase pr --phase-status conditional
+    node tools/test/system-v2/architecture.mjs --phase nightly --phase-status not-confirmed
+    node tools/test/system-v2/architecture.mjs --risk AI-EVAL-QUALITY
+    node tools/test/system-v2/architecture.mjs --stories --domain task
+    node tools/test/system-v2/architecture.mjs --check
+    node tools/test/system-v2/inventory.mjs --check
 
 查询实时读取 Inventory、测试源文件、Vitest 配置、CI/Nightly Workflow 和风险矩阵，
 不长期持有独立的 1358 行影子数据副本。

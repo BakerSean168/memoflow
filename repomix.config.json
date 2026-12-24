@@ -37,7 +37,7 @@
     "project.json",
     "tsconfig*.json",
     "eslint.config.ts",
-    "vite.workspace-aliases.ts",
+    "workspace-resolution.ts",
     "vitest*.ts",
     "apps/api/**",
     "apps/web/**",

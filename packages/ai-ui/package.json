@@ -8,20 +8,36 @@
   "exports": {
     "./style.css": "./dist/ai-ui.css",
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./host": {
+      "@memoflow/source": "./src/ai-ui-host.ts",
       "types": "./dist/ai-ui-host.d.ts",
       "import": "./dist/host.js"
     },
     "./*": {
+      "@memoflow/source": "./src/*.ts",
       "types": "./dist/*.d.ts",
       "import": "./dist/*.js"
     },
     "./router": {
+      "@memoflow/source": "./src/router/index.ts",
       "types": "./dist/router/index.d.ts",
       "import": "./dist/router.js"
+    },
+    "./components/ProviderModelsSection.vue": {
+      "@memoflow/source": "./src/components/ProviderModelsSection.vue"
+    },
+    "./components/ProviderInstanceIcon.vue": {
+      "@memoflow/source": "./src/components/ProviderInstanceIcon.vue"
+    },
+    "./components/AgentDriverIcon.vue": {
+      "@memoflow/source": "./src/components/AgentDriverIcon.vue"
+    },
+    "./components/AIComposerControls.vue": {
+      "@memoflow/source": "./src/components/AIComposerControls.vue"
     }
   },
   "dependencies": {
@@ -75,12 +91,13 @@
     "katex": "0.18.2"
   },
   "devDependencies": {
+    "@memoflow/ai": "workspace:*",
+    "@memoflow/goal-ui": "workspace:*",
+    "@memoflow/repository-ui": "workspace:*",
+    "@memoflow/task-ui": "workspace:*",
     "@vitejs/plugin-vue": "6.1.2",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "vite": "8.4.4",
-    "vite-plugin-dts": "5.1.2",
-    "@memoflow/ai": "workspace:*",
-    "@memoflow/task-ui": "workspace:*",
-    "@memoflow/repository-ui": "workspace:*"
+    "vite-plugin-dts": "5.1.2"
   }
 }

@@ -2,7 +2,7 @@ import vue from '@vitejs/plugin-vue';
 import { defineConfig, mergeConfig } from 'vitest/config';
 import path from 'node:path';
 import { createSharedConfig } from '../../vitest.shared.ts';
-import { createUiVueSourceAliasEntries } from '../../vite.workspace-aliases.ts';
+import { createUiVueRootAliasEntries } from '../../workspace-resolution.ts';
 
 const workspaceRoot = path.resolve(import.meta.dirname, '../..');
 
@@ -11,18 +11,13 @@ export default mergeConfig(
     projectRoot: import.meta.dirname,
     environment: 'happy-dom',
     aliasEntries: [
-      ...createUiVueSourceAliasEntries(workspaceRoot),
+      ...createUiVueRootAliasEntries(workspaceRoot),
       {
         find: /^@schedule-ui-test-host\/(.+)$/,
         replacement: path.resolve(workspaceRoot, 'packages/app-vue/src/$1'),
       },
     ],
     // The test host resolves @schedule-ui-test-host/* into app-vue source, which
-    // imports the Goal client. app-vue's own vitest config aliases it to source
-    // for the same reason: the published entry is an unbuilt dist in test jobs.
-    aliases: {
-      '@memoflow/goal-client': '../../packages/goal-client/src/index.ts',
-    },
   }),
   defineConfig({
     root: import.meta.dirname,

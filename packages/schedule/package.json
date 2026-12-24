@@ -1,7 +1,7 @@
 {
   "name": "@memoflow/schedule",
   "version": "0.0.1",
-  "description": "\u8c03\u5ea6\u6a21\u5757 - \u65e5\u7a0b\u4e0e\u65f6\u95f4\u7ba1\u7406",
+  "description": "调度模块 - 日程与时间管理",
   "type": "module",
   "files": [
     "dist"
@@ -11,20 +11,27 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./api": {
+      "@memoflow/source": "./src/api/index.ts",
       "types": "./dist/api/index.d.ts",
       "import": "./dist/api/index.js"
     },
     "./mobile": {
+      "@memoflow/source": "./src/mobile/index.ts",
       "types": "./dist/mobile/index.d.ts",
       "import": "./dist/mobile/index.js"
     },
     "./electron": {
+      "@memoflow/source": "./src/electron/index.ts",
       "types": "./dist/electron/index.d.ts",
       "import": "./dist/electron/index.js"
+    },
+    "./server": {
+      "@memoflow/source": "./src/server/index.ts"
     }
   },
   "scripts": {},

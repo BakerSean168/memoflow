@@ -8,10 +8,12 @@
   "exports": {
     "./style.css": "./dist/repository-ui.css",
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./host": {
+      "@memoflow/source": "./src/repository-ui-host.ts",
       "types": "./dist/repository-ui-host.d.ts",
       "import": "./dist/host.js"
     }

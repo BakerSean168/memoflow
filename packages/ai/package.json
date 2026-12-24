@@ -5,26 +5,32 @@
   "description": "AI 模块 - 对话管理、内容生成、配额管理、提供商配置",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./ports": {
+      "@memoflow/source": "./src/ports/index.ts",
       "types": "./dist/ports/index.d.ts",
       "import": "./dist/ports/index.js"
     },
     "./electron": {
+      "@memoflow/source": "./src/electron/index.ts",
       "types": "./dist/electron/index.d.ts",
       "import": "./dist/electron/index.js"
     },
     "./testing": {
+      "@memoflow/source": "./src/testing/index.ts",
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
     },
     "./agent-gateway": {
+      "@memoflow/source": "./src/agent-gateway.ts",
       "types": "./dist/agent-gateway.d.ts",
       "import": "./dist/agent-gateway.js"
     },
     "./adapters": {
+      "@memoflow/source": "./src/adapters/index.ts",
       "types": "./dist/adapters/index.d.ts",
       "import": "./dist/adapters/index.js"
     }

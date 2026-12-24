@@ -21,6 +21,6 @@
     "pnpm-lock.yaml",
     "/graph.json",
     "packages/database/src/generated",
-    "tools/test-system-v2/test-inventory.json"
+    "tools/test/system-v2/test-inventory.json"
   ]
 }

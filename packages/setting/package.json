@@ -1,7 +1,7 @@
 {
   "name": "@memoflow/setting",
   "version": "0.0.1",
-  "description": "\u8bbe\u7f6e\u6a21\u5757 - \u7528\u6237\u4e0e\u7cfb\u7edf\u914d\u7f6e",
+  "description": "设置模块 - 用户与系统配置",
   "type": "module",
   "files": [
     "dist"
@@ -11,14 +11,17 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./api": {
+      "@memoflow/source": "./src/api/index.ts",
       "types": "./dist/api/index.d.ts",
       "import": "./dist/api/index.js"
     },
     "./electron": {
+      "@memoflow/source": "./src/electron/index.ts",
       "types": "./dist/electron/index.d.ts",
       "import": "./dist/electron/index.js"
     }

@@ -1,7 +1,7 @@
 {
   "name": "@memoflow/notification",
   "version": "0.0.1",
-  "description": "\u901a\u77e5\u6a21\u5757 - \u591a\u6e20\u9053\u901a\u77e5\u7ba1\u7406",
+  "description": "通知模块 - 多渠道通知管理",
   "type": "module",
   "files": [
     "dist"
@@ -11,30 +11,37 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./commands": {
+      "@memoflow/source": "./src/commands/index.ts",
       "types": "./dist/commands/index.d.ts",
       "import": "./dist/commands/index.js"
     },
     "./schedule-execution": {
+      "@memoflow/source": "./src/schedule-execution/index.ts",
       "types": "./dist/schedule-execution/index.d.ts",
       "import": "./dist/schedule-execution/index.js"
     },
     "./api": {
+      "@memoflow/source": "./src/api/index.ts",
       "types": "./dist/api/index.d.ts",
       "import": "./dist/api/index.js"
     },
     "./server": {
+      "@memoflow/source": "./src/server/index.ts",
       "types": "./dist/server/index.d.ts",
       "import": "./dist/server/index.js"
     },
     "./electron": {
+      "@memoflow/source": "./src/electron/index.ts",
       "types": "./dist/electron/index.d.ts",
       "import": "./dist/electron/index.js"
     },
     "./mobile": {
+      "@memoflow/source": "./src/mobile/index.ts",
       "types": "./dist/mobile/index.d.ts",
       "import": "./dist/mobile/index.js"
     }

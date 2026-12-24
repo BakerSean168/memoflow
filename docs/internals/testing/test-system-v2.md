@@ -95,7 +95,7 @@ Test System V2 将测试文件、执行器、Nx 项目图、CI DAG、GitHub rule
 
 ### 4.3 E2E execution ownership 与 retirement
 
-Test inventory v3 不再把“某个 Playwright config 能收集文件”等同于真实 ownership。`tools/test-system-v2/e2e-ownership.json` 为每个 Playwright collector 声明 lane、lifecycle 和 execution，并为每个 E2E spec 声明 surface、role 与唯一 `primaryCollector`。同一个 spec 可以被 specialized/local collector 重复执行，但必须只有一个 canonical primary owner。
+Test inventory v3 不再把“某个 Playwright config 能收集文件”等同于真实 ownership。`tools/test/system-v2/e2e-ownership.json` 为每个 Playwright collector 声明 lane、lifecycle 和 execution，并为每个 E2E spec 声明 surface、role 与唯一 `primaryCollector`。同一个 spec 可以被 specialized/local collector 重复执行，但必须只有一个 canonical primary owner。
 
 Execution contract 只有两种合法形态：
 
@@ -106,7 +106,7 @@ Execution 只回答“这个 collector 能否被真实执行”。Automation con
 
 当前 lane vocabulary 包括 required、nightly、specialized、secure-acceptance、local-validation、visual-artifact、reference 和 desktop。`test-inventory.json` 会把这些 metadata 投影到 collector/spec，并输出按 lane/role 的结构化计数，以及 automated collector/binding 计数。
 
-`tools/test-system-v2/e2e-retirement.json` 记录已经退休的 E2E spec 和高置信度 retired surface reference。治理检查会拒绝重新引入这些 spec，也会拒绝 E2E 再引用明确退休的 route/API。Retirement contract 只收录已确认的稳定事实，不使用模糊 selector 猜测产品是否退休。
+`tools/test/system-v2/e2e-retirement.json` 记录已经退休的 E2E spec 和高置信度 retired surface reference。治理检查会拒绝重新引入这些 spec，也会拒绝 E2E 再引用明确退休的 route/API。Retirement contract 只收录已确认的稳定事实，不使用模糊 selector 猜测产品是否退休。
 
 Nightly Web Flow 是 supplemental audit lane：保持单 worker，避免共享状态并发污染；同时覆盖 `maxFailures: 0`，一次 scheduled run 必须尽量收集完整 failure map，而不是继承 Required Web Flow 的 early-stop budget。一次性排障脚本不再作为独立 primary E2E lane 长期保留；需要交互调试时使用 `pnpm e2e:debug` 对 canonical Web Flow 启动 Playwright debug mode。
 
@@ -244,7 +244,7 @@ Oracle 名称，而不是让 ruleset 依赖会变化的 child job。
 - 四个 shard 保持单 worker 和独立 PostgreSQL，防止账号及后端状态互相污染。
 - shard 分配使用历史 spec duration 的确定性 LPT（`lib/shard-balance.mjs`），由
   `run-web-shard.mjs` 在每个 runner 现场计算；缺失历史取中位数，历史过期或缺项输出 warning。
-- 逐 spec 中位耗时保存在 `tools/test-system-v2/web-spec-durations.json`（version 2，带
+- 逐 spec 中位耗时保存在 `tools/test/system-v2/web-spec-durations.json`（version 2，带
   `generatedAt`/`observedAt`/`source`），用 `refresh-web-spec-durations.mjs` 从 CI `web-flow-*-results` 刷新；
   拆分或移动 spec 时按测试标题归属到新文件。新鲜度使用报告 `stats.startTime` 的最早参与观测，
   不使用刷新时间；各 spec 也保留 `observedAt`。日期缺失、无效或处于未来均告警。

@@ -1856,6 +1856,9 @@ importers:
       '@memoflow/ai':
         specifier: workspace:*
         version: link:../ai
+      '@memoflow/goal-ui':
+        specifier: workspace:*
+        version: link:../goal-ui
       '@memoflow/repository-ui':
         specifier: workspace:*
         version: link:../repository-ui
@@ -3574,6 +3577,9 @@ importers:
       '@memoflow/setting-contracts':
         specifier: workspace:*
         version: link:../setting-contracts
+      '@memoflow/task-ui':
+        specifier: workspace:*
+        version: link:../task-ui
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../test-utils

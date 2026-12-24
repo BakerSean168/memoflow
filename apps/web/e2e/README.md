@@ -25,9 +25,9 @@ pnpm nx run web:e2e:report
 
 ## 默认回归范围
 
-默认 Web Flow 的唯一清单真值是 [`apps/web/web-flow-specs.mjs`](../web-flow-specs.mjs)。CI 每个 shard 由 `tools/test-system-v2/run-web-shard.mjs` 用 `web-spec-durations.json` 现场计算确定性的 LPT 分片（没有静态 shard 清单）。README 不再复制一份容易过期的 spec 列表。
+默认 Web Flow 的唯一清单真值是 [`apps/web/web-flow-specs.mjs`](../web-flow-specs.mjs)。CI 每个 shard 由 `tools/test/system-v2/run-web-shard.mjs` 用 `web-spec-durations.json` 现场计算确定性的 LPT 分片（没有静态 shard 清单）。README 不再复制一份容易过期的 spec 列表。
 
-`tools/test-system-v2/__tests__/web-shards.test.mjs` 会同时校验：canonical spec 必须真实存在、按 CI matrix 计算的分片与 canonical 清单一致（无遗漏、无重复）、duration history 不得保留已经退休的 spec。
+`tools/test/system-v2/__tests__/web-shards.test.mjs` 会同时校验：canonical spec 必须真实存在、按 CI matrix 计算的分片与 canonical 清单一致（无遗漏、无重复）、duration history 不得保留已经退休的 spec。
 
 AI Goal Workflow 旅程拆分在 `ai/goal-workflow/*.spec.ts`，共享路由 mock 与会话引导位于 `ai/goal-workflow/goal-workflow.fixture.ts`；每个测试都自注册用户，彼此独立。
 
@@ -51,7 +51,7 @@ AI Goal Workflow 旅程拆分在 `ai/goal-workflow/*.spec.ts`，共享路由 moc
 
 ## Ownership 与执行车道
 
-E2E 的执行归属不由目录或 Playwright config 的存在自动推断。`tools/test-system-v2/e2e-ownership.json` 是 collector/spec execution ownership 的真源；`tools/test-system-v2/e2e-retirement.json` 记录不得恢复的 retired acceptance。新增、移动或退休 E2E 时必须同步这两个契约，并通过 `pnpm nx run test-system-v2:test:governance`。一次性诊断不要提交成长期 `debug*.spec.ts`；需要浏览器交互排障时使用 `pnpm e2e:debug` 调试 canonical Web Flow。
+E2E 的执行归属不由目录或 Playwright config 的存在自动推断。`tools/test/system-v2/e2e-ownership.json` 是 collector/spec execution ownership 的真源；`tools/test/system-v2/e2e-retirement.json` 记录不得恢复的 retired acceptance。新增、移动或退休 E2E 时必须同步这两个契约，并通过 `pnpm nx run test-system-v2:test:governance`。一次性诊断不要提交成长期 `debug*.spec.ts`；需要浏览器交互排障时使用 `pnpm e2e:debug` 调试 canonical Web Flow。
 
 ## 维护约定
 

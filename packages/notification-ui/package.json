@@ -8,10 +8,12 @@
   "exports": {
     "./style.css": "./dist/notification-ui.css",
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./host": {
+      "@memoflow/source": "./src/notification-ui-host.ts",
       "types": "./dist/notification-ui-host.d.ts",
       "import": "./dist/host.js"
     }

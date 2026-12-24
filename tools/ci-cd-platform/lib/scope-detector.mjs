@@ -74,7 +74,11 @@ export const PROJECT_LAYERS = {
  */
 export const GLOBAL_SURFACE_PATTERNS = [
   /^\.github\//u,
-  /^tools\/(?:ci-cd-platform|test-system-v2|governance|ci|docker|build|mcp)\//u,
+  /^tools\/(?:ci-cd-platform|governance|ci|docker|build|mcp)\//u,
+  // The consolidated test tooling home (tools/test/) owns the test system and
+  // the Nx test-target plugin; both keep the global-surface semantics their
+  // previous directories had.
+  /^tools\/test\/(?:system-v2|nx-test-system)\//u,
   /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|nx\.json|tsconfig[^/]*\.json|eslint\.config\.[^/]+|\.npmrc)$/u,
 ];
 
@@ -89,8 +93,8 @@ export const GLOBAL_SURFACE_PATTERNS = [
  * (`inventory.mjs --check` + `architecture.mjs --check`).
  */
 export const GLOBAL_SURFACE_EXCEPTIONS = Object.freeze([
-  'tools/test-system-v2/test-inventory.json',
-  'tools/test-system-v2/architecture-review-registry.json',
+  'tools/test/system-v2/test-inventory.json',
+  'tools/test/system-v2/architecture-review-registry.json',
 ]);
 
 export function isGlobalSurface(files) {
@@ -114,7 +118,12 @@ export function resolveProjectOwner(file) {
     return seg;
   }
   if (file.startsWith('tools/')) {
-    return file.split('/')[1];
+    const segments = file.split('/');
+    if (segments[1] === 'test') {
+      if (segments[2] === 'system-v2') return 'test-system-v2';
+      if (segments[2] === 'nx-test-system') return 'nx-test-system';
+    }
+    return segments[1];
   }
   return 'memoflow';
 }

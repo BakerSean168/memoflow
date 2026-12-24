@@ -2,27 +2,17 @@
 import { defineConfig } from 'vitest/config';
 import path from 'node:path';
 import { createVitestReportConfig } from '../../vitest.shared.ts';
-import {
-  domainResolveAtAlias,
-  taskDeepImportResolver,
-  taskResolveAliases,
-} from '../../vitest.workspace-helpers';
+import { domainResolveAtAlias } from '../../vitest.workspace-helpers';
+import { createWorkspaceResolveOptions } from '../../workspace-resolution.ts';
 
 export default defineConfig({
-  plugins: [taskDeepImportResolver, domainResolveAtAlias],
-  resolve: {
-    alias: [
-      {
-        find: /^@\/(.+)/,
-        replacement: path.resolve(import.meta.dirname, '../../packages/task/src/$1'),
-      },
-      {
-        find: /^@memoflow\/ai\/testing$/,
-        replacement: path.resolve(import.meta.dirname, '../../packages/ai/src/testing/index.ts'),
-      },
-      ...taskResolveAliases,
-    ],
-  },
+  plugins: [domainResolveAtAlias],
+  ...createWorkspaceResolveOptions([
+    {
+      find: /^@\/(.+)/,
+      replacement: path.resolve(import.meta.dirname, '../../packages/task/src/$1'),
+    },
+  ]),
   test: {
     // Vitest 5 defaults clearMocks to true; preserve V4 semantics (mock calls accumulate).
     clearMocks: false,

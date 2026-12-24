@@ -530,8 +530,8 @@
       "files": [
         "apps/desktop/e2e/live-dsh-operator.spec.mts",
         "docs/plan/active/2026-10-13-ai-recovery-workspace-events/04-acceptance.md",
-        "tools/test-system-v2/e2e-ownership.json",
-        "tools/test-system-v2/test-inventory.json"
+        "tools/test/system-v2/e2e-ownership.json",
+        "tools/test/system-v2/test-inventory.json"
       ],
       "scope": {
         "projects": [
@@ -998,7 +998,7 @@
         "packages/ai-contracts/src/api/local-agent.dto.test.ts",
         "packages/ai-contracts/src/api/local-agent.dto.ts",
         "scripts/acceptance/ollama-dsh-mcp.mjs",
-        "tools/test-system-v2/test-inventory.json"
+        "tools/test/system-v2/test-inventory.json"
       ],
       "scope": {
         "projects": [
@@ -1170,7 +1170,7 @@
         "packages/app-vue/src/styles/priority-colors.css",
         "packages/app-vue/src/styles/settings-animations.css",
         "tools/governance/package-export-audit.mjs",
-        "tools/test-system-v2/test-inventory.json"
+        "tools/test/system-v2/test-inventory.json"
       ],
       "scope": {
         "projects": [
@@ -1275,7 +1275,7 @@
         "apps/web/e2e/authentication/auth-password.spec.ts",
         "apps/web/e2e/helpers/testHelpers.ts",
         "docs/guides/development/windows-wsl-obsidian.md",
-        "tools/test-system-v2/test-inventory.json"
+        "tools/test/system-v2/test-inventory.json"
       ],
       "scope": {
         "projects": [
@@ -1327,7 +1327,7 @@
         "packages/database/src/schema/vnext-unique-constraints.ts",
         "packages/database/tsup.runtime-scripts.config.ts",
         "packages/database/vitest.integration.config.ts",
-        "tools/test-system-v2/test-inventory.json"
+        "tools/test/system-v2/test-inventory.json"
       ],
       "scope": {
         "projects": [
@@ -1454,7 +1454,7 @@
         "packages/goal/tsconfig.json",
         "packages/task/src/import-safety.spec.ts",
         "packages/task/src/server/infrastructure/adapters/prisma/task-page-reader.ts",
-        "tools/test-system-v2/test-inventory.json"
+        "tools/test/system-v2/test-inventory.json"
       ],
       "scope": {
         "projects": [
@@ -1655,7 +1655,7 @@
         "packages/ai-ui/src/components/AIMessagePanel.vue",
         "packages/ai-ui/src/views/AIChatView.spec.ts",
         "packages/ai-ui/src/views/AIChatView.vue",
-        "tools/test-system-v2/test-inventory.json"
+        "tools/test/system-v2/test-inventory.json"
       ],
       "scope": {
         "projects": [
@@ -2014,8 +2014,8 @@
       "title": "synthetic: test inventory regeneration only",
       "rationale": "Test inventory / ownership regeneration: governance + validate (test-system-v2 unit tests), no E2E.",
       "files": [
-        "tools/test-system-v2/e2e-ownership.json",
-        "tools/test-system-v2/test-inventory.json"
+        "tools/test/system-v2/e2e-ownership.json",
+        "tools/test/system-v2/test-inventory.json"
       ],
       "scope": {
         "projects": ["ci-cd-platform", "test-system-v2"],
@@ -2286,7 +2286,7 @@
       "source": "synthetic",
       "title": "synthetic: Web Flow timing refresh",
       "rationale": "Web Flow timing history changes the shard partition: Web Flow runs to prove it.",
-      "files": ["tools/test-system-v2/web-spec-durations.json"],
+      "files": ["tools/test/system-v2/web-spec-durations.json"],
       "scope": {
         "projects": ["ci-cd-platform", "test-system-v2"],
         "unit": ["ci-cd-platform", "test-system-v2"],

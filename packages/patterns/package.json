@@ -11,30 +11,37 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./scheduler": {
+      "@memoflow/source": "./src/scheduler/index.ts",
       "types": "./dist/scheduler/index.d.ts",
       "import": "./dist/scheduler/index.js"
     },
     "./repository": {
+      "@memoflow/source": "./src/repository/index.ts",
       "types": "./dist/repository/index.d.ts",
       "import": "./dist/repository/index.js"
     },
     "./cache": {
+      "@memoflow/source": "./src/cache/index.ts",
       "types": "./dist/cache/index.d.ts",
       "import": "./dist/cache/index.js"
     },
     "./events": {
+      "@memoflow/source": "./src/events/index.ts",
       "types": "./dist/events/index.d.ts",
       "import": "./dist/events/index.js"
     },
     "./operations": {
+      "@memoflow/source": "./src/operations/index.ts",
       "types": "./dist/operations/index.d.ts",
       "import": "./dist/operations/index.js"
     },
     "./lease": {
+      "@memoflow/source": "./src/lease/index.ts",
       "types": "./dist/lease/index.d.ts",
       "import": "./dist/lease/index.js"
     }

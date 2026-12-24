@@ -69,8 +69,8 @@ apps/mobile-capacitor/dist-login-evidence/
 # Test and debug files
 test-*.mjs
 !tools/test/test-target-governance.mjs
-!tools/test-system-v2/lib/test-report-summary.mjs
-!tools/test-system-v2/__tests__/test-report-summary.test.mjs
+!tools/test/system-v2/lib/test-report-summary.mjs
+!tools/test/system-v2/__tests__/test-report-summary.test.mjs
 test-*.html
 test-*.json
 test-*.txt

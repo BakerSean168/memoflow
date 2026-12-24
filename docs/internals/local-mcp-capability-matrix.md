@@ -285,4 +285,4 @@ dev 槽已补齐 vitest/vite/tsx 等缺失 `dist` 后，以下定向测试均真
 - 新增或删除工具：同步改本矩阵对应行；descriptor 变更必须同时体现 owner port 与 permission operation。
 - 新宿主（例如新的云端入口）先补“宿主列”，再谈能力。
 - 出现 owner 能力但宿主未绑定，标 `missing` 而不是 `blocked`；只有 ADR/issue 明确禁止才标 `blocked`。
-- 修改 Local 工具注册或授权路径时，相关测试文件变更后按仓库测试系统更新 `tools/test-system-v2/architecture-review-registry.json` 的 `sourceSha256`。
+- 修改 Local 工具注册或授权路径时，相关测试文件变更后按仓库测试系统更新 `tools/test/system-v2/architecture-review-registry.json` 的 `sourceSha256`。

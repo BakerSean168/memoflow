@@ -8,18 +8,27 @@
   "exports": {
     "./style.css": "./dist/task-ui.css",
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./host": {
+      "@memoflow/source": "./src/task-ui-host.ts",
       "types": "./dist/task-ui-host.d.ts",
       "import": "./dist/host.js"
     },
     "./composables/*": {
+      "@memoflow/source": "./src/composables/*.ts",
       "types": "./dist/composables/*.d.ts",
       "import": "./dist/composables/*.js"
     },
-    "./components/*": "./dist/components/*"
+    "./components/*": {
+      "@memoflow/source": "./src/components/*",
+      "default": "./dist/components/*"
+    },
+    "./components/task-quick-test-fixtures": {
+      "@memoflow/source": "./src/components/task-quick-test-fixtures.ts"
+    }
   },
   "dependencies": {
     "@memoflow/ui-host-contracts": "workspace:*",

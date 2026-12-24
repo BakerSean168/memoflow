@@ -1,26 +1,30 @@
 {
   "name": "@memoflow/database",
   "version": "0.0.1",
-  "description": "MemoFlow Shared Database Infrastructure \u2014 Prisma Schema, Client, and Connection Management",
+  "description": "MemoFlow Shared Database Infrastructure — Prisma Schema, Client, and Connection Management",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
     "./environment": {
+      "@memoflow/source": "./src/load-workspace-env.ts",
       "types": "./dist/load-workspace-env.d.ts",
       "import": "./dist/load-workspace-env.js"
     },
     "./transaction": {
+      "@memoflow/source": "./src/transaction.ts",
       "types": "./dist/transaction.d.ts",
       "import": "./dist/transaction.js",
       "default": "./dist/transaction.js"
     },
     "./prisma": {
+      "@memoflow/source": "./src/generated/prisma/client.js",
       "types": "./dist/generated/prisma/client.d.ts",
       "import": "./dist/generated/prisma/client.js",
       "default": "./dist/generated/prisma/client.js"

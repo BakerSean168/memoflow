@@ -1,115 +1,15 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "customConditions": [],
     "noEmit": true,
     "paths": {
-      "@memoflow/plugin-contracts": ["../../packages/plugin-contracts/dist/index.d.ts"],
-      "@memoflow/cloud-auth-contracts": ["../../packages/cloud-auth-contracts/dist/index.d.ts"],
-      "@memoflow/cloud-auth-contracts/*": ["../../packages/cloud-auth-contracts/dist/*.d.ts"],
-      "@memoflow/agent-gateway": ["../../packages/agent-gateway/dist/index.d.ts"],
-      "@memoflow/agent-gateway/*": ["../../packages/agent-gateway/dist/*/index.d.ts"],
       "@/*": ["../../apps/desktop/src/*"],
       "@main/*": ["../../apps/desktop/src/main/*"],
       "@preload/*": ["../../apps/desktop/src/preload/*"],
       "@renderer/*": ["../../apps/desktop/src/renderer/*"],
       "@electron/*": ["../../apps/desktop/electron/*"],
-      "@common/*": ["../../apps/desktop/common/*"],
-      "@memoflow/app-vue": ["../../packages/app-vue/src/index.ts"],
-      "@memoflow/app-vue/*": ["../../packages/app-vue/src/*"],
-      "@memoflow/goal-ui": ["../../packages/goal-ui/dist/index.d.ts"],
-      "@memoflow/goal-ui/host": ["../../packages/goal-ui/dist/goal-ui-host.d.ts"],
-      "@memoflow/notification-ui": ["../../packages/notification-ui/dist/index.d.ts"],
-      "@memoflow/notification-ui/host": [
-        "../../packages/notification-ui/dist/notification-ui-host.d.ts"
-      ],
-      "@memoflow/desktop-contracts": ["../../packages/desktop-contracts/dist/index.d.ts"],
-      "@memoflow/desktop-contracts/*": ["../../packages/desktop-contracts/dist/*.d.ts"],
-      "@memoflow/setting-ui": ["../../packages/setting-ui/dist/index.d.ts"],
-      "@memoflow/setting-ui/host": ["../../packages/setting-ui/dist/setting-ui-host.d.ts"],
-      "@memoflow/setting-ui/sections": ["../../packages/setting-ui/dist/sections.d.ts"],
-      "@memoflow/task-ui/*": [
-        "../../packages/task-ui/dist/*.d.ts",
-        "../../packages/task-ui/dist/*"
-      ],
-      "@memoflow/task-ui/host": ["../../packages/task-ui/dist/task-ui-host.d.ts"],
-      "@memoflow/task-ui": ["../../packages/task-ui/dist/index.d.ts"],
-      "@memoflow/repository-ui": ["../../packages/repository-ui/dist/index.d.ts"],
-      "@memoflow/repository-ui/host": ["../../packages/repository-ui/dist/repository-ui-host.d.ts"],
-      "@memoflow/ui-vue-shadcn/composables/*": ["../../packages/ui-vue-shadcn/src/composables/*"],
-      "@memoflow/ai-contracts": ["../../packages/ai-contracts/dist/index.d.ts"],
-      "@memoflow/ai-contracts/*": ["../../packages/ai-contracts/dist/*.d.ts"],
-      "@memoflow/ai-ui": ["../../packages/ai-ui/dist/index.d.ts"],
-      "@memoflow/ai-ui/*": ["../../packages/ai-ui/dist/*.d.ts"],
-      "@memoflow/ai-ui/host": ["../../packages/ai-ui/dist/ai-ui-host.d.ts"],
-      "@memoflow/ai-ui/router": ["../../packages/ai-ui/dist/router/index.d.ts"],
-      "@memoflow/ai/electron": ["../../packages/ai/dist/electron/index.d.ts"],
-      "@memoflow/ai/ports": ["../../packages/ai/dist/ports/index.d.ts"],
-      "@memoflow/ai/adapters": ["../../packages/ai/dist/adapters/index.d.ts"],
-      "@memoflow/markdown": ["../../packages/markdown/dist/index.d.ts"],
-      "@memoflow/goal-client": ["../../packages/goal-client/dist/index.d.ts"],
-      "@memoflow/goal/electron": ["../../packages/goal/dist/electron/index.d.ts"],
-      "@memoflow/task-client": ["../../packages/task-client/dist/index.d.ts"],
-      "@memoflow/task/electron": ["../../packages/task/dist/electron/index.d.ts"],
-      "@memoflow/schedule-client": ["../../packages/schedule-client/dist/index.d.ts"],
-      "@memoflow/schedule/electron": ["../../packages/schedule/dist/electron/index.d.ts"],
-      "@memoflow/routine/routine-runtime": [
-        "../../packages/routine/dist/routine-runtime/index.d.ts"
-      ],
-      "@memoflow/routine-client": ["../../packages/routine-client/dist/index.d.ts"],
-      "@memoflow/notification-client": ["../../packages/notification-client/dist/index.d.ts"],
-      "@memoflow/setting-client": ["../../packages/setting-client/dist/index.d.ts"],
-      "@memoflow/notification/electron": ["../../packages/notification/dist/electron/index.d.ts"],
-      "@memoflow/ipc-client": ["../../packages/ipc-client/dist/index.d.ts"],
-      "@memoflow/http-client": ["../../packages/http-client/dist/index.d.ts"],
-      "@memoflow/notification-contracts": ["../../packages/notification-contracts/dist/index.d.ts"],
-      "@memoflow/notification-contracts/*": ["../../packages/notification-contracts/dist/*.d.ts"],
-      "@memoflow/repository-client": ["../../packages/repository-client/dist/index.d.ts"],
-      "@memoflow/repository-contracts": ["../../packages/repository-contracts/dist/index.d.ts"],
-      "@memoflow/repository-contracts/*": ["../../packages/repository-contracts/dist/*.d.ts"],
-      "@memoflow/utils": ["../../packages/utils/dist/index.d.ts"],
-      "@memoflow/utils/*": [
-        "../../packages/utils/dist/*/index.d.ts",
-        "../../packages/utils/dist/*.d.ts"
-      ],
-      "@memoflow/goal/analytics": ["../../packages/goal/dist/analytics/index.d.ts"],
-      "@memoflow/goal/schedule-execution": [
-        "../../packages/goal/dist/schedule-execution/index.d.ts"
-      ],
-      "@memoflow/goal/schedule-projection": [
-        "../../packages/goal/dist/schedule-projection/index.d.ts"
-      ],
-      "@memoflow/notification/schedule-execution": [
-        "../../packages/notification/dist/schedule-execution/index.d.ts"
-      ],
-      "@memoflow/notification/commands": ["../../packages/notification/dist/commands/index.d.ts"],
-      "@memoflow/routine/schedule-execution": [
-        "../../packages/routine/dist/schedule-execution/index.d.ts"
-      ],
-      "@memoflow/routine/schedule-projection": [
-        "../../packages/routine/dist/schedule-projection/index.d.ts"
-      ],
-      "@memoflow/task": ["../../packages/task/dist/index.d.ts"],
-      "@memoflow/task/schedule-execution": [
-        "../../packages/task/dist/schedule-execution/index.d.ts"
-      ],
-      "@memoflow/task/schedule-projection": [
-        "../../packages/task/dist/schedule-projection/index.d.ts"
-      ],
-      "@memoflow/task/*": [
-        "../../packages/task/dist/*/index.d.ts",
-        "../../packages/task/dist/*.d.ts"
-      ],
-      "@memoflow/task/analytics": ["../../packages/task/dist/analytics/index.d.ts"],
-      "@memoflow/schedule-orchestration": ["../../packages/schedule-orchestration/src/index.ts"],
-      "@memoflow/schedule-orchestration/*": [
-        "../../packages/schedule-orchestration/src/*/index.ts",
-        "../../packages/schedule-orchestration/src/*.ts"
-      ],
-      "@memoflow/assets": ["../../packages/assets/dist/index.d.ts"],
-      "@memoflow/assets/*": [
-        "../../packages/assets/dist/*/index.d.ts",
-        "../../packages/assets/dist/*.d.ts"
-      ]
+      "@common/*": ["../../apps/desktop/common/*"]
     }
   },
   "include": ["src/**/*.ts", "src/**/*.d.ts", "src/**/*.vue", "electron/**/*", "common/**/*"]

@@ -11,7 +11,7 @@ updated: 2026-12-21T00:00:00+08:00
 
 # 关键 E2E 执行门禁与证据矩阵
 
-本页记录 Issue #608 的 11 项业务风险在**真实 Workflow 中**的执行责任与 Run 收据。机器可读的执行归属以 `tools/test-system-v2/e2e-ownership.json` 为准绳：collector 级 `automation` 条目声明哪个 GitHub Workflow 以哪个 Nx target 执行该 collector。
+本页记录 Issue #608 的 11 项业务风险在**真实 Workflow 中**的执行责任与 Run 收据。机器可读的执行归属以 `tools/test/system-v2/e2e-ownership.json` 为准绳：collector 级 `automation` 条目声明哪个 GitHub Workflow 以哪个 Nx target 执行该 collector。
 
 **文件存在、YAML 中声明、条件 skip 都不构成验证。** 本页只登记已核对的 Run（含 job/step 结论）或明确缺口。
 
@@ -101,7 +101,7 @@ updated: 2026-12-21T00:00:00+08:00
 
 ### OWNER-ISOLATION
 
-- 账户关闭和跨账号隔离的候选证据见 `tools/test-system-v2/behavior-risk-matrix.json`。旧 Agent Registry 路由已移除，404 响应无法证明跨账号隔离。
+- 账户关闭和跨账号隔离的候选证据见 `tools/test/system-v2/behavior-risk-matrix.json`。旧 Agent Registry 路由已移除，404 响应无法证明跨账号隔离。
 
 ### DATA-MIGRATION
 
@@ -124,7 +124,7 @@ updated: 2026-12-21T00:00:00+08:00
 - Keyring：该 lane 会启动真实 Electron，`apps/web/e2e/sync/helpers/desktop.ts` 在 `safeStorage` 为 `basic_text`/`unknown` 时抛错，因此 job 装 `dbus-x11 gnome-keyring libsecret-tools libglib2.0-bin`，由包装脚本在 Xvfb 内起 `dbus-run-session` + `gnome-keyring-daemon`（login/start 生命周期 + sentinel 读写自检）。keyring 通过 `XDG_DATA_HOME` 隔离而**不**改 `HOME`：Playwright 的浏览器缓存按 `HOME` 解析，且该 collector 的 `webServer` 会调用 `corepack pnpm`
 - Electron 测试开关：Playwright 的 Electron 启动器会自带 `--password-store=basic` / `--use-mock-keychain`；collector 在 `MEMOFLOW_E2E_USE_GNOME_KEYRING=1` 时把桌面车道已有的 `real-keyring-playwright-loader.cjs` 传给 Electron 仅移除这两个测试默认值，helper 的 `backend` 断言保持原样
 - 准入：PowerSync 签名键取自仓库内 `.env.development`（已跟踪），不新增 Secret；缺失时 collector 抛错
-- Target 闭包：`web:e2e:sync` 现在声明 `cache: false` 与 `dependsOn: ["^build"]`，由 `tools/nx-test-system` 的 `sync-test-targets` 生成器维护（`e2e:sync` 不在 `CI_TARGETS` 内，因此不会把 `app-vue:build` / `desktop:build` 拉进 test-only PR，符合 #700 的图层口径）。该 target 由生成器拥有，`apps/web/project.json` 必须与 `nx sync` 输出一致，否则 Lint 车道的 `nx sync:check` 失败
+- Target 闭包：`web:e2e:sync` 现在声明 `cache: false` 与 `dependsOn: ["^build"]`，由 `tools/test/nx-test-system` 的 `sync-test-targets` 生成器维护（`e2e:sync` 不在 `CI_TARGETS` 内，因此不会把 `app-vue:build` / `desktop:build` 拉进 test-only PR，符合 #700 的图层口径）。该 target 由生成器拥有，`apps/web/project.json` 必须与 `nx sync` 输出一致，否则 Lint 车道的 `nx sync:check` 失败
 - 归属：`e2e-ownership.json` 中该 collector 的 `automation` 指向该 workflow 与 `web:e2e:sync`
 - 取证状态：**已取证（完整）**。[run 40829929136](https://github.com/BakerSean168/memoflow/actions/runs/40829929136) @ `6805543a4`（workflow_dispatch，2026-10-29）整轮 success，Specialized E2E (Web/Desktop Sync) job 为 3 passed / 0 failed，三个 spec 全部通过，本项按 3/3 记为 `verified-run`。历史收据：[run 40824031812](https://github.com/BakerSean168/memoflow/actions/runs/40824031812) @ `d4bc9f0d5`（workflow_dispatch，2026-10-29）的 Specialized E2E job 为 2 passed / 1 failed：`web→desktop` 与 `重启后保留` 通过，`desktop→web` 停在桌面 CAS 产品缺陷（[#707](https://github.com/BakerSean168/memoflow/issues/707)），job 整体为 failure，当时只按 2/3 记账；该阻塞现已由 [PR #708](https://github.com/BakerSean168/memoflow/pull/708) 修复合并。此前两次 dispatch 为接线调试：[run 40811627810](https://github.com/BakerSean168/memoflow/actions/runs/40811627810) 三个 spec 均死于缺少 Secret Service（`backend=basic_text`）；补齐 keyring 后的 [run 40816393435](https://github.com/BakerSean168/memoflow/actions/runs/40816393435) 三个 spec 全部死于数据不传播（桌面为 guest Profile、未连接云端）。当时本地以与 CI 相同的方式（compose + keyring 包装脚本 + `web:e2e:sync`）在修复后的 HEAD 上复跑结论与 CI 一致
 

@@ -19,7 +19,7 @@ import { buildDispatch } from './lib/dispatch.mjs';
 import { planUnitShards, unitJobEnabled } from './lib/unit-shards.mjs';
 
 // eslint-disable-next-line @nx/enforce-module-boundaries -- CI CLI consumes the source-only test-system planner
-import { planWebShards, selectWebSpecs } from '../test-system-v2/lib/web-shards.mjs';
+import { planWebShards, selectWebSpecs } from '../test/system-v2/lib/web-shards.mjs';
 
 const exec = promisify(execFile);
 
@@ -71,7 +71,7 @@ export async function buildDeliveryManifest({
   const selectedLanes = selectLanes({ risk, scope: resolvedScope, event, full: effectiveFull });
   for (const lane of forcedLanes) selectedLanes[lane] = true;
   const history = JSON.parse(
-    await readFile(path.join(root, 'tools/test-system-v2/web-spec-durations.json'), 'utf8'),
+    await readFile(path.join(root, 'tools/test/system-v2/web-spec-durations.json'), 'utf8'),
   );
   const selection = selectWebSpecs({
     enabled: selectedLanes.web,

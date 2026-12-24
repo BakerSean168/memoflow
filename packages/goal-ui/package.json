@@ -8,14 +8,17 @@
   "exports": {
     "./style.css": "./dist/goal-ui.css",
     ".": {
+      "@memoflow/source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
     "./composables/useGoal": {
+      "@memoflow/source": "./src/composables/useGoal.ts",
       "types": "./dist/composables/useGoal.d.ts",
       "import": "./dist/composables/useGoal.js"
     },
     "./host": {
+      "@memoflow/source": "./src/goal-ui-host.ts",
       "types": "./dist/goal-ui-host.d.ts",
       "import": "./dist/host.js"
     }

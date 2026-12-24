@@ -20,7 +20,7 @@
     "allowJs": false,
 
     "paths": {
-      "@memoflow/nx-test-system": ["./tools/nx-test-system/index.js"]
+      "@memoflow/nx-test-system": ["./tools/test/nx-test-system/index.js"]
     }
   }
 }

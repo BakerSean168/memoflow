@@ -109,7 +109,7 @@ test('workspace-wide build and test configuration is a shared global input', asy
     'tsconfig.workspace-dist.json',
     'vitest.shared.ts',
     'vitest.workspace-helpers.ts',
-    'vite.workspace-aliases.ts',
+    'workspace-resolution.ts',
   ]) {
     assert.ok(nxJson.namedInputs.sharedGlobals.includes(`{workspaceRoot}/${file}`), file);
   }

@@ -4,18 +4,7 @@
     "lib": ["ES2020"],
     "types": ["node", "vitest/globals"],
     "paths": {
-      "@/*": ["./src/*"],
-      "@memoflow/goal-contracts": ["../goal-contracts/src/index.ts"],
-      "@memoflow/http-client": ["../http-client/src/index.ts"],
-      "@memoflow/ipc-client": ["../ipc-client/src/index.ts"],
-      "@memoflow/label-contracts": ["../label-contracts/src/index.ts"],
-      "@memoflow/shared-primitives": ["../shared-primitives/src/index.ts"],
-      "@memoflow/task-contracts": ["../task-contracts/src/index.ts"],
-      "@memoflow/task-contracts/*": ["../task-contracts/src/*.ts"],
-      "@memoflow/utils": ["../utils/src/index.ts"],
-      "@memoflow/utils/domain": ["../utils/src/domain/index.ts"],
-      "@memoflow/task-workspace-contracts": ["../task-workspace-contracts/src/index.ts"],
-      "@memoflow/task-workspace-contracts/*": ["../task-workspace-contracts/src/*.ts"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src"],

@@ -163,7 +163,24 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
     './layouts/shell/usePanelWidth',
     './shared/components/GlobalConfirmDialog.vue',
     './components/shared/ListPageShell.vue',
+    // Source-only entrypoints (#1894): the workspace export map is the single
+    // source of truth for workspace package resolution, so the E2E and story
+    // harnesses reach these through the package export condition.
+    './di/ai-ui-host',
+    './di/task-ui-host',
+    './layouts/shell/ConversationSidebar.vue',
+    './layouts/shell/WindowHeader.vue',
+    './layouts/shell/plugin-nav-capsules',
+    './shared/components/ProductDateTimePicker.vue',
+    './shared/components/ProductEditorFrame.vue',
+    './shared/components/ProductSingleSelectFilter.vue',
+    './shared/keyboard/runtime',
   ],
+  // Source-only entrypoints (#1894): the server composition roots and the
+  // shared contract fixtures are reached through the package export condition.
+  account: ['./server'],
+  schedule: ['./mobile', './server'],
+  'plugin-contracts': ['./fixtures/plugin-packages'],
 };
 
 function subpathMatches(subpath, pattern) {

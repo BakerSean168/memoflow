@@ -15,7 +15,7 @@ import {
   buildCleanupExecArgs,
   buildCleanupSql,
   normalizeCleanupPrefix,
-} from '../../testing/local-docker-pm-cleanup.mjs';
+} from '../../test/local-docker-pm-cleanup.mjs';
 
 const revision = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 

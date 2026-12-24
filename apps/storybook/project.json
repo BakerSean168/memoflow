@@ -27,7 +27,7 @@
       "inputs": [
         "default",
         "{workspaceRoot}/packages/*/src/**/*",
-        "{workspaceRoot}/vite.workspace-aliases.ts",
+        "{workspaceRoot}/workspace-resolution.ts",
         "{workspaceRoot}/pnpm-lock.yaml"
       ],
       "outputs": ["{workspaceRoot}/dist/storybook"],

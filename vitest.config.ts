@@ -27,31 +27,20 @@ export default defineConfig({
 
     // Root vitest.config.ts is a pure workspace registry.
     // Project-local vitest.config.ts files own project behavior, aliases, and coverage.
+    //
+    // Project discovery is glob-based: every workspace package that owns a unit suite
+    // contributes its own Vitest project, so a new package needs no registry edit.
     projects: [
-      './packages/utils/vitest.config.ts',
-      './packages/assets/vitest.config.ts',
-      './packages/patterns/vitest.config.ts',
-      './packages/account/vitest.config.ts',
-      './packages/ai/vitest.config.ts',
-      './packages/cloud-auth/vitest.config.ts',
-      './packages/goal/vitest.config.ts',
-      './packages/notification/vitest.config.ts',
-      './packages/routine/vitest.config.ts',
-      './packages/routine-ui/vitest.config.ts',
-      './packages/routine-client/vitest.config.ts',
-      './packages/routine-contracts/vitest.config.ts',
-      './packages/repository/vitest.config.ts',
-      './packages/schedule/vitest.config.ts',
-      './packages/setting/vitest.config.ts',
-      './packages/task/vitest.config.ts',
-      './packages/task/vitest.integration.config.ts',
-      './apps/api/vitest.config.ts',
+      './packages/*/vitest.config.ts',
+      './apps/*/vitest.config.ts',
+      // Suites that need their own runner (database, performance, use-case and mapper
+      // slices) are invoked through their own Nx target and stay out of this registry.
       './apps/api/vitest.smoke.config.ts',
-      './packages/app-vue/vitest.config.ts',
-      './apps/desktop/vitest.config.ts',
       './apps/desktop/vitest.ipc.config.ts',
       './apps/desktop/vitest.main.config.ts',
-      './apps/web/vitest.config.ts',
+      // The Storybook browser suite needs a running Storybook server and is driven by
+      // tools/test/run-storybook-browser.mjs.
+      '!./apps/storybook/vitest.config.ts',
     ],
 
     // Global test settings.

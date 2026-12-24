@@ -25,8 +25,7 @@
       "{workspaceRoot}/tsconfig.workspace-dist.json",
       "{workspaceRoot}/vitest.shared.ts",
       "{workspaceRoot}/vitest.workspace-helpers.ts",
-      "{workspaceRoot}/vite.workspace-aliases.ts",
-      "{workspaceRoot}/tools/workspace-package-map.ts",
+      "{workspaceRoot}/workspace-resolution.ts",
       "{workspaceRoot}/tools/build/tsup.base.config.ts",
       "{workspaceRoot}/package.json",
       "{workspaceRoot}/pnpm-workspace.yaml"
@@ -131,17 +130,14 @@
     {
       "plugin": "@nx/vite/plugin",
       "options": {
-        "buildTargetName": "vite:build",
+        "buildTargetName": "build",
         "testTargetName": "test",
         "serveTargetName": "serve",
-        "devTargetName": "vite:dev",
-        "previewTargetName": "vite:preview",
+        "devTargetName": "serve",
+        "previewTargetName": "preview",
         "serveStaticTargetName": "serve-static",
-        "typecheckTargetName": "typecheck",
-        "buildDepsTargetName": "build-deps",
-        "watchDepsTargetName": "watch-deps"
-      },
-      "exclude": ["apps/web/**/*"]
+        "typecheckTargetName": "typecheck"
+      }
     },
     {
       "plugin": "@nx/vitest",
@@ -150,18 +146,6 @@
         "ciTargetName": "test-ci",
         "testMode": "watch"
       }
-    },
-    {
-      "plugin": "@nx/vite/plugin",
-      "options": {
-        "buildTargetName": "build",
-        "serveTargetName": "serve",
-        "devTargetName": "serve",
-        "previewTargetName": "preview",
-        "serveStaticTargetName": "serve-static",
-        "typecheckTargetName": "typecheck"
-      },
-      "include": ["apps/web/**/*"]
     }
   ],
   "release": {

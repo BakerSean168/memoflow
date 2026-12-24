@@ -8,22 +8,7 @@
     "lib": ["ES2020", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"],
     "paths": {
-      "@/*": ["./src/*"],
-      "@memoflow/setting-contracts": ["../setting-contracts/src/index.ts"],
-      "@memoflow/setting-contracts/*": ["../setting-contracts/src/*.ts"],
-      "@memoflow/task-contracts": ["../task-contracts/src/index.ts"],
-      "@memoflow/task-contracts/*": ["../task-contracts/src/*.ts"],
-      "@memoflow/goal-contracts": ["../goal-contracts/src/index.ts"],
-      "@memoflow/schedule-contracts": ["../schedule-contracts/src/index.ts"],
-      "@memoflow/schedule-contracts/*": ["../schedule-contracts/src/*.ts"],
-      "@memoflow/schedule-client": ["../schedule-client/dist/index.d.ts"],
-      "@memoflow/time": ["../time/src/index.ts"],
-      "@memoflow/ui-vue-shadcn": ["../ui-vue-shadcn/dist/index.d.ts"],
-      "@memoflow/ui-vue-shadcn/components/ui/*": [
-        "../ui-vue-shadcn/dist/components/ui/*/index.d.ts"
-      ],
-      "@memoflow/ui-vue-shadcn/composables/*": ["../ui-vue-shadcn/dist/composables/*.d.ts"],
-      "@memoflow/ui-vue-shadcn/*": ["../ui-vue-shadcn/dist/*"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src/**/*"],

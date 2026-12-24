@@ -5,15 +5,6 @@ import { createSharedConfig } from '../../vitest.shared.ts';
 const sharedConfig = createSharedConfig({
   projectRoot: import.meta.dirname,
   environment: 'node',
-  aliases: {
-    '@memoflow/ai-contracts': '../../packages/ai-contracts/src',
-    '@memoflow/goal-contracts': '../../packages/goal-contracts/src',
-    '@memoflow/relation-contracts': '../../packages/relation-contracts/src',
-    '@memoflow/goal-workspace-contracts': '../../packages/goal-workspace-contracts/src',
-    '@memoflow/task-workspace-contracts': '../../packages/task-workspace-contracts/src',
-    '@memoflow/reliable-messaging-contracts': '../../packages/reliable-messaging-contracts/src',
-    '@memoflow/powersync-schema': '../../packages/powersync-schema/src',
-  },
 });
 
 export default mergeConfig(

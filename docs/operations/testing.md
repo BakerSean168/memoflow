@@ -23,4 +23,4 @@ When applicable, use targeted tests instead of a whole-repository run:
 - Storybook/browser component interactions: use the target declared by the component package.
 - Coverage and performance: use the governed Nx targets only when the change requires them.
 
-PR CI uses an affected manifest and a required aggregate `CI Check`; Main and scheduled workflows own broader verification. See [testing internals](../internals/testing/README.md), `.github/workflows/ci.yml` and `tools/test-system-v2/` for exact ownership. Do not duplicate job lists or test counts in this guide.
+PR CI uses an affected manifest and a required aggregate `CI Check`; Main and scheduled workflows own broader verification. See [testing internals](../internals/testing/README.md), `.github/workflows/ci.yml` and `tools/test/system-v2/` for exact ownership. Do not duplicate job lists or test counts in this guide.
