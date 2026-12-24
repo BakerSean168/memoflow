@@ -182,7 +182,7 @@ describe('composeRepository structural registration', () => {
     routerUse = vi.fn();
   });
 
-  it('mounts /repositories on the router and starts the owned instance', () => {
+  it('mounts /repositories on the router and starts the owned instance', async () => {
     const handle = composeRepository({
       db: fakeDb,
       storageBaseDir,
@@ -205,12 +205,12 @@ describe('composeRepository structural registration', () => {
       openApiRegistry: undefined,
     };
 
-    expect(() => handle.register(context)).not.toThrow();
+    await expect(handle.register(context)).resolves.toBeUndefined();
     expect(routerUse).toHaveBeenCalledWith('/repositories', expect.anything());
 
     expect(startSpy).toHaveBeenCalledTimes(1);
 
-    handle.destroy?.();
+    await handle.destroy();
     expect(disposeSpy).toHaveBeenCalledTimes(1);
   });
 });

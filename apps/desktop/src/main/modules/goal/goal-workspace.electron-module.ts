@@ -4,14 +4,22 @@ import {
   type IElectronModule,
   type IElectronModuleContext,
 } from '@memoflow/desktop-contracts';
-import { withAuthenticatedIdentity } from '@memoflow/host-runtime/electron-ipc';
+import {
+  registerAuthenticatedIdentityIpcChannel,
+  withAuthenticatedIdentity,
+} from '@memoflow/host-runtime/electron-ipc';
 import {
   GetGoalWorkspaceInvocationSchema,
   GoalWorkspaceKnowledgePageInvocationSchema,
   GoalWorkspaceTaskPageInvocationSchema,
 } from '@memoflow/goal-workspace-contracts';
-import { fail } from '@memoflow/transport-contracts/result';
 import type { GoalWorkspaceApplicationPort } from '@memoflow/goal';
+
+const goalWorkspaceChannels = [
+  GoalWorkspaceChannels.GET,
+  GoalWorkspaceChannels.TASKS,
+  GoalWorkspaceChannels.KNOWLEDGE,
+] as const;
 
 export function createGoalWorkspaceElectronModule(options: {
   readonly port: GoalWorkspaceApplicationPort;
@@ -23,41 +31,42 @@ export function createGoalWorkspaceElectronModule(options: {
       if (registered) throw new Error('GoalWorkspaceElectronModule may only register once');
       registered = true;
 
-      ipcMain.handle(GoalWorkspaceChannels.GET, (_event, input: unknown) =>
-        withAuthenticatedIdentity(context, async (identityId) => {
-          const parsed = GetGoalWorkspaceInvocationSchema.safeParse(input);
-          if (!parsed.success)
-            return fail({ code: 'VALIDATION_ERROR', message: 'Invalid Goal Workspace query' });
-          const { goalId, ...request } = parsed.data;
+      registerAuthenticatedIdentityIpcChannel({
+        ipcMain,
+        channel: GoalWorkspaceChannels.GET,
+        schema: GetGoalWorkspaceInvocationSchema,
+        invalidMessage: 'Invalid Goal Workspace query',
+        authenticate: (run) => withAuthenticatedIdentity(context, run),
+        run: (input, identityId) => {
+          const { goalId, ...request } = input;
           return options.port.getWorkspace(identityId, goalId, request);
-        }),
-      );
-      ipcMain.handle(GoalWorkspaceChannels.TASKS, (_event, input: unknown) =>
-        withAuthenticatedIdentity(context, async (identityId) => {
-          const parsed = GoalWorkspaceTaskPageInvocationSchema.safeParse(input);
-          if (!parsed.success)
-            return fail({ code: 'VALIDATION_ERROR', message: 'Invalid Goal Workspace task query' });
-          const { goalId, ...request } = parsed.data;
+        },
+      });
+      registerAuthenticatedIdentityIpcChannel({
+        ipcMain,
+        channel: GoalWorkspaceChannels.TASKS,
+        schema: GoalWorkspaceTaskPageInvocationSchema,
+        invalidMessage: 'Invalid Goal Workspace task query',
+        authenticate: (run) => withAuthenticatedIdentity(context, run),
+        run: (input, identityId) => {
+          const { goalId, ...request } = input;
           return options.port.listTasks(identityId, goalId, request);
-        }),
-      );
-      ipcMain.handle(GoalWorkspaceChannels.KNOWLEDGE, (_event, input: unknown) =>
-        withAuthenticatedIdentity(context, async (identityId) => {
-          const parsed = GoalWorkspaceKnowledgePageInvocationSchema.safeParse(input);
-          if (!parsed.success)
-            return fail({
-              code: 'VALIDATION_ERROR',
-              message: 'Invalid Goal Workspace knowledge query',
-            });
-          const { goalId, ...request } = parsed.data;
+        },
+      });
+      registerAuthenticatedIdentityIpcChannel({
+        ipcMain,
+        channel: GoalWorkspaceChannels.KNOWLEDGE,
+        schema: GoalWorkspaceKnowledgePageInvocationSchema,
+        invalidMessage: 'Invalid Goal Workspace knowledge query',
+        authenticate: (run) => withAuthenticatedIdentity(context, run),
+        run: (input, identityId) => {
+          const { goalId, ...request } = input;
           return options.port.listKnowledge(identityId, goalId, request);
-        }),
-      );
+        },
+      });
     },
     destroy() {
-      ipcMain.removeHandler(GoalWorkspaceChannels.GET);
-      ipcMain.removeHandler(GoalWorkspaceChannels.TASKS);
-      ipcMain.removeHandler(GoalWorkspaceChannels.KNOWLEDGE);
+      for (const channel of goalWorkspaceChannels) ipcMain.removeHandler(channel);
     },
   };
 }

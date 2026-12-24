@@ -93,20 +93,31 @@ export interface CrudDelegate {
     create: Record<string, unknown>;
     update: Record<string, unknown>;
   }): Promise<unknown>;
+  /**
+   * Natural-key convergence lookup AND row-version/natural-key guard lookups
+   * share the generic `findFirst` shape. `select` is optional: callers that
+   * narrow columns (`select: { id: true }`, `select: { updatedAt: true }`) and
+   * callers that read the whole row are both typed here, so no call site needs
+   * an `as unknown as` cast (Issue #1893).
+   */
   findFirst?(args: {
-    where: { id: string; identityId: string; deletedAt: null };
-    select: { updatedAt: true };
-  }): Promise<{ updatedAt: Date } | null>;
+    where: Record<string, unknown>;
+    select?: Record<string, true>;
+  }): Promise<Record<string, unknown> | null>;
   update(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<unknown>;
-  updateMany?(args: {
-    where: {
-      id: string;
-      identityId: string;
-      deletedAt: null;
-      version: { lt: number };
-    };
+  /**
+   * Tenant-scoped bulk writes used by the generic PUT/PATCH paths. The Prisma
+   * delegate exposes them per model; optional here because a structural
+   * delegate (or test double) may omit them.
+   */
+  createMany?(args: {
     data: Record<string, unknown>;
-  }): Promise<unknown>;
+    skipDuplicates?: true;
+  }): Promise<{ count: number }>;
+  updateMany?(args: {
+    where: Record<string, unknown>;
+    data: Record<string, unknown>;
+  }): Promise<{ count?: number } | unknown>;
   deleteMany(args: { where: Record<string, unknown> }): Promise<unknown>;
 }
 

@@ -17,6 +17,16 @@
 export * from './module-manifest';
 export type { ServerModuleHandle, ServerTransportModuleContext } from './server-module-context';
 
+export {
+  createDomainApiModule,
+  mountDomainRoutes,
+  type DomainApiModuleFactoryOptions,
+  type DomainApiModuleHandle,
+  type DomainApiModuleInstance,
+  type DomainApiModuleState,
+  type DomainApiRegisterFailureBuffer,
+} from './domain-api-module';
+
 export type {
   AppEventRegistry,
   AppRpcRegistry,

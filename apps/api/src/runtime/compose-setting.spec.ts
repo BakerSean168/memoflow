@@ -119,7 +119,7 @@ describe('composeSetting structural registration', () => {
     routerUse = vi.fn();
   });
 
-  it('mounts /settings on the router and starts the owned instance', () => {
+  it('mounts /settings on the router and starts the owned instance', async () => {
     const handle = composeSetting({ db: fakeDb });
 
     const instance = createSettingModule.mock.results[0].value;
@@ -136,12 +136,12 @@ describe('composeSetting structural registration', () => {
       openApiRegistry: undefined,
     };
 
-    expect(() => handle.register(context)).not.toThrow();
+    await expect(handle.register(context)).resolves.toBeUndefined();
     expect(routerUse).toHaveBeenCalledWith('/settings', expect.anything());
 
     expect(startSpy).toHaveBeenCalledTimes(1);
 
-    handle.destroy?.();
+    await handle.destroy();
     expect(disposeSpy).toHaveBeenCalledTimes(1);
   });
 });

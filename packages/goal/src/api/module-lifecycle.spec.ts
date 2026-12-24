@@ -112,7 +112,7 @@ describe('createGoalApiModule lifecycle', () => {
     context = createFakeContext();
   });
 
-  it('register wires routes once, starts once, and never touches db', () => {
+  it('register wires routes once, starts once, and never touches db', async () => {
     const moduleDef = createGoalApiModule({ instance: fake.instance });
 
     // No db property on the context: register must still work.
@@ -120,7 +120,7 @@ describe('createGoalApiModule lifecycle', () => {
     const contextWithoutDb = { ...context } as GoalApiModuleContext;
     delete (contextWithoutDb as Record<string, unknown>).db;
 
-    expect(() => moduleDef.register(contextWithoutDb)).not.toThrow();
+    await expect(moduleDef.register(contextWithoutDb)).resolves.toBeUndefined();
 
     // vNext exposes one canonical Goal route group; Folder is retired.
     const routerUse = context.router.use as ReturnType<typeof vi.fn>;
@@ -136,50 +136,50 @@ describe('createGoalApiModule lifecycle', () => {
     expect(fake.start).toHaveBeenCalledTimes(1);
   });
 
-  it('throws on a second register() call (single registration per handle)', () => {
+  it('throws on a second register() call (single registration per handle)', async () => {
     const moduleDef = createGoalApiModule({ instance: fake.instance });
 
-    moduleDef.register(context);
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await moduleDef.register(context);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
     expect(fake.start).toHaveBeenCalledTimes(1);
   });
 
-  it('throws on register() after destroy()', () => {
+  it('throws on register() after destroy()', async () => {
     const moduleDef = createGoalApiModule({ instance: fake.instance });
 
-    moduleDef.register(context);
-    moduleDef.destroy?.();
+    await moduleDef.register(context);
+    await moduleDef.destroy?.();
 
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
   });
 
-  it('destroy disposes exactly once and is idempotent', () => {
+  it('destroy disposes exactly once and is idempotent', async () => {
     const moduleDef = createGoalApiModule({ instance: fake.instance });
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
 
-    moduleDef.destroy?.();
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('disposes and rethrows when start() throws, leaving a handle that cannot be re-registered', () => {
+  it('disposes and rethrows when start() throws, leaving a handle that cannot be re-registered', async () => {
     fake.start.mockImplementation(() => {
       throw new Error('start failed');
     });
 
     const moduleDef = createGoalApiModule({ instance: fake.instance });
 
-    expect(() => moduleDef.register(context)).toThrow('start failed');
+    await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
 
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
     expect(fake.start).toHaveBeenCalledTimes(1);
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('does not mount any route on the host router when start() throws', () => {
+  it('does not mount any route on the host router when start() throws', async () => {
     fake.start.mockImplementation(() => {
       throw new Error('start failed');
     });
@@ -187,27 +187,27 @@ describe('createGoalApiModule lifecycle', () => {
     const routerUse = context.router.use as ReturnType<typeof vi.fn>;
     const moduleDef = createGoalApiModule({ instance: fake.instance });
 
-    expect(() => moduleDef.register(context)).toThrow('start failed');
+    await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(routerUse).not.toHaveBeenCalled();
     expect(fake.start).toHaveBeenCalledTimes(1);
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('destroy() after a failed registration does not dispose a second time', () => {
+  it('destroy() after a failed registration does not dispose a second time', async () => {
     fake.start.mockImplementation(() => {
       throw new Error('start failed');
     });
 
     const moduleDef = createGoalApiModule({ instance: fake.instance });
 
-    expect(() => moduleDef.register(context)).toThrow('start failed');
+    await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('disposes and rethrows when the canonical /goals mount fails', () => {
+  it('disposes and rethrows when the canonical /goals mount fails', async () => {
     const mountContext = createFakeContext();
     const routerUse = mountContext.router.use as ReturnType<typeof vi.fn>;
     routerUse.mockImplementationOnce(() => {
@@ -215,13 +215,13 @@ describe('createGoalApiModule lifecycle', () => {
     });
     const moduleDef = createGoalApiModule({ instance: fake.instance });
 
-    expect(() => moduleDef.register(mountContext)).toThrow('mount failed');
+    await expect(moduleDef.register(mountContext)).rejects.toThrow('mount failed');
     expect(fake.start).toHaveBeenCalledTimes(1);
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect(routerUse).toHaveBeenCalledTimes(1);
   });
 
-  it('rethrows the original registration error even if dispose also throws', () => {
+  it('rethrows the original registration error even if dispose also throws', async () => {
     fake.start.mockImplementation(() => {
       throw new Error('start failed');
     });
@@ -231,18 +231,18 @@ describe('createGoalApiModule lifecycle', () => {
 
     const moduleDef = createGoalApiModule({ instance: fake.instance });
 
-    expect(() => moduleDef.register(context)).toThrow('start failed');
+    await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('stops the runtime event handler after dispose', () => {
+  it('stops the runtime event handler after dispose', async () => {
     const moduleDef = createGoalApiModule({ instance: fake.instance });
 
-    moduleDef.register(context);
+    await moduleDef.register(context);
     fake.publish('goal.updated');
     expect(fake.receivedEvents).toEqual(['goal.updated']);
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     fake.publish('goal.archived');
     expect(fake.receivedEvents).toEqual(['goal.updated']);
     expect(fake.dispose).toHaveBeenCalledTimes(1);

@@ -1,5 +1,11 @@
 /** Local Vault IPC lifecycle. The host never manages Git synchronization. */
 import { ipcMain } from 'electron';
+import {
+  createDomainApiModule,
+  createIpcChannelRegistry,
+  type IpcChannelRegistry,
+  type IpcListener,
+} from '@memoflow/host-runtime/electron-ipc';
 import { RepositoryChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
 import {
   ListKnowledgeNotesReqSchema,
@@ -31,14 +37,12 @@ const allChannels = Object.entries(RepositoryChannels)
 export interface RepositoryElectronModuleDef {
   readonly name: string;
   register(context: IElectronModuleContext): Promise<void>;
-  destroy?(): Promise<void>;
+  destroy(): Promise<void>;
 }
 
 export interface RepositoryElectronModuleOptions {
   localVaultPort?: LocalVaultElectronPort;
 }
-
-type ModuleHandleState = 'created' | 'registered' | 'disposed' | 'failed';
 
 async function invokeLocalVault<T>(operation: () => Promise<T>): Promise<Result<T>> {
   try {
@@ -56,31 +60,44 @@ async function invokeLocalVault<T>(operation: () => Promise<T>): Promise<Result<
 export function createRepositoryElectronModule(
   options: RepositoryElectronModuleOptions = {},
 ): RepositoryElectronModuleDef {
-  let state: ModuleHandleState = 'created';
   const searches = new Map<number, AbortController>();
   const cancelSearches = () => {
     for (const controller of searches.values()) controller.abort();
     searches.clear();
   };
+  // Created lazily per register() call so each handle owns exactly the
+  // channels it installed.
+  let registry: IpcChannelRegistry | null = null;
+  // `lifecycleClosed` mirrors the shared lifecycle state for withLocalVault's
+  // fail-closed guard: a disposed/failed registration handle must refuse
+  // further Local Vault work. The shared factory owns the module instance
+  // lifecycle; this module only owns channels + the Local Vault port.
+  let lifecycleClosed = false;
 
-  return {
+  const handle = createDomainApiModule<IElectronModuleContext>({
     name: 'Repository',
-
-    async register(ctx: IElectronModuleContext): Promise<void> {
-      if (state !== 'created') {
-        throw new Error(
-          `RepositoryElectronModule.register() called while in '${state}' state; a handle may only register once from 'created'`,
-        );
-      }
-
-      const installed: string[] = [];
+    errorLabel: 'RepositoryElectronModule',
+    instance: {
+      start: async () => {},
+      dispose: async () => {
+        lifecycleClosed = true;
+      },
+    },
+    async register(ctx: IElectronModuleContext) {
+      const channels = createIpcChannelRegistry(ipcMain);
+      registry = channels;
+      const registerChannel = (channel: string, handler: IpcListener): void => {
+        channels.install(channel, () => {
+          ipcMain.handle(channel, handler);
+        });
+      };
 
       try {
         const localVault = options.localVaultPort;
         const withLocalVault = async <T>(
           operation: (port: LocalVaultElectronPort) => Promise<T>,
         ): Promise<Result<T>> => {
-          if (!localVault || state === 'disposed' || state === 'failed') {
+          if (!localVault || lifecycleClosed) {
             return fail({
               code: 'SERVICE_UNAVAILABLE',
               message: 'Local Vault is only available in the Desktop runtime',
@@ -89,45 +106,37 @@ export function createRepositoryElectronModule(
           return invokeLocalVault(() => operation(localVault));
         };
 
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_GET, (_) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_GET, (_) =>
           withAuthenticatedValue(ctx, () => withLocalVault((port) => port.getBinding())),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_GET);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_SELECT, (_, request) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_SELECT, (_, request) =>
           withAuthenticatedValue(ctx, async () => {
             const result = await withLocalVault((port) => port.selectVault(request));
             return result;
           }),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_SELECT);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_DETACH, (_) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_DETACH, (_) =>
           withAuthenticatedValue(ctx, async () => {
             const result = await withLocalVault((port) => port.detachVault());
             return result;
           }),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_DETACH);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_WRITES, (_) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_WRITES, (_) =>
           withAuthenticatedValue(ctx, () => withLocalVault((port) => port.listRecentWrites())),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_WRITES);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_GIT_CHANGES, (_) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_GIT_CHANGES, (_) =>
           withAuthenticatedValue(ctx, () => withLocalVault((port) => port.getGitChanges())),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_GIT_CHANGES);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_FOLDERS, (_) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_FOLDERS, (_) =>
           withAuthenticatedValue(ctx, () => withLocalVault((port) => port.listVaultFolders())),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_FOLDERS);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_SCAN, (_) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_SCAN, (_) =>
           withAuthenticatedValue(ctx, () => withLocalVault((port) => port.scanVault())),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_SCAN);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_NOTE_READ, (_, request) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_NOTE_READ, (_, request) =>
           withAuthenticatedValue(ctx, () => withLocalVault((port) => port.readNote(request))),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_READ);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_SEARCH, (event, request) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_SEARCH, (event, request) =>
           withAuthenticatedValue(ctx, async () => {
             const sender = event.sender;
             searches.get(sender.id)?.abort();
@@ -145,22 +154,18 @@ export function createRepositoryElectronModule(
             }
           }),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_SEARCH);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_OPEN_OBSIDIAN, (_, request) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_OPEN_OBSIDIAN, (_, request) =>
           withAuthenticatedValue(ctx, () => withLocalVault((port) => port.openInObsidian(request))),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_OPEN_OBSIDIAN);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_NOTE_WRITE_CONFIRMED, (_, request) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_NOTE_WRITE_CONFIRMED, (_, request) =>
           withAuthenticatedValue(ctx, () =>
             withLocalVault((port) => port.writeConfirmedNote(request)),
           ),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_WRITE_CONFIRMED);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_NOTE_WRITE, (_, request) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_NOTE_WRITE, (_, request) =>
           withAuthenticatedValue(ctx, () => withLocalVault((port) => port.writeNote(request))),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_WRITE);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_LIST, (_, request) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_LIST, (_, request) =>
           withAuthenticatedValue(ctx, async () => {
             const parsed = ListKnowledgeNotesReqSchema.safeParse(request ?? {});
             if (!parsed.success) {
@@ -169,14 +174,12 @@ export function createRepositoryElectronModule(
             return withLocalVault((port) => port.listKnowledgeNotes(parsed.data));
           }),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_LIST);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS, (_) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS, (_) =>
           withAuthenticatedValue(ctx, () =>
             withLocalVault((port) => port.getNoteCollectionSettings()),
           ),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS);
-        ipcMain.handle(
+        registerChannel(
           RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_UPDATE,
           (_, request) =>
             withAuthenticatedValue(ctx, async () => {
@@ -190,41 +193,31 @@ export function createRepositoryElectronModule(
               return withLocalVault((port) => port.updateNoteCollectionSettings(parsed.data));
             }),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_UPDATE);
-        ipcMain.handle(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_RESET, (_) =>
+        registerChannel(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_RESET, (_) =>
           withAuthenticatedValue(ctx, () =>
             withLocalVault((port) => port.resetNoteCollectionSettings()),
           ),
         );
-        installed.push(RepositoryChannels.LOCAL_VAULT_NOTE_COLLECTION_SETTINGS_RESET);
 
-        state = 'registered';
         logger.info('Repository module registered');
       } catch (error) {
-        state = 'failed';
         cancelSearches();
-        for (let i = installed.length - 1; i >= 0; i--) {
-          ipcMain.removeHandler(installed[i]);
-        }
+        channels.rollback();
         await options.localVaultPort?.dispose().catch((disposeError) => {
           logger.warn('Failed to dispose Local Vault', { error: disposeError });
         });
         throw error;
       }
     },
-
-    async destroy(): Promise<void> {
-      if (state === 'disposed' || state === 'failed') {
-        return;
-      }
-      state = 'disposed';
+    onDestroy() {
       cancelSearches();
-
-      for (const ch of allChannels) {
-        ipcMain.removeHandler(ch);
-      }
-      await options.localVaultPort?.dispose();
+      registry?.removeAll(allChannels);
       logger.info('Repository module destroyed');
     },
-  };
+    async onDestroyed() {
+      await options.localVaultPort?.dispose();
+    },
+  });
+
+  return handle as RepositoryElectronModuleDef;
 }

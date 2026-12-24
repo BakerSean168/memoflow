@@ -30,62 +30,29 @@
  * API 传输层（本模块）与 Electron IPC 传输层消费同一个 port，
  * 从而从构造上保证跨宿主行为一致。
  *
- * Per-handle state machine (`created -> registered | failed`, then any state
- * -> `disposed`):
- * - register(): only allowed from `created`. Builds routes from `instance.api`,
- *   calls `instance.start()`, and ONLY THEN mounts them at `/goals` and
- *   `/goals` — a failed start happens before any `router.use(...)` call,
- *   so the host router never observes a route for a handle that did not start
- *   (no rollback/unmount is needed). A mid-mount failure truncates the router
- *   stack back to its pre-mount length so this call never leaves a partial
- *   mount behind. On success the handle moves to `registered`; a second
- *   register() throws. On any failure it cleans up
- *   (best-effort dispose, logged if dispose itself throws), moves to `failed`,
- *   and rethrows the ORIGINAL error. A failed handle must not be re-registered.
- * - destroy(): always allowed and always idempotent. A handle in `failed` is
- *   a terminal no-op too: the instance was already disposed in the register()
- *   failure path. For a live handle the state is set to `disposed` BEFORE
- *   `instance.dispose()` runs, so a reentrant/retry destroy stays a no-op even
- *   if dispose throws (destroy may propagate that error).
+ * Lifecycle is owned by the shared `createDomainApiModule` factory: a handle
+ * may register once from `created`; `register()` builds routes from
+ * `instance.api`, awaits `instance.start()`, then mounts them at `/goals` with
+ * rollback on any mount error; a failed registration disposes the instance
+ * (best-effort, logged) and rethrows the ORIGINAL error; `destroy()` is always
+ * allowed and idempotent and awaits `instance.dispose()`.
  *
- * 每个 handle 的状态机（`created -> registered | failed`，之后任意状态 ->
- * `disposed`）：
- * - register()：仅允许从 `created` 进入。用 `instance.api` 构建路由、调用
- *   `instance.start()`，之后才挂载到 `/goals`——start 失败
- *   发生在任何 `router.use(...)` 之前，因此宿主 router 永远不会看到一个
- *   未启动成功 handle 的路由（无需回滚/卸载）。成功则进入 `registered`，
- *   重复 register() 抛错；任何失败先清理（best-effort dispose，
- *   若 dispose 自身抛错则记录日志），进入 `failed` 并重新抛出原始错误。
- *   failed 的 handle 不得再次注册。
- * - destroy()：任何状态都允许，且始终幂等。处于 `failed` 的 handle 也是
- *   终态 no-op——其实例已在 register() 的失败路径中 dispose。对存活 handle，
- *   在 `instance.dispose()` 执行前先把状态置为 `disposed`，因此即使 dispose
- *   抛错（该错误可向外传播），重入/重试 destroy 仍为 no-op。
- *
- * The instance is owned by the factory closure, not by a package-level
- * singleton. Re-registering the returned module handle does not create a second
- * instance; the explicit state machine above is per-handle state.
- *
- * 实例由工厂闭包持有，而不是包级 singleton。重复注册返回的 module handle
- * 不会创建第二个实例；上述显式状态机即每个 handle 自己的状态。
+ * 生命周期由共享 `createDomainApiModule` 工厂托管：handle 仅可从 `created` 注册
+ * 一次；register() 用 `instance.api` 构建路由、await `instance.start()`，之后再
+ * 挂载到 `/goals`（任一挂载抛错都会回滚 stack）；注册失败会 best-effort dispose
+ * 实例（记录日志）并重新抛出原始错误；destroy() 任何状态都允许且始终幂等，并
+ * await `instance.dispose()`。
  */
 
-import type { ServerModuleHandle, ServerTransportModuleContext } from '@memoflow/host-runtime';
-import { createLogger } from '@memoflow/utils/logger';
+import {
+  createDomainApiModule,
+  mountDomainRoutes,
+  type DomainApiModuleHandle,
+  type ServerTransportModuleContext,
+} from '@memoflow/host-runtime';
 import type { GoalModuleInstance } from '../server/infrastructure';
 import { createGoalTransportHandlers } from '../server/transport';
 import { registerGoalRoutes } from './routes';
-
-const logger = createLogger('GoalApi');
-
-/**
- * Per-handle lifecycle state. Only 'created' may enter 'registered' (or
- * 'failed' on a registration error); any state may end in 'disposed'.
- *
- * 每个 handle 的生命周期状态。只有 'created' 可以进入 'registered'
- * （或注册失败时进入 'failed'）；任意状态都可以结束于 'disposed'。
- */
-type ModuleHandleState = 'created' | 'registered' | 'disposed' | 'failed';
 
 /**
  * Transport-only context for 目标 registration — reuses the canonical
@@ -101,7 +68,7 @@ export type GoalApiModuleContext = ServerTransportModuleContext;
  * Goal API module handle extending the shared lifecycle contract.
  * Goal API 模块 handle，继承共享生命周期契约。
  */
-export interface GoalApiModuleDef extends ServerModuleHandle<GoalApiModuleContext> {}
+export interface GoalApiModuleDef extends DomainApiModuleHandle<GoalApiModuleContext> {}
 
 /**
  * Options for `createGoalApiModule`.
@@ -129,66 +96,25 @@ export function createGoalApiModule(options: GoalApiModuleOptions): GoalApiModul
   if (!options?.instance) {
     throw new Error('[FAIL-CLOSED] createGoalApiModule requires options.instance');
   }
-  let state: ModuleHandleState = 'created';
 
-  return {
+  return createDomainApiModule<GoalApiModuleContext>({
     name: 'Goal',
+    instance: options.instance,
+    async register(context) {
+      const goalHandlers = createGoalTransportHandlers(options.instance.api);
 
-    register(context) {
-      if (state !== 'created') {
-        throw new Error(
-          `GoalApiModule.register() called while in '${state}' state; a handle may only register once from 'created'`,
-        );
-      }
+      // Build the routes BEFORE starting the instance and BEFORE mounting:
+      // a failed start must not leave any route installed on the host router.
+      const goalRoutes = registerGoalRoutes(
+        goalHandlers,
+        context.middleware,
+        context.openApiRegistry,
+      );
 
-      const { router, middleware, openApiRegistry } = context;
+      await options.instance.start();
 
-      try {
-        const goalHandlers = createGoalTransportHandlers(options.instance.api);
-
-        // Build the routes BEFORE starting the instance and BEFORE mounting:
-        // a failed start must not leave any route installed on the host router.
-        const goalRoutes = registerGoalRoutes(goalHandlers, middleware, openApiRegistry);
-
-        options.instance.start();
-
-        // Mount only after a successful start, so a start failure needs no
-        // rollback: the host router never observes this handle's routes.
-        // `router.use()` is not expected to throw in practice, but if the
-        // second mount fails the first would stay on the private root router.
-        // Capture the pre-mount stack length and truncate on any mount error,
-        // so this call's mounts are rolled back together. Safe because
-        // ApiBootstrapper does not expose the router until all registrations
-        // succeed.
-        const stackLen = router.stack.length;
-        try {
-          router.use('/goals', goalRoutes);
-        } catch (mountError) {
-          router.stack.length = stackLen;
-          throw mountError;
-        }
-
-        state = 'registered';
-      } catch (error) {
-        state = 'failed';
-        try {
-          options.instance.dispose();
-        } catch (disposeError) {
-          logger.error(
-            'GoalApiModule: instance dispose failed during failed registration',
-            disposeError,
-          );
-        }
-        throw error;
-      }
+      // Mount only after a successful start, with rollback on any mount error.
+      mountDomainRoutes(context.router, [['/goals', goalRoutes]]);
     },
-
-    destroy() {
-      if (state === 'disposed' || state === 'failed') {
-        return;
-      }
-      state = 'disposed';
-      options.instance.dispose();
-    },
-  };
+  });
 }

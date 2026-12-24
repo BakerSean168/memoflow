@@ -47,7 +47,25 @@ export interface AccountClosureCoordinatorDependencies {
   metrics?: UnifiedOperationMetricsRecorder;
 }
 
-export class AccountClosureCoordinator {
+/**
+ * Minimal closure-coordinator capability consumed by `CloseAccountUseCase`.
+ * `AccountClosureCoordinator` implements it; the desktop lane capability
+ * provides an explicit typed fail-closed implementation instead of a cast
+ * (Issue #1893).
+ *
+ * `CloseAccountUseCase` 消费的最小 closure-coordinator 能力。真实
+ * `AccountClosureCoordinator` 实现它；desktop lane capability 提供显式类型化的
+ * fail-closed 实现，而不是用强转（Issue #1893）。
+ */
+export interface IAccountClosureCoordinator {
+  execute(
+    identityId: string,
+    idempotencyKey: string,
+    options?: AccountClosureOptions,
+  ): Promise<AccountClosureReceipt>;
+}
+
+export class AccountClosureCoordinator implements IAccountClosureCoordinator {
   private readonly accountRepository: IAccountRepository;
   private readonly closureOperationRepository: IAccountClosureOperationRepository;
   private readonly revocationPort: CloudAuthRevocationPort;

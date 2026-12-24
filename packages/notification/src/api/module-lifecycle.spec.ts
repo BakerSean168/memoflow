@@ -76,7 +76,7 @@ describe('createNotificationApiModule lifecycle', () => {
     context = createFakeContext();
   });
 
-  it('register wires routes once, starts once, and never touches db', () => {
+  it('register wires routes once, starts once, and never touches db', async () => {
     const moduleDef = createNotificationApiModule({ instance: fake.instance });
 
     // No db property on the context: register must still work.
@@ -84,7 +84,7 @@ describe('createNotificationApiModule lifecycle', () => {
     const contextWithoutDb = { ...context } as NotificationApiModuleContext;
     delete (contextWithoutDb as Record<string, unknown>).db;
 
-    expect(() => moduleDef.register(contextWithoutDb)).not.toThrow();
+    await expect(moduleDef.register(contextWithoutDb)).resolves.toBeUndefined();
 
     const routerUse = context.router.use as ReturnType<typeof vi.fn>;
     expect(routerUse).toHaveBeenCalledTimes(1);
@@ -102,59 +102,59 @@ describe('createNotificationApiModule lifecycle', () => {
     expect(moduleDef.portableCapability).toBe(fake.portableCapability);
   });
 
-  it('does not expose channelCapabilities / transports / closureChecker in options', () => {
+  it('does not expose channelCapabilities / transports / closureChecker in options', async () => {
     const moduleDef = createNotificationApiModule({ instance: fake.instance });
 
     // The options type carries only `instance`; the runtime only needs the api.
     // options 类型只携带 `instance`；运行时只需要 api。
     expect(moduleDef.name).toBe('Notification');
-    expect(() => moduleDef.register(context)).not.toThrow();
+    await expect(moduleDef.register(context)).resolves.toBeUndefined();
   });
 
-  it('throws on a second register() call (single registration per handle)', () => {
+  it('throws on a second register() call (single registration per handle)', async () => {
     const moduleDef = createNotificationApiModule({ instance: fake.instance });
 
-    moduleDef.register(context);
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await moduleDef.register(context);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
     expect(fake.start).toHaveBeenCalledTimes(1);
   });
 
-  it('throws on register() after destroy()', () => {
+  it('throws on register() after destroy()', async () => {
     const moduleDef = createNotificationApiModule({ instance: fake.instance });
 
-    moduleDef.register(context);
-    moduleDef.destroy?.();
+    await moduleDef.register(context);
+    await moduleDef.destroy?.();
 
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
   });
 
-  it('destroy disposes exactly once and is idempotent', () => {
+  it('destroy disposes exactly once and is idempotent', async () => {
     const moduleDef = createNotificationApiModule({ instance: fake.instance });
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
 
-    moduleDef.destroy?.();
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('disposes and rethrows when start() throws, leaving a handle that cannot be re-registered', () => {
+  it('disposes and rethrows when start() throws, leaving a handle that cannot be re-registered', async () => {
     fake.start.mockImplementation(() => {
       throw new Error('start failed');
     });
 
     const moduleDef = createNotificationApiModule({ instance: fake.instance });
 
-    expect(() => moduleDef.register(context)).toThrow('start failed');
+    await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
 
-    expect(() => moduleDef.register(context)).toThrow(/only register once/);
+    await expect(moduleDef.register(context)).rejects.toThrow(/only register once/);
     expect(fake.start).toHaveBeenCalledTimes(1);
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('does not mount any route on the host router when start() throws', () => {
+  it('does not mount any route on the host router when start() throws', async () => {
     fake.start.mockImplementation(() => {
       throw new Error('start failed');
     });
@@ -162,27 +162,27 @@ describe('createNotificationApiModule lifecycle', () => {
     const routerUse = context.router.use as ReturnType<typeof vi.fn>;
     const moduleDef = createNotificationApiModule({ instance: fake.instance });
 
-    expect(() => moduleDef.register(context)).toThrow('start failed');
+    await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(routerUse).not.toHaveBeenCalled();
     expect(fake.start).toHaveBeenCalledTimes(1);
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('destroy() after a failed registration does not dispose a second time', () => {
+  it('destroy() after a failed registration does not dispose a second time', async () => {
     fake.start.mockImplementation(() => {
       throw new Error('start failed');
     });
 
     const moduleDef = createNotificationApiModule({ instance: fake.instance });
 
-    expect(() => moduleDef.register(context)).toThrow('start failed');
+    await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('rolls back the mount on the host router when router.use() throws', () => {
+  it('rolls back the mount on the host router when router.use() throws', async () => {
     const preExisting = { name: '<pre-existing>' };
     const routerStub = {
       stack: [preExisting],
@@ -194,16 +194,16 @@ describe('createNotificationApiModule lifecycle', () => {
     const mountContext = { ...context, router: routerStub } as NotificationApiModuleContext;
     const moduleDef = createNotificationApiModule({ instance: fake.instance });
 
-    expect(() => moduleDef.register(mountContext)).toThrow('mount failed');
+    await expect(moduleDef.register(mountContext)).rejects.toThrow('mount failed');
     expect(fake.start).toHaveBeenCalledTimes(1);
     expect(fake.dispose).toHaveBeenCalledTimes(1);
     expect((routerStub as unknown as { stack: unknown[] }).stack).toEqual([preExisting]);
 
-    moduleDef.destroy?.();
+    await moduleDef.destroy?.();
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('rethrows the original registration error even if dispose also throws', () => {
+  it('rethrows the original registration error even if dispose also throws', async () => {
     fake.start.mockImplementation(() => {
       throw new Error('start failed');
     });
@@ -213,7 +213,7 @@ describe('createNotificationApiModule lifecycle', () => {
 
     const moduleDef = createNotificationApiModule({ instance: fake.instance });
 
-    expect(() => moduleDef.register(context)).toThrow('start failed');
+    await expect(moduleDef.register(context)).rejects.toThrow('start failed');
     expect(fake.dispose).toHaveBeenCalledTimes(1);
   });
 });

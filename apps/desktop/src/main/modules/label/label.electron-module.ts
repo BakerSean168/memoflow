@@ -4,9 +4,12 @@ import {
   type IElectronModule,
   type IElectronModuleContext,
 } from '@memoflow/desktop-contracts';
-import { withAuthenticatedIdentity } from '@memoflow/host-runtime/electron-ipc';
+import {
+  registerAuthenticatedIdentityIpcChannel,
+  withAuthenticatedIdentity,
+} from '@memoflow/host-runtime/electron-ipc';
 import { CreateLabelReqSchema, ListLabelsReqSchema } from '@memoflow/label-contracts';
-import { fail, ok } from '@memoflow/transport-contracts/result';
+import { ok } from '@memoflow/transport-contracts/result';
 import type { LabelService } from '@memoflow/label';
 import { toLabelClientDTO } from '@memoflow/label/client';
 
@@ -22,27 +25,30 @@ export function createLabelElectronModule(options: LabelElectronModuleOptions): 
       if (registered) throw new Error('LabelElectronModule may only register once');
       registered = true;
 
-      ipcMain.handle(LabelChannels.LIST, (_event, request: unknown = {}) =>
-        withAuthenticatedIdentity(context, async (identityId) => {
-          const parsed = ListLabelsReqSchema.safeParse(request);
-          if (!parsed.success) {
-            return fail({ code: 'VALIDATION_ERROR', message: 'Invalid label query' });
-          }
-          const labels = await options.service.list({ identityId, ...parsed.data });
+      registerAuthenticatedIdentityIpcChannel({
+        ipcMain,
+        channel: LabelChannels.LIST,
+        schema: ListLabelsReqSchema,
+        invalidMessage: 'Invalid label query',
+        authenticate: (run) => withAuthenticatedIdentity(context, run),
+        project: (request) => request ?? {},
+        run: async (input, identityId) => {
+          const labels = await options.service.list({ identityId, ...input });
           return ok(labels.map(toLabelClientDTO));
-        }),
-      );
+        },
+      });
 
-      ipcMain.handle(LabelChannels.CREATE, (_event, request: unknown) =>
-        withAuthenticatedIdentity(context, async (identityId) => {
-          const parsed = CreateLabelReqSchema.safeParse(request);
-          if (!parsed.success) {
-            return fail({ code: 'VALIDATION_ERROR', message: 'Invalid label request' });
-          }
-          const label = await options.service.create({ identityId, ...parsed.data });
+      registerAuthenticatedIdentityIpcChannel({
+        ipcMain,
+        channel: LabelChannels.CREATE,
+        schema: CreateLabelReqSchema,
+        invalidMessage: 'Invalid label request',
+        authenticate: (run) => withAuthenticatedIdentity(context, run),
+        run: async (input, identityId) => {
+          const label = await options.service.create({ identityId, ...input });
           return ok(toLabelClientDTO(label));
-        }),
-      );
+        },
+      });
     },
     destroy() {
       ipcMain.removeHandler(LabelChannels.LIST);

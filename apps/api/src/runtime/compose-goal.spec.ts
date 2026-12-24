@@ -200,7 +200,7 @@ describe('composeGoal structural registration', () => {
     routerUse = vi.fn();
   });
 
-  it('mounts /goals on the router and starts the owned instance', () => {
+  it('mounts /goals on the router and starts the owned instance', async () => {
     const composed = composeGoal({
       db: fakeDb,
       taskBindingReadPort: fakeReadPort,
@@ -222,12 +222,12 @@ describe('composeGoal structural registration', () => {
       openApiRegistry: undefined,
     };
 
-    expect(() => composed.module.register(context)).not.toThrow();
+    await expect(composed.module.register(context)).resolves.toBeUndefined();
     expect(routerUse).toHaveBeenCalledWith('/goals', expect.anything());
 
     expect(startSpy).toHaveBeenCalledTimes(1);
 
-    composed.module.destroy?.();
+    await composed.module.destroy();
     expect(disposeSpy).toHaveBeenCalledTimes(1);
   });
 });

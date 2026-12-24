@@ -21,7 +21,11 @@
 import {
   createAuthenticatedIpcWrapper,
   createAuthenticatedValidationHandler,
+  type IpcPayloadSchema,
 } from '@memoflow/host-runtime/electron-ipc';
+
+/** Structural schema interface re-exported for the module's channel registration. */
+export type ZodLikeSchema<TInput> = IpcPayloadSchema<TInput>;
 import { ipcAdapterWithValidation } from '@memoflow/utils/result';
 
 export const withAuthenticatedValue = createAuthenticatedIpcWrapper({

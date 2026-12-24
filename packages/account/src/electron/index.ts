@@ -33,47 +33,30 @@
  * Express API 传输层与本 Electron IPC 传输层消费同一个 port，
  * 从而从构造上保证跨宿主行为一致。
  *
- * Per-handle state machine (`created -> registered | failed`, then any state
- * -> `disposed`):
- * - register(): only allowed from `created`. Builds the controller from
- *   `instance.api`, registers all IPC handlers, then calls `instance.start()`
- *   — channel registration happens BEFORE start, so a handler-build failure
- *   leaves no runtime side effects. On success the handle moves to
- *   `registered`; a second register() throws. On any failure it reverses
- *   exactly the channels installed by THIS call, best-effort disposes the
- *   instance (logged if dispose itself throws), moves to `failed`, and
- *   rethrows the ORIGINAL error. A failed handle must not be re-registered.
- * - destroy(): always allowed and always idempotent. A handle in `failed` is
- *   a terminal no-op too: the instance was already disposed and the installed
- *   channels already removed by the register() failure path. For a live handle
- *   it first removes all account channels, clears the profile-sync retry
- *   timer, then sets the state to `disposed` BEFORE `instance.dispose()` runs,
- *   so a reentrant/retry destroy stays a no-op even if dispose throws (destroy
- *   may propagate that error).
+ * Lifecycle is owned by the shared `createDomainApiModule` factory: a handle
+ * may register once from `created`; `register()` installs every IPC handler
+ * BEFORE awaiting `instance.start()` (a handler-build failure leaves no runtime
+ * side effects), rolls back exactly the channels installed by THIS call on any
+ * failure, disposes the instance (best-effort, logged) and rethrows the
+ * ORIGINAL error; `destroy()` removes all account channels and clears the
+ * profile-sync retry timer, then awaits `instance.dispose()` — idempotent, with
+ * the state flipped to `disposed` before dispose runs.
  *
- * 每个 handle 的状态机（`created -> registered | failed`，之后任意状态 ->
- * `disposed`）：
- * - register()：仅允许从 `created` 进入。用 `instance.api` 构建 controller、
- *   注册全部 IPC handler，然后调用 `instance.start()`——handler 先于 start
- *   注册，因此 handler 注册失败不会留下任何 runtime 副作用。成功则进入
- *   `registered`，重复 register() 抛错；任何失败会逆向移除本次调用已安装的
- *   通道、best-effort dispose 实例（若 dispose 自身抛错则记录日志）、进入
- *   `failed` 并重新抛出原始错误。failed 的 handle 不得再次注册。
- * - destroy()：任何状态都允许，且始终幂等。处于 `failed` 的 handle 也是
- *   终态 no-op——其实例已 dispose、已安装通道也已在 register() 的失败路径中
- *   移除。对存活 handle，先移除全部账户通道、清理 profile-sync 重试定时器，
- *   再把状态置为 `disposed` 之后再调用 `instance.dispose()`，因此即使 dispose
- *   抛错（该错误可向外传播），重入/重试 destroy 仍为 no-op。
- *
- * The instance is owned by the factory closure, not by a package-level
- * singleton. Re-registering the returned module handle does not create a second
- * instance; the explicit state machine above is per-handle state.
- *
- * 实例由工厂闭包持有，而不是包级 singleton。重复注册返回的 module handle
- * 不会创建第二个实例；上述显式状态机即每个 handle 自己的状态。
+ * 生命周期由共享 `createDomainApiModule` 工厂托管：handle 仅可从 `created` 注册
+ * 一次；register() 先注册全部 IPC handler 再 await `instance.start()`（handler
+ * 注册失败不会留下 runtime 副作用），任何失败都会逆向移除本次已安装的通道、
+ * best-effort dispose 实例（记录日志）并重新抛出原始错误；destroy() 先移除全部
+ * 账户通道、清理 profile-sync 重试定时器，再 await `instance.dispose()`——幂等，
+ * 且在 dispose 之前已把状态置为 `disposed`。
  */
 
 import { ipcMain } from 'electron';
+import {
+  createDomainApiModule,
+  createIpcChannelRegistry,
+  type IpcChannelRegistry,
+  type IpcListener,
+} from '@memoflow/host-runtime/electron-ipc';
 import { ok } from '@memoflow/transport-contracts/result';
 import { AccountChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
 import type {
@@ -115,15 +98,6 @@ const logger = createLogger('AccountElectron');
 const allChannels = Object.values(AccountChannels);
 
 /**
- * Per-handle lifecycle state. Only 'created' may enter 'registered' (or
- * 'failed' on a registration error); any state may end in 'disposed'.
- *
- * 每个 handle 的生命周期状态。只有 'created' 可以进入 'registered'
- * （或注册失败时进入 'failed'）；任意状态都可以结束于 'disposed'。
- */
-type ModuleHandleState = 'created' | 'registered' | 'disposed' | 'failed';
-
-/**
  * Account Electron module handle.
  * 账户 Electron 模块 handle。
  *
@@ -136,8 +110,8 @@ type ModuleHandleState = 'created' | 'registered' | 'disposed' | 'failed';
  */
 export interface AccountElectronModuleDef {
   readonly name: string;
-  register(context: IElectronModuleContext): void;
-  destroy?(): void;
+  register(context: IElectronModuleContext): Promise<void>;
+  destroy(): Promise<void>;
 }
 
 /**
@@ -199,26 +173,22 @@ export function createAccountElectronModule(
   if (!options?.instance) {
     throw new Error('[FAIL-CLOSED] createAccountElectronModule requires options.instance');
   }
-  let state: ModuleHandleState = 'created';
   let retryTimer: ReturnType<typeof setInterval> | null = null;
+  // Created lazily per register() call so each handle owns exactly the
+  // channels it installed.
+  let registry: IpcChannelRegistry | null = null;
 
-  return {
+  return createDomainApiModule<IElectronModuleContext>({
     name: 'Account',
-
-    register(ctx: IElectronModuleContext): void {
-      if (state !== 'created') {
-        throw new Error(
-          `AccountElectronModule.register() called while in '${state}' state; a handle may only register once from 'created'`,
-        );
-      }
-
-      const installed: string[] = [];
-      const install = (
-        channel: (typeof allChannels)[number],
-        handler: Parameters<typeof ipcMain.handle>[1],
-      ) => {
-        ipcMain.handle(channel, handler);
-        installed.push(channel);
+    errorLabel: 'AccountElectronModule',
+    instance: options.instance,
+    async register(ctx: IElectronModuleContext) {
+      const channels = createIpcChannelRegistry(ipcMain);
+      registry = channels;
+      const install = (channel: (typeof allChannels)[number], handler: IpcListener) => {
+        channels.install(channel, () => {
+          ipcMain.handle(channel, handler);
+        });
       };
       const syncOptions = options.syncOptions;
       const profileSync = options.profileSync;
@@ -385,7 +355,7 @@ export function createAccountElectronModule(
           });
         });
 
-        options.instance.start();
+        await options.instance.start();
 
         if (profileSync) {
           void profileSync.flush({ pull: true }).catch((error) => {
@@ -399,45 +369,23 @@ export function createAccountElectronModule(
           retryTimer.unref?.();
         }
 
-        state = 'registered';
         logger.info('Account module registered');
       } catch (error) {
-        state = 'failed';
         if (retryTimer) {
           clearInterval(retryTimer);
           retryTimer = null;
         }
-        for (let i = installed.length - 1; i >= 0; i--) {
-          ipcMain.removeHandler(installed[i]);
-        }
-        try {
-          options.instance.dispose();
-        } catch (disposeError) {
-          logger.error(
-            'AccountElectron: instance dispose failed during failed registration',
-            disposeError,
-          );
-        }
+        channels.rollback();
         throw error;
       }
     },
-
-    destroy(): void {
-      if (state === 'disposed' || state === 'failed') {
-        return;
-      }
-
-      for (const ch of allChannels) {
-        ipcMain.removeHandler(ch);
-      }
+    onDestroy() {
+      registry?.removeAll(allChannels);
       if (retryTimer) {
         clearInterval(retryTimer);
         retryTimer = null;
       }
-      state = 'disposed';
-
-      options.instance.dispose();
       logger.info('Account module destroyed');
     },
-  };
+  });
 }

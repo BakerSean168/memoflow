@@ -30,37 +30,27 @@
  * Express API 传输层与本 Electron IPC 传输层消费同一个 port，
  * 从而从构造上保证跨宿主行为一致。
  *
- * Per-handle state machine (`created -> registered | failed`, then any state
- * -> `disposed`):
- * - register(): only allowed from `created`. Registers all setting IPC
- *   handlers, then calls `instance.start()` — channel registration happens
- *   BEFORE start, so a handler-build failure leaves no runtime side effects.
- *   On success the handle moves to `registered`; a second register() throws.
- *   On any failure it reverses exactly the channels installed by THIS call,
- *   best-effort disposes the instance (logged if dispose itself throws), moves
- *   to `failed`, and rethrows the ORIGINAL error. A failed handle must not be
- *   re-registered.
- * - destroy(): always allowed and always idempotent. A handle in `failed` is a
- *   terminal no-op too. For a live handle it first removes all setting
- *   channels, then sets the state to `disposed` BEFORE `instance.dispose()`
- *   runs, so a reentrant/retry destroy stays a no-op even if dispose throws
- *   (destroy may propagate that error).
+ * Lifecycle is owned by the shared `createDomainApiModule` factory: a handle
+ * may register once from `created`; `register()` installs every IPC handler
+ * before awaiting `instance.start()`, rolls back exactly the channels installed
+ * by THIS call on any failure, disposes the instance (best-effort, logged) and
+ * rethrows the ORIGINAL error; `destroy()` removes all setting channels, then
+ * awaits `instance.dispose()` — idempotent.
  *
- * 每个 handle 的状态机（`created -> registered | failed`，之后任意状态 ->
- * `disposed`）：
- * - register()：仅允许从 `created` 进入。注册全部设置 IPC handler，然后调用
- *   `instance.start()`——handler 先于 start 注册，因此 handler 注册失败不会
- *   留下任何 runtime 副作用。成功则进入 `registered`，重复 register() 抛错；
- *   任何失败会逆向移除本次调用已安装的通道、best-effort dispose 实例（若
- *   dispose 自身抛错则记录日志）、进入 `failed` 并重新抛出原始错误。
- *   failed 的 handle 不得再次注册。
- * - destroy()：任何状态都允许，且始终幂等。处于 `failed` 的 handle 也是
- *   终态 no-op。对存活 handle，先移除全部设置通道，再把状态置为 `disposed`
- *   之后再调用 `instance.dispose()`，因此即使 dispose 抛错（该错误可向外
- *   传播），重入/重试 destroy 仍为 no-op。
+ * 生命周期由共享 `createDomainApiModule` 工厂托管：handle 仅可从 `created` 注册
+ * 一次；register() 先注册全部 IPC handler 再 await `instance.start()`，任何失败
+ * 都会逆向移除本次已安装的通道、best-effort dispose 实例（记录日志）并重新抛出
+ * 原始错误；destroy() 先移除全部 setting 通道，再 await `instance.dispose()`——
+ * 幂等。
  */
 
 import { ipcMain } from 'electron';
+import {
+  createDomainApiModule,
+  createIpcChannelRegistry,
+  type IpcChannelRegistry,
+  type IpcListener,
+} from '@memoflow/host-runtime/electron-ipc';
 import { SettingChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
 import {
   PatchPreferenceNamespaceBodySchema,
@@ -97,15 +87,6 @@ function preferenceConflictResult(conflict: PreferenceRevisionConflict) {
 }
 
 /**
- * Per-handle lifecycle state. Only 'created' may enter 'registered' (or
- * 'failed' on a registration error); any state may end in 'disposed'.
- *
- * 每个 handle 的生命周期状态。只有 'created' 可以进入 'registered'
- * （或注册失败时进入 'failed'）；任意状态都可以结束于 'disposed'。
- */
-type ModuleHandleState = 'created' | 'registered' | 'disposed' | 'failed';
-
-/**
  * Setting Electron module handle.
  * 设置 Electron 模块 handle。
  *
@@ -121,8 +102,8 @@ export interface SettingElectronModuleDef {
   readonly userTimeContextPort: UserTimeContextPort;
   /** Owner-provided preferences@3 portability capability for host registry composition. */
   readonly portableCapability: SettingModuleInstance['portableCapability'];
-  register(context: IElectronModuleContext): void;
-  destroy?(): void;
+  register(context: IElectronModuleContext): Promise<void>;
+  destroy(): Promise<void>;
 }
 
 /**
@@ -157,27 +138,21 @@ export function createSettingElectronModule(
   if (!options?.instance) {
     throw new Error('[FAIL-CLOSED] createSettingElectronModule requires options.instance');
   }
-  let state: ModuleHandleState = 'created';
+  // Created lazily per register() call so each handle owns exactly the
+  // channels it installed.
+  let registry: IpcChannelRegistry | null = null;
 
-  return {
+  const handle = createDomainApiModule<IElectronModuleContext>({
     name: 'Setting',
-    userTimeContextPort: options.instance.userTimeContextPort,
-    portableCapability: options.instance.portableCapability,
-
-    register(ctx: IElectronModuleContext): void {
-      if (state !== 'created') {
-        throw new Error(
-          `SettingElectronModule.register() called while in '${state}' state; a handle may only register once from 'created'`,
-        );
-      }
-
-      const installed: string[] = [];
-      const install = (
-        channel: (typeof allChannels)[number],
-        handler: Parameters<typeof ipcMain.handle>[1],
-      ) => {
-        ipcMain.handle(channel, handler);
-        installed.push(channel);
+    errorLabel: 'SettingElectronModule',
+    instance: options.instance,
+    async register(ctx: IElectronModuleContext) {
+      const channels = createIpcChannelRegistry(ipcMain);
+      registry = channels;
+      const install = (channel: (typeof allChannels)[number], handler: IpcListener) => {
+        channels.install(channel, () => {
+          ipcMain.handle(channel, handler);
+        });
       };
 
       try {
@@ -295,39 +270,23 @@ export function createSettingElectronModule(
           withAuthenticatedIdentity(ctx, (identityId) => mod.api.exportSettings(identityId)),
         );
 
-        mod.start();
-        state = 'registered';
+        await mod.start();
 
         logger.info('Setting module registered');
       } catch (error) {
-        state = 'failed';
-        for (let i = installed.length - 1; i >= 0; i--) {
-          ipcMain.removeHandler(installed[i]);
-        }
-        try {
-          options.instance.dispose();
-        } catch (disposeError) {
-          logger.error(
-            'SettingElectron: instance dispose failed during failed registration',
-            disposeError,
-          );
-        }
+        channels.rollback();
         throw error;
       }
     },
-
-    destroy(): void {
-      if (state === 'disposed' || state === 'failed') {
-        return;
-      }
-
-      for (const ch of allChannels) {
-        ipcMain.removeHandler(ch);
-      }
-      state = 'disposed';
-
-      options.instance.dispose();
+    onDestroy() {
+      registry?.removeAll(allChannels);
       logger.info('Setting module destroyed');
     },
+  });
+
+  return {
+    ...handle,
+    userTimeContextPort: options.instance.userTimeContextPort,
+    portableCapability: options.instance.portableCapability,
   };
 }

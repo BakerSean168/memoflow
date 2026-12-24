@@ -8,3 +8,13 @@
  */
 
 export * from './authenticated-ipc';
+export * from './validated-channel';
+
+export { createDomainApiModule } from '../domain-api-module';
+export type {
+  DomainApiModuleFactoryOptions,
+  DomainApiModuleHandle,
+  DomainApiModuleInstance,
+  DomainApiModuleState,
+  DomainApiRegisterFailureBuffer,
+} from '../domain-api-module';

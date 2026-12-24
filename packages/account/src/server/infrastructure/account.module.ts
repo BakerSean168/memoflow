@@ -12,6 +12,7 @@ import {
   CloseAccountUseCase,
   AccountClosureCoordinator,
   createAccountProfilePortableCapability,
+  type IAccountClosureCoordinator,
   type AccountProfilePortableCapability,
   type CloudAuthRevocationPort,
   type AccountClosureEventPublisher,
@@ -41,7 +42,7 @@ export interface AccountModuleDependencies {
   readonly closureOperationRepository?: IAccountClosureOperationRepository;
   readonly revocationPort?: CloudAuthRevocationPort;
   readonly eventPublisher?: AccountClosureEventPublisher;
-  readonly coordinator?: AccountClosureCoordinator;
+  readonly coordinator?: IAccountClosureCoordinator;
   readonly clock: Clock;
   readonly userTimeContextPort: UserTimeContextPort;
   readonly laneCapability?: 'api' | 'desktop';
@@ -85,7 +86,7 @@ export function createAccountUseCases(
 ): AccountModuleUseCases {
   const { accountRepository, clock, laneCapability = 'api' } = dependencies;
 
-  let coordinator: AccountClosureCoordinator | null = dependencies.coordinator ?? null;
+  let coordinator: IAccountClosureCoordinator | null = dependencies.coordinator ?? null;
 
   if (!coordinator) {
     if (
@@ -106,12 +107,16 @@ export function createAccountUseCases(
 
   if (!coordinator) {
     if (laneCapability === 'desktop') {
-      // Desktop lane capability declaration: closure is delegated to Cloud API
-      coordinator = {
+      // Desktop lane capability declaration: closure is delegated to Cloud API.
+      // Typed as the explicit `IAccountClosureCoordinator` interface, so a
+      // fail-closed desktop implementation no longer needs a structural cast
+      // (Issue #1893).
+      const desktopCoordinator: IAccountClosureCoordinator = {
         async execute(): Promise<never> {
           throw new Error('Account closure must be initiated through the Cloud API endpoint');
         },
-      } as unknown as AccountClosureCoordinator;
+      };
+      coordinator = desktopCoordinator;
     } else {
       // API lane fail-fast check
       throw new Error(
