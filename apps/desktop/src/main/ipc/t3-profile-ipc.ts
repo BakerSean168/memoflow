@@ -31,6 +31,21 @@ const settingsCss =
   '[data-app-modal] [data-workspace-area="settings-nav"], [data-app-modal] [data-workspace-area="settings"] > header { display:none !important }' +
   '[data-app-modal] { position:fixed !important; inset:0 !important; max-width:none !important; max-height:none !important; border:0 !important; border-radius:0 !important }';
 
+type Deferred<T> = {
+  promise: Promise<T>;
+  resolve: (value: T | PromiseLike<T>) => void;
+  reject: (reason?: unknown) => void;
+};
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 export function clipBounds(
   bounds: NonNullable<Layout['bounds']>,
   zoom: number,
@@ -67,7 +82,7 @@ export function createViews(
   let active: Electron.WebContents | undefined;
   let cancelPopup: (() => void) | undefined;
   let authFailure: Layout['surface'] | undefined;
-  let reauthInFlight: PromiseWithResolvers<void> | undefined;
+  let reauthInFlight: Deferred<void> | undefined;
   let reauthTimer: ReturnType<typeof setTimeout> | undefined;
   let reauthAttempts = 0;
   let reauthBackoffUntil = 0;
@@ -143,7 +158,7 @@ export function createViews(
     const session = trigger?.webContents?.session ?? pages.get(surface)?.webContents.session;
     if (!session) return Promise.resolve();
     const pending = connection.authenticate(session);
-    const flight = Promise.withResolvers<void>();
+    const flight = deferred<void>();
     reauthInFlight = flight;
     const release = () => {
       if (reauthInFlight === flight) reauthInFlight = undefined;
