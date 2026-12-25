@@ -11,28 +11,57 @@ vi.mock('electron', () => ({
   WebContentsView: class {
     setVisible = vi.fn();
     setBounds = vi.fn();
-    webContents = Object.assign(new EventEmitter(), {
-      setWindowOpenHandler: vi.fn(),
-      getURL: vi.fn(() => 'http://127.0.0.1:4001/settings/providers'),
-      navigationHistory: {
-        getActiveIndex: () => 2,
-        getEntryAtIndex: vi.fn(() => ({ url: 'http://127.0.0.1:4001/draft/one' })),
-        goToIndex: vi.fn(),
-      },
-      session: {},
-      ipc: { handle: vi.fn() },
-      isDestroyed: () => false,
-      close: vi.fn(),
-      loadURL: vi.fn(),
-      insertCSS: vi.fn(),
-      capturePage: vi.fn(async () => ({
-        isEmpty: () => false,
-        toDataURL: () => 'data:image/png;base64,AA==',
-      })),
-      executeJavaScript: vi.fn(async () => true),
-    });
+    webContents = createPageWebContents(currentSession);
   },
 }));
+let pageId = 0;
+let currentSession: ReturnType<typeof createSession> | undefined;
+function createPageWebContents(session: ReturnType<typeof createSession>) {
+  return Object.assign(new EventEmitter(), {
+    id: ++pageId,
+    setWindowOpenHandler: vi.fn(),
+    getURL: vi.fn(() => 'http://127.0.0.1:4001/settings/providers'),
+    navigationHistory: {
+      getActiveIndex: () => 2,
+      getEntryAtIndex: vi.fn(() => ({ url: 'http://127.0.0.1:4001/draft/one' })),
+      goToIndex: vi.fn(),
+    },
+    // Every page of one view shares its in-memory partition's session.
+    session,
+    ipc: { handle: vi.fn() },
+    isDestroyed: () => false,
+    close: vi.fn(),
+    loadURL: vi.fn(),
+    insertCSS: vi.fn(),
+    capturePage: vi.fn(async () => ({
+      isEmpty: () => false,
+      toDataURL: () => 'data:image/png;base64,AA==',
+    })),
+    executeJavaScript: vi.fn(async () => true),
+  });
+}
+function createSession() {
+  const listeners: Array<{ filter: unknown; listener: (details: unknown) => void }> = [];
+  return {
+    webRequest: {
+      onCompleted: vi.fn((filter: unknown, listener: (details: unknown) => void) => {
+        listeners.push({ filter, listener });
+      }),
+    },
+    /** Simulates Chromium completing a request for one of the view's pages. */
+    complete(web: { id: number }, url: string, statusCode: number) {
+      for (const { listener } of listeners)
+        listener({
+          url,
+          statusCode,
+          webContentsId: web.id,
+          webContents: web,
+          resourceType: 'webSocket',
+        });
+    },
+    listenerCount: () => listeners.length,
+  };
+}
 function fixture(ready = true) {
   const mainFrame = {};
   const sender = Object.assign(new EventEmitter(), {
@@ -62,6 +91,8 @@ function fixture(ready = true) {
     getProfileGeneration: vi.fn(() => 1),
     openT3Session: vi.fn(async () => connection),
   };
+  const session = createSession();
+  currentSession = session;
   vi.mocked(ipcMain.handle).mockClear();
   vi.mocked(shell.openExternal).mockClear();
   registerT3ProfileIpc(profiles, () => (ready ? (owner as unknown as BrowserWindow) : null));
@@ -80,6 +111,7 @@ function fixture(ready = true) {
     connection,
     profiles,
     sender,
+    session,
     pages: owner.contentView.addChildView.mock.calls,
   };
 }
@@ -295,6 +327,120 @@ describe('T3 native view', () => {
     profiles.getProfileGeneration.mockReturnValue(2);
     expect((await result).ok).toBe(false);
     expect(pages).toHaveLength(0);
+  });
+  it('re-authenticates once when the T3 session cookie is cleared and /ws returns 401', async () => {
+    const { send, pages, session, connection } = fixture();
+    await send();
+    const web = pages[0]![0].webContents;
+    expect(session.webRequest.onCompleted).toHaveBeenCalledWith(
+      { urls: [connection.httpBaseUrl + '/*'] },
+      expect.any(Function),
+    );
+    expect(connection.authenticate).toHaveBeenCalledOnce();
+    const recovered = Promise.withResolvers<void>();
+    connection.authenticate.mockReturnValueOnce(recovered.promise);
+    // The socket and the API calls it depends on all reject the cleared cookie.
+    session.complete(web, connection.httpBaseUrl + '/ws', 401);
+    session.complete(web, connection.httpBaseUrl + '/api/auth/session', 401);
+    expect(connection.authenticate).toHaveBeenCalledTimes(2);
+    recovered.resolve();
+    await Promise.resolve();
+    // A later 401 on the recovered session starts a fresh, single refresh.
+    connection.authenticate.mockResolvedValueOnce(undefined);
+    session.complete(web, connection.httpBaseUrl + '/ws', 401);
+    expect(connection.authenticate).toHaveBeenCalledTimes(3);
+  });
+  it('ignores 401s that are not T3 auth traffic or do not belong to this view', async () => {
+    const { send, pages, session, connection } = fixture();
+    await send({ surface: 'providers' });
+    const web = pages[0]![0].webContents;
+    for (const [url, status] of [
+      ['http://127.0.0.1:4001/settings/providers', 401],
+      ['http://127.0.0.1:4001/ws', 200],
+      ['http://127.0.0.1:4001/api/auth/session', 500],
+      ['https://other.example/ws', 401],
+      ['http://127.0.0.1:4001/ws', 204],
+    ] as const)
+      session.complete(web, url, status);
+    session.complete({ id: 999 } as never, 'http://127.0.0.1:4001/ws', 401);
+    expect(connection.authenticate).toHaveBeenCalledOnce();
+    expect(session.listenerCount()).toBe(1);
+  });
+  it('backs off re-authentication instead of storming a failing session', async () => {
+    vi.useFakeTimers();
+    try {
+      const { send, pages, session, connection } = fixture();
+      await send();
+      const web = pages[0]![0].webContents;
+      connection.authenticate.mockRejectedValue(new Error('T3 session unavailable'));
+      session.complete(web, connection.httpBaseUrl + '/ws', 401);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(connection.authenticate).toHaveBeenCalledTimes(2);
+      // Further 401s during the backoff window are collapsed into the pending retry.
+      session.complete(web, connection.httpBaseUrl + '/ws', 401);
+      session.complete(web, connection.httpBaseUrl + '/api/auth/session', 401);
+      await vi.advanceTimersByTimeAsync(249);
+      expect(connection.authenticate).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(connection.authenticate).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(connection.authenticate).toHaveBeenCalledTimes(4);
+      await vi.advanceTimersByTimeAsync(2500);
+      expect(connection.authenticate).toHaveBeenCalledTimes(5);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(connection.authenticate).toHaveBeenCalledTimes(6);
+      // After the bounded schedule the retry drops to the cooldown ceiling.
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(connection.authenticate).toHaveBeenCalledTimes(6);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(connection.authenticate).toHaveBeenCalledTimes(7);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('stops re-authentication and reports the failure once the backoff is exhausted', async () => {
+    vi.useFakeTimers();
+    try {
+      const { send, pages, session, connection } = fixture();
+      await send();
+      const web = pages[0]![0].webContents;
+      connection.authenticate.mockRejectedValue(new Error('T3 session unavailable'));
+      session.complete(web, connection.httpBaseUrl + '/ws', 401);
+      await vi.advanceTimersByTimeAsync(3750);
+      expect(connection.authenticate).toHaveBeenCalledTimes(5);
+      expect(await send()).toMatchObject({
+        ok: false,
+        error: { code: 'T3_UNAVAILABLE', stage: 'auth' },
+      });
+      // The user's retry starts a fresh refresh instead of staying wedged.
+      connection.authenticate.mockResolvedValue(undefined);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await send()).toMatchObject({ ok: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('invalidates the old view callbacks on Profile switch and aborts pending refreshes', async () => {
+    const { send, pages, session, connection, controller } = fixture();
+    await send();
+    const chat = pages[0]![0].webContents;
+    const switched = Promise.withResolvers<void>();
+    connection.authenticate.mockReturnValueOnce(switched.promise);
+    session.complete(chat, connection.httpBaseUrl + '/ws', 401);
+    expect(connection.authenticate).toHaveBeenCalledTimes(2);
+    // The view is destroyed with the Profile; a late 401 and the in-flight
+    // refresh must neither re-authenticate nor outlive the old view.
+    controller.abort();
+    session.complete(chat, connection.httpBaseUrl + '/ws', 401);
+    expect(connection.authenticate).toHaveBeenCalledTimes(2);
+    switched.resolve();
+    await Promise.resolve();
+    expect(chat.close).toHaveBeenCalledOnce();
+    // The old session is aborted, so the next send must not reuse it or refresh
+    // against its dead connection; it is denied until a fresh session is opened.
+    connection.authenticate.mockResolvedValue(undefined);
+    expect((await send()).ok).toBe(false);
+    expect(connection.authenticate).toHaveBeenCalledTimes(2);
   });
 });
 

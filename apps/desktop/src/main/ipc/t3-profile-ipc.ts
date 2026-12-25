@@ -31,6 +31,21 @@ const settingsCss =
   '[data-app-modal] [data-workspace-area="settings-nav"], [data-app-modal] [data-workspace-area="settings"] > header { display:none !important }' +
   '[data-app-modal] { position:fixed !important; inset:0 !important; max-width:none !important; max-height:none !important; border:0 !important; border-radius:0 !important }';
 
+type Deferred<T> = {
+  promise: Promise<T>;
+  resolve: (value: T | PromiseLike<T>) => void;
+  reject: (reason?: unknown) => void;
+};
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 export function clipBounds(
   bounds: NonNullable<Layout['bounds']>,
   zoom: number,
@@ -55,15 +70,36 @@ export function createViews(
   isCurrentProfile: () => boolean = () => true,
   currentIdentity: () => string | null = () => null,
 ) {
+  // The partition stays per-view and in-memory: T3's cookie is a short-lived
+  // bootstrap session that is refreshed by `connection.authenticate` whenever
+  // it expires, so persisting it would only leave a stale credential on disk.
   const partition = 't3-' + randomUUID();
   const pages = new Map<Layout['surface'], WebContentsView>();
+  const pageIds = new Set<number>();
+  const webRequestSessions = new Set<Electron.Session>();
   let authenticated: Promise<void> | undefined;
   let disposed = false;
   let active: Electron.WebContents | undefined;
   let cancelPopup: (() => void) | undefined;
+  let authFailure: Layout['surface'] | undefined;
+  let reauthInFlight: Deferred<void> | undefined;
+  let reauthTimer: ReturnType<typeof setTimeout> | undefined;
+  let reauthAttempts = 0;
+  let reauthBackoffUntil = 0;
+  // Bounded exponential backoff, then a cooldown ceiling so a persistent
+  // upstream 401 cannot turn into an unbounded re-authentication storm.
+  const reauthDelays = [250, 1_000, 2_500, 5_000];
+  const reauthCooldown = 30_000;
+  const reauthExhausted = () => reauthAttempts >= reauthDelays.length;
   const isLocal = (url: string) => {
     const target = URL.parse(url);
     return target?.protocol === 'http:' && target.origin === connection.httpBaseUrl;
+  };
+  // `/ws` is the T3 event socket; `/api/*` is every authenticated HTTP call.
+  const isAuthPath = (url: string) => {
+    if (!isLocal(url)) return false;
+    const pathname = URL.parse(url)?.pathname ?? '';
+    return pathname === '/ws' || pathname.startsWith('/api/');
   };
   const isActive = (web: Electron.WebContents) =>
     active === web &&
@@ -73,11 +109,89 @@ export function createViews(
     !web.isDestroyed() &&
     isCurrentProfile() &&
     isLocal(web.getURL());
+  function closePage(surface: Layout['surface'], page: WebContentsView) {
+    pages.delete(surface);
+    pageIds.delete(page.webContents.id);
+    if (!owner.isDestroyed()) owner.contentView.removeChildView(page);
+    if (!page.webContents.isDestroyed()) page.webContents.close();
+  }
+  function onRequestCompleted(details: Electron.OnCompletedListenerDetails) {
+    if (disposed || connection.signal.aborted || !isCurrentProfile()) return;
+    if (details.statusCode !== 401 || !isAuthPath(details.url)) return;
+    // The session is shared by every page, but only pages this view still owns
+    // may trigger a refresh. The `webContents` binding is absent for some
+    // synthetic events; fall back to the session partition then.
+    if (
+      details.webContentsId !== undefined
+        ? !pageIds.has(details.webContentsId)
+        : !details.webContents || !pageIds.has(details.webContents.id)
+    )
+      return;
+    const surface =
+      [...pages].find(([, page]) => page.webContents.id === details.webContentsId)?.[0] ?? 'chat';
+    void reauthenticate(surface, details).catch(() => undefined);
+  }
+  function scheduleReauth(surface: Layout['surface']) {
+    if (disposed || connection.signal.aborted || !isCurrentProfile()) return;
+    if (reauthTimer) return;
+    const wait = Math.max(0, reauthBackoffUntil - Date.now());
+    reauthTimer = setTimeout(() => {
+      reauthTimer = undefined;
+      void reauthenticate(surface).catch(() => undefined);
+    }, wait);
+  }
+  // Single-flight: concurrent 401s (and overlapping retries) share one
+  // `connection.authenticate` call; only its failure starts the backoff.
+  function reauthenticate(
+    surface: Layout['surface'],
+    trigger?: Electron.OnCompletedListenerDetails,
+  ): Promise<void> {
+    if (disposed || connection.signal.aborted || !isCurrentProfile()) return Promise.resolve();
+    if (reauthInFlight) return reauthInFlight.promise;
+    if (Date.now() < reauthBackoffUntil) {
+      scheduleReauth(surface);
+      return Promise.resolve();
+    }
+    // User-visible failure is cleared once another attempt starts; a still
+    // broken session sets it again when this attempt fails.
+    authFailure = undefined;
+    const session = trigger?.webContents?.session ?? pages.get(surface)?.webContents.session;
+    if (!session) return Promise.resolve();
+    const pending = connection.authenticate(session);
+    const flight = deferred<void>();
+    reauthInFlight = flight;
+    const release = () => {
+      if (reauthInFlight === flight) reauthInFlight = undefined;
+    };
+    pending.then(
+      () => {
+        reauthAttempts = 0;
+        reauthBackoffUntil = 0;
+        authFailure = undefined;
+        release();
+        flight.resolve();
+      },
+      (error: unknown) => {
+        reauthAttempts++;
+        reauthBackoffUntil = Date.now() + (reauthDelays[reauthAttempts - 1] ?? reauthCooldown);
+        authFailure = surface;
+        release();
+        if (!disposed && !connection.signal.aborted && isCurrentProfile()) {
+          scheduleReauth(surface);
+        }
+        flight.reject(error);
+      },
+    );
+    return flight.promise;
+  }
   function destroy() {
     if (disposed) return;
     disposed = true;
     workspaceWindows.delete(connection);
     cancelPopup?.();
+    clearTimeout(reauthTimer);
+    reauthTimer = undefined;
+    authFailure = undefined;
     connection.signal.removeEventListener('abort', destroy);
     owner.removeListener('closed', destroy);
     if (!owner.isDestroyed()) owner.webContents.removeListener('did-start-navigation', onNavigate);
@@ -86,6 +200,7 @@ export function createViews(
       if (!page.webContents.isDestroyed()) page.webContents.close();
     }
     pages.clear();
+    pageIds.clear();
   }
   function onNavigate(_event: Electron.Event, _url: string, inPlace: boolean, main: boolean) {
     if (main && !inPlace) destroy();
@@ -147,6 +262,16 @@ export function createViews(
       pages.set(surface, page);
       owner.contentView.addChildView(page);
       const web = page.webContents;
+      pageIds.add(web.id);
+      // Every page shares this view's in-memory partition, so the listener is
+      // registered once per session; a 401 on `/ws` or `/api/*` means the T3
+      // cookie is gone and the bootstrap session must be re-established.
+      if (!webRequestSessions.has(web.session)) {
+        webRequestSessions.add(web.session);
+        web.session.webRequest.onCompleted({ urls: [connection.httpBaseUrl + '/*'] }, (details) => {
+          onRequestCompleted(details);
+        });
+      }
       web.setWindowOpenHandler(({ url, postBody }) => {
         if (postBody || !isActive(web)) return { action: 'deny' };
         if (url !== 'about:blank' && url !== '') {
@@ -275,11 +400,7 @@ export function createViews(
         })`);
         if (!ready) throw new Error('AI workspace readiness timed out');
       } catch (error) {
-        if (!disposed) {
-          pages.delete(surface);
-          owner.contentView.removeChildView(page);
-          web.close();
-        }
+        if (!disposed) closePage(surface, page);
         throw error;
       }
     }
@@ -303,6 +424,10 @@ export function createViews(
     prepare,
     show,
     destroy,
+    /** Rejects only while a re-authentication is backing off or exhausted. */
+    get authFailure() {
+      return authFailure !== undefined && reauthExhausted() ? authFailure : undefined;
+    },
     get disposed() {
       return disposed;
     },
@@ -390,6 +515,17 @@ export function registerT3ProfileIpc(
       });
       loading = display.catch(() => {});
       await display;
+      // A dead T3 session cannot recover by itself: surface the existing
+      // failure shape so the user sees the retry control instead of a view
+      // that would otherwise sit on 401 forever.
+      const failed = target.authFailure;
+      if (failed === surface) {
+        return fail({
+          code: 'T3_UNAVAILABLE',
+          message: 'AI 会话已失效，请重新加载',
+          stage: 'auth',
+        });
+      }
       return current() && !target.disposed ? ok(null) : denied();
     } catch {
       return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面', stage });
