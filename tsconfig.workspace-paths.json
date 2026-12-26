@@ -118,6 +118,7 @@
       "@memoflow/label-contracts": ["packages/label-contracts/src/index.ts"],
       "@memoflow/label-contracts/*": ["packages/label-contracts/src/*.ts"],
       "@memoflow/label/client": ["packages/label/src/client/index.ts"],
+      "@memoflow/label/mobile": ["packages/label/src/mobile/index.ts"],
       "@memoflow/markdown": ["packages/markdown/src/index.ts"],
       "@memoflow/notification": ["packages/notification/src/index.ts"],
       "@memoflow/notification-client": ["packages/notification-client/src/index.ts"],

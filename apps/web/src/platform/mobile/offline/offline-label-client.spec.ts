@@ -14,13 +14,13 @@ function data<T>(result: Result<T>): T {
   return result.data;
 }
 
-function setup() {
+async function setup() {
   const fixture = createPowerSyncSqliteFixture();
   onTestFinished(() => fixture.close());
   let identity = owner;
   let now = 1_700_000_000_000;
   const sync = vi.fn();
-  const label = composeLabel(
+  const label = await composeLabel(
     fixture.db,
     { now: () => now },
     boundIdentity(owner, () => identity),
@@ -63,7 +63,7 @@ function collectRelativeImports(entryFile: string): Map<string, string> {
 }
 
 it('lists, creates, searches, renames, recolors, and deletes labels with sync callbacks', async () => {
-  const { client, sql, sync, advanceClock } = setup();
+  const { client, sql, sync, advanceClock } = await setup();
 
   expect(data(await client.listLabels())).toEqual([]);
   expect(sync).not.toHaveBeenCalled();
@@ -119,7 +119,7 @@ it('lists, creates, searches, renames, recolors, and deletes labels with sync ca
 });
 
 it('rejects duplicate names on create and rename without writing or requesting sync', async () => {
-  const { client, sql, sync } = setup();
+  const { client, sql, sync } = await setup();
 
   const work = data(await client.createLabel({ name: 'Work' }));
   const health = data(await client.createLabel({ name: 'Health' }));
@@ -143,7 +143,7 @@ it('rejects duplicate names on create and rename without writing or requesting s
 });
 
 it('rejects invalid inputs and foreign or missing rows without requesting sync', async () => {
-  const { client, sql, sync } = setup();
+  const { client, sql, sync } = await setup();
   sql
     .prepare(
       `INSERT INTO labels(id, identity_id, name, normalized_name, color, created_at, updated_at)
@@ -182,7 +182,7 @@ it('rejects invalid inputs and foreign or missing rows without requesting sync',
 });
 
 it('rejects reads and writes for empty, switched, and disposed identities', async () => {
-  const { client, dispose, setIdentity, sync } = setup();
+  const { client, dispose, setIdentity, sync } = await setup();
   const created = data(await client.createLabel({ name: 'Work' }));
   expect(sync).toHaveBeenCalledTimes(1);
 

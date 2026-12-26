@@ -6,10 +6,10 @@ import {
   type LabelClientDTO,
   type LabelClientPort,
   type LabelColor,
+  type LabelDto,
   type ListLabelsReq,
 } from '@memoflow/label-contracts';
-import { toLabelClientDTO } from '@memoflow/label/client';
-import { normalizeLabelName, validateLabelName, type LabelService } from '@memoflow/label/mobile';
+import type { LabelService } from '@memoflow/label/mobile';
 import {
   error,
   extractStructuredResultError,
@@ -46,11 +46,19 @@ function mapLabelError(cause: unknown): Result<never> {
   return error('INTERNAL_ERROR', 'Label operation failed');
 }
 
+export interface OfflineLabelRuntimeHelpers {
+  readonly normalizeLabelName: (name: string) => string;
+  readonly validateLabelName: (name: string) => { name: string; normalizedName: string };
+  readonly toLabelClientDTO: (label: LabelDto) => LabelClientDTO;
+}
+
 export function createOfflineLabelClient(
   service: LabelService,
+  helpers: OfflineLabelRuntimeHelpers,
   getIdentityId: () => string,
   requestSync: () => void,
 ): OfflineLabelClient {
+  const { normalizeLabelName, validateLabelName, toLabelClientDTO } = helpers;
   async function run<T>(call: (identityId: string) => Promise<Result<T>>): Promise<Result<T>> {
     const identity = getIdentityId();
     if (!identity.trim()) {

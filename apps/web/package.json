@@ -44,6 +44,7 @@
     "@memoflow/routine": "workspace:*",
     "@memoflow/routine-client": "workspace:*",
     "@memoflow/label": "workspace:*",
+    "@memoflow/label-contracts": "workspace:*",
     "@memoflow/shared-primitives": "workspace:*",
     "@memoflow/assets": "workspace:*",
     "@memoflow/app-vue": "workspace:*",
