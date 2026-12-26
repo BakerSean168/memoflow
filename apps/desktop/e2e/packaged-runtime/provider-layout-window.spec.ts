@@ -103,7 +103,25 @@ test('T3 chat and settings follow the desktop layout and preserve the draft', as
       await owner.evaluate((win, factor) => win.webContents.setZoomFactor(factor), zoom);
       expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
     }
-    // Exercise the upstream SPA navigation handoff from the native chat view.
+    // T3 owns its settings pages (#1901/#1913): an in-app navigation from the
+    // native chat view must stay native instead of bouncing back to the MemoFlow
+    // settings shell, and the view itself must be preserved rather than reloaded.
+    const t3ViewState = () =>
+      app!.evaluate(async ({ BrowserWindow, WebContentsView }, id) => {
+        const view = BrowserWindow.getAllWindows()
+          .flatMap((win) => win.contentView.children)
+          .find(
+            (child): child is Electron.WebContentsView =>
+              child instanceof WebContentsView && child.webContents.id === id,
+          );
+        if (!view) return null;
+        const web = view.webContents;
+        const pathname = URL.parse(web.getURL())?.pathname ?? '';
+        const settings = await web
+          .executeJavaScript(`!!document.querySelector('[data-workspace-area="settings"]')`)
+          .catch(() => false);
+        return { shown: view.getVisible(), pathname, settings };
+      }, chat);
     await app.evaluate(
       ({ webContents }, id) =>
         webContents
@@ -111,6 +129,40 @@ test('T3 chat and settings follow the desktop layout and preserve the draft', as
           .executeJavaScript("history.pushState(null, '', '/settings/providers')", true),
       chat,
     );
+    await expect
+      .poll(
+        async () => {
+          const state = await t3ViewState();
+          if (!state) return 'chat view missing';
+          if (!state.shown) return 'chat view hidden';
+          if (state.pathname !== '/settings/providers') return state.pathname;
+          return state.settings ? 'native settings' : 'settings not mounted';
+        },
+        { timeout: 30_000 },
+      )
+      .toBe('native settings');
+    // The upstream page is native, so MemoFlow must not pull up its own settings shell.
+    await expect(page.getByTestId('shell-settings-dialog')).toHaveCount(0);
+    await app.evaluate(
+      ({ webContents }, id) => webContents.fromId(id)!.executeJavaScript('history.back()', true),
+      chat,
+    );
+    await expect
+      .poll(
+        async () => {
+          const state = await t3ViewState();
+          if (!state?.shown) return 'chat view missing';
+          return state.pathname.startsWith('/draft/') ? 'chat' : state.pathname;
+        },
+        { timeout: 30_000 },
+      )
+      .toBe('chat');
+    expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
+    // MemoFlow's own settings entry still opens the shell dialog, which hosts the
+    // upstream providers surface; that surface must track every window width.
+    await page.evaluate(() => {
+      location.hash = '#/settings?tab=ai';
+    });
     await expect(page.getByTestId('shell-settings-dialog')).toBeVisible();
     for (const width of [840, 1280, 1600]) {
       await app.evaluate(({ BrowserWindow }, width) => {
