@@ -1,4 +1,5 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
+import { createGoalLocalReminderPowerSync } from '@memoflow/goal/mobile';
 import type {
   DesktopLocalNotificationPort,
   NotificationRequestedWriterPort,
@@ -7,6 +8,7 @@ import {
   createMobileReminderNotificationPort,
   type MobileReminderNotificationScope,
 } from '@memoflow/notification/mobile';
+import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import {
   createDurableLocalRoutineRuntime,
   createInMemoryRoutineRuntimeContextStore,
@@ -16,10 +18,12 @@ import {
   type DurableLocalSweepParticipant,
   type RoutineRuntimeContextStore,
 } from '@memoflow/routine/mobile';
-import type { RecurrenceEnginePort } from '@memoflow/time';
+import { createTaskLocalReminderPowerSync } from '@memoflow/task/mobile';
+import type { RecurrenceEnginePort, UserTimeContextPort } from '@memoflow/time';
 import { ROUTINE_WATCH_TABLES } from './compose-routine';
 import {
   composeMobileReminderAllowance,
+  createMobileLocalReminderConsumption,
   createMobileReminderOwnershipPolicy,
   createRoutineReminderValidityChecker,
   type MobileReminderOwnershipPolicy,
@@ -385,4 +389,101 @@ export function composeLocalReminders(
       return shutdown(true);
     },
   };
+}
+
+export interface ComposeMobileLocalRemindersOptions {
+  readonly db: IElectronDatabase;
+  readonly identityAtBoot: string;
+  readonly getIdentityId: () => string;
+  readonly getCurrentIdentityId: () => string;
+  readonly profile?: string;
+  readonly isGuest: boolean;
+  readonly userTimeContextPort: UserTimeContextPort;
+  readonly notificationRequestedWriter: NotificationRequestedWriterPort;
+  readonly runtimeContextStore?: RoutineRuntimeContextStore;
+  readonly subscribeRoutineChanges?: (listener: () => void) => () => void;
+  readonly isActive: () => boolean;
+  readonly isOwnershipClosed: () => boolean;
+  readonly onWithdrawn: () => void;
+  readonly now?: () => number;
+}
+
+/**
+ * Composes Task, Goal, and Routine local reminders for the mobile offline
+ * runtime inside one lazy-loaded module so `runtime.ts` keeps its workspace
+ * package imports static-safe for Nx module-boundary checks.
+ */
+export function composeMobileLocalReminders(
+  options: ComposeMobileLocalRemindersOptions,
+): LocalRemindersRuntime {
+  const notificationScope = 'shared' as const;
+  const ownershipPolicy = createMobileReminderOwnershipPolicy({
+    identityId: options.identityAtBoot,
+    profile: options.profile,
+    isGuest: options.isGuest,
+    getCurrentIdentityId: options.getCurrentIdentityId,
+    now: options.now,
+  });
+  const notificationPort = createMobileReminderNotificationPort(options.db, {
+    scope: notificationScope,
+    requestedWriter: options.notificationRequestedWriter,
+  });
+  const isParticipantOwned = () =>
+    !options.isOwnershipClosed() && ownershipPolicy.isOwned(options.identityAtBoot);
+  const taskParticipant = createTaskLocalReminderPowerSync(options.db, {
+    identityId: options.identityAtBoot,
+    userTimeContextPort: options.userTimeContextPort,
+    notifications: notificationPort,
+    isActive: isParticipantOwned,
+    cutoverId: ownershipPolicy.cutoverIdFor('task'),
+    readSyncedCutover: (tx) => ownershipPolicy.readCutover('task', tx),
+    consumption: createMobileLocalReminderConsumption({
+      ownershipPolicy,
+      scope: notificationScope,
+      notificationKey: (id) =>
+        buildIdempotencyKeyString({
+          identityId: options.identityAtBoot,
+          source: 'task',
+          occurrenceKey: id,
+        }),
+    }),
+    onWithdrawn: options.onWithdrawn,
+  });
+  const goalParticipant = createGoalLocalReminderPowerSync(options.db, {
+    identityId: options.identityAtBoot,
+    userTimeContextPort: options.userTimeContextPort,
+    notifications: notificationPort,
+    isActive: isParticipantOwned,
+    cutoverId: ownershipPolicy.cutoverIdFor('goal'),
+    readSyncedCutover: (tx) => ownershipPolicy.readCutover('goal', tx),
+    consumption: createMobileLocalReminderConsumption({
+      ownershipPolicy,
+      scope: notificationScope,
+      notificationKey: (id) =>
+        buildIdempotencyKeyString({
+          identityId: options.identityAtBoot,
+          source: 'goal-reminder',
+          occurrenceKey: id,
+        }),
+    }),
+    onWithdrawn: options.onWithdrawn,
+  });
+  return composeLocalReminders({
+    db: options.db,
+    getIdentityId: options.getIdentityId,
+    notificationRequestedWriter: options.notificationRequestedWriter,
+    runtimeContextStore: options.runtimeContextStore,
+    subscribeRoutineChanges: options.subscribeRoutineChanges,
+    participants: [taskParticipant, goalParticipant],
+    profile: options.profile,
+    isGuest: options.isGuest,
+    ownershipPolicy,
+    notificationScope,
+    notificationPort,
+    taskAllowsNotification: taskParticipant.allowsNotification,
+    goalAllowsNotification: goalParticipant.allowsNotification,
+    isActive: options.isActive,
+    isOwned: isParticipantOwned,
+    now: options.now,
+  });
 }
