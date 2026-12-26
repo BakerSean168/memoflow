@@ -24,6 +24,7 @@ import { getCapacitorGlobal } from '../capacitor';
 import type { WebRuntime } from '../runtime';
 import { getWebServerStateRuntime } from '../../server-state';
 import { mobileDatabaseFilename } from './db-filename';
+import { resolveGoalDraftScope } from '../goal-draft-scope';
 import { MobilePowerSyncConnector, type MobilePowerSyncSessionInvalidEvent } from './connector';
 import { error } from '@memoflow/transport-contracts/result';
 import type { composeTaskGoal } from './compose-task-goal';
@@ -91,6 +92,8 @@ export interface MobileTaskOfflineRuntime {
   isOnline(): boolean;
   requestSync(reason?: string): void;
   getPendingUploadCount(): Promise<number>;
+  /** Read-only Goal draft isolation scope matching the opened local database (#1689 F3). */
+  getGoalDraftScope(): string | null;
   /**
    * Subscribe to explicit session-invalid notifications from the PowerSync
    * connector (HTTP 401 only; offline/timeout/5xx never notify). Events for a
@@ -196,9 +199,18 @@ export async function initMobileTaskOffline(
   const identityAtBoot = options.getIdentityId();
   if (!identityAtBoot.trim()) return null;
   const isGuest = options.runtime.mode === 'bundled' && options.runtime.selection.kind === 'guest';
+  const serverBaseUrl = options.runtime.selection.baseUrl ?? options.runtime.authBaseUrl;
+  const profile = options.profile ?? 'default';
   const dbFilename = await mobileDatabaseFilename({
-    serverBaseUrl: options.runtime.selection.baseUrl ?? options.runtime.authBaseUrl,
-    profile: options.profile ?? 'default',
+    serverBaseUrl,
+    profile,
+    identityId: identityAtBoot,
+    guest: isGuest,
+  });
+  const goalDraftScope = resolveGoalDraftScope({
+    mode: 'mobile',
+    serverBaseUrl,
+    profile,
     identityId: identityAtBoot,
     guest: isGuest,
   });
@@ -692,6 +704,7 @@ export async function initMobileTaskOffline(
     isForeground: () => foreground,
     isOnline: () => online,
     requestSync,
+    getGoalDraftScope: () => (identityScope() ? goalDraftScope : null),
     onSessionInvalid(listener) {
       sessionInvalidListeners.add(listener);
       return () => {
