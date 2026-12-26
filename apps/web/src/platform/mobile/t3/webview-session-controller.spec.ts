@@ -536,4 +536,98 @@ describe('MobileT3WebViewSessionController pairing and lifecycle', () => {
     expect(controller.getSnapshot().canGoBack).toBe(false);
     controller.dispose();
   });
+
+  it('navigates to frozen upstream /{environmentId}/{threadId}, skips duplicate loadState when reused, and rejects mismatched or invalid targets', async () => {
+    const store = createMemoryBrowserSessionStore();
+    let reused = false;
+    const fake = createFakeWebView();
+    vi.mocked(fake.bridge.open).mockImplementation(async (input) => {
+      fake.opened.push(input);
+      queueMicrotask(() =>
+        fake.emit({
+          type: 'loadState',
+          state: 'finish',
+          url: input.origin ?? input.url,
+          canGoBack: false,
+        }),
+      );
+      return {
+        origin: input.origin ?? input.url,
+        profileName: `memoflow_t3_${input.profileId ?? 'default'}`,
+        visible: input.visible ?? true,
+        reused,
+        canGoBack: false,
+      };
+    });
+    const controller = new MobileT3WebViewSessionController({
+      store,
+      webview: fake.bridge,
+      now: () => NOW,
+    });
+
+    // Rejects before pairing.
+    expect(
+      await controller.navigateToThread(SCOPE_A, {
+        environmentId: 'env-a',
+        threadId: 'thread-42',
+        grantId: 'grant-a',
+      }),
+    ).toMatchObject({ ok: false, reason: 'unpaired', requiresRescan: true });
+
+    await controller.pair({ scope: SCOPE_A, invite: INVITE_A });
+
+    // Rejects invalid / traversal identifiers.
+    expect(
+      await controller.navigateToThread(SCOPE_A, {
+        environmentId: 'env-a',
+        threadId: '../secret',
+      }),
+    ).toMatchObject({ ok: false, reason: 'invalid-target' });
+
+    // Rejects mismatched grantId / environmentId.
+    expect(
+      await controller.navigateToThread(SCOPE_A, {
+        environmentId: 'env-a',
+        threadId: 'thread-42',
+        grantId: 'grant-other',
+      }),
+    ).toMatchObject({ ok: false, reason: 'binding-mismatch' });
+
+    // Valid navigation constructs URL strictly from the paired session origin.
+    reused = true;
+    const first = await controller.navigateToThread(
+      SCOPE_A,
+      { environmentId: 'env-a', threadId: 'thread-42', grantId: 'grant-a' },
+      { visible: true },
+    );
+    expect(first).toEqual({
+      ok: true,
+      url: 'http://192.168.1.20:4001/env-a/thread-42',
+      reused: true,
+      canGoBack: false,
+    });
+    expect(fake.opened.at(-1)?.url).toBe('http://192.168.1.20:4001/env-a/thread-42');
+
+    // Re-opening the exact same URL on a reused container returns immediately
+    // even when native MobileT3WebViewController skips loadUrl()/loadState.
+    vi.mocked(fake.bridge.open).mockImplementationOnce(async (input) => ({
+      origin: input.origin ?? input.url,
+      profileName: `memoflow_t3_${input.profileId ?? 'default'}`,
+      visible: input.visible ?? true,
+      reused: true,
+      canGoBack: true,
+    }));
+    const second = await controller.navigateToThread(
+      SCOPE_A,
+      { environmentId: 'env-a', threadId: 'thread-42', grantId: 'grant-a' },
+      { visible: true },
+    );
+    expect(second).toEqual({
+      ok: true,
+      url: 'http://192.168.1.20:4001/env-a/thread-42',
+      reused: true,
+      canGoBack: true,
+    });
+    controller.dispose();
+  });
 });

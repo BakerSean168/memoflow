@@ -28,6 +28,10 @@ import type { NotificationChannelType } from '@memoflow/notification-contracts';
 import { isValidNotificationIdentifier, type NativeNotificationBridge } from './native';
 import type { NotificationPermissionController, NotificationPermissionState } from './permission';
 import {
+  extractT3ApprovalNotificationTargetFromNotification,
+  type T3ApprovalNotificationTargetRegistry,
+} from '../t3/notification-target';
+import {
   sanitizeBannerBody,
   sanitizeBannerTitle,
   sanitizeNotificationError,
@@ -49,6 +53,7 @@ export interface MobileNotificationHost {
   readonly presentation: MobileNotificationPresentation;
   readonly permissionController: NotificationPermissionController;
   readonly bridge?: NativeNotificationBridge;
+  readonly approvalTargetRegistry?: Pick<T3ApprovalNotificationTargetRegistry, 'register'>;
 }
 
 let registeredHost: MobileNotificationHost | null = null;
@@ -143,6 +148,7 @@ export interface CreateMobileNotificationDelivererOptions {
   readonly permissionController: NotificationPermissionController;
   readonly presentation: MobileNotificationPresentation;
   readonly preferenceRepository?: INotificationPreferenceRepository;
+  readonly approvalTargetRegistry?: Pick<T3ApprovalNotificationTargetRegistry, 'register'>;
   readonly getIdentityId: () => string | null;
   readonly now?: () => number;
   readonly bootCutoffMs?: number;
@@ -292,6 +298,22 @@ export function createMobileNotificationDeliverer(
       const rawContent = extractNotificationContent(notification);
       const bannerTitle = sanitizeBannerTitle(rawTitle);
       const bannerBody = sanitizeBannerBody(rawContent);
+
+      // Register notificationId <-> approval target ONLY when the trusted
+      // notification object carries a structured `t3-approval` target.
+      if (options.approvalTargetRegistry) {
+        const approvalTarget = extractT3ApprovalNotificationTargetFromNotification(
+          notification,
+          context.identityId,
+        );
+        if (
+          approvalTarget &&
+          approvalTarget.identityId === context.identityId &&
+          approvalTarget.notificationId === notificationId
+        ) {
+          options.approvalTargetRegistry.register(approvalTarget);
+        }
+      }
 
       const degradeToInApp = (reason: string): { status: 'suppressed'; reason: string } => {
         rememberHandled(dedupKey, 'in-app');

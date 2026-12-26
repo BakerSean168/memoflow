@@ -24,9 +24,13 @@
  */
 import type {
   MobilePairingSessionStore,
+  MobileT3NavigateThreadFailureReason,
+  MobileT3NavigateThreadResult,
+  MobileT3ThreadNavigationTarget,
   PairingBinding,
   PairingScope,
 } from '@memoflow/app-vue/web-core';
+import { buildT3ThreadUrl, isValidT3ApprovalIdentifier } from './notification-target';
 import {
   assertPairingScope,
   beginBrowserSessionPairing,
@@ -282,6 +286,7 @@ export class MobileT3WebViewSessionController {
   private activeScopeKey: string | null = null;
   private activeController: AbortController | null = null;
   private activeLoadWaiter: PendingLoadWaiter | null = null;
+  private lastLoadedUrl: string | null = null;
   private unsubscribeWebView: (() => void) | null = null;
   private disposed = false;
 
@@ -821,6 +826,7 @@ export class MobileT3WebViewSessionController {
         });
       }
 
+      this.lastLoadedUrl = `${origin}/`;
       return this.setSnapshot({
         state: 'connected',
         session: sanitizeBrowserSessionBinding(record, this.now()),
@@ -830,6 +836,187 @@ export class MobileT3WebViewSessionController {
         requiresRescan: false,
         error: null,
       });
+    } finally {
+      if (this.activeController === controller) {
+        this.activeController = null;
+      }
+    }
+  }
+
+  /**
+   * Navigate the isolated T3 WebView instance to the frozen upstream thread
+   * route `/{environmentId}/{threadId}` under the active paired binding
+   * (#1690 C-a-3c-5). Reuses the live container when origin & profile match,
+   * and skips waiting on `loadState` when the exact URL is already loaded.
+   */
+  async navigateToThread(
+    scope: PairingScope,
+    target: MobileT3ThreadNavigationTarget,
+    options?: WebViewOpenOptions,
+  ): Promise<MobileT3NavigateThreadResult> {
+    const fail = (
+      reason: MobileT3NavigateThreadFailureReason,
+      message: string,
+      opts: { readonly retryable?: boolean; readonly requiresRescan?: boolean } = {},
+    ): MobileT3NavigateThreadResult => ({
+      ok: false,
+      reason,
+      retryable: opts.retryable ?? false,
+      requiresRescan: opts.requiresRescan ?? false,
+      message,
+    });
+
+    let valid: PairingScope;
+    try {
+      valid = assertPairingScope(scope);
+    } catch {
+      return fail('invalid-target', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['invite-invalid']);
+    }
+    if (
+      !isValidT3ApprovalIdentifier(target.environmentId) ||
+      !isValidT3ApprovalIdentifier(target.threadId) ||
+      (target.requestId !== undefined && !isValidT3ApprovalIdentifier(target.requestId)) ||
+      (target.grantId !== undefined && !isValidT3ApprovalIdentifier(target.grantId))
+    ) {
+      return fail('invalid-target', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['invite-invalid']);
+    }
+
+    const key = pairingScopeKey(valid);
+    if (this.activeScopeKey !== null && this.activeScopeKey !== key) {
+      return fail('identity-switched', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['identity-switched']);
+    }
+    this.activeScopeKey = key;
+    this.cancelActiveInPlace();
+    const generation = ++this.generation;
+    const controller = new AbortController();
+    this.activeController = controller;
+
+    try {
+      let record: BrowserSessionBindingRecord | null;
+      try {
+        record = await this.store.load(valid);
+      } catch {
+        if (!this.isCurrent(generation, key)) {
+          return fail('identity-switched', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['identity-switched']);
+        }
+        return fail('network-unreachable', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['storage-error'], {
+          retryable: true,
+        });
+      }
+      if (!this.isCurrent(generation, key) || controller.signal.aborted) {
+        return fail('cancelled', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['pairing-cancelled']);
+      }
+      if (!record) {
+        return fail('unpaired', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['session-revoked'], {
+          requiresRescan: true,
+        });
+      }
+      if (record.kind !== 'connected' || isBrowserSessionExpired(record, this.now())) {
+        return fail('session-unrecoverable', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['session-expired'], {
+          requiresRescan: true,
+        });
+      }
+      if (
+        record.environmentId !== target.environmentId ||
+        (target.grantId !== undefined && record.grantId !== target.grantId)
+      ) {
+        return fail('binding-mismatch', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['origin-mismatch']);
+      }
+      const origin = normalizeT3BrowserOrigin(record.baseUrl);
+      const targetUrl = origin ? buildT3ThreadUrl(origin, target) : null;
+      if (!origin || !targetUrl) {
+        return fail('origin-mismatch', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['origin-mismatch']);
+      }
+      if (!this.webview) {
+        return fail('native-unavailable', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['native-unavailable']);
+      }
+
+      const profileId =
+        profileIdFromBrowserProfileName(record.profileName) ??
+        deriveT3BrowserProfileId(valid, record);
+      const loadPromise = this.waitForLoad(origin, generation, key, controller.signal);
+      let openResult;
+      try {
+        openResult = await this.webview.open({
+          url: targetUrl,
+          origin,
+          profileId,
+          ...(options?.bounds ? { bounds: options.bounds } : {}),
+          ...(options?.visible !== undefined ? { visible: options.visible } : {}),
+        });
+      } catch {
+        this.cancelLoadWaiter();
+        if (!this.isCurrent(generation, key)) {
+          return fail('identity-switched', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['identity-switched']);
+        }
+        return fail(
+          'webview-load-failed',
+          WEBVIEW_LIFECYCLE_ERROR_MESSAGES['webview-load-failed'],
+          {
+            retryable: true,
+          },
+        );
+      }
+
+      if (!this.isCurrent(generation, key) || controller.signal.aborted) {
+        this.cancelLoadWaiter();
+        return fail('cancelled', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['pairing-cancelled']);
+      }
+
+      // MobileT3WebViewController.open() skips loadUrl() when the exact same URL
+      // is already loaded in the reused container, so no loadState event fires.
+      if (openResult.reused && this.lastLoadedUrl === targetUrl) {
+        this.cancelLoadWaiter();
+        this.setSnapshot({
+          state: 'connected',
+          session: sanitizeBrowserSessionBinding(record, this.now()),
+          visible: openResult.visible,
+          canGoBack: openResult.canGoBack,
+          keyboard: this.snapshot.keyboard,
+          requiresRescan: false,
+          error: null,
+        });
+        return { ok: true, url: targetUrl, reused: true, canGoBack: openResult.canGoBack };
+      }
+
+      const settled = await loadPromise;
+      if (!this.isCurrent(generation, key) || controller.signal.aborted) {
+        return fail('cancelled', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['pairing-cancelled']);
+      }
+      if (!settled.ok) {
+        if (settled.reason === 'aborted') {
+          return fail('cancelled', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['pairing-cancelled']);
+        }
+        if (settled.reason === 'origin-mismatch') {
+          return fail('origin-mismatch', WEBVIEW_LIFECYCLE_ERROR_MESSAGES['origin-mismatch'], {
+            requiresRescan: true,
+          });
+        }
+        return fail(
+          'webview-load-failed',
+          WEBVIEW_LIFECYCLE_ERROR_MESSAGES['webview-load-failed'],
+          {
+            retryable: true,
+          },
+        );
+      }
+
+      this.lastLoadedUrl = targetUrl;
+      this.setSnapshot({
+        state: 'connected',
+        session: sanitizeBrowserSessionBinding(record, this.now()),
+        visible: openResult.visible,
+        canGoBack: settled.canGoBack,
+        keyboard: this.snapshot.keyboard,
+        requiresRescan: false,
+        error: null,
+      });
+      return {
+        ok: true,
+        url: targetUrl,
+        reused: openResult.reused,
+        canGoBack: settled.canGoBack,
+      };
     } finally {
       if (this.activeController === controller) {
         this.activeController = null;
@@ -1467,6 +1654,7 @@ export class MobileT3WebViewSessionController {
   }
 
   private async closeWebViewBestEffort(): Promise<void> {
+    this.lastLoadedUrl = null;
     if (!this.webview) return;
     try {
       await this.webview.close();

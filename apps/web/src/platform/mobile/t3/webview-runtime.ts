@@ -20,6 +20,7 @@
 import type {
   MobilePairingBrowserSessionOutcome,
   MobilePairingSessionStore,
+  MobileT3WebViewBounds,
   MobileT3WebViewLifecycleSnapshot,
   MobileT3WebViewPort,
   PairingScope,
@@ -64,6 +65,9 @@ export interface MobileT3WebViewRuntime {
   readonly port: MobileT3WebViewPort;
   readonly divertInvite: PairingInviteDiversionHandler;
   hasOpenInstance(): boolean;
+  isContainerReady(): boolean;
+  subscribeContainerReady(listener: (ready: boolean) => void): () => void;
+  subscribeSnapshot(listener: (snapshot: MobileT3WebViewLifecycleSnapshot) => void): () => void;
   dispose(): void;
 }
 
@@ -170,9 +174,12 @@ export function createMobileT3WebViewRuntime(
   const rawBridge =
     options.webview !== undefined ? options.webview : resolveNativeT3WebViewBridge();
   const listeners = new Set<(snapshot: MobileT3WebViewLifecycleSnapshot) => void>();
+  const readyListeners = new Set<(ready: boolean) => void>();
 
   let disposed = false;
   let openInstance = false;
+  let containerReady = false;
+  let boundsProvider: (() => MobileT3WebViewBounds | null) | null = null;
   let currentSnapshot: WebViewLifecycleSnapshot = emptySnapshot();
   let controller: MobileT3WebViewSessionController | null = null;
   let controllerUnsubscribe: (() => void) | null = null;
@@ -313,10 +320,24 @@ export function createMobileT3WebViewRuntime(
     return openInstance && !disposed;
   }
 
+  function emitContainerReady(next: boolean): void {
+    if (containerReady === next) return;
+    containerReady = next;
+    for (const listener of [...readyListeners]) {
+      try {
+        listener(next);
+      } catch {
+        // Keep listener errors isolated.
+      }
+    }
+  }
+
   function dispose(): void {
     if (disposed) return;
     disposed = true;
     openInstance = false;
+    boundsProvider = null;
+    emitContainerReady(false);
     controllerUnsubscribe?.();
     controllerUnsubscribe = null;
     if (controller) {
@@ -327,6 +348,7 @@ export function createMobileT3WebViewRuntime(
       void Promise.resolve(rawBridge.close()).catch(() => undefined);
     }
     listeners.clear();
+    readyListeners.clear();
   }
 
   const port: MobileT3WebViewPort = {
@@ -418,6 +440,29 @@ export function createMobileT3WebViewRuntime(
       }
       return active.clearProfile(profileId);
     },
+    async navigateToThread(scope, target, openOptions) {
+      const active = await ensureController();
+      if (!active) {
+        return {
+          ok: false,
+          reason: 'native-unavailable',
+          retryable: false,
+          requiresRescan: false,
+          message: '无法读写本机配对状态存储，请稍后重试。',
+        };
+      }
+      const bounds = openOptions?.bounds ?? boundsProvider?.() ?? undefined;
+      return active.navigateToThread(scope, target, {
+        ...openOptions,
+        ...(bounds ? { bounds } : {}),
+      });
+    },
+    markContainerReady(ready) {
+      emitContainerReady(ready && !disposed);
+    },
+    setContainerBoundsProvider(provider) {
+      boundsProvider = provider;
+    },
     hasOpenInstance,
     dispose,
   };
@@ -426,6 +471,16 @@ export function createMobileT3WebViewRuntime(
     port,
     divertInvite,
     hasOpenInstance,
+    isContainerReady: () => containerReady && !disposed,
+    subscribeContainerReady(listener) {
+      readyListeners.add(listener);
+      return () => {
+        readyListeners.delete(listener);
+      };
+    },
+    subscribeSnapshot(listener) {
+      return port.subscribe(listener);
+    },
     dispose,
   };
 }

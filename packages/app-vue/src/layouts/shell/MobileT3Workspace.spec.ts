@@ -72,6 +72,8 @@ function createPortMock(
       supported: true,
     })),
     hasOpenInstance: () => openInstance,
+    markContainerReady: vi.fn(),
+    setContainerBoundsProvider: vi.fn(),
   };
   return port;
 }
@@ -114,8 +116,12 @@ describe('MobileT3Workspace.vue', () => {
       bounds: { x: 0, y: 44, width: 390, height: 700 },
       visible: true,
     });
+    expect(port.markContainerReady).toHaveBeenCalledWith(true);
+    expect(port.setContainerBoundsProvider).toHaveBeenCalledWith(expect.any(Function));
     expect(port.show).not.toHaveBeenCalled();
     wrapper.unmount();
+    expect(port.markContainerReady).toHaveBeenCalledWith(false);
+    expect(port.setContainerBoundsProvider).toHaveBeenCalledWith(null);
   });
 
   it('calls updateBounds + show() without reconnecting for an opened-but-hidden instance', async () => {

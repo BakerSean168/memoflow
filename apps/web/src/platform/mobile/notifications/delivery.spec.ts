@@ -441,4 +441,72 @@ describe('mobile notification deliverer (#1690 E3-b)', () => {
     });
     expect(bridge.show).not.toHaveBeenCalled();
   });
+
+  it('registers approval targets only when the trusted notification carries a structured t3-approval target', async () => {
+    const { bridge } = createFakeBridge(snapshot());
+    const permissionController = createNotificationPermissionController({
+      bridge,
+      store: createMemoryDeviceRequestStore(true),
+    });
+    const presentation = createMobileNotificationPresentation({
+      permissionController,
+      getIdentityId: () => ID_A,
+      initialForeground: true,
+    });
+    const register = vi.fn();
+    const deliverer = createMobileNotificationDeliverer({
+      bridge,
+      permissionController,
+      presentation,
+      approvalTargetRegistry: { register },
+      getIdentityId: () => ID_A,
+      now: () => NOW,
+      bootCutoffMs: NOW,
+    });
+
+    // Ordinary notification registers nothing even if text mentions a thread path.
+    await deliverer.deliver(
+      makeNotification({
+        id: 'notif-ordinary',
+        title: 'Check /env-a/thread-9',
+        content: 'Approval req-99',
+      }),
+      { channelType: 'InApp', recipient: ID_A },
+      makeContext({ deliveryId: 'delivery-ord' }),
+    );
+    expect(register).not.toHaveBeenCalled();
+
+    // Trusted notification carrying structured metadata.data registers the mapping.
+    await deliverer.deliver(
+      makeNotification({
+        id: 'notif-approval-1',
+        metadata: {
+          icon: null,
+          image: null,
+          color: null,
+          sound: null,
+          badge: null,
+          data: {
+            kind: 't3-approval',
+            environmentId: 'env-a',
+            threadId: 'thread-42',
+            requestId: 'req-99',
+            grantId: 'grant-a',
+          },
+        },
+      }),
+      { channelType: 'InApp', recipient: ID_A },
+      makeContext({ deliveryId: 'delivery-app' }),
+    );
+    expect(register).toHaveBeenCalledTimes(1);
+    expect(register).toHaveBeenCalledWith({
+      kind: 't3-approval',
+      notificationId: 'notif-approval-1',
+      identityId: ID_A,
+      environmentId: 'env-a',
+      threadId: 'thread-42',
+      requestId: 'req-99',
+      grantId: 'grant-a',
+    });
+  });
 });

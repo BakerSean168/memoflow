@@ -114,6 +114,7 @@ export function createMobileNotificationPresentation(
     options.initialForeground ??
     (typeof document === 'undefined' ? true : document.visibilityState !== 'hidden');
   let activeIdentityId: string | null = options.getIdentityId() || null;
+  let pendingNativeClick: NotificationClickPayload | null = null;
   let currentBanner: MobileNotificationBannerItem | null = null;
   let autoDismissTimer: ReturnType<typeof setTimeout> | null = null;
   let deniedPromptShown = false;
@@ -217,12 +218,32 @@ export function createMobileNotificationPresentation(
     }
   };
 
+  const flushPendingNativeClick = (): void => {
+    if (disposed || !activeIdentityId || !pendingNativeClick) return;
+    const staged = pendingNativeClick;
+    pendingNativeClick = null;
+    if (staged.identityId !== activeIdentityId) return;
+    try {
+      options.onOpenNotification?.(staged);
+    } catch {
+      // Navigation failures stay local.
+    }
+  };
+
   const syncIdentity = (explicitNext?: string | null): void => {
     const resolved = explicitNext !== undefined ? explicitNext : options.getIdentityId();
     const normalized = resolved && resolved.trim() ? resolved : null;
     if (normalized === activeIdentityId) return;
+    const previous = activeIdentityId;
     activeIdentityId = normalized;
     clearState();
+    if (previous === null && normalized !== null) {
+      flushPendingNativeClick();
+    } else if (normalized === null && previous !== null) {
+      pendingNativeClick = null;
+    } else if (previous !== null && normalized !== null) {
+      pendingNativeClick = null;
+    }
   };
 
   const flushBackgroundQueue = (): void => {
@@ -412,7 +433,16 @@ export function createMobileNotificationPresentation(
     handleNativeClick(payload: NotificationClickPayload): boolean {
       if (disposed) return false;
       syncIdentity();
-      if (!activeIdentityId || payload.identityId !== activeIdentityId) return false;
+      // Cold start: identity has not been restored yet -> stage the sanitized click.
+      if (!activeIdentityId) {
+        pendingNativeClick = {
+          businessId: payload.businessId,
+          identityId: payload.identityId,
+        };
+        return true;
+      }
+      // Confirmed identity mismatch -> discard immediately.
+      if (payload.identityId !== activeIdentityId) return false;
       try {
         options.onOpenNotification?.(payload);
         return true;
@@ -420,10 +450,14 @@ export function createMobileNotificationPresentation(
         return false;
       }
     },
-    clearForIdentity: clearState,
+    clearForIdentity() {
+      pendingNativeClick = null;
+      clearState();
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
+      pendingNativeClick = null;
       unsubscribeController();
       clearState();
       presentedKeys.clear();

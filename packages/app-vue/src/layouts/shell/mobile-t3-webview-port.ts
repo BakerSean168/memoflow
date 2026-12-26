@@ -166,6 +166,41 @@ export interface MobileT3WebViewRevokeOutcome {
 
 export type MobileT3WebViewFlushPendingOutcome = 'cleared' | 'pending' | 'none';
 
+/** Typed T3 thread destination derived from a validated approval target (#1690 C-a-3c-5). */
+export interface MobileT3ThreadNavigationTarget {
+  readonly environmentId: string;
+  readonly threadId: string;
+  readonly requestId?: string;
+  readonly grantId?: string;
+}
+
+export type MobileT3NavigateThreadFailureReason =
+  | 'invalid-target'
+  | 'unpaired'
+  | 'session-unrecoverable'
+  | 'binding-mismatch'
+  | 'origin-mismatch'
+  | 'native-unavailable'
+  | 'network-unreachable'
+  | 'webview-load-failed'
+  | 'cancelled'
+  | 'identity-switched';
+
+export type MobileT3NavigateThreadResult =
+  | {
+      readonly ok: true;
+      readonly url: string;
+      readonly reused: boolean;
+      readonly canGoBack: boolean;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: MobileT3NavigateThreadFailureReason;
+      readonly retryable: boolean;
+      readonly requiresRescan: boolean;
+      readonly message: string;
+    };
+
 /**
  * Port implemented by `apps/web/src/platform/mobile/t3/webview-session-controller.ts`
  * and consumed by the mobile AI page in C-a-3c-4.
@@ -201,6 +236,20 @@ export interface MobileT3WebViewPort {
    * "recoverable persisted binding whose native WebView is not open yet".
    */
   hasOpenInstance?(): boolean;
+  /**
+   * Navigate the active isolated T3 WebView instance to the upstream thread
+   * route `/{environmentId}/{threadId}` under the current paired binding
+   * (#1690 C-a-3c-5). Reuses the live container when origin & profile match.
+   */
+  navigateToThread?(
+    scope: PairingScope,
+    target: MobileT3ThreadNavigationTarget,
+    options?: MobileT3WebViewOpenOptions,
+  ): Promise<MobileT3NavigateThreadResult>;
+  /** Notify the runtime whether the host workspace container is mounted and measurable. */
+  markContainerReady?(ready: boolean): void;
+  /** Register a callback that returns the current measured container bounds. */
+  setContainerBoundsProvider?(provider: (() => MobileT3WebViewBounds | null) | null): void;
   /** Optional disposal hook invoked on app/host teardown. */
   dispose?(): void;
 }

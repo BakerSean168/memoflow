@@ -307,4 +307,66 @@ describe('mobile notification presentation (#1690 E3-b)', () => {
     expect(sanitized).not.toContain('https://');
     expect(sanitized).not.toContain('SecurityException');
   });
+
+  it('stages cold-start native clicks while identity is unresolved, flushes on match, and discards on mismatch', () => {
+    const { bridge } = createFakeBridge();
+    const permissionController = createNotificationPermissionController({
+      bridge,
+      store: createMemoryDeviceRequestStore(true),
+    });
+    let currentIdentity: string | null = null;
+    const onOpenNotification = vi.fn();
+    const presentation = createMobileNotificationPresentation({
+      permissionController,
+      getIdentityId: () => currentIdentity,
+      onOpenNotification,
+      initialForeground: true,
+    });
+
+    // Cold start: identity not restored yet -> stage without invoking callback yet.
+    expect(
+      presentation.handleNativeClick({
+        businessId: 'NotificationId_cold-1',
+        identityId: ID_A,
+      }),
+    ).toBe(true);
+    expect(onOpenNotification).not.toHaveBeenCalled();
+
+    // Matching identity restored -> dispatch once and clear.
+    currentIdentity = ID_A;
+    presentation.syncIdentity();
+    expect(onOpenNotification).toHaveBeenCalledTimes(1);
+    expect(onOpenNotification).toHaveBeenCalledWith({
+      businessId: 'NotificationId_cold-1',
+      identityId: ID_A,
+    });
+
+    // Subsequent sync does not replay the consumed click.
+    presentation.syncIdentity(ID_A);
+    expect(onOpenNotification).toHaveBeenCalledTimes(1);
+
+    // Cold start with mismatching resolved identity -> discarded silently.
+    currentIdentity = null;
+    presentation.syncIdentity();
+    expect(
+      presentation.handleNativeClick({
+        businessId: 'NotificationId_cold-2',
+        identityId: ID_A,
+      }),
+    ).toBe(true);
+    currentIdentity = ID_B;
+    presentation.syncIdentity();
+    expect(onOpenNotification).toHaveBeenCalledTimes(1);
+
+    // Confirmed mismatch when identity is already active -> returns false immediately.
+    expect(
+      presentation.handleNativeClick({
+        businessId: 'NotificationId_mismatch',
+        identityId: ID_A,
+      }),
+    ).toBe(false);
+    expect(onOpenNotification).toHaveBeenCalledTimes(1);
+
+    presentation.dispose();
+  });
 });
