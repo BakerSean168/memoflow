@@ -1,7 +1,6 @@
 import {
   AccountChannels,
   AIChannels,
-  AIStreamChannels,
   ProfileAccessChannels,
   ProfileAvatarChannels,
   DesktopProfileImportChannels,
@@ -103,7 +102,6 @@ export const ALLOWED_CHANNELS = [
   ...Object.values(SettingChannels),
   ...Object.values(WindowChannels),
   AIChannels.T3_VIEW,
-  AIStreamChannels.T3_SETTINGS,
   AIChannels.ANALYTICS_QUERY,
   AIChannels.EVALUATION_OVERVIEW_GET,
   ...Object.values(DataPortabilityChannels),

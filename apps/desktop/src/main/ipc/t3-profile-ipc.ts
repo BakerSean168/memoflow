@@ -3,9 +3,8 @@ import path from 'node:path';
 import { resolvePreloadPath } from '../utils/resolve-preload-path';
 import { bindReferences } from './t3-references';
 import { chatCss, installChatControls } from './t3-chat-chrome';
-import { randomUUID } from 'node:crypto';
 import { ipcMain, shell, WebContentsView, type BrowserWindow } from 'electron';
-import { AIChannels, AIStreamChannels, ProfileIdSchema } from '@memoflow/desktop-contracts';
+import { AIChannels, ProfileIdSchema } from '@memoflow/desktop-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import { z } from 'zod';
 import type { DesktopProfileRuntimeManager } from '../profile/desktop-profile-runtime-manager';
@@ -27,9 +26,24 @@ const layout = z.strictObject({
     .nullable(),
 });
 type Layout = z.infer<typeof layout>;
-const settingsCss =
-  '[data-app-modal] [data-workspace-area="settings-nav"], [data-app-modal] [data-workspace-area="settings"] > header { display:none !important }' +
-  '[data-app-modal] { position:fixed !important; inset:0 !important; max-width:none !important; max-height:none !important; border:0 !important; border-radius:0 !important }';
+
+/**
+ * Persistent Chromium partition scoped to one local Profile, kept apart from
+ * the main window's `persist:profile-*` partition and from every other Profile.
+ *
+ * This is what makes the T3 client settings (`localStorage`, e.g. the remote
+ * environment list) and the T3 session cookie survive a restart. It is a
+ * Profile-owned boundary, not a per-view one:
+ * - switching Profile destroys the view and its pages, the partition (and its
+ *   cookie jar) stays on disk for when that Profile is reopened;
+ * - deleting a Profile removes the whole `persist:profile-<id>` partition
+ *   directory during cold-start cleanup, which covers this sibling directory;
+ * - the short-lived bootstrap cookie is re-issued by `connection.authenticate`
+ *   when it expires, so a stale cookie on disk is overwritten, never trusted.
+ */
+export function t3ProfilePartition(profileId: string): string {
+  return `persist:t3-profile-${profileId}`;
+}
 
 type Deferred<T> = {
   promise: Promise<T>;
@@ -67,13 +81,13 @@ function openHttps(url: string) {
 export function createViews(
   owner: BrowserWindow,
   connection: T3ProfileConnection,
+  profileId: string,
   isCurrentProfile: () => boolean = () => true,
   currentIdentity: () => string | null = () => null,
 ) {
-  // The partition stays per-view and in-memory: T3's cookie is a short-lived
-  // bootstrap session that is refreshed by `connection.authenticate` whenever
-  // it expires, so persisting it would only leave a stale credential on disk.
-  const partition = 't3-' + randomUUID();
+  // The partition is the Profile's persistent one, so settings and the remote
+  // environment list survive a restart; every page of one view shares it.
+  const partition = t3ProfilePartition(profileId);
   const pages = new Map<Layout['surface'], WebContentsView>();
   const pageIds = new Set<number>();
   const webRequestSessions = new Set<Electron.Session>();
@@ -263,7 +277,7 @@ export function createViews(
       owner.contentView.addChildView(page);
       const web = page.webContents;
       pageIds.add(web.id);
-      // Every page shares this view's in-memory partition, so the listener is
+      // Every page shares this Profile's persistent partition, so the listener is
       // registered once per session; a 401 on `/ws` or `/api/*` means the T3
       // cookie is gone and the bootstrap session must be re-established.
       if (!webRequestSessions.has(web.session)) {
@@ -346,21 +360,6 @@ export function createViews(
           },
         });
         bindReferences(web, owner.webContents, () => isActive(web), currentIdentity);
-        web.on('did-navigate-in-page', (_event, url, main) => {
-          if (!isActive(web) || !isLocal(url)) return;
-          const path = new URL(url).pathname;
-          if (!main || !path.startsWith('/settings/')) return;
-          owner.webContents.send(
-            AIStreamChannels.T3_SETTINGS,
-            path === '/settings/tools' ? 'tools' : 'providers',
-          );
-          // Chromium's Back action may skip a draft when the SPA opened settings
-          // without a user gesture. Restore the exact preceding local entry.
-          const history = web.navigationHistory;
-          const previous = history.getActiveIndex() - 1;
-          const entry = previous >= 0 ? history.getEntryAtIndex(previous) : null;
-          if (entry && isLocal(entry.url)) history.goToIndex(previous);
-        });
       }
       try {
         authenticated ??= connection.authenticate(web.session).catch((error) => {
@@ -373,7 +372,8 @@ export function createViews(
           connection.httpBaseUrl + (surface === 'chat' ? '/' : '/settings/' + surface),
         );
         if (disposed || !isCurrentProfile()) return destroy();
-        await web.insertCSS(surface === 'chat' ? chatCss : settingsCss);
+        // Settings pages keep T3's own chrome: only chat mounts MemoFlow controls.
+        if (surface === 'chat') await web.insertCSS(chatCss);
         if (disposed || !isCurrentProfile()) return destroy();
         await syncLanguage(web, language);
         if (disposed || !isCurrentProfile()) return destroy();
@@ -492,7 +492,9 @@ export function registerT3ProfileIpc(
       stage = 'view';
       if (!views || views.disposed || views.owner !== owner || views.connection !== connection) {
         views?.destroy();
-        views = createViews(owner, connection, allowed, () => profiles.getCurrentIdentityId());
+        views = createViews(owner, connection, profileId, allowed, () =>
+          profiles.getCurrentIdentityId(),
+        );
         loading = Promise.resolve();
       }
       const target = views;

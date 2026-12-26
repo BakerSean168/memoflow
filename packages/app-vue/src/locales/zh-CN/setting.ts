@@ -1142,6 +1142,17 @@ export default {
     typesTitle: '通知类型',
     loadPreferencesFailed: '加载通知偏好失败',
     updatePreferencesFailed: '更新通知偏好失败',
+    mobileSystem: {
+      title: '系统通知',
+      enableAction: '开启系统通知',
+      enabledStatus: '已开启',
+      deniedStatus: '未开启，当前使用应用内提醒',
+      deniedAction: '去设置',
+      blockedStatus: '系统通知已关闭',
+      blockedAction: '前往系统设置',
+      unavailableStatus: '仅应用内提醒',
+      localOnlyHint: '当前仅支持系统本地通知提醒，不包含后台同步、精确闹钟或远程推送。',
+    },
     modules: {
       task: '任务',
       goal: '目标',

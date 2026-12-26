@@ -46,6 +46,8 @@ import {
   MOBILE_T3_SESSION_PORT_KEY,
   MOBILE_T3_WRITE_CHANNEL_KEY,
   MOBILE_T3_CHANNEL_KEY,
+  MOBILE_NOTIFICATION_PORT_KEY,
+  type MobileNotificationPort,
   MOBILE_GUEST_MERGE_PORT_KEY,
   type MobilePairingSessionStore,
   type MobileT3ReadOnlySessionPort,
@@ -86,6 +88,13 @@ import {
   createPairingDeepLinkPort,
   startCapacitorPairingDeepLink,
 } from './mobile/pairing-deeplink';
+import {
+  resolveNativeNotificationBridgeFromCapacitor,
+  type NativeNotificationBridge,
+} from './mobile/notifications/native';
+import { createNotificationPermissionController } from './mobile/notifications/permission';
+import { createMobileNotificationPresentation } from './mobile/notifications/presentation';
+import { setMobileNotificationHost } from './mobile/notifications/delivery';
 import { getMobileTaskOfflineRuntime, shutdownMobileTaskOffline } from './mobile/offline/runtime';
 import {
   createMobileGuestMergeController,
@@ -381,6 +390,55 @@ export function installMobileT3WriteChannel(
   return true;
 }
 
+export interface InstallMobileNotificationPortOptions {
+  readonly getIdentityId: () => string | null;
+  readonly onOpenNotification?: () => void;
+  readonly bridge?: NativeNotificationBridge;
+}
+
+export interface InstalledMobileNotificationHandle {
+  readonly port: MobileNotificationPort;
+  reset(): void;
+  dispose(): void;
+}
+
+/**
+ * Install the mobile notification port (#1690 E3-b). Standalone factory kept
+ * separate from E2-b pairing/T3 wiring so merge ordering stays conflict-free.
+ * Outside Capacitor native hosts, the permission state resolves to `unavailable`
+ * and reminders degrade cleanly to in-app banners.
+ */
+export function installMobileNotificationPort(
+  app: Pick<App, 'provide'>,
+  options: InstallMobileNotificationPortOptions,
+): InstalledMobileNotificationHandle {
+  const bridge =
+    options.bridge ?? resolveNativeNotificationBridgeFromCapacitor(getCapacitorGlobal());
+  const permissionController = createNotificationPermissionController({ bridge });
+  const presentation = createMobileNotificationPresentation({
+    permissionController,
+    getIdentityId: options.getIdentityId,
+    onOpenNotification: () => options.onOpenNotification?.(),
+  });
+  const unsubscribeNativeClick = bridge?.subscribe((payload) => {
+    presentation.handleNativeClick(payload);
+  });
+  setMobileNotificationHost({ presentation, permissionController, bridge });
+  app.provide(MOBILE_NOTIFICATION_PORT_KEY, presentation.port);
+  return {
+    port: presentation.port,
+    reset() {
+      presentation.clearForIdentity();
+      presentation.syncIdentity(null);
+    },
+    dispose() {
+      unsubscribeNativeClick?.();
+      setMobileNotificationHost(null);
+      presentation.dispose();
+    },
+  };
+}
+
 function resolveCurrentMobilePairingScope(): PairingScope | null {
   const authStore = useAuthenticationStore();
   if (!authStore.isAuthenticated) return null;
@@ -631,6 +689,17 @@ export function installAppServices(app: App): void {
       },
     });
   }
+  const mobileNotification = installMobileNotificationPort(app, {
+    getIdentityId: () => {
+      const authStore = useAuthenticationStore();
+      return authStore.getIdentityId ?? authStore.currentIdentity?.id ?? null;
+    },
+    onOpenNotification: () => {
+      if (router) {
+        void router.push('/notifications').catch(() => undefined);
+      }
+    },
+  });
   app.provide(LOGOUT_HANDLER_KEY, async () => {
     const authStore = useAuthenticationStore();
     const result = await authService.signOut();
@@ -641,6 +710,7 @@ export function installAppServices(app: App): void {
     }
     if (!result.ok) await runtime.persistToken(null);
     pairingHandshake.disconnect();
+    mobileNotification.reset();
     activeMobileGuestMergeController?.handleIdentityChange();
     await shutdownMobileTaskOffline().catch(() => undefined);
     clearWebServerStateIdentity(authStore.getIdentityId ?? '');
