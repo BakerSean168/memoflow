@@ -45,6 +45,11 @@ import {
   PROFILE_EDITOR_INTENT_KEY,
   RUNTIME_SERVER_ADDRESS_KEY,
 } from '../../di/keys';
+import {
+  MOBILE_GUEST_MERGE_PORT_KEY,
+  createIdleMobileGuestMergeSnapshot,
+  type MobileGuestMergeSnapshot,
+} from '../../di/mobile-guest-merge';
 import ProductDialogShell from '../../shared/components/ProductDialogShell.vue';
 import SyncStatusIndicator from './SyncStatusIndicator.vue';
 import DesktopUpdateShellIndicator from './DesktopUpdateShellIndicator.vue';
@@ -204,6 +209,24 @@ const updateSummary = computed<string | null>(() => {
   return t(presentation.labelKey, { version: presentation.version ?? '' });
 });
 
+const guestMergePort = inject(MOBILE_GUEST_MERGE_PORT_KEY, null);
+const guestMergeSnapshot = ref<MobileGuestMergeSnapshot>(
+  guestMergePort ? guestMergePort.getSnapshot() : createIdleMobileGuestMergeSnapshot(),
+);
+const guestMergeHint = computed<string>(() => {
+  const phase = guestMergeSnapshot.value.phase;
+  if (phase === 'waiting_sync') return t('shell.mobile.guestMerge.entryHintWaitingSync');
+  if (phase === 'partial') return t('shell.mobile.guestMerge.entryHintPartial');
+  if (phase === 'failed' || phase === 'unreadable') {
+    return t('shell.mobile.guestMerge.entryHintFailed');
+  }
+  return t('shell.mobile.guestMerge.entryHintPrompt');
+});
+let guestMergeUnsubscribe: (() => void) | null = null;
+function openGuestMerge(): void {
+  void guestMergePort?.open();
+}
+
 function connectServices(): void {
   syncActive = true;
   if (capabilities.value.hasSyncService && syncService) {
@@ -215,6 +238,12 @@ function connectServices(): void {
     updateUnsubscribe = updateService.subscribe(adoptUpdateSnapshot);
     readUpdateSnapshot();
   }
+  if (guestMergePort) {
+    guestMergeSnapshot.value = guestMergePort.getSnapshot();
+    guestMergeUnsubscribe = guestMergePort.subscribe((next) => {
+      guestMergeSnapshot.value = next;
+    });
+  }
 }
 onMounted(connectServices);
 onBeforeUnmount(() => {
@@ -224,6 +253,8 @@ onBeforeUnmount(() => {
   syncUnsubscribe = null;
   updateUnsubscribe?.();
   updateUnsubscribe = null;
+  guestMergeUnsubscribe?.();
+  guestMergeUnsubscribe = null;
 });
 
 // ── 账号资料：复用既有 intent 与对话框 ──
@@ -373,6 +404,30 @@ async function handleSignOut(): Promise<void> {
             <LogIn class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span class="min-w-0 flex-1 truncate text-left">
               {{ t('auth.guest.signIn', '登录账号') }}
+            </span>
+            <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          </Button>
+        </section>
+
+        <!-- 访客数据合并入口（仅在登录后仍有待处理/待同步本机数据时展示） -->
+        <section
+          v-if="!isGuestMode && guestMergePort && guestMergeSnapshot.hasEntryPoint"
+          class="flex flex-col overflow-hidden rounded-xl border border-border bg-card"
+          data-testid="mobile-me-guest-merge-section"
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            class="flex h-auto min-h-12 w-full items-center justify-start gap-3 rounded-none px-3 py-2 text-sm font-normal"
+            data-testid="mobile-me-guest-merge-row"
+            @click="openGuestMerge"
+          >
+            <Download class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span class="min-w-0 flex-1 text-left">
+              <span class="block truncate">{{ t('shell.mobile.guestMerge.entryLabel') }}</span>
+              <span class="block truncate text-xs text-muted-foreground">
+                {{ guestMergeHint }}
+              </span>
             </span>
             <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           </Button>
