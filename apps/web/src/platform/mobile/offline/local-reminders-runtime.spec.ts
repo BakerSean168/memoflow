@@ -417,7 +417,8 @@ async function createHarness(options: HarnessOptions = {}) {
     PowerSyncAppSchema: { tables: [] },
     POWERSYNC_VERSION_GUARDED_TABLES: [],
   }));
-  vi.doMock('./db-filename', () => ({
+  vi.doMock('./db-filename', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./db-filename')>()),
     mobileDatabaseFilename: async (input: { profile: string; identityId: string }) =>
       `test-${input.profile}-${input.identityId}.sqlite`,
   }));
