@@ -46,3 +46,9 @@ export {
   GoalWorkspaceQueryService,
   type GoalWorkspaceQueryServiceDependencies,
 } from '../server/application/services/goal-workspace-query.service';
+export { createGoalLocalReminderPowerSync } from '../server/infrastructure/goal-local-reminder.powersync';
+export type {
+  GoalLocalReminderConsumption,
+  GoalLocalReminderCutoverReader,
+  GoalLocalReminderOptions,
+} from '../server/infrastructure/goal-local-reminder.powersync';

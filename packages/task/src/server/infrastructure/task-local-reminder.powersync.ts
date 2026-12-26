@@ -1,4 +1,7 @@
-import { createDesktopDurableReminderParticipant } from '@memoflow/host-runtime';
+import {
+  createDesktopDurableReminderParticipant,
+  type DesktopDurableReminderConfig,
+} from '@memoflow/host-runtime';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import {
   NotificationChannelType,
@@ -26,30 +29,37 @@ import {
 } from './task-reminder-fire.handler';
 
 const logger = createLogger('DurableLocalTaskReminder');
+type TaskLocalReminderConfig = DesktopDurableReminderConfig<
+  TimeContext,
+  TaskReminderScheduledPayload
+>;
+
+export type TaskLocalReminderCutoverReader = NonNullable<
+  TaskLocalReminderConfig['readSyncedCutover']
+>;
+
+export type TaskLocalReminderConsumption = NonNullable<TaskLocalReminderConfig['consumption']>;
+
 export interface TaskLocalReminderOptions {
   readonly identityId: string;
   readonly userTimeContextPort: UserTimeContextPort;
   readonly notifications: DesktopLocalNotificationPort;
   readonly isActive: () => boolean | Promise<boolean>;
   readonly onWithdrawn?: (notificationId: string) => void | Promise<void>;
+  /** Explicit ledger boundary id override for non-desktop hosts. Defaults to desktop cutover id. */
+  readonly cutoverId?: string;
+  /** Explicit synced cutover boundary reader override. Defaults to desktop cutover table. */
+  readonly readSyncedCutover?: TaskLocalReminderCutoverReader;
+  /** Explicit terminal consumption store override. Defaults to desktop consumption table. */
+  readonly consumption?: TaskLocalReminderConsumption;
 }
 
-const watchSql = `
-  SELECT id, version, updated_at FROM task_plans WHERE identity_id = ?
-  UNION ALL SELECT id, version, updated_at FROM task_occurrences WHERE identity_id = ?
-  UNION ALL SELECT id, revision, updated_at FROM user_preference_records WHERE identity_id = ?
-  UNION ALL SELECT id, task_reminders_local, task_reminder_cutover_at
-    FROM notification_desktop_cutovers WHERE id = ?
-`;
-
-export function createTaskLocalReminderPowerSync(
-  db: IElectronDatabase,
-  options: TaskLocalReminderOptions,
-) {
-  const { identityId } = options;
-  return createDesktopDurableReminderParticipant<TimeContext, TaskReminderScheduledPayload>(db, {
-    ...options,
-    kind: 'task',
+function createDesktopTaskLocalReminderPolicy(identityId: string): {
+  readonly cutoverId: string;
+  readonly readSyncedCutover: TaskLocalReminderCutoverReader;
+  readonly consumption: TaskLocalReminderConsumption;
+} {
+  return {
     cutoverId: derivePrefixedId('TaskLocalReminderCutover', [identityId]),
     readSyncedCutover: async (tx) => {
       const row = await tx.getOptional<{ task_reminder_cutover_at: string }>(
@@ -84,6 +94,29 @@ export function createTaskLocalReminderPowerSync(
         );
       },
     },
+  };
+}
+
+const watchSql = `
+  SELECT id, version, updated_at FROM task_plans WHERE identity_id = ?
+  UNION ALL SELECT id, version, updated_at FROM task_occurrences WHERE identity_id = ?
+  UNION ALL SELECT id, revision, updated_at FROM user_preference_records WHERE identity_id = ?
+  UNION ALL SELECT id, task_reminders_local, task_reminder_cutover_at
+    FROM notification_desktop_cutovers WHERE id = ?
+`;
+
+export function createTaskLocalReminderPowerSync(
+  db: IElectronDatabase,
+  options: TaskLocalReminderOptions,
+) {
+  const { identityId } = options;
+  const desktopPolicy = createDesktopTaskLocalReminderPolicy(identityId);
+  return createDesktopDurableReminderParticipant<TimeContext, TaskReminderScheduledPayload>(db, {
+    ...options,
+    kind: 'task',
+    cutoverId: options.cutoverId ?? desktopPolicy.cutoverId,
+    readSyncedCutover: options.readSyncedCutover ?? desktopPolicy.readSyncedCutover,
+    consumption: options.consumption ?? desktopPolicy.consumption,
     readTime: () => options.userTimeContextPort.getUserTimeContext(identityId),
     project(tx, localCutoverAt, time) {
       const source = createTaskScheduleProjectionSource({

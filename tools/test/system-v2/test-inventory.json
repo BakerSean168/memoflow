@@ -8128,6 +8128,16 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/goal/src/server/infrastructure/goal-local-reminder.mobile.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/goal/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/goal/vitest.config.ts"
+      ]
+    },
+    {
       "path": "packages/goal/src/server/infrastructure/goal-profile-import.integration.test.ts",
       "primarySuite": "integration",
       "collectors": [
@@ -12186,6 +12196,16 @@
       ]
     },
     {
+      "path": "packages/task/src/server/infrastructure/task-local-reminder.mobile.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/task/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/task/vitest.config.ts"
+      ]
+    },
+    {
       "path": "packages/task/src/server/infrastructure/task-plan-settlement.integration.test.ts",
       "primarySuite": "integration",
       "collectors": [
@@ -13387,7 +13407,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 100
+      "fileCount": 101
     },
     {
       "id": "packages/goal/vitest.mappers.config.ts",
@@ -13457,7 +13477,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 83
+      "fileCount": 84
     },
     {
       "id": "packages/task/vitest.mappers.config.ts",
@@ -13992,7 +14012,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 100
+      "fileCount": 101
     },
     {
       "id": "packages/host-runtime/vitest.config.ts",
@@ -14279,7 +14299,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 83
+      "fileCount": 84
     },
     {
       "id": "packages/time/vitest.config.ts",
@@ -14719,6 +14739,7 @@
       "packages/goal/src/server/infrastructure/adapters/prisma/mappers/prisma-wallet.mapper.spec.ts",
       "packages/goal/src/server/infrastructure/adapters/prisma/mappers/prisma-weight-snapshot-mapper.additional.spec.ts",
       "packages/goal/src/server/infrastructure/adapters/prisma/mappers/prisma-weight-snapshot-mapper.spec.ts",
+      "packages/goal/src/server/infrastructure/goal-local-reminder.mobile.spec.ts",
       "packages/goal/src/server/infrastructure/goal-reminder-fire.handler.spec.ts",
       "packages/goal/src/server/infrastructure/schedule-projection-source.spec.ts",
       "packages/goal/src/server/transport/__tests__/goal-transport-mapper.spec.ts",
@@ -14929,6 +14950,7 @@
       "packages/task/src/server/infrastructure/schedule-source-ownership.surface.spec.ts",
       "packages/task/src/server/infrastructure/task-goal-outbox-runtime.spec.ts",
       "packages/task/src/server/infrastructure/task-goal-outbox.test.ts",
+      "packages/task/src/server/infrastructure/task-local-reminder.mobile.spec.ts",
       "packages/task/src/server/transport/__tests__/task-occurrence.controller.test.ts",
       "packages/task/src/server/transport/__tests__/task-plan.controller.test.ts",
       "packages/task/src/server/transport/__tests__/task-transport-parity.spec.ts",
@@ -14940,7 +14962,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1249,
+    "unit": 1251,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,
