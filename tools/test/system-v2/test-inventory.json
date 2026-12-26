@@ -3050,6 +3050,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/offline/reminder-ownership.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/pairing-credential-store.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -8934,6 +8942,16 @@
       ]
     },
     {
+      "path": "packages/notification/src/server/infrastructure/adapters/powersync/mobile-reminder-notification-port.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/notification/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/notification/vitest.config.ts"
+      ]
+    },
+    {
       "path": "packages/notification/src/server/infrastructure/adapters/powersync/power-sync-notification-reliable.adapter.test.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13526,7 +13544,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 41
+      "fileCount": 42
     },
     {
       "id": "packages/routine/vitest.config.ts",
@@ -13956,7 +13974,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 56
+      "fileCount": 57
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14180,7 +14198,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 41
+      "fileCount": 42
     },
     {
       "id": "packages/operations-contracts/vitest.config.ts",
@@ -14876,6 +14894,7 @@
       "packages/notification/src/server/infrastructure/adapters/powersync/__tests__/notification-powersync-rows-affected.spec.ts",
       "packages/notification/src/server/infrastructure/adapters/powersync/__tests__/notification-powersync.closure-checker.spec.ts",
       "packages/notification/src/server/infrastructure/adapters/powersync/__tests__/notification-requested-writer.powersync.spec.ts",
+      "packages/notification/src/server/infrastructure/adapters/powersync/mobile-reminder-notification-port.spec.ts",
       "packages/notification/src/server/infrastructure/adapters/powersync/power-sync-notification-reliable.adapter.test.ts",
       "packages/notification/src/server/infrastructure/adapters/prisma/__tests__/notification-ownership.surface.spec.ts",
       "packages/notification/src/server/infrastructure/adapters/prisma/__tests__/notification-preference-ownership.surface.spec.ts",
@@ -15061,7 +15080,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1261,
+    "unit": 1263,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,

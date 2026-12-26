@@ -26,6 +26,12 @@ export {
   createNotificationScheduleNotificationPort,
   type CreateNotificationScheduleNotificationPortDeps,
 } from '../server/infrastructure/schedule-notification-port';
+export {
+  createMobileReminderNotificationPort,
+  revokeScopedNotification,
+  type CreateMobileReminderNotificationPortOptions,
+  type MobileReminderNotificationScope,
+} from '../server/infrastructure/adapters/powersync/mobile-reminder-notification-port';
 export type { ScheduleNotificationPort } from '../schedule-execution/index';
 export {
   createNotificationDurableRuntime,

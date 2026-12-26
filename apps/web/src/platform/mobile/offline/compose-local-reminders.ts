@@ -1,5 +1,12 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
-import type { NotificationRequestedWriterPort } from '@memoflow/notification-contracts';
+import type {
+  DesktopLocalNotificationPort,
+  NotificationRequestedWriterPort,
+} from '@memoflow/notification-contracts';
+import {
+  createMobileReminderNotificationPort,
+  type MobileReminderNotificationScope,
+} from '@memoflow/notification/mobile';
 import {
   createDurableLocalRoutineRuntime,
   createInMemoryRoutineRuntimeContextStore,
@@ -11,6 +18,12 @@ import {
 } from '@memoflow/routine/mobile';
 import type { RecurrenceEnginePort } from '@memoflow/time';
 import { ROUTINE_WATCH_TABLES } from './compose-routine';
+import {
+  composeMobileReminderAllowance,
+  createMobileReminderOwnershipPolicy,
+  createRoutineReminderValidityChecker,
+  type MobileReminderOwnershipPolicy,
+} from './reminder-ownership';
 
 class ScanAbortedError extends Error {
   constructor() {
@@ -40,11 +53,27 @@ export interface ComposeLocalRemindersOptions {
   readonly subscribeRoutineChanges?: (listener: () => void) => () => void;
   /** Non-Routine owners sharing the single foreground sweep. */
   readonly participants?: readonly DurableLocalSweepParticipant[];
+  /**
+   * Device-local ownership scope & policy (#1689 F5-c).
+   * Defaults to device-local ownership scoped to `(profile, initialIdentity)`.
+   */
+  readonly profile?: string;
+  readonly isGuest?: boolean;
+  readonly ownershipPolicy?: MobileReminderOwnershipPolicy;
+  readonly notificationScope?: MobileReminderNotificationScope;
+  readonly notificationPort?: DesktopLocalNotificationPort;
+  readonly taskAllowsNotification?: (
+    identityId: string,
+    idempotencyKey: string,
+  ) => Promise<boolean>;
+  readonly goalAllowsNotification?: (
+    identityId: string,
+    idempotencyKey: string,
+  ) => Promise<boolean>;
   /** Foreground activity state; defaults to active while started. */
   readonly isActive?: () => boolean;
   /**
-   * Optional multi-device ownership gate. Multi-device ownership policy is
-   * intentionally undecided in this slice and remains host-configurable.
+   * Optional ownership gate layered on top of the device-local ownership policy.
    */
   readonly isOwned?: () => boolean;
   readonly now?: () => number;
@@ -57,6 +86,9 @@ export interface ComposeLocalRemindersOptions {
 
 export interface LocalRemindersRuntime {
   readonly isStarted: boolean;
+  readonly ownershipPolicy: MobileReminderOwnershipPolicy;
+  readonly notificationPort: DesktopLocalNotificationPort;
+  allowsNotification(identityId: string, idempotencyKey: string): Promise<boolean>;
   start(): Promise<void>;
   wake(at?: number): Promise<void>;
   stop(): Promise<void>;
@@ -76,6 +108,33 @@ export function composeLocalReminders(
     options.runtimeContextStore ?? createInMemoryRoutineRuntimeContextStore();
   const isActive = options.isActive ?? (() => true);
   const isOwned = options.isOwned ?? (() => true);
+  const ownershipPolicy =
+    options.ownershipPolicy ??
+    createMobileReminderOwnershipPolicy({
+      identityId: options.getIdentityId().trim(),
+      profile: options.profile,
+      isGuest: options.isGuest,
+      getCurrentIdentityId: options.getIdentityId,
+      now: options.now,
+    });
+  const notificationPort =
+    options.notificationPort ??
+    createMobileReminderNotificationPort(options.db, {
+      scope: options.notificationScope ?? 'shared',
+      requestedWriter: options.notificationRequestedWriter,
+    });
+  const routineAllowsNotification = createRoutineReminderValidityChecker({
+    db: options.db,
+    ownershipPolicy,
+    runtimeContextStore,
+    now: options.now,
+  });
+  const allowsNotification = composeMobileReminderAllowance({
+    ownershipPolicy,
+    taskAllowsNotification: options.taskAllowsNotification,
+    goalAllowsNotification: options.goalAllowsNotification,
+    routineAllowsNotification,
+  });
   const reportScanFailure = (failure: DurableLocalRoutineScanFailure): void => {
     if (isAbortOnlyFailure(failure.error)) return;
     if (options.onScanFailure) {
@@ -94,15 +153,27 @@ export function composeLocalReminders(
   let inFlightStop: Promise<void> | null = null;
   let sessionGeneration = 0;
 
-  const readIdentity = (): string => (disposed ? '' : options.getIdentityId().trim());
-  const canAdmit = (): boolean =>
-    !disposed && started && isActive() && isOwned() && Boolean(readIdentity());
+  const readIdentity = (): string => {
+    if (disposed) return '';
+    const current = options.getIdentityId().trim();
+    if (!current) return '';
+    if (ownershipPolicy.identityId && current !== ownershipPolicy.identityId) {
+      ownershipPolicy.close();
+      return '';
+    }
+    return current;
+  };
+  const canAdmit = (): boolean => {
+    if (disposed || !started || !isActive() || !isOwned()) return false;
+    const current = readIdentity();
+    return Boolean(current) && ownershipPolicy.isOwned(current);
+  };
   const isSessionCurrent = (generation: number, signal: AbortSignal): boolean =>
     !disposed && started && generation === sessionGeneration && !signal.aborted;
 
   const materializer = createRoutineLocalOccurrenceMaterializer({
     db: options.db,
-    notificationRequestedWriter: options.notificationRequestedWriter,
+    notificationRequestedWriter: notificationPort,
   });
 
   const wrappedParticipants: DurableLocalSweepParticipant[] = (options.participants ?? []).map(
@@ -223,7 +294,10 @@ export function composeLocalReminders(
   }
 
   function shutdown(permanent: boolean): Promise<void> {
-    if (permanent) disposed = true;
+    if (permanent) {
+      disposed = true;
+      ownershipPolicy.close();
+    }
     const alreadyStopped =
       !started && !attached && !sessionAbort && !unsubscribeChanges && !inFlightStart;
     if (alreadyStopped && inFlightStop) return inFlightStop;
@@ -298,6 +372,9 @@ export function composeLocalReminders(
     get isStarted() {
       return durableLocalRuntime.isStarted;
     },
+    ownershipPolicy,
+    notificationPort,
+    allowsNotification,
     start,
     wake,
     stop() {

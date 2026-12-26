@@ -1252,6 +1252,9 @@ importers:
       '@memoflow/relation':
         specifier: workspace:*
         version: link:../../packages/relation
+      '@memoflow/reliable-messaging-contracts':
+        specifier: workspace:*
+        version: link:../../packages/reliable-messaging-contracts
       '@memoflow/repository-client':
         specifier: workspace:*
         version: link:../../packages/repository-client
@@ -1297,6 +1300,9 @@ importers:
       '@memoflow/ui-vue-shadcn':
         specifier: workspace:*
         version: link:../../packages/ui-vue-shadcn
+      '@memoflow/utils':
+        specifier: workspace:*
+        version: link:../../packages/utils
       '@powersync/capacitor':
         specifier: 0.10.3
         version: 0.10.3(patch_hash=0f2e2a5cf81021d40299ed95397643b0859ab35418e22b61cd1df2c12229b079)(@capacitor-community/sqlite@9.0.0(@capacitor/core@9.2.0))(@capacitor/core@9.2.0)(@powersync/common@2.5.1)(@powersync/web@2.7.2)
@@ -1355,9 +1361,6 @@ importers:
       '@memoflow/test-utils':
         specifier: workspace:*
         version: link:../../packages/test-utils
-      '@memoflow/utils':
-        specifier: workspace:*
-        version: link:../../packages/utils
       msw:
         specifier: 2.15.0
         version: 2.15.0(@types/node@24.13.3)(@typescript/typescript6@6.0.2)

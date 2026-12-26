@@ -3,6 +3,7 @@ import type {
   NotificationRequestedOutboxInput,
   NotificationRequestedWriterPort,
 } from '@memoflow/notification-contracts';
+import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import {
   buildRoutineOccurrenceKey,
   createTemporaryOverride,
@@ -498,4 +499,114 @@ it('closes admission, unsubscribes, waits for in-flight scans and ignores late c
   expect(ctx.occurrenceRows()).toEqual([]);
   expect(ctx.enqueued).toEqual([]);
   expect(ctx.failures).toEqual([]);
+});
+
+it('stops the old production chain after closing ownership while allowing non-reminder notifications', async () => {
+  const ctx = setup({ initialTime: DUE_TIME });
+  insertRoutine(ctx.sql, { id: 'routine-close', name: 'Read' });
+
+  await ctx.scanner.start();
+  await ctx.scanner.wake();
+  expect(ctx.enqueued).toHaveLength(1);
+  const routineKey = ctx.enqueued[0]!.envelope.idempotencyKey;
+  const nonReminderKey = buildIdempotencyKeyString({
+    identityId: OWNER,
+    source: 'notification',
+    occurrenceKey: 'system-notice-1',
+  });
+
+  expect(await ctx.scanner.allowsNotification(OWNER, routineKey)).toBe(true);
+  expect(await ctx.scanner.allowsNotification(OWNER, nonReminderKey)).toBe(true);
+
+  ctx.scanner.ownershipPolicy.close();
+  insertRoutine(ctx.sql, { id: 'routine-after-close', name: 'Walk' });
+  await ctx.scanner.wake(DUE_TIME + 1_000);
+
+  expect(ctx.enqueued).toHaveLength(1);
+  expect(await ctx.scanner.allowsNotification(OWNER, routineKey)).toBe(false);
+  expect(await ctx.scanner.allowsNotification(OWNER, nonReminderKey)).toBe(true);
+});
+
+it('prevents the old identity scanner from writing into a newly switched account', async () => {
+  const otherOwner = 'IdentityId_550e8400-e29b-41d4-a716-446655440002';
+  const fixture = createPowerSyncSqliteFixture();
+  onTestFinished(() => fixture.close());
+  let currentIdentity = OWNER;
+  const fakeWriter = createFakeWriter();
+  const scanner = composeLocalReminders({
+    db: fixture.db,
+    getIdentityId: () => currentIdentity,
+    notificationRequestedWriter: fakeWriter.writer,
+    now: () => DUE_TIME,
+    setInterval: vi.fn(
+      () => ({ unref: vi.fn() }) as unknown as ReturnType<typeof globalThis.setInterval>,
+    ) as unknown as typeof globalThis.setInterval,
+    clearInterval: vi.fn() as unknown as typeof globalThis.clearInterval,
+  });
+  onTestFinished(() => scanner.dispose());
+
+  // Switch active identity from OWNER -> otherOwner before scanning.
+  currentIdentity = otherOwner;
+  fixture.sql
+    .prepare(
+      `INSERT INTO routine_definitions
+        (id, identity_id, name, description, enabled, trigger_json, activated_at, version, created_at, updated_at)
+       VALUES ('routine-b', ?, 'Other', null, 1, ?, ?, 1, ?, ?)`,
+    )
+    .run(
+      otherOwner,
+      JSON.stringify(dailyTrigger()),
+      new Date(BASE_TIME).toISOString(),
+      new Date(BASE_TIME).toISOString(),
+      new Date(BASE_TIME).toISOString(),
+    );
+
+  await scanner.start();
+  await scanner.wake();
+
+  expect(fakeWriter.enqueued).toEqual([]);
+  expect(scanner.ownershipPolicy.isOwned(OWNER)).toBe(false);
+  expect(scanner.ownershipPolicy.isOwned(otherOwner)).toBe(false);
+});
+
+it('skips duplicate enqueue when a Notification Fact already exists on restart', async () => {
+  const ctx = setup({ initialTime: DUE_TIME });
+  const expectedKey = buildRoutineOccurrenceKey('routine-fact', asInstant(DUE_TIME));
+  const idempotencyKey = buildIdempotencyKeyString({
+    identityId: OWNER,
+    source: 'routine',
+    occurrenceKey: expectedKey,
+  });
+  insertRoutine(ctx.sql, { id: 'routine-fact', name: 'Journal' });
+  ctx.sql
+    .prepare(
+      `INSERT INTO notifications
+        (id, identity_id, workflow_key, topic, idempotency_key, title, content, type, category,
+         created_at, updated_at)
+       VALUES ('fact-existing', ?, 'routine.intervention', 'routine.intervention', ?, 'Journal', 'Write',
+               'Reminder', 'Reminder', ?, ?)`,
+    )
+    .run(OWNER, idempotencyKey, new Date(DUE_TIME).toISOString(), new Date(DUE_TIME).toISOString());
+
+  await ctx.scanner.start();
+  await ctx.scanner.wake();
+
+  expect(ctx.enqueued).toEqual([]);
+  expect(ctx.occurrenceRows()).toHaveLength(1);
+});
+
+it('rolls back occurrence materialization when notification enqueue fails', async () => {
+  const ctx = setup({
+    initialTime: DUE_TIME,
+    onEnqueue: () => {
+      throw new Error('enqueue failed');
+    },
+  });
+  insertRoutine(ctx.sql, { id: 'routine-rollback', name: 'Meditate' });
+
+  await ctx.scanner.start();
+
+  expect(ctx.occurrenceRows()).toEqual([]);
+  expect(ctx.enqueued).toEqual([]);
+  expect(ctx.failures.length).toBeGreaterThanOrEqual(1);
 });
