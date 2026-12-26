@@ -79,6 +79,20 @@ function openHttps(url: string) {
 }
 
 /**
+ * How long the workspace has to stay mounted before the native view is shown.
+ *
+ * The embedded SPA re-renders right after its bootstrap (routing, hydration,
+ * client settings), so the first mount can be gone again a tick later; showing
+ * the native view then leaves the empty "设置 → AI" surface of #1929. The window
+ * is short because the surface is still hidden and nothing else waits on it.
+ */
+export const READINESS_STABLE_MS = 400;
+/** Sampling interval of the readiness gate. */
+const READINESS_SAMPLE_MS = 50;
+/** Upper bound on the whole gate, unchanged from the previous implementation. */
+const READINESS_TIMEOUT_MS = 30_000;
+
+/**
  * Page-side readiness probe for one embedded T3 workspace, evaluated inside the
  * view that is still hidden.
  *
@@ -86,26 +100,39 @@ function openHttps(url: string) {
  * embedded SPA re-renders right after its bootstrap (routing, hydration, client
  * settings), so a one-shot observer latches on a transient mount and the native
  * view is then shown over a document that no longer renders that workspace —
- * the empty "设置 → AI" surface reported in #1929. Require two consecutive
- * samples that agree the workspace is mounted *with a non-zero box*, which also
- * rejects a mounted but collapsed mount point.
+ * the empty "设置 → AI" surface reported in #1929. The workspace therefore has to
+ * stay mounted for {@link READINESS_STABLE_MS}, and while the document is
+ * measurable it also has to keep a non-zero box, which rejects a mounted but
+ * collapsed mount point.
  *
  * Sampling uses timers, never animation frames: the view is hidden until it is
  * shown, and a hidden or occluded page produces no frames, so anything driven
  * by `requestAnimationFrame` would never settle here.
  */
-export function workspaceReadiness(selector: string) {
+function workspaceReadiness(selector: string) {
   return `const readiness = new Promise((resolve) => {
     const selector = ${JSON.stringify(selector)};
+    const step = ${READINESS_SAMPLE_MS};
+    // The first sample counts immediately, so the window needs one extra sample
+    // to span the whole stability interval.
+    const stable = ${Math.ceil(READINESS_STABLE_MS / READINESS_SAMPLE_MS) + 1};
     let hits = 0;
+    let state = 'splash';
     let done = false;
     let timer;
-    const present = () => {
-      if (document.getElementById('boot-shell')) return false;
+    // A hidden view has no layout size until Chromium sizes it, so a zero box
+    // there proves nothing about the workspace. Judge the box only when the
+    // document itself is measurable; otherwise require the mount point to be
+    // attached and laid out (getClientRects), which is all that can be observed
+    // while the surface is still hidden.
+    const classify = () => {
+      if (document.getElementById('boot-shell')) return 'splash';
       const node = document.querySelector(selector);
-      if (!node) return false;
+      if (!node || !node.isConnected || node.getClientRects().length === 0) return 'absent';
+      const root = document.documentElement;
+      if (!root || root.clientWidth <= 0 || root.clientHeight <= 0) return 'unmeasured';
       const box = node.getBoundingClientRect();
-      return box.width > 0 && box.height > 0;
+      return box.width > 0 && box.height > 0 ? 'laid-out' : 'collapsed';
     };
     const finish = (value) => {
       if (done) return;
@@ -117,14 +144,36 @@ export function workspaceReadiness(selector: string) {
     const sample = () => {
       timer = undefined;
       if (done) return;
-      hits = present() ? hits + 1 : 0;
-      if (hits >= 2) return finish(true);
-      timer = setTimeout(sample, 50);
+      state = classify();
+      hits = state === 'laid-out' || state === 'unmeasured' ? hits + 1 : 0;
+      if (hits >= stable) return finish({ ready: true, state, samples: hits });
+      timer = setTimeout(sample, step);
     };
-    const deadline = setTimeout(() => finish(false), 30000);
+    const deadline = setTimeout(
+      () => finish({ ready: false, state, samples: hits }),
+      ${READINESS_TIMEOUT_MS},
+    );
     sample();
   });
 `;
+}
+
+/**
+ * The page script `prepare()` evaluates.
+ *
+ * It has to be self-invoking. An arrow function that is only *defined* never
+ * runs the gate, and `executeJavaScript` cannot serialize a function back, so
+ * `prepare()` rejected on every platform and no native surface was ever shown:
+ * that is the #1931 regression behind Nightly run 52002636895. The wrapper also
+ * keeps the gate's declarations out of the page's script scope, which matters
+ * because every `prepare()` of a reused page evaluates it again.
+ */
+export function workspaceReadinessScript(selector: string, controls = '') {
+  return `(() => {
+${controls}
+${workspaceReadiness(selector)}
+return readiness;
+})()`;
 }
 
 export function createViews(
@@ -334,7 +383,11 @@ export function createViews(
       window.dispatchEvent(new CustomEvent('t3code:local_storage_change', { detail: { key } }));
     })()`);
   }
-  async function prepare(surface: Layout['surface'], language?: Layout['language']) {
+  async function prepare(
+    surface: Layout['surface'],
+    language?: Layout['language'],
+    bounds?: Electron.Rectangle,
+  ) {
     if (disposed || !isCurrentProfile()) return;
     let page = pages.get(surface);
     if (!page) {
@@ -451,6 +504,10 @@ export function createViews(
         });
         bindReferences(web, owner.webContents, () => isActive(web), currentIdentity);
       }
+      // The readiness gate below measures the workspace node, so the still-hidden
+      // view is sized the way `show()` will size it. A view that never received
+      // bounds has a 0×0 document, where every box would measure zero.
+      if (bounds) page.setBounds(bounds);
       try {
         authenticated ??= connection.authenticate(web.session).catch((error) => {
           authenticated = undefined;
@@ -473,12 +530,21 @@ export function createViews(
           surface === 'chat'
             ? '[data-workspace-area="composer"], [contenteditable="true"]'
             : '[data-workspace-area="settings"]';
-        const ready = await web.executeJavaScript(`(() => {
-          ${surface === 'chat' ? installChatControls : ''}
-          ${workspaceReadiness(selector)}
-          return readiness;
-        })`);
-        if (!ready) throw new Error('AI workspace readiness timed out');
+        const outcome = (await web.executeJavaScript(
+          workspaceReadinessScript(selector, surface === 'chat' ? installChatControls : ''),
+        )) as { ready?: boolean; state?: string; samples?: number } | undefined;
+        if (!outcome?.ready)
+          throw new Error(
+            'AI workspace readiness timed out (' +
+              (outcome?.state ?? 'no-result') +
+              ' after ' +
+              (outcome?.samples ?? 0) +
+              ' samples)',
+          );
+        if (outcome.state === 'unmeasured')
+          console.warn('[t3-profile] T3 workspace mounted in a view without layout size', {
+            surface,
+          });
       } catch (error) {
         if (!disposed) closePage(surface, page);
         throw error;
@@ -591,7 +657,7 @@ export function registerT3ProfileIpc(
         );
         if (!clipped) target.hide();
         else {
-          await target.prepare(surface, input.data.language);
+          await target.prepare(surface, input.data.language, clipped);
           target.show(surface, clipped, current);
         }
       });
