@@ -68,7 +68,14 @@ import {
   createWebAccountAvatarStore,
   createWebCloudAvatarSyncStore,
 } from '@memoflow/app-vue/web-core';
-import { getResultHttpClient, handleWebSessionInvalid, webExpectedIdentity } from './http';
+import {
+  cleanupWebSession,
+  completeWebLogout,
+  getResultHttpClient,
+  handleWebSessionInvalid,
+  registerWebSessionCleanupCallback,
+  webExpectedIdentity,
+} from './http';
 import { getWebRuntime } from './mobile/runtime';
 import { createOfflineService } from './mobile/offline/offline-service';
 import { createWebPairingCredentialStore } from './mobile/pairing-credential-store';
@@ -700,21 +707,67 @@ export function installAppServices(app: App): void {
       }
     },
   });
+  // #1689 F2-b：旧身份资源清理回调注册到统一会话清理协调器。主动登出与
+  // 被动 401 都按同一 F2-a 顺序释放旧身份资源（离线运行时 → 实时源/通知/
+  // 缓存 → 配对状态 → 凭证 → 认证状态 → 导航）。
+  registerWebSessionCleanupCallback({
+    step: 'dispose-offline-runtime',
+    resource: 'offline-runtime',
+    run: async () => {
+      await shutdownMobileTaskOffline().catch(() => undefined);
+    },
+  });
+  registerWebSessionCleanupCallback({
+    step: 'dispose-realtime',
+    resource: 'mobile-notification',
+    run: () => {
+      mobileNotification.reset();
+    },
+  });
+  registerWebSessionCleanupCallback({
+    step: 'dispose-realtime',
+    resource: 'guest-merge',
+    run: () => {
+      activeMobileGuestMergeController?.handleIdentityChange();
+    },
+  });
+  registerWebSessionCleanupCallback({
+    step: 'dispose-realtime',
+    resource: 'server-state',
+    run: (context) => {
+      clearWebServerStateIdentity(context.previousIdentity.identityId ?? '');
+    },
+  });
+  registerWebSessionCleanupCallback({
+    step: 'clear-pairing',
+    resource: 'pairing-handshake',
+    run: () => {
+      pairingHandshake.disconnect();
+    },
+  });
+  registerWebSessionCleanupCallback({
+    step: 'clear-pairing',
+    resource: 't3-session',
+    run: () => {
+      t3SessionPort.invalidate?.();
+    },
+  });
+  // #1689 F2-b：PowerSync 连接收到服务端明确的 401（而非断网/超时/5xx）时，
+  // 通知统一清理协调器；事件携带旧身份时由 runtime 先行过滤，清理入口再按
+  // 观测身份比对，A 的迟到事件不会清除 B。
+  getMobileTaskOfflineRuntime()?.onSessionInvalid((event) => {
+    void cleanupWebSession({
+      observedIdentity: { identityId: event.identityId },
+      reason: 'unauthorized',
+    }).catch(() => undefined);
+  });
   app.provide(LOGOUT_HANDLER_KEY, async () => {
-    const authStore = useAuthenticationStore();
     const result = await authService.signOut();
     if (!result.ok && result.error.code !== 'UNAUTHORIZED' && result.error.code !== 'CONFLICT') {
       // 撤销失败（非会话已失效）：保留界面与身份，抛错供调用方提示重试，
       // 不再清界面报成功而服务端会话仍有效。
       throw result.error;
     }
-    if (!result.ok) await runtime.persistToken(null);
-    pairingHandshake.disconnect();
-    mobileNotification.reset();
-    activeMobileGuestMergeController?.handleIdentityChange();
-    await shutdownMobileTaskOffline().catch(() => undefined);
-    clearWebServerStateIdentity(authStore.getIdentityId ?? '');
-    authStore.reset();
-    window.location.replace('/auth');
+    await completeWebLogout();
   });
 }
