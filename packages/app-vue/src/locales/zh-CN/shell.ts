@@ -336,6 +336,13 @@ export default {
       ai: 'AI 对话',
       business: '业务',
     },
+    notifications: {
+      summaryTitle: '收到 {count} 条新通知',
+      summaryBody: '点击查看通知收件箱',
+      deniedNotice: '系统通知未开启，之后将通过应用内提醒通知你',
+      openSettings: '去设置',
+      dismiss: '关闭提醒',
+    },
     knowledge: {
       entry: '知识库',
       title: '知识库',

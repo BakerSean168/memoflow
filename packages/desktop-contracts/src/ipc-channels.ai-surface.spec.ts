@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { AIChannels, AIStreamChannels } from './ipc-channels';
 
 describe('native T3 host channels', () => {
-  it('exposes view and settings intents without workflow polling or usage queries', () => {
+  it('exposes view control without workflow polling or usage queries', () => {
     expect(AIChannels.T3_VIEW).toBe('ai:t3:view');
-    expect(AIStreamChannels.T3_SETTINGS).toBe('ai:t3:settings');
+    // Settings live in T3's native settings pages; no shell handoff channel remains.
+    expect(AIStreamChannels).not.toHaveProperty('T3_SETTINGS');
     expect(AIChannels).not.toHaveProperty('RUNTIME_USAGE_GET');
     expect(AIChannels).not.toHaveProperty('RUNTIME_WORKFLOW_GET');
   });
