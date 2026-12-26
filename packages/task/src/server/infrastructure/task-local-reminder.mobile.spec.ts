@@ -4,7 +4,6 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { builtinModules } from 'node:module';
 import { PowerSyncDatabase } from '@powersync/node';
-import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import type { DesktopLocalNotificationPort } from '@memoflow/notification-contracts';
 import { parseIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import { derivePrefixedId } from '@memoflow/utils/shared';
@@ -119,6 +118,7 @@ describe('task local reminder mobile export and policy injection', () => {
   let dbPath: string;
 
   beforeEach(async () => {
+    const { PowerSyncAppSchema } = await import('@memoflow/powersync-schema');
     dbPath = path.join(os.tmpdir(), `memoflow-task-mobile-${randomUUID()}.db`);
     db = new PowerSyncDatabase({
       schema: PowerSyncAppSchema,

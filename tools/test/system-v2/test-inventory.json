@@ -3058,6 +3058,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/session-cleanup.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/t3/channel.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13238,6 +13246,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "tools/runtime/t3/mobile-web-session.test.mjs",
+      "primarySuite": "governance",
+      "collectors": [
+        "memoflow:test:governance"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "tools/runtime/t3/node-dist.test.mjs",
       "primarySuite": "governance",
       "collectors": [
@@ -13697,7 +13713,7 @@
       "type": "primary",
       "suite": "governance",
       "runner": "node-test",
-      "fileCount": 8
+      "fileCount": 9
     },
     {
       "id": "quality:test",
@@ -13858,7 +13874,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 47
+      "fileCount": 48
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14962,14 +14978,14 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1251,
+    "unit": 1252,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,
     "boundary-main": 21,
     "e2e": 36,
     "perf": 2,
-    "governance": 98
+    "governance": 99
   },
   "e2eGovernance": {
     "version": 2,
