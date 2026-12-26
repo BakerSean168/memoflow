@@ -376,6 +376,30 @@ describe('Windows main-window close lifecycle', () => {
     },
   );
 
+  it('records a wedged shell renderer next to its crashes', async () => {
+    // The packaged smoke only saw the shell stop answering its DOM probe
+    // (Nightly run 52014267523); the main-process log has to say the renderer
+    // itself went unresponsive instead of staying silent.
+    const main = await open();
+    const output: string[] = [];
+    const sink =
+      (tag: string) =>
+      (...args: unknown[]) =>
+        output.push(tag + ' ' + JSON.stringify(args));
+    const log = vi.spyOn(console, 'log').mockImplementation(sink('log'));
+    const info = vi.spyOn(console, 'info').mockImplementation(sink('info'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(sink('warn'));
+    const error = vi.spyOn(console, 'error').mockImplementation(sink('error'));
+    main.webContents.emit('unresponsive');
+    main.webContents.emit('responsive');
+    expect(output.join('\n')).toContain('Renderer process unresponsive');
+    expect(output.join('\n')).toContain('Renderer process responsive again');
+    log.mockRestore();
+    info.mockRestore();
+    warn.mockRestore();
+    error.mockRestore();
+  });
+
   it('releases the gate transition when the identity window fails to load', async () => {
     await open();
     const transition = manager.transitionToProfileAccessWindow();

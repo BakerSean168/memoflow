@@ -25,27 +25,59 @@ type NativeState = {
  * shell is exactly that, so those helpers can wait out their full action timeout
  * without ever sampling the DOM. Sampling here runs immediately, and a stalled
  * renderer is reported as evidence instead of a bare "waiting for locator".
+ *
+ * A `page.evaluate` that does not answer within the probe window is not yet
+ * proof that the renderer is wedged: a renderer whose timers are suspended
+ * still runs tasks but may deliver the reply late. Only a renderer that fails
+ * the main-process liveness check or leaves the probe unanswered is reported
+ * as `'unresponsive'`; one that answers without the slot is `'missing'`, which
+ * is what an unmounted slot looks like and must not be mistaken for a wedge.
  */
-async function readSlot(page: Page, selector: string): Promise<SlotBox | null | 'stalled'> {
+async function readSlot(
+  app: ElectronApplication,
+  page: Page,
+  selector: string,
+  shellId: number,
+): Promise<SlotBox | null | 'unresponsive'> {
+  const probe = page.evaluate((value) => {
+    const element = document.querySelector(value);
+    if (!element || !element.isConnected) return null;
+    const rect = element.getBoundingClientRect();
+    return {
+      x: rect.x,
+      y: rect.y,
+      width: rect.width,
+      height: rect.height,
+    };
+  }, selector);
+  void probe.catch(() => null);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const stalled = new Promise<'stalled'>((resolve) => {
-    timer = setTimeout(() => resolve('stalled'), PROBE_TIMEOUT_MS);
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => resolve('late'), PROBE_TIMEOUT_MS);
   });
   try {
-    return await Promise.race([
-      page.evaluate((value) => {
-        const element = document.querySelector(value);
-        if (!element || !element.isConnected) return null;
-        const rect = element.getBoundingClientRect();
-        return {
-          x: rect.x,
-          y: rect.y,
-          width: rect.width,
-          height: rect.height,
-        };
-      }, selector),
-      stalled,
-    ]);
+    const first = await Promise.race([probe, late]);
+    if (first !== 'late') return first;
+    // A `page.evaluate` reply from a live renderer is never lost: it is
+    // delivered when the renderer next processes IPC. A renderer that is
+    // merely throttled (macOS occludes the shell behind the native surface)
+    // still answers this second wait; one that never answers has genuinely
+    // stopped running, which is what the poll reports as not responding.
+    const alive = await app.evaluate(({ BrowserWindow }, webContentsId) => {
+      const web = BrowserWindow.getAllWindows()
+        .flatMap((win) => [win.webContents, ...win.contentView.children])
+        .map((child) =>
+          'webContents' in child
+            ? (child as Electron.WebContentsView).webContents
+            : (child as Electron.WebContents),
+        )
+        .find((candidate) => candidate.id === webContentsId);
+      return !!web && !web.isDestroyed();
+    }, shellId);
+    if (!alive) return 'unresponsive';
+    const second = await Promise.race([probe, late]);
+    if (second === 'late') return 'unresponsive';
+    return second;
   } finally {
     clearTimeout(timer);
   }
@@ -64,12 +96,18 @@ export async function expectT3Surface(
 ) {
   const selector = '[data-t3-surface="' + surface + '"]';
   const owner = await app.browserWindow(page);
+  const shellId = await app.evaluate(({ BrowserWindow }, url) => {
+    const match = BrowserWindow.getAllWindows()
+      .map((win) => win.webContents)
+      .find((web) => web.getURL() === url || web.getURL().startsWith(url + '#'));
+    return match?.id ?? -1;
+  }, page.url());
   let id = 0;
   await expect
     .poll(
       async () => {
-        const box = await readSlot(page, selector);
-        if (box === 'stalled') return 'shell renderer not responding';
+        const box = await readSlot(app, page, selector, shellId);
+        if (box === 'unresponsive') return 'shell renderer not responding';
         if (!box) return 'missing slot';
         if (box.width <= 0 || box.height <= 0) return { collapsed: box };
         const state = await app.evaluate(

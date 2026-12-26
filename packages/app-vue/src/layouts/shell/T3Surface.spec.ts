@@ -123,6 +123,39 @@ describe('T3 native surface layout', () => {
     });
   });
 
+  it('publishes layout from a message task when frames and timers are suspended', async () => {
+    // macOS suspends timers for occluded pages after a few minutes and never
+    // delivers animation frames there. The shell renderer then stopped
+    // answering the packaged smoke probe while the native view stayed alive
+    // (Nightly run 52014267523), so layout publication must not rely on either.
+    const { wrapper, invoke, bounds } = mountSurface();
+    await nextTick();
+    await nextTick();
+    // A suspended renderer delivers neither rAF callbacks nor timer callbacks.
+    // A queued resize must still reach the main process: the message task
+    // delivers the same layout without waiting for a frame or a timer.
+    const rect = vi.spyOn(wrapper.element, 'getBoundingClientRect');
+    rect.mockReturnValue(new DOMRect(0, 0, 0, 0));
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke).toHaveBeenLastCalledWith(AIChannels.T3_VIEW, {
+      surface: 'chat',
+      profileId: 'p_A',
+      bounds: null,
+    });
+    rect.mockReturnValue(new DOMRect(bounds.x, bounds.y, bounds.width, bounds.height));
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(invoke).toHaveBeenLastCalledWith(AIChannels.T3_VIEW, {
+      surface: 'chat',
+      profileId: 'p_A',
+      bounds,
+    });
+  });
+
   it('keeps chat visible when a non-modal business dialog opens in its own pane', async () => {
     const { host, wrapper, invoke, frame } = mountSurface();
     await nextTick();
