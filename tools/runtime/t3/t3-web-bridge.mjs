@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 // env.ts uses the mere presence of desktopBridge to enable the entire desktop runtime.
 // Keep Web mode and opt in only at these pinned call sites. Remote browsers retain Web defaults.
-export function t3WebBridge(web) {
+export function t3WebBridge(web, readSource = (id) => readFileSync(id, 'utf8')) {
   const files = new Map();
   function edit(file, ...changes) {
     const id = path.join(web, 'src', file).replaceAll('\\', '/');
@@ -91,10 +92,13 @@ export function t3WebBridge(web) {
   return {
     name: 'memoflow-t3-web-bridge',
     enforce: 'pre',
-    transform(source, id) {
-      const changes = files.get(id.replaceAll('\\', '/'));
+    // Patch in `load` rather than `transform`: upstream `@generaltranslation/compiler`
+    // rewrites multi-line `msg(...)` blocks in `transform` before our anchors run.
+    load(id) {
+      const cleanId = id.replaceAll('\\', '/');
+      const changes = files.get(cleanId);
       if (!changes) return;
-      source = source.replaceAll('\r\n', '\n');
+      let source = readSource(cleanId).replaceAll('\r\n', '\n');
       for (const [from, to] of changes) {
         if (source.split(from).length !== 2) throw new Error('T3 bridge drift: ' + id + ' ' + from);
         source = source.replace(from, () => to);

@@ -43,7 +43,9 @@ const { build: buildWeb } = await import(pathToFileURL(vitePath).href);
 const previous = process.cwd();
 try {
   process.chdir(web);
-  await buildWeb({ root: web, plugins: [referencePlugin(web), t3WebBridge(web)] });
+  const references = referencePlugin(web);
+  const bridge = t3WebBridge(web, (id) => references.load(id) ?? readFileSync(id, 'utf8'));
+  await buildWeb({ root: web, plugins: [bridge, references] });
 } finally {
   process.chdir(previous);
 }
