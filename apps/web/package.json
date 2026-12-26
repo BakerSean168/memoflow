@@ -6,7 +6,6 @@
   "devDependencies": {
     "@faker-js/faker": "10.6.0",
     "@memoflow/test-utils": "workspace:*",
-    "@memoflow/utils": "workspace:*",
     "msw": "2.15.0",
     "pg": "8.23.0",
     "shadcn": "4.21.0",
@@ -62,8 +61,10 @@
     "@memoflow/desktop-contracts": "workspace:*",
     "@memoflow/time": "workspace:*",
     "@memoflow/powersync-schema": "workspace:*",
+    "@memoflow/reliable-messaging-contracts": "workspace:*",
     "@memoflow/task": "workspace:*",
     "@memoflow/task-workspace-contracts": "workspace:*",
+    "@memoflow/utils": "workspace:*",
     "@capacitor-community/sqlite": "9.0.0",
     "@capacitor/core": "9.2.0",
     "@powersync/capacitor": "0.10.3",
