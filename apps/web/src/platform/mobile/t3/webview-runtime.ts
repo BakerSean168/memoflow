@@ -167,7 +167,8 @@ export function createMobileT3WebViewRuntime(
   options: MobileT3WebViewRuntimeOptions = {},
 ): MobileT3WebViewRuntime {
   const legacyStore = options.legacyStore ?? null;
-  const rawBridge = options.webview !== undefined ? options.webview : resolveNativeT3WebViewBridge();
+  const rawBridge =
+    options.webview !== undefined ? options.webview : resolveNativeT3WebViewBridge();
   const listeners = new Set<(snapshot: MobileT3WebViewLifecycleSnapshot) => void>();
 
   let disposed = false;
@@ -246,9 +247,7 @@ export function createMobileT3WebViewRuntime(
     return next;
   }
 
-  async function clearMatchingInvite(
-    context: PairingInviteDiversionContext,
-  ): Promise<void> {
+  async function clearMatchingInvite(context: PairingInviteDiversionContext): Promise<void> {
     if (!legacyStore || !context.isCurrent() || context.signal.aborted) return;
     let stored: PairingSecretRecord | null;
     try {
