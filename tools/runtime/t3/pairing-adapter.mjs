@@ -7,6 +7,9 @@
 
 export const LOOPBACK_HOST = '127.0.0.1';
 export const REMOTE_WILDCARD_HOST = '0.0.0.0';
+export const PAIRING_LINK_SUBJECT = 'one-time-token';
+export const DESKTOP_BOOTSTRAP_SUBJECT = 'desktop-bootstrap';
+export const BROWSER_SESSION_METHOD = 'browser-session-cookie';
 
 /**
  * Exact AuthStandardClientScopes from the pinned T3 contracts. Pairing grants
@@ -182,6 +185,68 @@ function normalizeScopeList(value) {
   return value.filter((scope) => typeof scope === 'string');
 }
 
+function normalizeClientMetadata(value) {
+  if (!value || typeof value !== 'object') return Object.freeze({});
+  const metadata = {};
+  for (const field of ['label', 'ipAddress', 'userAgent', 'deviceType', 'os', 'browser']) {
+    if (typeof value[field] === 'string' && value[field].trim().length > 0) {
+      metadata[field] = value[field];
+    }
+  }
+  return Object.freeze(metadata);
+}
+
+/**
+ * Upstream T3 tags paired browser sessions created from a one-time pairing
+ * token with `method: 'browser-session-cookie'` and `subject: 'one-time-token'`.
+ * Desktop local sessions use `subject: 'desktop-bootstrap'` and must never be
+ * treated as remote paired browser sessions.
+ */
+export function isRemoteBrowserClientSession(session) {
+  return (
+    Boolean(session) &&
+    typeof session === 'object' &&
+    session.method === BROWSER_SESSION_METHOD &&
+    session.subject === PAIRING_LINK_SUBJECT &&
+    session.current !== true
+  );
+}
+
+function normalizeClientSessionRow(row, binding) {
+  if (!row || typeof row !== 'object') throw new Error('Invalid client session');
+  const sessionId = requireString(row.sessionId, 'client session id');
+  const subject = requireString(row.subject, 'client session subject');
+  const method = requireString(row.method, 'client session method');
+  const scopes = normalizeScopeList(row.permissions !== undefined ? row.permissions : row.scopes);
+  const issuedAt = toIsoString(row.issuedAt);
+  const expiresAt = toIsoString(row.expiresAt);
+  const lastConnectedAt =
+    row.lastConnectedAt === null || row.lastConnectedAt === undefined
+      ? null
+      : toIsoString(row.lastConnectedAt);
+  const connected = row.connected === true;
+  const current = row.current === true;
+  const isBrowserSession = method === BROWSER_SESSION_METHOD;
+  const isRemoteBrowserSession = isRemoteBrowserClientSession({ method, subject, current });
+  return {
+    sessionId,
+    subject,
+    method,
+    scopes: Object.freeze(scopes),
+    client: normalizeClientMetadata(row.client),
+    issuedAt,
+    expiresAt,
+    lastConnectedAt,
+    connected,
+    current,
+    isBrowserSession,
+    isRemoteBrowserSession,
+    profileId: binding.profileId,
+    identityId: binding.identityId,
+    environmentId: binding.environmentId,
+  };
+}
+
 function normalizeGrantRow(row, binding) {
   if (!row || typeof row !== 'object') throw new Error('Invalid pairing link');
   // `permissions` is the complete set; `scopes` is the legacy compatibility
@@ -332,7 +397,26 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
     return exchangedSessions.get(grantId) ?? null;
   }
 
+  async function listClientSessions() {
+    assertUnlocked();
+    if (typeof upstream.listClientSessions !== 'function') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'Pairing upstream does not support listing client sessions',
+      );
+    }
+    const rows = await upstream.listClientSessions();
+    if (!Array.isArray(rows)) {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid client session list',
+      );
+    }
+    return rows.map((row) => normalizeClientSessionRow(row, normalizedBinding));
+  }
+
   async function revokeClientSession(sessionId) {
+    assertUnlocked();
     if (typeof upstream.revokeClientSession !== 'function') {
       throw new PairingAdapterError(
         'PAIRING_UPSTREAM_INVALID',
@@ -347,7 +431,12 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
         'T3 returned an invalid revoke result',
       );
     }
-    if (revoked) revokedSessions.add(sid);
+    if (revoked) {
+      revokedSessions.add(sid);
+      for (const [grantId, mappedSessionId] of exchangedSessions) {
+        if (mappedSessionId === sid) exchangedSessions.delete(grantId);
+      }
+    }
     return revoked;
   }
 
@@ -406,9 +495,55 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
     return revoked;
   }
 
+  async function revokeRemoteBrowserSessionsInternal(skipSessionIds = new Set()) {
+    let revoked = 0;
+    let failed = 0;
+    if (
+      typeof upstream.listClientSessions !== 'function' ||
+      typeof upstream.revokeClientSession !== 'function'
+    ) {
+      return { revoked, failed };
+    }
+    try {
+      const sessions = await upstream.listClientSessions();
+      if (!Array.isArray(sessions)) {
+        return { revoked, failed: failed + 1 };
+      }
+      for (const session of sessions) {
+        if (!isRemoteBrowserClientSession(session)) continue;
+        const sid = session.sessionId;
+        if (typeof sid !== 'string' || sid.length === 0) {
+          failed += 1;
+          continue;
+        }
+        if (skipSessionIds.has(sid)) continue;
+        skipSessionIds.add(sid);
+        try {
+          if ((await upstream.revokeClientSession(sid)) === true) {
+            revoked += 1;
+            revokedSessions.add(sid);
+          } else {
+            failed += 1;
+          }
+        } catch {
+          failed += 1;
+        }
+      }
+    } catch {
+      failed += 1;
+    }
+    return { revoked, failed };
+  }
+
+  async function revokeRemoteBrowserSessions() {
+    assertUnlocked();
+    return revokeRemoteBrowserSessionsInternal();
+  }
+
   async function revokeUnfinishedGrants() {
     let revoked = 0;
     let failed = 0;
+    const revokedSessionIds = new Set();
     try {
       const rows = await upstream.listActive();
       if (!Array.isArray(rows)) {
@@ -417,12 +552,15 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
         // Sessions exchanged from links that are gone (consumed) must be
         // revoked too: the link row no longer lists them, but the client
         // session it minted stays alive until revoked here.
-        const activeIds = new Set(rows.map((row) => row?.id));
         for (const [linkId, sessionId] of [...exchangedSessions]) {
           if (typeof upstream.revokeClientSession !== 'function') continue;
           try {
             const sessionRevoked = await upstream.revokeClientSession(sessionId);
-            if (sessionRevoked === true) revoked += 1;
+            if (sessionRevoked === true) {
+              revoked += 1;
+              revokedSessions.add(sessionId);
+            }
+            revokedSessionIds.add(sessionId);
             exchangedSessions.delete(linkId);
           } catch {
             failed += 1;
@@ -444,7 +582,8 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
     } catch {
       failed += 1;
     }
-    return { revoked, failed };
+    const remoteReport = await revokeRemoteBrowserSessionsInternal(revokedSessionIds);
+    return { revoked: revoked + remoteReport.revoked, failed: failed + remoteReport.failed };
   }
 
   async function revokeAll() {
@@ -476,8 +615,10 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
     },
     createGrant,
     listGrants,
+    listClientSessions,
     revokeGrant,
     revokeAll,
+    revokeRemoteBrowserSessions,
     dispose,
     registerExchangedSession,
     sessionIdForGrant,
@@ -502,6 +643,8 @@ export function createLockedUpstreamPairingTransport({
   expectedEnvironmentId,
   fetchImpl = globalThis.fetch,
   listActiveImpl,
+  listClientSessionsImpl,
+  listAccessSnapshotImpl,
   now = () => Date.now(),
 } = {}) {
   requireString(httpBaseUrl, 'httpBaseUrl');
@@ -654,16 +797,37 @@ export function createLockedUpstreamPairingTransport({
     };
   }
 
-  async function listActive() {
+  async function fetchAccessSnapshot() {
     assertOpen();
     const token = await ensureBearer();
-    const rows = await (listActiveImpl ?? defaultListActiveViaLockedRpc)({
+    const snapshot = await (listAccessSnapshotImpl ?? defaultFetchAccessSnapshotViaLockedRpc)({
       httpBaseUrl: baseUrl.origin,
       bearerToken: token,
       expectedEnvironmentId,
       signal: controller.signal,
       fetchImpl,
     });
+    if (!snapshot || typeof snapshot !== 'object') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid access snapshot',
+      );
+    }
+    return snapshot;
+  }
+
+  async function listActive() {
+    assertOpen();
+    const token = await ensureBearer();
+    const rows = listActiveImpl
+      ? await listActiveImpl({
+          httpBaseUrl: baseUrl.origin,
+          bearerToken: token,
+          expectedEnvironmentId,
+          signal: controller.signal,
+          fetchImpl,
+        })
+      : (await fetchAccessSnapshot()).pairingLinks;
     if (!Array.isArray(rows)) {
       throw new PairingAdapterError(
         'PAIRING_UPSTREAM_INVALID',
@@ -686,6 +850,69 @@ export function createLockedUpstreamPairingTransport({
         expiresAt: toIsoString(row.expiresAt),
       };
     });
+  }
+
+  async function listClientSessions() {
+    assertOpen();
+    const token = await ensureBearer();
+    const rows = listClientSessionsImpl
+      ? await listClientSessionsImpl({
+          httpBaseUrl: baseUrl.origin,
+          bearerToken: token,
+          expectedEnvironmentId,
+          signal: controller.signal,
+          fetchImpl,
+        })
+      : (await fetchAccessSnapshot()).clientSessions;
+    if (!Array.isArray(rows)) {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid client session list',
+      );
+    }
+    return rows.map((row) => {
+      if (!row || typeof row !== 'object') throw new Error('Invalid client session');
+      const scopes = normalizeScopeList(
+        row.permissions !== undefined ? row.permissions : row.scopes,
+      );
+      return {
+        sessionId: requireString(row.sessionId, 'client session id'),
+        subject: requireString(row.subject, 'client session subject'),
+        method: requireString(row.method, 'client session method'),
+        scopes,
+        client: normalizeClientMetadata(row.client),
+        issuedAt: toIsoString(row.issuedAt),
+        expiresAt: toIsoString(row.expiresAt),
+        lastConnectedAt:
+          row.lastConnectedAt === null || row.lastConnectedAt === undefined
+            ? null
+            : toIsoString(row.lastConnectedAt),
+        connected: row.connected === true,
+        current: row.current === true,
+      };
+    });
+  }
+
+  async function revokeClientSession(sessionId) {
+    assertOpen();
+    const sid = requireString(sessionId, 'client session id');
+    const token = await ensureBearer();
+    const result = await requestJson('/api/auth/clients/revoke', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ sessionId: sid }),
+    });
+    if (!result || typeof result !== 'object' || typeof result.revoked !== 'boolean') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid client session revoke result',
+      );
+    }
+    return result.revoked;
   }
 
   async function revoke(id) {
@@ -722,7 +949,9 @@ export function createLockedUpstreamPairingTransport({
   return {
     issueOneTimeToken,
     listActive,
+    listClientSessions,
     revoke,
+    revokeClientSession,
     close,
     get environmentId() {
       return expectedEnvironmentId;
@@ -730,7 +959,7 @@ export function createLockedUpstreamPairingTransport({
   };
 }
 
-async function defaultListActiveViaLockedRpc(input) {
+async function defaultFetchAccessSnapshotViaLockedRpc(input) {
   const Effect = await import('effect/Effect');
   const Stream = await import('effect/Stream');
   const Socket = await import('@effect/platform-node/NodeWS');
@@ -782,7 +1011,7 @@ async function defaultListActiveViaLockedRpc(input) {
     if (head._tag !== 'Some' || head.value.type !== 'snapshot') {
       return yield* Effect.fail(new Error('Missing T3 access snapshot'));
     }
-    return head.value.payload.pairingLinks;
+    return head.value.payload;
   });
 
   return Effect.runPromise(

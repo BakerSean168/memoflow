@@ -3,12 +3,16 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import {
+  BROWSER_SESSION_METHOD,
+  DESKTOP_BOOTSTRAP_SUBJECT,
   MOBILE_PAIRING_SCOPES,
+  PAIRING_LINK_SUBJECT,
   PairingAdapterError,
   T3_STANDARD_CLIENT_SCOPES,
   assertMobilePairingScopes,
   createLockedUpstreamPairingTransport,
   createPairingAdapter,
+  isRemoteBrowserClientSession,
   resolveDesktopT3Network,
   validateRestrictedPairingScopes,
 } from './pairing-adapter.mjs';
@@ -686,4 +690,223 @@ test('C-a-3a revoke closure revokes both the pairing link and the exchanged clie
   assert.equal(await selfAdapter.revokeOwnSession('phone-access-token'), true);
   assert.deepEqual(selfRevoked, ['phone-access-token']);
   await assert.rejects(selfAdapter.revokeOwnSession(''), /accessToken is required/);
+});
+
+test('C-a-3c-1 identifies remote browser sessions and revokes them without touching desktop local login', async () => {
+  const store = createFakeGrantStore();
+  const sessions = new Map([
+    [
+      'desktop-local-1',
+      {
+        sessionId: 'desktop-local-1',
+        subject: DESKTOP_BOOTSTRAP_SUBJECT,
+        method: BROWSER_SESSION_METHOD,
+        permissions: [...T3_STANDARD_CLIENT_SCOPES],
+        client: { label: 'Desktop', deviceType: 'desktop' },
+        issuedAt: 1_700_000_000_000,
+        expiresAt: 1_702_592_000_000,
+        lastConnectedAt: 1_700_000_050_000,
+        connected: true,
+        current: false,
+      },
+    ],
+    [
+      'admin-bearer-1',
+      {
+        sessionId: 'admin-bearer-1',
+        subject: DESKTOP_BOOTSTRAP_SUBJECT,
+        method: 'bearer-access-token',
+        permissions: [...T3_STANDARD_CLIENT_SCOPES],
+        client: { label: 'MemoFlow desktop pairing', deviceType: 'desktop' },
+        issuedAt: 1_700_000_000_000,
+        expiresAt: 1_700_003_600_000,
+        lastConnectedAt: null,
+        connected: false,
+        current: true,
+      },
+    ],
+    [
+      'phone-browser-1',
+      {
+        sessionId: 'phone-browser-1',
+        subject: PAIRING_LINK_SUBJECT,
+        method: BROWSER_SESSION_METHOD,
+        permissions: ['orchestration:read', 'orchestration:operate'],
+        client: { label: 'Pixel', deviceType: 'mobile', os: 'Android', browser: 'Chrome' },
+        issuedAt: 1_700_000_010_000,
+        expiresAt: 1_702_592_010_000,
+        lastConnectedAt: { epochMillis: 1_700_000_060_000 },
+        connected: true,
+        current: false,
+      },
+    ],
+    [
+      'phone-browser-2',
+      {
+        sessionId: 'phone-browser-2',
+        subject: PAIRING_LINK_SUBJECT,
+        method: BROWSER_SESSION_METHOD,
+        permissions: ['orchestration:read', 'orchestration:operate'],
+        client: { label: 'Tablet', deviceType: 'tablet' },
+        issuedAt: 1_700_000_020_000,
+        expiresAt: 1_702_592_020_000,
+        lastConnectedAt: null,
+        connected: false,
+        current: false,
+      },
+    ],
+  ]);
+  const revokedIds = [];
+  let unlocked = true;
+  const adapter = createPairingAdapter({
+    binding,
+    isActive: () => unlocked,
+    upstream: {
+      ...store.upstream,
+      async listClientSessions() {
+        return [...sessions.values()];
+      },
+      async revokeClientSession(sessionId) {
+        revokedIds.push(sessionId);
+        return sessions.delete(sessionId);
+      },
+    },
+  });
+
+  assert.equal(isRemoteBrowserClientSession(sessions.get('phone-browser-1')), true);
+  assert.equal(isRemoteBrowserClientSession(sessions.get('desktop-local-1')), false);
+  assert.equal(isRemoteBrowserClientSession(sessions.get('admin-bearer-1')), false);
+  assert.equal(
+    isRemoteBrowserClientSession({ ...sessions.get('phone-browser-1'), current: true }),
+    false,
+  );
+
+  const listed = await adapter.listClientSessions();
+  assert.equal(listed.length, 4);
+  assert.equal(listed.find((s) => s.sessionId === 'desktop-local-1').isBrowserSession, true);
+  assert.equal(listed.find((s) => s.sessionId === 'desktop-local-1').isRemoteBrowserSession, false);
+  assert.equal(listed.find((s) => s.sessionId === 'phone-browser-1').isRemoteBrowserSession, true);
+  assert.equal(listed.find((s) => s.sessionId === 'phone-browser-1').profileId, 'profile-a');
+  assert.equal(
+    listed.find((s) => s.sessionId === 'phone-browser-1').lastConnectedAt,
+    '2023-11-14T22:14:20.000Z',
+  );
+
+  // Cross-profile / locked rejection.
+  unlocked = false;
+  await assert.rejects(
+    adapter.listClientSessions(),
+    (error) => error instanceof PairingAdapterError && error.code === 'PROFILE_UNAVAILABLE',
+  );
+  await assert.rejects(
+    adapter.revokeClientSession('phone-browser-1'),
+    (error) => error instanceof PairingAdapterError && error.code === 'PROFILE_UNAVAILABLE',
+  );
+  await assert.rejects(
+    adapter.revokeRemoteBrowserSessions(),
+    (error) => error instanceof PairingAdapterError && error.code === 'PROFILE_UNAVAILABLE',
+  );
+
+  // Re-unlock, register phone-browser-1 as exchanged to verify no double revoke.
+  unlocked = true;
+  const pending = await adapter.createGrant({
+    scopes: ['orchestration:read', 'orchestration:operate'],
+  });
+  adapter.registerExchangedSession('consumed-grant', 'phone-browser-1');
+  const report = await adapter.dispose();
+  assert.deepEqual(report, { revoked: 3, failed: 0 });
+  assert.deepEqual(revokedIds, ['phone-browser-1', 'phone-browser-2']);
+  assert.equal(sessions.has('desktop-local-1'), true);
+  assert.equal(sessions.has('admin-bearer-1'), true);
+  assert.throws(() => store.consume(pending.credential), /no longer available/);
+});
+
+test('C-a-3c-1 locked upstream transport lists access snapshot client sessions and revokes via /api/auth/clients/revoke', async () => {
+  const requests = [];
+  const server = createServer(async (request, response) => {
+    const body = await readBody(request);
+    requests.push({
+      method: request.method,
+      url: request.url,
+      authorization: request.headers.authorization,
+      body,
+    });
+    response.setHeader('content-type', 'application/json');
+    if (request.url === '/oauth/token') {
+      response.end(
+        JSON.stringify({
+          access_token: 'admin-bearer-token',
+          issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      );
+      return;
+    }
+    if (request.url === '/api/auth/clients/revoke') {
+      const parsed = JSON.parse(body);
+      response.end(JSON.stringify({ revoked: parsed.sessionId === 'phone-session-1' }));
+      return;
+    }
+    response.statusCode = 404;
+    response.end(JSON.stringify({ error: 'not_found' }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  const transport = createLockedUpstreamPairingTransport({
+    httpBaseUrl: `http://127.0.0.1:${port}`,
+    credential: 'desktop-bootstrap-secret',
+    expectedEnvironmentId: 'environment-a',
+    listAccessSnapshotImpl: async ({ expectedEnvironmentId }) => {
+      assert.equal(expectedEnvironmentId, 'environment-a');
+      return {
+        pairingLinks: [
+          {
+            id: 'grant-1',
+            permissions: ['orchestration:read', 'orchestration:operate'],
+            subject: PAIRING_LINK_SUBJECT,
+            createdAt: 1_700_000_000_000,
+            expiresAt: 1_700_000_300_000,
+          },
+        ],
+        clientSessions: [
+          {
+            sessionId: 'phone-session-1',
+            subject: PAIRING_LINK_SUBJECT,
+            method: BROWSER_SESSION_METHOD,
+            permissions: ['orchestration:read', 'orchestration:operate'],
+            client: { label: 'Phone', deviceType: 'mobile' },
+            issuedAt: 1_700_000_000_000,
+            expiresAt: 1_702_592_000_000,
+            lastConnectedAt: null,
+            connected: true,
+            current: false,
+          },
+        ],
+      };
+    },
+  });
+  try {
+    const links = await transport.listActive();
+    assert.equal(links.length, 1);
+    assert.equal(links[0].id, 'grant-1');
+
+    const sessions = await transport.listClientSessions();
+    assert.equal(sessions.length, 1);
+    assert.equal(sessions[0].sessionId, 'phone-session-1');
+    assert.equal(sessions[0].subject, PAIRING_LINK_SUBJECT);
+    assert.equal(sessions[0].method, BROWSER_SESSION_METHOD);
+
+    assert.equal(await transport.revokeClientSession('phone-session-1'), true);
+    assert.equal(await transport.revokeClientSession('missing-session'), false);
+    const revokeCalls = requests.filter((entry) => entry.url === '/api/auth/clients/revoke');
+    assert.equal(revokeCalls.length, 2);
+    assert.equal(revokeCalls[0].authorization, 'Bearer admin-bearer-token');
+    assert.deepEqual(JSON.parse(revokeCalls[0].body), { sessionId: 'phone-session-1' });
+  } finally {
+    await transport.close();
+    server.close();
+    await once(server, 'close');
+  }
 });
