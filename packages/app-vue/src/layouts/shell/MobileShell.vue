@@ -51,6 +51,7 @@ import MobileBusinessHome from './MobileBusinessHome.vue';
 import MobileMePage from './MobileMePage.vue';
 import MobileAiGuidePage from './MobileAiGuidePage.vue';
 import MobileNotificationBanner from './MobileNotificationBanner.vue';
+import MobileGuestMergeDialog from './MobileGuestMergeDialog.vue';
 import { useAppShellStore } from './useAppShellStore';
 
 const route = useRoute();
@@ -335,6 +336,7 @@ async function selectSection(next: MobileShellSection): Promise<void> {
         <span class="max-w-full truncate leading-none">{{ t(labels[item]) }}</span>
       </button>
     </nav>
+    <MobileGuestMergeDialog />
   </div>
 </template>
 

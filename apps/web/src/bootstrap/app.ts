@@ -24,7 +24,11 @@ import { progressStart, progressDone } from '@memoflow/ui-vue-shadcn/composables
 
 import App from '../App.vue';
 import { installSettingUiHost } from '@memoflow/app-vue/di';
-import { executeWebNotificationAction, installAppServices } from '../platform/di-app';
+import {
+  executeWebNotificationAction,
+  getMobileGuestMergeController,
+  installAppServices,
+} from '../platform/di-app';
 import {
   getWebServerStateRuntime,
   installWebServerStateRuntime,
@@ -180,6 +184,13 @@ export async function bootstrapMainApp() {
 
   app.use(installAppServices);
   app.mount('#app');
+  // #1689 / #1690 E2-b: after the authenticated mobile shell mounts, check once
+  // whether a prior guest login origin has real local data to offer merging.
+  if (webRuntime.mode === 'bundled' && !guestMode && authStore.isAuthenticated) {
+    void getMobileGuestMergeController?.()
+      ?.checkAfterMount()
+      .catch((error) => console.warn('[mobile-guest-merge] post-mount check failed', error));
+  }
   if (webRuntime.mode === 'bundled' && typeof window !== 'undefined') {
     const timing = window.__memoflowMobileStartupTiming;
     if (timing) {

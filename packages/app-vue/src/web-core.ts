@@ -80,3 +80,16 @@ export {
   type MobileNotificationPermissionView,
   type MobileNotificationPort,
 } from './di/mobile-notification';
+
+export {
+  MOBILE_GUEST_MERGE_PORT_KEY,
+  createIdleMobileGuestMergeSnapshot,
+  type MobileGuestMergeCategoryCounts,
+  type MobileGuestMergeDecision,
+  type MobileGuestMergePendingItem,
+  type MobileGuestMergePhase,
+  type MobileGuestMergePort,
+  type MobileGuestMergeProgress,
+  type MobileGuestMergeSnapshot,
+  type MobileGuestMergeSummary,
+} from './di/mobile-guest-merge';
