@@ -2954,6 +2954,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/offline/compose-local-reminders.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/offline/compose-task-goal.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13838,7 +13846,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 47
+      "fileCount": 48
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14940,7 +14948,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1249,
+    "unit": 1250,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,
