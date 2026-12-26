@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   bindT3MobilePairing,
   createT3MobilePairingBinding,
+  type T3MobileClientSession,
   type T3MobilePairingCapability,
   type T3MobilePairingEntry,
   type T3MobilePairingGrant,
@@ -178,6 +179,70 @@ describe('T3 mobile pairing binding', () => {
       /current unlocked Profile/,
     );
     expect(revokeSelf).toHaveBeenCalledTimes(1);
+  });
+
+  it('guards client session listing and revocation behind the active unlocked Profile', async () => {
+    const { raw } = createRawPairing();
+    let unlocked = true;
+    const remoteSession: T3MobileClientSession = {
+      sessionId: 'session-remote-1',
+      subject: 'one-time-token',
+      method: 'browser-session-cookie',
+      scopes: ['orchestration:read', 'orchestration:operate'],
+      client: { label: 'Phone', deviceType: 'mobile' },
+      issuedAt: '2026-12-26T06:00:00.000Z',
+      expiresAt: '2027-01-25T06:00:00.000Z',
+      lastConnectedAt: '2026-12-26T06:05:00.000Z',
+      connected: true,
+      current: false,
+      isBrowserSession: true,
+      isRemoteBrowserSession: true,
+      profileId: 'profile-a',
+      identityId: 'identity-a',
+      environmentId: 'environment-a',
+    };
+    const listClientSessions = vi.fn(async () => [remoteSession]);
+    const revokeClientSession = vi.fn(
+      async (sessionId: string) => sessionId === 'session-remote-1',
+    );
+    const revokeRemoteBrowserSessions = vi.fn(async () => ({ revoked: 1, failed: 0 }));
+    const connection = {
+      environmentId: 'environment-a',
+      signal: openSignal(),
+      pairing: {
+        ...raw,
+        listClientSessions,
+        revokeClientSession,
+        revokeRemoteBrowserSessions,
+      },
+    };
+    const binding = createT3MobilePairingBinding({
+      profileId: 'profile-a',
+      identityId: 'identity-a',
+      isCurrent: () => unlocked,
+    });
+    bindT3MobilePairing(connection, binding);
+
+    await expect(connection.pairing!.listClientSessions!()).resolves.toEqual([remoteSession]);
+    await expect(connection.pairing!.revokeClientSession!('session-remote-1')).resolves.toBe(true);
+    await expect(connection.pairing!.revokeRemoteBrowserSessions!()).resolves.toEqual({
+      revoked: 1,
+      failed: 0,
+    });
+
+    unlocked = false;
+    await expect(connection.pairing!.listClientSessions!()).rejects.toThrow(
+      /current unlocked Profile/,
+    );
+    await expect(connection.pairing!.revokeClientSession!('session-remote-1')).rejects.toThrow(
+      /current unlocked Profile/,
+    );
+    await expect(connection.pairing!.revokeRemoteBrowserSessions!()).rejects.toThrow(
+      /current unlocked Profile/,
+    );
+    expect(listClientSessions).toHaveBeenCalledTimes(1);
+    expect(revokeClientSession).toHaveBeenCalledTimes(1);
+    expect(revokeRemoteBrowserSessions).toHaveBeenCalledTimes(1);
   });
 
   it('rejects the old capability after an account switch and revokes its outstanding grant', async () => {

@@ -12,30 +12,18 @@ import {
   connect,
   createLockedUpstreamPairingTransport,
   createPairingAdapter,
-  resolveDesktopT3Network,
   verifyLaunch,
 } from './adapter.mjs';
-import { createMobileRelay } from './mobile-relay.mjs';
+import {
+  buildDesktopBootstrapPayload,
+  publishNativeRemoteOrigin,
+  resolveMobileWebAccess,
+} from './mobile-web-access.mjs';
 
-/** Upstream WS client for the relay; the host Node exposes the global WebSocket. */
-function upstreamWebSocketConstructor() {
-  if (typeof globalThis.WebSocket !== 'function') {
-    throw new Error('WebSocket is unavailable for the mobile relay');
-  }
-  return (url, options) => {
-    // Node's global WebSocket cannot set custom headers; the relay forwards
-    // the browser-style upgrade query (wsTicket, orchestrationProtocol,
-    // clientCapabilities) untouched, which is all upstream needs.
-    void options;
-    return new globalThis.WebSocket(url);
-  };
-}
-
-const host = '127.0.0.1';
-async function canListen(port) {
+async function canListen(port, listenHost) {
   const listener = createServer();
   try {
-    listener.listen(port, host);
+    listener.listen(port, listenHost);
     await once(listener, 'listening');
     return true;
   } catch {
@@ -45,16 +33,21 @@ async function canListen(port) {
   }
 }
 /** Reuse this Profile's last port so an outside client's MCP URL survives a restart. */
-async function selectPort(t3Home, fileName = 'mcp-endpoint.json') {
+async function selectPort(t3Home, fileName = 'mcp-endpoint.json', listenHost = '127.0.0.1') {
   const file = path.join(t3Home, fileName);
   const saved = await readFile(file, 'utf8')
     .then((text) => JSON.parse(text).port)
     .catch(() => undefined);
-  if (Number.isInteger(saved) && saved > 0 && saved < 65536 && (await canListen(saved))) {
+  if (
+    Number.isInteger(saved) &&
+    saved > 0 &&
+    saved < 65536 &&
+    (await canListen(saved, listenHost))
+  ) {
     return saved;
   }
   const listener = createServer();
-  listener.listen(0, host);
+  listener.listen(0, listenHost);
   await once(listener, 'listening');
   const { port } = listener.address();
   await new Promise((resolve) => listener.close(resolve));
@@ -75,18 +68,18 @@ export async function openProfile({
   businessTools,
   createUpstreamWebSocket,
 }) {
+  void createUpstreamWebSocket;
   signal.throwIfAborted();
   const t3Home = path.join(profileDir, 't3code');
   await mkdir(t3Home, { recursive: true, mode: 0o700 });
   if ((await lstat(t3Home)).isSymbolicLink()) throw new Error('Invalid T3 home');
-  const port = await selectPort(t3Home);
-  // C-a-3a: the upstream T3 process always stays on loopback. Remote pairing
-  // is served only through the MemoFlow mobile relay, which whitelists the
-  // fixed pairing routes and the two write commands.
-  const network = resolveDesktopT3Network({ remoteAccessEnabled: false });
-  const httpBaseUrl = 'http://' + network.baseUrlHost + ':' + port;
-  const relayPort = remoteAccessEnabled ? await selectPort(t3Home, 'mobile-relay-port.json') : port;
-  let mobileRelay;
+  // C-a-3c-1: use upstream T3's native desktop remote access scheme directly.
+  // Default stays on loopback; explicit opt-in binds the built-in full T3
+  // Server to 0.0.0.0 while desktop control/login remains on loopback.
+  const access = resolveMobileWebAccess({ remoteAccessEnabled });
+  const port = await selectPort(t3Home, 'mcp-endpoint.json', access.listenHost);
+  const remoteAccess = publishNativeRemoteOrigin({ access, port });
+  const httpBaseUrl = remoteAccess.localOrigin;
   const desktopReadinessSecret = randomBytes(32).toString('hex');
   const desktopBootstrapSecret = randomBytes(32).toString('hex');
   const desktopBootstrapToken = await bootstrapToken(desktopBootstrapSecret);
@@ -122,10 +115,6 @@ export async function openProfile({
   let stopping;
   const stop = () => (stopping ??= Promise.resolve().then(terminate));
   async function terminate() {
-    if (mobileRelay) {
-      await mobileRelay.close().catch(() => undefined);
-      mobileRelay = undefined;
-    }
     if (pairingAdapter) {
       await pairingAdapter.dispose().catch(() => undefined);
       pairingAdapter = undefined;
@@ -160,19 +149,17 @@ export async function openProfile({
     const pipe = child.stdio[3];
     pipe.on('error', (error) => controller.abort(error));
     pipe.end(
-      JSON.stringify({
-        mode: 'desktop',
-        shellEnvironmentPrepared,
-        noBrowser: true,
-        port,
-        t3Home,
-        host: network.listenHost,
-        desktopBootstrapToken,
-        desktopBootstrapSecret,
-        desktopReadinessSecret,
-        tailscaleServeEnabled: false,
-        tailscaleServePort: 443,
-      }) + '\n',
+      JSON.stringify(
+        buildDesktopBootstrapPayload({
+          access,
+          port,
+          t3Home,
+          shellEnvironmentPrepared,
+          desktopBootstrapToken,
+          desktopBootstrapSecret,
+          desktopReadinessSecret,
+        }),
+      ) + '\n',
     );
     await verifyLaunch(httpBaseUrl, desktopReadinessSecret, startup);
     startup.throwIfAborted();
@@ -188,34 +175,22 @@ export async function openProfile({
           },
           upstream: createLockedUpstreamPairingTransport({
             httpBaseUrl,
-            credential: desktopBootstrapToken,
+            credential: () => bootstrapToken(desktopBootstrapSecret),
             expectedEnvironmentId: environmentId,
           }),
         });
       }
       const pairingConnection = pairingAdapter;
-      if (remoteAccessEnabled && pairing) {
-        // C-a-3a: only after the environmentId pairing binding succeeded, the
-        // LAN relay starts with the same whitelist and pairing origin. The
-        // upstream T3 process itself stays on loopback.
-        mobileRelay = createMobileRelay({
-          upstreamHttpOrigin: httpBaseUrl,
-          listenHost: '0.0.0.0',
-          listenPort: relayPort,
-          createUpstreamWebSocket: createUpstreamWebSocket ?? upstreamWebSocketConstructor(),
-        });
-        await mobileRelay.listen();
-        startup.throwIfAborted();
-      }
       const closed = new Promise((resolve) => {
         lifetime.addEventListener('abort', () => resolve(stop()), { once: true });
       });
       return {
         httpBaseUrl,
-        // C-a-3a: when remote pairing is enabled, phones use the LAN relay
-        // (upstream stays on loopback). The caller composes LAN URLs from
-        // this port, so the relay port is the one published.
-        relayBaseUrl: mobileRelay ? 'http://0.0.0.0:' + relayPort : undefined,
+        // C-a-3c-1: phones connect directly to the built-in full T3 Server; no
+        // relay listener is started in native remote access mode.
+        relayBaseUrl: undefined,
+        remoteBaseUrl: remoteAccess.bindOrigin,
+        remoteAccess,
         environmentId,
         signal: lifetime,
         closed,

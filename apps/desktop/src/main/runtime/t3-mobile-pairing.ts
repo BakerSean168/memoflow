@@ -35,13 +35,43 @@ export interface T3MobilePairingDisposeResult {
   readonly failed: number;
 }
 
+export interface T3MobileClientSessionMetadata {
+  readonly label?: string;
+  readonly ipAddress?: string;
+  readonly userAgent?: string;
+  readonly deviceType?: string;
+  readonly os?: string;
+  readonly browser?: string;
+}
+
+export interface T3MobileClientSession {
+  readonly sessionId: string;
+  readonly subject: string;
+  readonly method: string;
+  readonly scopes: readonly string[];
+  readonly client: T3MobileClientSessionMetadata;
+  readonly issuedAt: string;
+  readonly expiresAt: string;
+  readonly lastConnectedAt: string | null;
+  readonly connected: boolean;
+  readonly current: boolean;
+  readonly isBrowserSession: boolean;
+  readonly isRemoteBrowserSession: boolean;
+  readonly profileId: string;
+  readonly identityId: string;
+  readonly environmentId: string;
+}
+
 export interface T3MobilePairingCapability {
   readonly profileId: string;
   readonly identityId: string;
   readonly environmentId: string;
   createGrant(input: { scopes: readonly string[]; label?: string }): Promise<T3MobilePairingGrant>;
   listGrants(): Promise<readonly T3MobilePairingEntry[]>;
+  listClientSessions?(): Promise<readonly T3MobileClientSession[]>;
   revokeGrant(id: string): Promise<boolean>;
+  revokeClientSession?(sessionId: string): Promise<boolean>;
+  revokeRemoteBrowserSessions?(): Promise<T3MobilePairingDisposeResult>;
   /** Fixed-purpose revoke of the phone's own exchanged client session. */
   revokeSelf?(accessToken: string): Promise<boolean>;
   dispose(): Promise<T3MobilePairingDisposeResult>;
@@ -127,9 +157,30 @@ export function bindT3MobilePairing<T extends T3MobilePairingConnection>(
       assertUnlocked();
       return raw.listGrants();
     },
+    async listClientSessions() {
+      assertUnlocked();
+      if (typeof raw.listClientSessions !== 'function') {
+        throw new Error('T3 mobile pairing listClientSessions is unavailable');
+      }
+      return raw.listClientSessions();
+    },
     async revokeGrant(id: string) {
       assertUnlocked();
       return raw.revokeGrant(id);
+    },
+    async revokeClientSession(sessionId: string) {
+      assertUnlocked();
+      if (typeof raw.revokeClientSession !== 'function') {
+        throw new Error('T3 mobile pairing revokeClientSession is unavailable');
+      }
+      return raw.revokeClientSession(sessionId);
+    },
+    async revokeRemoteBrowserSessions() {
+      assertUnlocked();
+      if (typeof raw.revokeRemoteBrowserSessions !== 'function') {
+        throw new Error('T3 mobile pairing revokeRemoteBrowserSessions is unavailable');
+      }
+      return raw.revokeRemoteBrowserSessions();
     },
     async revokeSelf(accessToken: string) {
       assertUnlocked();
