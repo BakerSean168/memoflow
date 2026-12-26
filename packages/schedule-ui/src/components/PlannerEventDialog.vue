@@ -65,12 +65,12 @@
 
       <label v-if="reminder" class="flex min-h-11 items-center justify-between gap-3 text-sm">
         {{ t('schedule.eventDetail.localReminder') }}
-        <input
-          type="checkbox"
-          class="size-5 accent-primary"
-          :checked="enabled"
+        <Checkbox
+          class="size-5"
+          :aria-label="t('schedule.eventDetail.localReminder')"
+          :model-value="enabled"
           :disabled="saving"
-          @change="toggleReminder"
+          @update:model-value="toggleReminder($event === true)"
         />
       </label>
       <p v-if="reminderError" role="alert" class="text-sm text-destructive">
@@ -169,6 +169,7 @@ import {
   Alert,
   AlertDescription,
   Button,
+  Checkbox,
   Dialog,
   Sheet,
   SheetContent,
@@ -255,12 +256,9 @@ watch(
   },
   { immediate: true },
 );
-async function toggleReminder(event: Event) {
+async function toggleReminder(requested: boolean) {
   const current = reminder.value;
   if (!current || saving.value) return;
-  const input = event.target as HTMLInputElement;
-  const requested = input.checked;
-  input.checked = enabled.value;
   saving.value = true;
   try {
     const ok = await current.port.setEnabled(current.id, requested);
