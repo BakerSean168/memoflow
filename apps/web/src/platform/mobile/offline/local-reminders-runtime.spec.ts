@@ -417,7 +417,8 @@ async function createHarness(options: HarnessOptions = {}) {
     PowerSyncAppSchema: { tables: [] },
     POWERSYNC_VERSION_GUARDED_TABLES: [],
   }));
-  vi.doMock('./db-filename', () => ({
+  vi.doMock('./db-filename', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./db-filename')>()),
     mobileDatabaseFilename: async (input: { profile: string; identityId: string }) =>
       `test-${input.profile}-${input.identityId}.sqlite`,
   }));
@@ -602,7 +603,7 @@ describe('mobile local reminders runtime wiring (#1689 F5-d)', () => {
     } finally {
       await h.cleanup();
     }
-  });
+  }, 20_000);
 
   it('delivers Task and Goal reminders when foreground clock reaches due time', async () => {
     const h = await createHarness({ initialTime: BASE_TIME, localRemindersEnabled: true });

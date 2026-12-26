@@ -8,6 +8,7 @@ import {
 } from './invalidation-dispatcher';
 import {
   goalHomeQueryKeys,
+  labelCatalogQueryKeys,
   notificationQueryKeys,
   plannerOwnerQueryKeys,
   routineUpcomingQueryKeys,
@@ -181,6 +182,38 @@ describe('invalidation-dispatcher — key mapping', () => {
     await flushTurn();
 
     expect(calledQueryKeys()).toContainEqual(routineUpcomingQueryKeys.identity('id-1'));
+  });
+
+  it('label-catalog powersync change invalidates the identity-scoped catalog only', async () => {
+    const dispatcher = createServerStateInvalidationDispatcher(queryClient);
+    await dispatcher.invalidate({
+      target: 'label-catalog',
+      identityScope: 'id-1',
+      source: 'powersync',
+    });
+    await flushTurn();
+
+    expect(calledQueryKeys()).toEqual([labelCatalogQueryKeys.identity('id-1')]);
+  });
+
+  it('label-catalog reconnect refreshes the mounted catalog after cloud rows land', async () => {
+    const localQueryClient = createTestServerQueryClient();
+    await localQueryClient.fetchQuery({
+      queryKey: labelCatalogQueryKeys.identity('id-1'),
+      queryFn: async () => [],
+    });
+    const dispatcher = createServerStateInvalidationDispatcher(localQueryClient);
+    await dispatcher.invalidate({
+      target: 'label-catalog',
+      identityScope: 'id-1',
+      source: 'reconnect',
+    });
+    await flushTurn();
+
+    expect(
+      localQueryClient.getQueryState(labelCatalogQueryKeys.identity('id-1'))?.isInvalidated,
+    ).toBe(true);
+    localQueryClient.clear();
   });
 });
 
@@ -371,6 +404,19 @@ describe('invalidation-dispatcher — active/inactive refetch & identity clearin
 
     expect(queryClient.getQueryState(keyA)).toBeUndefined();
     expect(queryClient.getQueryState(keyB)).not.toBeUndefined();
+  });
+
+  it('clearIdentity drops only the switched identity label catalog cache', async () => {
+    const dispatcher = createServerStateInvalidationDispatcher(queryClient);
+    const labelA = labelCatalogQueryKeys.identity('id-a');
+    const labelB = labelCatalogQueryKeys.identity('id-b');
+    await queryClient.fetchQuery({ queryKey: labelA, queryFn: async () => ['a'] });
+    await queryClient.fetchQuery({ queryKey: labelB, queryFn: async () => ['b'] });
+
+    dispatcher.clearIdentity('id-a');
+
+    expect(queryClient.getQueryState(labelA)).toBeUndefined();
+    expect(queryClient.getQueryData(labelB)).toEqual(['b']);
   });
 
   it('re-sends events after clearIdentity (dedupe records are dropped)', async () => {

@@ -10,15 +10,13 @@ import { unwrap } from '@memoflow/transport-contracts/result';
 import type { LabelClientDTO } from '@memoflow/label-contracts';
 import { LABEL_SERVICE_KEY } from '../../di/keys';
 import { useServerStateIdentityScope, useServerStateRuntime } from '../../platform/server-state';
+import { labelCatalogQueryKeys } from '../../platform/server-state/query-keys';
 import { useStrictInject } from '../utils/useStrictInject';
 import type { LabelPickerOption } from '../components/label-selection.types';
 
 const LABEL_CATALOG_STALE_TIME_MS = 60_000;
 
-export const labelCatalogQueryKeys = {
-  all: ['server-state', 'label-catalog'] as const,
-  identity: (identityScope: string) => [...labelCatalogQueryKeys.all, identityScope] as const,
-};
+export { labelCatalogQueryKeys };
 
 export function useLabelCatalog() {
   const service = useStrictInject(LABEL_SERVICE_KEY, 'LabelService');

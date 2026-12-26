@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createServerStateRuntime, createTestServerStateRuntime } from './runtime';
 import {
   goalHomeQueryKeys,
+  labelCatalogQueryKeys,
   notificationQueryKeys,
   plannerOwnerQueryKeys,
   recentKnowledgeQueryKeys,
@@ -44,6 +45,7 @@ describe('createServerStateRuntime (plan §3.1)', () => {
     const goalHomeKey = goalHomeQueryKeys.summary('id-a');
     const notesKey = recentKnowledgeQueryKeys.recent('id-a', 'projection', 20);
     const routineKey = routineUpcomingQueryKeys.range('id-a', 1, 2, 500);
+    const labelKey = labelCatalogQueryKeys.identity('id-a');
 
     for (const key of [
       notifKey,
@@ -54,6 +56,7 @@ describe('createServerStateRuntime (plan §3.1)', () => {
       goalHomeKey,
       notesKey,
       routineKey,
+      labelKey,
     ]) {
       await runtime.queryClient.fetchQuery({ queryKey: key, queryFn: async () => 1 });
     }
@@ -69,6 +72,7 @@ describe('createServerStateRuntime (plan §3.1)', () => {
       goalHomeKey,
       notesKey,
       routineKey,
+      labelKey,
     ]) {
       expect(runtime.queryClient.getQueryState(key)).toBeUndefined();
     }

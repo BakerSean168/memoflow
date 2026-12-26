@@ -24,6 +24,7 @@ import { getCapacitorGlobal } from '../capacitor';
 import type { WebRuntime } from '../runtime';
 import { getWebServerStateRuntime } from '../../server-state';
 import { mobileDatabaseFilename } from './db-filename';
+import { resolveGoalDraftScope } from '../goal-draft-scope';
 import { MobilePowerSyncConnector, type MobilePowerSyncSessionInvalidEvent } from './connector';
 import { error } from '@memoflow/transport-contracts/result';
 import type { composeTaskGoal } from './compose-task-goal';
@@ -31,9 +32,24 @@ import type { composeRoutine } from './compose-routine';
 import type { composeGoal } from './compose-goal';
 import type { composeSchedule } from './compose-schedule';
 import type { composeNotification } from './compose-notification';
+import type { composeLabel } from './compose-label';
 import type { LocalRemindersRuntime } from './compose-local-reminders';
 import { boundIdentity } from './offline-context';
 import { createOfflineTaskClient } from './offline-task-client';
+
+/** Tables whose committed rows change the identity-scoped Label catalog (#1689 F1-b). */
+export const LABEL_WATCH_TABLES = ['labels', 'goal_labels', 'task_labels'] as const;
+
+/**
+ * Watch SQL per label table. The link tables carry no timestamp columns, so
+ * their projection selects the tracked business-key columns instead.
+ * 每个 Label 表的监听 SQL；关联表没有时间戳列，投影选取业务键列。
+ */
+export function labelWatchSql(table: (typeof LABEL_WATCH_TABLES)[number]): string {
+  return table === 'labels'
+    ? 'SELECT id, name, updated_at FROM labels ORDER BY id'
+    : `SELECT ${table === 'goal_labels' ? 'goal_id' : 'task_plan_id'}, label_id FROM ${table} ORDER BY id`;
+}
 
 export interface MobileTaskStartupTiming {
   readonly dbFilename: string;
@@ -67,6 +83,7 @@ export interface MobileTaskOfflineRuntime {
   readonly routineClient?: ReturnType<typeof composeRoutine>['client'];
   readonly scheduleClient?: Awaited<ReturnType<typeof composeSchedule>>['client'];
   readonly notificationClient?: Awaited<ReturnType<typeof composeNotification>>['client'];
+  readonly labelClient?: Awaited<ReturnType<typeof composeLabel>>['client'];
   readonly localReminders?: LocalRemindersRuntime;
   readonly taskInstance: TaskModuleInstance;
   readonly startupTiming: MobileTaskStartupTiming;
@@ -75,6 +92,8 @@ export interface MobileTaskOfflineRuntime {
   isOnline(): boolean;
   requestSync(reason?: string): void;
   getPendingUploadCount(): Promise<number>;
+  /** Read-only Goal draft isolation scope matching the opened local database (#1689 F3). */
+  getGoalDraftScope(): string | null;
   /**
    * Subscribe to explicit session-invalid notifications from the PowerSync
    * connector (HTTP 401 only; offline/timeout/5xx never notify). Events for a
@@ -180,9 +199,18 @@ export async function initMobileTaskOffline(
   const identityAtBoot = options.getIdentityId();
   if (!identityAtBoot.trim()) return null;
   const isGuest = options.runtime.mode === 'bundled' && options.runtime.selection.kind === 'guest';
+  const serverBaseUrl = options.runtime.selection.baseUrl ?? options.runtime.authBaseUrl;
+  const profile = options.profile ?? 'default';
   const dbFilename = await mobileDatabaseFilename({
-    serverBaseUrl: options.runtime.selection.baseUrl ?? options.runtime.authBaseUrl,
-    profile: options.profile ?? 'default',
+    serverBaseUrl,
+    profile,
+    identityId: identityAtBoot,
+    guest: isGuest,
+  });
+  const goalDraftScope = resolveGoalDraftScope({
+    mode: 'mobile',
+    serverBaseUrl,
+    profile,
     identityId: identityAtBoot,
     guest: isGuest,
   });
@@ -272,6 +300,7 @@ export async function initMobileTaskOffline(
   let schedule: Awaited<ReturnType<typeof composeSchedule>> | undefined;
   let notification: Awaited<ReturnType<typeof composeNotification>> | undefined;
   let linkage: ReturnType<typeof composeTaskGoal> | undefined;
+  let label: Awaited<ReturnType<typeof composeLabel>> | undefined;
   const localRemindersEnabled = options.localRemindersEnabled === true;
   let localReminders: LocalRemindersRuntime | undefined;
   let reminderOwnershipClosed = false;
@@ -313,7 +342,8 @@ export async function initMobileTaskOffline(
       | 'goal-home'
       | 'routine-upcoming'
       | 'schedule-calendar'
-      | 'notification',
+      | 'notification'
+      | 'label-catalog',
     source: 'powersync' | 'reconnect' | 'mutation',
   ) => {
     const state = getWebServerStateRuntime();
@@ -338,7 +368,7 @@ export async function initMobileTaskOffline(
   const watchAbort = new AbortController();
   const startWatch = (
     sql: string,
-    module: 'task' | 'goal' | 'schedule' | 'notification' = 'task',
+    module: 'task' | 'goal' | 'schedule' | 'notification' | 'label' = 'task',
   ) => {
     void (async () => {
       let first = true;
@@ -354,6 +384,7 @@ export async function initMobileTaskOffline(
               invalidate('goal-home', 'powersync');
               goal?.scheduleDetailRefresh();
             } else if (module === 'schedule') invalidate('schedule-calendar', 'powersync');
+            else if (module === 'label') invalidate('label-catalog', 'powersync');
             else {
               invalidate('notification', 'powersync');
               if (sql.includes('FROM notifications') && notificationTickReady) {
@@ -390,6 +421,7 @@ export async function initMobileTaskOffline(
         routine?.reconnect();
         if (schedule) invalidate('schedule-calendar', 'reconnect');
         if (notification) invalidate('notification', 'reconnect');
+        if (label) invalidate('label-catalog', 'reconnect');
       } catch (error) {
         connected = false;
         warn('sync connect failed; local database stays available', error);
@@ -512,6 +544,21 @@ export async function initMobileTaskOffline(
     routine = composeRoutine(electronDb, identityScope, requestSync, invalidate);
   } catch (cause) {
     warn('Routine offline initialization failed; existing modules remain available', cause);
+  }
+
+  // #1689 F1-b：Label 离线装配与目录/关联表监听。局部初始化失败只降级 Label 域，
+  // 不拖垮 Task/Goal/Schedule/Notification/Routine 五个核心域；访客禁止 HTTP 回退。
+  try {
+    const { composeLabel } = await import('./compose-label');
+    label = await composeLabel(electronDb, { now: () => Date.now() }, identityScope, requestSync);
+  } catch (cause) {
+    label = undefined;
+    warn('Label offline initialization failed; existing modules remain available', cause);
+  }
+  if (label) {
+    for (const table of LABEL_WATCH_TABLES) {
+      startWatch(labelWatchSql(table), 'label');
+    }
   }
 
   if (localRemindersEnabled && notification) {
@@ -650,6 +697,7 @@ export async function initMobileTaskOffline(
     routineClient: routine?.client,
     scheduleClient: schedule?.client,
     notificationClient: notification?.client,
+    labelClient: label?.client,
     localReminders,
     taskInstance,
     startupTiming,
@@ -657,6 +705,7 @@ export async function initMobileTaskOffline(
     isForeground: () => foreground,
     isOnline: () => online,
     requestSync,
+    getGoalDraftScope: () => (identityScope() ? goalDraftScope : null),
     onSessionInvalid(listener) {
       sessionInvalidListeners.add(listener);
       return () => {
@@ -705,6 +754,7 @@ export async function initMobileTaskOffline(
           notification?.dispose();
         } finally {
           try {
+            label?.dispose();
             schedule?.dispose();
           } finally {
             try {

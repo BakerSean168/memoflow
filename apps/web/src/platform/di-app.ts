@@ -29,6 +29,7 @@ import {
   GOAL_SERVICE_KEY,
   GOAL_DRAFT_CHECKPOINT_KEY,
   createGoalDraftCheckpointStore,
+  type GoalDraftCheckpointStore,
   GOAL_KNOWLEDGE_SERVICE_KEY,
   LABEL_SERVICE_KEY,
   NOTIFICATION_SERVICE_KEY,
@@ -79,7 +80,9 @@ import {
   registerWebSessionCleanupCallback,
   webExpectedIdentity,
 } from './http';
-import { getWebRuntime } from './mobile/runtime';
+import { getWebRuntime, isGuestRuntime } from './mobile/runtime';
+import { readGuestProfile } from './mobile/guest-profile';
+import { createGoalDraftScopeGuard, resolveGoalDraftScope } from './mobile/goal-draft-scope';
 import { createOfflineService } from './mobile/offline/offline-service';
 import { createWebPairingCredentialStore } from './mobile/pairing-credential-store';
 import { createPairingInviteParser } from './mobile/pairing-invite';
@@ -515,10 +518,13 @@ const goalService = createOfflineService(
   () => getMobileTaskOfflineRuntime()?.goalClient,
 );
 
-const labelService = createLazyService(async () => {
-  const { createLabelHttpClient } = await import('@memoflow/label/client');
-  return createLabelHttpClient(getResultHttpClient());
-});
+const labelService = createOfflineService(
+  async () => {
+    const { createLabelHttpClient } = await import('@memoflow/label/client');
+    return createLabelHttpClient(getResultHttpClient());
+  },
+  () => getMobileTaskOfflineRuntime()?.labelClient,
+);
 
 const goalKnowledgeService = createLazyService(async () => {
   const { createGoalKnowledgeHttpClient } = await import('@memoflow/relation/client');
@@ -618,6 +624,62 @@ export function getMobileGuestMergeController(): MobileGuestMergeController | nu
   return activeMobileGuestMergeController;
 }
 
+/**
+ * Resolve the active Goal draft isolation scope (#1689 F3).
+ * - Web browser keeps the existing `web:<identityId>` scope.
+ * - Bundled mobile reuses the opened local database scope when available,
+ *   and otherwise derives the guest or cloud scope without cross-lane fallback.
+ */
+export function resolveCurrentGoalDraftScope(): string | null {
+  const runtime = getWebRuntime();
+  if (runtime.mode !== 'bundled') {
+    return resolveGoalDraftScope({
+      mode: 'web',
+      identityId: useAuthenticationStore().getIdentityId,
+    });
+  }
+  const offline = getMobileTaskOfflineRuntime();
+  if (offline) {
+    return offline.getGoalDraftScope();
+  }
+  if (isGuestRuntime(runtime)) {
+    const guest = readGuestProfile();
+    return guest
+      ? resolveGoalDraftScope({
+          mode: 'mobile',
+          serverBaseUrl: null,
+          profile: guest.profile,
+          identityId: guest.identityId,
+          guest: true,
+        })
+      : null;
+  }
+  return resolveGoalDraftScope({
+    mode: 'mobile',
+    serverBaseUrl: runtime.selection.baseUrl ?? runtime.authBaseUrl,
+    profile: runtime.profile,
+    identityId: useAuthenticationStore().getIdentityId,
+    guest: false,
+  });
+}
+
+/**
+ * Build the Goal draft checkpoint store guarded by the active scope (#1689 F3).
+ * Rejects stale reads/writes and late completions after identity changes.
+ */
+export function createScopedGoalDraftCheckpointStore(
+  getScope: () => string | null = resolveCurrentGoalDraftScope,
+): GoalDraftCheckpointStore {
+  const guard = createGoalDraftScopeGuard(getScope);
+  const store = createGoalDraftCheckpointStore(() => guard.capture());
+  return {
+    scope: () => guard.capture(),
+    load: (expectedScope) => guard.run(expectedScope, () => store.load(expectedScope)),
+    write: (expectedScope, expectedVersion, content) =>
+      guard.run(expectedScope, () => store.write(expectedScope, expectedVersion, content)),
+  };
+}
+
 export function installAppServices(app: App): void {
   const runtime = getWebRuntime();
   const authService = createAuthService();
@@ -643,13 +705,7 @@ export function installAppServices(app: App): void {
     }),
   );
   app.provide(GOAL_SERVICE_KEY, goalService);
-  app.provide(
-    GOAL_DRAFT_CHECKPOINT_KEY,
-    createGoalDraftCheckpointStore(() => {
-      const identity = useAuthenticationStore().getIdentityId;
-      return identity ? `web:${identity}` : null;
-    }),
-  );
+  app.provide(GOAL_DRAFT_CHECKPOINT_KEY, createScopedGoalDraftCheckpointStore());
   app.provide(GOAL_KNOWLEDGE_SERVICE_KEY, goalKnowledgeService);
   app.provide(LABEL_SERVICE_KEY, labelService);
   app.provide(NOTIFICATION_SERVICE_KEY, notificationService);
