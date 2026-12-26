@@ -354,16 +354,15 @@ export async function initMobileTaskOffline(
           if (watchAbort.signal.aborted) break;
           if (module === 'task') markWatchFirstFrame();
           if (!first) {
+            if (module === 'schedule') void backgroundReminders?.update(!foreground);
             if (module === 'task') {
               invalidateTask('powersync');
               goal?.scheduleDetailRefresh();
             } else if (module === 'goal') {
               invalidate('goal-home', 'powersync');
               goal?.scheduleDetailRefresh();
-            } else if (module === 'schedule') {
-              invalidate('schedule-calendar', 'powersync');
-              void backgroundReminders?.update(!foreground);
-            } else {
+            } else if (module === 'schedule') invalidate('schedule-calendar', 'powersync');
+            else {
               invalidate('notification', 'powersync');
               if (sql.includes('FROM notifications') && notificationTickReady) {
                 void runNotificationTick();
