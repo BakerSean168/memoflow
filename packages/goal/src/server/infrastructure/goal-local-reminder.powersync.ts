@@ -1,5 +1,8 @@
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
-import { createDesktopDurableReminderParticipant } from '@memoflow/host-runtime';
+import {
+  createDesktopDurableReminderParticipant,
+  type DesktopDurableReminderConfig,
+} from '@memoflow/host-runtime';
 import {
   NotificationChannelType,
   type DesktopLocalNotificationPort,
@@ -23,22 +26,37 @@ import {
 
 const logger = createLogger('DurableLocalGoalReminder');
 
+type GoalLocalReminderConfig = DesktopDurableReminderConfig<
+  TimeContext,
+  GoalReminderScheduledPayload
+>;
+
+export type GoalLocalReminderCutoverReader = NonNullable<
+  GoalLocalReminderConfig['readSyncedCutover']
+>;
+
+export type GoalLocalReminderConsumption = NonNullable<GoalLocalReminderConfig['consumption']>;
+
 export interface GoalLocalReminderOptions {
   readonly identityId: string;
   readonly userTimeContextPort: UserTimeContextPort;
   readonly notifications: DesktopLocalNotificationPort;
   readonly isActive: () => boolean | Promise<boolean>;
   readonly onWithdrawn?: (notificationId: string) => void | Promise<void>;
+  /** Explicit ledger boundary id override for non-desktop hosts. Defaults to desktop cutover id. */
+  readonly cutoverId?: string;
+  /** Explicit synced cutover boundary reader override. Defaults to desktop cutover table. */
+  readonly readSyncedCutover?: GoalLocalReminderCutoverReader;
+  /** Explicit terminal consumption store override. Defaults to desktop consumption table. */
+  readonly consumption?: GoalLocalReminderConsumption;
 }
 
-export function createGoalLocalReminderPowerSync(
-  db: IElectronDatabase,
-  options: GoalLocalReminderOptions,
-) {
-  const { identityId } = options;
-  return createDesktopDurableReminderParticipant<TimeContext, GoalReminderScheduledPayload>(db, {
-    ...options,
-    kind: 'goal',
+function createDesktopGoalLocalReminderPolicy(identityId: string): {
+  readonly cutoverId: string;
+  readonly readSyncedCutover: GoalLocalReminderCutoverReader;
+  readonly consumption: GoalLocalReminderConsumption;
+} {
+  return {
     cutoverId: derivePrefixedId('GoalLocalReminderCutover', [identityId]),
     readSyncedCutover: async (tx) => {
       const row = await tx.getOptional<{ goal_reminder_cutover_at: string }>(
@@ -73,6 +91,21 @@ export function createGoalLocalReminderPowerSync(
         );
       },
     },
+  };
+}
+
+export function createGoalLocalReminderPowerSync(
+  db: IElectronDatabase,
+  options: GoalLocalReminderOptions,
+) {
+  const { identityId } = options;
+  const desktopPolicy = createDesktopGoalLocalReminderPolicy(identityId);
+  return createDesktopDurableReminderParticipant<TimeContext, GoalReminderScheduledPayload>(db, {
+    ...options,
+    kind: 'goal',
+    cutoverId: options.cutoverId ?? desktopPolicy.cutoverId,
+    readSyncedCutover: options.readSyncedCutover ?? desktopPolicy.readSyncedCutover,
+    consumption: options.consumption ?? desktopPolicy.consumption,
     readTime: () => options.userTimeContextPort.getUserTimeContext(identityId),
     project(tx, localCutoverAt, time) {
       const source = createGoalScheduleProjectionSource({
