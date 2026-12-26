@@ -308,7 +308,10 @@ it('invalidates notification when notification tables change', async () => {
   }));
   vi.doMock('./offline-task-client', () => ({ createOfflineTaskClient: () => ({}) }));
   vi.doMock('./compose-goal', () => ({ composeGoal: async () => undefined }));
-  vi.doMock('./db-filename', () => ({ mobileDatabaseFilename: async () => ':memory:' }));
+  vi.doMock('./db-filename', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('./db-filename')>()),
+    mobileDatabaseFilename: async () => ':memory:',
+  }));
   vi.doMock('@powersync/capacitor', () => ({ PowerSyncDatabase: FakePowerSyncDatabase }));
 
   try {
