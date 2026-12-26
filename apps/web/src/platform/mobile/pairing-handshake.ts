@@ -37,7 +37,12 @@ import {
   type PairingHttpTransport,
   type PairingSessionState,
 } from './pairing-http';
-import { assertPairingScope, beginPairingExchange, pairingScopeKey } from './pairing-session';
+import {
+  assertPairingScope,
+  beginPairingExchange,
+  isLegacyOAuthSessionRecord,
+  pairingScopeKey,
+} from './pairing-session';
 
 export const PAIRING_ORCHESTRATION_PROTOCOL_VERSION = 2;
 
@@ -116,6 +121,27 @@ export interface PendingPairingRevoke {
   readonly requestedAt: string;
 }
 
+/**
+ * Pre-consumption invite diversion hook (#1690 C-a-3c-3).
+ * Invoked for a valid, non-expired `invite` record BEFORE `exchange-pending`
+ * is persisted or `POST /oauth/token` consumes the one-time credential.
+ */
+export interface PairingInviteDiversionContext {
+  readonly scope: PairingScope;
+  readonly invite: PairingSecretRecord & { readonly kind: 'invite' };
+  readonly generation: number;
+  readonly signal: AbortSignal;
+  readonly isCurrent: () => boolean;
+}
+
+export type PairingInviteDiversionDecision =
+  | { readonly action: 'oauth' }
+  | { readonly action: 'diverted'; readonly outcome: PairingHandshakeOutcome };
+
+export type PairingInviteDiversionHandler = (
+  context: PairingInviteDiversionContext,
+) => PairingInviteDiversionDecision | Promise<PairingInviteDiversionDecision>;
+
 export interface MobilePairingHandshakeOptions {
   readonly store: MobilePairingSessionStore;
   readonly transport: PairingHttpTransport | null;
@@ -128,6 +154,12 @@ export interface MobilePairingHandshakeOptions {
   readonly onInvalidated?: (reason: 'unpair' | 'logout' | 'switch') => void;
   /** Optional pending-revoke store; kept beside the session store in secure storage. */
   readonly pendingRevokeStore?: PendingPairingRevokeStore | null;
+  /**
+   * Optional pre-consumption router for one-time invites (#1690 C-a-3c-3).
+   * When it returns `{ action: 'diverted', outcome }`, the legacy OAuth flow
+   * never writes `exchange-pending` and never calls `describe` or `exchange`.
+   */
+  readonly divertInvite?: PairingInviteDiversionHandler;
 }
 
 export interface PairingForgetOutcome {
@@ -233,6 +265,7 @@ export class MobilePairingHandshake {
   private readonly now: () => number;
   private readonly pendingStore: PendingPairingRevokeStore | null;
   private readonly onInvalidated: ((reason: 'unpair' | 'logout' | 'switch') => void) | null;
+  private readonly divertInvite: PairingInviteDiversionHandler | null;
   private generation = 0;
   private activeScopeKey: string | null = null;
   private inFlight: InFlight | null = null;
@@ -246,6 +279,7 @@ export class MobilePairingHandshake {
     this.now = options.now ?? Date.now;
     this.pendingStore = options.pendingRevokeStore ?? null;
     this.onInvalidated = options.onInvalidated ?? null;
+    this.divertInvite = options.divertInvite ?? null;
   }
 
   connect(scope: PairingScope): Promise<PairingHandshakeOutcome> {
@@ -397,6 +431,7 @@ export class MobilePairingHandshake {
     if (this.activeScopeKey !== null && this.activeScopeKey !== key) {
       this.generation += 1;
       this.clearInFlight();
+      this.onInvalidated?.('switch');
     }
     this.activeScopeKey = key;
     const generation = this.generation;
@@ -429,7 +464,7 @@ export class MobilePairingHandshake {
     signal: AbortSignal,
   ): Promise<PairingHandshakeOutcome> {
     if (!this.isCurrent(generation, key) || signal.aborted) return STALE;
-    if (!this.transport || !this.nativeAvailable) {
+    if (!this.divertInvite && (!this.transport || !this.nativeAvailable)) {
       return { status: 'unavailable', code: 'native-unavailable' };
     }
 
@@ -440,7 +475,12 @@ export class MobilePairingHandshake {
       return STORAGE_RETRY;
     }
     if (!this.isCurrent(generation, key) || signal.aborted) return STALE;
-    if (!record) return { status: 'unpaired' };
+    if (!record) {
+      if (!this.transport || !this.nativeAvailable) {
+        return { status: 'unavailable', code: 'native-unavailable' };
+      }
+      return { status: 'unpaired' };
+    }
 
     if (record.kind === 'exchange-pending') {
       await this.markInvalid(scope, key, generation, record, 'exchange-unknown');
@@ -468,13 +508,42 @@ export class MobilePairingHandshake {
         if (!this.isCurrent(generation, key)) return STALE;
         return { status: 'invalid', reason: 'expired', code: 'expired-invite' };
       }
-    } else {
+      // Divert before persisting `exchange-pending` or calling `describe`/`exchange`
+      // so the one-time credential is never consumed by the legacy OAuth flow.
+      if (this.divertInvite) {
+        let decision: PairingInviteDiversionDecision;
+        try {
+          decision = await this.divertInvite({
+            scope,
+            invite: record,
+            generation,
+            signal,
+            isCurrent: () => this.isCurrent(generation, key) && !signal.aborted,
+          });
+        } catch {
+          if (!this.isCurrent(generation, key) || signal.aborted) return STALE;
+          return STORAGE_RETRY;
+        }
+        if (!this.isCurrent(generation, key) || signal.aborted) return STALE;
+        if (decision.action === 'diverted') {
+          return decision.outcome;
+        }
+      }
+      if (!this.transport || !this.nativeAvailable) {
+        return { status: 'unavailable', code: 'native-unavailable' };
+      }
+    } else if (isLegacyOAuthSessionRecord(record)) {
+      if (!this.transport || !this.nativeAvailable) {
+        return { status: 'unavailable', code: 'native-unavailable' };
+      }
       const expiresAt = Date.parse(record.sessionExpiresAt);
       if (!Number.isFinite(expiresAt) || expiresAt <= this.now()) {
         await this.markInvalid(scope, key, generation, record, 'expired');
         if (!this.isCurrent(generation, key)) return STALE;
         return { status: 'invalid', reason: 'expired', code: 'expired-session' };
       }
+    } else {
+      return { status: 'invalid', reason: 'rejected', code: 'invalid-record' };
     }
 
     if (!(await this.checkPermission())) {
