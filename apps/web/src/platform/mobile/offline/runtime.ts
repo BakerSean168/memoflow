@@ -265,9 +265,13 @@ export async function initMobileTaskOffline(
           if (watchAbort.signal.aborted) break;
           if (module === 'task') markWatchFirstFrame();
           if (!first) {
-            if (module === 'task') invalidateTask('powersync');
-            else if (module === 'goal') invalidate('goal-home', 'powersync');
-            else if (module === 'schedule') invalidate('schedule-calendar', 'powersync');
+            if (module === 'task') {
+              invalidateTask('powersync');
+              goal?.scheduleDetailRefresh();
+            } else if (module === 'goal') {
+              invalidate('goal-home', 'powersync');
+              goal?.scheduleDetailRefresh();
+            } else if (module === 'schedule') invalidate('schedule-calendar', 'powersync');
             else invalidate('notification', 'powersync');
           }
           first = false;
@@ -292,7 +296,10 @@ export async function initMobileTaskOffline(
         connected = true;
         log('sync connector attached', { online, foreground });
         invalidateTask('reconnect');
-        if (goal) invalidate('goal-home', 'reconnect');
+        if (goal) {
+          invalidate('goal-home', 'reconnect');
+          goal.scheduleDetailRefresh();
+        }
         routine?.reconnect();
         if (schedule) invalidate('schedule-calendar', 'reconnect');
         if (notification) invalidate('notification', 'reconnect');

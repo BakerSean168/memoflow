@@ -53,21 +53,86 @@ export async function composeGoal(
       knowledgeContextReadPort: { resolveForWorkspace: knowledgeUnavailable },
     });
     const api = createOfflineGoalApiClient(instance.api, workspace, getIdentityId, requestSync);
-    // The mobile detail view retains its Workspace result across Task mutations.
-    // Keep only the latest detail query and update its reactive projection in place.
+    // The mobile detail view retains its Workspace result across Task mutations
+    // and remote PowerSync updates. Keep only the latest detail query and update
+    // its reactive projection in place.
+    const DETAIL_REFRESH_COALESCE_MS = 50;
     let refreshDetail: (() => Promise<void>) | undefined;
-    let generation = 0;
+    let viewGeneration = 0;
+    let refreshGeneration = 0;
+    let disposed = false;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let refreshInFlight: Promise<void> | undefined;
+    let refreshQueued = false;
+
+    const runRefreshDetail = async (): Promise<void> => {
+      if (disposed || !refreshDetail || !getIdentityId()) return;
+      await refreshDetail();
+    };
+
+    const flushScheduledRefresh = (): void => {
+      refreshTimer = undefined;
+      if (disposed || !refreshDetail || !getIdentityId()) {
+        refreshQueued = false;
+        return;
+      }
+      if (refreshInFlight) {
+        refreshQueued = true;
+        return;
+      }
+      refreshQueued = false;
+      const task = runRefreshDetail()
+        .catch((cause) => {
+          console.warn('[mobile-task-offline] Goal detail refresh failed', cause);
+        })
+        .finally(() => {
+          if (refreshInFlight === task) refreshInFlight = undefined;
+          if (refreshQueued && !disposed && refreshDetail && getIdentityId()) {
+            refreshQueued = false;
+            scheduleDetailRefresh();
+          }
+        });
+      refreshInFlight = task;
+    };
+
+    const scheduleDetailRefresh = (): void => {
+      if (disposed || !refreshDetail || !getIdentityId()) return;
+      if (refreshTimer !== undefined) return;
+      refreshTimer = setTimeout(flushScheduledRefresh, DETAIL_REFRESH_COALESCE_MS);
+    };
+
     const client = createGoalClientService({
       ...api,
       async getGoalWorkspace(id, input) {
-        const request = ++generation;
+        const view = ++viewGeneration;
+        refreshDetail = undefined;
+        const identity = getIdentityId();
         const result = await api.getGoalWorkspace(id, input);
-        if (!result.ok || request !== generation) return result;
+        if (
+          !result.ok ||
+          disposed ||
+          view !== viewGeneration ||
+          !identity ||
+          getIdentityId() !== identity
+        ) {
+          return result;
+        }
         const detail = shallowReactive(result.data);
         refreshDetail = async () => {
+          const activeIdentity = getIdentityId();
+          if (disposed || view !== viewGeneration || !activeIdentity || activeIdentity !== identity)
+            return;
+          const seq = ++refreshGeneration;
           const next = await api.getGoalWorkspace(id, input);
-          if (next.ok && request === generation && getIdentityId())
+          if (
+            next.ok &&
+            !disposed &&
+            view === viewGeneration &&
+            seq === refreshGeneration &&
+            getIdentityId() === activeIdentity
+          ) {
             Object.assign(detail, next.data);
+          }
         };
         return ok(detail);
       },
@@ -76,10 +141,18 @@ export async function composeGoal(
       client,
       api: instance.api,
       async refreshDetail() {
-        await refreshDetail?.();
+        await runRefreshDetail();
       },
+      scheduleDetailRefresh,
       dispose() {
-        generation++;
+        disposed = true;
+        refreshQueued = false;
+        if (refreshTimer !== undefined) {
+          clearTimeout(refreshTimer);
+          refreshTimer = undefined;
+        }
+        viewGeneration++;
+        refreshGeneration++;
         refreshDetail = undefined;
         instance.dispose();
       },
