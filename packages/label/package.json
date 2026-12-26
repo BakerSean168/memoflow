@@ -16,6 +16,11 @@
       "@memoflow/source": "./src/client/index.ts",
       "types": "./dist/client/index.d.ts",
       "import": "./dist/client/index.js"
+    },
+    "./mobile": {
+      "@memoflow/source": "./src/mobile/index.ts",
+      "types": "./dist/mobile/index.d.ts",
+      "import": "./dist/mobile/index.js"
     }
   },
   "dependencies": {
