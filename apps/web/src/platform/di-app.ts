@@ -46,6 +46,7 @@ import {
   MOBILE_T3_SESSION_PORT_KEY,
   MOBILE_T3_WRITE_CHANNEL_KEY,
   MOBILE_T3_CHANNEL_KEY,
+  MOBILE_GUEST_MERGE_PORT_KEY,
   type MobilePairingSessionStore,
   type MobileT3ReadOnlySessionPort,
   type MobileT3ChannelView,
@@ -86,6 +87,10 @@ import {
   startCapacitorPairingDeepLink,
 } from './mobile/pairing-deeplink';
 import { getMobileTaskOfflineRuntime, shutdownMobileTaskOffline } from './mobile/offline/runtime';
+import {
+  createMobileGuestMergeController,
+  type MobileGuestMergeController,
+} from './mobile/guest-merge';
 import { createLazyService } from './lazy-service';
 import { clearWebServerStateIdentity } from './server-state';
 
@@ -479,6 +484,48 @@ const taskService = createOfflineService(
   () => getMobileTaskOfflineRuntime()?.taskClient,
 );
 
+let activeMobileGuestMergeController: MobileGuestMergeController | null = null;
+
+/** Independent DI factory for mobile guest-to-account merge (#1689 / #1690 E2-b). */
+export function installMobileGuestMerge(app: Pick<App, 'provide'>): MobileGuestMergeController {
+  const controller = createMobileGuestMergeController({
+    isBundled: () => getWebRuntime().mode === 'bundled',
+    isGuestMode: () => getWebRuntime().selection.kind === 'guest',
+    isAuthenticated: () => useAuthenticationStore().isAuthenticated,
+    getTargetIdentityId: () => useAuthenticationStore().getIdentityId ?? null,
+    getTargetAccountLabel: () => {
+      const auth = useAuthenticationStore();
+      const name = auth.currentIdentity?.name?.trim();
+      if (name) return name;
+      const email = auth.currentIdentity?.email?.trim();
+      if (email) return email.split('@')[0] || email;
+      return '';
+    },
+    getTargetDb: () => {
+      const offline = getMobileTaskOfflineRuntime();
+      if (!offline) return null;
+      return offline.electronDb;
+    },
+    getSyncState: async () => {
+      const offline = getMobileTaskOfflineRuntime();
+      if (!offline) return { connected: false, pendingUploadCount: 0 };
+      const pendingUploadCount = await offline.getPendingUploadCount();
+      return {
+        connected: offline.isConnected(),
+        pendingUploadCount,
+      };
+    },
+    requestSync: (reason) => getMobileTaskOfflineRuntime()?.requestSync(reason),
+  });
+  activeMobileGuestMergeController = controller;
+  app.provide(MOBILE_GUEST_MERGE_PORT_KEY, controller);
+  return controller;
+}
+
+export function getMobileGuestMergeController(): MobileGuestMergeController | null {
+  return activeMobileGuestMergeController;
+}
+
 export function installAppServices(app: App): void {
   const runtime = getWebRuntime();
   const authService = createAuthService();
@@ -555,6 +602,8 @@ export function installAppServices(app: App): void {
     sessionPort: t3SessionPort,
     isNative: isCapacitorNative,
   });
+  // #1689 / #1690 E2-b：访客登录后合并本机数据的独立控制器（仅在打包壳登录态下触发）。
+  installMobileGuestMerge(app);
   // #1690 B2-b2-3：引导页只调用握手服务既有接口；真实传输/单 fly 合并由服务负责。
   const pairingHandshake = createMobilePairingHandshake({
     store: pairingCredentialStore,
@@ -592,6 +641,7 @@ export function installAppServices(app: App): void {
     }
     if (!result.ok) await runtime.persistToken(null);
     pairingHandshake.disconnect();
+    activeMobileGuestMergeController?.handleIdentityChange();
     await shutdownMobileTaskOffline().catch(() => undefined);
     clearWebServerStateIdentity(authStore.getIdentityId ?? '');
     authStore.reset();

@@ -49,6 +49,7 @@ export interface MobileTaskStartupTiming {
 
 export interface MobileTaskOfflineRuntime {
   readonly db: PowerSyncDatabase;
+  readonly electronDb: IElectronDatabase;
   readonly dbFilename: string;
   readonly taskClient: ReturnType<typeof createOfflineTaskClient>;
   readonly goalClient?: Awaited<ReturnType<typeof composeGoal>>['client'];
@@ -462,6 +463,7 @@ export async function initMobileTaskOffline(
 
   const runtime: MobileTaskOfflineRuntime = {
     db,
+    electronDb,
     dbFilename,
     taskClient,
     goalClient: goal?.client,

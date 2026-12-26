@@ -54,6 +54,8 @@ const mocks = vi.hoisted(() => {
       },
     })),
     offlineInit: vi.fn(),
+    guestMergeCheckAfterMount: vi.fn(async () => undefined),
+    getMobileGuestMergeController: vi.fn(),
     usePresentationPreferenceStore: vi.fn(() => ({
       theme: 'dark',
       // Stored follow-system marker; i18n must consume the resolved value.
@@ -159,6 +161,7 @@ vi.mock('../platform/mobile/offline/runtime', () => ({
 vi.mock('../platform/di-app', () => ({
   installAppServices: { name: 'install-app-services' },
   executeWebNotificationAction: mocks.executeWebNotificationAction,
+  getMobileGuestMergeController: mocks.getMobileGuestMergeController,
 }));
 
 vi.mock('../platform/server-state', () => ({
@@ -192,6 +195,9 @@ describe('bootstrapMainApp', () => {
       setIsInitializing: vi.fn(),
       hydrateCloudSession: vi.fn(),
       reset: vi.fn(),
+    });
+    mocks.getMobileGuestMergeController.mockReturnValue({
+      checkAfterMount: mocks.guestMergeCheckAfterMount,
     });
     document.documentElement.lang = '';
     delete document.documentElement.dataset.accent;
@@ -386,6 +392,41 @@ describe('bootstrapMainApp', () => {
     expect(mocks.app.mount).toHaveBeenCalledWith('#app');
     expect(mocks.createNotificationSseInvalidationSource).not.toHaveBeenCalled();
     expect(mocks.sseSource.start).not.toHaveBeenCalled();
+    expect(mocks.guestMergeCheckAfterMount).not.toHaveBeenCalled();
+  }, 15_000);
+
+  it('triggers the guest merge post-mount check once for bundled authenticated sessions', async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal('Capacitor', {
+      isNativePlatform: () => true,
+      Plugins: {
+        SecureStoragePlugin: {
+          get: async ({ key }: { key: string }) => ({ value: values.get(key) }),
+          set: async ({ key, value }: { key: string; value: string }) => {
+            values.set(key, value);
+          },
+          remove: async ({ key }: { key: string }) => {
+            values.delete(key);
+          },
+        },
+      },
+    });
+    localStorage.setItem(
+      'memoflow.mobile.server-selection',
+      JSON.stringify({ kind: 'official', baseUrl: 'https://memoflow.bakersean.top' }),
+    );
+    mocks.offlineInit.mockResolvedValueOnce({
+      startupTiming: { dbFilename: 'cloud.sqlite' },
+    } as never);
+    const { initWebRuntime } = await import('../platform/mobile/runtime');
+    await (await initWebRuntime()).persistToken('session-a');
+    const { bootstrapMainApp } = await import('./app');
+    await bootstrapMainApp();
+    expect(mocks.app.mount).toHaveBeenCalledWith('#app');
+    expect(mocks.guestMergeCheckAfterMount).toHaveBeenCalledTimes(1);
+    expect(mocks.app.mount.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.guestMergeCheckAfterMount.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,
+    );
   }, 15_000);
 
   it('shows an explicit guest runtime failure and never falls back to HTTP', async () => {
