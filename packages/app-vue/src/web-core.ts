@@ -71,3 +71,12 @@ export { defaultModuleCapsules } from './di/navigation';
 export { useAuthenticationStore } from '@memoflow/account-ui';
 
 export { createGoalDraftCheckpointStore } from '@memoflow/goal-ui';
+
+export {
+  MOBILE_NOTIFICATION_PORT_KEY,
+  type MobileNotificationBannerItem,
+  type MobileNotificationBannerState,
+  type MobileNotificationPermissionState,
+  type MobileNotificationPermissionView,
+  type MobileNotificationPort,
+} from './di/mobile-notification';

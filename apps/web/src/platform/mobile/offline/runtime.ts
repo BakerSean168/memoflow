@@ -267,7 +267,10 @@ export async function initMobileTaskOffline(
             if (module === 'task') invalidateTask('powersync');
             else if (module === 'goal') invalidate('goal-home', 'powersync');
             else if (module === 'schedule') invalidate('schedule-calendar', 'powersync');
-            else invalidate('notification', 'powersync');
+            else {
+              invalidate('notification', 'powersync');
+              if (sql.includes('FROM notifications')) void notification?.tick();
+            }
           }
           first = false;
         }
@@ -361,13 +364,36 @@ export async function initMobileTaskOffline(
     syncNow();
     if (notification) invalidate('notification', 'mutation');
   };
+  let notificationHost:
+    | ReturnType<typeof import('../notifications/delivery').getMobileNotificationHost>
+    | undefined;
   try {
-    const { composeNotification } = await import('./compose-notification');
+    const [{ composeNotification }, deliveryModule] = await Promise.all([
+      import('./compose-notification'),
+      import('../notifications/delivery'),
+    ]);
+    notificationHost = deliveryModule.getMobileNotificationHost();
+    notificationHost?.presentation.syncIdentity(identityScope());
+    notificationHost?.presentation.setForeground(foreground);
+    const activeHost = notificationHost;
     notification = await composeNotification(
       electronDb,
       userTimeContextPort,
       identityScope,
       requestNotificationSync,
+      activeHost
+        ? {
+            createDeliverer: ({ preferenceRepository }) =>
+              deliveryModule.createMobileNotificationDeliverer({
+                bridge: activeHost.bridge,
+                permissionController: activeHost.permissionController,
+                presentation: activeHost.presentation,
+                preferenceRepository,
+                getIdentityId: identityScope,
+              }),
+            startWorker: true,
+          }
+        : undefined,
     );
   } catch (cause) {
     warn(
@@ -396,6 +422,7 @@ export async function initMobileTaskOffline(
     if (next === foreground) return;
     foreground = next;
     void linkage?.setForeground(next);
+    notificationHost?.presentation.setForeground(next);
     if (foreground && online) syncNow();
     else if (!foreground) pauseSync();
   };
@@ -498,6 +525,7 @@ export async function initMobileTaskOffline(
       if (connected) await db.disconnect().catch(() => undefined);
       connected = false;
       try {
+        notificationHost?.presentation.clearForIdentity();
         notification?.dispose();
       } finally {
         try {

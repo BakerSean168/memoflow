@@ -351,6 +351,13 @@ export default {
       ai: 'AI Chat',
       business: 'Business',
     },
+    notifications: {
+      summaryTitle: '{count} new notifications',
+      summaryBody: 'Tap to open notification inbox',
+      deniedNotice: 'System notifications are off. Future updates will appear as in-app reminders.',
+      openSettings: 'Settings',
+      dismiss: 'Dismiss reminder',
+    },
     knowledge: {
       entry: 'Knowledge',
       title: 'Knowledge',

@@ -50,6 +50,7 @@ import { isMobileBusinessRoot } from './mobile-business-home';
 import MobileBusinessHome from './MobileBusinessHome.vue';
 import MobileMePage from './MobileMePage.vue';
 import MobileAiGuidePage from './MobileAiGuidePage.vue';
+import MobileNotificationBanner from './MobileNotificationBanner.vue';
 import { useAppShellStore } from './useAppShellStore';
 
 const route = useRoute();
@@ -292,11 +293,14 @@ async function selectSection(next: MobileShellSection): Promise<void> {
       data-testid="mobile-shell-content"
       :style="contentSafeAreaStyle"
     >
-      <MobileBusinessHome v-if="section === 'business'" />
-      <MobileMePage v-else-if="section === 'me'" />
-      <!-- AI 段是整页连接引导（切片 5）：未连接自己的后端时说明当前服务器并
-           给出连接动作，不展示假发送框。 -->
-      <MobileAiGuidePage v-else />
+      <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        <MobileNotificationBanner />
+        <MobileBusinessHome v-if="section === 'business'" />
+        <MobileMePage v-else-if="section === 'me'" />
+        <!-- AI 段是整页连接引导（切片 5）：未连接自己的后端时说明当前服务器并
+             给出连接动作，不展示假发送框。 -->
+        <MobileAiGuidePage v-else />
+      </div>
     </div>
 
     <nav

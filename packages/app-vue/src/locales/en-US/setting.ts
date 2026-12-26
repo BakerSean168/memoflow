@@ -1239,6 +1239,18 @@ export default {
     typesTitle: 'Notification types',
     loadPreferencesFailed: 'Failed to load notification preferences',
     updatePreferencesFailed: 'Failed to update notification preferences',
+    mobileSystem: {
+      title: 'System notifications',
+      enableAction: 'Enable system notifications',
+      enabledStatus: 'Enabled',
+      deniedStatus: 'Off, using in-app reminders',
+      deniedAction: 'Settings',
+      blockedStatus: 'Turned off in system settings',
+      blockedAction: 'Open system settings',
+      unavailableStatus: 'In-app reminders only',
+      localOnlyHint:
+        'Local system notifications only; background sync, exact alarms, and remote push are not included.',
+    },
     modules: {
       task: 'Tasks',
       goal: 'Goals',
