@@ -83,6 +83,10 @@ let exitCallbacks: WebSessionCleanupCallback[] = [];
 let coordinator: SessionCleanupCoordinator | null = null;
 let testNavigate: ((context: SessionCleanupContext) => void | Promise<void>) | null = null;
 let perRunNavigate: ((context: SessionCleanupContext) => void | Promise<void>) | null = null;
+// `window.location.replace` returns synchronously while Chromium finishes
+// unloading asynchronously; suppress a second replace triggered by a late 401
+// so it does not abort the first `/auth` navigation with net::ERR_ABORTED.
+let webRedirectInFlight = false;
 
 /**
  * Register a legacy-identity resource cleanup callback for the current web
@@ -108,6 +112,7 @@ export function resetWebSessionCleanupForTests(): void {
   coordinator = null;
   testNavigate = null;
   perRunNavigate = null;
+  webRedirectInFlight = false;
 }
 
 async function runStepCallbacks(
@@ -170,6 +175,8 @@ function getCoordinator(): SessionCleanupCoordinator {
         return;
       }
       // The rejected session must not be revived by the back button.
+      if (webRedirectInFlight) return;
+      webRedirectInFlight = true;
       window.location.replace(AUTH_LOCATION);
     },
   });

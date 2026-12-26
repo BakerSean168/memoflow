@@ -326,4 +326,25 @@ describe('web session invalidation wiring (F2-b)', () => {
     await vi.waitFor(() => expect(navigate).toHaveBeenCalledOnce());
     expect(useAuthenticationStore().isAuthenticated).toBe(false);
   });
+
+  it('issues window.location.replace only once if a late 401 arrives during logout unload', async () => {
+    signInAs(ACCOUNT_A);
+    const replace = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, origin: originalLocation.origin, replace },
+    });
+    try {
+      await completeWebLogout();
+      await cleanupWebSession({ reason: 'unauthorized' });
+      expect(replace).toHaveBeenCalledTimes(1);
+      expect(replace).toHaveBeenCalledWith('/auth');
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
 });
