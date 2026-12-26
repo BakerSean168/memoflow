@@ -266,6 +266,9 @@ export interface MobilePairingSessionSummary {
 }
 
 import type {
+  MobileT3NavigateThreadFailureReason,
+  MobileT3NavigateThreadResult,
+  MobileT3ThreadNavigationTarget,
   MobileT3WebViewConnectionState,
   MobileT3WebViewLifecycleError,
   MobileT3WebViewLifecycleErrorReason,
@@ -331,6 +334,9 @@ export const MOBILE_T3_WEBVIEW_PORT_KEY: InjectionKey<MobileT3WebViewPort> =
   Symbol('MobileT3WebViewPort');
 
 export type {
+  MobileT3NavigateThreadFailureReason,
+  MobileT3NavigateThreadResult,
+  MobileT3ThreadNavigationTarget,
   MobileT3WebViewConnectionState,
   MobileT3WebViewLifecycleError,
   MobileT3WebViewLifecycleErrorReason,

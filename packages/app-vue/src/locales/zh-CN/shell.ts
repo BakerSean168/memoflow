@@ -523,6 +523,14 @@ export default {
             '检测到旧版 OAuth 配对会话，它与新的浏览器直连会话相互独立，请重新扫码完成原生浏览器配对。',
           pairingRejected: '桌面端拒绝了本次浏览器配对请求，请重新扫码配对。',
         },
+        approvalNavigation: {
+          expired: '审批提醒已过期，已为你打开通知中心。',
+          bindingMismatch: '该审批提醒与当前桌面端连接不匹配，已为你打开通知中心。',
+          unpaired: '请先配对桌面端后再查看审批请求。',
+          unavailable: '暂时无法打开目标会话，已为你打开通知中心。',
+          reconnecting: '正在重连桌面端，连接恢复后将自动打开目标会话。',
+          loadFailed: '打开目标会话失败，连接恢复后将自动重试。',
+        },
       },
     },
     guestMerge: {

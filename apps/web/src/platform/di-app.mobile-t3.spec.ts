@@ -586,6 +586,9 @@ describe('mobile T3 browser WebView DI contract (C-a-3c-4)', () => {
     expect(typeof runtime.port.hydrate).toBe('function');
     expect(typeof runtime.port.pair).toBe('function');
     expect(typeof runtime.port.handleIdentitySwitch).toBe('function');
+    expect(typeof runtime.port.navigateToThread).toBe('function');
+    expect(typeof runtime.port.markContainerReady).toBe('function');
+    expect(typeof runtime.port.setContainerBoundsProvider).toBe('function');
     expect(runtime.hasOpenInstance()).toBe(false);
     runtime.dispose();
   });

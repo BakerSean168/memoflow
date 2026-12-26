@@ -191,4 +191,41 @@ describe('createMobileT3WebViewRuntime', () => {
     expect(runtime.hasOpenInstance()).toBe(false);
     expect(fake.bridge.close).toHaveBeenCalledTimes(1);
   });
+
+  it('tracks container ready state, forwards bounds provider to navigateToThread, and cancels on dispose', async () => {
+    const store = createMemoryBrowserSessionStore();
+    const fake = createFakeWebView();
+    const runtime = createMobileT3WebViewRuntime({
+      store,
+      webview: fake.bridge,
+      now: () => NOW,
+    });
+    const readyEvents: boolean[] = [];
+    runtime.subscribeContainerReady((ready) => readyEvents.push(ready));
+
+    runtime.port.markContainerReady?.(true);
+    runtime.port.markContainerReady?.(true);
+    expect(readyEvents).toEqual([true]);
+    expect(runtime.isContainerReady()).toBe(true);
+
+    await runtime.port.pair({ scope: SCOPE_A, invite: INVITE_A, visible: false });
+    runtime.port.setContainerBoundsProvider?.(() => ({ x: 0, y: 44, width: 390, height: 700 }));
+
+    const navigated = await runtime.port.navigateToThread?.(SCOPE_A, {
+      environmentId: 'env-a',
+      threadId: 'thread-7',
+      grantId: 'grant-a',
+    });
+    expect(navigated).toEqual({
+      ok: true,
+      url: 'http://192.168.1.20:4001/env-a/thread-7',
+      reused: false,
+      canGoBack: false,
+    });
+    expect(fake.opened.at(-1)?.bounds).toEqual({ x: 0, y: 44, width: 390, height: 700 });
+
+    runtime.dispose();
+    expect(readyEvents).toEqual([true, false]);
+    expect(runtime.isContainerReady()).toBe(false);
+  });
 });

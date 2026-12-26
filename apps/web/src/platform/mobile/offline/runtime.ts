@@ -481,6 +481,7 @@ export async function initMobileTaskOffline(
                 permissionController: activeHost.permissionController,
                 presentation: activeHost.presentation,
                 preferenceRepository,
+                approvalTargetRegistry: activeHost.approvalTargetRegistry,
                 getIdentityId: identityScope,
                 ...(options.now ? { now: options.now } : {}),
               }),

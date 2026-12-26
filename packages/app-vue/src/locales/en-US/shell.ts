@@ -576,6 +576,16 @@ export default {
           pairingRejected:
             'Desktop rejected this browser pairing request. Scan a new QR code to pair again.',
         },
+        approvalNavigation: {
+          expired: 'Approval reminder expired. Opened the notification inbox.',
+          bindingMismatch:
+            'This approval reminder does not match the current desktop connection. Opened the notification inbox.',
+          unpaired: 'Pair with your desktop first to view this approval request.',
+          unavailable: 'Could not open the target thread right now. Opened the notification inbox.',
+          reconnecting:
+            'Reconnecting to desktop. The target thread will open automatically once connected.',
+          loadFailed: 'Failed to open the target thread. Will retry automatically when connected.',
+        },
       },
     },
     guestMerge: {

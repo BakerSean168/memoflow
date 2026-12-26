@@ -148,11 +148,27 @@ function readDismissableLayerState(): boolean {
   return Boolean(document.querySelector('[data-dismissable-layer]:not([data-state="closed"])'));
 }
 
+const isContainerReady = computed(
+  () =>
+    !disposed &&
+    props.active &&
+    isForeground.value &&
+    !effectiveOverlayOpen.value &&
+    !props.disconnected &&
+    isWorkspaceVisibleMode.value &&
+    measuredBounds.value !== null,
+);
+
+function syncContainerReady(): void {
+  props.port.markContainerReady?.(isContainerReady.value);
+}
+
 function measureBounds(): MobileT3WebViewBounds | null {
   const el = slotRef.value;
   if (!el) return null;
   const next = computeMobileT3WebViewBounds(el.getBoundingClientRect());
   measuredBounds.value = next;
+  syncContainerReady();
   return next;
 }
 
@@ -336,8 +352,17 @@ watch(
   },
 );
 
+watch(
+  isContainerReady,
+  () => {
+    syncContainerReady();
+  },
+  { flush: 'post' },
+);
+
 onMounted(() => {
   if (typeof window === 'undefined') return;
+  props.port.setContainerBoundsProvider?.(() => measuredBounds.value ?? measureBounds());
   dismissableLayerOpen.value = readDismissableLayerState();
   syncResizeObserver(slotRef.value);
   window.addEventListener('resize', scheduleLayoutSync);
@@ -362,12 +387,15 @@ onMounted(() => {
   emit('update:keyboard-open', props.active && props.snapshot.keyboard.visible);
   void nextTick(() => {
     measureBounds();
+    syncContainerReady();
     void applyLifecycleAction();
   });
 });
 
 onBeforeUnmount(() => {
   disposed = true;
+  props.port.markContainerReady?.(false);
+  props.port.setContainerBoundsProvider?.(null);
   ++syncRevision;
   if (layoutFrame !== null && typeof window !== 'undefined') {
     if (window.cancelAnimationFrame) window.cancelAnimationFrame(layoutFrame);

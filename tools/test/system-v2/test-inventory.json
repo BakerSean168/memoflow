@@ -3178,6 +3178,22 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/t3/notification-navigation.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/web/src/platform/mobile/t3/notification-target.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/t3/rpc-session-factory.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -14026,7 +14042,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 61
+      "fileCount": 63
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -15134,7 +15150,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1269,
+    "unit": 1271,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,

@@ -17,7 +17,9 @@ import {
  * does not pay for every module up front.
  */
 
-import type { App } from 'vue';
+import { watch, type App } from 'vue';
+import { toast } from 'vue-sonner';
+import { translateMessageKey } from '@memoflow/app-vue/web-i18n';
 import type { ExecuteNotificationActionReq } from '@memoflow/notification-contracts';
 import { createCloudAuthHttpClient, createExternalAgentHttpClient } from '@memoflow/cloud-auth';
 import { EXTERNAL_AGENT_SERVICE_KEY } from '@memoflow/app-vue/di';
@@ -100,10 +102,21 @@ import {
 import {
   resolveNativeNotificationBridgeFromCapacitor,
   type NativeNotificationBridge,
+  type NotificationClickPayload,
 } from './mobile/notifications/native';
 import { createNotificationPermissionController } from './mobile/notifications/permission';
 import { createMobileNotificationPresentation } from './mobile/notifications/presentation';
 import { setMobileNotificationHost } from './mobile/notifications/delivery';
+import {
+  createSecureApprovalTargetStorage,
+  createT3ApprovalNotificationTargetRegistry,
+  type T3ApprovalNotificationTargetRegistry,
+} from './mobile/t3/notification-target';
+import {
+  APPROVAL_NAVIGATION_NOTICE_FALLBACKS,
+  APPROVAL_NAVIGATION_NOTICE_I18N_KEYS,
+  createNotificationNavigationCoordinator,
+} from './mobile/t3/notification-navigation';
 import { getMobileTaskOfflineRuntime, shutdownMobileTaskOffline } from './mobile/offline/runtime';
 import {
   createMobileGuestMergeController,
@@ -401,12 +414,14 @@ export function installMobileT3WriteChannel(
 
 export interface InstallMobileNotificationPortOptions {
   readonly getIdentityId: () => string | null;
-  readonly onOpenNotification?: () => void;
+  readonly onOpenNotification?: (payload?: NotificationClickPayload) => void;
   readonly bridge?: NativeNotificationBridge;
+  readonly approvalTargetRegistry?: Pick<T3ApprovalNotificationTargetRegistry, 'register'>;
 }
 
 export interface InstalledMobileNotificationHandle {
   readonly port: MobileNotificationPort;
+  syncIdentity(nextIdentityId?: string | null): void;
   reset(): void;
   dispose(): void;
 }
@@ -427,15 +442,25 @@ export function installMobileNotificationPort(
   const presentation = createMobileNotificationPresentation({
     permissionController,
     getIdentityId: options.getIdentityId,
-    onOpenNotification: () => options.onOpenNotification?.(),
+    onOpenNotification: (payload) => options.onOpenNotification?.(payload),
   });
   const unsubscribeNativeClick = bridge?.subscribe((payload) => {
     presentation.handleNativeClick(payload);
   });
-  setMobileNotificationHost({ presentation, permissionController, bridge });
+  setMobileNotificationHost({
+    presentation,
+    permissionController,
+    bridge,
+    ...(options.approvalTargetRegistry
+      ? { approvalTargetRegistry: options.approvalTargetRegistry }
+      : {}),
+  });
   app.provide(MOBILE_NOTIFICATION_PORT_KEY, presentation.port);
   return {
     port: presentation.port,
+    syncIdentity(nextIdentityId) {
+      presentation.syncIdentity(nextIdentityId);
+    },
     reset() {
       presentation.clearForIdentity();
       presentation.syncIdentity(null);
@@ -709,19 +734,96 @@ export function installAppServices(app: App): void {
       },
     });
   }
+  const getCurrentIdentityId = (): string | null => {
+    const authStore = useAuthenticationStore();
+    return authStore.getIdentityId ?? authStore.currentIdentity?.id ?? null;
+  };
+  const approvalTargetRegistry = t3WebViewRuntime
+    ? createT3ApprovalNotificationTargetRegistry({
+        storage: createSecureApprovalTargetStorage(),
+      })
+    : null;
+  const notificationNavigation =
+    t3WebViewRuntime && approvalTargetRegistry
+      ? createNotificationNavigationCoordinator({
+          getIdentityId: getCurrentIdentityId,
+          getScope: resolveCurrentMobilePairingScope,
+          webviewPort: t3WebViewRuntime.port,
+          registry: approvalTargetRegistry,
+          isContainerReady: () => t3WebViewRuntime.isContainerReady(),
+          loadNotificationDetail: async (_identityId, notificationId) => {
+            const res = await notificationService.findNotificationById(notificationId);
+            return res.ok ? res.data : null;
+          },
+          navigateToInbox: () => {
+            if (router) {
+              void router.push('/notifications').catch(() => undefined);
+            }
+          },
+          navigateToAiSection: async () => {
+            if (!router) return false;
+            try {
+              const current = router.currentRoute.value;
+              if (current.path === '/' && current.query?.section === 'ai') return true;
+              await router.push({ path: '/', query: { section: 'ai' } });
+              const after = router.currentRoute.value;
+              return after.path === '/' && after.query?.section === 'ai';
+            } catch {
+              return false;
+            }
+          },
+          notify: (code) => {
+            const key = APPROVAL_NAVIGATION_NOTICE_I18N_KEYS[code];
+            const translated = translateMessageKey(key);
+            toast.info(
+              translated === key ? APPROVAL_NAVIGATION_NOTICE_FALLBACKS[code] : translated,
+            );
+          },
+        })
+      : null;
   const mobileNotification = installMobileNotificationPort(app, {
-    getIdentityId: () => {
-      const authStore = useAuthenticationStore();
-      return authStore.getIdentityId ?? authStore.currentIdentity?.id ?? null;
-    },
-    onOpenNotification: () => {
+    getIdentityId: getCurrentIdentityId,
+    ...(approvalTargetRegistry ? { approvalTargetRegistry } : {}),
+    onOpenNotification: (payload) => {
+      if (notificationNavigation) {
+        void notificationNavigation.handleClick(payload).catch(() => undefined);
+        return;
+      }
       if (router) {
         void router.push('/notifications').catch(() => undefined);
       }
     },
   });
+  const stopIdentitySync = notificationNavigation
+    ? watch(
+        getCurrentIdentityId,
+        (nextId) => {
+          mobileNotification.syncIdentity(nextId);
+          void notificationNavigation.handleIdentityChange(nextId).catch(() => undefined);
+        },
+        { immediate: false },
+      )
+    : null;
+  const stopContainerReady =
+    t3WebViewRuntime && notificationNavigation
+      ? t3WebViewRuntime.subscribeContainerReady((ready) => {
+          void notificationNavigation.setContainerReady(ready).catch(() => undefined);
+        })
+      : null;
+  const stopWebViewSnapshot =
+    t3WebViewRuntime && notificationNavigation
+      ? t3WebViewRuntime.subscribeSnapshot((snapshot) => {
+          void notificationNavigation.handleSnapshot(snapshot).catch(() => undefined);
+        })
+      : null;
   if (t3WebViewRuntime && 'onUnmount' in app && typeof app.onUnmount === 'function') {
-    app.onUnmount(() => t3WebViewRuntime.dispose());
+    app.onUnmount(() => {
+      stopIdentitySync?.();
+      stopContainerReady?.();
+      stopWebViewSnapshot?.();
+      notificationNavigation?.dispose();
+      t3WebViewRuntime.dispose();
+    });
   }
   // #1689 F2-b：旧身份资源清理回调注册到统一会话清理协调器。主动登出与
   // 被动 401 都按同一 F2-a 顺序释放旧身份资源（离线运行时 → 实时源/通知/
@@ -736,7 +838,9 @@ export function installAppServices(app: App): void {
   registerWebSessionCleanupCallback({
     step: 'dispose-realtime',
     resource: 'mobile-notification',
-    run: () => {
+    run: (context) => {
+      notificationNavigation?.reset();
+      approvalTargetRegistry?.clearForIdentity(context.previousIdentity.identityId ?? undefined);
       mobileNotification.reset();
     },
   });
