@@ -32,6 +32,7 @@ import type { composeGoal } from './compose-goal';
 import type { composeSchedule } from './compose-schedule';
 import type { composeNotification } from './compose-notification';
 import type { composeLabel } from './compose-label';
+import type { LocalRemindersRuntime } from './compose-local-reminders';
 import { boundIdentity } from './offline-context';
 import { createOfflineTaskClient } from './offline-task-client';
 
@@ -82,6 +83,7 @@ export interface MobileTaskOfflineRuntime {
   readonly scheduleClient?: Awaited<ReturnType<typeof composeSchedule>>['client'];
   readonly notificationClient?: Awaited<ReturnType<typeof composeNotification>>['client'];
   readonly labelClient?: Awaited<ReturnType<typeof composeLabel>>['client'];
+  readonly localReminders?: LocalRemindersRuntime;
   readonly taskInstance: TaskModuleInstance;
   readonly startupTiming: MobileTaskStartupTiming;
   isConnected(): boolean;
@@ -106,6 +108,8 @@ export interface InitMobileTaskOfflineOptions {
   readonly getIdentityId: () => string;
   readonly profile?: string;
   readonly bootStartedAt?: number | null;
+  readonly localRemindersEnabled?: boolean;
+  readonly now?: () => number;
 }
 
 declare global {
@@ -285,6 +289,39 @@ export async function initMobileTaskOffline(
   let notification: Awaited<ReturnType<typeof composeNotification>> | undefined;
   let linkage: ReturnType<typeof composeTaskGoal> | undefined;
   let label: Awaited<ReturnType<typeof composeLabel>> | undefined;
+  const localRemindersEnabled = options.localRemindersEnabled === true;
+  let localReminders: LocalRemindersRuntime | undefined;
+  let reminderOwnershipClosed = false;
+  let notificationTickReady = !localRemindersEnabled;
+  let inFlightNotificationTick: Promise<void> | null = null;
+  let notificationTickQueued = false;
+  let shutdownPromise: Promise<void> | null = null;
+  const runNotificationTick = (): Promise<void> => {
+    if (disposed || !notification || !notificationTickReady) {
+      return inFlightNotificationTick ?? Promise.resolve();
+    }
+    if (inFlightNotificationTick) {
+      notificationTickQueued = true;
+      return inFlightNotificationTick;
+    }
+    const activeNotification = notification;
+    let run: Promise<void> | null = null;
+    run = (async () => {
+      try {
+        do {
+          notificationTickQueued = false;
+          if (disposed || !notificationTickReady) break;
+          await activeNotification.tick();
+        } while (notificationTickQueued && !disposed && notificationTickReady);
+      } catch (cause) {
+        warn('notification tick failed', cause);
+      } finally {
+        if (inFlightNotificationTick === run) inFlightNotificationTick = null;
+      }
+    })();
+    inFlightNotificationTick = run;
+    return run;
+  };
 
   const invalidate = (
     target:
@@ -338,7 +375,9 @@ export async function initMobileTaskOffline(
             else if (module === 'label') invalidate('label-catalog', 'powersync');
             else {
               invalidate('notification', 'powersync');
-              if (sql.includes('FROM notifications')) void notification?.tick();
+              if (sql.includes('FROM notifications') && notificationTickReady) {
+                void runNotificationTick();
+              }
             }
           }
           first = false;
@@ -463,10 +502,14 @@ export async function initMobileTaskOffline(
                 presentation: activeHost.presentation,
                 preferenceRepository,
                 getIdentityId: identityScope,
+                ...(options.now ? { now: options.now } : {}),
               }),
-            startWorker: true,
+            startWorker: !localRemindersEnabled,
+            deferLocalNotificationGate: localRemindersEnabled,
           }
-        : undefined,
+        : localRemindersEnabled
+          ? { startWorker: false, deferLocalNotificationGate: true }
+          : undefined,
     );
   } catch (cause) {
     warn(
@@ -505,12 +548,69 @@ export async function initMobileTaskOffline(
     }
   }
 
+  if (localRemindersEnabled && notification) {
+    try {
+      const { composeMobileLocalReminders } = await import('./compose-local-reminders');
+      localReminders = composeMobileLocalReminders({
+        db: electronDb,
+        identityAtBoot,
+        getIdentityId: identityScope,
+        getCurrentIdentityId: () => (disposed ? '' : options.getIdentityId()),
+        profile: options.profile,
+        isGuest,
+        userTimeContextPort,
+        notificationRequestedWriter: notification.requestedWriter,
+        runtimeContextStore: routine?.runtimeContextStore,
+        subscribeRoutineChanges: routine?.subscribeChanges,
+        isActive: () => foreground && !disposed,
+        isOwnershipClosed: () => disposed || reminderOwnershipClosed,
+        onWithdrawn: () => invalidate('notification', 'powersync'),
+        now: options.now,
+      });
+      notification.setAllowsLocalNotification(localReminders.allowsNotification);
+      if (localReminders.ownershipPolicy.isOwned(identityAtBoot)) {
+        await localReminders.start();
+      }
+      if (!disposed) {
+        notificationTickReady = true;
+        if (notificationHost) {
+          await runNotificationTick();
+          if (!disposed) notification.start();
+        }
+      }
+    } catch (cause) {
+      await localReminders?.dispose().catch(() => undefined);
+      localReminders = undefined;
+      notification.setAllowsLocalNotification(undefined);
+      notificationTickReady = !disposed;
+      if (!disposed && notificationHost) {
+        notification.start();
+      }
+      warn('Local reminders initialization failed; existing modules remain available', cause);
+    }
+  }
+
   const onForegroundChange = (isActive: boolean) => {
     const next = isActive;
     if (next === foreground) return;
     foreground = next;
     void linkage?.setForeground(next);
     notificationHost?.presentation.setForeground(next);
+    if (localReminders) {
+      if (next) {
+        void localReminders
+          .start()
+          .then(() => {
+            if (!disposed && notificationTickReady && notificationHost) {
+              return runNotificationTick();
+            }
+            return undefined;
+          })
+          .catch((cause) => warn('local reminders resume failed', cause));
+      } else {
+        void localReminders.stop().catch((cause) => warn('local reminders stop failed', cause));
+      }
+    }
     if (foreground && online) syncNow();
     else if (!foreground) pauseSync();
   };
@@ -585,6 +685,7 @@ export async function initMobileTaskOffline(
     scheduleClient: schedule?.client,
     notificationClient: notification?.client,
     labelClient: label?.client,
+    localReminders,
     taskInstance,
     startupTiming,
     isConnected: () => connected,
@@ -603,33 +704,44 @@ export async function initMobileTaskOffline(
       );
       return typeof row?.count === 'number' ? row.count : 0;
     },
-    async shutdown() {
-      if (disposed) return;
-      disposed = true;
-      if (currentRuntime === runtime) currentRuntime = null;
-      sessionInvalidListeners.clear();
-      routine?.dispose();
-      watchAbort.abort();
-      const removing = appListener?.remove();
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onVisibilityChange);
-      }
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('online', onOnline);
-        window.removeEventListener('offline', onOffline);
-      }
-      await Promise.all([linkage?.dispose(), lifecycleTail, removing]);
-      if (connected) await db.disconnect().catch(() => undefined);
-      connected = false;
-      try {
-        notificationHost?.presentation.clearForIdentity();
-        notification?.dispose();
-      } finally {
+    shutdown() {
+      if (shutdownPromise) return shutdownPromise;
+      shutdownPromise = (async () => {
+        if (disposed) return;
+        disposed = true;
+        reminderOwnershipClosed = true;
+        notificationTickReady = false;
+        notificationTickQueued = false;
+        localReminders?.ownershipPolicy.close();
+        if (currentRuntime === runtime) currentRuntime = null;
+        sessionInvalidListeners.clear();
+        const stoppingReminders = localReminders?.dispose();
+        routine?.dispose();
+        watchAbort.abort();
+        const removing = appListener?.remove();
+        if (typeof document !== 'undefined') {
+          document.removeEventListener('visibilitychange', onVisibilityChange);
+        }
+        if (typeof window !== 'undefined') {
+          window.removeEventListener('online', onOnline);
+          window.removeEventListener('offline', onOffline);
+        }
+        await Promise.all([
+          stoppingReminders,
+          inFlightNotificationTick,
+          linkage?.dispose(),
+          lifecycleTail,
+          removing,
+        ]);
+        if (connected) await db.disconnect().catch(() => undefined);
+        connected = false;
         try {
-          schedule?.dispose();
+          notificationHost?.presentation.clearForIdentity();
+          notification?.dispose();
         } finally {
           try {
             label?.dispose();
+            schedule?.dispose();
           } finally {
             try {
               goal?.dispose();
@@ -642,7 +754,8 @@ export async function initMobileTaskOffline(
             }
           }
         }
-      }
+      })();
+      return shutdownPromise;
     },
   };
   currentRuntime = runtime;

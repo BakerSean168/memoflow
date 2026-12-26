@@ -187,7 +187,10 @@ describe('compose-label (#1689 F1-b)', () => {
         throw new Error('HTTP label request must not happen for guests');
       }),
     }));
-    const service = createOfflineService(loadHttp, () => getMobileTaskOfflineRuntime()?.labelClient);
+    const service = createOfflineService(
+      loadHttp,
+      () => getMobileTaskOfflineRuntime()?.labelClient,
+    );
 
     expect(data(await service.listLabels())).toEqual([]);
     const created = data(await service.createLabel({ name: 'Work' }));

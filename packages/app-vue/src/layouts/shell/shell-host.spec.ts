@@ -39,6 +39,7 @@ import {
   MOBILE_PAIRING_PARSER_KEY,
   MOBILE_PAIRING_STORE_KEY,
   MOBILE_T3_SESSION_PORT_KEY,
+  MOBILE_T3_WEBVIEW_PORT_KEY,
 } from '../../di/keys';
 import type {
   MobilePairingHandshakeOutcome,
@@ -46,6 +47,8 @@ import type {
   MobilePairingSessionStore,
   MobileT3ReadOnlySessionPort,
   MobileT3SessionAvailability,
+  MobileT3WebViewLifecycleSnapshot,
+  MobileT3WebViewPort,
   PairingScope,
   PairingSecretRecord,
 } from '../../di/keys';
@@ -667,6 +670,7 @@ async function mountHost(
     pairingParser?: ReturnType<typeof createPairingInviteParser> | null;
     pairingHandshake?: MobilePairingHandshakePort | null;
     t3SessionPort?: MobileT3ReadOnlySessionPort | null;
+    t3WebViewPort?: MobileT3WebViewPort | null;
   },
 ) {
   const pinia = createPinia();
@@ -705,6 +709,9 @@ async function mountHost(
           : {}),
         ...(options?.t3SessionPort
           ? { [MOBILE_T3_SESSION_PORT_KEY as symbol]: options.t3SessionPort }
+          : {}),
+        ...(options?.t3WebViewPort
+          ? { [MOBILE_T3_WEBVIEW_PORT_KEY as symbol]: options.t3WebViewPort }
           : {}),
       },
       stubs: {
@@ -2900,5 +2907,216 @@ describe('MobileAiGuidePage D — unpair entry, confirmation and old grant inval
     expect(pageSource).not.toContain('window.prompt');
     expect(pageSource).not.toContain('dispatchCommand');
     expect(pageSource).not.toContain('orchestration.dispatchCommand');
+  });
+});
+
+describe('MobileShell + MobileAiGuidePage C-a-3c-4 — browser WebView workspace integration', () => {
+  beforeEach(() => {
+    setViewport(390);
+  });
+
+  function createFakeWebViewPort(initial: MobileT3WebViewLifecycleSnapshot) {
+    let snapshot = initial;
+    let openInstance = initial.visible;
+    const listeners = new Set<(next: MobileT3WebViewLifecycleSnapshot) => void>();
+    const emit = (next: MobileT3WebViewLifecycleSnapshot) => {
+      snapshot = next;
+      for (const listener of [...listeners]) listener(next);
+    };
+    const port: MobileT3WebViewPort = {
+      getSnapshot: () => snapshot,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      hydrate: vi.fn(async () => snapshot),
+      pair: vi.fn(async () => snapshot),
+      connect: vi.fn(async (_scope, opts) => {
+        openInstance = true;
+        emit({ ...snapshot, state: 'connected', visible: opts?.visible ?? true });
+        return snapshot;
+      }),
+      reconnect: vi.fn(async () => snapshot),
+      retry: vi.fn(async () => snapshot),
+      disconnect: vi.fn(async () => {
+        openInstance = false;
+        emit({ ...snapshot, visible: false });
+        return snapshot;
+      }),
+      revoke: vi.fn(async () => {
+        openInstance = false;
+        const next: MobileT3WebViewLifecycleSnapshot = {
+          ...snapshot,
+          state: 'revoked',
+          session: null,
+          visible: false,
+          requiresRescan: true,
+        };
+        emit(next);
+        return { remote: 'revoked' as const, snapshot: next };
+      }),
+      flushPendingRevoke: vi.fn(async () => 'none' as const),
+      handleIdentitySwitch: vi.fn(async () => {
+        openInstance = false;
+        const next: MobileT3WebViewLifecycleSnapshot = {
+          state: 'unpaired',
+          session: null,
+          visible: false,
+          canGoBack: false,
+          keyboard: { visible: false, height: 0, heightPx: 0 },
+          requiresRescan: false,
+          error: null,
+        };
+        emit(next);
+        return next;
+      }),
+      show: vi.fn(async () => emit({ ...snapshot, visible: true })),
+      hide: vi.fn(async () => emit({ ...snapshot, visible: false })),
+      updateBounds: vi.fn(async () => undefined),
+      goBack: vi.fn(async () => ({ handled: true, canGoBack: false })),
+      clearProfile: vi.fn(async () => ({
+        cleared: true,
+        profileName: 'memoflow_t3_b-1',
+        isolated: true,
+        supported: true,
+      })),
+      hasOpenInstance: () => openInstance,
+    };
+    return { port, emit };
+  }
+
+  const CONNECTED_SNAPSHOT: MobileT3WebViewLifecycleSnapshot = {
+    state: 'connected',
+    session: {
+      mode: 'browser-session',
+      baseUrl: 'http://192.168.1.20:4001',
+      environmentId: 'env-a',
+      identityId: 'desktop-id-a',
+      profileId: 'b-1',
+      grantId: 'grant-a',
+      profileName: 'memoflow_t3_b-1',
+      label: 'Desktop A',
+      canRecover: true,
+    },
+    visible: true,
+    canGoBack: true,
+    keyboard: { visible: false, height: 0, heightPx: 0 },
+    requiresRescan: false,
+    error: null,
+  };
+
+  it('skips the legacy readonly panel, hides on tab switch without disconnecting, and clears native keyboard state', async () => {
+    const fake = createFakeWebViewPort(CONNECTED_SNAPSHOT);
+    const legacyResolve = vi.fn(async (): Promise<MobileT3SessionAvailability> => ({
+      binding: null,
+      unavailable: 'unpaired',
+    }));
+    const { wrapper, router } = await mountHost(
+      '/?section=ai',
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      {
+        t3WebViewPort: fake.port,
+        t3SessionPort: {
+          resolveSession: legacyResolve,
+          getBinding: async () => null,
+          getScopes: async () => [],
+          validateSession: async () => ({ valid: false, hasReadScope: false }),
+          requestRpcTicket: async () => {
+            throw new Error('unused');
+          },
+          getRpcSocketUrl: async () => '',
+        },
+      },
+    );
+    expect(wrapper.find('[data-testid="mobile-t3-workspace"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="mobile-ai-t3-readonly"]').exists()).toBe(false);
+    expect(legacyResolve).not.toHaveBeenCalled();
+
+    // Native keyboard collapses bottom bar while AI is active.
+    fake.emit({
+      ...CONNECTED_SNAPSHOT,
+      keyboard: { visible: true, height: 280, heightPx: 840 },
+    });
+    await flushPromises();
+    expect(
+      wrapper.get('[data-testid="mobile-shell"]').attributes('data-mobile-keyboard-open'),
+    ).toBe('true');
+
+    // Leaving AI hides native container (never disconnects/revokes) and restores bottom bar.
+    await router.push('/');
+    await flushPromises();
+    expect(fake.port.hide).toHaveBeenCalled();
+    expect(fake.port.disconnect).not.toHaveBeenCalled();
+    expect(fake.port.revoke).not.toHaveBeenCalled();
+    expect(
+      wrapper.get('[data-testid="mobile-shell"]').attributes('data-mobile-keyboard-open'),
+    ).toBe('false');
+  });
+
+  it('delegates Android back button to native goBack() before router.back() and guards duplicate presses', async () => {
+    const fake = createFakeWebViewPort(CONNECTED_SNAPSHOT);
+    const goBackDeferred = deferred<{ handled: boolean; canGoBack: boolean }>();
+    fake.port.goBack = vi.fn(() => goBackDeferred.promise);
+
+    let backListener: ((event: { canGoBack: boolean }) => void) | undefined;
+    const origCapacitor = (window as { Capacitor?: unknown }).Capacitor;
+    (window as { Capacitor?: unknown }).Capacitor = {
+      isNativePlatform: () => true,
+      getPlatform: () => 'android',
+      Plugins: {
+        App: {
+          addListener: vi.fn((_name: string, fn: (event: { canGoBack: boolean }) => void) => {
+            backListener = fn;
+            return { remove: vi.fn() };
+          }),
+        },
+      },
+    };
+    try {
+      const { router } = await mountHost(
+        '/?section=ai',
+        () => {
+          useAuthenticationStore().hydrateCloudSession(signedInSession());
+        },
+        { t3WebViewPort: fake.port },
+      );
+      const routerBackSpy = vi.spyOn(router, 'back');
+
+      expect(backListener).toBeDefined();
+      // Rapid double-press only invokes goBack() once while in flight.
+      backListener!({ canGoBack: true });
+      backListener!({ canGoBack: true });
+      expect(fake.port.goBack).toHaveBeenCalledTimes(1);
+
+      goBackDeferred.resolve({ handled: true, canGoBack: false });
+      await flushPromises();
+      expect(routerBackSpy).not.toHaveBeenCalled();
+    } finally {
+      if (origCapacitor === undefined) {
+        Reflect.deleteProperty(window as object, 'Capacitor');
+      } else {
+        (window as { Capacitor?: unknown }).Capacitor = origCapacitor;
+      }
+    }
+  });
+
+  it('opens the connection manager after hiding native WebView when re-tapping the connected AI tab', async () => {
+    const fake = createFakeWebViewPort(CONNECTED_SNAPSHOT);
+    const { wrapper } = await mountHost(
+      '/?section=ai',
+      () => {
+        useAuthenticationStore().hydrateCloudSession(signedInSession());
+      },
+      { t3WebViewPort: fake.port },
+    );
+    await wrapper.get('[data-testid="mobile-tab-ai"]').trigger('click');
+    await flushPromises();
+    expect(fake.port.hide).toHaveBeenCalled();
+    expect(
+      document.body.querySelector('[data-testid="mobile-t3-connection-manager"]'),
+    ).not.toBeNull();
+    wrapper.unmount();
   });
 });

@@ -3,14 +3,16 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Link2, MessageSquare, Server, X } from '@lucide/vue';
-import { Button, Textarea, useConfirm } from '@memoflow/ui-vue-shadcn';
+import { Button, Dialog, Textarea, useConfirm } from '@memoflow/ui-vue-shadcn';
 import { useAuthenticationStore } from '@memoflow/account-ui';
+import ProductDialogShell from '../../shared/components/ProductDialogShell.vue';
 import {
   MOBILE_PAIRING_DEEPLINK_KEY,
   MOBILE_PAIRING_HANDSHAKE_KEY,
   MOBILE_PAIRING_PARSER_KEY,
   MOBILE_PAIRING_STORE_KEY,
   MOBILE_T3_SESSION_PORT_KEY,
+  MOBILE_T3_WEBVIEW_PORT_KEY,
   RUNTIME_SERVER_ADDRESS_KEY,
   type MobilePairingDeepLinkEvent,
   type MobilePairingHandshakeOutcome,
@@ -18,9 +20,17 @@ import {
   type MobilePairingSessionStore,
   type MobileT3ReadOnlySessionPort,
   type MobileT3SessionAvailability,
+  type MobileT3WebViewLifecycleSnapshot,
+  type MobileT3WebViewPort,
   type PairingScope,
   type PairingSecretRecord,
 } from '../../di/keys';
+import MobileT3Workspace from './MobileT3Workspace.vue';
+import {
+  createEmptyMobileT3Snapshot,
+  mobileT3ErrorMessageKey,
+  resolveMobileT3WorkspaceView,
+} from './mobile-t3-workspace';
 import { resolveMobileServerAddress } from './mobile-me-page';
 import { resolveMobileAiConnectionState, resolveMobileAiLoginTarget } from './mobile-ai-guide';
 import {
@@ -45,6 +55,11 @@ import {
   type MobileAiT3ReadonlyView,
 } from './mobile-ai-pairing-view';
 
+const emit = defineEmits<{
+  'update:native-keyboard-open': [open: boolean];
+  'update:workspace-connected': [connected: boolean];
+}>();
+
 const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
@@ -59,7 +74,10 @@ const pairingParser = inject(MOBILE_PAIRING_PARSER_KEY, null);
 const pairingDeepLink = inject(MOBILE_PAIRING_DEEPLINK_KEY, null);
 /** 真实配对握手服务端口（#1690 B2-b2-2/3；动作只调用既有 connect/retry/disconnect/forget）。 */
 const handshake = inject<MobilePairingHandshakePort | null>(MOBILE_PAIRING_HANDSHAKE_KEY, null);
-/** 只读 T3 会话可用性端口（#1690 C-a-4b；仅移动端平台装配，页面只读 resolveSession）。 */
+/** 独立 T3 WebView 浏览器会话端口（#1690 C-a-3c-4；存在时接管整页 AI 工作区，不再依赖只读会话）。 */
+const webviewPort = inject<MobileT3WebViewPort | null>(MOBILE_T3_WEBVIEW_PORT_KEY, null);
+const hasWebViewPort = webviewPort !== null;
+/** 只读 T3 会话可用性端口（#1690 C-a-4b；仅在无浏览器端口的旧分支使用）。 */
 const t3SessionPort = inject<MobileT3ReadOnlySessionPort | null>(MOBILE_T3_SESSION_PORT_KEY, null);
 
 /** 会话状态来源：既有账号/认证状态 store，不另造状态。 */
@@ -121,8 +139,75 @@ const pairingInput = ref('');
 const t3Readonly = ref<MobileAiT3ReadonlyView>(resolveMobileAiT3ReadonlyView(null));
 let t3ReadonlyRevision = 0;
 
-/** 只读查询当前配对会话可用性；迟到响应不覆盖新账号/新状态。 */
+/** 浏览器 WebView 端口分支状态（#1690 C-a-3c-4）。 */
+const webviewSnapshot = ref<MobileT3WebViewLifecycleSnapshot>(
+  webviewPort ? webviewPort.getSnapshot() : createEmptyMobileT3Snapshot(),
+);
+const webviewDisconnected = ref(false);
+const webviewBusy = ref(false);
+const webviewRescanRequested = ref(false);
+const connectionManagerOpen = ref(false);
+const unpairConfirming = ref(false);
+const workspaceRef = ref<{ goBack(): Promise<boolean> } | null>(null);
+let webviewRevision = 0;
+let stopWebViewSnapshot: (() => void) | null = null;
+
+const webviewView = computed(() =>
+  resolveMobileT3WorkspaceView({
+    isAuthenticated: authStore.isAuthenticated,
+    hasPort: hasWebViewPort,
+    snapshot: webviewSnapshot.value,
+    disconnected: webviewDisconnected.value,
+    hasOpenInstance: webviewPort?.hasOpenInstance?.(),
+  }),
+);
+const showFullWorkspace = computed(
+  () =>
+    hasWebViewPort &&
+    !webviewRescanRequested.value &&
+    (webviewView.value.mode === 'workspace' ||
+      webviewView.value.mode === 'disconnected' ||
+      webviewView.value.mode === 'network-error' ||
+      webviewView.value.mode === 'pending-revoke'),
+);
+const workspaceConnectedForShell = computed(
+  () => hasWebViewPort && webviewView.value.mode === 'workspace' && !webviewRescanRequested.value,
+);
+const webviewErrorText = computed(() => {
+  const key = mobileT3ErrorMessageKey(webviewSnapshot.value.error?.reason);
+  return key ? t(key) : (webviewSnapshot.value.error?.message ?? '');
+});
+const webviewGuideNoticeKey = computed(() => {
+  if (!hasWebViewPort) return null;
+  switch (webviewView.value.mode) {
+    case 'expired':
+      return 'shell.mobile.ai.workspace.expiredTitle';
+    case 'revoked':
+      return 'shell.mobile.ai.workspace.revokedTitle';
+    case 'legacy-oauth':
+      return 'shell.mobile.ai.workspace.legacyOauthTitle';
+    default:
+      return null;
+  }
+});
+const showBrowserGuideForm = computed(
+  () =>
+    hasWebViewPort &&
+    authStore.isAuthenticated &&
+    (webviewRescanRequested.value || webviewView.value.showPairingForm),
+);
+
+watch(
+  workspaceConnectedForShell,
+  (connected) => {
+    emit('update:workspace-connected', connected);
+  },
+  { immediate: true },
+);
+
+/** 只读查询当前配对会话可用性；浏览器端口分支跳过旧只读依赖。 */
 async function refreshT3Readonly(): Promise<void> {
+  if (hasWebViewPort) return;
   const revision = ++t3ReadonlyRevision;
   if (!t3SessionPort) {
     t3Readonly.value = resolveMobileAiT3ReadonlyView(null);
@@ -280,6 +365,10 @@ async function runHandshake(action: 'connect' | 'retry'): Promise<void> {
 }
 
 async function submitPairingCode(): Promise<void> {
+  if (hasWebViewPort) {
+    await submitBrowserPairingCode();
+    return;
+  }
   if (pairingBusy.value) return;
   const raw = pairingInput.value.trim();
   if (raw.length === 0) return;
@@ -336,6 +425,231 @@ function clearPairingCode(): void {
   pairingError.value = null;
 }
 
+async function submitBrowserPairingCode(): Promise<void> {
+  if (!webviewPort || webviewBusy.value) return;
+  const raw = pairingInput.value.trim();
+  if (raw.length === 0) return;
+  pairingError.value = null;
+  pairingUnpairError.value = null;
+  pairingUnpairedNotice.value = false;
+  const scope = pairingScope.value;
+  if (!scope || !authStore.isAuthenticated) {
+    pairingError.value = { kind: 'format' };
+    return;
+  }
+  const parsed = pairingParser
+    ? pairingParser.parse(raw, { now: Date.now() })
+    : { ok: false as const, failure: { kind: 'format' as const } };
+  if (!parsed.ok) {
+    pairingError.value = parsed.failure;
+    return;
+  }
+  const revision = ++webviewRevision;
+  webviewBusy.value = true;
+  webviewDisconnected.value = false;
+  webviewRescanRequested.value = false;
+  try {
+    const next = await webviewPort.pair({
+      scope,
+      invite: {
+        baseUrl: parsed.invite.baseUrl,
+        environmentId: parsed.invite.environmentId,
+        identityId: parsed.invite.identityId,
+        profileId: parsed.invite.profileId,
+        grantId: parsed.invite.grantId,
+        credential: parsed.invite.credential,
+        ...(parsed.invite.label !== undefined ? { label: parsed.invite.label } : {}),
+        expiresAt: parsed.invite.expiresAt,
+      },
+      // Stay hidden until MobileT3Workspace measures valid bounds.
+      visible: false,
+    });
+    if (
+      revision !== webviewRevision ||
+      scopeKeyOf(pairingScope.value) !== scopeKeyOf(scope) ||
+      !authStore.isAuthenticated
+    ) {
+      return;
+    }
+    webviewSnapshot.value = next;
+    pairingInput.value = '';
+  } catch {
+    if (revision === webviewRevision) {
+      pairingError.value = { kind: 'format' };
+    }
+  } finally {
+    if (revision === webviewRevision) {
+      webviewBusy.value = false;
+    }
+  }
+}
+
+async function hydrateWebView(): Promise<void> {
+  if (!webviewPort) return;
+  const scope = pairingScope.value;
+  const revision = ++webviewRevision;
+  if (!scope || !authStore.isAuthenticated) {
+    webviewSnapshot.value = await webviewPort.hydrate(null);
+    return;
+  }
+  const next = await webviewPort.hydrate(scope).catch(() => webviewPort.getSnapshot());
+  if (
+    revision !== webviewRevision ||
+    scopeKeyOf(pairingScope.value) !== scopeKeyOf(scope) ||
+    !authStore.isAuthenticated
+  ) {
+    return;
+  }
+  webviewSnapshot.value = next;
+  if (next.state === 'connected') {
+    webviewRescanRequested.value = false;
+  }
+}
+
+async function reconnectWebView(): Promise<void> {
+  if (!webviewPort || webviewBusy.value) return;
+  const scope = pairingScope.value;
+  if (!scope || !authStore.isAuthenticated) return;
+  const revision = ++webviewRevision;
+  webviewBusy.value = true;
+  webviewDisconnected.value = false;
+  webviewRescanRequested.value = false;
+  try {
+    const next = await webviewPort.reconnect(scope, { visible: false });
+    if (revision !== webviewRevision || scopeKeyOf(pairingScope.value) !== scopeKeyOf(scope)) {
+      return;
+    }
+    webviewSnapshot.value = next;
+  } finally {
+    if (revision === webviewRevision) webviewBusy.value = false;
+  }
+}
+
+async function retryWebView(): Promise<void> {
+  if (!webviewPort || webviewBusy.value) return;
+  const scope = pairingScope.value;
+  if (!scope || !authStore.isAuthenticated) return;
+  const revision = ++webviewRevision;
+  webviewBusy.value = true;
+  webviewDisconnected.value = false;
+  try {
+    const next = await webviewPort.retry(scope, { visible: false });
+    if (revision !== webviewRevision || scopeKeyOf(pairingScope.value) !== scopeKeyOf(scope)) {
+      return;
+    }
+    webviewSnapshot.value = next;
+  } finally {
+    if (revision === webviewRevision) webviewBusy.value = false;
+  }
+}
+
+async function cancelBrowserPairing(): Promise<void> {
+  if (!webviewPort) return;
+  ++webviewRevision;
+  webviewBusy.value = false;
+  webviewSnapshot.value = await webviewPort.disconnect().catch(() => webviewPort.getSnapshot());
+}
+
+async function disconnectWebView(): Promise<void> {
+  if (!webviewPort) return;
+  connectionManagerOpen.value = false;
+  ++webviewRevision;
+  webviewBusy.value = false;
+  webviewDisconnected.value = true;
+  webviewSnapshot.value = await webviewPort.disconnect().catch(() => webviewPort.getSnapshot());
+}
+
+async function revokeWebView(): Promise<void> {
+  if (!webviewPort || webviewBusy.value) return;
+  const scope = pairingScope.value;
+  unpairConfirming.value = true;
+  let confirmed = false;
+  try {
+    confirmed = await useConfirm({
+      title: t('shell.mobile.ai.pairingUnpairConfirmTitle'),
+      description: t('shell.mobile.ai.pairingUnpairConfirmDescription'),
+      confirmText: t('shell.mobile.ai.pairingUnpairConfirmAction'),
+      cancelText: t('shell.mobile.ai.pairingUnpairConfirmCancel'),
+      variant: 'destructive',
+    });
+  } finally {
+    unpairConfirming.value = false;
+  }
+  if (!confirmed) return;
+  if (!scope || !authStore.isAuthenticated) return;
+  if (scopeKeyOf(pairingScope.value) !== scopeKeyOf(scope)) return;
+  connectionManagerOpen.value = false;
+  const revision = ++webviewRevision;
+  webviewBusy.value = true;
+  webviewDisconnected.value = false;
+  pairingUnpairError.value = null;
+  try {
+    const outcome = await webviewPort.revoke(scope);
+    if (revision !== webviewRevision || scopeKeyOf(pairingScope.value) !== scopeKeyOf(scope)) {
+      return;
+    }
+    webviewSnapshot.value = outcome.snapshot;
+    if (outcome.snapshot.state === 'revoked') {
+      pairingUnpairedNotice.value = true;
+    }
+  } catch {
+    if (revision === webviewRevision) {
+      pairingUnpairError.value = 'storage-error';
+    }
+  } finally {
+    if (revision === webviewRevision) webviewBusy.value = false;
+  }
+}
+
+async function retryRevokeWebView(): Promise<void> {
+  if (!webviewPort || webviewBusy.value) return;
+  const scope = pairingScope.value;
+  if (!scope || !authStore.isAuthenticated) return;
+  const revision = ++webviewRevision;
+  webviewBusy.value = true;
+  try {
+    if (webviewSnapshot.value.error?.reason === 'profile-clear-failed') {
+      const outcome = await webviewPort.revoke(scope);
+      if (revision === webviewRevision) webviewSnapshot.value = outcome.snapshot;
+      return;
+    }
+    await webviewPort.flushPendingRevoke(scope);
+    if (revision === webviewRevision) webviewSnapshot.value = webviewPort.getSnapshot();
+  } finally {
+    if (revision === webviewRevision) webviewBusy.value = false;
+  }
+}
+
+function requestBrowserRescan(): void {
+  webviewRescanRequested.value = true;
+  pairingError.value = null;
+}
+
+function recheckNativeAvailability(): void {
+  void hydrateWebView();
+}
+
+function returnFromUnavailable(): void {
+  void router.replace({ path: '/', query: {} }).catch(() => undefined);
+}
+
+async function handleBack(): Promise<boolean> {
+  if (!hasWebViewPort || !showFullWorkspace.value) return false;
+  return (await workspaceRef.value?.goBack()) ?? false;
+}
+
+async function openConnectionManager(): Promise<void> {
+  if (!hasWebViewPort || !workspaceConnectedForShell.value) return;
+  await webviewPort?.hide().catch(() => undefined);
+  connectionManagerOpen.value = true;
+}
+
+function closeConnectionManager(): void {
+  connectionManagerOpen.value = false;
+}
+
+defineExpose({ handleBack, openConnectionManager });
+
 function applyDeepLinkEvent(event: MobilePairingDeepLinkEvent): void {
   if (event.kind === 'failed') {
     pairingError.value = event.failure;
@@ -344,6 +658,24 @@ function applyDeepLinkEvent(event: MobilePairingDeepLinkEvent): void {
   pairingError.value = null;
   pairingUnpairError.value = null;
   pairingUnpairedNotice.value = false;
+  if (hasWebViewPort) {
+    webviewRescanRequested.value = false;
+    webviewDisconnected.value = false;
+    const scope = pairingScope.value;
+    if (scope && authStore.isAuthenticated && handshake) {
+      void handshake
+        .connect(scope)
+        .then(() => {
+          webviewSnapshot.value = webviewPort!.getSnapshot();
+        })
+        .catch(() => {
+          void hydrateWebView();
+        });
+      return;
+    }
+    void hydrateWebView();
+    return;
+  }
   handshake?.disconnect();
   void refreshT3Readonly();
   void loadPairing();
@@ -351,6 +683,12 @@ function applyDeepLinkEvent(event: MobilePairingDeepLinkEvent): void {
 
 let stopDeepLink: (() => void) | null = null;
 onMounted(() => {
+  if (webviewPort) {
+    webviewSnapshot.value = webviewPort.getSnapshot();
+    stopWebViewSnapshot = webviewPort.subscribe((next) => {
+      webviewSnapshot.value = next;
+    });
+  }
   const pending = pairingDeepLink?.take();
   if (pending) applyDeepLinkEvent(pending);
   stopDeepLink = pairingDeepLink?.subscribe(applyDeepLinkEvent) ?? null;
@@ -358,6 +696,15 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopDeepLink?.();
   stopDeepLink = null;
+  stopWebViewSnapshot?.();
+  stopWebViewSnapshot = null;
+  emit('update:native-keyboard-open', false);
+  emit('update:workspace-connected', false);
+  if (webviewPort) {
+    // Ordinary tab switch/unmount hides the native WebView without cancelling
+    // or disconnecting the live browser session.
+    void webviewPort.hide().catch(() => undefined);
+  }
 });
 
 function cancelPairingWait(): void {
@@ -435,6 +782,30 @@ watch(
   activePairingKey,
   (key, previousKey) => {
     if (key === previousKey) return;
+    if (hasWebViewPort) {
+      ++webviewRevision;
+      webviewBusy.value = false;
+      webviewDisconnected.value = false;
+      webviewRescanRequested.value = false;
+      connectionManagerOpen.value = false;
+      pairingError.value = null;
+      pairingUnpairError.value = null;
+      pairingUnpairedNotice.value = false;
+      if (previousKey === undefined) {
+        // Initial mount: hydrate existing binding without disconnecting live session.
+        void hydrateWebView();
+        return;
+      }
+      // Actual identity switch or logout: immediately hide and cancel old scope.
+      const nextScope = key === null ? null : pairingScope.value;
+      void webviewPort!
+        .handleIdentitySwitch(nextScope)
+        .then((next) => {
+          webviewSnapshot.value = next;
+        })
+        .catch(() => undefined);
+      return;
+    }
     ++stateRevision;
     pairingBusy.value = false;
     pairingError.value = null;
@@ -483,13 +854,233 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
     class="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
     data-testid="mobile-ai-guide"
     :data-mobile-ai-state="connectionState"
-    :data-mobile-ai-desktop-state="desktopGuideState"
-    :data-mobile-ai-pairing-state="pairingView.state"
-    :data-mobile-ai-pairing-issue="pairingView.issue ?? undefined"
+    :data-mobile-ai-desktop-state="hasWebViewPort ? webviewView.mode : desktopGuideState"
+    :data-mobile-ai-pairing-state="hasWebViewPort ? webviewSnapshot.state : pairingView.state"
+    :data-mobile-ai-pairing-issue="
+      hasWebViewPort ? (webviewView.errorReason ?? undefined) : (pairingView.issue ?? undefined)
+    "
   >
-    <div class="min-h-0 flex-1 overflow-y-auto" data-testid="mobile-ai-scroll">
+    <MobileT3Workspace
+      v-if="hasWebViewPort && showFullWorkspace && webviewPort"
+      ref="workspaceRef"
+      :port="webviewPort"
+      :scope="pairingScope"
+      :snapshot="webviewSnapshot"
+      :active="showFullWorkspace"
+      :overlay-open="connectionManagerOpen || unpairConfirming"
+      :disconnected="webviewDisconnected"
+      :busy="webviewBusy"
+      @update:keyboard-open="emit('update:native-keyboard-open', $event)"
+      @reconnect="reconnectWebView"
+      @retry="retryWebView"
+      @unpair="revokeWebView"
+      @retry-revoke="retryRevokeWebView"
+      @rescan="requestBrowserRescan"
+    />
+
+    <div v-else class="min-h-0 flex-1 overflow-y-auto" data-testid="mobile-ai-scroll">
       <div class="flex flex-col gap-4 px-4 py-4">
-        <div data-testid="mobile-ai-desktop-guide">
+        <div v-if="hasWebViewPort" data-testid="mobile-ai-browser-guide">
+          <section
+            v-if="webviewView.mode === 'sign-in-required'"
+            class="flex flex-col gap-3"
+            data-testid="mobile-ai-connect-guide"
+          >
+            <div class="flex flex-col gap-2">
+              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
+                {{ t('shell.mobile.ai.connectTitle') }}
+              </h1>
+              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
+                {{ t('shell.mobile.ai.connectDescription') }}
+              </p>
+            </div>
+            <Button
+              type="button"
+              class="h-12 w-full"
+              data-testid="mobile-ai-connect"
+              @click="connectServer"
+            >
+              <MessageSquare class="size-4" aria-hidden="true" />
+              {{ t('shell.mobile.ai.connectAction') }}
+            </Button>
+          </section>
+
+          <section
+            v-else-if="webviewView.mode === 'pairing'"
+            class="flex flex-col gap-3"
+            data-testid="mobile-ai-pairing-pending"
+          >
+            <div class="flex flex-col gap-2">
+              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
+                {{ t('shell.mobile.ai.connectingTitle') }}
+              </h1>
+              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
+                {{ t('shell.mobile.ai.pairingPendingDescription') }}
+              </p>
+            </div>
+            <p
+              class="text-xs text-muted-foreground"
+              role="status"
+              data-testid="mobile-ai-pairing-progress"
+            >
+              {{ t('shell.mobile.ai.pairingPendingProgress') }}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              class="h-12 w-full"
+              data-testid="mobile-ai-pairing-cancel"
+              @click="cancelBrowserPairing"
+            >
+              <X class="size-4" aria-hidden="true" />
+              {{ t('shell.mobile.ai.pairingPendingCancelAction') }}
+            </Button>
+          </section>
+
+          <section
+            v-else-if="webviewView.mode === 'native-unavailable'"
+            class="flex flex-col gap-3"
+            data-testid="mobile-ai-not-ready"
+          >
+            <div class="flex flex-col gap-2">
+              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
+                {{ t('shell.mobile.ai.workspace.nativeUnavailableTitle') }}
+              </h1>
+              <p class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
+                {{ webviewErrorText || t('shell.mobile.ai.unavailableDescription') }}
+              </p>
+            </div>
+            <div class="flex flex-col gap-2">
+              <Button
+                type="button"
+                class="h-11 w-full"
+                data-testid="mobile-ai-native-recheck"
+                @click="recheckNativeAvailability"
+              >
+                {{ t('shell.mobile.ai.workspace.recheckAction') }}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                class="h-11 w-full"
+                data-testid="mobile-ai-native-back"
+                @click="returnFromUnavailable"
+              >
+                {{ t('shell.mobile.ai.workspace.backAction') }}
+              </Button>
+            </div>
+          </section>
+
+          <section
+            v-else-if="showBrowserGuideForm"
+            class="flex flex-col gap-3"
+            data-testid="mobile-ai-pairing"
+          >
+            <div class="flex flex-col gap-2">
+              <h1 class="text-base font-semibold" data-testid="mobile-ai-title">
+                {{
+                  webviewGuideNoticeKey ? t(webviewGuideNoticeKey) : t('shell.mobile.ai.pairTitle')
+                }}
+              </h1>
+              <p
+                v-if="webviewErrorText"
+                class="text-sm text-destructive"
+                role="alert"
+                data-testid="mobile-ai-pairing-issue"
+              >
+                {{ webviewErrorText }}
+              </p>
+              <p v-else class="text-sm text-muted-foreground" data-testid="mobile-ai-description">
+                {{ t('shell.mobile.ai.pairDescription') }}
+              </p>
+            </div>
+            <section
+              v-if="webviewSnapshot.state === 'unpaired' && pairingUnpairedNotice"
+              class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
+              role="status"
+              data-testid="mobile-ai-pairing-unpair-notice"
+            >
+              <p class="text-xs font-medium">
+                {{ t('shell.mobile.ai.pairingUnpairNoticeTitle') }}
+              </p>
+              <p class="text-xs text-muted-foreground">
+                {{ t('shell.mobile.ai.pairingUnpairNoticeDescription') }}
+              </p>
+            </section>
+            <form
+              class="flex flex-col gap-2"
+              data-testid="mobile-ai-pairing-form"
+              @submit.prevent="pairWithCode"
+            >
+              <p
+                v-if="pairingError"
+                id="mobile-ai-pairing-error"
+                class="text-xs text-destructive"
+                role="alert"
+                data-testid="mobile-ai-pairing-error"
+                :data-pairing-error-kind="pairingError.kind"
+                :data-pairing-error-field="pairingErrorField"
+              >
+                {{ t(pairingErrorKey(pairingError)) }}
+              </p>
+              <label class="text-xs text-muted-foreground" for="mobile-ai-pairing-input">
+                {{ t('shell.mobile.ai.pairInputLabel') }}
+              </label>
+              <Textarea
+                id="mobile-ai-pairing-input"
+                v-model="pairingInput"
+                class="min-h-20 w-full"
+                data-testid="mobile-ai-pairing-input"
+                :placeholder="t('shell.mobile.ai.pairInputPlaceholder')"
+                :disabled="webviewBusy"
+                :aria-invalid="pairingError !== null ? 'true' : undefined"
+                :aria-describedby="pairingError !== null ? 'mobile-ai-pairing-error' : undefined"
+                spellcheck="false"
+                autocomplete="off"
+                autocapitalize="off"
+                rows="3"
+              />
+              <p
+                v-if="pairingInput.length > 0 && inputKind === 'deep-link'"
+                class="text-xs text-muted-foreground"
+                data-testid="mobile-ai-pairing-input-hint"
+              >
+                {{ t('shell.mobile.ai.pairInputHintDeepLink') }}
+              </p>
+              <div class="flex flex-col gap-2">
+                <Button
+                  type="submit"
+                  class="h-12 w-full"
+                  data-testid="mobile-ai-pairing-submit"
+                  :disabled="!looksLikePairingInviteInput(pairingInput) || webviewBusy"
+                >
+                  <Link2 class="size-4" aria-hidden="true" />
+                  {{
+                    webviewSnapshot.state === 'unpaired'
+                      ? t('shell.mobile.ai.pairAction')
+                      : t('shell.mobile.ai.pairingRepairAction')
+                  }}
+                </Button>
+                <Button
+                  v-if="pairingInput.length > 0"
+                  type="button"
+                  variant="ghost"
+                  class="h-10 w-full"
+                  data-testid="mobile-ai-pairing-clear"
+                  :disabled="webviewBusy"
+                  @click="clearPairingCode"
+                >
+                  {{ t('shell.mobile.ai.pairClearAction') }}
+                </Button>
+              </div>
+              <p class="text-xs text-muted-foreground" data-testid="mobile-ai-pairing-manual-hint">
+                {{ t('shell.mobile.ai.pairManualHint') }}
+              </p>
+            </form>
+          </section>
+        </div>
+
+        <div v-else data-testid="mobile-ai-desktop-guide">
           <section
             v-if="desktopGuideState === 'sign-in-required'"
             class="flex flex-col gap-3"
@@ -843,6 +1434,7 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
         </div>
 
         <section
+          v-if="!hasWebViewPort"
           class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
           data-testid="mobile-ai-t3-readonly"
           :data-t3-readonly-state="t3Readonly.state"
@@ -860,7 +1452,7 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
         </section>
 
         <section
-          v-if="pairingLoaded && !hasPairingStore"
+          v-if="!hasWebViewPort && pairingLoaded && !hasPairingStore"
           class="flex flex-col gap-1 rounded-xl border border-border bg-card p-3"
           data-testid="mobile-ai-pairing-unavailable"
         >
@@ -893,5 +1485,58 @@ function pairingErrorKey(error: PairingInviteFailureView): string {
         </section>
       </div>
     </div>
+
+    <Dialog
+      v-if="hasWebViewPort"
+      :open="connectionManagerOpen"
+      @update:open="(open) => (connectionManagerOpen = open)"
+    >
+      <ProductDialogShell
+        :open="connectionManagerOpen"
+        test-id="mobile-t3-connection-manager"
+        size="sm"
+        body-class="space-y-3"
+        @request-close="closeConnectionManager"
+      >
+        <template #title>{{ t('shell.mobile.ai.workspace.managerTitle') }}</template>
+        <template #description>
+          {{ webviewSnapshot.session?.label ?? t('shell.mobile.ai.pairingUnnamedLabel') }}
+        </template>
+        <p
+          v-if="webviewSnapshot.session"
+          class="min-w-0 break-all rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+        >
+          {{ webviewSnapshot.session.baseUrl }}
+        </p>
+        <div class="flex flex-col gap-2">
+          <Button
+            type="button"
+            class="h-11 w-full"
+            data-testid="mobile-t3-manager-return"
+            @click="closeConnectionManager"
+          >
+            {{ t('shell.mobile.ai.workspace.returnToWorkspaceAction') }}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            class="h-11 w-full"
+            data-testid="mobile-t3-manager-disconnect"
+            @click="disconnectWebView"
+          >
+            {{ t('shell.mobile.ai.pairingDisconnectAction') }}
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            class="h-11 w-full"
+            data-testid="mobile-t3-manager-unpair"
+            @click="revokeWebView"
+          >
+            {{ t('shell.mobile.ai.unpairAction') }}
+          </Button>
+        </div>
+      </ProductDialogShell>
+    </Dialog>
   </div>
 </template>
