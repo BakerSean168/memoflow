@@ -1,3 +1,4 @@
+import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { describe, expect, it, vi } from 'vitest';
 import { createInitialGuestMergeRecord } from '../guest-merge-journal';
 import {
@@ -317,6 +318,14 @@ describe('guest export and import', () => {
     });
     expect(restored.status).not.toBe('failed');
     expect(rebuilt.store).toEqual(store);
+    expect(restored.copiedCount).toBe(10);
+    const third = await importGuestDataToTarget({
+      exportSnapshot,
+      targetDb,
+      journal: second.journal,
+      getCurrentIdentityId: () => TARGET_ID,
+    });
+    expect(third.skippedCount).toBe(10);
     const wrongGuest = await importGuestDataToTarget({
       exportSnapshot,
       targetDb,
@@ -457,4 +466,22 @@ describe('guest export and import', () => {
     expect(store.task_plans ?? []).toHaveLength(0);
     expect(store.task_occurrences ?? []).toHaveLength(0);
   });
+});
+
+it('exports PowerSync business views without reading internal tables or other owners', async () => {
+  const fixture = createPowerSyncSqliteFixture();
+  try {
+    fixture.sql.exec(`
+      ALTER TABLE task_plans RENAME TO ps_data__task_plans;
+      CREATE VIEW task_plans AS SELECT * FROM ps_data__task_plans;
+      INSERT INTO ps_data__task_plans (id, identity_id, name) VALUES
+        ('guest-task', 'local-guest:device-1', 'offline'), ('foreign-task', 'other', 'private');
+    `);
+    const result = await readGuestDatabaseExport(fixture.db, GUEST_ID);
+    expect(result.tables.task_plans).toEqual([
+      expect.objectContaining({ id: 'guest-task', name: 'offline' }),
+    ]);
+  } finally {
+    fixture.close();
+  }
 });

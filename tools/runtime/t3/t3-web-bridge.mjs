@@ -92,8 +92,9 @@ export function t3WebBridge(web) {
     name: 'memoflow-t3-web-bridge',
     enforce: 'pre',
     transform(source, id) {
-      const changes = files.get(id);
+      const changes = files.get(id.replaceAll('\\', '/'));
       if (!changes) return;
+      source = source.replaceAll('\r\n', '\n');
       for (const [from, to] of changes) {
         if (source.split(from).length !== 2) throw new Error('T3 bridge drift: ' + id + ' ' + from);
         source = source.replace(from, () => to);

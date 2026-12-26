@@ -143,6 +143,33 @@ it.each(['rename', 'directory', 'session', 'pin', 'key', 'registry'] as const)(
   },
 );
 
+it('keeps cleanup pending when only the T3 partition remains', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'profile-t3-cleanup-'));
+  const roots = resolveDesktopStorageRoots({
+    platform: 'linux',
+    channel: 'test',
+    home: root,
+    env: { MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT: root },
+  });
+  const id = 'p_012345678901234567890123';
+  const dir = path.join(roots.electronSessionData, 'Partitions', 't3-profile-' + id);
+  const session = vi.fn(emptyPartition);
+  const cleanup = new ProfileCleanup(roots, session);
+  try {
+    await mkdir(dir, { recursive: true });
+    await writeFile(path.join(dir, 't3-catalog.enc'), 'fixture');
+    await expect(cleanup.remove(id, async () => undefined)).resolves.toEqual({
+      partitionRemoved: false,
+    });
+    expect(session).toHaveBeenCalledWith('persist:t3-profile-' + id);
+    await cleanup.recover(id, async () => undefined);
+    await expect(access(dir)).rejects.toThrow();
+    expect(await cleanup.isPending(id)).toBe(false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it('clears online session data and defers the partition directory to the next cold start', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'profile-partition-cleanup-'));
   const roots = resolveDesktopStorageRoots({

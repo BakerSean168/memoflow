@@ -195,13 +195,33 @@ function addCapacitorAppListener(listener: (isActive: boolean) => void): Listene
   }
 }
 
-export async function initMobileTaskOffline(
+// Serialize database ownership changes, including logout during an asynchronous open.
+let transition = Promise.resolve();
+function enqueueTransition<T>(operation: () => Promise<T>): Promise<T> {
+  const result = transition.then(operation);
+  transition = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
+
+export function initMobileTaskOffline(options: InitMobileTaskOfflineOptions) {
+  const identity = options.getIdentityId();
+  return enqueueTransition(async () =>
+    identity === options.getIdentityId() ? openOffline(options) : null,
+  );
+}
+
+async function openOffline(
   options: InitMobileTaskOfflineOptions,
 ): Promise<MobileTaskOfflineRuntime | null> {
-  if (currentRuntime) return currentRuntime;
   const initStartedAt = performance.now();
   const identityAtBoot = options.getIdentityId();
-  if (!identityAtBoot.trim()) return null;
+  if (!identityAtBoot.trim()) {
+    await currentRuntime?.shutdown();
+    return null;
+  }
   const isGuest = options.runtime.mode === 'bundled' && options.runtime.selection.kind === 'guest';
   const serverBaseUrl = options.runtime.selection.baseUrl ?? options.runtime.authBaseUrl;
   const profile = options.profile ?? 'default';
@@ -211,6 +231,10 @@ export async function initMobileTaskOffline(
     identityId: identityAtBoot,
     guest: isGuest,
   });
+  if (currentRuntime?.dbFilename === dbFilename && currentRuntime.getGoalDraftScope())
+    return currentRuntime;
+  await currentRuntime?.shutdown();
+  if (options.getIdentityId() !== identityAtBoot) return null;
   const goalDraftScope = resolveGoalDraftScope({
     mode: 'mobile',
     serverBaseUrl,
@@ -257,6 +281,9 @@ export async function initMobileTaskOffline(
   /** Session-invalid listeners registered by the host wiring. */
   const sessionInvalidListeners = new Set<MobileOfflineSessionInvalidListener>();
 
+  // db.connect can reject credentials before bootstrap binds its first listener.
+  let awaitingHost = true;
+  let earlyInvalid: MobilePowerSyncSessionInvalidEvent | undefined;
   const notifySessionInvalid = (event: MobilePowerSyncSessionInvalidEvent): void => {
     if (disposed) return;
     const activeIdentity = identityScope();
@@ -264,6 +291,10 @@ export async function initMobileTaskOffline(
     // Reject late events from a superseded identity: A's late 401 must not
     // invalidate B's session.
     if (!activeIdentity || !eventIdentity || eventIdentity !== activeIdentity) return;
+    if (awaitingHost) {
+      earlyInvalid ??= event;
+      return;
+    }
     const payload: MobileOfflineSessionInvalidEvent = {
       identityId: activeIdentity,
       operation: event.operation,
@@ -384,7 +415,8 @@ export async function initMobileTaskOffline(
           if (watchAbort.signal.aborted) break;
           if (module === 'task') markWatchFirstFrame();
           if (!first) {
-            if (module === 'schedule') void backgroundReminders?.update(!foreground);
+            if (module === 'schedule' || sql.includes('FROM notification_preferences'))
+              void backgroundReminders?.update(!foreground);
             if (module === 'task') {
               invalidateTask('powersync');
               goal?.scheduleDetailRefresh();
@@ -416,7 +448,7 @@ export async function initMobileTaskOffline(
     if (isGuest || !connector || disposed || !foreground || !online) return;
     const activeConnector = connector;
     lifecycleTail = lifecycleTail.then(async () => {
-      if (disposed || !foreground || !online || connected) return;
+      if (!identityScope() || !foreground || !online || connected) return;
       try {
         await db.connect(activeConnector);
         connected = true;
@@ -728,13 +760,18 @@ export async function initMobileTaskOffline(
     scheduleReminders: backgroundReminders?.schedule,
     taskInstance,
     startupTiming,
-    isConnected: () => connected,
+    isConnected: () => connected && !!identityScope() && (db.currentStatus?.connected ?? true),
     isForeground: () => foreground,
     isOnline: () => online,
     requestSync,
     getGoalDraftScope: () => (identityScope() ? goalDraftScope : null),
     onSessionInvalid(listener) {
+      if (disposed) return () => {};
       sessionInvalidListeners.add(listener);
+      awaitingHost = false;
+      const pending = earlyInvalid;
+      earlyInvalid = undefined;
+      if (pending) notifySessionInvalid(pending);
       return () => {
         sessionInvalidListeners.delete(listener);
       };
@@ -800,6 +837,10 @@ export async function initMobileTaskOffline(
       return shutdownPromise;
     },
   };
+  if (!identityScope()) {
+    await runtime.shutdown();
+    return null;
+  }
   currentRuntime = runtime;
   return runtime;
 }
@@ -809,5 +850,5 @@ export function getMobileTaskOfflineRuntime(): MobileTaskOfflineRuntime | null {
 }
 
 export async function shutdownMobileTaskOffline(): Promise<void> {
-  await currentRuntime?.shutdown();
+  await enqueueTransition(async () => currentRuntime?.shutdown());
 }

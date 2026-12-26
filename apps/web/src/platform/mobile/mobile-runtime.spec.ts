@@ -372,11 +372,12 @@ describe('guest local runtime', () => {
     const { profile } = enterGuestMode();
     const runtime = await initWebRuntime();
     const { initMobileTaskOffline, shutdownMobileTaskOffline } = await import('./offline/runtime');
-    const offline = await initMobileTaskOffline({
-      runtime,
-      profile: profile.profile,
-      getIdentityId: () => profile.identityId,
-    });
+    const options = { runtime, profile: profile.profile, getIdentityId: () => profile.identityId };
+    const [offline, concurrent] = await Promise.all([
+      initMobileTaskOffline(options),
+      initMobileTaskOffline(options),
+    ]);
+    expect(concurrent).toBe(offline);
     expect(offline).not.toBeNull();
     expect(offline?.dbFilename).toContain('-guest-');
     expect(offline?.isConnected()).toBe(false);
@@ -384,6 +385,12 @@ describe('guest local runtime', () => {
     await Promise.resolve();
     expect(offlineMocks.connect).not.toHaveBeenCalled();
     expect(offlineMocks.disconnect).not.toHaveBeenCalled();
+    const next = await initMobileTaskOffline({
+      ...options,
+      getIdentityId: () => 'local-guest:other',
+    });
+    expect(next?.dbFilename).not.toBe(offline?.dbFilename);
+    expect(offline?.getGoalDraftScope()).toBeNull();
     await shutdownMobileTaskOffline();
   }, 20_000);
 
@@ -466,8 +473,15 @@ describe('guest local runtime', () => {
       readonly observedAt: number;
     }) => void;
 
+    emitSessionInvalid({ operation: 'upload', identityId: 'identity-a', observedAt: 0 });
     const listener = vi.fn();
     const unsubscribe = offline!.onSessionInvalid(listener);
+    expect(listener).toHaveBeenCalledExactlyOnceWith({
+      operation: 'upload',
+      identityId: 'identity-a',
+      observedAt: 0,
+    });
+    listener.mockClear();
 
     // A 401 for the identity the runtime is bound to is delivered.
     emitSessionInvalid({ operation: 'fetch-credentials', identityId: 'identity-a', observedAt: 1 });

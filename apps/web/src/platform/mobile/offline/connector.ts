@@ -214,6 +214,11 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
     this.getIdentityId = options.getIdentityId;
   }
 
+  private assertOwner(owner: string | null | undefined): void {
+    if (this.getIdentityId && (!owner || this.getIdentityId() !== owner))
+      throw new Error('PowerSync identity changed');
+  }
+
   private reportSessionInvalid(operation: MobilePowerSyncSessionInvalidEvent['operation']): void {
     const identityId = this.getIdentityId?.() ?? null;
     try {
@@ -224,7 +229,10 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
   }
 
   async fetchCredentials(): Promise<PowerSyncCredentials> {
+    const owner = this.getIdentityId?.();
+    this.assertOwner(owner);
     const accessToken = await this.getAccessToken();
+    this.assertOwner(owner);
     if (!accessToken) {
       throw new Error(
         '[PowerSync] No cloud-eligible access token — guest/offline profiles stay local',
@@ -242,6 +250,7 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
       },
       5_000,
     );
+    this.assertOwner(owner);
     if (response.status === 401) {
       this.reportSessionInvalid('fetch-credentials');
       throw new MobilePowerSyncSessionInvalid('fetch-credentials', 'HTTP 401');
@@ -253,6 +262,7 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
       ok: boolean;
       data?: { token?: string; endpoint?: string; expiresIn?: number };
     };
+    this.assertOwner(owner);
     if (
       !payload?.ok ||
       !payload.data?.token ||
@@ -269,13 +279,17 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
   }
 
   async uploadData(database: AbstractPowerSyncDatabase): Promise<void> {
+    const owner = this.getIdentityId?.();
+    this.assertOwner(owner);
     const accessToken = await this.getAccessToken();
+    this.assertOwner(owner);
     if (!accessToken) {
       throw new Error('[PowerSync] No cloud-eligible access token — cannot upload data');
     }
     let maxOps = UPLOAD_BATCH_MAX_OPS;
     while (true) {
       const batch = await collectMobileCrudUploadBatch(database, maxOps);
+      this.assertOwner(owner);
       if (!batch) return;
       const { ops } = batch;
       const response = await fetchWithTimeout(
@@ -297,6 +311,7 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
         this.timeoutMs,
       );
 
+      this.assertOwner(owner);
       if (response.status === 413 && batch.transactions.length > 1) {
         await response.body?.cancel();
         maxOps = Math.max(1, Math.floor(ops.length / 2));
@@ -304,6 +319,7 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
       }
       if (response.status === 409) {
         const conflict: unknown = await response.json().catch(() => null);
+        this.assertOwner(owner);
         if (await resolveMobileRowVersionConflict(database, ops, conflict, this.guardedTables))
           continue;
         throw Object.assign(
@@ -335,6 +351,7 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
         throw new Error('[PowerSync] Invalid CRUD transaction receipt; queued edits retained');
       }
       const prefix = batch.transactions.slice(0, accepted.length);
+      this.assertOwner(owner);
       await prefix[prefix.length - 1]!.transaction.complete();
     }
   }

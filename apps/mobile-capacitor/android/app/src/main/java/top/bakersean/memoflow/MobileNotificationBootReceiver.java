@@ -19,8 +19,13 @@ public final class MobileNotificationBootReceiver extends BroadcastReceiver {
     ) {
       return;
     }
-    MobileNotificationPlugin
-      .getCoordinator(context.getApplicationContext())
-      .rescheduleAllOnBoot();
+    Context appContext = context.getApplicationContext();
+    try {
+      MobileNotificationPlugin
+        .getCoordinator(appContext != null ? appContext : context)
+        .rescheduleAllOnBoot();
+    } catch (RuntimeException ignored) {
+      // Never crash a system BroadcastReceiver on unexpected storage/OEM faults.
+    }
   }
 }

@@ -21,13 +21,34 @@ final class SharedPreferencesScheduleStore implements ScheduledNotificationCoord
 
   @Override
   public ScheduledNotificationCoordinator.StoreSnapshot load() {
-    String raw = preferences.getString(KEY_SNAPSHOT, null);
+    String raw;
+    try {
+      raw = preferences.getString(KEY_SNAPSHOT, null);
+    } catch (RuntimeException ignored) {
+      raw = null;
+    }
     return ScheduledNotificationCoordinator.decodeSnapshot(raw);
   }
 
   @Override
-  public void save(ScheduledNotificationCoordinator.StoreSnapshot snapshot) {
+  public void save(ScheduledNotificationCoordinator.StoreSnapshot snapshot)
+    throws ScheduledNotificationCoordinator.ScheduleException {
     String encoded = ScheduledNotificationCoordinator.encodeSnapshot(snapshot);
-    preferences.edit().putString(KEY_SNAPSHOT, encoded).commit();
+    boolean committed;
+    try {
+      committed = preferences.edit().putString(KEY_SNAPSHOT, encoded).commit();
+    } catch (RuntimeException error) {
+      throw new ScheduledNotificationCoordinator.ScheduleException(
+        ScheduledNotificationCoordinator.CODE_PERSISTENCE_FAILED,
+        "Failed to persist scheduled notifications",
+        error
+      );
+    }
+    if (!committed) {
+      throw new ScheduledNotificationCoordinator.ScheduleException(
+        ScheduledNotificationCoordinator.CODE_PERSISTENCE_FAILED,
+        "Failed to persist scheduled notifications"
+      );
+    }
   }
 }

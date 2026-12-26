@@ -211,7 +211,7 @@ class CapacitorNotificationBridge implements NativeNotificationBridge {
   }
 
   async replaceScheduled({ identityId, reminders }: ScheduledNotificationBatch): Promise<void> {
-    if (!this.plugin.replaceScheduled) return;
+    if (!this.plugin.replaceScheduled) throw new Error('Scheduled notifications unavailable');
     if (!isValidNotificationIdentifier(identityId)) throw new TypeError('invalid identity');
     const normalized = reminders.map(({ at, ...item }) => {
       if (!Number.isSafeInteger(at) || at <= 0) throw new TypeError('invalid reminder time');

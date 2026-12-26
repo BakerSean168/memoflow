@@ -631,3 +631,19 @@ describe('MobileT3WebViewSessionController pairing and lifecycle', () => {
     controller.dispose();
   });
 });
+
+it('ignores a late close from an older switch after logout', async () => {
+  const store = createMemoryBrowserSessionStore();
+  const load = vi.spyOn(store, 'load');
+  const fake = createFakeWebView();
+  const pending = deferred<void>();
+  vi.mocked(fake.bridge.close).mockImplementationOnce(() => pending.promise);
+  const controller = new MobileT3WebViewSessionController({ store, webview: fake.bridge });
+  const switching = controller.handleIdentitySwitch(SCOPE_A);
+  await controller.handleIdentitySwitch(null);
+  pending.resolve();
+  await switching;
+  expect(load).not.toHaveBeenCalled();
+  expect(controller.getSnapshot().state).toBe('unpaired');
+  controller.dispose();
+});

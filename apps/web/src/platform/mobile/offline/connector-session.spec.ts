@@ -182,3 +182,32 @@ describe('MobilePowerSyncConnector explicit session invalidation', () => {
     await expect(connector.fetchCredentials()).rejects.toSatisfy(isMobilePowerSyncSessionInvalid);
   });
 });
+
+it('drops a late 401 and blocks uploads if the identity changes during token lookup', async () => {
+  let owner = 'a';
+  const invalid = vi.fn();
+  const request = vi.fn(async () => {
+    owner = 'b';
+    return jsonResponse({}, 401);
+  });
+  const token = vi.fn(async () => 'token');
+  const connector = new MobilePowerSyncConnector({
+    apiBaseUrl: 'https://self.example.com/api/v1',
+    getAccessToken: token,
+    getIdentityId: () => owner,
+    guardedTables: new Set(),
+    fetchImpl: request,
+    onSessionInvalid: invalid,
+  });
+  await expect(connector.fetchCredentials()).rejects.toThrow('identity changed');
+  expect(invalid).not.toHaveBeenCalled();
+  owner = 'a';
+  token.mockImplementationOnce(async () => {
+    owner = 'b';
+    return 'token-b';
+  });
+  const { database, tx } = databaseFixture();
+  await expect(connector.uploadData(database as never)).rejects.toThrow('identity changed');
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(tx.complete).not.toHaveBeenCalled();
+});

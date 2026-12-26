@@ -1,3 +1,4 @@
+import { t3ProfilePartition } from '../profile/profile-partition';
 import { bindT3Web, hasSecureCatalog } from './t3-web-bridge';
 import { workspaceWindows, tabKey } from '../runtime/t3-workspace-tabs';
 import path from 'node:path';
@@ -37,14 +38,12 @@ type Layout = z.infer<typeof layout>;
  * Profile-owned boundary, not a per-view one:
  * - switching Profile destroys the view and its pages, the partition (and its
  *   cookie jar) stays on disk for when that Profile is reopened;
- * - deleting a Profile removes the whole `persist:profile-<id>` partition
- *   directory during cold-start cleanup, which covers this sibling directory;
- * - the short-lived bootstrap cookie is re-issued by `connection.authenticate`
- *   when it expires, so a stale cookie on disk is overwritten, never trusted.
+ * - deleting a Profile schedules both sibling partition directories for cold-start cleanup.
  */
-export function t3ProfilePartition(profileId: string): string {
-  return `persist:t3-profile-${profileId}`;
-}
+export { t3ProfilePartition };
+
+// Electron keeps only the last listener per session. An old view must not detach its successor.
+const requestOwners = new WeakMap<Electron.Session, () => void>();
 
 type Deferred<T> = {
   promise: Promise<T>;
@@ -165,7 +164,7 @@ export function createViews(
     if (reauthInFlight) return reauthInFlight.promise;
     if (Date.now() < reauthBackoffUntil) {
       scheduleReauth(surface);
-      return Promise.resolve();
+      return Promise.reject(new Error('T3 authentication retry pending'));
     }
     // User-visible failure is cleared once another attempt starts; a still
     // broken session sets it again when this attempt fails.
@@ -202,6 +201,12 @@ export function createViews(
   function destroy() {
     if (disposed) return;
     disposed = true;
+    for (const session of webRequestSessions) {
+      if (requestOwners.get(session) !== destroy) continue;
+      session.webRequest.onCompleted(null);
+      requestOwners.delete(session);
+    }
+    webRequestSessions.clear();
     workspaceWindows.delete(connection);
     cancelPopup?.();
     clearTimeout(reauthTimer);
@@ -239,7 +244,8 @@ export function createViews(
     await web.executeJavaScript(`(async () => {
       const key = 't3code:client-settings:v1';
       const language = ${JSON.stringify(language)};
-      let settings = await window.memoFlowT3?.getClientSettings();
+      const persisted = await window.memoFlowT3?.getClientSettings();
+      let settings = persisted;
       try {
         settings ??= JSON.parse(localStorage.getItem(key) || '{}') ?? {};
       } catch (error) {
@@ -248,9 +254,15 @@ export function createViews(
         console.warn('[t3-profile] failed to parse client settings, resetting to {}', error);
         settings = {};
       }
-      if (settings.language === language) return;
-      await window.memoFlowT3?.setClientSettings({ ...settings, language });
-      localStorage.setItem(key, JSON.stringify({ ...settings, language }));
+      // A new loopback port has fresh localStorage. Keep both copies in sync even
+      // when the language already matches, including migration from browser storage.
+      const next = { ...settings, language };
+      const serialized = JSON.stringify(next);
+      if (!persisted || settings.language !== language) {
+        await window.memoFlowT3?.setClientSettings(next);
+      }
+      if (localStorage.getItem(key) === serialized) return;
+      localStorage.setItem(key, serialized);
       window.dispatchEvent(new CustomEvent('t3code:local_storage_change', { detail: { key } }));
     })()`);
   }
@@ -290,6 +302,7 @@ export function createViews(
       // cookie is gone and the bootstrap session must be re-established.
       if (!webRequestSessions.has(web.session)) {
         webRequestSessions.add(web.session);
+        requestOwners.set(web.session, destroy);
         web.session.webRequest.onCompleted({ urls: [connection.httpBaseUrl + '/*'] }, (details) => {
           onRequestCompleted(details);
         });

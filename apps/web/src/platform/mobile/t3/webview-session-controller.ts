@@ -313,24 +313,17 @@ export class MobileT3WebViewSessionController {
 
   async hydrate(scope: PairingScope | null): Promise<WebViewLifecycleSnapshot> {
     if (!scope) {
-      this.cancelActive('switch');
-      this.activeScopeKey = null;
-      await this.closeWebViewBestEffort();
-      return this.setSnapshot(initialSnapshot());
+      return this.handleIdentitySwitch(null);
     }
     let valid: PairingScope;
     try {
       valid = assertPairingScope(scope);
     } catch {
-      this.cancelActive('switch');
-      this.activeScopeKey = null;
-      await this.closeWebViewBestEffort();
-      return this.setSnapshot(initialSnapshot());
+      return this.handleIdentitySwitch(null);
     }
     const key = pairingScopeKey(valid);
     if (this.activeScopeKey !== null && this.activeScopeKey !== key) {
-      this.cancelActive('switch');
-      await this.closeWebViewBestEffort();
+      if (!(await this.closeForSwitch())) return this.snapshot;
     }
     this.activeScopeKey = key;
     const generation = ++this.generation;
@@ -372,8 +365,7 @@ export class MobileT3WebViewSessionController {
     }
     const key = pairingScopeKey(valid);
     if (this.activeScopeKey !== null && this.activeScopeKey !== key) {
-      this.cancelActive('switch');
-      await this.closeWebViewBestEffort();
+      if (!(await this.closeForSwitch())) return this.snapshot;
     }
     this.activeScopeKey = key;
     this.cancelActiveInPlace();
@@ -675,8 +667,7 @@ export class MobileT3WebViewSessionController {
     }
     const key = pairingScopeKey(valid);
     if (this.activeScopeKey !== null && this.activeScopeKey !== key) {
-      this.cancelActive('switch');
-      await this.closeWebViewBestEffort();
+      if (!(await this.closeForSwitch())) return this.snapshot;
     }
     this.activeScopeKey = key;
     this.cancelActiveInPlace();
@@ -1234,10 +1225,16 @@ export class MobileT3WebViewSessionController {
     return outcome;
   }
 
-  async handleIdentitySwitch(nextScope: PairingScope | null): Promise<WebViewLifecycleSnapshot> {
+  private async closeForSwitch(): Promise<boolean> {
     this.cancelActive('switch');
+    const generation = this.generation;
     this.activeScopeKey = null;
     await this.closeWebViewBestEffort();
+    return !this.disposed && generation === this.generation;
+  }
+
+  async handleIdentitySwitch(nextScope: PairingScope | null): Promise<WebViewLifecycleSnapshot> {
+    if (!(await this.closeForSwitch())) return this.snapshot;
     if (!nextScope) {
       return this.setSnapshot(initialSnapshot());
     }
@@ -1246,14 +1243,18 @@ export class MobileT3WebViewSessionController {
 
   async show(): Promise<void> {
     if (!this.webview || this.snapshot.state !== 'connected') return;
+    const generation = this.generation;
     const result = await this.webview.show();
-    this.setSnapshot({ ...this.snapshot, visible: result.visible });
+    if (!this.disposed && generation === this.generation)
+      this.setSnapshot({ ...this.snapshot, visible: result.visible });
   }
 
   async hide(): Promise<void> {
     if (!this.webview) return;
+    const generation = this.generation;
     const result = await this.webview.hide();
-    this.setSnapshot({ ...this.snapshot, visible: result.visible });
+    if (!this.disposed && generation === this.generation)
+      this.setSnapshot({ ...this.snapshot, visible: result.visible });
   }
 
   async updateBounds(bounds: T3WebViewBounds): Promise<void> {
@@ -1263,8 +1264,10 @@ export class MobileT3WebViewSessionController {
 
   async goBack(): Promise<T3WebViewGoBackResult> {
     if (!this.webview) return { handled: false, canGoBack: false };
+    const generation = this.generation;
     const result = await this.webview.goBack();
-    this.setSnapshot({ ...this.snapshot, canGoBack: result.canGoBack });
+    if (!this.disposed && generation === this.generation)
+      this.setSnapshot({ ...this.snapshot, canGoBack: result.canGoBack });
     return result;
   }
 

@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { workspaceWindows } from '../runtime/t3-workspace-tabs';
 import { EventEmitter } from 'node:events';
 import { ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
@@ -26,6 +27,7 @@ let currentSession: ReturnType<typeof createSession> | undefined;
 function createPageWebContents(session: ReturnType<typeof createSession>) {
   return Object.assign(new EventEmitter(), {
     id: ++pageId,
+    mainFrame: { url: 'http://127.0.0.1:4001/settings/providers' },
     setWindowOpenHandler: vi.fn(),
     getURL: vi.fn(() => 'http://127.0.0.1:4001/settings/providers'),
     // Every page of one view shares its Profile partition's session.
@@ -46,7 +48,9 @@ function createSession() {
   const listeners: Array<{ filter: unknown; listener: (details: unknown) => void }> = [];
   return {
     webRequest: {
-      onCompleted: vi.fn((filter: unknown, listener: (details: unknown) => void) => {
+      onCompleted: vi.fn((filter: unknown, listener?: (details: unknown) => void) => {
+        listeners.length = 0;
+        if (!listener) return;
         listeners.push({ filter, listener });
       }),
     },
@@ -184,6 +188,34 @@ describe('T3 native view', () => {
       expect.stringContaining('const language = "en"'),
     );
     expect(pages).toHaveLength(1);
+  });
+  it('migrates matching-language settings and restores them on a new origin', async () => {
+    const { send, pages } = fixture();
+    await send({ language: 'zh' });
+    const script = pages[0]![0].webContents.executeJavaScript.mock.calls.find(([code]: [string]) =>
+      code.includes('const language ='),
+    )![0];
+    const settings = { language: 'zh', theme: 'dark' };
+    const setClientSettings = vi.fn();
+    const storage = {
+      getItem: vi.fn().mockReturnValueOnce(JSON.stringify(settings)),
+      setItem: vi.fn(),
+    };
+    const window = {
+      memoFlowT3: {
+        getClientSettings: vi.fn().mockReturnValueOnce(null).mockReturnValue(settings),
+        setClientSettings,
+      },
+      dispatchEvent: vi.fn(),
+    };
+    await runInNewContext(script, { window, localStorage: storage, CustomEvent: class {} });
+    expect(setClientSettings).toHaveBeenCalledWith(settings);
+    await runInNewContext(script, { window, localStorage: storage, CustomEvent: class {} });
+    expect(setClientSettings).toHaveBeenCalledOnce();
+    expect(storage.setItem).toHaveBeenCalledWith(
+      't3code:client-settings:v1',
+      JSON.stringify(settings),
+    );
   });
   it('temporarily covers chat without reloading or hiding a newer request', async () => {
     const { send, pages } = fixture();
@@ -450,6 +482,10 @@ describe('T3 native view', () => {
       session.complete(web, connection.httpBaseUrl + '/ws', 401);
       await vi.advanceTimersByTimeAsync(0);
       expect(connection.authenticate).toHaveBeenCalledTimes(2);
+      const refresh = web.ipc.handle.mock.calls.find(([name]) => name === 'memoflow:t3-web')![1];
+      await expect(
+        refresh({ sender: web, senderFrame: web.mainFrame }, 'refreshSession'),
+      ).resolves.toBeFalsy();
       // Further 401s during the backoff window are collapsed into the pending retry.
       session.complete(web, connection.httpBaseUrl + '/ws', 401);
       session.complete(web, connection.httpBaseUrl + '/api/auth/session', 401);
@@ -505,6 +541,7 @@ describe('T3 native view', () => {
     // The view is destroyed with the Profile; a late 401 and the in-flight
     // refresh must neither re-authenticate nor outlive the old view.
     controller.abort();
+    expect(session.listenerCount()).toBe(0);
     session.complete(chat, connection.httpBaseUrl + '/ws', 401);
     expect(connection.authenticate).toHaveBeenCalledTimes(2);
     switched.resolve();
