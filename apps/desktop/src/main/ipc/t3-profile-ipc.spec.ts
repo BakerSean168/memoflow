@@ -4,7 +4,12 @@ import { EventEmitter } from 'node:events';
 import { ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { AIChannels } from '@memoflow/desktop-contracts';
-import { clipBounds, registerT3ProfileIpc, t3ProfilePartition } from './t3-profile-ipc';
+import {
+  clipBounds,
+  registerT3ProfileIpc,
+  t3ProfilePartition,
+  workspaceReadiness,
+} from './t3-profile-ipc';
 
 let viewConfigs: Array<{ partition?: string }> = [];
 vi.mock('electron', () => ({
@@ -123,6 +128,72 @@ function fixture(ready = true) {
     mainFrame,
     pages: owner.contentView.addChildView.mock.calls,
   };
+}
+function fakeClock() {
+  let now = 0;
+  let sequence = 0;
+  let nextId = 0;
+  const timers = new Map<number, { at: number; sequence: number; run: () => void }>();
+  return {
+    now: () => now,
+    setTimeout(run: () => void, delay = 0) {
+      const id = ++nextId;
+      timers.set(id, { at: now + delay, sequence: sequence++, run });
+      return id;
+    },
+    clearTimeout(id?: number) {
+      if (id !== undefined) timers.delete(id);
+    },
+    async drain(limit = 2_000) {
+      for (let step = 0; step < limit; step += 1) {
+        const due = [...timers.entries()].sort(
+          (left, right) => left[1].at - right[1].at || left[1].sequence - right[1].sequence,
+        )[0];
+        if (!due) return;
+        timers.delete(due[0]);
+        now = due[1].at;
+        due[1].run();
+        await Promise.resolve();
+      }
+    },
+  };
+}
+
+/**
+ * Drives the real page-side readiness probe against a fake DOM whose workspace
+ * mount reports the given boxes, one per sample.
+ */
+async function runReadiness(samples: Array<{ width: number; height: number } | null>) {
+  let index = 0;
+  const clock = fakeClock();
+  const promise = runInNewContext(
+    workspaceReadiness('[data-workspace-area="settings"]') + '\nreadiness;',
+    {
+      document: {
+        getElementById: () => null,
+        querySelector: () => {
+          const sample = samples[Math.min(index, samples.length - 1)] ?? null;
+          index += 1;
+          return sample ? { getBoundingClientRect: () => sample } : null;
+        },
+      },
+      setTimeout: clock.setTimeout,
+      clearTimeout: clock.clearTimeout,
+      JSON,
+    },
+  ) as Promise<boolean>;
+  let ready: boolean | undefined;
+  void promise.then(
+    (value) => {
+      ready ??= value;
+    },
+    () => {
+      ready ??= false;
+    },
+  );
+  await clock.drain();
+  if (ready === undefined) throw new Error('readiness probe did not settle');
+  return { ready, elapsed: clock.now() };
 }
 describe('T3 native view', () => {
   it('reports a pending main window without opening a session', async () => {
@@ -552,6 +623,40 @@ describe('T3 native view', () => {
     connection.authenticate.mockResolvedValue(undefined);
     expect((await send()).ok).toBe(false);
     expect(connection.authenticate).toHaveBeenCalledTimes(2);
+  });
+  it('requires a mounted, laid-out workspace before showing the native view', async () => {
+    // The embedded SPA re-renders after its bootstrap, so a one-shot observer
+    // latches on the first moment the workspace node exists and shows the view
+    // over a document that immediately drops it again (#1929).
+    expect((await runReadiness([{ width: 900, height: 640 }, null])).ready).toBe(false);
+    // A mounted but collapsed workspace must not count as ready either: the
+    // native view would be positioned over a zero-size slot.
+    expect((await runReadiness([{ width: 0, height: 640 }])).ready).toBe(false);
+    const stable = await runReadiness([
+      { width: 900, height: 640 },
+      { width: 900, height: 640 },
+    ]);
+    expect(stable.ready).toBe(true);
+    expect(stable.elapsed).toBeGreaterThanOrEqual(50);
+  });
+  it('reports a wedged or crashed T3 renderer for the surface that owns it', async () => {
+    const { send, pages } = fixture();
+    await send({ surface: 'providers' });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const web = pages[0]![0].webContents;
+    // A T3 document that dies or stops responding is a separate renderer from
+    // the shell: without these events the only symptom is a surface that never
+    // appears, which is what made #1929 indistinguishable from a slow load.
+    web.emit('unresponsive');
+    web.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 133 });
+    web.emit('responsive');
+    expect(warn.mock.calls.map(([message]) => message)).toEqual([
+      '[t3-profile] T3 renderer unresponsive',
+      '[t3-profile] T3 renderer exited',
+      '[t3-profile] T3 renderer responsive again',
+    ]);
+    expect(warn.mock.calls[1]![1]).toMatchObject({ surface: 'providers', reason: 'crashed' });
+    warn.mockRestore();
   });
 });
 

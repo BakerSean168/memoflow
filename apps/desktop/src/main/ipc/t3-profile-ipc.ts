@@ -78,6 +78,55 @@ function openHttps(url: string) {
   void shell.openExternal(target.href).catch(() => undefined);
 }
 
+/**
+ * Page-side readiness probe for one embedded T3 workspace, evaluated inside the
+ * view that is still hidden.
+ *
+ * It must not resolve on the first moment the workspace node exists: the
+ * embedded SPA re-renders right after its bootstrap (routing, hydration, client
+ * settings), so a one-shot observer latches on a transient mount and the native
+ * view is then shown over a document that no longer renders that workspace —
+ * the empty "设置 → AI" surface reported in #1929. Require two consecutive
+ * samples that agree the workspace is mounted *with a non-zero box*, which also
+ * rejects a mounted but collapsed mount point.
+ *
+ * Sampling uses timers, never animation frames: the view is hidden until it is
+ * shown, and a hidden or occluded page produces no frames, so anything driven
+ * by `requestAnimationFrame` would never settle here.
+ */
+export function workspaceReadiness(selector: string) {
+  return `const readiness = new Promise((resolve) => {
+    const selector = ${JSON.stringify(selector)};
+    let hits = 0;
+    let done = false;
+    let timer;
+    const present = () => {
+      if (document.getElementById('boot-shell')) return false;
+      const node = document.querySelector(selector);
+      if (!node) return false;
+      const box = node.getBoundingClientRect();
+      return box.width > 0 && box.height > 0;
+    };
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      clearTimeout(deadline);
+      resolve(value);
+    };
+    const sample = () => {
+      timer = undefined;
+      if (done) return;
+      hits = present() ? hits + 1 : 0;
+      if (hits >= 2) return finish(true);
+      timer = setTimeout(sample, 50);
+    };
+    const deadline = setTimeout(() => finish(false), 30000);
+    sample();
+  });
+`;
+}
+
 export function createViews(
   owner: BrowserWindow,
   connection: T3ProfileConnection,
@@ -228,6 +277,25 @@ export function createViews(
   owner.webContents.on('did-start-navigation', onNavigate);
   owner.once('closed', destroy);
   connection.signal.addEventListener('abort', destroy, { once: true });
+
+  // The native pages are separate renderers: without these listeners a wedged
+  // or crashed T3 document only shows up as a surface that never appears. The
+  // packaged smoke attaches the main-process log, so report it there.
+  function watchPageHealth(surface: Layout['surface'], web: Electron.WebContents) {
+    web.on('render-process-gone', (_event, details) => {
+      console.warn('[t3-profile] T3 renderer exited', {
+        surface,
+        reason: details.reason,
+        exitCode: details.exitCode,
+      });
+    });
+    web.on('unresponsive', () =>
+      console.warn('[t3-profile] T3 renderer unresponsive', { surface }),
+    );
+    web.on('responsive', () =>
+      console.warn('[t3-profile] T3 renderer responsive again', { surface }),
+    );
+  }
   async function captureChat() {
     const web = pages.get('chat')?.webContents;
     if (!web || !isActive(web)) return null;
@@ -289,6 +357,7 @@ export function createViews(
       owner.contentView.addChildView(page);
       const web = page.webContents;
       pageIds.add(web.id);
+      watchPageHealth(surface, web);
       bindT3Web(
         web,
         owner,
@@ -404,20 +473,10 @@ export function createViews(
           surface === 'chat'
             ? '[data-workspace-area="composer"], [contenteditable="true"]'
             : '[data-workspace-area="settings"]';
-        const ready = await web.executeJavaScript(`new Promise(resolve => {
+        const ready = await web.executeJavaScript(`(() => {
           ${surface === 'chat' ? installChatControls : ''}
-          const observer = new MutationObserver(check);
-          const timeout = setTimeout(() => finish(false), 30000);
-          function finish(value) {
-            clearTimeout(timeout);
-            observer.disconnect();
-            resolve(value);
-          }
-          function check() {
-            if (!document.getElementById('boot-shell') && document.querySelector(${JSON.stringify(selector)})) finish(true);
-          }
-          observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['contenteditable', 'data-workspace-area'] });
-          check();
+          ${workspaceReadiness(selector)}
+          return readiness;
         })`);
         if (!ready) throw new Error('AI workspace readiness timed out');
       } catch (error) {
