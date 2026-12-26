@@ -14,6 +14,7 @@ import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Bell, BellOff } from '@lucide/vue';
+import { Button } from '@memoflow/ui-vue-shadcn';
 import { UserSettingsView } from '@memoflow/setting-ui';
 import {
   MOBILE_NOTIFICATION_PORT_KEY,
@@ -121,34 +122,36 @@ function closeSettings(): void {
           </div>
         </div>
 
-        <button
+        <Button
           v-if="permissionState === 'prompt'"
           type="button"
-          class="inline-flex h-8 shrink-0 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-60"
+          class="shrink-0"
           :disabled="requesting"
           data-testid="mobile-system-notification-enable"
           @click="enableSystemNotification"
         >
           {{ t('setting.notifications.mobileSystem.enableAction') }}
-        </button>
-        <button
+        </Button>
+        <Button
           v-else-if="permissionState === 'denied'"
           type="button"
-          class="inline-flex h-8 shrink-0 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+          variant="outline"
+          class="shrink-0"
           data-testid="mobile-system-notification-settings"
           @click="openSystemNotificationSettings"
         >
           {{ t('setting.notifications.mobileSystem.deniedAction') }}
-        </button>
-        <button
+        </Button>
+        <Button
           v-else-if="permissionState === 'blocked'"
           type="button"
-          class="inline-flex h-8 shrink-0 items-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+          variant="outline"
+          class="shrink-0"
           data-testid="mobile-system-notification-settings"
           @click="openSystemNotificationSettings"
         >
           {{ t('setting.notifications.mobileSystem.blockedAction') }}
-        </button>
+        </Button>
       </div>
     </section>
 

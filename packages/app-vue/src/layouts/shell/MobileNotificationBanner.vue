@@ -11,6 +11,7 @@ import { computed, inject, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { Bell, BellOff, X } from '@lucide/vue';
+import { Button } from '@memoflow/ui-vue-shadcn';
 import { getI18nGlobal } from '../../plugins/i18n';
 import {
   MOBILE_NOTIFICATION_PORT_KEY,
@@ -121,53 +122,81 @@ function handleOpenSettings(): void {
     >
       <div
         class="pointer-events-auto flex w-full max-w-md items-start gap-2.5 rounded-xl border border-border bg-card/95 p-3 text-card-foreground shadow-lg backdrop-blur"
-        :class="isDeniedPrompt ? '' : 'cursor-pointer active:bg-accent/50'"
-        data-testid="mobile-notification-banner-card"
-        @click="handleCardClick"
       >
         <div
-          class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-primary"
-          aria-hidden="true"
+          v-if="isDeniedPrompt"
+          class="flex min-w-0 flex-1 items-start gap-2.5"
+          data-testid="mobile-notification-banner-card"
         >
-          <BellOff v-if="isDeniedPrompt" class="size-4" />
-          <Bell v-else class="size-4" />
+          <div
+            class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-primary"
+            aria-hidden="true"
+          >
+            <BellOff class="size-4" />
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <p
+              class="text-sm font-medium leading-snug"
+              data-testid="mobile-notification-banner-title"
+            >
+              {{ bannerTitle }}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              class="mt-2"
+              data-testid="mobile-notification-banner-settings"
+              @click.stop="handleOpenSettings"
+            >
+              {{ t('shell.mobile.notifications.openSettings') }}
+            </Button>
+          </div>
         </div>
 
-        <div class="min-w-0 flex-1">
-          <p
-            class="text-sm font-medium leading-snug"
-            :class="isDeniedPrompt ? '' : 'truncate'"
-            data-testid="mobile-notification-banner-title"
-          >
-            {{ bannerTitle }}
-          </p>
-          <p
-            v-if="bannerBody"
-            class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground"
-            data-testid="mobile-notification-banner-body"
-          >
-            {{ bannerBody }}
-          </p>
-          <button
-            v-if="isDeniedPrompt"
-            type="button"
-            class="mt-2 inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            data-testid="mobile-notification-banner-settings"
-            @click.stop="handleOpenSettings"
-          >
-            {{ t('shell.mobile.notifications.openSettings') }}
-          </button>
-        </div>
-
-        <button
+        <Button
+          v-else
           type="button"
-          class="flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          variant="ghost"
+          class="h-auto min-w-0 flex-1 items-start justify-start gap-2.5 whitespace-normal rounded-lg p-0 text-left font-normal hover:bg-transparent active:scale-100 active:bg-accent/50"
+          data-testid="mobile-notification-banner-card"
+          @click="handleCardClick"
+        >
+          <div
+            class="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-primary"
+            aria-hidden="true"
+          >
+            <Bell class="size-4" />
+          </div>
+
+          <div class="min-w-0 flex-1">
+            <p
+              class="truncate text-sm font-medium leading-snug"
+              data-testid="mobile-notification-banner-title"
+            >
+              {{ bannerTitle }}
+            </p>
+            <p
+              v-if="bannerBody"
+              class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground"
+              data-testid="mobile-notification-banner-body"
+            >
+              {{ bannerBody }}
+            </p>
+          </div>
+        </Button>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          class="shrink-0 text-muted-foreground hover:text-foreground"
           :aria-label="t('shell.mobile.notifications.dismiss')"
           data-testid="mobile-notification-banner-close"
           @click.stop="handleDismiss"
         >
           <X class="size-4" aria-hidden="true" />
-        </button>
+        </Button>
       </div>
     </div>
   </Transition>
