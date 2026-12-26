@@ -808,6 +808,16 @@ export class WindowManager {
       });
     });
 
+    // A wedged shell renderer used to leave no trace in the main-process log:
+    // the packaged smoke only saw its DOM probe stop answering (Nightly run
+    // 52014267523). Record the shell renderer's health next to its crashes.
+    window.webContents.on('unresponsive', () => {
+      logger.warn('Renderer process unresponsive', { windowType });
+    });
+    window.webContents.on('responsive', () => {
+      logger.info('Renderer process responsive again', { windowType });
+    });
+
     window.webContents.on('console-message', (_event, level, message, line, sourceId) => {
       logger.info('Renderer console message', {
         windowType,

@@ -131,15 +131,18 @@ function publish() {
 }
 let frame = 0;
 let settle: ReturnType<typeof setTimeout> | undefined;
+let wake: MessageChannel | undefined;
+let wakeQueued = false;
 function flush() {
   if (frame) cancelAnimationFrame(frame);
   frame = 0;
   clearTimeout(settle);
   settle = undefined;
+  wakeQueued = false;
   publish();
 }
 function schedule() {
-  if (frame || settle !== undefined) return;
+  if (frame || settle !== undefined || wakeQueued) return;
   // Chromium suspends animation frames for a hidden or occluded page, and on
   // macOS the native surface that covers the shell is itself enough to stop
   // them. Publishing only from `requestAnimationFrame` therefore never reports
@@ -147,6 +150,18 @@ function schedule() {
   // arriving.
   frame = requestAnimationFrame(flush);
   settle = setTimeout(flush, 100);
+  // macOS also suspends the timer budget of a background/occluded renderer
+  // after a few minutes, which silently stopped layout publication: the shell
+  // stopped answering the packaged smoke's DOM probe while the main process
+  // and the native view stayed alive (Nightly run 52014267523). Layout
+  // publication is state, not a frame, so a message task is the fallback that
+  // stays alive when timers are suspended.
+  wake ??= new MessageChannel();
+  wakeQueued = true;
+  wake.port1.onmessage = () => {
+    if (wakeQueued) flush();
+  };
+  wake.port2.postMessage(null);
 }
 function coverChat() {
   if (!active || covering) return;
@@ -259,6 +274,10 @@ onBeforeUnmount(() => {
   frame = 0;
   clearTimeout(settle);
   settle = undefined;
+  wakeQueued = false;
+  wake?.port1.close();
+  wake?.port2.close();
+  wake = undefined;
   resize?.disconnect();
   overlays?.disconnect();
   window.removeEventListener('resize', schedule);
