@@ -24,7 +24,7 @@ import { getCapacitorGlobal } from '../capacitor';
 import type { WebRuntime } from '../runtime';
 import { getWebServerStateRuntime } from '../../server-state';
 import { mobileDatabaseFilename } from './db-filename';
-import { MobilePowerSyncConnector } from './connector';
+import { MobilePowerSyncConnector, type MobilePowerSyncSessionInvalidEvent } from './connector';
 import { error } from '@memoflow/transport-contracts/result';
 import type { composeTaskGoal } from './compose-task-goal';
 import type { composeRoutine } from './compose-routine';
@@ -48,6 +48,16 @@ export interface MobileTaskStartupTiming {
   readonly appReadyMs?: number;
 }
 
+/** Payload for a PowerSync-notified explicit session invalidation. */
+export interface MobileOfflineSessionInvalidEvent {
+  /** Identity the connector was acting for when the 401 arrived. */
+  readonly identityId: string;
+  readonly operation: 'fetch-credentials' | 'upload';
+  readonly observedAt: number;
+}
+
+export type MobileOfflineSessionInvalidListener = (event: MobileOfflineSessionInvalidEvent) => void;
+
 export interface MobileTaskOfflineRuntime {
   readonly db: PowerSyncDatabase;
   readonly electronDb: IElectronDatabase;
@@ -65,6 +75,15 @@ export interface MobileTaskOfflineRuntime {
   isOnline(): boolean;
   requestSync(reason?: string): void;
   getPendingUploadCount(): Promise<number>;
+  /**
+   * Subscribe to explicit session-invalid notifications from the PowerSync
+   * connector (HTTP 401 only; offline/timeout/5xx never notify). Events for a
+   * superseded identity are dropped before reaching the listener. Returns an
+   * unsubscribe function; disposal also releases every listener (E3-b
+   * notification state is released with the runtime).
+   */
+  onSessionInvalid(listener: MobileOfflineSessionInvalidListener): () => void;
+  /** Release every session-invalid listener and dispose the runtime. */
   shutdown(): Promise<void>;
 }
 
@@ -202,15 +221,41 @@ export async function initMobileTaskOffline(
   await taskInstance.start();
   const taskFactoryMs = Math.round((performance.now() - factoryStartedAt) * 100) / 100;
 
+  let disposed = false;
+  /** Session-invalid listeners registered by the host wiring. */
+  const sessionInvalidListeners = new Set<MobileOfflineSessionInvalidListener>();
+
+  const notifySessionInvalid = (event: MobilePowerSyncSessionInvalidEvent): void => {
+    if (disposed) return;
+    const activeIdentity = identityScope();
+    const eventIdentity = event.identityId?.trim() ?? '';
+    // Reject late events from a superseded identity: A's late 401 must not
+    // invalidate B's session.
+    if (!activeIdentity || !eventIdentity || eventIdentity !== activeIdentity) return;
+    const payload: MobileOfflineSessionInvalidEvent = {
+      identityId: activeIdentity,
+      operation: event.operation,
+      observedAt: event.observedAt,
+    };
+    for (const listener of [...sessionInvalidListeners]) {
+      try {
+        listener(payload);
+      } catch (error) {
+        warn('session-invalid listener failed', error);
+      }
+    }
+  };
+
   const connector = isGuest
     ? null
     : new MobilePowerSyncConnector({
         apiBaseUrl: options.runtime.apiBaseUrl,
         getAccessToken: async () => options.runtime.getToken(),
         guardedTables: new Set(schemaModule.POWERSYNC_VERSION_GUARDED_TABLES),
+        getIdentityId: () => identityScope() || null,
+        onSessionInvalid: notifySessionInvalid,
       });
 
-  let disposed = false;
   let foreground = typeof document === 'undefined' ? true : document.visibilityState !== 'hidden';
   let online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
   let connected = false;
@@ -611,6 +656,12 @@ export async function initMobileTaskOffline(
     isForeground: () => foreground,
     isOnline: () => online,
     requestSync,
+    onSessionInvalid(listener) {
+      sessionInvalidListeners.add(listener);
+      return () => {
+        sessionInvalidListeners.delete(listener);
+      };
+    },
     async getPendingUploadCount() {
       const row = await db.get<{ count: number }>(
         "SELECT COUNT(*) AS count FROM ps_crud WHERE json_extract(data, '$.type') NOT IN ('accounts', 'ai_conversation_attention', 'ai_provider_configs', 'ai_provider_onboarding_sessions', 'ai_provider_secrets', 'ai_local_agent_connections', 'ai_local_conversations', 'ai_local_conversation_items', 'ai_local_mcp_clients', 'ai_local_gateway_audit', 'task_goal_outbox')",
@@ -627,6 +678,7 @@ export async function initMobileTaskOffline(
         notificationTickQueued = false;
         localReminders?.ownershipPolicy.close();
         if (currentRuntime === runtime) currentRuntime = null;
+        sessionInvalidListeners.clear();
         const stoppingReminders = localReminders?.dispose();
         routine?.dispose();
         watchAbort.abort();
