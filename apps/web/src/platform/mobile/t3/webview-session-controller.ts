@@ -902,6 +902,18 @@ export class MobileT3WebViewSessionController {
         ? record.sessionId
         : undefined;
 
+    const nowIso = new Date(this.now()).toISOString();
+    // Attempt remote revocation BEFORE wiping the isolated WebView profile so
+    // any cookie-backed remote revoke adapter can still authenticate against
+    // the desktop T3 Server. Always clear the local profile afterward.
+    const remote = record
+      ? await resolveBrowserSessionRemoteRevoke(this.remote, {
+          baseUrl: record.baseUrl,
+          grantId: record.grantId,
+          ...(sessionId !== undefined ? { sessionId } : {}),
+        })
+      : 'not-needed';
+
     let profileCleared = true;
     if (this.webview) {
       try {
@@ -914,7 +926,6 @@ export class MobileT3WebViewSessionController {
       }
     }
 
-    const nowIso = new Date(this.now()).toISOString();
     if (!profileCleared && binding) {
       const pendingRecord: BrowserSessionBindingRecord = {
         version: 1,
@@ -956,12 +967,6 @@ export class MobileT3WebViewSessionController {
       }
       return { remote: 'not-needed', snapshot };
     }
-
-    const remote = await resolveBrowserSessionRemoteRevoke(this.remote, {
-      baseUrl: record.baseUrl,
-      grantId: record.grantId,
-      ...(sessionId !== undefined ? { sessionId } : {}),
-    });
 
     if (remote === 'pending') {
       const pendingRecord: BrowserSessionBindingRecord = {

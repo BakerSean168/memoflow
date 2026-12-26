@@ -30,7 +30,7 @@
  * 开关或占位；窄屏四宽度（360/390/412/430 CSS px）的对照核查结论见 PR 正文，
  * 契约由 shell-host.spec.ts 的定向回归锁定。
  */
-import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { LayoutGrid, MessageSquare, User, type LucideIcon } from '@lucide/vue';
 import { getI18nGlobal } from '../../plugins/i18n';
@@ -52,6 +52,7 @@ import MobileMePage from './MobileMePage.vue';
 import MobileAiGuidePage from './MobileAiGuidePage.vue';
 import MobileNotificationBanner from './MobileNotificationBanner.vue';
 import MobileGuestMergeDialog from './MobileGuestMergeDialog.vue';
+import { resolveMobileT3KeyboardOpen } from './mobile-t3-workspace';
 import { useAppShellStore } from './useAppShellStore';
 
 const route = useRoute();
@@ -130,8 +131,28 @@ const navSafeAreaStyle = {
 };
 
 const keyboardOpen = ref(false);
+const nativeAiKeyboardOpen = ref(false);
+const aiWorkspaceConnected = ref(false);
+const aiGuideRef = ref<{
+  handleBack?: () => Promise<boolean>;
+  openConnectionManager?: () => Promise<void>;
+} | null>(null);
+const effectiveKeyboardOpen = computed(() =>
+  resolveMobileT3KeyboardOpen({
+    webKeyboardOpen: keyboardOpen.value,
+    nativeKeyboard: nativeAiKeyboardOpen.value ? { visible: true, height: 0, heightPx: 0 } : null,
+    isAiSectionActive: section.value === 'ai',
+  }),
+);
 let keyboardFrame: number | null = null;
 let focusedTextEntry = false;
+
+watch(section, (next) => {
+  if (next !== 'ai') {
+    nativeAiKeyboardOpen.value = false;
+    aiWorkspaceConnected.value = false;
+  }
+});
 
 function syncKeyboardState(): void {
   keyboardOpen.value = isKeyboardOpenNow();
@@ -212,19 +233,34 @@ interface MobileCapacitor {
 }
 
 let backSubscription: BackSubscription | Promise<BackSubscription> | undefined;
+let backInFlight = false;
 let disposed = false;
 
 function listenForAndroidBack(): void {
   const host = (window as Window & { Capacitor?: MobileCapacitor }).Capacitor;
   if (!host?.isNativePlatform?.() || host.getPlatform?.() !== 'android') return;
   backSubscription = host.Plugins?.App?.addListener('backButton', ({ canGoBack }) => {
-    if (disposed) return;
+    if (disposed || backInFlight) return;
     // Reka UI handles Escape on the top layer only. Respect its close veto:
     // even when the dialog stays open, this press must never pop the route.
     if (document.querySelector('[data-dismissable-layer]:not([data-state="closed"])')) {
       document.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
       );
+      return;
+    }
+    if (section.value === 'ai' && aiGuideRef.value?.handleBack) {
+      backInFlight = true;
+      void Promise.resolve(aiGuideRef.value.handleBack())
+        .then((handled) => {
+          if (!disposed && !handled && canGoBack) router.back();
+        })
+        .catch(() => {
+          if (!disposed && canGoBack) router.back();
+        })
+        .finally(() => {
+          backInFlight = false;
+        });
       return;
     }
     if (canGoBack) router.back();
@@ -270,6 +306,10 @@ const atSectionRoot = computed(() => {
 });
 
 async function selectSection(next: MobileShellSection): Promise<void> {
+  if (next === 'ai' && section.value === 'ai' && aiWorkspaceConnected.value) {
+    await aiGuideRef.value?.openConnectionManager?.();
+    return;
+  }
   if (!shouldNavigateMobileSection(section.value, next, { atSectionRoot: atSectionRoot.value })) {
     return;
   }
@@ -287,7 +327,7 @@ async function selectSection(next: MobileShellSection): Promise<void> {
     class="flex h-full min-h-0 w-full flex-col overflow-hidden bg-background text-foreground"
     data-testid="mobile-shell"
     :data-mobile-section="section"
-    :data-mobile-keyboard-open="keyboardOpen ? 'true' : 'false'"
+    :data-mobile-keyboard-open="effectiveKeyboardOpen ? 'true' : 'false'"
   >
     <div
       class="flex min-h-0 flex-1 flex-col overflow-hidden"
@@ -298,14 +338,18 @@ async function selectSection(next: MobileShellSection): Promise<void> {
         <MobileNotificationBanner />
         <MobileBusinessHome v-if="section === 'business'" />
         <MobileMePage v-else-if="section === 'me'" />
-        <!-- AI 段是整页连接引导（切片 5）：未连接自己的后端时说明当前服务器并
-             给出连接动作，不展示假发送框。 -->
-        <MobileAiGuidePage v-else />
+        <!-- AI 段是整页连接引导 / 独立 T3 Code 原生 WebView 工作区（#1690 C-a-3c-4）。 -->
+        <MobileAiGuidePage
+          v-else
+          ref="aiGuideRef"
+          @update:native-keyboard-open="nativeAiKeyboardOpen = $event"
+          @update:workspace-connected="aiWorkspaceConnected = $event"
+        />
       </div>
     </div>
 
     <nav
-      v-show="!keyboardOpen"
+      v-show="!effectiveKeyboardOpen"
       class="grid shrink-0 grid-cols-3 border-t border-border bg-background"
       data-testid="mobile-bottom-nav"
       :aria-label="t('shell.mobile.nav.label')"

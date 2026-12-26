@@ -24,6 +24,7 @@
  *   an outcome, error or log.
  */
 import type {
+  MobilePairingBrowserSessionOutcome,
   MobilePairingSessionStore,
   PairingBinding,
   PairingScope,
@@ -84,6 +85,7 @@ export interface PairingSessionSummary {
 
 export type PairingHandshakeOutcome =
   | { readonly status: 'ready'; readonly session: PairingSessionSummary }
+  | MobilePairingBrowserSessionOutcome
   | { readonly status: 'cancelled' }
   | { readonly status: 'unpaired' }
   | { readonly status: 'identity-unresolved' }

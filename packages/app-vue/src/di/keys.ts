@@ -265,8 +265,31 @@ export interface MobilePairingSessionSummary {
   readonly sessionExpiresAt: string;
 }
 
+import type {
+  MobileT3WebViewConnectionState,
+  MobileT3WebViewLifecycleError,
+  MobileT3WebViewLifecycleErrorReason,
+  MobileT3WebViewLifecycleSnapshot,
+  MobileT3WebViewPort,
+  MobileT3WebViewSessionBindingSummary,
+} from '../layouts/shell/mobile-t3-webview-port';
+
+/**
+ * Browser-session completion outcome returned when a one-time pairing invite
+ * is diverted away from the legacy OAuth exchange (#1690 C-a-3c-4). Never
+ * fabricates OAuth `scopes` or `sessionExpiresAt`.
+ */
+export interface MobilePairingBrowserSessionOutcome {
+  readonly status: 'browser-session';
+  readonly state: MobileT3WebViewConnectionState;
+  readonly session: MobileT3WebViewSessionBindingSummary | null;
+  readonly requiresRescan: boolean;
+  readonly error: MobileT3WebViewLifecycleError | null;
+}
+
 export type MobilePairingHandshakeOutcome =
   | { readonly status: 'ready'; readonly session: MobilePairingSessionSummary }
+  | MobilePairingBrowserSessionOutcome
   | { readonly status: 'cancelled' }
   | { readonly status: 'unpaired' }
   | { readonly status: 'identity-unresolved' }
@@ -298,6 +321,23 @@ export interface MobilePairingHandshakePort {
 
 export const MOBILE_PAIRING_HANDSHAKE_KEY: InjectionKey<MobilePairingHandshakePort> =
   Symbol('MobilePairingHandshake');
+
+/**
+ * Shell-facing port for the independent Android T3 Code WebView container
+ * (#1690 C-a-3c-4). Provided only by hosts that assemble the browser runtime;
+ * plain web and desktop hosts omit it so the mobile AI page falls back cleanly.
+ */
+export const MOBILE_T3_WEBVIEW_PORT_KEY: InjectionKey<MobileT3WebViewPort> =
+  Symbol('MobileT3WebViewPort');
+
+export type {
+  MobileT3WebViewConnectionState,
+  MobileT3WebViewLifecycleError,
+  MobileT3WebViewLifecycleErrorReason,
+  MobileT3WebViewLifecycleSnapshot,
+  MobileT3WebViewPort,
+  MobileT3WebViewSessionBindingSummary,
+};
 
 /**
  * 手机 AI 配对码解析端口（#1690 B2-b）。宿主（web / Capacitor 壳）注入严格

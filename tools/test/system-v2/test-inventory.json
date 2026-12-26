@@ -3210,6 +3210,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/t3/webview-runtime.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/t3/webview-session-controller.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5212,6 +5220,16 @@
       ]
     },
     {
+      "path": "packages/app-vue/src/layouts/shell/MobileT3Workspace.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
       "path": "packages/app-vue/src/layouts/shell/ModuleCapsule.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5353,6 +5371,16 @@
     },
     {
       "path": "packages/app-vue/src/layouts/shell/mobile-knowledge-view.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
+      "path": "packages/app-vue/src/layouts/shell/mobile-t3-workspace.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -13541,7 +13569,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 115
+      "fileCount": 117
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -14006,7 +14034,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 60
+      "fileCount": 61
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -14076,7 +14104,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 115
+      "fileCount": 117
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14675,6 +14703,7 @@
       "packages/app-vue/src/layouts/shell/MobileGuestMergeDialog.spec.ts",
       "packages/app-vue/src/layouts/shell/MobileKnowledgePage.spec.ts",
       "packages/app-vue/src/layouts/shell/MobileNotificationBanner.spec.ts",
+      "packages/app-vue/src/layouts/shell/MobileT3Workspace.spec.ts",
       "packages/app-vue/src/layouts/shell/ModuleCapsule.spec.ts",
       "packages/app-vue/src/layouts/shell/PanelErrorBoundary.spec.ts",
       "packages/app-vue/src/layouts/shell/ProfileImportDialog.spec.ts",
@@ -14690,6 +14719,7 @@
       "packages/app-vue/src/layouts/shell/mobile-ai-desktop.spec.ts",
       "packages/app-vue/src/layouts/shell/mobile-ai-pairing-view.spec.ts",
       "packages/app-vue/src/layouts/shell/mobile-knowledge-view.spec.ts",
+      "packages/app-vue/src/layouts/shell/mobile-t3-workspace.spec.ts",
       "packages/app-vue/src/layouts/shell/notificationCapsulePreview.spec.ts",
       "packages/app-vue/src/layouts/shell/panel-cache-key.spec.ts",
       "packages/app-vue/src/layouts/shell/panelGeometry.spec.ts",
@@ -15112,7 +15142,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1266,
+    "unit": 1269,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,

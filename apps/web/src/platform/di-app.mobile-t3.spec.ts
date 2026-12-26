@@ -2,12 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   MOBILE_T3_CHANNEL_KEY,
   MOBILE_T3_SESSION_PORT_KEY,
+  MOBILE_T3_WEBVIEW_PORT_KEY,
   MOBILE_T3_WRITE_CHANNEL_KEY,
   type MobilePairingSessionStore,
   type PairingBinding,
   type PairingScope,
   type PairingSecretRecord,
 } from '@memoflow/app-vue/web-core';
+import { createMobileT3WebViewRuntime } from './mobile/t3/webview-runtime';
 import {
   createMobileT3DiSessionPort,
   installMobileT3SessionPort,
@@ -571,5 +573,20 @@ describe('mobile T3 write channel DI wiring (C-a-3b)', () => {
     };
     const offline = await writePort.sendMessage('thread-1', 'hi');
     expect(offline).toMatchObject({ ok: false, error: { code: 'desktop-offline' } });
+  });
+});
+
+describe('mobile T3 browser WebView DI contract (C-a-3c-4)', () => {
+  it('exports MOBILE_T3_WEBVIEW_PORT_KEY and exposes the minimal runtime port shape', () => {
+    expect(typeof MOBILE_T3_WEBVIEW_PORT_KEY).toBe('symbol');
+    const runtime = createMobileT3WebViewRuntime({ webview: null });
+    expect(typeof runtime.divertInvite).toBe('function');
+    expect(typeof runtime.port.getSnapshot).toBe('function');
+    expect(typeof runtime.port.subscribe).toBe('function');
+    expect(typeof runtime.port.hydrate).toBe('function');
+    expect(typeof runtime.port.pair).toBe('function');
+    expect(typeof runtime.port.handleIdentitySwitch).toBe('function');
+    expect(runtime.hasOpenInstance()).toBe(false);
+    runtime.dispose();
   });
 });

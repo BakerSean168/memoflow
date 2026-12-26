@@ -196,4 +196,11 @@ export interface MobileT3WebViewPort {
   updateBounds(bounds: MobileT3WebViewBounds): Promise<void>;
   goBack(): Promise<MobileT3WebViewGoBackResult>;
   clearProfile(profileId?: string): Promise<MobileT3WebViewClearProfileResult>;
+  /**
+   * Optional instance-liveness query distinguishing "opened but hidden" from
+   * "recoverable persisted binding whose native WebView is not open yet".
+   */
+  hasOpenInstance?(): boolean;
+  /** Optional disposal hook invoked on app/host teardown. */
+  dispose?(): void;
 }
