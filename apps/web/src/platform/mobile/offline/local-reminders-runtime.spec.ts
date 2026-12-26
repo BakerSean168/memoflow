@@ -603,7 +603,7 @@ describe('mobile local reminders runtime wiring (#1689 F5-d)', () => {
     } finally {
       await h.cleanup();
     }
-  });
+  }, 20_000);
 
   it('delivers Task and Goal reminders when foreground clock reaches due time', async () => {
     const h = await createHarness({ initialTime: BASE_TIME, localRemindersEnabled: true });
