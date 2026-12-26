@@ -2,7 +2,7 @@ import { baseLibraryConfig, createLocalOnlyDtsPaths } from '../../tools/build/ts
 const config = baseLibraryConfig('@memoflow/label');
 export default {
   ...config,
-  entry: ['src/index.ts', 'src/client/index.ts'],
+  entry: ['src/index.ts', 'src/client/index.ts', 'src/mobile/index.ts'],
   tsconfig: 'tsconfig.build.json',
   dts: createLocalOnlyDtsPaths(),
 };
