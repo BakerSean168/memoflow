@@ -71,3 +71,16 @@ export { defaultModuleCapsules } from './di/navigation';
 export { useAuthenticationStore } from '@memoflow/account-ui';
 
 export { createGoalDraftCheckpointStore } from '@memoflow/goal-ui';
+
+export {
+  MOBILE_GUEST_MERGE_PORT_KEY,
+  createIdleMobileGuestMergeSnapshot,
+  type MobileGuestMergeCategoryCounts,
+  type MobileGuestMergeDecision,
+  type MobileGuestMergePendingItem,
+  type MobileGuestMergePhase,
+  type MobileGuestMergePort,
+  type MobileGuestMergeProgress,
+  type MobileGuestMergeSnapshot,
+  type MobileGuestMergeSummary,
+} from './di/mobile-guest-merge';
