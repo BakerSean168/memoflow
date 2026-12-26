@@ -570,10 +570,13 @@ const scheduleService = createOfflineService(
   () => getMobileTaskOfflineRuntime()?.scheduleClient,
 );
 
-const settingService = createLazyService(async () => {
-  const { createSettingHttpClient } = await import('@memoflow/setting-client');
-  return createSettingHttpClient(getResultHttpClient());
-});
+const settingService = createOfflineService(
+  async () => {
+    const { createSettingHttpClient } = await import('@memoflow/setting-client');
+    return createSettingHttpClient(getResultHttpClient());
+  },
+  () => undefined,
+);
 
 const dataPortabilityService = createLazyService(async () => {
   const { createDataPortabilityHttpClient } = await import('@memoflow/data-portability/client');

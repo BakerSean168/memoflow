@@ -19,12 +19,15 @@ import {
   useThemeSync,
 } from '@memoflow/app-vue/web-shell-core';
 import { GlobalOverlays } from '@memoflow/app-vue/web-overlays';
+import { isGuestRuntime } from './platform/mobile/runtime';
 
 provide('memoflow.aiControlsAvailable', false);
 
 useThemeSync();
 useLocaleSync();
-usePresentationBootstrap();
+if (!isGuestRuntime()) {
+  usePresentationBootstrap();
+}
 </script>
 
 <template>
