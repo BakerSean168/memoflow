@@ -66,7 +66,9 @@ export type T3ApprovalTargetValidationResult =
   | { readonly ok: false; readonly reason: T3ApprovalTargetValidationFailureReason };
 
 export interface T3ApprovalTargetStorageAdapter {
-  load(): Promise<readonly T3ApprovalNotificationTarget[]> | readonly T3ApprovalNotificationTarget[];
+  load():
+    | Promise<readonly T3ApprovalNotificationTarget[]>
+    | readonly T3ApprovalNotificationTarget[];
   save(targets: readonly T3ApprovalNotificationTarget[]): Promise<void> | void;
 }
 

@@ -145,7 +145,9 @@ function isRetryableFailure(reason: MobileT3NavigateThreadFailureReason): boolea
   return reason === 'network-unreachable' || reason === 'webview-load-failed';
 }
 
-function isPairingFallbackFailure(reason: MobileT3NavigateThreadFailureReason): boolean {
+function isPairingFallbackFailure(
+  reason: MobileT3NavigateThreadFailureReason,
+): reason is 'unpaired' | 'session-unrecoverable' {
   return reason === 'unpaired' || reason === 'session-unrecoverable';
 }
 
@@ -319,10 +321,7 @@ export function createNotificationNavigationCoordinator(
           options.registry.delete(target.identityId, target.notificationId);
           return await fallbackInbox('expired', 'expired');
         }
-        if (
-          bindingCheck.reason === 'unpaired' ||
-          bindingCheck.reason === 'session-unrecoverable'
-        ) {
+        if (bindingCheck.reason === 'unpaired' || bindingCheck.reason === 'session-unrecoverable') {
           return await fallbackPairing(bindingCheck.reason);
         }
         return await fallbackInbox('binding-mismatch', 'binding-mismatch');

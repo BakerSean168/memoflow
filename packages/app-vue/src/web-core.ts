@@ -50,6 +50,7 @@ export {
   type MobileT3NavigateThreadFailureReason,
   type MobileT3NavigateThreadResult,
   type MobileT3ThreadNavigationTarget,
+  type MobileT3WebViewBounds,
   type MobileT3WebViewPort,
   type MobileT3WebViewConnectionState,
   type MobileT3WebViewLifecycleError,
