@@ -28,18 +28,21 @@ export interface OfflineLabelClient extends LabelClientPort {
   deleteLabel(labelId: string): Promise<Result<{ id: string }>>;
 }
 
+const SQLITE_UNIQUE_CONSTRAINT_CODES = new Set([
+  'SQLITE_CONSTRAINT_UNIQUE',
+  'SQLITE_CONSTRAINT_PRIMARYKEY',
+]);
+
 function isUniqueConstraintError(cause: unknown): boolean {
-  if (!(cause instanceof Error)) return false;
-  return /unique constraint/i.test(cause.message);
+  if (!cause || typeof cause !== 'object') return false;
+  const code = (cause as { code?: unknown }).code;
+  return typeof code === 'string' && SQLITE_UNIQUE_CONSTRAINT_CODES.has(code);
 }
 
 function mapLabelError(cause: unknown): Result<never> {
   const structured = extractStructuredResultError(cause);
   if (structured) return fail(structured);
   if (cause instanceof TypeError) return error('VALIDATION_ERROR', cause.message);
-  if (cause instanceof Error && cause.message === 'Label not found.') {
-    return error('NOT_FOUND', cause.message);
-  }
   if (isUniqueConstraintError(cause)) {
     return error('CONFLICT', 'Label name already exists.');
   }
