@@ -70,7 +70,7 @@ export { defaultModuleCapsules } from './di/navigation';
 
 export { useAuthenticationStore } from '@memoflow/account-ui';
 
-export { createGoalDraftCheckpointStore } from '@memoflow/goal-ui';
+export { createGoalDraftCheckpointStore, type GoalDraftCheckpointStore } from '@memoflow/goal-ui';
 
 export {
   MOBILE_NOTIFICATION_PORT_KEY,
