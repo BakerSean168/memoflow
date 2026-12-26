@@ -1,0 +1,131 @@
+import { EventEmitter } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { dialog, powerMonitor, shell } from 'electron';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bindT3Web } from './t3-web-bridge';
+
+vi.mock('electron', async () => {
+  const { EventEmitter } = await import('node:events');
+  return {
+    powerMonitor: new EventEmitter(),
+    shell: { openExternal: vi.fn() },
+    dialog: { showOpenDialog: vi.fn() },
+    safeStorage: {
+      isEncryptionAvailable: () => true,
+      getSelectedStorageBackend: () => 'gnome_libsecret',
+      encryptString: (raw: string) => Buffer.from(raw).reverse(),
+      decryptString: (raw: Buffer) => raw.reverse().toString(),
+    },
+  };
+});
+const roots: string[] = [];
+const pages: EventEmitter[] = [];
+afterEach(async () => {
+  for (const page of pages.splice(0)) page.emit('destroyed');
+  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+  vi.clearAllMocks();
+});
+async function fixture(storagePath?: string) {
+  if (!storagePath) {
+    storagePath = await mkdtemp(path.join(tmpdir(), 't3-web-'));
+    roots.push(storagePath);
+  }
+  const origin = 'http://127.0.0.1:4001';
+  const frame = { url: origin + '/' };
+  const web = Object.assign(new EventEmitter(), {
+    session: { storagePath },
+    mainFrame: frame,
+    getURL: () => frame.url,
+    isDestroyed: () => false,
+    ipc: { handle: vi.fn() },
+    send: vi.fn(),
+  });
+  pages.push(web);
+  const controller = new AbortController();
+  const refresh = vi.fn(async () => {});
+  const state = { current: true, active: true };
+  bindT3Web(
+    web as unknown as Electron.WebContents,
+    { isDestroyed: () => false } as Electron.BrowserWindow,
+    {
+      signal: controller.signal,
+      httpBaseUrl: origin,
+      environmentId: 'host',
+      closed: Promise.resolve(),
+      close: vi.fn(),
+      authenticate: vi.fn(),
+    },
+    () => state.current,
+    () => state.active,
+    refresh,
+  );
+  const handle = web.ipc.handle.mock.calls[0]![1];
+  const invoke = (action: string, value?: unknown, senderFrame = frame) =>
+    handle({ sender: web, senderFrame }, action, value);
+  return { storagePath, web, invoke, frame, state, refresh, controller };
+}
+
+describe('T3 Web capabilities', () => {
+  it('refreshes the cookie without returning a bootstrap token and rejects stale or foreign callers', async () => {
+    const { invoke, frame, state, refresh, controller } = await fixture();
+    expect(await invoke('getLocalEnvironmentBootstraps')).toBeNull();
+    expect(await invoke('refreshSession', undefined, { ...frame })).toBeNull();
+    const original = frame.url;
+    frame.url = 'http://127.0.0.1:4002/';
+    expect(await invoke('refreshSession')).toBeNull();
+    frame.url = original;
+    state.current = false;
+    expect(await invoke('refreshSession')).toBeNull();
+    state.current = true;
+    expect(await invoke('refreshSession')).toBe(true);
+    expect(await invoke('refreshSession')).toBe(false);
+    controller.abort();
+    expect(await invoke('refreshSession')).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+  it('keeps settings and protected catalogs in the owning partition across view recreation', async () => {
+    const first = await fixture();
+    const raw = JSON.stringify({ credentials: ['test-only'] });
+    await first.invoke('setConnectionCatalog', raw);
+    await first.invoke('setClientSettings', { language: 'zh' });
+    expect(await readFile(path.join(first.storagePath, 't3-catalog.enc'), 'utf8')).not.toContain(
+      'test-only',
+    );
+    const restarted = await fixture(first.storagePath);
+    expect(await restarted.invoke('getConnectionCatalog')).toBe(raw);
+    expect(await restarted.invoke('getClientSettings')).toEqual({
+      language: 'zh',
+    });
+    const other = await fixture();
+    expect(await other.invoke('getConnectionCatalog')).toBeNull();
+    expect(await other.invoke('getClientSettings')).toBeNull();
+  });
+  it('limits visible actions and discards late dialog results after a switch', async () => {
+    const { invoke, state, web } = await fixture();
+    state.active = false;
+    await invoke('openExternal', 'https://example.com');
+    state.active = true;
+    await invoke('openExternal', 'file:///secret');
+    await invoke('openExternal', 'https://user:pass@example.com');
+    expect(shell.openExternal).not.toHaveBeenCalled();
+    expect(
+      await invoke('startFileDrag', {
+        environmentId: 'remote',
+        path: '/secret',
+      }),
+    ).toBe(false);
+    powerMonitor.emit('resume');
+    expect(web.send).toHaveBeenCalledWith('memoflow:t3-resume');
+    vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({
+      canceled: false,
+      filePaths: ['/selected'],
+    });
+    const result = invoke('pickFolder');
+    state.current = false;
+    expect(await result).toBeNull();
+    powerMonitor.emit('resume');
+    expect(web.send).toHaveBeenCalledTimes(1);
+  });
+});

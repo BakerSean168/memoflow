@@ -199,6 +199,20 @@ describe('Capacitor notification bridge', () => {
     expect(MOBILE_NOTIFICATION_CHANNEL_ID).toBe('memoflow_notifications');
   });
 
+  it('validates the complete alarm batch before replacing native plans', async () => {
+    const { proxy } = createFakeProxy();
+    const replaceScheduled = vi.fn();
+    const bridge = createCapacitorNotificationBridge({ ...proxy, replaceScheduled })!;
+    const item = { at: 12345, businessId: 'item', title: 'MemoFlow', body: 'Task' };
+    const batch = { identityId: 'account', reminders: [item] };
+    await expect(
+      bridge.replaceScheduled!({ ...batch, reminders: [item, { ...item, at: NaN }] }),
+    ).rejects.toThrow();
+    expect(replaceScheduled).not.toHaveBeenCalled();
+    await bridge.replaceScheduled!(batch);
+    expect(replaceScheduled).toHaveBeenCalledWith(batch);
+  });
+
   it('routes cancel, cancelAllForIdentity and openNotificationSettings through the proxy', async () => {
     const { proxy } = createFakeProxy();
     const bridge = createCapacitorNotificationBridge(proxy)!;

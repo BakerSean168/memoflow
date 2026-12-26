@@ -230,7 +230,10 @@ export async function importGuestDataToTarget(
   const sourceIdentityId = options.exportSnapshot.sourceIdentityId;
   const targetIdentityId = options.journal.targetIdentityId;
 
-  if (!sourceIdentityId.startsWith(GUEST_IDENTITY_PREFIX)) {
+  if (
+    sourceIdentityId !== options.journal.sourceIdentityId ||
+    !sourceIdentityId.startsWith(GUEST_IDENTITY_PREFIX)
+  ) {
     const failedJournal: GuestMergeJournalRecord = {
       ...options.journal,
       phase: 'failed',
@@ -361,17 +364,14 @@ export async function importGuestDataToTarget(
             sourceId: row.id,
           }));
 
-        if (existingMappedId && completedTables.has(spec.table)) {
-          tableSkipped += 1;
-          processedRows += 1;
-          continue;
-        }
-
-        const existingRow = await options.targetDb.getOptional<{ id: string }>(
-          `SELECT "id" FROM ${quoteSqlIdentifier(spec.table)} WHERE "id" = ?`,
+        // A checkpoint can outlive a rebuilt SQLite database. Verify the target row.
+        const existingRow = await options.targetDb.getOptional<{ id: string; identity_id: string }>(
+          `SELECT "id", "identity_id" FROM ${quoteSqlIdentifier(spec.table)} WHERE "id" = ?`,
           [targetId],
         );
         if (existingRow?.id) {
+          if (existingRow.identity_id !== targetIdentityId)
+            throw new GuestImportAccountSwitchedError();
           tableMap[row.id] = targetId;
           tableSkipped += 1;
           processedRows += 1;

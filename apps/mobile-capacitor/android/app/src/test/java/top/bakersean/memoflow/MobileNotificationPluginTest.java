@@ -3,10 +3,14 @@ package top.bakersean.memoflow;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.Test;
 
 /**
@@ -149,5 +153,76 @@ public class MobileNotificationPluginTest {
     assertEquals("NotificationId_1", events.get(0).payload.getString("businessId"));
     assertEquals("IdentityId_1", events.get(0).payload.getString("identityId"));
     assertEquals(2, events.get(0).payload.length());
+  }
+
+  @Test
+  public void populatesNotificationExtrasWithIdentityIdForCancelAllMatching() {
+    Map<String, String> extras = new HashMap<>();
+    MobileNotificationPlugin.populateNotificationExtras(
+      extras::put,
+      "IdentityId_1",
+      "NotificationId_1"
+    );
+    assertTrue(
+      MobileNotificationPlugin.matchesIdentity(
+        extras.get(MobileNotificationPlugin.EXTRA_IDENTITY_ID),
+        "IdentityId_1"
+      )
+    );
+    assertFalse(
+      MobileNotificationPlugin.matchesIdentity(
+        extras.get(MobileNotificationPlugin.EXTRA_IDENTITY_ID),
+        "IdentityId_2"
+      )
+    );
+    assertEquals("NotificationId_1", extras.get(MobileNotificationPlugin.EXTRA_BUSINESS_ID));
+  }
+
+  @Test
+  public void parsesScheduledReminderBatchesAndRejectsInvalidPayloads() throws Exception {
+    assertTrue(ScheduledNotificationCoordinator.parseReminderInputs(new JSArray()).isEmpty());
+
+    JSArray valid = new JSArray();
+    JSObject item = new JSObject();
+    item.put("businessId", "Reminder_1");
+    item.put("title", "  Task due  ");
+    item.put("body", "  Review notes  ");
+    item.put("at", 1_766_742_813_000L);
+    valid.put(item);
+
+    List<ScheduledNotificationCoordinator.ReminderInput> parsed =
+      ScheduledNotificationCoordinator.parseReminderInputs(valid);
+    assertEquals(1, parsed.size());
+    assertEquals("Reminder_1", parsed.get(0).businessId);
+    assertEquals("Task due", parsed.get(0).title);
+    assertEquals("Review notes", parsed.get(0).body);
+    assertEquals(1_766_742_813_000L, parsed.get(0).at);
+
+    assertEquals(-1L, ScheduledNotificationCoordinator.parsePositiveEpochMillis(null));
+    assertEquals(-1L, ScheduledNotificationCoordinator.parsePositiveEpochMillis(0));
+    assertEquals(-1L, ScheduledNotificationCoordinator.parsePositiveEpochMillis(-500L));
+    assertEquals(-1L, ScheduledNotificationCoordinator.parsePositiveEpochMillis("1766742813000"));
+    assertEquals(-1L, ScheduledNotificationCoordinator.parsePositiveEpochMillis(1234.5));
+    assertEquals(-1L, ScheduledNotificationCoordinator.parsePositiveEpochMillis(Double.NaN));
+    assertEquals(
+      1_766_742_813_000L,
+      ScheduledNotificationCoordinator.parsePositiveEpochMillis(1_766_742_813_000.0d)
+    );
+
+    try {
+      ScheduledNotificationCoordinator.parseReminderInputs(null);
+      fail("expected rejection for null reminders");
+    } catch (ScheduledNotificationCoordinator.ValidationException expected) {
+      assertEquals("INVALID_PAYLOAD", expected.code);
+    }
+
+    JSArray badElement = new JSArray();
+    badElement.put("not-an-object");
+    try {
+      ScheduledNotificationCoordinator.parseReminderInputs(badElement);
+      fail("expected rejection for non-object reminder");
+    } catch (ScheduledNotificationCoordinator.ValidationException expected) {
+      assertEquals("INVALID_PAYLOAD", expected.code);
+    }
   }
 }

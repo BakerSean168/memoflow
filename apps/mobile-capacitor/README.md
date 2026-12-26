@@ -19,7 +19,7 @@ removed in this phase.
 | Mode      | `CAPACITOR_MODE` | WebView loads                                                | Use                                                                  |
 | --------- | ---------------- | ------------------------------------------------------------ | -------------------------------------------------------------------- |
 | `remote`  | `remote`         | `https://memoflow.bakersean.top` (or `CAPACITOR_SERVER_URL`) | Default; same-origin cookies / SSE / EventSource work out of the box |
-| `bundled` | `bundled`        | `apps/web/dist` synced into the APK (`https://localhost`)    | Offline-capable build; see caveats in [docs/build.md](docs/build.md) |
+| `bundled` | `bundled`        | `dist/apps/web` synced into the APK (`https://localhost`)    | Offline-capable build; see caveats in [docs/build.md](docs/build.md) |
 
 The bundled mode loads the local web bundle and talks to the discovered server with a
 Bearer session token held in native secure storage (single-address discovery through
@@ -39,6 +39,24 @@ selected server, profile and Bearer token. Only a network failure permits recove
 A rejected or empty session requires signing in again. Sign-out clears the summary
 and keeps pending Task edits in the account's SQLite file.
 
+## Reminders and guest data
+
+The bundled app starts local reminders for both signed-in and guest profiles. Allow
+notifications in the mobile settings. For a future timed calendar event, open its
+details and select **Remind me on this device at the start**. That choice stays on
+this device and follows the event's start time. All-day events have no start alarm.
+
+Task and Goal plans and the next eligible Routine deadline move to Android when
+the app goes into the background. Calendar alarms remain active in the foreground.
+The native queue holds the earliest 200 reminders per database and 400 in total.
+Android can delay inexact alarms during idle periods. Alarms more than 30 minutes
+late are dropped. Reboot restores future alarms. Force-stopping the app can prevent
+delivery until it is opened again. No permanent background service is required.
+
+Guest import checkpoints are scoped to the target database. A retry checks that
+the mapped rows still exist under the signed-in identity. The guest copy stays on
+the device, including when an upload is still pending.
+
 ## Nx targets (manual only)
 
 Android targets are **not** part of the default `check` / CI lanes: CI has no JDK or
@@ -48,7 +66,7 @@ Android SDK, so these targets are explicit and manual.
 # Sync Capacitor config + web assets (remote mode)
 pnpm nx run mobile-capacitor:sync
 
-# Sync in bundled mode (apps/web/dist -> android/app/src/main/assets/public)
+# Sync in bundled mode (dist/apps/web -> android/app/src/main/assets/public)
 pnpm nx run mobile-capacitor:sync:bundled
 
 # Release safety gate (webContentsDebuggingEnabled must be false)

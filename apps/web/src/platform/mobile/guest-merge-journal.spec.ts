@@ -24,6 +24,21 @@ function fakeStorage(): Storage {
 }
 
 describe('guest merge journal', () => {
+  it('isolates a decision and checkpoints for the same account ID on two servers', () => {
+    const storage = fakeStorage();
+    const record = createInitialGuestMergeRecord({
+      sourceIdentityId: 'local-guest:src',
+      sourceProfile: 'guest',
+      targetIdentityId: 'account',
+    });
+    upsertGuestMergeRecord(record, storage, 'server-one.sqlite');
+    const read = (database?: string) =>
+      getGuestMergeRecord(record.sourceIdentityId, record.targetIdentityId, storage, database);
+    expect(read('server-one.sqlite')).toEqual(record);
+    expect(read('server-two.sqlite')).toBeNull();
+    expect(read()).toBeNull();
+  });
+
   it('derives deterministic RFC-4122-shaped row IDs and idempotency keys', async () => {
     const first = await deriveMergedRowId({
       sourceIdentityId: 'local-guest:src-1',

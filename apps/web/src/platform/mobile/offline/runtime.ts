@@ -68,6 +68,10 @@ export interface MobileTaskOfflineRuntime {
   readonly scheduleClient?: Awaited<ReturnType<typeof composeSchedule>>['client'];
   readonly notificationClient?: Awaited<ReturnType<typeof composeNotification>>['client'];
   readonly localReminders?: LocalRemindersRuntime;
+  readonly scheduleReminders?: {
+    enabled(id: string): boolean;
+    setEnabled(id: string, enabled: boolean): Promise<boolean>;
+  };
   readonly taskInstance: TaskModuleInstance;
   readonly startupTiming: MobileTaskStartupTiming;
   isConnected(): boolean;
@@ -274,6 +278,9 @@ export async function initMobileTaskOffline(
   let linkage: ReturnType<typeof composeTaskGoal> | undefined;
   const localRemindersEnabled = options.localRemindersEnabled === true;
   let localReminders: LocalRemindersRuntime | undefined;
+  let backgroundReminders:
+    | ReturnType<typeof import('./background-reminders').createBackgroundReminders>
+    | undefined;
   let reminderOwnershipClosed = false;
   let notificationTickReady = !localRemindersEnabled;
   let inFlightNotificationTick: Promise<void> | null = null;
@@ -353,8 +360,10 @@ export async function initMobileTaskOffline(
             } else if (module === 'goal') {
               invalidate('goal-home', 'powersync');
               goal?.scheduleDetailRefresh();
-            } else if (module === 'schedule') invalidate('schedule-calendar', 'powersync');
-            else {
+            } else if (module === 'schedule') {
+              invalidate('schedule-calendar', 'powersync');
+              void backgroundReminders?.update(!foreground);
+            } else {
               invalidate('notification', 'powersync');
               if (sql.includes('FROM notifications') && notificationTickReady) {
                 void runNotificationTick();
@@ -516,7 +525,21 @@ export async function initMobileTaskOffline(
   if (localRemindersEnabled && notification) {
     try {
       const { composeMobileLocalReminders } = await import('./compose-local-reminders');
+      if (notificationHost?.bridge?.replaceScheduled) {
+        const { createBackgroundReminders } = await import('./background-reminders');
+        backgroundReminders = createBackgroundReminders({
+          db: electronDb,
+          host: notificationHost,
+          preferences: notification.preferenceRepository,
+          identity: identityAtBoot,
+          database: dbFilename,
+          now: options.now ?? Date.now,
+          owned: () => !disposed && !!localReminders?.ownershipPolicy.isOwned(identityAtBoot),
+        });
+        // The initial refresh runs after ownership is established.
+      }
       localReminders = composeMobileLocalReminders({
+        onUpcomingRoutines: backgroundReminders?.setRoutines,
         db: electronDb,
         identityAtBoot,
         getIdentityId: identityScope,
@@ -535,6 +558,7 @@ export async function initMobileTaskOffline(
       notification.setAllowsLocalNotification(localReminders.allowsNotification);
       if (localReminders.ownershipPolicy.isOwned(identityAtBoot)) {
         await localReminders.start();
+        await backgroundReminders?.update(!foreground);
       }
       if (!disposed) {
         notificationTickReady = true;
@@ -544,6 +568,8 @@ export async function initMobileTaskOffline(
         }
       }
     } catch (cause) {
+      await backgroundReminders?.dispose();
+      backgroundReminders = undefined;
       await localReminders?.dispose().catch(() => undefined);
       localReminders = undefined;
       notification.setAllowsLocalNotification(undefined);
@@ -561,6 +587,7 @@ export async function initMobileTaskOffline(
     foreground = next;
     void linkage?.setForeground(next);
     notificationHost?.presentation.setForeground(next);
+    void backgroundReminders?.update(!next);
     if (localReminders) {
       if (next) {
         void localReminders
@@ -650,6 +677,7 @@ export async function initMobileTaskOffline(
     scheduleClient: schedule?.client,
     notificationClient: notification?.client,
     localReminders,
+    scheduleReminders: backgroundReminders?.schedule,
     taskInstance,
     startupTiming,
     isConnected: () => connected,
@@ -692,6 +720,7 @@ export async function initMobileTaskOffline(
         }
         await Promise.all([
           stoppingReminders,
+          backgroundReminders?.dispose(),
           inFlightNotificationTick,
           linkage?.dispose(),
           lifecycleTail,

@@ -160,6 +160,7 @@ vi.mock('../platform/mobile/offline/runtime', () => ({
 
 vi.mock('../platform/di-app', () => ({
   installAppServices: { name: 'install-app-services' },
+  bindMobileSessionInvalidation: vi.fn(),
   executeWebNotificationAction: mocks.executeWebNotificationAction,
   getMobileGuestMergeController: mocks.getMobileGuestMergeController,
 }));
@@ -331,6 +332,7 @@ describe('bootstrapMainApp', () => {
       expect(mocks.authStore.hydrateCloudSession).toHaveBeenCalledWith(
         expect.objectContaining({ account: expect.objectContaining({ id: 'cloud-1' }) }),
       );
+      expect(mocks.offlineInit.mock.calls[0]?.[0].localRemindersEnabled).toBe(true);
       expect(vi.mocked(initMobileTaskOffline).mock.calls[0]?.[0].getIdentityId()).toBe('cloud-1');
       expect(mocks.app.mount).toHaveBeenCalledWith('#app');
     } finally {
@@ -387,6 +389,14 @@ describe('bootstrapMainApp', () => {
       profile: string;
       getIdentityId: () => string;
     };
+    expect(mocks.offlineInit.mock.calls[0]?.[0].localRemindersEnabled).toBe(true);
+    const serviceIndex = mocks.app.use.mock.calls.findIndex(
+      ([plugin]) => (plugin as { name?: string }).name === 'install-app-services',
+    );
+    expect(serviceIndex).toBeGreaterThanOrEqual(0);
+    expect(mocks.app.use.mock.invocationCallOrder[serviceIndex]).toBeLessThan(
+      mocks.offlineInit.mock.invocationCallOrder[0]!,
+    );
     expect(offlineOptions.profile).toMatch(/^guest-/);
     expect(offlineOptions.getIdentityId()).toMatch(/^local-guest:/);
     expect(mocks.app.mount).toHaveBeenCalledWith('#app');

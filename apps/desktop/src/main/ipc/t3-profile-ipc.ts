@@ -1,3 +1,4 @@
+import { bindT3Web, hasSecureCatalog } from './t3-web-bridge';
 import { workspaceWindows, tabKey } from '../runtime/t3-workspace-tabs';
 import path from 'node:path';
 import { resolvePreloadPath } from '../utils/resolve-preload-path';
@@ -235,12 +236,12 @@ export function createViews(
   }
   async function syncLanguage(web: Electron.WebContents, language: Layout['language']) {
     if (!language) return;
-    await web.executeJavaScript(`(() => {
+    await web.executeJavaScript(`(async () => {
       const key = 't3code:client-settings:v1';
       const language = ${JSON.stringify(language)};
-      let settings = {};
+      let settings = await window.memoFlowT3?.getClientSettings();
       try {
-        settings = JSON.parse(localStorage.getItem(key) || '{}') || {};
+        settings ??= JSON.parse(localStorage.getItem(key) || '{}') ?? {};
       } catch (error) {
         // Corrupt settings JSON: reset to {} but keep a diagnostic trail instead of
         // silently discarding the parse failure.
@@ -248,6 +249,7 @@ export function createViews(
         settings = {};
       }
       if (settings.language === language) return;
+      await window.memoFlowT3?.setClientSettings({ ...settings, language });
       localStorage.setItem(key, JSON.stringify({ ...settings, language }));
       window.dispatchEvent(new CustomEvent('t3code:local_storage_change', { detail: { key } }));
     })()`);
@@ -259,14 +261,12 @@ export function createViews(
       page = new WebContentsView({
         webPreferences: {
           partition,
-          ...(surface === 'chat'
-            ? {
-                preload: path.join(
-                  path.dirname(resolvePreloadPath(__dirname)),
-                  't3-references.cjs',
-                ),
-              }
-            : {}),
+          preload: path.join(path.dirname(resolvePreloadPath(__dirname)), 't3-references.cjs'),
+          additionalArguments: [
+            '--memoflow-t3-origin=' + connection.httpBaseUrl,
+            ...(surface === 'chat' ? ['--memoflow-t3-chat'] : []),
+            ...(hasSecureCatalog() ? ['--memoflow-t3-secure-catalog'] : []),
+          ],
           sandbox: true,
           contextIsolation: true,
           nodeIntegration: false,
@@ -277,6 +277,14 @@ export function createViews(
       owner.contentView.addChildView(page);
       const web = page.webContents;
       pageIds.add(web.id);
+      bindT3Web(
+        web,
+        owner,
+        connection,
+        () => !disposed && pages.get(surface)?.webContents === web && isCurrentProfile(),
+        () => isActive(web),
+        () => reauthenticate(surface),
+      );
       // Every page shares this Profile's persistent partition, so the listener is
       // registered once per session; a 401 on `/ws` or `/api/*` means the T3
       // cookie is gone and the bootstrap session must be re-established.

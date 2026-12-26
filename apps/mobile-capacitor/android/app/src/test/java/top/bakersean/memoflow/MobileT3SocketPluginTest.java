@@ -120,7 +120,7 @@ public class MobileT3SocketPluginTest {
     assertEquals("for-b", events.get(3).payload.getString("data"));
     assertEquals("close", events.get(4).name);
     assertEquals("conn-a", events.get(4).payload.getString("connectionId"));
-    assertEquals(1000, events.get(4).payload.getInt("code"));
+    assertEquals(1000, events.get(4).payload.optInt("code"));
 
     // Frames after close are dropped and never reach the WebView listener.
     plugin.emitMessage("conn-a", "late-frame");

@@ -529,6 +529,69 @@ async function flushAsync(rounds = 8) {
 }
 
 describe('mobile local reminders runtime wiring (#1689 F5-d)', () => {
+  it('hands off future alarms on background and revokes them on resume and logout', async () => {
+    const host = createHost(() => OWNER_A);
+    const replace = vi.fn(async () => undefined);
+    host.bridge.replaceScheduled = replace;
+    const h = await createHarness({ initialTime: BASE_TIME, localRemindersEnabled: true, host });
+    try {
+      seedAccount(h.fixture.sql, OWNER_A);
+      seedTaskReminder(h.fixture.sql, {
+        identityId: OWNER_A,
+        taskKey: 'alarm',
+        title: 'Private task',
+        dueAtMs: DUE_TIME,
+        atMs: BASE_TIME,
+      });
+      seedGoalReminder(h.fixture.sql, {
+        identityId: OWNER_A,
+        goalKey: 'goal',
+        title: 'Private goal',
+        dueAtMs: DUE_TIME,
+        atMs: BASE_TIME,
+      });
+      seedRoutineReminder(h.fixture.sql, {
+        identityId: OWNER_A,
+        routineId: 'routine',
+        name: 'Private routine',
+        localTime: '09:00',
+        activatedAtMs: BASE_TIME,
+      });
+      const runtime = await h.boot();
+      h.fixture.sql
+        .prepare(
+          "INSERT INTO schedules (id, identity_id, range_kind, timed_start) VALUES (?, ?, 'Timed', ?)",
+        )
+        .run('entry', OWNER_A, new Date(DUE_TIME).toISOString());
+      expect(await runtime.scheduleReminders!.setEnabled('entry', true)).toBe(true);
+      expect(replace).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          reminders: [expect.objectContaining({ body: '日程开始', at: DUE_TIME })],
+        }),
+      );
+      expect(await runtime.scheduleReminders!.setEnabled('entry', false)).toBe(true);
+      h.setForeground(false);
+      await flushAsync(8);
+      expect(replace).toHaveBeenLastCalledWith({
+        identityId: expect.stringMatching(/^ReminderScope_/),
+        reminders: expect.arrayContaining([
+          expect.objectContaining({ body: '任务提醒', at: DUE_TIME }),
+          expect.objectContaining({ body: '目标提醒', at: DUE_TIME }),
+          expect.objectContaining({ body: '例行提醒' }),
+        ]),
+      });
+      expect(JSON.stringify(replace.mock.calls)).not.toContain('Private');
+      h.setForeground(true);
+      await flushAsync(8);
+      expect(replace).toHaveBeenLastCalledWith(expect.objectContaining({ reminders: [] }));
+      h.setForeground(false);
+      await runtime.shutdown();
+      expect(replace).toHaveBeenLastCalledWith(expect.objectContaining({ reminders: [] }));
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('catches up due Task, Goal, and Routine reminders on offline cold start and delivers once', async () => {
     const h = await createHarness({ initialTime: BASE_TIME, localRemindersEnabled: true });
     try {

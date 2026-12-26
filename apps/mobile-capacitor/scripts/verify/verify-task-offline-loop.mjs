@@ -53,7 +53,7 @@ async function buildPage() {
     logLevel: 'warning',
     legalComments: 'none',
     define: { 'process.env.NODE_ENV': JSON.stringify('production') },
-    conditions: ['browser', 'import', 'default'],
+    conditions: ['@memoflow/source', 'browser', 'import', 'default'],
     mainFields: ['browser', 'module', 'main'],
   });
   const bundledWorker = path.join(repoRoot, 'node_modules', '@powersync', 'web', 'dist', 'worker');

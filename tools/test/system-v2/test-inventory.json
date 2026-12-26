@@ -1252,6 +1252,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/ipc/t3-web-bridge.spec.ts",
+      "primarySuite": "boundary-ipc",
+      "collectors": [
+        "apps/desktop/vitest.ipc.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/lifecycle/app-lifecycle.spec.ts",
       "primarySuite": "boundary-main",
       "collectors": [
@@ -13430,6 +13438,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "tools/runtime/t3/t3-web-bridge.test.mjs",
+      "primarySuite": "governance",
+      "collectors": [
+        "memoflow:test:governance"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "tools/test/system-v2/__tests__/e2e-governance.test.mjs",
       "primarySuite": "governance",
       "collectors": [
@@ -13666,7 +13682,7 @@
       "type": "primary",
       "suite": "boundary-ipc",
       "runner": "vitest",
-      "fileCount": 10
+      "fileCount": 11
     },
     {
       "id": "apps/desktop/vitest.main.config.ts",
@@ -13865,7 +13881,7 @@
       "type": "primary",
       "suite": "governance",
       "runner": "node-test",
-      "fileCount": 10
+      "fileCount": 11
     },
     {
       "id": "quality:test",
@@ -15137,11 +15153,11 @@
     "unit": 1269,
     "integration": 61,
     "smoke": 3,
-    "boundary-ipc": 10,
+    "boundary-ipc": 11,
     "boundary-main": 21,
     "e2e": 36,
     "perf": 2,
-    "governance": 100
+    "governance": 101
   },
   "e2eGovernance": {
     "version": 2,

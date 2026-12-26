@@ -22,6 +22,8 @@ export default {
     viewInDayView: '在日视图中查看',
   },
   eventDetail: {
+    localReminder: '日程开始时在本机提醒',
+    reminderUnavailable: '无法保存提醒，请检查系统通知权限和免打扰设置。',
     refreshFailed: '无法刷新最新日程，请刷新规划器后重试。',
     subtitle: '时间规划详情',
     time: '时间',

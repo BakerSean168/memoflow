@@ -31,6 +31,10 @@ Run `pnpm nx run desktop:t3-build` to build the pinned server and its host adapt
 
 Run `pnpm nx run desktop:t3-smoke` to build and exercise that directory under the system temporary directory. Keep the temporary directory outside Git checkouts so T3 can create its scratch project. The test uses the upstream ACP v2 test agent, creates two disposable Profiles, and checks the conversation after restarting the first Profile. No provider login is required.
 
+The embedded T3 page uses Web mode. The MemoFlow preload exposes selected native actions on `window.memoFlowT3` to the current Profile's loopback main frame. Authentication stays in the main process. Client settings live under the persistent session partition. The connection catalog uses Electron safe storage when available and falls back to the existing browser store otherwise.
+
+When updating the T3 pin, run `node --test tools/runtime/t3/t3-web-bridge.test.mjs` with the submodule populated. This checks the upstream call sites adapted at build time. The bridge adds no network listener. Mobile access still uses the paired WebView session and its revocation rules.
+
 ## Fast Windows Desktop iteration
 
 For immediate Windows feedback, run the native Windows Dev app from the same iteration branch as the agent's changes. The renderer reads workspace sources through Vite, so Vue/CSS edits use hot reload without a Release. Main-process or shared runtime-package changes may require rebuilding the changed package and restarting Dev. An installed nightly is an immutable build; restarting it does not load worktree edits.

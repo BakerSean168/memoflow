@@ -40,6 +40,11 @@ export interface NativeNotificationShowInput {
   readonly body: string;
 }
 
+export interface ScheduledNotificationBatch {
+  readonly identityId: string;
+  readonly reminders: readonly (Omit<NativeNotificationShowInput, 'identityId'> & { at: number })[];
+}
+
 export interface NativeNotificationCancelInput {
   readonly businessId: string;
   readonly identityId: string;
@@ -68,6 +73,7 @@ export interface NativeNotificationBridge {
   checkPermission(): Promise<NativeNotificationPermissionSnapshot>;
   requestPermission(): Promise<NativeNotificationPermissionSnapshot>;
   show(input: NativeNotificationShowInput): Promise<NativeNotificationShowResult>;
+  replaceScheduled?(batch: ScheduledNotificationBatch): Promise<void>;
   cancel(input: NativeNotificationCancelInput): Promise<void>;
   cancelAllForIdentity(input: NativeNotificationCancelAllInput): Promise<void>;
   openNotificationSettings(): Promise<boolean>;
@@ -86,6 +92,7 @@ export interface CapacitorMobileNotificationPluginProxy {
   checkPermission(): Promise<unknown>;
   requestPermission(): Promise<unknown>;
   show(options: NativeNotificationShowInput): Promise<unknown>;
+  replaceScheduled?(batch: ScheduledNotificationBatch): Promise<unknown>;
   cancel(options: NativeNotificationCancelInput): Promise<unknown>;
   cancelAllForIdentity(options: NativeNotificationCancelAllInput): Promise<unknown>;
   openNotificationSettings(): Promise<unknown>;
@@ -201,6 +208,17 @@ class CapacitorNotificationBridge implements NativeNotificationBridge {
     const normalized = normalizeNotificationShowInput(input);
     await this.plugin.show(normalized);
     return { notificationId: stableNotificationId(normalized.identityId, normalized.businessId) };
+  }
+
+  async replaceScheduled({ identityId, reminders }: ScheduledNotificationBatch): Promise<void> {
+    if (!this.plugin.replaceScheduled) return;
+    if (!isValidNotificationIdentifier(identityId)) throw new TypeError('invalid identity');
+    const normalized = reminders.map(({ at, ...item }) => {
+      if (!Number.isSafeInteger(at) || at <= 0) throw new TypeError('invalid reminder time');
+      const { businessId, title, body } = normalizeNotificationShowInput({ ...item, identityId });
+      return { businessId, title, body, at };
+    });
+    await this.plugin.replaceScheduled({ identityId, reminders: normalized });
   }
 
   async cancel(input: NativeNotificationCancelInput): Promise<void> {

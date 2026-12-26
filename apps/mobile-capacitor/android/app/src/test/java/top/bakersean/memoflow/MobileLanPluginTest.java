@@ -160,7 +160,7 @@ public class MobileLanPluginTest {
     );
     assertFalse(
       MobileLanPlugin.isValidExchangeBody(
-        valid.replace("&client_device_type=mobile", "") + "&client_device_type=mobile"
+        valid + "&client_device_type=mobile"
       )
     );
     assertFalse(MobileLanPlugin.isValidExchangeBody(valid + "&extra=1"));

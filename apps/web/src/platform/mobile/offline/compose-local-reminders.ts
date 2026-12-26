@@ -54,6 +54,7 @@ export interface ComposeLocalRemindersOptions {
   /** Reuse the context store created by `composeRoutine`. */
   readonly runtimeContextStore?: RoutineRuntimeContextStore;
   /** Optional change feed from `composeRoutine` to avoid duplicate table watches. */
+  readonly onUpcomingRoutines?: (items: readonly { routineId: string; at: number }[]) => void;
   readonly subscribeRoutineChanges?: (listener: () => void) => () => void;
   /** Non-Routine owners sharing the single foreground sweep. */
   readonly participants?: readonly DurableLocalSweepParticipant[];
@@ -214,6 +215,7 @@ export function composeLocalReminders(
     setInterval: options.setInterval,
     clearInterval: options.clearInterval,
     onScanFailure: reportScanFailure,
+    onUpcomingRoutines: options.onUpcomingRoutines,
     sweepParticipants: wrappedParticipants,
     loadRegistrations: async () => {
       if (!canAdmit()) return [];
@@ -401,6 +403,7 @@ export interface ComposeMobileLocalRemindersOptions {
   readonly userTimeContextPort: UserTimeContextPort;
   readonly notificationRequestedWriter: NotificationRequestedWriterPort;
   readonly runtimeContextStore?: RoutineRuntimeContextStore;
+  readonly onUpcomingRoutines?: (items: readonly { routineId: string; at: number }[]) => void;
   readonly subscribeRoutineChanges?: (listener: () => void) => () => void;
   readonly isActive: () => boolean;
   readonly isOwnershipClosed: () => boolean;
@@ -474,6 +477,7 @@ export function composeMobileLocalReminders(
     notificationRequestedWriter: options.notificationRequestedWriter,
     runtimeContextStore: options.runtimeContextStore,
     subscribeRoutineChanges: options.subscribeRoutineChanges,
+    onUpcomingRoutines: options.onUpcomingRoutines,
     participants: [taskParticipant, goalParticipant],
     profile: options.profile,
     isGuest: options.isGuest,

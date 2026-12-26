@@ -8,6 +8,8 @@ import { clipBounds, registerT3ProfileIpc, t3ProfilePartition } from './t3-profi
 let viewConfigs: Array<{ partition?: string }> = [];
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
+  safeStorage: { isEncryptionAvailable: () => false },
+  powerMonitor: { on: vi.fn(), removeListener: vi.fn() },
   shell: { openExternal: vi.fn(async () => {}) },
   WebContentsView: class {
     setVisible = vi.fn();
@@ -520,7 +522,7 @@ it('limits reference requests to the active chat frame and drops replies after a
   const { send, pages, sender, profiles } = fixture();
   await send();
   const web = pages[0]![0].webContents;
-  const handle = web.ipc.handle.mock.calls[0][1];
+  const handle = web.ipc.handle.mock.calls.find(([name]) => name === 'memoflow:t3-references')![1];
   web.mainFrame = {};
   const event = { sender: web, senderFrame: web.mainFrame };
   const key = { kind: 'goal', id: 'g-1' };
