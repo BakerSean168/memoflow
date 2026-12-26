@@ -216,6 +216,13 @@ async function prepareRowValues(input: {
   return { ok: true, values };
 }
 
+class GuestImportAccountSwitchedError extends Error {
+  constructor() {
+    super('ACCOUNT_SWITCHED');
+    this.name = 'GuestImportAccountSwitchedError';
+  }
+}
+
 export async function importGuestDataToTarget(
   options: GuestImportOptions,
 ): Promise<GuestImportResult> {
@@ -408,12 +415,12 @@ export async function importGuestDataToTarget(
         await options.targetDb.writeTransaction(async (tx) => {
           for (const insert of stagedInserts) {
             if (options.getCurrentIdentityId() !== targetIdentityId) {
-              throw new Error('ACCOUNT_SWITCHED');
+              throw new GuestImportAccountSwitchedError();
             }
             await tx.execute(sql, insert.values);
           }
           if (options.getCurrentIdentityId() !== targetIdentityId) {
-            throw new Error('ACCOUNT_SWITCHED');
+            throw new GuestImportAccountSwitchedError();
           }
         });
 
@@ -494,7 +501,7 @@ export async function importGuestDataToTarget(
       errorMessage: null,
     };
   } catch (cause) {
-    if (cause instanceof Error && cause.message === 'ACCOUNT_SWITCHED') {
+    if (cause instanceof GuestImportAccountSwitchedError) {
       return await stopAccountSwitched();
     }
     const message = cause instanceof Error ? cause.message : 'Guest data merge failed';

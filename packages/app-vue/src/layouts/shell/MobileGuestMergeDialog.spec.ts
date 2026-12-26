@@ -32,7 +32,7 @@ const PassThrough = defineComponent({
 });
 
 function mountDialog(overrides: Partial<MobileGuestMergeSnapshot>) {
-  let snapshot: MobileGuestMergeSnapshot = {
+  const snapshot: MobileGuestMergeSnapshot = {
     ...createIdleMobileGuestMergeSnapshot(),
     visible: true,
     targetAccountLabel: 'Alice',
