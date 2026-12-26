@@ -3,7 +3,7 @@
     "type": "git",
     "url": "git+https://github.com/BakerSean168/memoflow.git"
   },
-  "version": "0.27.0",
+  "version": "0.28.0",
   "type": "commonjs",
   "description": "知行 (MemoFlow) desktop application",
   "dependencies": {
