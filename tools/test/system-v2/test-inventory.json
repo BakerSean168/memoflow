@@ -2898,6 +2898,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/http.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/lazy-service.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -2987,6 +2995,14 @@
     },
     {
       "path": "apps/web/src/platform/mobile/offline/compose-task-goal.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/web/src/platform/mobile/offline/connector-session.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/web/vitest.config.ts"
@@ -13974,7 +13990,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 57
+      "fileCount": 59
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -15080,7 +15096,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1263,
+    "unit": 1265,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,

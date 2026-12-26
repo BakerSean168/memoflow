@@ -24,6 +24,35 @@ import type {
 export const UPLOAD_BATCH_MAX_OPS = 50;
 export const UPLOAD_BATCH_MAX_BYTES = 512 * 1024;
 
+/**
+ * Explicit session-invalid signal raised by the mobile PowerSync connector
+ * when the server rejects the Bearer session (HTTP 401). Only 401 is treated
+ * as session invalidation: offline failures, timeouts and 5xx stay retryable
+ * and must never log the user out.
+ */
+export class MobilePowerSyncSessionInvalid extends Error {
+  readonly status = 401;
+  readonly operation: 'fetch-credentials' | 'upload';
+
+  constructor(operation: 'fetch-credentials' | 'upload', detail: string) {
+    super(`[PowerSync] Session invalid during ${operation}: ${detail}`);
+    this.name = 'MobilePowerSyncSessionInvalid';
+    this.operation = operation;
+  }
+}
+
+export function isMobilePowerSyncSessionInvalid(
+  value: unknown,
+): value is MobilePowerSyncSessionInvalid {
+  return value instanceof MobilePowerSyncSessionInvalid;
+}
+
+export interface MobilePowerSyncSessionInvalidEvent {
+  readonly operation: 'fetch-credentials' | 'upload';
+  readonly identityId?: string | null;
+  readonly observedAt: number;
+}
+
 export interface SerializedCrudOperation extends Record<string, unknown> {
   op: 'PUT' | 'PATCH' | 'DELETE';
   type: string;
@@ -50,6 +79,13 @@ export interface MobilePowerSyncConnectorOptions {
   readonly guardedTables: ReadonlySet<string>;
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
+  /**
+   * Called only when the server explicitly rejects the session (HTTP 401).
+   * Network failures, timeouts and 5xx never invoke it.
+   */
+  readonly onSessionInvalid?: (event: MobilePowerSyncSessionInvalidEvent) => void;
+  /** Identity the connector is bound to; stamped on invalidation events. */
+  readonly getIdentityId?: () => string | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -165,6 +201,8 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
   private readonly guardedTables: ReadonlySet<string>;
+  private readonly onSessionInvalid?: (event: MobilePowerSyncSessionInvalidEvent) => void;
+  private readonly getIdentityId?: () => string | null;
 
   constructor(options: MobilePowerSyncConnectorOptions) {
     this.apiBaseUrl = options.apiBaseUrl;
@@ -172,6 +210,17 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
     this.guardedTables = options.guardedTables;
     this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
     this.timeoutMs = options.timeoutMs ?? 30_000;
+    this.onSessionInvalid = options.onSessionInvalid;
+    this.getIdentityId = options.getIdentityId;
+  }
+
+  private reportSessionInvalid(operation: MobilePowerSyncSessionInvalidEvent['operation']): void {
+    const identityId = this.getIdentityId?.() ?? null;
+    try {
+      this.onSessionInvalid?.({ operation, identityId, observedAt: Date.now() });
+    } catch {
+      // A listener failure must never mask the session-invalid error itself.
+    }
   }
 
   async fetchCredentials(): Promise<PowerSyncCredentials> {
@@ -193,6 +242,10 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
       },
       5_000,
     );
+    if (response.status === 401) {
+      this.reportSessionInvalid('fetch-credentials');
+      throw new MobilePowerSyncSessionInvalid('fetch-credentials', 'HTTP 401');
+    }
     if (!response.ok) {
       throw new Error(`[PowerSync] Credential request rejected (HTTP ${response.status})`);
     }
@@ -257,6 +310,10 @@ export class MobilePowerSyncConnector implements PowerSyncBackendConnector {
           new Error('[PowerSync] CRUD conflict requires resolution; queued edits retained'),
           { name: 'PowerSyncError', status: 409 },
         );
+      }
+      if (response.status === 401) {
+        this.reportSessionInvalid('upload');
+        throw new MobilePowerSyncSessionInvalid('upload', 'HTTP 401');
       }
       if (!response.ok) {
         throw Object.assign(new Error(`[PowerSync] CRUD upload failed: ${response.status}`), {
