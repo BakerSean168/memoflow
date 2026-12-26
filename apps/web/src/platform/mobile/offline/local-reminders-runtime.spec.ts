@@ -570,6 +570,9 @@ describe('mobile local reminders runtime wiring (#1689 F5-d)', () => {
           reminders: [expect.objectContaining({ body: '日程开始', at: DUE_TIME })],
         }),
       );
+      replace.mockRejectedValueOnce(new Error('Alarm service unavailable'));
+      expect(await runtime.scheduleReminders!.setEnabled('entry', false)).toBe(false);
+      expect(runtime.scheduleReminders!.enabled('entry')).toBe(true);
       expect(await runtime.scheduleReminders!.setEnabled('entry', false)).toBe(true);
       h.setForeground(false);
       await flushAsync(8);
@@ -587,6 +590,9 @@ describe('mobile local reminders runtime wiring (#1689 F5-d)', () => {
       expect(replace).toHaveBeenLastCalledWith(expect.objectContaining({ reminders: [] }));
       h.setForeground(false);
       await runtime.shutdown();
+      expect(host.bridge.cancelAllForIdentity).toHaveBeenCalledWith({
+        identityId: expect.stringMatching(/^ReminderScope_/),
+      });
       expect(replace).toHaveBeenLastCalledWith(expect.objectContaining({ reminders: [] }));
     } finally {
       await h.cleanup();

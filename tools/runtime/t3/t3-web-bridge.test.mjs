@@ -19,7 +19,13 @@ test(
     const plugin = t3WebBridge(web);
     function transform(file) {
       const id = path.join(web, 'src', file).replaceAll('\\', '/');
-      return plugin.transform(readFileSync(id, 'utf8'), id);
+      const source = readFileSync(id, 'utf8').replaceAll('\r\n', '\n');
+      const result = plugin.transform(source, id);
+      assert.equal(
+        plugin.transform(source.replaceAll('\n', '\r\n'), id.replaceAll('/', '\\')),
+        result,
+      );
+      return result;
     }
     assert.equal(transform('env.ts'), undefined);
     for (const file of [

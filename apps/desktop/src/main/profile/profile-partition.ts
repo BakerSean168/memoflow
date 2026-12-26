@@ -7,3 +7,11 @@ export function getProfilePartition(profileId: string): string {
 export function getProfilePartitionDirectoryName(profileId: string): string {
   return `profile-${profileId}`;
 }
+
+export function getT3PartitionDirectoryName(profileId: string): string {
+  return 't3-profile-' + profileId;
+}
+
+export function t3ProfilePartition(profileId: string): string {
+  return 'persist:' + getT3PartitionDirectoryName(profileId);
+}

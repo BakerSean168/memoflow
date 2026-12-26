@@ -26,12 +26,17 @@ final class ScheduledNotificationCoordinator {
   static final long MAX_DELIVERY_LAG_MS = 30L * 60L * 1000L;
   static final long MAX_SAFE_EPOCH_MS = 9_007_199_254_740_991L;
   static final String CODE_INVALID_PAYLOAD = "INVALID_PAYLOAD";
+  static final String CODE_PERSISTENCE_FAILED = "PERSISTENCE_FAILED";
+  static final String CODE_ALARM_SCHEDULE_FAILED = "ALARM_SCHEDULE_FAILED";
+  static final String CODE_ALARM_CANCEL_FAILED = "ALARM_CANCEL_FAILED";
 
   enum FireResult {
     INVALID,
     MISSING,
     STALE_GENERATION,
     EARLY_RESCHEDULED,
+    EARLY_RESCHEDULE_FAILED,
+    PERSISTENCE_FAILED,
     EXPIRED_DISCARDED,
     SHOWN,
     SHOW_SKIPPED
@@ -42,6 +47,20 @@ final class ScheduledNotificationCoordinator {
 
     ValidationException(String code, String message) {
       super(message);
+      this.code = code;
+    }
+  }
+
+  static final class ScheduleException extends Exception {
+    final String code;
+
+    ScheduleException(String code, String message) {
+      super(message);
+      this.code = code;
+    }
+
+    ScheduleException(String code, String message, Throwable cause) {
+      super(message, cause);
       this.code = code;
     }
   }
@@ -98,11 +117,11 @@ final class ScheduledNotificationCoordinator {
   interface Store {
     StoreSnapshot load();
 
-    void save(StoreSnapshot snapshot);
+    void save(StoreSnapshot snapshot) throws ScheduleException;
   }
 
   interface AlarmDriver {
-    void schedule(ScheduledReminder reminder);
+    void schedule(ScheduledReminder reminder) throws ScheduleException;
 
     void cancel(String identityId, String businessId);
   }
@@ -204,7 +223,7 @@ final class ScheduledNotificationCoordinator {
   }
 
   void replaceScheduled(String identityId, List<ReminderInput> rawInputs)
-    throws ValidationException {
+    throws ValidationException, ScheduleException {
     if (!MobileNotificationPlugin.isValidIdentifier(identityId)) {
       throw new ValidationException(CODE_INVALID_PAYLOAD, "Notification identity is invalid");
     }
@@ -253,9 +272,11 @@ final class ScheduledNotificationCoordinator {
       StoreSnapshot current = safeSnapshot(store.load());
       List<ScheduledReminder> otherIdentities = new ArrayList<>();
       List<ScheduledReminder> previousForIdentity = new ArrayList<>();
+      Set<String> previousBusinessIds = new HashSet<>();
       for (ScheduledReminder existing : current.reminders) {
         if (identityId.equals(existing.identityId)) {
           previousForIdentity.add(existing);
+          previousBusinessIds.add(existing.businessId);
         } else {
           otherIdentities.add(existing);
         }
@@ -294,20 +315,68 @@ final class ScheduledNotificationCoordinator {
       );
       updatedAll.addAll(otherIdentities);
       updatedAll.addAll(nextForIdentity);
-      store.save(new StoreSnapshot(nextGen, updatedAll));
+      saveSnapshot(new StoreSnapshot(nextGen, updatedAll));
 
-      for (ScheduledReminder previous : previousForIdentity) {
-        if (!nextBusinessIds.contains(previous.businessId)) {
-          alarmDriver.cancel(identityId, previous.businessId);
+      List<ScheduledReminder> cancelledPrevious = new ArrayList<>();
+      List<ScheduledReminder> scheduledInCall = new ArrayList<>();
+      Set<String> overwrittenBusinessIds = new HashSet<>();
+      try {
+        for (ScheduledReminder previous : previousForIdentity) {
+          if (!nextBusinessIds.contains(previous.businessId)) {
+            cancelledPrevious.add(previous);
+            alarmDriver.cancel(identityId, previous.businessId);
+          }
         }
-      }
-      for (ScheduledReminder scheduled : nextForIdentity) {
-        alarmDriver.schedule(scheduled);
+        for (ScheduledReminder scheduled : nextForIdentity) {
+          // FLAG_UPDATE_CURRENT may mutate the old PendingIntent before scheduling throws.
+          scheduledInCall.add(scheduled);
+          if (previousBusinessIds.contains(scheduled.businessId)) {
+            overwrittenBusinessIds.add(scheduled.businessId);
+          }
+          scheduleAlarm(scheduled);
+        }
+      } catch (ScheduleException | RuntimeException error) {
+        ScheduleException failure = error instanceof ScheduleException
+          ? (ScheduleException) error
+          : new ScheduleException(
+              CODE_ALARM_SCHEDULE_FAILED,
+              "Failed to update Android alarms",
+              error
+            );
+        try {
+          saveSnapshot(current);
+        } catch (ScheduleException rollbackSaveError) {
+          failure.addSuppressed(rollbackSaveError);
+        }
+        for (ScheduledReminder armed : scheduledInCall) {
+          if (!previousBusinessIds.contains(armed.businessId)) {
+            try {
+              alarmDriver.cancel(identityId, armed.businessId);
+            } catch (RuntimeException rollbackCancelError) {
+              failure.addSuppressed(rollbackCancelError);
+            }
+          }
+        }
+        long rollbackNow = clock.nowMillis();
+        for (ScheduledReminder previous : previousForIdentity) {
+          boolean needsRestore =
+            cancelledPrevious.contains(previous) ||
+            overwrittenBusinessIds.contains(previous.businessId);
+          if (needsRestore && previous.at > rollbackNow) {
+            try {
+              scheduleAlarm(previous);
+            } catch (ScheduleException | RuntimeException rollbackScheduleError) {
+              failure.addSuppressed(rollbackScheduleError);
+            }
+          }
+        }
+        throw failure;
       }
     }
   }
 
-  void cancel(String identityId, String businessId) throws ValidationException {
+  void cancel(String identityId, String businessId)
+    throws ValidationException, ScheduleException {
     if (
       !MobileNotificationPlugin.isValidIdentifier(identityId) ||
       !MobileNotificationPlugin.isValidIdentifier(businessId)
@@ -326,13 +395,23 @@ final class ScheduledNotificationCoordinator {
         }
       }
       if (removed) {
-        store.save(new StoreSnapshot(current.nextGeneration, remaining));
+        saveSnapshot(new StoreSnapshot(current.nextGeneration, remaining));
       }
-      alarmDriver.cancel(identityId, businessId);
+      try {
+        alarmDriver.cancel(identityId, businessId);
+      } catch (RuntimeException error) {
+        ScheduleException failure = new ScheduleException(
+          CODE_ALARM_CANCEL_FAILED,
+          "Failed to cancel Android alarm",
+          error
+        );
+        // Keep the durable revocation even if Android retains a stale broadcast.
+        throw failure;
+      }
     }
   }
 
-  void cancelAllForIdentity(String identityId) throws ValidationException {
+  void cancelAllForIdentity(String identityId) throws ValidationException, ScheduleException {
     if (!MobileNotificationPlugin.isValidIdentifier(identityId)) {
       throw new ValidationException(CODE_INVALID_PAYLOAD, "Notification identity is invalid");
     }
@@ -348,9 +427,26 @@ final class ScheduledNotificationCoordinator {
         }
       }
       if (!removed.isEmpty()) {
-        store.save(new StoreSnapshot(current.nextGeneration, remaining));
+        saveSnapshot(new StoreSnapshot(current.nextGeneration, remaining));
+        RuntimeException firstCancelError = null;
         for (ScheduledReminder entry : removed) {
-          alarmDriver.cancel(identityId, entry.businessId);
+          try {
+            alarmDriver.cancel(identityId, entry.businessId);
+          } catch (RuntimeException error) {
+            if (firstCancelError == null) {
+              firstCancelError = error;
+            } else {
+              firstCancelError.addSuppressed(error);
+            }
+          }
+        }
+        if (firstCancelError != null) {
+          ScheduleException failure = new ScheduleException(
+            CODE_ALARM_CANCEL_FAILED,
+            "Failed to cancel Android alarms for identity",
+            firstCancelError
+          );
+          throw failure;
         }
       }
     }
@@ -371,7 +467,6 @@ final class ScheduledNotificationCoordinator {
       return FireResult.INVALID;
     }
 
-    ScheduledReminder toDispatch = null;
     synchronized (lock) {
       StoreSnapshot current = safeSnapshot(store.load());
       ScheduledReminder matched = null;
@@ -396,20 +491,27 @@ final class ScheduledNotificationCoordinator {
 
       long now = clock.nowMillis();
       if (now + EARLY_FIRE_TOLERANCE_MS < matched.at) {
-        alarmDriver.schedule(matched);
-        return FireResult.EARLY_RESCHEDULED;
+        try {
+          scheduleAlarm(matched);
+          return FireResult.EARLY_RESCHEDULED;
+        } catch (ScheduleException | RuntimeException ignored) {
+          return FireResult.EARLY_RESCHEDULE_FAILED;
+        }
       }
 
       // Consume the persisted record before notifying so duplicate broadcasts cannot fire twice.
-      store.save(new StoreSnapshot(current.nextGeneration, remaining));
+      try {
+        saveSnapshot(new StoreSnapshot(current.nextGeneration, remaining));
+      } catch (ScheduleException ignored) {
+        return FireResult.PERSISTENCE_FAILED;
+      }
 
       if (now - matched.at > MAX_DELIVERY_LAG_MS) {
         return FireResult.EXPIRED_DISCARDED;
       }
-      toDispatch = matched;
+      // Cancellation waits for delivery before removing the visible notification.
+      return dispatcher.showScheduled(matched) ? FireResult.SHOWN : FireResult.SHOW_SKIPPED;
     }
-
-    return dispatcher.showScheduled(toDispatch) ? FireResult.SHOWN : FireResult.SHOW_SKIPPED;
   }
 
   int rescheduleAllOnBoot() {
@@ -426,12 +528,22 @@ final class ScheduledNotificationCoordinator {
         }
       }
       if (prunedAny) {
-        store.save(new StoreSnapshot(current.nextGeneration, futureReminders));
+        try {
+          saveSnapshot(new StoreSnapshot(current.nextGeneration, futureReminders));
+        } catch (ScheduleException | RuntimeException ignored) {
+          // Best-effort pruning on boot/startup: still re-arm persisted future reminders.
+        }
       }
+      int armedCount = 0;
       for (ScheduledReminder future : futureReminders) {
-        alarmDriver.schedule(future);
+        try {
+          scheduleAlarm(future);
+          armedCount += 1;
+        } catch (ScheduleException | RuntimeException ignored) {
+          // Never let one failed alarm block remaining future reminders on boot.
+        }
       }
-      return futureReminders.size();
+      return armedCount;
     }
   }
 
@@ -512,6 +624,34 @@ final class ScheduledNotificationCoordinator {
       return new StoreSnapshot(normalizedNextGen, reminders);
     } catch (JSONException | RuntimeException ignored) {
       return new StoreSnapshot(1L, Collections.emptyList());
+    }
+  }
+
+  private void saveSnapshot(StoreSnapshot snapshot) throws ScheduleException {
+    try {
+      store.save(snapshot);
+    } catch (ScheduleException error) {
+      throw error;
+    } catch (RuntimeException error) {
+      throw new ScheduleException(
+        CODE_PERSISTENCE_FAILED,
+        "Failed to persist scheduled notifications",
+        error
+      );
+    }
+  }
+
+  private void scheduleAlarm(ScheduledReminder reminder) throws ScheduleException {
+    try {
+      alarmDriver.schedule(reminder);
+    } catch (ScheduleException error) {
+      throw error;
+    } catch (RuntimeException error) {
+      throw new ScheduleException(
+        CODE_ALARM_SCHEDULE_FAILED,
+        "Failed to schedule Android alarm",
+        error
+      );
     }
   }
 

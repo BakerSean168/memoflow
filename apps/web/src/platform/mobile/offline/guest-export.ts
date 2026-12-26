@@ -419,7 +419,7 @@ function assertGuestIdentity(identityId: string): string {
 
 async function listExistingTables(db: ReadOnlySqlDatabase): Promise<Set<string>> {
   const rows = await db.getAll<{ name: string }>(
-    "SELECT name FROM sqlite_master WHERE type = 'table'",
+    "SELECT name FROM sqlite_master WHERE type IN ('table', 'view')",
   );
   const names = new Set<string>();
   for (const row of rows) {

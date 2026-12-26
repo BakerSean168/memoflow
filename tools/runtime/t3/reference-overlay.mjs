@@ -7,7 +7,7 @@ export function referenceOverlay(web) {
   const files = new Map();
   function edit(file, imports, changes) {
     const filename = path.join(src, file);
-    let code = readFileSync(filename, 'utf8');
+    let code = readFileSync(filename, 'utf8').replaceAll('\r\n', '\n');
     for (const [from, to, count = 1] of changes) {
       if (code.split(from).length !== count + 1)
         throw new Error('T3 reference overlay drift in ' + file + ' at ' + from);

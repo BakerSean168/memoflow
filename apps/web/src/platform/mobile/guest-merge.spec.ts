@@ -311,3 +311,27 @@ describe('mobile guest merge controller', () => {
     expect(rows).toHaveLength(0);
   });
 });
+
+it('does not transfer consent to a different guest profile', async () => {
+  const storage = fakeStorage();
+  seedGuestOrigin(storage);
+  const { db, rows } = makeTargetDb();
+  const controller = createMobileGuestMergeController({
+    isBundled: () => true,
+    isGuestMode: () => false,
+    isAuthenticated: () => true,
+    getTargetIdentityId: () => 'user-a',
+    getTargetAccountLabel: () => 'Alice',
+    getTargetDb: () => db,
+    readGuestExport: async () => makeExport(true),
+    storage,
+  });
+  await controller.checkAfterMount();
+  writeGuestProfile(
+    { ...GUEST_PROFILE, identityId: 'local-guest:other', profile: 'guest-other' },
+    storage,
+  );
+  recordGuestLoginOrigin(storage);
+  await controller.merge();
+  expect(rows).toHaveLength(0);
+});

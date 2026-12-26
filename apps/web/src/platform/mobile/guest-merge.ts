@@ -169,6 +169,13 @@ export function createMobileGuestMergeController(
     };
   };
 
+  const stillActive = (pair: NonNullable<ReturnType<typeof resolveActivePair>>) => {
+    const current = resolveActivePair();
+    return (
+      current?.pairKey === pair.pairKey && current.origin.guestProfile === pair.origin.guestProfile
+    );
+  };
+
   const refreshSyncStateIfNeeded = async (
     record: GuestMergeJournalRecord,
   ): Promise<{ record: GuestMergeJournalRecord; pendingUploadCount: number | null }> => {
@@ -286,7 +293,8 @@ export function createMobileGuestMergeController(
     if (
       existing &&
       (existing.phase === 'waiting_sync' ||
-        existing.phase === 'synced' ||
+        (existing.phase === 'synced' &&
+          Date.parse(pair.origin.recordedAt) <= Date.parse(existing.updatedAt)) ||
         existing.phase === 'partial')
     ) {
       const refreshed = await refreshSyncStateIfNeeded(existing);
@@ -328,7 +336,7 @@ export function createMobileGuestMergeController(
     const exported = await loadExportSafe(pair.origin);
 
     // Abort if the account switched or user logged out while reading guest DB.
-    if (options.getTargetIdentityId()?.trim() !== pair.targetIdentityId) {
+    if (!stillActive(pair)) {
       const idle = createIdleMobileGuestMergeSnapshot();
       emit(idle);
       return idle;
@@ -369,6 +377,18 @@ export function createMobileGuestMergeController(
       return next;
     }
 
+    if (
+      existing?.phase === 'synced' &&
+      !exported.data.summary.pendingCount &&
+      Object.entries(exported.data.tables).every(([table, rows]) =>
+        rows.every((row) => !!existing?.idMap[table]?.[row.id]),
+      )
+    ) {
+      const next = buildSnapshotFromRecord({ record: existing, visible: false });
+      emit(next);
+      return next;
+    }
+
     const promptRecord: GuestMergeJournalRecord = {
       ...(existing ?? newRecord(pair)),
       phase: existing?.phase === 'failed' ? 'failed' : 'prompt',
@@ -401,9 +421,14 @@ export function createMobileGuestMergeController(
       return;
     }
 
-    if (activeTargetIdentityId && activeTargetIdentityId !== pair.targetIdentityId) {
+    if (
+      activeTargetIdentityId &&
+      (activeTargetIdentityId !== pair.targetIdentityId ||
+        activeOrigin?.guestIdentityId !== pair.origin.guestIdentityId ||
+        activeOrigin?.guestProfile !== pair.origin.guestProfile)
+    ) {
       const prior = getGuestMergeRecord(
-        pair.origin.guestIdentityId,
+        activeOrigin?.guestIdentityId ?? pair.origin.guestIdentityId,
         activeTargetIdentityId,
         options.storage,
       );
@@ -440,7 +465,7 @@ export function createMobileGuestMergeController(
 
       // Re-read guest DB read-only so any retry sees exact current source rows.
       const exported = await loadExportSafe(pair.origin);
-      if (options.getTargetIdentityId()?.trim() !== pair.targetIdentityId) {
+      if (!stillActive(pair)) {
         markAccountSwitched(runningRecord);
         return;
       }
@@ -500,7 +525,7 @@ export function createMobileGuestMergeController(
         exportSnapshot: exported.data,
         targetDb,
         journal: runningRecord,
-        getCurrentIdentityId: () => options.getTargetIdentityId()?.trim() ?? '',
+        getCurrentIdentityId: () => (stillActive(pair) ? pair.targetIdentityId : ''),
         getSyncState: options.getSyncState,
         requestSync: options.requestSync,
         now,
@@ -614,6 +639,7 @@ export function createMobileGuestMergeController(
     }
 
     const exported = await loadExportSafe(pair.origin);
+    if (!stillActive(pair)) return;
     if (!exported.ok) {
       const unreadable: GuestMergeJournalRecord = {
         ...record,

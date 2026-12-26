@@ -31,6 +31,7 @@ public class ScheduledNotificationCoordinatorTest {
 
   private static final class InMemoryStore implements ScheduledNotificationCoordinator.Store {
     String persistedJson = null;
+    boolean failSave;
 
     @Override
     public StoreSnapshot load() {
@@ -39,12 +40,15 @@ public class ScheduledNotificationCoordinatorTest {
 
     @Override
     public void save(StoreSnapshot snapshot) {
+      if (failSave) throw new IllegalStateException("disk full");
       persistedJson = ScheduledNotificationCoordinator.encodeSnapshot(snapshot);
     }
   }
 
   private static final class FakeAlarmDriver implements ScheduledNotificationCoordinator.AlarmDriver {
     final Map<String, ScheduledReminder> armed = new LinkedHashMap<>();
+    boolean failNextSchedule;
+    boolean failCancel;
     final List<String> cancelLog = new ArrayList<>();
 
     static String key(String identityId, String businessId) {
@@ -54,10 +58,15 @@ public class ScheduledNotificationCoordinatorTest {
     @Override
     public void schedule(ScheduledReminder reminder) {
       armed.put(key(reminder.identityId, reminder.businessId), reminder);
+      if (failNextSchedule) {
+        failNextSchedule = false;
+        throw new IllegalStateException("alarm limit");
+      }
     }
 
     @Override
     public void cancel(String identityId, String businessId) {
+      if (failCancel) throw new IllegalStateException("OEM cancellation failed");
       String k = key(identityId, businessId);
       armed.remove(k);
       cancelLog.add(k);
@@ -325,5 +334,48 @@ public class ScheduledNotificationCoordinatorTest {
     assertEquals(1, decoded.reminders.size());
     assertEquals("good_1", decoded.reminders.get(0).businessId);
     assertEquals(8L, decoded.nextGeneration);
+  }
+
+  @Test
+  public void rollsBackFailedReplacementAndRejectsUnpersistedChanges() throws Exception {
+    Harness h = new Harness();
+    long at = h.clock.now + 60000L;
+    h.coordinator.replaceScheduled(ID_A, Collections.singletonList(new ReminderInput("b1", "A", "B", at)));
+    String before = h.store.persistedJson;
+    h.alarms.failNextSchedule = true;
+    try {
+      h.coordinator.replaceScheduled(ID_A, Collections.singletonList(new ReminderInput("b1", "A", "B", at + 1)));
+      fail("expected schedule failure");
+    } catch (ScheduledNotificationCoordinator.ScheduleException error) {
+      assertEquals("ALARM_SCHEDULE_FAILED", error.code);
+    }
+    assertEquals(before, h.store.persistedJson);
+    assertEquals(at, h.alarms.armed.get(FakeAlarmDriver.key(ID_A, "b1")).at);
+    h.store.failSave = true;
+    try {
+      h.coordinator.replaceScheduled(ID_A, Collections.emptyList());
+      fail("expected persistence failure");
+    } catch (ScheduledNotificationCoordinator.ScheduleException error) {
+      assertEquals("PERSISTENCE_FAILED", error.code);
+    }
+    assertEquals(1, h.alarms.armed.size());
+  }
+
+  @Test
+  public void failedPlatformCancellationCannotResurrectRevokedReminders() throws Exception {
+    Harness h = new Harness();
+    long at = h.clock.now + 60000L;
+    h.coordinator.replaceScheduled(ID_A, Collections.singletonList(new ReminderInput("b1", "A", "B", at)));
+    ScheduledReminder old = h.store.load().reminders.get(0);
+    h.alarms.failCancel = true;
+    try {
+      h.coordinator.cancelAllForIdentity(ID_A);
+      fail("expected cancellation failure");
+    } catch (ScheduledNotificationCoordinator.ScheduleException error) {
+      assertEquals("ALARM_CANCEL_FAILED", error.code);
+    }
+    h.clock.now = at;
+    assertEquals(FireResult.MISSING, h.coordinator.onAlarmFired(ID_A, "b1", old.generation, at));
+    assertTrue(h.dispatcher.shown.isEmpty());
   }
 }

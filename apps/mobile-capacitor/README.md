@@ -117,3 +117,22 @@ plugin's `package.json#capacitor` metadata (otherwise the plugin is silently ski
 migrates the plugin's `android/build.gradle` release `proguardFiles` from
 `proguard-android.txt` to `proguard-android-optimize.txt` because AGP 9 rejects the former.
 Remove the patch once upstream ships both fixes in a release.
+
+## Bundled sessions and reminders
+
+A bundled session opens a separate database for each server, profile and identity.
+Guest import reads allowlisted business tables and PowerSync views. It rechecks the
+guest and destination account during retries. The app reports synchronization only
+after the connection is live and the upload queue is empty.
+
+Android schedules up to 200 future reminders per identity and 400 across all
+identities. Delivery uses inexact idle alarms, so battery restrictions can delay
+notifications. Reboot restores future alarms. Logout retracts pending alarms and
+removes delivered notifications for the departing session. A failed schedule change
+leaves the switch at its previous value.
+
+For device verification, use a disposable guest and test account. Create an offline
+task, restart the app, import it, and retry the import. Verify that only one copy
+appears. Schedule a reminder, lock the screen, then verify delivery. Repeat with a
+second reminder and log out before it is due. Verify that the first notification
+disappears and the second never appears.

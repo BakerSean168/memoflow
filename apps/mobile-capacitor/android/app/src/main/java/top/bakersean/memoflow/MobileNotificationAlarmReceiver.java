@@ -22,8 +22,13 @@ public final class MobileNotificationAlarmReceiver extends BroadcastReceiver {
     String businessId = intent.getStringExtra(MobileNotificationPlugin.EXTRA_BUSINESS_ID);
     long generation = intent.getLongExtra(MobileNotificationPlugin.EXTRA_SCHEDULE_GENERATION, -1L);
     long scheduledAt = intent.getLongExtra(MobileNotificationPlugin.EXTRA_SCHEDULE_AT, -1L);
-    MobileNotificationPlugin
-      .getCoordinator(context.getApplicationContext())
-      .onAlarmFired(identityId, businessId, generation, scheduledAt);
+    Context appContext = context.getApplicationContext();
+    try {
+      MobileNotificationPlugin
+        .getCoordinator(appContext != null ? appContext : context)
+        .onAlarmFired(identityId, businessId, generation, scheduledAt);
+    } catch (RuntimeException ignored) {
+      // Never crash a system BroadcastReceiver on unexpected storage/OEM faults.
+    }
   }
 }

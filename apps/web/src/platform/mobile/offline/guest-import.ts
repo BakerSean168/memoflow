@@ -281,7 +281,9 @@ export async function importGuestDataToTarget(
     ...options.exportSnapshot.summary.pendingItems,
   ];
   let copiedCount = options.journal.copiedCount;
-  let skippedCount = options.journal.skippedCount;
+  // Skips describe this pass. Previously copied rows may need restoration after a rebuild.
+  let skippedCount = 0;
+  const verified: typeof idMap = {};
 
   const totalRows = Math.max(
     1,
@@ -345,6 +347,7 @@ export async function importGuestDataToTarget(
       }
 
       const tableMap = idMap[spec.table] ?? (idMap[spec.table] = {});
+      const verifiedTable = (verified[spec.table] = {} as Record<string, string>);
       const stagedInserts: Array<{ sourceId: string; targetId: string; values: unknown[] }> = [];
       let tableSkipped = 0;
       let missingParents = 0;
@@ -372,6 +375,7 @@ export async function importGuestDataToTarget(
         if (existingRow?.id) {
           if (existingRow.identity_id !== targetIdentityId)
             throw new GuestImportAccountSwitchedError();
+          verifiedTable[row.id] = targetId;
           tableMap[row.id] = targetId;
           tableSkipped += 1;
           processedRows += 1;
@@ -384,7 +388,7 @@ export async function importGuestDataToTarget(
           sourceIdentityId,
           targetIdentityId,
           targetId,
-          idMap,
+          idMap: verified,
         });
         if (!prepared.ok) {
           missingParents += 1;
@@ -425,9 +429,10 @@ export async function importGuestDataToTarget(
         });
 
         for (const insert of stagedInserts) {
+          if (!tableMap[insert.sourceId]) copiedCount += 1;
+          verifiedTable[insert.sourceId] = insert.targetId;
           tableMap[insert.sourceId] = insert.targetId;
         }
-        copiedCount += stagedInserts.length;
       }
 
       skippedCount += tableSkipped;
@@ -466,6 +471,7 @@ export async function importGuestDataToTarget(
       }
     }
 
+    if (options.getCurrentIdentityId() !== targetIdentityId) return await stopAccountSwitched();
     let status: GuestImportOutcomeStatus;
     if (pendingItems.length > 0) {
       status = 'partial';

@@ -2,7 +2,10 @@ import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { INotificationPreferenceRepository } from '@memoflow/notification/mobile';
 import { derivePrefixedId } from '@memoflow/utils/shared';
 import type { MobileNotificationHost } from '../notifications/delivery';
-import type { ScheduledNotificationBatch } from '../notifications/native';
+import {
+  isValidNotificationIdentifier,
+  type ScheduledNotificationBatch,
+} from '../notifications/native';
 
 type Deadline = { routineId: string; at: number };
 type Plan = { kind: 'task' | 'goal' | 'routine' | 'schedule'; id: string; at: number };
@@ -23,10 +26,13 @@ export function createBackgroundReminders(options: {
   // The database name includes server, profile and account. No raw guest id crosses the bridge.
   const identityId = derivePrefixedId('ReminderScope', [options.database]);
   let generation = 0;
-  let tail = Promise.resolve();
+  let tail = Promise.resolve(true);
+  let changes = Promise.resolve(false);
   let routines: readonly Deadline[] = [];
-  const replace = (reminders: ScheduledNotificationBatch['reminders']) =>
-    host.bridge?.replaceScheduled?.({ identityId, reminders });
+  const replace = (reminders: ScheduledNotificationBatch['reminders']) => {
+    if (!host.bridge?.replaceScheduled) throw new Error('Native scheduling unavailable');
+    return host.bridge.replaceScheduled({ identityId, reminders });
+  };
 
   const key = 'memoflow.schedule.alarms.' + identityId;
   const selected = new Set<string>();
@@ -97,13 +103,14 @@ export function createBackgroundReminders(options: {
     const version = ++generation;
     tail = tail
       .then(async () => {
-        if (version !== generation) return;
+        if (version !== generation) return false;
         const items =
           (background || selected.size) && options.owned() ? await readPlans(deadlines) : [];
-        if (version !== generation) return;
+        if (version !== generation) return false;
         const batch = options.owned() ? items : [];
         await replace(batch);
         scheduled = new Set(batch.map((item) => item.businessId));
+        return version === generation;
       })
       .catch(async () => {
         // Never retain a previous account's plan after an unsuccessful refresh.
@@ -114,6 +121,7 @@ export function createBackgroundReminders(options: {
           /* Native bridge may already be detached. */
         }
         console.warn('[mobile-reminders] unable to update Android alarms');
+        return false;
       });
     return tail;
   }
@@ -126,36 +134,64 @@ export function createBackgroundReminders(options: {
   return {
     schedule: {
       enabled: (id: string) => selected.has(id),
-      async setEnabled(id: string, enabled: boolean) {
-        if (!options.owned() || !id || (enabled && selected.size >= 200)) return false;
-        const previous = selected.has(id);
-        const set = (value: boolean) => (value ? selected.add(id) : selected.delete(id));
-        set(enabled);
-        try {
-          await update(background);
-          if (
-            !options.owned() ||
-            (enabled && !scheduled.has(derivePrefixedId('Reminder', ['schedule', id])))
-          ) {
+      setEnabled(id: string, enabled: boolean) {
+        changes = changes
+          .then(async () => {
+            if (!options.owned() || !id || !host.bridge?.replaceScheduled) return false;
+            const previous = selected.has(id);
+            if (enabled && !previous && selected.size >= 200) {
+              const ids = [...selected];
+              const entries = await db.getAll<{ id: string; timed_start: string }>(
+                `SELECT id, timed_start FROM schedules WHERE identity_id = ? AND range_kind = 'Timed'
+                AND id IN (${ids.map(() => '?').join(',')})`,
+                [identity, ...ids],
+              );
+              if (!options.owned()) return false;
+              const future = new Set(
+                entries
+                  .filter((row) => Date.parse(row.timed_start) > options.now())
+                  .map((row) => row.id),
+              );
+              for (const old of ids) if (!future.has(old)) selected.delete(old);
+              if (selected.size >= 200) return false;
+            }
+            const set = (value: boolean) => (value ? selected.add(id) : selected.delete(id));
+            set(enabled);
+            try {
+              const applied = await update(background);
+              if (
+                applied &&
+                options.owned() &&
+                scheduled.has(derivePrefixedId('Reminder', ['schedule', id])) === enabled
+              ) {
+                localStorage.setItem(key, JSON.stringify([...selected]));
+                return true;
+              }
+            } catch {
+              // Restore the last durable selection if storage is unavailable.
+            }
             set(previous);
+            await update(background);
             return false;
-          }
-          localStorage.setItem(key, JSON.stringify([...selected]));
-          return true;
-        } catch {
-          set(previous);
-          await update(background);
-          return false;
-        }
+          })
+          .catch(() => false);
+        return changes;
       },
     },
     setRoutines(items: readonly Deadline[]) {
       if (!background) routines = items;
     },
     update,
-    dispose() {
+    async dispose() {
       unsubscribe?.();
-      return update(false);
+      await update(false);
+      // replaceScheduled only retracts pending alarms. Also clear delivered cards.
+      const scopes = isValidNotificationIdentifier(identity)
+        ? [identityId, identity]
+        : [identityId];
+      await Promise.allSettled(
+        scopes.map((scope) => host.bridge?.cancelAllForIdentity({ identityId: scope })),
+      );
     },
   };
 }

@@ -101,12 +101,14 @@ public class MobileNotificationPlugin extends Plugin {
     synchronized (MobileNotificationPlugin.class) {
       if (sharedCoordinator == null) {
         Context appContext = context.getApplicationContext();
+        if (appContext == null) appContext = context;
+        final Context coordinatorContext = appContext;
         sharedCoordinator = new ScheduledNotificationCoordinator(
-          new SharedPreferencesScheduleStore(appContext),
-          new AndroidAlarmDriver(appContext),
+          new SharedPreferencesScheduleStore(coordinatorContext),
+          new AndroidAlarmDriver(coordinatorContext),
           reminder ->
             postScheduledNotification(
-              appContext,
+              coordinatorContext,
               reminder.businessId,
               reminder.identityId,
               reminder.title,
@@ -208,6 +210,9 @@ public class MobileNotificationPlugin extends Plugin {
     } catch (ScheduledNotificationCoordinator.ValidationException error) {
       reject(call, error.getMessage(), error.code);
       return;
+    } catch (ScheduledNotificationCoordinator.ScheduleException error) {
+      reject(call, error.getMessage(), error.code);
+      return;
     }
     call.resolve();
   }
@@ -221,14 +226,19 @@ public class MobileNotificationPlugin extends Plugin {
       return;
     }
     Context context = getContext();
-    NotificationManager manager = getNotificationManager(context);
-    if (manager != null) {
-      manager.cancel(stableNotificationId(identityId, businessId));
-    }
     try {
       getCoordinator(context).cancel(identityId, businessId);
-    } catch (ScheduledNotificationCoordinator.ValidationException ignored) {
-      // Identifiers are already validated above.
+    } catch (ScheduledNotificationCoordinator.ValidationException error) {
+      reject(call, error.getMessage(), error.code);
+      return;
+    } catch (ScheduledNotificationCoordinator.ScheduleException error) {
+      reject(call, error.getMessage(), error.code);
+      return;
+    } finally {
+      NotificationManager manager = getNotificationManager(context);
+      if (manager != null) {
+        manager.cancel(stableNotificationId(identityId, businessId));
+      }
     }
     call.resolve();
   }
@@ -241,28 +251,33 @@ public class MobileNotificationPlugin extends Plugin {
       return;
     }
     Context context = getContext();
-    NotificationManager manager = getNotificationManager(context);
-    if (manager != null) {
-      try {
-        StatusBarNotification[] activeNotifications = manager.getActiveNotifications();
-        if (activeNotifications != null) {
-          for (StatusBarNotification active : activeNotifications) {
-            Notification notification = active.getNotification();
-            if (notification == null || notification.extras == null) continue;
-            String extraIdentityId = notification.extras.getString(EXTRA_IDENTITY_ID);
-            if (matchesIdentity(extraIdentityId, identityId)) {
-              manager.cancel(active.getId());
-            }
-          }
-        }
-      } catch (RuntimeException ignored) {
-        // Active notification enumeration is best effort on unusual ROMs.
-      }
-    }
     try {
       getCoordinator(context).cancelAllForIdentity(identityId);
-    } catch (ScheduledNotificationCoordinator.ValidationException ignored) {
-      // Identity is already validated above.
+    } catch (ScheduledNotificationCoordinator.ValidationException error) {
+      reject(call, error.getMessage(), error.code);
+      return;
+    } catch (ScheduledNotificationCoordinator.ScheduleException error) {
+      reject(call, error.getMessage(), error.code);
+      return;
+    } finally {
+      NotificationManager manager = getNotificationManager(context);
+      if (manager != null) {
+        try {
+          StatusBarNotification[] activeNotifications = manager.getActiveNotifications();
+          if (activeNotifications != null) {
+            for (StatusBarNotification active : activeNotifications) {
+              Notification notification = active.getNotification();
+              if (notification == null || notification.extras == null) continue;
+              String extraIdentityId = notification.extras.getString(EXTRA_IDENTITY_ID);
+              if (matchesIdentity(extraIdentityId, identityId)) {
+                manager.cancel(active.getId());
+              }
+            }
+          }
+        } catch (RuntimeException ignored) {
+          // Active notification enumeration is best effort on unusual ROMs.
+        }
+      }
     }
     call.resolve();
   }

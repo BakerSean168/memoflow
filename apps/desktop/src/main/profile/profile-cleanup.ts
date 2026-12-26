@@ -6,7 +6,12 @@ import {
   createSharedPathResolver,
   type DesktopStorageRoots,
 } from '../paths';
-import { getProfilePartition, getProfilePartitionDirectoryName } from './profile-partition';
+import {
+  getProfilePartition,
+  getProfilePartitionDirectoryName,
+  getT3PartitionDirectoryName,
+  t3ProfilePartition,
+} from './profile-partition';
 import { syncProfileDirectory, writeProfileDurableFile } from './profile-durable-file';
 
 export const LocalProfileIdSchema = z.string().regex(/^p_[a-f0-9]{24}$/);
@@ -157,11 +162,11 @@ export class ProfileCleanup {
     LocalProfileIdSchema.parse(profileId);
     return path.join(this.roots.dataRoot, 'shared', 'profiles', 'cleanup', `${profileId}.json`);
   }
-  private partitionDirectory(profileId: string): string {
+  private partitionDirectory(profileId: string, t3 = false): string {
     return path.join(
       this.roots.electronSessionData,
       'Partitions',
-      getProfilePartitionDirectoryName(profileId),
+      t3 ? getT3PartitionDirectoryName(profileId) : getProfilePartitionDirectoryName(profileId),
     );
   }
   async isPending(profileId: string): Promise<boolean> {
@@ -197,13 +202,20 @@ export class ProfileCleanup {
     await this.removeContent(profileId);
     await this.writeMarker(profileId, 'content-cleaned', null);
     try {
-      await this.clearSessionData(profileId);
+      await this.clearSessionData(getProfilePartition(profileId));
+      // Avoid creating a Chromium session for profiles that never opened T3.
+      if (await this.partitionDirectoryExists(profileId, true)) {
+        await this.clearSessionData(t3ProfilePartition(profileId));
+      }
     } catch (error) {
       throw wrapProfileCleanupError('session-data', error);
     }
     // Business data is gone, so the keys that unlock it may now be discarded.
     await finalize();
-    if (await this.partitionDirectoryExists(profileId)) {
+    if (
+      (await this.partitionDirectoryExists(profileId)) ||
+      (await this.partitionDirectoryExists(profileId, true))
+    ) {
       await this.writeMarker(profileId, 'partition-pending', null);
       return { partitionRemoved: false };
     }
@@ -273,8 +285,8 @@ export class ProfileCleanup {
     );
   }
 
-  private async clearSessionData(profileId: string): Promise<void> {
-    const session = this.partitionSession(getProfilePartition(profileId));
+  private async clearSessionData(partition: string): Promise<void> {
+    const session = this.partitionSession(partition);
     // `clearData` clears more data classes (cookies, cache, storage, service
     // workers, ...) than `clearStorageData`. Both only clear data inside the
     // live session; neither removes the partition directory or its file locks.
@@ -286,9 +298,9 @@ export class ProfileCleanup {
     await session.clearCache();
   }
 
-  private async partitionDirectoryExists(profileId: string): Promise<boolean> {
+  private async partitionDirectoryExists(profileId: string, t3 = false): Promise<boolean> {
     try {
-      return (await fs.lstat(this.partitionDirectory(profileId))).isDirectory();
+      return (await fs.lstat(this.partitionDirectory(profileId, t3))).isDirectory();
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
       throw wrapProfileCleanupError('partition-directory', error);
@@ -300,7 +312,14 @@ export class ProfileCleanup {
       // One attempt and no retries: a directory still held by another process is
       // reported and the tombstone survives to the next cold start. `force`
       // only tolerates ENOENT; it is not a lock workaround.
-      await fs.rm(this.partitionDirectory(profileId), { recursive: true, force: true });
+      await fs.rm(this.partitionDirectory(profileId, true), {
+        recursive: true,
+        force: true,
+      });
+      await fs.rm(this.partitionDirectory(profileId), {
+        recursive: true,
+        force: true,
+      });
     } catch (error) {
       throw wrapProfileCleanupError('partition-directory', error);
     }
