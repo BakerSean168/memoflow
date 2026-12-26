@@ -3,15 +3,20 @@ import { EventEmitter } from 'node:events';
 import { ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { AIChannels } from '@memoflow/desktop-contracts';
-import { clipBounds, registerT3ProfileIpc } from './t3-profile-ipc';
+import { clipBounds, registerT3ProfileIpc, t3ProfilePartition } from './t3-profile-ipc';
 
+let viewConfigs: Array<{ partition?: string }> = [];
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   shell: { openExternal: vi.fn(async () => {}) },
   WebContentsView: class {
     setVisible = vi.fn();
     setBounds = vi.fn();
-    webContents = createPageWebContents(currentSession);
+    webContents: ReturnType<typeof createPageWebContents>;
+    constructor(options?: { webPreferences?: { partition?: string } }) {
+      viewConfigs.push(options?.webPreferences ?? {});
+      this.webContents = createPageWebContents(currentSession);
+    }
   },
 }));
 let pageId = 0;
@@ -21,12 +26,7 @@ function createPageWebContents(session: ReturnType<typeof createSession>) {
     id: ++pageId,
     setWindowOpenHandler: vi.fn(),
     getURL: vi.fn(() => 'http://127.0.0.1:4001/settings/providers'),
-    navigationHistory: {
-      getActiveIndex: () => 2,
-      getEntryAtIndex: vi.fn(() => ({ url: 'http://127.0.0.1:4001/draft/one' })),
-      goToIndex: vi.fn(),
-    },
-    // Every page of one view shares its in-memory partition's session.
+    // Every page of one view shares its Profile partition's session.
     session,
     ipc: { handle: vi.fn() },
     isDestroyed: () => false,
@@ -95,6 +95,7 @@ function fixture(ready = true) {
   currentSession = session;
   vi.mocked(ipcMain.handle).mockClear();
   vi.mocked(shell.openExternal).mockClear();
+  viewConfigs = [];
   registerT3ProfileIpc(profiles, () => (ready ? (owner as unknown as BrowserWindow) : null));
   const [channel, handle] = vi.mocked(ipcMain.handle).mock.calls[0]!;
   expect(channel).toBe(AIChannels.T3_VIEW);
@@ -112,6 +113,8 @@ function fixture(ready = true) {
     profiles,
     sender,
     session,
+    owner,
+    mainFrame,
     pages: owner.contentView.addChildView.mock.calls,
   };
 }
@@ -215,17 +218,86 @@ describe('T3 native view', () => {
     controller.abort();
     for (const [page] of pages) expect(page.webContents.close).toHaveBeenCalledOnce();
   });
-  it('restores the exact local chat entry after a settings handoff', async () => {
+  it('keeps T3 settings pages native instead of bouncing back to a chat draft', async () => {
     const { send, pages } = fixture();
     await send();
-    const web = pages[0]![0].webContents;
-    const history = web.navigationHistory;
-    const open = () => web.emit('did-navigate-in-page', {}, web.getURL(), true);
-    open();
-    expect(history.goToIndex).toHaveBeenCalledExactlyOnceWith(1);
-    history.getEntryAtIndex.mockReturnValueOnce({ url: 'https://other.example/' });
-    open();
-    expect(history.goToIndex).toHaveBeenCalledTimes(1);
+    await send({ surface: 'providers' });
+    // Settings are no longer intercepted at the history level: no in-page
+    // navigation listener is attached and chat is not reloaded or restored.
+    expect(pages[1]![0].webContents.listeners('did-navigate-in-page')).toEqual([]);
+    await send();
+    expect(pages[0]![0].webContents.loadURL).toHaveBeenCalledTimes(1);
+  });
+  it('opens the native T3 settings page without shell chrome suppression', async () => {
+    const { send, pages, connection, sender } = fixture();
+    await send();
+    const chat = pages[0]![0];
+    expect(chat.webContents.insertCSS).toHaveBeenCalledTimes(1);
+    await send({ surface: 'providers' });
+    const providers = pages[1]![0];
+    expect(chat.webContents.insertCSS.mock.calls[0]![0]).not.toContain('settings-nav');
+    expect(providers.webContents.insertCSS).not.toHaveBeenCalled();
+    expect(providers.webContents.loadURL).toHaveBeenCalledWith(
+      connection.httpBaseUrl + '/settings/providers',
+    );
+    expect(sender.send).not.toHaveBeenCalledWith('ai:t3:settings', expect.anything());
+  });
+  it('persists the T3 session partition per Profile across views and restarts', async () => {
+    expect(t3ProfilePartition('p_A')).toBe('persist:t3-profile-p_A');
+    expect(t3ProfilePartition('p_A')).not.toBe(t3ProfilePartition('p_B'));
+    for (const profileId of ['p_A', 'p_B', 'p-1_w']) {
+      // Profile ids are [a-zA-Z0-9_-]+; the Electron partition id keeps that charset.
+      expect(profileId).toMatch(/^[a-zA-Z0-9_-]+$/);
+      expect(t3ProfilePartition(profileId)).toMatch(/^persist:t3-profile-[a-zA-Z0-9_-]+$/);
+      expect(t3ProfilePartition(profileId)).not.toBe(`persist:profile-${profileId}`);
+    }
+    // Every page of one Profile shares the persisted partition.
+    const first = fixture();
+    await first.send();
+    await first.send({ surface: 'providers' });
+    expect(viewConfigs.map((config) => config.partition)).toEqual([
+      'persist:t3-profile-p_A',
+      'persist:t3-profile-p_A',
+    ]);
+    // Tearing the view down (Profile switch/lock) and mounting a fresh one on a
+    // restarted window keeps resolving the same Profile partition.
+    first.controller.abort();
+    vi.mocked(ipcMain.handle).mockClear();
+    const restartedConnection = new AbortController();
+    registerT3ProfileIpc(
+      {
+        getCurrentIdentityId: () => 'owner',
+        getActiveProfileId: () => 'p_A',
+        getProfileGeneration: () => 1,
+        openT3Session: vi.fn(async () => ({
+          ...first.connection,
+          signal: restartedConnection.signal,
+          authenticate: vi.fn(async () => {}),
+        })),
+      } as never,
+      () => first.owner as unknown as BrowserWindow,
+    );
+    const [, restarted] = vi.mocked(ipcMain.handle).mock.calls[0]!;
+    expect(
+      await restarted(
+        { sender: first.sender, senderFrame: first.mainFrame } as unknown as IpcMainInvokeEvent,
+        {
+          profileId: 'p_A',
+          surface: 'chat',
+          bounds: { x: 10, y: 50, width: 620, height: 600 },
+        },
+      ),
+    ).toMatchObject({ ok: true });
+    expect(viewConfigs.slice(2).map((config) => config.partition)).toEqual([
+      'persist:t3-profile-p_A',
+    ]);
+    restartedConnection.abort();
+    // The page partition never aliases the local window partition
+    // (`persist:profile-*`), so a Profile's main-window data and its T3 data
+    // stay disjoint.
+    expect(viewConfigs.every((config) => !config.partition?.startsWith('persist:profile-'))).toBe(
+      true,
+    );
   });
   it('hands off the first HTTPS navigation from the upstream reserved tab', async () => {
     const { send, pages } = fixture();

@@ -39,13 +39,9 @@ describe('Knowledge workspace bridge', () => {
     const { AIChannels, AIStreamChannels } = desktopContracts;
     const channels = [...Object.values(AIChannels), ...Object.values(AIStreamChannels)];
     expect(channels.filter((channel) => allowed.has(channel)).sort()).toEqual(
-      [
-        AIChannels.T3_VIEW,
-        AIStreamChannels.T3_SETTINGS,
-        AIChannels.ANALYTICS_QUERY,
-        AIChannels.EVALUATION_OVERVIEW_GET,
-      ].sort(),
+      [AIChannels.T3_VIEW, AIChannels.ANALYTICS_QUERY, AIChannels.EVALUATION_OVERVIEW_GET].sort(),
     );
+    expect(allowed.has('ai:t3:settings')).toBe(false);
   });
 
   it('covers other contracts except Main-only and HTTP-owned channels', () => {
