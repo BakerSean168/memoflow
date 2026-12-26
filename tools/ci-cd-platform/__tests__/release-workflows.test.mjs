@@ -1192,3 +1192,48 @@ test('Windows NSIS update gate owns a single deadline and records the handoff in
   assert.match(source, /handoffInstallers/u);
   assert.match(source, /lastStatus/u);
 });
+
+test('optional Android Nightly APK lane is non-blocking, secret-gated and promoted immutably', async () => {
+  const [workflow, gradle] = await Promise.all([
+    readRepoFile('.github/workflows/release-publish.yml'),
+    readRepoFile('apps/mobile-capacitor/android/app/build.gradle'),
+  ]);
+  const mobileStart = workflow.indexOf('  mobile-android:');
+  const finalizeStart = workflow.indexOf('  finalize:');
+  assert.ok(mobileStart >= 0 && finalizeStart > mobileStart);
+  const mobileJob = workflow.slice(mobileStart, finalizeStart);
+  const finalizeJob = workflow.slice(finalizeStart);
+
+  // Non-blocking: missing signing secrets or Android failures must never hold up desktop/server releases.
+  assert.match(mobileJob, /continue-on-error:\s*true/u);
+  assert.match(
+    mobileJob,
+    /Skipping Android Nightly APK because required secret\(s\) are not configured/u,
+  );
+  for (const secret of [
+    'ANDROID_RELEASE_KEYSTORE_BASE64',
+    'ANDROID_RELEASE_KEYSTORE_PASSWORD',
+    'ANDROID_RELEASE_KEY_ALIAS',
+    'ANDROID_RELEASE_KEY_PASSWORD',
+  ]) {
+    assert.ok(mobileJob.includes(`secrets.${secret}`), `missing secret check for ${secret}`);
+  }
+  assert.match(
+    workflowStep(workflow, 'Build, verify and upload signed Android Nightly APK'),
+    /GH_TOKEN: \$\{\{ secrets\.RELEASE_PLEASE_TOKEN \}\}/u,
+  );
+  assert.match(
+    workflowStep(workflow, 'Promote immutable Android APK from selected Nightly'),
+    /GH_TOKEN: \$\{\{ secrets\.RELEASE_PLEASE_TOKEN \}\}/u,
+  );
+  assert.match(mobileJob, /apksigner" verify/u);
+  assert.match(mobileJob, /webContentsDebuggingEnabled!==false/u);
+  assert.match(mobileJob, /Clean up temporary Android signing keystore/u);
+  assert.match(mobileJob, /sha256sum -c/u);
+  assert.match(finalizeJob, /needs:\s*\[[^\]]*mobile-android[^\]]*\]/u);
+  assert.match(finalizeJob, /needs\.mobile-android\.result != 'cancelled'/u);
+
+  // Gradle honors CI-supplied monotonic version metadata and falls back to variables.gradle locally.
+  assert.match(gradle, /MEMOFLOW_ANDROID_VERSION_CODE/u);
+  assert.match(gradle, /MEMOFLOW_ANDROID_VERSION_NAME/u);
+});
