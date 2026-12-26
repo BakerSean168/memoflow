@@ -41,6 +41,18 @@ const offlineMocks = vi.hoisted(() => ({
   close: vi.fn(async () => undefined),
 }));
 
+const connectorMocks = vi.hoisted(() => ({
+  instances: [] as Array<{ options: Record<string, unknown> }>,
+}));
+
+vi.mock('./offline/connector', () => ({
+  MobilePowerSyncConnector: class {
+    constructor(options: Record<string, unknown>) {
+      connectorMocks.instances.push({ options });
+    }
+  },
+}));
+
 vi.mock('@powersync/capacitor', () => ({
   PowerSyncDatabase: class {
     init = offlineMocks.init;
@@ -373,6 +385,116 @@ describe('guest local runtime', () => {
     expect(offlineMocks.connect).not.toHaveBeenCalled();
     expect(offlineMocks.disconnect).not.toHaveBeenCalled();
     await shutdownMobileTaskOffline();
+  }, 20_000);
+
+  it('releases E3-b notification state and the notification module with the runtime', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    const { profile } = enterGuestMode();
+    const runtime = await initWebRuntime();
+    const { getMobileNotificationHost, setMobileNotificationHost } =
+      await import('./notifications/delivery');
+    const { createMobileNotificationPresentation } = await import('./notifications/presentation');
+    const { createNotificationPermissionController } = await import('./notifications/permission');
+    const { composeNotification } = await import('./offline/compose-notification');
+    const { initMobileTaskOffline, shutdownMobileTaskOffline } = await import('./offline/runtime');
+
+    const presentation = createMobileNotificationPresentation({
+      permissionController: createNotificationPermissionController({
+        bridge: {
+          checkPermission: async () => 'granted',
+          requestPermission: async () => 'granted',
+          openSettings: async () => true,
+          subscribe: () => () => undefined,
+          show: async () => undefined,
+        } as never,
+      }),
+      getIdentityId: () => profile.identityId,
+    });
+    setMobileNotificationHost({
+      presentation,
+      permissionController: presentation.permissionController,
+      bridge: undefined,
+    });
+
+    const offline = await initMobileTaskOffline({
+      runtime,
+      profile: profile.profile,
+      getIdentityId: () => profile.identityId,
+    });
+    expect(offline).not.toBeNull();
+    expect(getMobileNotificationHost()?.presentation).toBe(presentation);
+
+    const outcome = presentation.showInApp({
+      dedupKey: 'identity:identity-a:notif-1:delivery-1',
+      identityId: profile.identityId,
+      notificationId: 'notif-1',
+      title: 'Reminder',
+      body: 'Time to review',
+    });
+    expect(outcome).toBe('presented');
+    expect(presentation.port.getBanner().current).not.toBeNull();
+
+    const notifications = await vi.mocked(composeNotification).mock.results.at(-1)?.value;
+    await shutdownMobileTaskOffline();
+
+    // E3-b notification state (banner/queues/timers) is released with the runtime.
+    expect(presentation.port.getBanner().current).toBeNull();
+    expect(notifications?.dispose).toHaveBeenCalled();
+    setMobileNotificationHost(null);
+  }, 20_000);
+
+  it('forwards PowerSync session-invalid events only for the active identity and releases listeners on shutdown', async () => {
+    vi.stubGlobal('Capacitor', { isNativePlatform: () => true });
+    const runtime = await initWebRuntime();
+    expect(runtime.mode).toBe('bundled');
+    expect(runtime.selection.kind).not.toBe('guest');
+    const { initMobileTaskOffline, shutdownMobileTaskOffline } = await import('./offline/runtime');
+    connectorMocks.instances.length = 0;
+
+    let currentIdentity = 'identity-a';
+    const offline = await initMobileTaskOffline({
+      runtime,
+      getIdentityId: () => currentIdentity,
+    });
+    expect(offline).not.toBeNull();
+    expect(connectorMocks.instances).toHaveLength(1);
+    const connectorOptions = connectorMocks.instances[0]!.options;
+    expect(typeof connectorOptions.onSessionInvalid).toBe('function');
+    const emitSessionInvalid = connectorOptions.onSessionInvalid as (event: {
+      readonly operation: 'fetch-credentials' | 'upload';
+      readonly identityId: string | null;
+      readonly observedAt: number;
+    }) => void;
+
+    const listener = vi.fn();
+    const unsubscribe = offline!.onSessionInvalid(listener);
+
+    // A 401 for the identity the runtime is bound to is delivered.
+    emitSessionInvalid({ operation: 'fetch-credentials', identityId: 'identity-a', observedAt: 1 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenLastCalledWith({
+      identityId: 'identity-a',
+      operation: 'fetch-credentials',
+      observedAt: 1,
+    });
+
+    // The page has switched to identity B: A's late 401 must not clear B.
+    currentIdentity = 'identity-b';
+    emitSessionInvalid({ operation: 'upload', identityId: 'identity-a', observedAt: 2 });
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // Once unsubscribed, even a matching event is no longer delivered.
+    unsubscribe();
+    currentIdentity = 'identity-a';
+    emitSessionInvalid({ operation: 'upload', identityId: 'identity-a', observedAt: 3 });
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // Shutdown releases every listener even if the caller never unsubscribed.
+    const retained = vi.fn();
+    offline!.onSessionInvalid(retained);
+    await shutdownMobileTaskOffline();
+    emitSessionInvalid({ operation: 'upload', identityId: 'identity-a', observedAt: 4 });
+    expect(retained).not.toHaveBeenCalled();
   }, 20_000);
 });
 
