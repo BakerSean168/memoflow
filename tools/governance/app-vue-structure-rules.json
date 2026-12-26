@@ -405,7 +405,7 @@
       "contract": "use-ai-chat-host-dispatch",
       "reason": "Desktop delegates chat and settings to the native T3 view (#1718).",
       "file": "packages/app-vue/src/layouts/shell/AppShell.vue",
-      "requireIdentifiers": ["T3Surface", "T3_SETTINGS", "hasT3Host"],
+      "requireIdentifiers": ["T3Surface", "hasT3Host"],
       "forbidIdentifiers": [
         "AIChatView",
         "useShellConversationSurface",

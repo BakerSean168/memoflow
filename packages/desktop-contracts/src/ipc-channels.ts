@@ -213,7 +213,6 @@ export const AIChannels = {
 } as const;
 
 export const AIStreamChannels = {
-  T3_SETTINGS: 'ai:t3:settings',
   /** AI vNext canonical runtime events plus transport-only fatal framing. */
   RUNTIME_ASSISTANT_EVENT: 'ai:runtime:assistant:event',
   RUNTIME_WORKSPACE_EVENT: 'ai:runtime:workspace:event',

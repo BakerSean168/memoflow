@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useT3References } from './useT3References';
 import T3Surface from './T3Surface.vue';
-import { AIStreamChannels, DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
+import { DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 
@@ -259,15 +259,6 @@ const {
 // 命令集合，故路由 preview watch 位于最后与旧实现等价。
 const stopShortcuts = installShortcuts();
 onBeforeUnmount(() => stopShortcuts());
-function openT3Settings(...args: unknown[]) {
-  openSettings(args[args.length - 1] === 'tools' ? '/settings?tab=ai-tools' : '/settings?tab=ai');
-}
-onMounted(() => {
-  if (hasT3Host) desktopBridge?.on(AIStreamChannels.T3_SETTINGS, openT3Settings);
-});
-onBeforeUnmount(() => {
-  if (hasT3Host) desktopBridge?.off(AIStreamChannels.T3_SETTINGS, openT3Settings);
-});
 </script>
 
 <template>
