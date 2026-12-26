@@ -22,14 +22,23 @@ def releaseKeyAlias = keystoreProperties['keyAlias'] ?: System.getenv('MEMOFLOW_
 def releaseKeyPassword = keystoreProperties['keyPassword'] ?: System.getenv('MEMOFLOW_ANDROID_RELEASE_KEY_PASSWORD')
 def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
 
+def envVersionCode = System.getenv('MEMOFLOW_ANDROID_VERSION_CODE')
+def resolvedVersionCode = (envVersionCode && envVersionCode.isInteger() && envVersionCode.toInteger() > 0)
+    ? envVersionCode.toInteger()
+    : rootProject.ext.memoflowVersionCode
+def envVersionName = System.getenv('MEMOFLOW_ANDROID_VERSION_NAME')
+def resolvedVersionName = (envVersionName && !envVersionName.trim().isEmpty())
+    ? envVersionName.trim()
+    : rootProject.ext.memoflowVersionName
+
 android {
     namespace = "top.bakersean.memoflow"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "top.bakersean.memoflow"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode rootProject.ext.memoflowVersionCode
-        versionName rootProject.ext.memoflowVersionName
+        versionCode resolvedVersionCode
+        versionName resolvedVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

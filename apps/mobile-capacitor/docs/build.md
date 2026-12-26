@@ -204,7 +204,30 @@ keytool -genkeypair -v -keystore apps/mobile-capacitor/android/keystore/memoflow
 `android/variables.gradle` holds `memoflowVersionCode` and `memoflowVersionName` (used by
 `android/app/build.gradle`). Bump both for every GitHub Release.
 
-## GitHub Release
+## GitHub Release and Nightly APK
 
-Release APKs are attached to GitHub Releases. Sign locally as above, assemble the release
-APK, then publish it as a release asset — no CI signing key exists.
+`release-publish.yml` includes an optional `mobile-android` job (`continue-on-error: true`,
+so it never blocks desktop or server publications):
+
+- **Nightly**: builds a signed `bundled` Release APK (`MemoFlow-Android-<version>.apk` plus
+  `.sha256`) at the exact Nightly SHA, setting `MEMOFLOW_ANDROID_VERSION_CODE` to the
+  workflow run number and `MEMOFLOW_ANDROID_VERSION_NAME` to the Nightly version so testers
+  can upgrade in place without losing local SQLite data. It verifies the signature with
+  `apksigner`, checks plugin registration and bundled config (`assets/public/index.html`,
+  no `server.url`, `webContentsDebuggingEnabled=false`), and uploads both files to the
+  draft release.
+- **Stable**: promotes the exact verified APK binary from `source_nightly` without
+  rebuilding (verifying its `.sha256` before upload).
+
+Configure these four GitHub repository secrets to enable automated Nightly APK builds:
+
+| Secret                              | Value                                                                      |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| `ANDROID_RELEASE_KEYSTORE_BASE64`   | Base64-encoded release `.jks` keystore (`base64 -w0 memoflow-release.jks`) |
+| `ANDROID_RELEASE_KEYSTORE_PASSWORD` | Keystore password                                                          |
+| `ANDROID_RELEASE_KEY_ALIAS`         | Signing key alias                                                          |
+| `ANDROID_RELEASE_KEY_PASSWORD`      | Signing key password                                                       |
+
+When any secret is missing, the Nightly job emits a warning and skips APK upload cleanly.
+For one-off manual releases, sign locally as above, assemble the release APK, and attach
+it as a release asset.
