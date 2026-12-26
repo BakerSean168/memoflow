@@ -3002,6 +3002,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/offline/local-reminders-runtime.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/offline/offline-goal-client.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13958,7 +13966,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 55
+      "fileCount": 56
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -15064,7 +15072,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1261,
+    "unit": 1262,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,

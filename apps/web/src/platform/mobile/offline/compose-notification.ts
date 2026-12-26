@@ -11,6 +11,7 @@ import {
 } from '@memoflow/notification/mobile';
 import type { UserTimeContextPort } from '@memoflow/time';
 import { createOfflineNotificationClient } from './offline-notification-client';
+import { classifyMobileReminderNotificationKey } from './reminder-ownership';
 
 export interface ComposeNotificationDeliveryOptions {
   readonly deliverer?: NotificationChannelDeliverer;
@@ -18,6 +19,15 @@ export interface ComposeNotificationDeliveryOptions {
     readonly preferenceRepository: INotificationPreferenceRepository;
   }) => NotificationChannelDeliverer;
   readonly startWorker?: boolean;
+  readonly allowsLocalNotification?: (
+    identityId: string,
+    idempotencyKey: string,
+  ) => Promise<boolean>;
+  /**
+   * Installs a late-bound `allowsLocalNotification` gate so the host can bind
+   * reminder allowance after creating participants and running startup catch-up.
+   */
+  readonly deferLocalNotificationGate?: boolean;
 }
 
 export async function composeNotification(
@@ -30,6 +40,17 @@ export async function composeNotification(
   const { createNotificationClientService } = await import('@memoflow/notification-client');
   const repositories = createNotificationPowerSyncRepositories(db);
   const closureChecker = createPowerSyncClosureChecker(db);
+  let allowsLocalNotification = deliveryOptions?.allowsLocalNotification;
+  const shouldInstallGate =
+    deliveryOptions?.allowsLocalNotification !== undefined ||
+    deliveryOptions?.deferLocalNotificationGate === true;
+  const allowsLocalNotificationGate = shouldInstallGate
+    ? async (identityId: string, idempotencyKey: string): Promise<boolean> => {
+        if (!classifyMobileReminderNotificationKey(idempotencyKey)) return true;
+        if (!allowsLocalNotification) return false;
+        return allowsLocalNotification(identityId, idempotencyKey);
+      }
+    : undefined;
   const deliverer =
     deliveryOptions?.deliverer ??
     deliveryOptions?.createDeliverer?.({
@@ -42,6 +63,7 @@ export async function composeNotification(
         closureChecker,
         userTimeContextPort,
         reliableAdapter: repositories.reliableAdapter,
+        allowsLocalNotification: allowsLocalNotificationGate,
         delivererRegistry: {
           InApp: deliverer,
           'in-app': deliverer,
@@ -62,6 +84,7 @@ export async function composeNotification(
         closureChecker,
         userTimeContextPort,
         reliableAdapter: repositories.reliableAdapter,
+        allowsLocalNotification: allowsLocalNotificationGate,
         // Legacy/fallback path when no mobile deliverer is supplied: inbox fact
         // path only; durable worker stays created but unstarted.
         channelCapabilities: [{ channelType: 'InApp', status: 'available' }],
@@ -83,6 +106,12 @@ export async function composeNotification(
     }
     return {
       client: createNotificationClientService(apiClient),
+      requestedWriter: repositories.requestedWriter,
+      setAllowsLocalNotification: (
+        checker?: (identityId: string, idempotencyKey: string) => Promise<boolean>,
+      ) => {
+        allowsLocalNotification = checker;
+      },
       start: () => instance.start(),
       tick: () => durableRuntime.tick(),
       dispose: () => instance.dispose(),
