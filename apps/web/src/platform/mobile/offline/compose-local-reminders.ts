@@ -21,9 +21,11 @@ class ScanAbortedError extends Error {
 
 function isAbortOnlyFailure(error: unknown): boolean {
   if (error instanceof ScanAbortedError) return true;
-  if (error instanceof Error && Array.isArray((error as { cause?: unknown }).cause)) {
-    const causes = (error as { cause: unknown[] }).cause;
-    return causes.length > 0 && causes.every((cause) => cause instanceof ScanAbortedError);
+  if (error instanceof Error) {
+    const cause = (error as { cause?: unknown }).cause;
+    if (Array.isArray(cause)) {
+      return cause.length > 0 && cause.every((item) => item instanceof ScanAbortedError);
+    }
   }
   return false;
 }
