@@ -367,15 +367,22 @@ describe('MobileT3WebViewSessionController pairing and lifecycle', () => {
   it('revoke wipes the isolated profile, blocks recovery, and transitions pending-revoke to revoked on flush', async () => {
     const store = createMemoryBrowserSessionStore();
     const fake = createFakeWebView();
+    const order: string[] = [];
     let revokeOnline = false;
     const remote: BrowserSessionRemotePort = {
       checkSession: async () => ({ status: 'authenticated', sessionId: 'sess-a' }),
       revokeClientSession: vi.fn(async () => {
+        order.push('remote-revoke');
         if (!revokeOnline) throw new Error('offline');
         return true;
       }),
       revokeGrant: vi.fn(async () => false),
     };
+    const origClearProfile = fake.bridge.clearProfile;
+    fake.bridge.clearProfile = vi.fn(async (input) => {
+      order.push('clear-profile');
+      return origClearProfile(input);
+    });
     const controller = new MobileT3WebViewSessionController({
       store,
       webview: fake.bridge,
@@ -384,7 +391,9 @@ describe('MobileT3WebViewSessionController pairing and lifecycle', () => {
     });
 
     await controller.pair({ scope: SCOPE_A, invite: INVITE_A });
+    order.length = 0;
     const offlineRevoke = await controller.revoke(SCOPE_A);
+    expect(order).toEqual(['remote-revoke', 'clear-profile']);
     expect(offlineRevoke.remote).toBe('pending');
     expect(offlineRevoke.snapshot.state).toBe('pending-revoke');
     expect(offlineRevoke.snapshot.requiresRescan).toBe(true);

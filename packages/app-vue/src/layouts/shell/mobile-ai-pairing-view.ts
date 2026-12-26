@@ -204,6 +204,68 @@ function resolveOutcome(outcome: MobilePairingHandshakeOutcome): OutcomeProjecti
           expiresAt: outcome.session.sessionExpiresAt,
         },
       };
+    case 'browser-session': {
+      if (outcome.state === 'connected' && outcome.session) {
+        return {
+          state: 'ready',
+          issue: null,
+          connectionStatus: outcome.session.canRecover ? 'connected' : 'disconnected',
+          clearBinding: true,
+          readyBinding: {
+            label: outcome.session.label ?? null,
+            baseUrl: sanitizeDisplayUrl(outcome.session.baseUrl),
+            environmentId: outcome.session.environmentId,
+            expiresAt: outcome.session.expiresAt ?? null,
+          },
+        };
+      }
+      if (outcome.state === 'pairing') {
+        return {
+          state: 'exchange-pending',
+          issue: null,
+          connectionStatus: 'verifying',
+          clearBinding: false,
+        };
+      }
+      if (outcome.state === 'expired') {
+        return {
+          state: 'invalid',
+          issue: 'expired',
+          connectionStatus: null,
+          clearBinding: false,
+        };
+      }
+      if (outcome.state === 'revoked' || outcome.state === 'pending-revoke') {
+        return {
+          state: 'uncertain',
+          issue: 'desktop-rejected',
+          connectionStatus: null,
+          clearBinding: false,
+        };
+      }
+      if (outcome.error?.reason === 'native-unavailable') {
+        return {
+          state: 'unavailable',
+          issue: 'native-unavailable',
+          connectionStatus: null,
+          clearBinding: false,
+        };
+      }
+      if (outcome.error?.reason === 'storage-error') {
+        return {
+          state: 'retryable',
+          issue: 'storage-error',
+          connectionStatus: null,
+          clearBinding: false,
+        };
+      }
+      return {
+        state: 'unpaired',
+        issue: null,
+        connectionStatus: null,
+        clearBinding: true,
+      };
+    }
     case 'cancelled':
       return null;
     case 'unpaired':

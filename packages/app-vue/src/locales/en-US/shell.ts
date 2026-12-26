@@ -527,6 +527,56 @@ export default {
       t3ReadonlyPortErrorReason:
         'Reading the local pairing session failed, so session availability cannot be confirmed.',
       t3ReadonlyPortErrorNextStep: 'Check secure storage on this device and retry, or pair again.',
+      workspace: {
+        disconnectedTitle: 'Disconnected from desktop',
+        disconnectedDescription:
+          'Your local pairing binding is preserved so you can reconnect anytime, or unpair to switch computers.',
+        networkErrorTitle: 'Cannot reach desktop right now',
+        expiredTitle: 'Pairing credential expired',
+        revokedTitle: 'Connection revoked',
+        pendingRevokeTitle: 'Remote revocation pending',
+        pendingRevokeDescription:
+          'Local data has been cleared. The desktop session will be revoked once reachable again. Scan a new QR code to pair again.',
+        profileClearFailedTitle: 'Local cleanup failed',
+        profileClearFailedDescription:
+          'Failed to clear the isolated WebView session data. Automatic recovery is blocked; retry revocation.',
+        legacyOauthTitle: 'Native re-pairing required',
+        nativeUnavailableTitle: 'Independent T3 WebView unavailable',
+        managerTitle: 'T3 Connection',
+        returnToWorkspaceAction: 'Back to workspace',
+        retryRevokeAction: 'Retry revoke',
+        recheckAction: 'Check again',
+        backAction: 'Back',
+        errors: {
+          inviteExpired:
+            'The pairing QR code has expired. Generate a new one on Desktop and scan again.',
+          sessionExpired:
+            'The browser session has expired and cannot recover automatically. Scan a new QR code.',
+          inviteInvalid: 'The pairing details or address are invalid. Check and scan again.',
+          inviteAlreadyConsumed:
+            'The one-time pairing credential may already have been used or failed to complete. Scan a new QR code.',
+          pairingCancelled: 'Pairing cancelled.',
+          identitySwitched:
+            'Account switched; previous pairing or connection action was cancelled.',
+          originMismatch: 'Target page does not match the paired desktop origin.',
+          networkUnreachable:
+            'Cannot reach the desktop T3 server right now. Check your network and retry.',
+          nativeUnavailable:
+            'This environment does not support the independent T3 WebView container.',
+          storageError: 'Unable to read or write local pairing storage. Try again.',
+          profileClearFailed:
+            'Failed to clear isolated WebView data. Recovery is blocked; retry revoke.',
+          sessionRevoked: 'This connection has been revoked. Scan a new QR code to pair again.',
+          revokePending:
+            'Local connection cleared; desktop session will be revoked when reachable. Rescan to use again.',
+          webviewLoadFailed:
+            'Failed to load desktop T3 UI. Confirm the server is reachable and retry or rescan.',
+          legacyOauthSession:
+            'A legacy OAuth pairing session was detected. It is separate from the native browser session — rescan to pair natively.',
+          pairingRejected:
+            'Desktop rejected this browser pairing request. Scan a new QR code to pair again.',
+        },
+      },
     },
     guestMerge: {
       title: 'Merge local data?',
