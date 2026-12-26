@@ -3114,6 +3114,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/t3/browser-session.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/t3/channel.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -3163,6 +3171,14 @@
     },
     {
       "path": "apps/web/src/platform/mobile/t3/thread-stream.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/web/src/platform/mobile/t3/webview-session-controller.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/web/vitest.config.ts"
@@ -13958,7 +13974,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 55
+      "fileCount": 57
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -15064,7 +15080,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1261,
+    "unit": 1263,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 10,
