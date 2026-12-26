@@ -43,6 +43,7 @@ import {
   MOBILE_PAIRING_PARSER_KEY,
   MOBILE_PAIRING_DEEPLINK_KEY,
   MOBILE_PAIRING_HANDSHAKE_KEY,
+  MOBILE_T3_WEBVIEW_PORT_KEY,
   MOBILE_T3_SESSION_PORT_KEY,
   MOBILE_T3_WRITE_CHANNEL_KEY,
   MOBILE_T3_CHANNEL_KEY,
@@ -78,6 +79,7 @@ import { createMobilePairingHandshake } from './mobile/pairing-handshake';
 import { resolvePairingScope } from './mobile/pairing-session';
 import { isCapacitorNative } from './mobile/capacitor';
 import { createMobileT3SessionAdapter } from './mobile/t3/session-adapter';
+import { createMobileT3WebViewRuntime } from './mobile/t3/webview-runtime';
 import { createMobileT3Channel, type MobileT3Channel } from './mobile/t3/channel';
 import { createMobileT3RpcSessionFactory } from './mobile/t3/rpc-session-factory';
 import { getCapacitorGlobal } from './mobile/capacitor';
@@ -662,10 +664,21 @@ export function installAppServices(app: App): void {
   });
   // #1689 / #1690 E2-b：访客登录后合并本机数据的独立控制器（仅在打包壳登录态下触发）。
   installMobileGuestMerge(app);
-  // #1690 B2-b2-3：引导页只调用握手服务既有接口；真实传输/单 fly 合并由服务负责。
+  // #1690 C-a-3c-4：仅在原生移动端装配独立 T3 WebView 浏览器运行时（缩小共享 DI 改动）。
+  const t3WebViewRuntime = isCapacitorNative()
+    ? createMobileT3WebViewRuntime({
+        legacyStore: pairingCredentialStore,
+        onInvalidated: () => t3SessionPort.invalidate?.(),
+      })
+    : null;
+  if (t3WebViewRuntime) {
+    app.provide(MOBILE_T3_WEBVIEW_PORT_KEY, t3WebViewRuntime.port);
+  }
+  // #1690 B2-b2-3：引导页只调用握手服务既有接口；一次性邀请分流给浏览器运行时。
   const pairingHandshake = createMobilePairingHandshake({
     store: pairingCredentialStore,
     transport: pairingTransport,
+    ...(t3WebViewRuntime ? { divertInvite: t3WebViewRuntime.divertInvite } : {}),
     onInvalidated: () => t3SessionPort.invalidate?.(),
   });
   app.provide(MOBILE_PAIRING_HANDSHAKE_KEY, pairingHandshake);
@@ -700,6 +713,9 @@ export function installAppServices(app: App): void {
       }
     },
   });
+  if (t3WebViewRuntime && 'onUnmount' in app && typeof app.onUnmount === 'function') {
+    app.onUnmount(() => t3WebViewRuntime.dispose());
+  }
   app.provide(LOGOUT_HANDLER_KEY, async () => {
     const authStore = useAuthenticationStore();
     const result = await authService.signOut();
@@ -710,6 +726,7 @@ export function installAppServices(app: App): void {
     }
     if (!result.ok) await runtime.persistToken(null);
     pairingHandshake.disconnect();
+    await t3WebViewRuntime?.port.handleIdentitySwitch(null).catch(() => undefined);
     mobileNotification.reset();
     activeMobileGuestMergeController?.handleIdentityChange();
     await shutdownMobileTaskOffline().catch(() => undefined);
