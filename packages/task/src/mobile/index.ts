@@ -31,3 +31,9 @@ export { TaskPlanController } from '../server/transport/task-plan.controller';
 export { TaskOccurrenceController } from '../server/transport/task-occurrence.controller';
 export { TaskPlan } from '../server/domain/aggregates/task-plan';
 export { TaskOccurrence } from '../server/domain/aggregates/task-occurrence';
+export { createTaskLocalReminderPowerSync } from '../server/infrastructure/task-local-reminder.powersync';
+export type {
+  TaskLocalReminderConsumption,
+  TaskLocalReminderCutoverReader,
+  TaskLocalReminderOptions,
+} from '../server/infrastructure/task-local-reminder.powersync';
