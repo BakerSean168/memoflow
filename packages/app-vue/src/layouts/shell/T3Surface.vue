@@ -19,7 +19,6 @@ const snapshot = ref('');
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let attempts = 0;
 const delays = [100, 250, 500, 1000, 2000];
-let frame = 0;
 let last = '';
 let revision = 0;
 let covering = false;
@@ -130,12 +129,24 @@ function publish() {
       if (current === revision) failure.value = 'AI 页面通信失败';
     });
 }
+let frame = 0;
+let settle: ReturnType<typeof setTimeout> | undefined;
+function flush() {
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0;
+  clearTimeout(settle);
+  settle = undefined;
+  publish();
+}
 function schedule() {
-  if (!frame)
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      publish();
-    });
+  if (frame || settle !== undefined) return;
+  // Chromium suspends animation frames for a hidden or occluded page, and on
+  // macOS the native surface that covers the shell is itself enough to stop
+  // them. Publishing only from `requestAnimationFrame` therefore never reports
+  // bounds there. Keep the frame for coalescing, but never depend on one
+  // arriving.
+  frame = requestAnimationFrame(flush);
+  settle = setTimeout(flush, 100);
 }
 function coverChat() {
   if (!active || covering) return;
@@ -245,6 +256,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   hide();
   cancelAnimationFrame(frame);
+  frame = 0;
+  clearTimeout(settle);
+  settle = undefined;
   resize?.disconnect();
   overlays?.disconnect();
   window.removeEventListener('resize', schedule);

@@ -81,7 +81,16 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
   let closeFailure: unknown = null;
 
   try {
-    const args = ['--disable-gpu', '--disable-dev-shm-usage', '--lang=zh-CN'];
+    // `--enable-logging=stderr` keeps Chromium's own diagnostics next to the
+    // app log in the failure artifact: the macOS providers-surface failure in
+    // #1929 left no renderer or main-process trail at all, so the next run has
+    // to explain itself instead of only timing out.
+    const args = [
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--enable-logging=stderr',
+      '--lang=zh-CN',
+    ];
     if (process.platform === 'linux') {
       // `electron-builder --dir` produces an unpacked tree owned by the CI user,
       // so chrome-sandbox cannot have the root:root / 4755 permissions it gets
