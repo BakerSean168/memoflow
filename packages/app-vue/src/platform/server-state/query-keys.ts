@@ -205,9 +205,19 @@ export const routineUpcomingQueryKeys = {
     [...routineUpcomingQueryKeys.identity(identityScope), 'range', start, end, limit] as const,
 };
 
+/**
+ * Identity-scoped Label catalog key (#1689 F1-b).
+ * 身份作用域的标签目录查询键（#1689 F1-b）。
+ */
+export const labelCatalogQueryKeys = {
+  all: ['server-state', 'label-catalog'] as const,
+  identity: (identityScope: string) => [...labelCatalogQueryKeys.all, identityScope] as const,
+};
+
 /** Type alias so the frozen key shape stays importable for dispatcher typing. */
 export type NotificationQueryKeys = typeof notificationQueryKeys;
 export type TaskPlanQueryKeys = typeof taskPlanQueryKeys;
+export type LabelCatalogQueryKeys = typeof labelCatalogQueryKeys;
 
 /** Type guard for identity-scoped server-state keys owned by this renderer. */
 export function isServerStateQueryKey(key: QueryKey | readonly unknown[]): boolean {
@@ -223,6 +233,7 @@ export function isServerStateQueryKey(key: QueryKey | readonly unknown[]): boole
       'goal-home',
       'recent-knowledge',
       'routine-upcoming',
+      'label-catalog',
     ].includes(String(key[1]))
   );
 }

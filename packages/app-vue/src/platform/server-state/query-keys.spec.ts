@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   canonicalizeNotificationListQuery,
   canonicalizeTaskPlanListQuery,
+  isServerStateQueryKey,
+  labelCatalogQueryKeys,
   notificationQueryKeys,
   taskPlanQueryKeys,
 } from './query-keys';
@@ -203,5 +205,20 @@ describe('canonicalizeTaskPlanListQuery', () => {
     const a = canonicalizeTaskPlanListQuery({ status: ['Active', 'Paused'] });
     const b = canonicalizeTaskPlanListQuery({ status: ['Paused', 'Active'] });
     expect(a).toEqual(b);
+  });
+});
+
+describe('labelCatalogQueryKeys (#1689 F1-b)', () => {
+  it('scopes the label catalog to the identity and participates in server-state keys', () => {
+    expect(labelCatalogQueryKeys.all).toEqual(['server-state', 'label-catalog']);
+    expect(labelCatalogQueryKeys.identity('id-1')).toEqual([
+      'server-state',
+      'label-catalog',
+      'id-1',
+    ]);
+    expect(labelCatalogQueryKeys.identity('id-1')).not.toEqual(
+      labelCatalogQueryKeys.identity('id-2'),
+    );
+    expect(isServerStateQueryKey(labelCatalogQueryKeys.identity('id-1'))).toBe(true);
   });
 });

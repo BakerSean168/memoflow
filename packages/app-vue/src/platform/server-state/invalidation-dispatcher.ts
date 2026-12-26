@@ -19,6 +19,7 @@
 import type { QueryClient, QueryKey } from '@tanstack/vue-query';
 import {
   goalHomeQueryKeys,
+  labelCatalogQueryKeys,
   notificationQueryKeys,
   plannerOwnerQueryKeys,
   recentKnowledgeQueryKeys,
@@ -57,6 +58,13 @@ export type ServerStateInvalidation =
     }
   | {
       target: 'goal-home';
+      identityScope: string;
+      source: 'mutation' | 'powersync' | 'reconnect';
+      entityId?: string;
+      dedupeKey?: string;
+    }
+  | {
+      target: 'label-catalog';
       identityScope: string;
       source: 'mutation' | 'powersync' | 'reconnect';
       entityId?: string;
@@ -189,6 +197,11 @@ export function createServerStateInvalidationDispatcher(
 
   function intentKeys(intent: ServerStateInvalidation): QueryKey[] {
     if (intent.target === 'notification') return notificationIntentKeys(intent);
+    if (intent.target === 'label-catalog') {
+      // One identity-scoped catalog; label or link table changes go stale it.
+      // 身份作用域的单一标签目录；标签或其关联表变更后整段目录失效。
+      return [labelCatalogQueryKeys.identity(intent.identityScope)];
+    }
     if (intent.target === 'goal-home') {
       // Goal date markers are a second copied projection of the same owner
       // facts; the Planner goals cache must go stale with the summary.
@@ -312,6 +325,7 @@ export function createServerStateInvalidationDispatcher(
         goalHomeQueryKeys.identity,
         recentKnowledgeQueryKeys.identity,
         routineUpcomingQueryKeys.identity,
+        labelCatalogQueryKeys.identity,
       ]) {
         queryClient.removeQueries({ queryKey: key(identityScope) });
       }

@@ -488,10 +488,13 @@ const goalService = createOfflineService(
   () => getMobileTaskOfflineRuntime()?.goalClient,
 );
 
-const labelService = createLazyService(async () => {
-  const { createLabelHttpClient } = await import('@memoflow/label/client');
-  return createLabelHttpClient(getResultHttpClient());
-});
+const labelService = createOfflineService(
+  async () => {
+    const { createLabelHttpClient } = await import('@memoflow/label/client');
+    return createLabelHttpClient(getResultHttpClient());
+  },
+  () => getMobileTaskOfflineRuntime()?.labelClient,
+);
 
 const goalKnowledgeService = createLazyService(async () => {
   const { createGoalKnowledgeHttpClient } = await import('@memoflow/relation/client');

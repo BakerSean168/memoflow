@@ -31,8 +31,23 @@ import type { composeRoutine } from './compose-routine';
 import type { composeGoal } from './compose-goal';
 import type { composeSchedule } from './compose-schedule';
 import type { composeNotification } from './compose-notification';
+import type { composeLabel } from './compose-label';
 import { boundIdentity } from './offline-context';
 import { createOfflineTaskClient } from './offline-task-client';
+
+/** Tables whose committed rows change the identity-scoped Label catalog (#1689 F1-b). */
+export const LABEL_WATCH_TABLES = ['labels', 'goal_labels', 'task_labels'] as const;
+
+/**
+ * Watch SQL per label table. The link tables carry no timestamp columns, so
+ * their projection selects the tracked business-key columns instead.
+ * 每个 Label 表的监听 SQL；关联表没有时间戳列，投影选取业务键列。
+ */
+export function labelWatchSql(table: (typeof LABEL_WATCH_TABLES)[number]): string {
+  return table === 'labels'
+    ? 'SELECT id, name, updated_at FROM labels ORDER BY id'
+    : `SELECT ${table === 'goal_labels' ? 'goal_id' : 'task_plan_id'}, label_id FROM ${table} ORDER BY id`;
+}
 
 export interface MobileTaskStartupTiming {
   readonly dbFilename: string;
@@ -66,6 +81,7 @@ export interface MobileTaskOfflineRuntime {
   readonly routineClient?: ReturnType<typeof composeRoutine>['client'];
   readonly scheduleClient?: Awaited<ReturnType<typeof composeSchedule>>['client'];
   readonly notificationClient?: Awaited<ReturnType<typeof composeNotification>>['client'];
+  readonly labelClient?: Awaited<ReturnType<typeof composeLabel>>['client'];
   readonly taskInstance: TaskModuleInstance;
   readonly startupTiming: MobileTaskStartupTiming;
   isConnected(): boolean;
@@ -268,6 +284,7 @@ export async function initMobileTaskOffline(
   let schedule: Awaited<ReturnType<typeof composeSchedule>> | undefined;
   let notification: Awaited<ReturnType<typeof composeNotification>> | undefined;
   let linkage: ReturnType<typeof composeTaskGoal> | undefined;
+  let label: Awaited<ReturnType<typeof composeLabel>> | undefined;
 
   const invalidate = (
     target:
@@ -276,7 +293,8 @@ export async function initMobileTaskOffline(
       | 'goal-home'
       | 'routine-upcoming'
       | 'schedule-calendar'
-      | 'notification',
+      | 'notification'
+      | 'label-catalog',
     source: 'powersync' | 'reconnect' | 'mutation',
   ) => {
     const state = getWebServerStateRuntime();
@@ -301,7 +319,7 @@ export async function initMobileTaskOffline(
   const watchAbort = new AbortController();
   const startWatch = (
     sql: string,
-    module: 'task' | 'goal' | 'schedule' | 'notification' = 'task',
+    module: 'task' | 'goal' | 'schedule' | 'notification' | 'label' = 'task',
   ) => {
     void (async () => {
       let first = true;
@@ -317,6 +335,7 @@ export async function initMobileTaskOffline(
               invalidate('goal-home', 'powersync');
               goal?.scheduleDetailRefresh();
             } else if (module === 'schedule') invalidate('schedule-calendar', 'powersync');
+            else if (module === 'label') invalidate('label-catalog', 'powersync');
             else {
               invalidate('notification', 'powersync');
               if (sql.includes('FROM notifications')) void notification?.tick();
@@ -351,6 +370,7 @@ export async function initMobileTaskOffline(
         routine?.reconnect();
         if (schedule) invalidate('schedule-calendar', 'reconnect');
         if (notification) invalidate('notification', 'reconnect');
+        if (label) invalidate('label-catalog', 'reconnect');
       } catch (error) {
         connected = false;
         warn('sync connect failed; local database stays available', error);
@@ -470,6 +490,21 @@ export async function initMobileTaskOffline(
     warn('Routine offline initialization failed; existing modules remain available', cause);
   }
 
+  // #1689 F1-b：Label 离线装配与目录/关联表监听。局部初始化失败只降级 Label 域，
+  // 不拖垮 Task/Goal/Schedule/Notification/Routine 五个核心域；访客禁止 HTTP 回退。
+  try {
+    const { composeLabel } = await import('./compose-label');
+    label = await composeLabel(electronDb, { now: () => Date.now() }, identityScope, requestSync);
+  } catch (cause) {
+    label = undefined;
+    warn('Label offline initialization failed; existing modules remain available', cause);
+  }
+  if (label) {
+    for (const table of LABEL_WATCH_TABLES) {
+      startWatch(labelWatchSql(table), 'label');
+    }
+  }
+
   const onForegroundChange = (isActive: boolean) => {
     const next = isActive;
     if (next === foreground) return;
@@ -549,6 +584,7 @@ export async function initMobileTaskOffline(
     routineClient: routine?.client,
     scheduleClient: schedule?.client,
     notificationClient: notification?.client,
+    labelClient: label?.client,
     taskInstance,
     startupTiming,
     isConnected: () => connected,
@@ -593,12 +629,16 @@ export async function initMobileTaskOffline(
           schedule?.dispose();
         } finally {
           try {
-            goal?.dispose();
+            label?.dispose();
           } finally {
             try {
-              await taskInstance.dispose();
+              goal?.dispose();
             } finally {
-              await db.close();
+              try {
+                await taskInstance.dispose();
+              } finally {
+                await db.close();
+              }
             }
           }
         }
