@@ -6,9 +6,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { AIChannels } from '@memoflow/desktop-contracts';
 import {
   clipBounds,
+  READINESS_STABLE_MS,
   registerT3ProfileIpc,
   t3ProfilePartition,
-  workspaceReadiness,
+  workspaceReadinessScript,
 } from './t3-profile-ipc';
 
 let viewConfigs: Array<{ partition?: string }> = [];
@@ -46,7 +47,7 @@ function createPageWebContents(session: ReturnType<typeof createSession>) {
       isEmpty: () => false,
       toDataURL: () => 'data:image/png;base64,AA==',
     })),
-    executeJavaScript: vi.fn(async () => true),
+    executeJavaScript: vi.fn(async () => ({ ready: true, state: 'laid-out', samples: 8 })),
   });
 }
 function createSession() {
@@ -159,41 +160,68 @@ function fakeClock() {
   };
 }
 
+type ReadinessOutcome = { ready: boolean; state: string; samples: number };
+
 /**
- * Drives the real page-side readiness probe against a fake DOM whose workspace
+ * The fake page DOM the readiness gate runs against: a workspace mount that
+ * reports one box per sample, inside a document of the given viewport size.
+ */
+function readinessContext(
+  samples: Array<{ width: number; height: number } | null>,
+  viewport = { clientWidth: 900, clientHeight: 640 },
+  setters?: {
+    setTimeout: (run: () => void, delay?: number) => number;
+    clearTimeout: (id?: number) => void;
+  },
+) {
+  let index = 0;
+  return {
+    document: {
+      getElementById: () => null,
+      documentElement: viewport,
+      querySelector: () => {
+        const sample = samples[Math.min(index, samples.length - 1)] ?? null;
+        index += 1;
+        return sample
+          ? {
+              isConnected: true,
+              getClientRects: () => [sample],
+              getBoundingClientRect: () => sample,
+            }
+          : null;
+      },
+    },
+    setTimeout: setters?.setTimeout ?? setTimeout,
+    clearTimeout: setters?.clearTimeout ?? clearTimeout,
+  };
+}
+
+/**
+ * Drives the real page-side readiness script — the exact string `prepare()`
+ * evaluates, including its self-invocation — against a fake DOM whose workspace
  * mount reports the given boxes, one per sample.
  */
-async function runReadiness(samples: Array<{ width: number; height: number } | null>) {
-  let index = 0;
+async function runReadiness(
+  samples: Array<{ width: number; height: number } | null>,
+  viewport = { clientWidth: 900, clientHeight: 640 },
+) {
   const clock = fakeClock();
   const promise = runInNewContext(
-    workspaceReadiness('[data-workspace-area="settings"]') + '\nreadiness;',
-    {
-      document: {
-        getElementById: () => null,
-        querySelector: () => {
-          const sample = samples[Math.min(index, samples.length - 1)] ?? null;
-          index += 1;
-          return sample ? { getBoundingClientRect: () => sample } : null;
-        },
-      },
-      setTimeout: clock.setTimeout,
-      clearTimeout: clock.clearTimeout,
-      JSON,
-    },
-  ) as Promise<boolean>;
-  let ready: boolean | undefined;
+    workspaceReadinessScript('[data-workspace-area="settings"]'),
+    readinessContext(samples, viewport, clock),
+  ) as Promise<ReadinessOutcome>;
+  let outcome: ReadinessOutcome | undefined;
   void promise.then(
     (value) => {
-      ready ??= value;
+      outcome ??= value;
     },
     () => {
-      ready ??= false;
+      outcome ??= { ready: false, state: 'rejected', samples: 0 };
     },
   );
   await clock.drain();
-  if (ready === undefined) throw new Error('readiness probe did not settle');
-  return { ready, elapsed: clock.now() };
+  if (outcome === undefined) throw new Error('readiness probe did not settle');
+  return { ...outcome, elapsed: clock.now() };
 }
 describe('T3 native view', () => {
   it('reports a pending main window without opening a session', async () => {
@@ -629,6 +657,18 @@ describe('T3 native view', () => {
     // latches on the first moment the workspace node exists and shows the view
     // over a document that immediately drops it again (#1929).
     expect((await runReadiness([{ width: 900, height: 640 }, null])).ready).toBe(false);
+    // Same trap when the mount survives a few samples and is dropped later:
+    // agreeing samples alone are not enough, the mount has to hold.
+    expect(
+      (
+        await runReadiness([
+          { width: 900, height: 640 },
+          { width: 900, height: 640 },
+          { width: 900, height: 640 },
+          null,
+        ])
+      ).ready,
+    ).toBe(false);
     // A mounted but collapsed workspace must not count as ready either: the
     // native view would be positioned over a zero-size slot.
     expect((await runReadiness([{ width: 0, height: 640 }])).ready).toBe(false);
@@ -637,7 +677,39 @@ describe('T3 native view', () => {
       { width: 900, height: 640 },
     ]);
     expect(stable.ready).toBe(true);
-    expect(stable.elapsed).toBeGreaterThanOrEqual(50);
+    expect(stable.state).toBe('laid-out');
+    expect(stable.elapsed).toBeGreaterThanOrEqual(READINESS_STABLE_MS);
+    // A hidden view may report no document size at all. The box is unmeasurable
+    // there and must not be mistaken for a collapsed workspace; the attached,
+    // laid-out mount is the only evidence available before the view is shown.
+    const hidden = await runReadiness([{ width: 0, height: 0 }], {
+      clientWidth: 0,
+      clientHeight: 0,
+    });
+    expect(hidden.ready).toBe(true);
+    expect(hidden.state).toBe('unmeasured');
+  });
+  it('runs the readiness gate it builds for the page', () => {
+    // #1931 shipped `(() => { ... })`: the gate was only *defined*, so
+    // `executeJavaScript` could not return it, `prepare()` threw and no native
+    // surface was ever shown on any platform (Nightly run 52002636895).
+    const gate = runInNewContext(
+      workspaceReadinessScript('[data-workspace-area="settings"]'),
+      readinessContext([{ width: 900, height: 640 }], undefined, fakeClock()),
+    ) as { then?: unknown };
+    expect(typeof gate.then).toBe('function');
+  });
+  it('sizes the hidden native view to its slot before waiting for the workspace', async () => {
+    // The gate measures the workspace node, so the still-hidden view has to
+    // occupy the slot it will be shown in: an unsized view has a 0×0 document,
+    // where every box measures zero.
+    const { send, pages } = fixture();
+    await send({ surface: 'providers' });
+    const page = pages[0]![0];
+    expect(page.setBounds.mock.calls[0]![0]).toEqual({ x: 10, y: 50, width: 620, height: 550 });
+    expect(page.setBounds.mock.invocationCallOrder[0]).toBeLessThan(
+      page.webContents.executeJavaScript.mock.invocationCallOrder[0]!,
+    );
   });
   it('reports a wedged or crashed T3 renderer for the surface that owns it', async () => {
     const { send, pages } = fixture();
