@@ -1,3 +1,4 @@
+import { t3WebBridge } from './t3-web-bridge.mjs';
 import { referencePlugin } from './reference-overlay.mjs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -42,7 +43,7 @@ const { build: buildWeb } = await import(pathToFileURL(vitePath).href);
 const previous = process.cwd();
 try {
   process.chdir(web);
-  await buildWeb({ root: web, plugins: [referencePlugin(web)] });
+  await buildWeb({ root: web, plugins: [referencePlugin(web), t3WebBridge(web)] });
 } finally {
   process.chdir(previous);
 }

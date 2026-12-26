@@ -1,0 +1,104 @@
+import path from 'node:path';
+
+// env.ts uses the mere presence of desktopBridge to enable the entire desktop runtime.
+// Keep Web mode and opt in only at these pinned call sites. Remote browsers retain Web defaults.
+export function t3WebBridge(web) {
+  const files = new Map();
+  function edit(file, ...changes) {
+    const id = path.join(web, 'src', file).replaceAll('\\', '/');
+    files.set(id, changes);
+  }
+  const bridge = '(window.memoFlowT3 ?? window.desktopBridge)';
+  edit(
+    'localApi.ts',
+    [
+      'if (!window.desktopBridge) return null;',
+      'if (window.memoFlowT3) return window.memoFlowT3.pickFolder(options); if (!window.desktopBridge) return null;',
+    ],
+    [
+      'if (window.desktopBridge) {\n          const opened = await window.desktopBridge.openExternal(url);',
+      'if (' + bridge + ') {\n          const opened = await ' + bridge + '.openExternal(url);',
+    ],
+    [
+      'return readBrowserClientSettings();',
+      'return (await window.memoFlowT3?.getClientSettings()) ?? readBrowserClientSettings();',
+    ],
+    [
+      'writeBrowserClientSettings(settings);',
+      'await window.memoFlowT3?.setClientSettings(settings); writeBrowserClientSettings(settings);',
+    ],
+  );
+  edit(
+    'connection/storage.ts',
+    [
+      'const bridge = window.desktopBridge;',
+      'const bridge = window.memoFlowT3?.catalog ?? window.desktopBridge;',
+    ],
+    [
+      'catch: (cause) => catalogError("load", cause),\n      }),\n      write:',
+      'catch: (cause) => catalogError("load", cause),\n      }).pipe(Effect.flatMap(raw => raw === null && window.memoFlowT3 ? readDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY).pipe(Effect.map(value => typeof value === "string" ? value : null)) : Effect.succeed(raw))),\n      write:',
+    ],
+  );
+  edit('environments/primary/auth.ts', [
+    'const bootstrapCredential = urlCredential ?? getDesktopBootstrapCredential();',
+    `if (!urlCredential && window.memoFlowT3 && await window.memoFlowT3.refreshSession()) {
+    await waitForAuthenticatedSessionAfterBootstrap();
+    return { status: "authenticated" };
+  }
+  const bootstrapCredential = urlCredential ?? getDesktopBootstrapCredential();`,
+  ]);
+  edit('components/CommandPalette.tsx', [
+    'window.desktopBridge !== undefined;',
+    bridge + ' !== undefined;',
+  ]);
+  edit(
+    'components/chat/ChatComposer.tsx',
+    ['window.desktopBridge?.pickFolder', bridge + '?.pickFolder'],
+    [
+      'isDesktopRenderer: window.desktopBridge !== undefined,',
+      'isDesktopRenderer: ' + bridge + ' !== undefined,',
+    ],
+  );
+  edit('components/settings/ProjectSettingsPanel.tsx', [
+    'window.desktopBridge?.pickProjectFavicon',
+    bridge + '?.pickProjectFavicon',
+  ]);
+  edit('components/settings/ThemeImportDialog.tsx', [
+    'const bridge = window.desktopBridge;',
+    'const bridge = ' + bridge + ';',
+  ]);
+  edit('connection/platform.ts', [
+    'window.desktopBridge?.onSystemResume',
+    bridge + '?.onSystemResume',
+  ]);
+  edit('threadNotifications.ts', [
+    'const bridge = window.desktopBridge;',
+    'const bridge = ' + bridge + ';',
+  ]);
+  edit(
+    'useNativeFileDrag.ts',
+    ['window.desktopBridge?.startFileDrag ===', bridge + '?.startFileDrag ==='],
+    ['await window.desktopBridge?.startFileDrag', 'await ' + bridge + '?.startFileDrag'],
+    [
+      'import { hostEnvironmentIdAtom }',
+      'import { primaryEnvironmentIdAtom, hostEnvironmentIdAtom }',
+    ],
+    [
+      'useAtomValue(hostEnvironmentIdAtom)',
+      'useAtomValue(window.memoFlowT3 ? primaryEnvironmentIdAtom : hostEnvironmentIdAtom)',
+    ],
+  );
+  return {
+    name: 'memoflow-t3-web-bridge',
+    enforce: 'pre',
+    transform(source, id) {
+      const changes = files.get(id);
+      if (!changes) return;
+      for (const [from, to] of changes) {
+        if (source.split(from).length !== 2) throw new Error('T3 bridge drift: ' + id + ' ' + from);
+        source = source.replace(from, () => to);
+      }
+      return source;
+    },
+  };
+}

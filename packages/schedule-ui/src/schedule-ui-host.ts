@@ -75,6 +75,12 @@ export interface FetchRoutineUpcomingCachedOptions {
  * {@link PlatformRendererHost}; this port only declares the Schedule slots.
  */
 export interface ScheduleUiHost extends PlatformRendererHost {
+  localReminder?: () =>
+    | {
+        enabled(id: string): boolean;
+        setEnabled(id: string, enabled: boolean): Promise<boolean>;
+      }
+    | undefined;
   SCHEDULE_SERVICE_KEY: InjectionKey<ScheduleClientPort>;
   GOAL_SERVICE_KEY: InjectionKey<ScheduleGoalPort>;
   ROUTINE_SERVICE_KEY: InjectionKey<RoutineUpcomingSourcePort>;

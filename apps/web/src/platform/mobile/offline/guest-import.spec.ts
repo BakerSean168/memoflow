@@ -308,6 +308,23 @@ describe('guest export and import', () => {
     expect(second.skippedCount).toBe(10);
     expect(second.copiedCount).toBe(10);
 
+    const rebuilt = createFakeTargetDb();
+    const restored = await importGuestDataToTarget({
+      exportSnapshot,
+      targetDb: rebuilt.targetDb,
+      journal: first.journal,
+      getCurrentIdentityId: () => TARGET_ID,
+    });
+    expect(restored.status).not.toBe('failed');
+    expect(rebuilt.store).toEqual(store);
+    const wrongGuest = await importGuestDataToTarget({
+      exportSnapshot,
+      targetDb,
+      journal: { ...journal, sourceIdentityId: 'local-guest:other' },
+      getCurrentIdentityId: () => TARGET_ID,
+    });
+    expect(wrongGuest.errorCode).toBe('INVALID_SOURCE_IDENTITY');
+
     const freshReplay = await importGuestDataToTarget({
       exportSnapshot,
       targetDb,

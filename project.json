@@ -161,7 +161,7 @@
         "{workspaceRoot}/tools/runtime/t3/**/*"
       ],
       "options": {
-        "command": "node --test tools/agent-skills/validate-local-deploy/scripts/image-freshness.spec.mjs tools/docker/local-compose.env-shadow.spec.mjs tools/runtime/load-profiles.spec.mjs tools/runtime/host-dev-env.spec.mjs tools/runtime/t3/reference-message.test.mjs tools/runtime/t3/node-dist.test.mjs tools/runtime/t3/pairing-adapter.test.mjs tools/runtime/t3/mobile-relay.test.mjs tools/runtime/t3/mobile-web-session.test.mjs tools/runtime/t3/mobile-web-access.test.mjs"
+        "command": "node --test tools/agent-skills/validate-local-deploy/scripts/image-freshness.spec.mjs tools/docker/local-compose.env-shadow.spec.mjs tools/runtime/load-profiles.spec.mjs tools/runtime/host-dev-env.spec.mjs tools/runtime/t3/reference-message.test.mjs tools/runtime/t3/t3-web-bridge.test.mjs tools/runtime/t3/node-dist.test.mjs tools/runtime/t3/pairing-adapter.test.mjs tools/runtime/t3/mobile-relay.test.mjs tools/runtime/t3/mobile-web-session.test.mjs tools/runtime/t3/mobile-web-access.test.mjs"
       }
     },
     "local-registry": {

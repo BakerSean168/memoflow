@@ -28,9 +28,9 @@ import {
 import {
   createGuestMergeOperationId,
   createInitialGuestMergeRecord,
-  getGuestMergeRecord,
+  getGuestMergeRecord as readRecord,
   guestMergePairKey,
-  upsertGuestMergeRecord,
+  upsertGuestMergeRecord as writeRecord,
   type GuestMergeJournalRecord,
 } from './guest-merge-journal';
 import {
@@ -50,6 +50,7 @@ export interface MobileGuestMergeControllerOptions {
   readonly isAuthenticated: () => boolean;
   readonly getTargetIdentityId: () => string | null;
   readonly getTargetAccountLabel: () => string;
+  readonly getTargetDatabase?: () => string | undefined;
   readonly getTargetDb: () => GuestImportTargetDb | null;
   readonly getSyncState?: () => Promise<GuestImportSyncState>;
   readonly requestSync?: (reason: string) => void;
@@ -102,6 +103,14 @@ function shouldKeepEntryPoint(record: GuestMergeJournalRecord): boolean {
 export function createMobileGuestMergeController(
   options: MobileGuestMergeControllerOptions,
 ): MobileGuestMergeController {
+  // Bind once on first use, after SQLite opens. An in-flight checkpoint must never
+  // be redirected to a different database during logout or a server switch.
+  let database: string | undefined;
+  const targetDatabase = () => (database ??= options.getTargetDatabase?.());
+  const getGuestMergeRecord = (source: string, target: string, storage?: Storage) =>
+    readRecord(source, target, storage, targetDatabase());
+  const upsertGuestMergeRecord = (record: GuestMergeJournalRecord, storage?: Storage) =>
+    writeRecord(record, storage, targetDatabase());
   const now = options.now ?? (() => new Date());
   const readGuestExport =
     options.readGuestExport ??

@@ -15,6 +15,7 @@ import {
 import { buildRoutineOccurrenceKey } from '../../domain/routine/next-eligible-occurrence';
 import {
   temporaryOverrideAllowsExecution,
+  nextWallClockOccurrence,
   wallClockOccurrencesBetween,
   type ElapsedTrigger,
   type RoutineTemporaryOverride,
@@ -106,6 +107,8 @@ export interface CreateDurableLocalRoutineRuntimeOptions {
   /** Host sink for per-definition and whole-sweep failures. Defaults to console.error. */
   readonly onScanFailure?: (failure: DurableLocalRoutineScanFailure) => void;
   readonly recurrenceEngine?: RecurrenceEnginePort;
+  /** Optional background presentation plan. Does not materialize future occurrences. */
+  readonly onUpcomingRoutines?: (items: readonly { routineId: string; at: number }[]) => void;
   readonly sweepParticipants?: readonly DurableLocalSweepParticipant[];
   readonly now?: () => number;
   /** Compensation sweep that also recovers after system sleep. */
@@ -654,13 +657,19 @@ export function createDurableLocalRoutineRuntime(
    */
   const nextRoutineDueAt = (at: number): number | null => {
     let next: number | null = null;
+    const upcoming = new Map<string, number>();
+    let currentId = '';
     const consider = (candidate: number | null | undefined): void => {
       if (candidate == null || !Number.isFinite(candidate) || candidate <= at) return;
+      if (options.onUpcomingRoutines && candidate < (upcoming.get(currentId) ?? Infinity)) {
+        upcoming.set(currentId, candidate);
+      }
       if (next === null || candidate < next) next = candidate;
     };
     for (const registration of registrations.values()) {
       try {
         if (!eligible(registration.gates, asInstant(at))) continue;
+        currentId = registration.routineId;
         const lane = laneKey(registration.identityId, registration.routineId);
         for (const entry of deferredOpenOccurrences.values()) {
           if (entry.laneKey === lane && !emittedPresentationKeys.has(entry.occurrenceKey)) {
@@ -689,7 +698,32 @@ export function createDurableLocalRoutineRuntime(
           }
           continue;
         }
-        if (registration.trigger.type !== 'Elapsed') continue;
+        if (registration.trigger.type === 'WallClock') {
+          if (options.onUpcomingRoutines && registration.activatedAt != null) {
+            const from = Math.max(at + 1, registration.activatedAt);
+            const time = nextWallClockOccurrence(
+              engine,
+              registration.trigger,
+              asInstant(from),
+              true,
+            );
+            if (time != null) {
+              const key = buildRoutineOccurrenceKey(currentId, time);
+              if (
+                !registration.occurrences.some((item) => item.occurrenceKey === key) &&
+                registration.gates.temporaryOverride?.snoozeOccurrence?.occurrenceKey !== key &&
+                !isBlockedByOverride(
+                  registration.gates.temporaryOverride ?? null,
+                  Number(time),
+                  key,
+                )
+              ) {
+                consider(Number(time));
+              }
+            }
+          }
+          continue;
+        }
         const plan = computeDurableElapsedNextOccurrence({
           scheduleRevision: registration.scheduleRevision,
           routineId: registration.routineId,
@@ -708,6 +742,7 @@ export function createDurableLocalRoutineRuntime(
         });
       }
     }
+    options.onUpcomingRoutines?.([...upcoming].map(([routineId, at]) => ({ routineId, at })));
     return next;
   };
 

@@ -1,7 +1,7 @@
 /**
  * Persistent journal for mobile guest-to-account data merge (#1689 / #1690 E2-b).
  *
- * Stores ONLY non-secret metadata scoped per `(sourceIdentityId, targetIdentityId)`:
+ * Stores ONLY non-secret metadata scoped per target database and `(sourceIdentityId, targetIdentityId)`:
  * decision, operation ID, phase, completed tables, deterministic source→target
  * ID map (for idempotent skip & FK preservation), counts, pending items and last
  * failure metadata. Never stores tokens, pairing credentials or row payloads.
@@ -260,21 +260,31 @@ export function saveGuestMergeJournal(journal: GuestMergeJournalStore, storage?:
   }
 }
 
+function journalKey(source: string, target: string, database?: string): string {
+  return database ? JSON.stringify([database, source, target]) : guestMergePairKey(source, target);
+}
+
 export function getGuestMergeRecord(
   sourceIdentityId: string,
   targetIdentityId: string,
   storage?: Storage,
+  database?: string,
 ): GuestMergeJournalRecord | null {
   const journal = loadGuestMergeJournal(storage);
-  return journal.records[guestMergePairKey(sourceIdentityId, targetIdentityId)] ?? null;
+  const record = journal.records[journalKey(sourceIdentityId, targetIdentityId, database)];
+  return record?.sourceIdentityId === sourceIdentityId &&
+    record.targetIdentityId === targetIdentityId
+    ? record
+    : null;
 }
 
 export function upsertGuestMergeRecord(
   record: GuestMergeJournalRecord,
   storage?: Storage,
+  database?: string,
 ): GuestMergeJournalRecord {
   const journal = loadGuestMergeJournal(storage);
-  const key = guestMergePairKey(record.sourceIdentityId, record.targetIdentityId);
+  const key = journalKey(record.sourceIdentityId, record.targetIdentityId, database);
   const next: GuestMergeJournalStore = {
     schemaVersion: GUEST_MERGE_JOURNAL_SCHEMA_VERSION,
     records: {

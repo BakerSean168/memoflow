@@ -6,7 +6,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
  * - `remote`  (default): the WebView loads the hosted MemoFlow web app, with
  *               same-origin cookies, `/api/v1/*`, AI SSE streaming and
  *               notification EventSource working without server changes.
- * - `bundled`: the WebView loads the `apps/web/dist` copy synced into the APK
+ * - `bundled`: the WebView loads the `dist/apps/web` copy synced into the APK
  *               (`https://localhost`). See docs/build.md for API/CORS caveats.
  *
  * Switch with `CAPACITOR_MODE=bundled|remote` (see scripts/cap-sync.mjs).

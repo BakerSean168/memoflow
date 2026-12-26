@@ -10,7 +10,7 @@
  * directory and re-runs the release safety check on the generated config.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 const mode = process.argv[2] === 'remote' ? 'remote' : 'bundled';
@@ -49,6 +49,8 @@ if (!capacitorCli) {
 }
 
 console.log(`[cap-sync] CAPACITOR_MODE=${mode}`);
+// Remote sync can run before a web build, when Capacitor skips the asset copy.
+mkdirSync(path.join(appDir, 'android/app/src/main/assets'), { recursive: true });
 const result = spawnSync(process.execPath, [capacitorCli, 'sync', 'android'], {
   cwd: appDir,
   stdio: 'inherit',

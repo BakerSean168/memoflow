@@ -63,6 +63,19 @@
         </AlertDescription>
       </Alert>
 
+      <label v-if="reminder" class="flex min-h-11 items-center justify-between gap-3 text-sm">
+        {{ t('schedule.eventDetail.localReminder') }}
+        <Checkbox
+          class="size-5"
+          :aria-label="t('schedule.eventDetail.localReminder')"
+          :model-value="enabled"
+          :disabled="saving"
+          @update:model-value="toggleReminder($event === true)"
+        />
+      </label>
+      <p v-if="reminderError" role="alert" class="text-sm text-destructive">
+        {{ t('schedule.eventDetail.reminderUnavailable') }}
+      </p>
       <slot name="owner-content" :event="event" />
 
       <p
@@ -147,7 +160,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { createReusableTemplate } from '@vueuse/core';
 import { useScheduleUiHost } from '../schedule-ui-host';
 import { useI18n } from 'vue-i18n';
@@ -156,6 +169,7 @@ import {
   Alert,
   AlertDescription,
   Button,
+  Checkbox,
   Dialog,
   Sheet,
   SheetContent,
@@ -224,4 +238,36 @@ const statusLabel = computed(() =>
 );
 
 const isScheduleEntry = computed(() => props.event?.sourceType === 'schedule');
+const reminder = computed(() => {
+  const event = props.event;
+  if (!props.open || event?.sourceType !== 'schedule' || event.allDay || event.start <= Date.now())
+    return undefined;
+  const port = scheduleHost.localReminder?.();
+  return port && { port, id: event.sourceId };
+});
+const enabled = ref(false);
+const saving = ref(false);
+const reminderError = ref(false);
+watch(
+  reminder,
+  (current) => {
+    enabled.value = current?.port.enabled(current.id) ?? false;
+    reminderError.value = false;
+  },
+  { immediate: true },
+);
+async function toggleReminder(requested: boolean) {
+  const current = reminder.value;
+  if (!current || saving.value) return;
+  saving.value = true;
+  try {
+    const ok = await current.port.setEnabled(current.id, requested);
+    if (current === reminder.value) {
+      enabled.value = current.port.enabled(current.id);
+      reminderError.value = !ok;
+    }
+  } finally {
+    saving.value = false;
+  }
+}
 </script>

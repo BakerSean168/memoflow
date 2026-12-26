@@ -106,6 +106,7 @@ import {
 } from './mobile/notifications/native';
 import { createNotificationPermissionController } from './mobile/notifications/permission';
 import { createMobileNotificationPresentation } from './mobile/notifications/presentation';
+import { readGuestProfile as readNotificationGuest } from './mobile/guest-profile';
 import { setMobileNotificationHost } from './mobile/notifications/delivery';
 import { getMobileTaskOfflineRuntime, shutdownMobileTaskOffline } from './mobile/offline/runtime';
 import {
@@ -424,6 +425,11 @@ export function installMobileNotificationPort(
   app: Pick<App, 'provide'>,
   options: InstallMobileNotificationPortOptions,
 ): InstalledMobileNotificationHandle {
+  const runtime = getWebRuntime();
+  if (runtime.mode === 'bundled' && runtime.selection.kind === 'guest') {
+    const guest = readNotificationGuest();
+    options = { ...options, getIdentityId: () => guest?.identityId ?? null };
+  }
   const bridge =
     options.bridge ?? resolveNativeNotificationBridgeFromCapacitor(getCapacitorGlobal());
   const permissionController = createNotificationPermissionController({ bridge });
@@ -562,6 +568,7 @@ let activeMobileGuestMergeController: MobileGuestMergeController | null = null;
 /** Independent DI factory for mobile guest-to-account merge (#1689 / #1690 E2-b). */
 export function installMobileGuestMerge(app: Pick<App, 'provide'>): MobileGuestMergeController {
   const controller = createMobileGuestMergeController({
+    getTargetDatabase: () => getMobileTaskOfflineRuntime()?.dbFilename,
     isBundled: () => getWebRuntime().mode === 'bundled',
     isGuestMode: () => getWebRuntime().selection.kind === 'guest',
     isAuthenticated: () => useAuthenticationStore().isAuthenticated,
@@ -664,7 +671,10 @@ export function installAppServices(app: App): void {
   installNotificationUiHost(app);
   installRepositoryUiHost(app);
   installRoutineUiHost(app);
-  installScheduleUiHost(app);
+  const scheduleHost = installScheduleUiHost(app);
+  if (runtime.mode === 'bundled' && scheduleHost) {
+    scheduleHost.localReminder = () => getMobileTaskOfflineRuntime()?.scheduleReminders;
+  }
   app.provide(ACCOUNT_SERVICE_KEY, accountService);
   app.provide(AUTH_SERVICE_KEY, authService);
   app.provide(CLOUD_ACCOUNT_SECURITY_KEY, authService);
@@ -831,15 +841,6 @@ export function installAppServices(app: App): void {
       t3SessionPort.invalidate?.();
     },
   });
-  // #1689 F2-b：PowerSync 连接收到服务端明确的 401（而非断网/超时/5xx）时，
-  // 通知统一清理协调器；事件携带旧身份时由 runtime 先行过滤，清理入口再按
-  // 观测身份比对，A 的迟到事件不会清除 B。
-  getMobileTaskOfflineRuntime()?.onSessionInvalid((event) => {
-    void cleanupWebSession({
-      observedIdentity: { identityId: event.identityId },
-      reason: 'unauthorized',
-    }).catch(() => undefined);
-  });
   app.provide(LOGOUT_HANDLER_KEY, async () => {
     const result = await authService.signOut();
     if (!result.ok && result.error.code !== 'UNAUTHORIZED' && result.error.code !== 'CONFLICT') {
@@ -848,5 +849,17 @@ export function installAppServices(app: App): void {
       throw result.error;
     }
     await completeWebLogout();
+  });
+}
+
+export function bindMobileSessionInvalidation(): void {
+  // #1689 F2-b：PowerSync 连接收到服务端明确的 401（而非断网/超时/5xx）时，
+  // 通知统一清理协调器；事件携带旧身份时由 runtime 先行过滤，清理入口再按
+  // 观测身份比对，A 的迟到事件不会清除 B。
+  getMobileTaskOfflineRuntime()?.onSessionInvalid((event) => {
+    void cleanupWebSession({
+      observedIdentity: { identityId: event.identityId },
+      reason: 'unauthorized',
+    }).catch(() => undefined);
   });
 }

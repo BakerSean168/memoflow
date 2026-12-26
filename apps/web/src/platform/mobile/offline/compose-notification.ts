@@ -106,6 +106,7 @@ export async function composeNotification(
     }
     return {
       client: createNotificationClientService(apiClient),
+      preferenceRepository: repositories.notificationPreferenceRepository,
       requestedWriter: repositories.requestedWriter,
       setAllowsLocalNotification: (
         checker?: (identityId: string, idempotencyKey: string) => Promise<boolean>,

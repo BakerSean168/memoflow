@@ -28,6 +28,7 @@ import {
   executeWebNotificationAction,
   getMobileGuestMergeController,
   installAppServices,
+  bindMobileSessionInvalidation,
 } from '../platform/di-app';
 import {
   getWebServerStateRuntime,
@@ -138,6 +139,9 @@ export async function bootstrapMainApp() {
   });
   app.use(router);
 
+  // The delivery worker captures the native host and approval registry when it starts.
+  app.use(installAppServices);
+
   // Bundled Capacitor shell (#1688 M1-B): compose the Task offline runtime on
   // the local SQLite database before the UI injects TASK_SERVICE_KEY. A boot
   // failure in guest mode shows an explicit fault with no HTTP fallback.
@@ -145,6 +149,7 @@ export async function bootstrapMainApp() {
     try {
       const offline = await initMobileTaskOffline({
         runtime: webRuntime,
+        localRemindersEnabled: true,
         profile: guestProfile.profile,
         getIdentityId: () => guestProfile?.identityId ?? '',
         bootStartedAt,
@@ -166,6 +171,7 @@ export async function bootstrapMainApp() {
     try {
       const offline = await initMobileTaskOffline({
         runtime: webRuntime,
+        localRemindersEnabled: true,
         profile: webRuntime.profile,
         getIdentityId: () => authStore.getIdentityId ?? '',
         bootStartedAt,
@@ -182,7 +188,7 @@ export async function bootstrapMainApp() {
     }
   }
 
-  app.use(installAppServices);
+  if (webRuntime.mode === 'bundled') bindMobileSessionInvalidation();
   app.mount('#app');
   // #1689 / #1690 E2-b: after the authenticated mobile shell mounts, check once
   // whether a prior guest login origin has real local data to offer merging.

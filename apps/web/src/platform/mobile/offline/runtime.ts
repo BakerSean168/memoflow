@@ -85,6 +85,10 @@ export interface MobileTaskOfflineRuntime {
   readonly notificationClient?: Awaited<ReturnType<typeof composeNotification>>['client'];
   readonly labelClient?: Awaited<ReturnType<typeof composeLabel>>['client'];
   readonly localReminders?: LocalRemindersRuntime;
+  readonly scheduleReminders?: {
+    enabled(id: string): boolean;
+    setEnabled(id: string, enabled: boolean): Promise<boolean>;
+  };
   readonly taskInstance: TaskModuleInstance;
   readonly startupTiming: MobileTaskStartupTiming;
   isConnected(): boolean;
@@ -303,6 +307,9 @@ export async function initMobileTaskOffline(
   let label: Awaited<ReturnType<typeof composeLabel>> | undefined;
   const localRemindersEnabled = options.localRemindersEnabled === true;
   let localReminders: LocalRemindersRuntime | undefined;
+  let backgroundReminders:
+    | ReturnType<typeof import('./background-reminders').createBackgroundReminders>
+    | undefined;
   let reminderOwnershipClosed = false;
   let notificationTickReady = !localRemindersEnabled;
   let inFlightNotificationTick: Promise<void> | null = null;
@@ -377,6 +384,7 @@ export async function initMobileTaskOffline(
           if (watchAbort.signal.aborted) break;
           if (module === 'task') markWatchFirstFrame();
           if (!first) {
+            if (module === 'schedule') void backgroundReminders?.update(!foreground);
             if (module === 'task') {
               invalidateTask('powersync');
               goal?.scheduleDetailRefresh();
@@ -563,7 +571,21 @@ export async function initMobileTaskOffline(
   if (localRemindersEnabled && notification) {
     try {
       const { composeMobileLocalReminders } = await import('./compose-local-reminders');
+      if (notificationHost?.bridge?.replaceScheduled) {
+        const { createBackgroundReminders } = await import('./background-reminders');
+        backgroundReminders = createBackgroundReminders({
+          db: electronDb,
+          host: notificationHost,
+          preferences: notification.preferenceRepository,
+          identity: identityAtBoot,
+          database: dbFilename,
+          now: options.now ?? Date.now,
+          owned: () => !disposed && !!localReminders?.ownershipPolicy.isOwned(identityAtBoot),
+        });
+        // The initial refresh runs after ownership is established.
+      }
       localReminders = composeMobileLocalReminders({
+        onUpcomingRoutines: backgroundReminders?.setRoutines,
         db: electronDb,
         identityAtBoot,
         getIdentityId: identityScope,
@@ -582,6 +604,7 @@ export async function initMobileTaskOffline(
       notification.setAllowsLocalNotification(localReminders.allowsNotification);
       if (localReminders.ownershipPolicy.isOwned(identityAtBoot)) {
         await localReminders.start();
+        await backgroundReminders?.update(!foreground);
       }
       if (!disposed) {
         notificationTickReady = true;
@@ -591,6 +614,8 @@ export async function initMobileTaskOffline(
         }
       }
     } catch (cause) {
+      await backgroundReminders?.dispose();
+      backgroundReminders = undefined;
       await localReminders?.dispose().catch(() => undefined);
       localReminders = undefined;
       notification.setAllowsLocalNotification(undefined);
@@ -608,6 +633,7 @@ export async function initMobileTaskOffline(
     foreground = next;
     void linkage?.setForeground(next);
     notificationHost?.presentation.setForeground(next);
+    void backgroundReminders?.update(!next);
     if (localReminders) {
       if (next) {
         void localReminders
@@ -698,6 +724,7 @@ export async function initMobileTaskOffline(
     notificationClient: notification?.client,
     labelClient: label?.client,
     localReminders,
+    scheduleReminders: backgroundReminders?.schedule,
     taskInstance,
     startupTiming,
     isConnected: () => connected,
@@ -741,6 +768,7 @@ export async function initMobileTaskOffline(
         }
         await Promise.all([
           stoppingReminders,
+          backgroundReminders?.dispose(),
           inFlightNotificationTick,
           linkage?.dispose(),
           lifecycleTail,

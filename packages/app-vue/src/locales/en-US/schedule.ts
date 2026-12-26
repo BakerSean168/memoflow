@@ -22,6 +22,9 @@ export default {
     viewInDayView: 'View in Day View',
   },
   eventDetail: {
+    localReminder: 'Remind me on this device at the start',
+    reminderUnavailable:
+      'Could not save the reminder. Check notification permissions and quiet hours.',
     refreshFailed: 'The latest schedule could not be refreshed. Refresh the planner and try again.',
     subtitle: 'Planner details',
     time: 'Time',
