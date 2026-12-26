@@ -811,3 +811,137 @@ describe('C-a-3a write/revoke closure', () => {
     expect(await guarded.base.load(SCOPE_A)).toBeNull();
   });
 });
+
+describe('C-a-3c-3 pre-consumption invite diversion and identity switch', () => {
+  it('diverts a valid one-time invite before writing exchange-pending or calling OAuth exchange', async () => {
+    const guarded = createGuardedStore();
+    await guarded.store.replace(SCOPE_A, pairingSecretFromInvite(INVITE_A));
+    guarded.replaceCalls.length = 0;
+    const { transport, calls } = createTransport();
+    let seenCredential = '';
+    let isCurrentAtCall = false;
+
+    const handshake = new MobilePairingHandshake({
+      store: guarded.store,
+      transport,
+      now: () => NOW,
+      divertInvite: async ({ invite, isCurrent }) => {
+        seenCredential = invite.credential;
+        isCurrentAtCall = isCurrent();
+        return {
+          action: 'diverted',
+          outcome: {
+            status: 'new-invite-required',
+            reason: 'exchange-unknown',
+            code: 'exchange-uncertain',
+          },
+        };
+      },
+    });
+
+    const outcome = await handshake.connect(SCOPE_A);
+    expect(outcome).toEqual({
+      status: 'new-invite-required',
+      reason: 'exchange-unknown',
+      code: 'exchange-uncertain',
+    });
+    expect(seenCredential).toBe(INVITE_A.credential);
+    expect(isCurrentAtCall).toBe(true);
+    expect(guarded.replaceCalls).toHaveLength(0);
+    expect(calls.describe).toBe(0);
+    expect(calls.exchange).toBe(0);
+    expect(calls.session).toBe(0);
+    // The one-time invite remains untouched in storage for the diverted owner.
+    expect((await guarded.base.load(SCOPE_A))?.kind).toBe('invite');
+  });
+
+  it('allows diverting a one-time invite even when the legacy OAuth transport is null', async () => {
+    const guarded = createGuardedStore();
+    await guarded.store.replace(SCOPE_A, pairingSecretFromInvite(INVITE_A));
+    let diverted = false;
+
+    const handshake = new MobilePairingHandshake({
+      store: guarded.store,
+      transport: null,
+      now: () => NOW,
+      divertInvite: async () => {
+        diverted = true;
+        return { action: 'diverted', outcome: { status: 'cancelled' } };
+      },
+    });
+
+    expect(await handshake.connect(SCOPE_A)).toEqual({ status: 'cancelled' });
+    expect(diverted).toBe(true);
+  });
+
+  it('cancels an in-flight diverted invite and fires onInvalidated(switch) on account switch', async () => {
+    const guarded = createGuardedStore();
+    await guarded.store.replace(SCOPE_A, pairingSecretFromInvite(INVITE_A));
+    await guarded.store.replace(SCOPE_B, pairingSecretFromInvite(INVITE_B));
+    const startedA = deferred<void>();
+    const releaseA = deferred<void>();
+    const invalidatedReasons: string[] = [];
+    let isCurrentAfterSwitch = true;
+
+    const handshake = new MobilePairingHandshake({
+      store: guarded.store,
+      transport: null,
+      now: () => NOW,
+      onInvalidated: (reason) => invalidatedReasons.push(reason),
+      divertInvite: async ({ scope, isCurrent }) => {
+        if (scope.identityId === SCOPE_A.identityId) {
+          startedA.resolve();
+          await releaseA.promise;
+          isCurrentAfterSwitch = isCurrent();
+        }
+        return {
+          action: 'diverted',
+          outcome: {
+            status: 'ready',
+            session: {
+              baseUrl: DESKTOP_B,
+              environmentId: 'environment-a',
+              identityId: 'desktop-identity-a',
+              profileId: 'profile-a',
+              grantId: 'grant-b',
+              scopes: [],
+              sessionExpiresAt: '2027-01-01T00:00:00.000Z',
+            },
+          },
+        };
+      },
+    });
+
+    const promiseA = handshake.connect(SCOPE_A);
+    await startedA.promise;
+    const outcomeB = await handshake.connect(SCOPE_B);
+    expect(outcomeB.status).toBe('ready');
+    expect(invalidatedReasons).toEqual(['switch']);
+
+    releaseA.resolve();
+    expect(await promiseA).toEqual({ status: 'cancelled' });
+    expect(isCurrentAfterSwitch).toBe(false);
+  });
+
+  it('never falls back to OAuth exchange if divertInvite throws', async () => {
+    const guarded = createGuardedStore();
+    await guarded.store.replace(SCOPE_A, pairingSecretFromInvite(INVITE_A));
+    const { transport, calls } = createTransport();
+
+    const handshake = new MobilePairingHandshake({
+      store: guarded.store,
+      transport,
+      now: () => NOW,
+      divertInvite: async () => {
+        throw new Error('diversion failure');
+      },
+    });
+
+    expect(await handshake.connect(SCOPE_A)).toEqual({
+      status: 'retryable',
+      code: 'storage-error',
+    });
+    expect(calls.describe).toBe(0);
+    expect(calls.exchange).toBe(0);
+  });
+});

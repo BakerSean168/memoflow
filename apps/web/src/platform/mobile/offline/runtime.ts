@@ -243,7 +243,8 @@ export async function initMobileTaskOffline(
       return inFlightNotificationTick;
     }
     const activeNotification = notification;
-    const run = (async () => {
+    let run: Promise<void> | null = null;
+    run = (async () => {
       try {
         do {
           notificationTickQueued = false;
@@ -469,89 +470,21 @@ export async function initMobileTaskOffline(
 
   if (localRemindersEnabled && notification) {
     try {
-      const [
-        { composeLocalReminders },
-        { createMobileLocalReminderConsumption, createMobileReminderOwnershipPolicy },
-        { createMobileReminderNotificationPort },
-        { createTaskLocalReminderPowerSync },
-        { createGoalLocalReminderPowerSync },
-        { buildIdempotencyKeyString },
-      ] = await Promise.all([
-        import('./compose-local-reminders'),
-        import('./reminder-ownership'),
-        import('@memoflow/notification/mobile'),
-        import('@memoflow/task/mobile'),
-        import('@memoflow/goal/mobile'),
-        import('@memoflow/reliable-messaging-contracts'),
-      ]);
-      const notificationScope = 'shared' as const;
-      const ownershipPolicy = createMobileReminderOwnershipPolicy({
-        identityId: identityAtBoot,
+      const { composeMobileLocalReminders } = await import('./compose-local-reminders');
+      localReminders = composeMobileLocalReminders({
+        db: electronDb,
+        identityAtBoot,
+        getIdentityId: identityScope,
+        getCurrentIdentityId: () => (disposed ? '' : options.getIdentityId()),
         profile: options.profile,
         isGuest,
-        getCurrentIdentityId: () => (disposed ? '' : options.getIdentityId()),
-        now: options.now,
-      });
-      const notificationPort = createMobileReminderNotificationPort(electronDb, {
-        scope: notificationScope,
-        requestedWriter: notification.requestedWriter,
-      });
-      const isParticipantOwned = () =>
-        !disposed && !reminderOwnershipClosed && ownershipPolicy.isOwned(identityAtBoot);
-      const taskParticipant = createTaskLocalReminderPowerSync(electronDb, {
-        identityId: identityAtBoot,
         userTimeContextPort,
-        notifications: notificationPort,
-        isActive: isParticipantOwned,
-        cutoverId: ownershipPolicy.cutoverIdFor('task'),
-        readSyncedCutover: (tx) => ownershipPolicy.readCutover('task', tx),
-        consumption: createMobileLocalReminderConsumption({
-          ownershipPolicy,
-          scope: notificationScope,
-          notificationKey: (id) =>
-            buildIdempotencyKeyString({
-              identityId: identityAtBoot,
-              source: 'task',
-              occurrenceKey: id,
-            }),
-        }),
-        onWithdrawn: () => invalidate('notification', 'powersync'),
-      });
-      const goalParticipant = createGoalLocalReminderPowerSync(electronDb, {
-        identityId: identityAtBoot,
-        userTimeContextPort,
-        notifications: notificationPort,
-        isActive: isParticipantOwned,
-        cutoverId: ownershipPolicy.cutoverIdFor('goal'),
-        readSyncedCutover: (tx) => ownershipPolicy.readCutover('goal', tx),
-        consumption: createMobileLocalReminderConsumption({
-          ownershipPolicy,
-          scope: notificationScope,
-          notificationKey: (id) =>
-            buildIdempotencyKeyString({
-              identityId: identityAtBoot,
-              source: 'goal-reminder',
-              occurrenceKey: id,
-            }),
-        }),
-        onWithdrawn: () => invalidate('notification', 'powersync'),
-      });
-      localReminders = composeLocalReminders({
-        db: electronDb,
-        getIdentityId: identityScope,
         notificationRequestedWriter: notification.requestedWriter,
         runtimeContextStore: routine?.runtimeContextStore,
         subscribeRoutineChanges: routine?.subscribeChanges,
-        participants: [taskParticipant, goalParticipant],
-        profile: options.profile,
-        isGuest,
-        ownershipPolicy,
-        notificationScope,
-        notificationPort,
-        taskAllowsNotification: taskParticipant.allowsNotification,
-        goalAllowsNotification: goalParticipant.allowsNotification,
         isActive: () => foreground && !disposed,
-        isOwned: isParticipantOwned,
+        isOwnershipClosed: () => disposed || reminderOwnershipClosed,
+        onWithdrawn: () => invalidate('notification', 'powersync'),
         now: options.now,
       });
       notification.setAllowsLocalNotification(localReminders.allowsNotification);

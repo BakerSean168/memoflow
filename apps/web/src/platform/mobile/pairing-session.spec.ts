@@ -1,21 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import {
+  PAIRING_BROWSER_STORAGE_NAMESPACE,
   PAIRING_STORAGE_NAMESPACE_V1,
   PAIRING_STORAGE_NAMESPACE_V2,
   PairingScopeError,
   assertPairingScope,
+  beginBrowserSessionPairing,
   beginPairingExchange,
+  classifyPairingRecordMode,
+  deserializeBrowserSessionRecord,
   deserializeLegacyPairingCredential,
   deserializePairingSecretRecord,
+  isBrowserPairingStorageKey,
+  isBrowserSessionBindingRecord,
+  isLegacyOAuthSessionRecord,
   isLegacyPairingStorageKey,
   isResolvedPairingIdentity,
   migrateLegacyPairingCredential,
   normalizePairingOrigin,
+  pairingBrowserScopeKey,
   pairingScopeKey,
   pairingSecretFromInvite,
   parseLegacyPairingStorageKey,
   resolvePairingScope,
+  serializeBrowserSessionRecord,
   serializePairingSecretRecord,
+  type BrowserSessionBindingRecord,
   type LegacyPairingCredentialRecord,
 } from './pairing-session';
 
@@ -224,5 +234,120 @@ describe('legacy v1 deserialization and migration', () => {
       expect(outcome.record).toMatchObject({ kind: 'invalid', reason: 'expired' });
       expect(serializePairingSecretRecord(outcome.record)).not.toContain('pairing-credential-a');
     }
+  });
+});
+
+describe('browser-session binding separation (C-a-3c-3)', () => {
+  const scope = { serverOrigin: SERVER_A, identityId: 'account-1' };
+  const binding = {
+    baseUrl: DESKTOP_A,
+    environmentId: 'environment-a',
+    identityId: 'identity-a',
+    profileId: 'profile-a',
+    grantId: 'grant-a',
+    label: 'My Desktop',
+  };
+
+  it('stores browser session bindings under an isolated namespace distinct from v1 and v2', () => {
+    const browserKey = pairingBrowserScopeKey(scope);
+    expect(browserKey).toBe(
+      `${PAIRING_BROWSER_STORAGE_NAMESPACE}.${encodeURIComponent(SERVER_A)}.${encodeURIComponent('account-1')}`,
+    );
+    expect(isBrowserPairingStorageKey(browserKey)).toBe(true);
+    expect(isLegacyPairingStorageKey(browserKey)).toBe(false);
+    expect(browserKey).not.toBe(pairingScopeKey(scope));
+  });
+
+  it('distinguishes legacy OAuth Bearer sessions from browser-session bindings and invites', () => {
+    const inviteRecord = pairingSecretFromInvite(invite);
+    const oauthSession = {
+      version: 2 as const,
+      kind: 'session' as const,
+      ...binding,
+      accessToken: 'access-token-a',
+      tokenType: 'Bearer' as const,
+      scopes: ['orchestration:read'],
+      sessionExpiresAt: '2027-01-02T00:00:00.000Z',
+    };
+    const browserPending = beginBrowserSessionPairing(
+      { ...binding, profileName: 'memoflow_t3_abc' },
+      '2026-12-26T00:00:00.000Z',
+    );
+
+    expect(isLegacyOAuthSessionRecord(oauthSession)).toBe(true);
+    expect(isLegacyOAuthSessionRecord(browserPending)).toBe(false);
+    expect(isBrowserSessionBindingRecord(browserPending)).toBe(true);
+    expect(isBrowserSessionBindingRecord(oauthSession)).toBe(false);
+    expect(classifyPairingRecordMode(oauthSession)).toBe('oauth-relay');
+    expect(classifyPairingRecordMode(browserPending)).toBe('browser-session');
+    expect(classifyPairingRecordMode(inviteRecord)).toBe('invite');
+  });
+
+  it('round-trips every browser-session record kind and rejects secret-bearing fields', () => {
+    const records: BrowserSessionBindingRecord[] = [
+      beginBrowserSessionPairing(
+        { ...binding, profileName: 'memoflow_t3_abc' },
+        '2026-12-26T00:00:00.000Z',
+      ),
+      {
+        version: 1,
+        mode: 'browser-session',
+        kind: 'connected',
+        ...binding,
+        profileName: 'memoflow_t3_abc',
+        pairedAt: '2026-12-26T00:00:00.000Z',
+        expiresAt: '2027-01-02T00:00:00.000Z',
+        sessionId: 'sess-1',
+        authPolicy: 'remote-reachable',
+        lastConnectedAt: '2026-12-26T01:00:00.000Z',
+      },
+      {
+        version: 1,
+        mode: 'browser-session',
+        kind: 'expired',
+        ...binding,
+        reason: 'session-expired',
+        expiredAt: '2026-12-26T02:00:00.000Z',
+        profileName: 'memoflow_t3_abc',
+      },
+      {
+        version: 1,
+        mode: 'browser-session',
+        kind: 'revoked',
+        ...binding,
+        reason: 'user-revoked',
+        revokedAt: '2026-12-26T03:00:00.000Z',
+        profileName: 'memoflow_t3_abc',
+      },
+      {
+        version: 1,
+        mode: 'browser-session',
+        kind: 'pending-revoke',
+        ...binding,
+        requestedAt: '2026-12-26T04:00:00.000Z',
+        profileName: 'memoflow_t3_abc',
+        sessionId: 'sess-1',
+      },
+    ];
+    for (const record of records) {
+      expect(deserializeBrowserSessionRecord(serializeBrowserSessionRecord(record))).toEqual(
+        record,
+      );
+    }
+
+    // Secret fields and legacy OAuth shapes are strictly rejected.
+    expect(
+      deserializeBrowserSessionRecord(JSON.stringify({ ...records[0], credential: 'leak-secret' })),
+    ).toBeNull();
+    expect(
+      deserializeBrowserSessionRecord(
+        JSON.stringify({ ...records[1], accessToken: 'leak-token', tokenType: 'Bearer' }),
+      ),
+    ).toBeNull();
+    expect(
+      deserializeBrowserSessionRecord(
+        serializePairingSecretRecord(pairingSecretFromInvite(invite)),
+      ),
+    ).toBeNull();
   });
 });

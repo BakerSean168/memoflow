@@ -23,9 +23,77 @@ import type { PairingBinding, PairingScope, PairingSecretRecord } from '@memoflo
 export const PAIRING_STORAGE_NAMESPACE_V2 = 'memoflow.pairing.v2';
 /** Legacy v1 keys were `memoflow.pairing.<server-origin>.<profile>`. */
 export const PAIRING_STORAGE_NAMESPACE_V1 = 'memoflow.pairing';
+/**
+ * Isolated namespace for native T3 browser-session bindings (#1690 C-a-3c-3).
+ * Kept strictly separate from legacy OAuth Bearer `memoflow.pairing.v2.*`
+ * records so old OAuth tokens and new browser-session bindings are never
+ * confused or interchanged.
+ */
+export const PAIRING_BROWSER_STORAGE_NAMESPACE = 'memoflow.pairing.browser.v1';
 export const PAIRING_SESSION_RECORD_VERSION = 2 as const;
 export const PAIRING_LEGACY_RECORD_VERSION = 1 as const;
+export const PAIRING_BROWSER_RECORD_VERSION = 1 as const;
 export const PAIRING_DEFAULT_IDENTITY = 'default';
+
+export type PairingSessionMode = 'oauth-relay' | 'browser-session';
+
+export type BrowserSessionExpiredReason = 'invite-expired' | 'session-expired';
+
+export type BrowserSessionRevokedReason =
+  | 'user-revoked'
+  | 'desktop-revoked'
+  | 'invite-consumed'
+  | 'pairing-rejected';
+
+/**
+ * Versioned native T3 browser-session binding record (#1690 C-a-3c-3).
+ * Deliberately excludes one-time pairing `credential` and OAuth `accessToken`
+ * fields so browser session bindings can never replay an invite or masquerade
+ * as a legacy OAuth Bearer session.
+ */
+export type BrowserSessionBindingRecord =
+  | (PairingBinding & {
+      readonly version: 1;
+      readonly mode: 'browser-session';
+      readonly kind: 'pairing-pending';
+      readonly profileName: string;
+      readonly startedAt: string;
+    })
+  | (PairingBinding & {
+      readonly version: 1;
+      readonly mode: 'browser-session';
+      readonly kind: 'connected';
+      readonly profileName: string;
+      readonly pairedAt: string;
+      readonly expiresAt?: string;
+      readonly sessionId?: string;
+      readonly authPolicy?: string;
+      readonly lastConnectedAt?: string;
+    })
+  | (PairingBinding & {
+      readonly version: 1;
+      readonly mode: 'browser-session';
+      readonly kind: 'expired';
+      readonly reason: BrowserSessionExpiredReason;
+      readonly expiredAt: string;
+      readonly profileName?: string;
+    })
+  | (PairingBinding & {
+      readonly version: 1;
+      readonly mode: 'browser-session';
+      readonly kind: 'revoked';
+      readonly reason: BrowserSessionRevokedReason;
+      readonly revokedAt: string;
+      readonly profileName?: string;
+    })
+  | (PairingBinding & {
+      readonly version: 1;
+      readonly mode: 'browser-session';
+      readonly kind: 'pending-revoke';
+      readonly requestedAt: string;
+      readonly profileName?: string;
+      readonly sessionId?: string;
+    });
 
 export class PairingScopeError extends Error {
   constructor(message: string) {
@@ -90,12 +158,27 @@ export function pairingScopeKey(scope: PairingScope): string {
   return `${PAIRING_STORAGE_NAMESPACE_V2}.${encodeURIComponent(valid.serverOrigin)}.${encodeURIComponent(valid.identityId)}`;
 }
 
-/** True for old v1 keys and false for the v2 namespace. */
+/** True for old v1 keys and false for the v2 or browser-session namespaces. */
 export function isLegacyPairingStorageKey(key: string): boolean {
   return (
     key.startsWith(`${PAIRING_STORAGE_NAMESPACE_V1}.`) &&
-    !key.startsWith(`${PAIRING_STORAGE_NAMESPACE_V2}.`)
+    !key.startsWith(`${PAIRING_STORAGE_NAMESPACE_V2}.`) &&
+    !key.startsWith(`${PAIRING_BROWSER_STORAGE_NAMESPACE}.`)
   );
+}
+
+/**
+ * Primary secure-storage key for a native T3 browser-session binding:
+ * `memoflow.pairing.browser.v1.<server-origin>.<identity>`.
+ */
+export function pairingBrowserScopeKey(scope: PairingScope): string {
+  const valid = assertPairingScope(scope);
+  return `${PAIRING_BROWSER_STORAGE_NAMESPACE}.${encodeURIComponent(valid.serverOrigin)}.${encodeURIComponent(valid.identityId)}`;
+}
+
+/** True for native T3 browser-session binding storage keys. */
+export function isBrowserPairingStorageKey(key: string): boolean {
+  return key.startsWith(`${PAIRING_BROWSER_STORAGE_NAMESPACE}.`);
 }
 
 /** Split a legacy v1 key into its encoded desktop-origin and profile parts. */
@@ -445,6 +528,303 @@ export function beginPairingExchange(
     profileId: record.profileId,
     grantId: record.grantId,
     ...(record.label !== undefined ? { label: record.label } : {}),
+    startedAt,
+  };
+}
+
+/** True only for a legacy v2 OAuth Bearer session record (`oauth-relay`). */
+export function isLegacyOAuthSessionRecord(
+  record: PairingSecretRecord | BrowserSessionBindingRecord | null | undefined,
+): record is PairingSecretRecord & { readonly kind: 'session' } {
+  return (
+    record !== null &&
+    record !== undefined &&
+    record.version === PAIRING_SESSION_RECORD_VERSION &&
+    record.kind === 'session' &&
+    record.tokenType === 'Bearer'
+  );
+}
+
+/** True only for a native T3 browser-session binding record. */
+export function isBrowserSessionBindingRecord(
+  record: unknown,
+): record is BrowserSessionBindingRecord {
+  if (record === null || typeof record !== 'object' || Array.isArray(record)) return false;
+  const value = record as Record<string, unknown>;
+  return value.version === PAIRING_BROWSER_RECORD_VERSION && value.mode === 'browser-session';
+}
+
+/**
+ * Explicitly distinguish legacy OAuth relay sessions from new native browser
+ * session bindings and pre-consumption invite records.
+ */
+export function classifyPairingRecordMode(
+  record: PairingSecretRecord | BrowserSessionBindingRecord | null | undefined,
+): PairingSessionMode | 'invite' | 'pending' | 'invalid' | null {
+  if (!record) return null;
+  if (isBrowserSessionBindingRecord(record)) return 'browser-session';
+  if (isLegacyOAuthSessionRecord(record)) return 'oauth-relay';
+  switch (record.kind) {
+    case 'invite':
+      return 'invite';
+    case 'exchange-pending':
+      return 'pending';
+    case 'invalid':
+      return 'invalid';
+    default:
+      return null;
+  }
+}
+
+const BROWSER_RECORD_FORBIDDEN_FIELDS = [
+  'credential',
+  'accessToken',
+  'tokenType',
+  'scopes',
+  'sessionExpiresAt',
+] as const;
+
+function hasExclusiveBrowserFields(
+  value: Record<string, unknown>,
+  allowed: readonly string[],
+): boolean {
+  for (const field of BROWSER_RECORD_FORBIDDEN_FIELDS) {
+    if (value[field] !== undefined) return false;
+  }
+  const optionalKindFields = [
+    'profileName',
+    'startedAt',
+    'pairedAt',
+    'expiresAt',
+    'sessionId',
+    'authPolicy',
+    'lastConnectedAt',
+    'reason',
+    'expiredAt',
+    'revokedAt',
+    'requestedAt',
+  ] as const;
+  for (const field of optionalKindFields) {
+    if (value[field] !== undefined && !allowed.includes(field)) return false;
+  }
+  return true;
+}
+
+function isValidIsoTimestamp(value: unknown): value is string {
+  return isNonEmptyString(value) && Number.isFinite(Date.parse(value));
+}
+
+/** Serialize a native T3 browser-session binding record (never includes secrets). */
+export function serializeBrowserSessionRecord(record: BrowserSessionBindingRecord): string {
+  const binding = {
+    version: PAIRING_BROWSER_RECORD_VERSION,
+    mode: 'browser-session' as const,
+    baseUrl: normalizePairingOrigin(record.baseUrl),
+    environmentId: record.environmentId,
+    identityId: record.identityId,
+    profileId: record.profileId,
+    grantId: record.grantId,
+    ...(record.label !== undefined ? { label: record.label } : {}),
+  };
+  switch (record.kind) {
+    case 'pairing-pending':
+      return JSON.stringify({
+        ...binding,
+        kind: 'pairing-pending',
+        profileName: record.profileName,
+        startedAt: record.startedAt,
+      });
+    case 'connected':
+      return JSON.stringify({
+        ...binding,
+        kind: 'connected',
+        profileName: record.profileName,
+        pairedAt: record.pairedAt,
+        ...(record.expiresAt !== undefined ? { expiresAt: record.expiresAt } : {}),
+        ...(record.sessionId !== undefined ? { sessionId: record.sessionId } : {}),
+        ...(record.authPolicy !== undefined ? { authPolicy: record.authPolicy } : {}),
+        ...(record.lastConnectedAt !== undefined
+          ? { lastConnectedAt: record.lastConnectedAt }
+          : {}),
+      });
+    case 'expired':
+      return JSON.stringify({
+        ...binding,
+        kind: 'expired',
+        reason: record.reason,
+        expiredAt: record.expiredAt,
+        ...(record.profileName !== undefined ? { profileName: record.profileName } : {}),
+      });
+    case 'revoked':
+      return JSON.stringify({
+        ...binding,
+        kind: 'revoked',
+        reason: record.reason,
+        revokedAt: record.revokedAt,
+        ...(record.profileName !== undefined ? { profileName: record.profileName } : {}),
+      });
+    case 'pending-revoke':
+      return JSON.stringify({
+        ...binding,
+        kind: 'pending-revoke',
+        requestedAt: record.requestedAt,
+        ...(record.profileName !== undefined ? { profileName: record.profileName } : {}),
+        ...(record.sessionId !== undefined ? { sessionId: record.sessionId } : {}),
+      });
+  }
+}
+
+/**
+ * Parse a native T3 browser-session binding record. Rejects legacy OAuth
+ * records, secret-bearing fields (`credential` / `accessToken` / `tokenType`),
+ * mixed kinds, and malformed timestamps.
+ */
+export function deserializeBrowserSessionRecord(
+  raw: string | null | undefined,
+): BrowserSessionBindingRecord | null {
+  if (typeof raw !== 'string' || raw.length === 0) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const value = parsed as Record<string, unknown>;
+  if (value.version !== PAIRING_BROWSER_RECORD_VERSION) return null;
+  if (value.mode !== 'browser-session') return null;
+  const binding = readBinding(value);
+  if (!binding) return null;
+  switch (value.kind) {
+    case 'pairing-pending': {
+      if (!hasExclusiveBrowserFields(value, ['profileName', 'startedAt'])) return null;
+      if (!isNonEmptyString(value.profileName) || !isValidIsoTimestamp(value.startedAt)) {
+        return null;
+      }
+      return {
+        version: 1,
+        mode: 'browser-session',
+        kind: 'pairing-pending',
+        ...binding,
+        profileName: value.profileName,
+        startedAt: value.startedAt,
+      };
+    }
+    case 'connected': {
+      if (
+        !hasExclusiveBrowserFields(value, [
+          'profileName',
+          'pairedAt',
+          'expiresAt',
+          'sessionId',
+          'authPolicy',
+          'lastConnectedAt',
+        ])
+      ) {
+        return null;
+      }
+      if (!isNonEmptyString(value.profileName) || !isValidIsoTimestamp(value.pairedAt)) {
+        return null;
+      }
+      if (value.expiresAt !== undefined && !isValidIsoTimestamp(value.expiresAt)) return null;
+      if (value.sessionId !== undefined && !isNonEmptyString(value.sessionId)) return null;
+      if (value.authPolicy !== undefined && !isNonEmptyString(value.authPolicy)) return null;
+      if (value.lastConnectedAt !== undefined && !isValidIsoTimestamp(value.lastConnectedAt)) {
+        return null;
+      }
+      return {
+        version: 1,
+        mode: 'browser-session',
+        kind: 'connected',
+        ...binding,
+        profileName: value.profileName,
+        pairedAt: value.pairedAt,
+        ...(value.expiresAt !== undefined ? { expiresAt: value.expiresAt as string } : {}),
+        ...(value.sessionId !== undefined ? { sessionId: value.sessionId as string } : {}),
+        ...(value.authPolicy !== undefined ? { authPolicy: value.authPolicy as string } : {}),
+        ...(value.lastConnectedAt !== undefined
+          ? { lastConnectedAt: value.lastConnectedAt as string }
+          : {}),
+      };
+    }
+    case 'expired': {
+      if (!hasExclusiveBrowserFields(value, ['reason', 'expiredAt', 'profileName'])) return null;
+      if (value.reason !== 'invite-expired' && value.reason !== 'session-expired') return null;
+      if (!isValidIsoTimestamp(value.expiredAt)) return null;
+      if (value.profileName !== undefined && !isNonEmptyString(value.profileName)) return null;
+      return {
+        version: 1,
+        mode: 'browser-session',
+        kind: 'expired',
+        ...binding,
+        reason: value.reason,
+        expiredAt: value.expiredAt,
+        ...(value.profileName !== undefined ? { profileName: value.profileName as string } : {}),
+      };
+    }
+    case 'revoked': {
+      if (!hasExclusiveBrowserFields(value, ['reason', 'revokedAt', 'profileName'])) return null;
+      if (
+        value.reason !== 'user-revoked' &&
+        value.reason !== 'desktop-revoked' &&
+        value.reason !== 'invite-consumed' &&
+        value.reason !== 'pairing-rejected'
+      ) {
+        return null;
+      }
+      if (!isValidIsoTimestamp(value.revokedAt)) return null;
+      if (value.profileName !== undefined && !isNonEmptyString(value.profileName)) return null;
+      return {
+        version: 1,
+        mode: 'browser-session',
+        kind: 'revoked',
+        ...binding,
+        reason: value.reason,
+        revokedAt: value.revokedAt,
+        ...(value.profileName !== undefined ? { profileName: value.profileName as string } : {}),
+      };
+    }
+    case 'pending-revoke': {
+      if (!hasExclusiveBrowserFields(value, ['requestedAt', 'profileName', 'sessionId'])) {
+        return null;
+      }
+      if (!isValidIsoTimestamp(value.requestedAt)) return null;
+      if (value.profileName !== undefined && !isNonEmptyString(value.profileName)) return null;
+      if (value.sessionId !== undefined && !isNonEmptyString(value.sessionId)) return null;
+      return {
+        version: 1,
+        mode: 'browser-session',
+        kind: 'pending-revoke',
+        ...binding,
+        requestedAt: value.requestedAt,
+        ...(value.profileName !== undefined ? { profileName: value.profileName as string } : {}),
+        ...(value.sessionId !== undefined ? { sessionId: value.sessionId as string } : {}),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Create a `pairing-pending` browser-session record before opening `/pair#token=`.
+ * Drops the one-time credential so a restart can never replay it.
+ */
+export function beginBrowserSessionPairing(
+  invite: PairingBinding & { readonly profileName: string },
+  startedAt: string = new Date().toISOString(),
+): BrowserSessionBindingRecord {
+  return {
+    version: PAIRING_BROWSER_RECORD_VERSION,
+    mode: 'browser-session',
+    kind: 'pairing-pending',
+    baseUrl: normalizePairingOrigin(invite.baseUrl),
+    environmentId: invite.environmentId,
+    identityId: invite.identityId,
+    profileId: invite.profileId,
+    grantId: invite.grantId,
+    ...(invite.label !== undefined ? { label: invite.label } : {}),
+    profileName: invite.profileName,
     startedAt,
   };
 }
