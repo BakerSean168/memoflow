@@ -47,7 +47,6 @@ release / promotion
 
 - 外网入口只有 `caddy`
 - `web` 容器内部已经自带 Nginx，不需要再额外引入 Nginx Proxy Manager
-- `web` 的 Nginx 配置以仓库根目录 [`nginx.conf`](D:\home\projects\memoflow\nginx.conf) 为唯一来源
 - `powersync` 通过独立子域名走 `caddy -> powersync:8080`
 - 数据库和 Redis 只绑定到 `127.0.0.1`，不暴露公网
 - 中国 production 的业务镜像从阿里云 ACR 拉取
@@ -55,19 +54,7 @@ release / promotion
 
 ### 1.1 Nginx 配置约定
 
-生产环境约定如下：
-
-- [`nginx.conf`](D:\home\projects\memoflow\nginx.conf) 只保留一份，作为 `web` 镜像内 Nginx 的唯一配置来源
-- [`Dockerfile.web`](D:\home\projects\memoflow\Dockerfile.web) 在构建时将这份文件复制到 `/etc/nginx/nginx.conf`
-- [`docker-compose.prod.yml`](D:\home\projects\memoflow\docker-compose.prod.yml) 不再通过 volume 挂载第二份 `nginx.conf`
-
-这样做的目的：
-
-1. 避免“镜像里一份、服务器再覆盖一份”导致配置来源不清晰。
-2. 让本地构建、CI 构建、生产运行三者使用同一份 Nginx 配置。
-3. 降低线上临时修复长期遗留的概率。
-
-如果未来需要调整静态资源缓存、`/api/` 反代或 `sw.js` 规则，统一只修改仓库根目录的 [`nginx.conf`](D:\home\projects\memoflow\nginx.conf)，然后重建并发布 `web` 镜像。
+[Dockerfile.web](../../Dockerfile.web) 将 [Nginx 配置](../../docker/web/nginx.conf) 复制到镜像内的 `/etc/nginx/nginx.conf`。本地和 CI 使用同一份配置，生产环境不再通过卷挂载覆盖它。调整静态资源缓存、`/api/` 反代或 `sw.js` 规则后，需要重新构建并发布 `web` 镜像。
 
 ## 2. 为什么不部署 Nginx Proxy Manager
 

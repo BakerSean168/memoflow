@@ -1,5 +1,5 @@
 {
-  "extends": "../../tsconfig.workspace-dist.json",
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
     "allowImportingTsExtensions": true,

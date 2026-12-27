@@ -31,8 +31,8 @@
       "{workspaceRoot}/vitest*.ts",
       "{workspaceRoot}/tsconfig.workspace-*.json",
       "{workspaceRoot}/pnpm-lock.yaml",
-      "{workspaceRoot}/tools/test/nx-test-system/src/generators/sync-test-targets/generator.js",
-      "{workspaceRoot}/tools/test/test-target-governance.mjs",
+      "{workspaceRoot}/tools/test/nx-test-system/src/**/*.js",
+      "{workspaceRoot}/tools/test/nx-test-system/check-targets.mjs",
       "{workspaceRoot}/apps/web/e2e/**/*.ts",
       "{workspaceRoot}/docs/**/*.md"
     ]

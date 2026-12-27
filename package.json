@@ -44,7 +44,7 @@
     "test:api": "pnpm nx run api:test",
     "test:web": "pnpm nx run web:test",
     "test:targets:sync": "pnpm nx g @memoflow/nx-test-system:sync-test-targets",
-    "test:targets:check": "node ./tools/test/test-target-governance.mjs --check",
+    "test:targets:check": "node ./tools/test/nx-test-system/check-targets.mjs --check",
     "test:inventory": "node ./tools/test/system-v2/inventory.mjs",
     "test:inventory:check": "node ./tools/test/system-v2/inventory.mjs --check",
     "test:architecture": "node ./tools/test/system-v2/architecture.mjs",

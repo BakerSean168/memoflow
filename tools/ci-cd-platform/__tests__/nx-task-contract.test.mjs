@@ -107,7 +107,6 @@ test('workspace-wide build and test configuration is a shared global input', asy
   for (const file of [
     'tsconfig.base.json',
     'tsconfig.workspace-src.json',
-    'tsconfig.workspace-dist.json',
     'vitest.shared.ts',
     'vitest.workspace-helpers.ts',
     'workspace-resolution.ts',
@@ -583,4 +582,19 @@ test('explicit cross-project build dependencies still have an owner', async () =
     }
   }
   assert.deepEqual(orphaned, []);
+});
+
+test('test target sync preserves proxy inputs and both Scheduler coverage suites', async () => {
+  const projects = await workspaceProjects();
+  const api = projects.find((entry) => entry.name === 'api');
+  const scheduler = projects.find((entry) => entry.name === 'scheduler');
+  const nx = JSON.parse(await read('nx.json'));
+  assert.ok(hashesFile(nx, api, 'test', 'docker/web/nginx.conf'));
+  assert.deepEqual(
+    scheduler.targets['test:coverage'].options.commands.map(
+      ({ command }) => command.split('--config ')[1],
+    ),
+    ['vitest.config.ts --coverage', 'vitest.mappers.config.ts --coverage'],
+  );
+  execFileSync(process.execPath, ['tools/test/nx-test-system/check-targets.mjs', '--check']);
 });
