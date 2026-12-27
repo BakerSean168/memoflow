@@ -25,7 +25,7 @@ jobs:
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://test_user:test_pass@127.0.0.1:5433/memoflow_test
-      GOVERNED_COVERAGE_PROJECTS: 'account,ai,app-vue,domain-shared,goal,notification,routine,schedule,setting,task'
+      GOVERNED_COVERAGE_PROJECTS: 'account,ai,app-vue,goal,notification,routine,schedule,setting,task'
     steps:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -60,44 +60,29 @@ jobs:
             --output "$LANE_INPUT_OUTPUT"
           echo "LANE_INPUT_PATH=$LANE_INPUT_OUTPUT" >> "$GITHUB_ENV"
 
-      - name: Detect coverage targets
-        id: detect-coverage
+      - name: Validate coverage targets
         shell: bash
         run: |
           set -euo pipefail
-          target_projects="$(pnpm exec nx show projects --with-target=test:coverage)"
-          allowed=",${GOVERNED_COVERAGE_PROJECTS},"
-          selected_projects=""
-
-          echo "Using full configured project lists for scheduled/manual coverage."
-          project_source="$(printf '%s\n' ${GOVERNED_COVERAGE_PROJECTS//,/ })"
-
-          while IFS= read -r project; do
-            [ -z "$project" ] && continue
-            [[ "$allowed" == *",$project,"* ]] || continue
-            grep -Fxq "$project" <<< "$target_projects" || continue
-            echo "Selected $project for test:coverage"
-            if [ -z "$selected_projects" ]; then
-              selected_projects="$project"
-            else
-              selected_projects="$selected_projects,$project"
-            fi
-          done <<< "$project_source"
-
-          if [ -z "$selected_projects" ]; then
+          IFS=',' read -ra projects <<< "$GOVERNED_COVERAGE_PROJECTS"
+          if (( ${#projects[@]} == 0 )); then
             echo "Full coverage audit selected no configured targets; refusing a false-green run."
             exit 1
           fi
-
-          echo "has_target=$([ -n "$selected_projects" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "projects=$selected_projects" >> "$GITHUB_OUTPUT"
+          target_projects="$(pnpm exec nx show projects --with-target=test:coverage)"
+          for project in "${projects[@]}"; do
+            if [[ -z "$project" ]] || ! grep -Fxq -- "$project" <<< "$target_projects"; then
+              echo "::error::Missing test:coverage target for '$project'."
+              exit 1
+            fi
+          done
 
       - name: Run governed coverage statistics
         env:
           NODE_OPTIONS: --require=${{ github.workspace }}/tools/ci/node-process-bootstrap.cjs
           DELIVERY_LANE: coverage
           TEST_REPORT_NAME: coverage
-        run: node ./tools/test/system-v2/run-command.mjs -- pnpm exec nx run-many -t test:coverage --projects="${{ steps.detect-coverage.outputs.projects }}" --parallel=2 --outputStyle=static
+        run: node ./tools/test/system-v2/run-command.mjs -- pnpm exec nx run-many -t test:coverage --projects="$GOVERNED_COVERAGE_PROJECTS" --parallel=2 --outputStyle=static
       - uses: ./.github/actions/publish-lane-evidence
         with: { lane: coverage }
 
@@ -152,7 +137,7 @@ jobs:
           fetch-depth: 2
       - uses: ./.github/actions/setup-nx-affected-job
         with:
-          node-version: '24'
+          node-version: '${{ env.NODE_VERSION }}'
           setup-python: 'false'
           setup-uv: 'false'
           capabilities: node,pnpm,playwright,postgres
@@ -226,7 +211,7 @@ jobs:
           fetch-depth: 2
       - uses: ./.github/actions/setup-nx-affected-job
         with:
-          node-version: '24'
+          node-version: '${{ env.NODE_VERSION }}'
           setup-python: 'true'
           setup-uv: 'false'
           capabilities: node,pnpm,playwright,python
@@ -293,7 +278,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
-          node-version: '24'
+          node-version: '${{ env.NODE_VERSION }}'
       - name: Open or update tracking issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -308,7 +293,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
-          node-version: '24'
+          node-version: '${{ env.NODE_VERSION }}'
       - name: Run fail-closed fault matrix
         run: node tools/ci-cd-platform/run-fault-injection.mjs reports/ci-cd-platform/fault-injection-report-v1.json
       - name: Upload audit report
@@ -330,7 +315,7 @@ jobs:
           fetch-depth: 2
       - uses: ./.github/actions/setup-nx-affected-job
         with:
-          node-version: '24'
+          node-version: '${{ env.NODE_VERSION }}'
           setup-python: 'false'
           setup-uv: 'false'
           capabilities: node,pnpm,performance

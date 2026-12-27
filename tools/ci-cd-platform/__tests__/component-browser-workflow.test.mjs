@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 test('Component Browser executes source contracts without a product or workspace build', async () => {
   const workflow = await readFile('.github/workflows/ci.yml', 'utf8');
@@ -28,7 +29,7 @@ test('Web and Desktop visual harnesses resolve IPC and shared domain dependencie
         specifier,
         path.resolve('packages/app-vue/src/shared/keyboard/device-keymap.ts'),
       );
-      assert.equal(resolved, path.resolve(source), `${mode}: ${specifier}`);
+      assert.equal(path.normalize(resolved), path.resolve(source), `${mode}: ${specifier}`);
     }
   }
 });
@@ -78,7 +79,7 @@ test('API helper actually invokes Nx api:build when Nightly has no prebuilt arti
           'tsx',
           '--input-type=module',
           '-e',
-          `import { buildApiApp } from ${JSON.stringify(path.resolve('apps/web/e2e/helpers/build-api.ts'))};buildApiApp(${JSON.stringify(root)});`,
+          `import { buildApiApp } from ${JSON.stringify(pathToFileURL('apps/web/e2e/helpers/build-api.ts').href)};buildApiApp(${JSON.stringify(root)});`,
         ],
         { encoding: 'utf8', env: { ...process.env, E2E_PREBUILT_ARTIFACT: '', ...env } },
       );

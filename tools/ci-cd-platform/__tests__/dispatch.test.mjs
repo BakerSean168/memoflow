@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, mkdtemp, mkdir, writeFile, chmod, symlink, readdir, rm } from 'node:fs/promises';
+import { readFile, mkdtemp, mkdir, writeFile, symlink, readdir, rm } from 'node:fs/promises';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -15,8 +15,15 @@ import { LINT_TASKS } from '../lib/dispatch.mjs';
 import { digest, validateDeliveryManifest } from '../lib/contracts.mjs';
 
 process.env.NX_DAEMON = 'false';
+
+// Both assertions inspect the same read-only matrix. Build it only if a replay test runs.
+let replay;
+function replayOnce() {
+  return (replay ??= replayCiMatrix());
+}
+
 test('live Nx replay covers reviewed PR counterexamples and Main full validation', async () => {
-  const results = await replayCiMatrix();
+  const results = await replayOnce();
   const byId = Object.fromEntries(results.map((r) => [r.id, r.actual]));
   assert.deepEqual(
     Object.entries(byId.docs.jobs)
@@ -59,9 +66,25 @@ test('workflow runs Lint beside Changes, one Build + Typecheck and resource-owne
   assert.equal(jobs['build-backend'], undefined);
   assert.equal(jobs.typecheck, undefined);
   assert.equal(jobs.build.name, 'Build + Typecheck');
-  for (const id of ['web-unit-1', 'web-unit-2', 'server-unit']) {
-    assert.equal(jobs[id].needs, 'scope-detector');
-    assert.equal(jobs[id].services, undefined, `${id}: source tests need no database`);
+  for (const id of ['unit-1', 'unit-2', 'unit-3', 'web-unit-1', 'web-unit-2', 'server-unit']) {
+    const { needs, services, steps, env, if: condition } = jobs[id];
+    const shard = id.startsWith('unit-');
+    assert.equal(needs, 'scope-detector');
+    assert.ok(condition.includes('outputs.job_' + id.replaceAll('-', '_')), id);
+    assert.equal(services, undefined, id);
+    assert.equal(env?.UNIT_SHARD_ID, shard ? id : undefined);
+    const setup = steps.find((s) => s.uses === './.github/actions/setup-nx-affected-job');
+    assert.equal(setup.with['setup-python'], String(shard), id);
+    assert.equal(setup.with['setup-uv'], String(shard), id);
+    const task = steps.find((s) => s.run?.includes('run-ci-tasks.mjs'));
+    assert.equal(
+      task.run.replace('"$GITHUB_JOB"', id),
+      'node ./tools/ci-cd-platform/run-ci-tasks.mjs ' + id,
+    );
+    assert.equal(task.env.DELIVERY_LANE, 'validate');
+    for (const action of ['publish-lane-evidence', 'publish-task-receipts']) {
+      assert.equal(steps.find((s) => s.uses === './.github/actions/' + action)?.if, 'always()', id);
+    }
   }
   assert.equal(jobs['ci-check'].if, 'always()');
   assert.deepEqual([...jobs['ci-check'].needs].sort(), Object.keys(CI_CHECK_JOBS).sort());
@@ -144,7 +167,7 @@ test('task runner executes the exact Nx batch, emits successful/failed receipts 
       encoding: 'utf8',
       env: {
         ...process.env,
-        PATH: `${cwd}/bin:${process.env.PATH}`,
+        PATH: `${path.join(cwd, 'bin')}${path.delimiter}${process.env.PATH}`,
         GITHUB_RUN_ID: '123',
         GITHUB_RUN_ATTEMPT: '1',
         DELIVERY_LANE: '',
@@ -155,7 +178,7 @@ test('task runner executes the exact Nx batch, emits successful/failed receipts 
   try {
     await mkdir(path.join(cwd, 'bin'));
     await mkdir(path.join(cwd, 'scope'));
-    await symlink(path.resolve('tools'), path.join(cwd, 'tools'), 'dir');
+    await symlink(path.resolve('tools'), path.join(cwd, 'tools'), 'junction');
     execFileSync('git', ['init', '--initial-branch=main'], { cwd, stdio: 'pipe' });
     execFileSync(
       'git',
@@ -178,8 +201,11 @@ test('task runner executes the exact Nx batch, emits successful/failed receipts 
     await writeFile(
       pnpm,
       "#!/usr/bin/env node\nprocess.exit(process.env.FIXTURE_FAIL === 'true' && process.argv.includes('web:test') ? 1 : 0);\n",
+      { mode: 0o755 },
     );
-    await chmod(pnpm, 0o755);
+    if (process.platform === 'win32') {
+      await writeFile(pnpm + '.cmd', '@node "%~dp0pnpm" %*\r\n');
+    }
     const tasks = Object.fromEntries(CI_TARGETS.map((t) => [t, []]));
     tasks.test = ['web'];
     const manifest = await buildDeliveryManifest({
@@ -202,7 +228,8 @@ test('task runner executes the exact Nx batch, emits successful/failed receipts 
       },
     });
     await writeFile(path.join(cwd, 'scope/delivery-manifest-v1.json'), JSON.stringify(manifest));
-    assert.equal(execute(['web-unit-1'], { GITHUB_SHA: sha }).status, 0);
+    const success = execute(['web-unit-1'], { GITHUB_SHA: sha });
+    assert.equal(success.status, 0, success.stdout + success.stderr);
     const receiptDir = path.join(cwd, 'reports/ci-tasks');
     const files = await readdir(receiptDir);
     assert.equal(files.length, 1);
@@ -265,7 +292,7 @@ test('Server receipt assignment cannot silently move a required suite between sh
 });
 
 test('all selected Unit suites have one existing-project owner, including the two exclusive app-vue file shards', async () => {
-  for (const row of await replayCiMatrix()) {
+  for (const row of await replayOnce()) {
     const jobs = row.actual.jobs;
     const keys = Object.values(jobs)
       .flat()

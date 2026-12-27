@@ -12,6 +12,7 @@
       "!{projectRoot}/**/.tmp-*",
       "!{projectRoot}/**/*.tmp",
       "{workspaceRoot}/AGENTS.md",
+      "{workspaceRoot}/project.json",
       "{workspaceRoot}/docs/internals/decisions/ADR-113-retire-product-governance-runtime-keep-engineering-governance.md",
       "{workspaceRoot}/docs/internals/decisions/ADR-110-governance-permanent-executable-reference-module.md",
       "{workspaceRoot}/apps/**/src/**/*",
