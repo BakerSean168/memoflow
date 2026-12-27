@@ -8,7 +8,7 @@ import tailwindcss from '@tailwindcss/vite';
 import {
   electronExternalWorkspacePackages,
   electronJsExternalPackages,
-  electronNativeModules,
+  electronNativeModules as nativeModules,
 } from './runtime-external.config.mjs';
 import {
   createUiVueRootAliasEntries,
@@ -16,13 +16,11 @@ import {
 } from '../../workspace-resolution.ts';
 import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 
-const nativeModules = electronNativeModules;
-const workspaceExternal = electronExternalWorkspacePackages;
 const electronMainExternalList = [...nativeModules, ...electronJsExternalPackages];
 
 function isElectronMainExternal(id: string): boolean {
   if (electronMainExternalList.includes(id)) return true;
-  for (const pkg of workspaceExternal) {
+  for (const pkg of electronExternalWorkspacePackages) {
     if (id === pkg) return true;
     if (id.startsWith(pkg + '/')) return true;
   }
@@ -42,7 +40,10 @@ const workspacePkgs = [
   '@memoflow/assets',
 ];
 
-// https://vitejs.dev/config/
+function createOptimizeDeps() {
+  return { exclude: [...nativeModules, ...workspacePkgs] };
+}
+
 const configDir = import.meta.dirname;
 
 export default defineConfig(({ command, mode }) => {
@@ -50,9 +51,7 @@ export default defineConfig(({ command, mode }) => {
   const workspaceRoot = path.resolve(configDir, '../..');
   const env = loadClientEnv(mode, workspaceRoot);
   Object.assign(process.env, env);
-  const rendererAliases = [
-    ...createWorkspaceAliasEntries(workspaceRoot),
-    ...(isDev ? createUiVueRootAliasEntries(workspaceRoot) : []),
+  const processAliases = [
     {
       find: '@main',
       replacement: path.resolve(configDir, './src/main'),
@@ -65,6 +64,11 @@ export default defineConfig(({ command, mode }) => {
       find: '@renderer',
       replacement: path.resolve(configDir, './src/renderer'),
     },
+  ];
+  const rendererAliases = [
+    ...createWorkspaceAliasEntries(workspaceRoot),
+    ...(isDev ? createUiVueRootAliasEntries(workspaceRoot) : []),
+    ...processAliases,
     {
       find: '@',
       replacement: path.resolve(configDir, './src'),
@@ -106,9 +110,7 @@ export default defineConfig(({ command, mode }) => {
         external: nativeModules,
       },
     },
-    optimizeDeps: {
-      exclude: [...nativeModules, ...workspacePkgs],
-    },
+    optimizeDeps: createOptimizeDeps(),
     server: {
       port: Number(env.VITE_DEV_PORT) || 5173,
       open: false,
@@ -129,20 +131,7 @@ export default defineConfig(({ command, mode }) => {
           entry: path.resolve(configDir, 'src/main/main.ts'),
           vite: {
             resolve: {
-              alias: [
-                {
-                  find: '@main',
-                  replacement: path.resolve(configDir, './src/main'),
-                },
-                {
-                  find: '@preload',
-                  replacement: path.resolve(configDir, './src/preload'),
-                },
-                {
-                  find: '@renderer',
-                  replacement: path.resolve(configDir, './src/renderer'),
-                },
-              ],
+              alias: processAliases,
             },
             build: {
               outDir: 'dist-electron',
@@ -160,9 +149,7 @@ export default defineConfig(({ command, mode }) => {
                 },
               },
             },
-            optimizeDeps: {
-              exclude: [...nativeModules, ...workspacePkgs],
-            },
+            optimizeDeps: createOptimizeDeps(),
           },
         },
         preload: ['preload', 't3-references'].map((name) => ({
@@ -180,9 +167,7 @@ export default defineConfig(({ command, mode }) => {
                 },
               },
             },
-            optimizeDeps: {
-              exclude: [...nativeModules, ...workspacePkgs],
-            },
+            optimizeDeps: createOptimizeDeps(),
           },
         })),
         renderer: process.env.NODE_ENV === 'test' ? undefined : {},

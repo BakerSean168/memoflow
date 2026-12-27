@@ -1,10 +1,11 @@
 import workspaceExternals from './runtime-workspace-externals.json' with { type: 'json' };
 
-export const electronNativeModules = ['electron', 'argon2', 'better-sqlite3'];
+export const electronRebuildModules = ['argon2', 'better-sqlite3'];
+export const electronNativeModules = ['electron', ...electronRebuildModules];
 
 // libsql is bundled through AI, but dynamically loads its platform N-API binding.
 // Include its package tree without rebuilding its ABI-independent binding.
-export const electronNativeRuntimePackages = ['argon2', 'better-sqlite3', 'libsql'];
+export const electronNativeRuntimePackages = [...electronRebuildModules, 'libsql'];
 
 export const electronJsExternalPackages = [
   '@powersync/node',

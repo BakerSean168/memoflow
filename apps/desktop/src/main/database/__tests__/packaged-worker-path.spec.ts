@@ -4,28 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { resolvePackagedWorkerPath } from '../packaged-worker-path';
 
 describe('resolvePackagedWorkerPath', () => {
-  const packedPath = path.join(
-    path.sep,
-    'opt',
-    'MemoFlow',
-    'resources',
-    'app.asar',
-    'node_modules',
-    '@powersync',
-    'node',
-    'worker.js',
-  );
-  const unpackedPath = path.join(
-    path.sep,
-    'opt',
-    'MemoFlow',
-    'resources',
-    'app.asar.unpacked',
-    'node_modules',
-    '@powersync',
-    'node',
-    'worker.js',
-  );
+  // File URLs round-trip through an absolute path, including the drive on Windows.
+  const resources = path.resolve('MemoFlow', 'resources');
+  const worker = path.join('node_modules', '@powersync', 'node', 'worker.js');
+  const packedPath = path.join(resources, 'app.asar', worker);
+  const unpackedPath = path.join(resources, 'app.asar.unpacked', worker);
 
   it('leaves development worker paths unchanged', () => {
     expect(resolvePackagedWorkerPath(packedPath, { isPackaged: false })).toBe(packedPath);

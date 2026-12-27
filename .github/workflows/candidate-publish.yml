@@ -89,7 +89,7 @@ jobs:
             echo "global_namespace=${GITHUB_REPOSITORY_OWNER,,}"
           } >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-nx-affected-job
-        with: { node-version: '${{ env.NODE_VERSION }}', setup-python: 'false', setup-uv: 'false' }
+        with: { node-version: '${{ env.NODE_VERSION }}' }
       - name: Verify API-bound tree and test evidence chain
         id: evidence
         env:
@@ -445,7 +445,7 @@ jobs:
           name: candidate-set-${{ needs.resolve.outputs.revision }}
           path: reports/candidate
       - uses: ./.github/actions/setup-nx-affected-job
-        with: { node-version: '${{ env.NODE_VERSION }}', setup-python: 'false', setup-uv: 'false' }
+        with: { node-version: '${{ env.NODE_VERSION }}' }
       - name: Revalidate source chain before staging mutation
         env:
           GITHUB_TOKEN: ${{ github.token }}

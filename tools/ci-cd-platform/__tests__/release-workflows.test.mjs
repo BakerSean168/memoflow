@@ -518,8 +518,19 @@ test('desktop packaging has one stable product identity and one native rebuild o
   assert.match(nativeRebuild, /matrix\.arch/u);
   assert.doesNotMatch(nativeRebuild, /if: runner\.os == 'Windows'/u);
   assert.match(nativeRebuildHelper, /projectRootPath: workspaceRoot/u);
-  assert.match(nativeRebuildHelper, /onlyModules: REQUIRED_MODULES/u);
-  assert.match(nativeRebuildHelper, /\['argon2', 'better-sqlite3'\]/u);
+  const runtime = await import(
+    new URL('../../../apps/desktop/runtime-external.config.mjs', import.meta.url)
+  );
+  assert.deepEqual(runtime.electronRebuildModules, ['argon2', 'better-sqlite3']);
+  assert.deepEqual(runtime.electronNativeRuntimePackages, [
+    ...runtime.electronRebuildModules,
+    'libsql',
+  ]);
+  assert.deepEqual(runtime.electronNativeModules, ['electron', ...runtime.electronRebuildModules]);
+  const verifyPackage = await readRepoFile('apps/desktop/scripts/verify-packaged-runtime-deps.mjs');
+  assert.match(verifyPackage, /electronRebuildModules\.filter/u);
+  assert.match(nativeRebuildHelper, /onlyModules: electronRebuildModules/u);
+  assert.match(nativeRebuildHelper, /for \(const moduleName of electronRebuildModules\)/u);
   assert.match(nativeRebuildHelper, /mode: 'sequential'/u);
   assert.match(nativeRebuildHelper, /modules-found/u);
   assert.match(nativeRebuildHelper, /Electron rebuild did not discover required native module/u);
@@ -634,10 +645,18 @@ test('runtime dependencies are digest-pinned and mirrored to both China and glob
   ]);
   assert.match(powersyncBake, /FROM journeyapps\/powersync-service:1\.25\.0/u);
   assert.doesNotMatch(powersyncBake, /powersync-service:latest/u);
-  assert.equal(
-    (developmentCompose.match(/journeyapps\/powersync-service:1\.25\.0/gmu) ?? []).length,
-    2,
-  );
+  const { services } = YAML.parse(developmentCompose, { merge: true });
+  for (const suffix of ['dev', 'test']) {
+    const service = services['powersync-' + suffix];
+    const database = 'postgres-' + suffix;
+    assert.equal(service.image, 'journeyapps/powersync-service:1.25.0');
+    assert.equal(service.environment.PS_SOURCE_HOSTNAME, database);
+    assert.equal(service.environment.PS_STORAGE_HOSTNAME, database);
+    assert.equal(service.depends_on[database].condition, 'service_healthy');
+    for (const profile of service.profiles) {
+      assert.ok(services[database].profiles.includes(profile), profile);
+    }
+  }
   assert.doesNotMatch(developmentCompose, /powersync-service:latest/u);
   assert.match(workflow, /push:\s*\n\s*branches:\s*\[main\]/);
   assert.match(workflow, /runtime-image-mirrors\.json/);

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import YAML from 'yaml';
 import { describe, expect, it } from 'vitest';
 /*
  * This integration test intentionally exercises standalone workspace tooling
@@ -72,20 +73,26 @@ describe('API Docker workspace closure', () => {
 });
 
 describe('local Docker image provenance', () => {
-  it('stamps the locally built PowerSync image with the exact workspace revision and build date', () => {
-    const compose = readFileSync(
-      new URL('../../../docker-compose.local.yml', import.meta.url),
-      'utf8',
-    );
-    const powersyncStart = compose.indexOf('\n  powersync:\n');
-    const webStart = compose.indexOf('\n  web:\n', powersyncStart + 1);
+  const { services } = YAML.parse(
+    readFileSync(new URL('../../../docker-compose.local.yml', import.meta.url), 'utf8'),
+    { merge: true },
+  );
 
-    expect(powersyncStart).toBeGreaterThanOrEqual(0);
-    expect(webStart).toBeGreaterThan(powersyncStart);
+  it.each(['api', 'migrator', 'powersync', 'web'])('stamps the local %s build', (name) => {
+    const { labels, args } = services[name].build;
+    expect(labels['org.opencontainers.image.created']).toBe('${BUILD_DATE:-unknown}');
+    expect(labels['org.opencontainers.image.revision']).toBe('${VCS_REF:-unknown}');
+    expect(args.VERSION).toBe('local');
+    expect('PNPM_REGISTRY' in args).toBe(name !== 'web');
+  });
 
-    const powersyncBlock = compose.slice(powersyncStart, webStart);
-    expect(powersyncBlock).toContain('org.opencontainers.image.created: ${BUILD_DATE:-unknown}');
-    expect(powersyncBlock).toContain('org.opencontainers.image.revision: ${VCS_REF:-unknown}');
+  it('keeps migration permissions and local API validation separate', () => {
+    const api = services.api.environment;
+    const migrator = services.migrator.environment;
+    expect(migrator.MIGRATOR_ACCEPT_DATA_LOSS).toBe('${MIGRATOR_ACCEPT_DATA_LOSS:-1}');
+    expect(api.MIGRATOR_ACCEPT_DATA_LOSS).toBeUndefined();
+    expect(api.LOCAL_VALIDATION).toBe('${LOCAL_VALIDATION:-1}');
+    expect(migrator.LOCAL_VALIDATION).toBeUndefined();
   });
 });
 

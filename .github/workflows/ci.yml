@@ -82,8 +82,6 @@ jobs:
       - uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'false'
-          setup-uv: 'false'
           enable-nx-cache: 'false'
           changes-only: 'true'
       - name: Calculate versioned scope once
@@ -116,8 +114,6 @@ jobs:
       - uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'true'
-          setup-uv: 'true'
       - name: Record TypeScript CLI and API resolution
         run: |
           realpath node_modules/.bin/tsc
@@ -148,8 +144,6 @@ jobs:
       - uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'true'
-          setup-uv: 'true'
           lane: validate
           consume-delivery-manifest: 'true'
       - run: node ./tools/ci-cd-platform/run-ci-tasks.mjs "$GITHUB_JOB"
@@ -181,37 +175,21 @@ jobs:
     needs: scope-detector
     if: needs.scope-detector.result == 'success' && needs.scope-detector.outputs.job_web_unit_1 == 'true'
     runs-on: ubuntu-latest
-    steps: &source-unit-steps
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { fetch-depth: 0 }
-      - uses: ./.github/actions/setup-nx-affected-job
-        with:
-          node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'false'
-          setup-uv: 'false'
-          lane: validate
-          consume-delivery-manifest: 'true'
-      - run: node ./tools/ci-cd-platform/run-ci-tasks.mjs "$GITHUB_JOB"
-        env: { DELIVERY_LANE: validate }
-      - uses: ./.github/actions/publish-lane-evidence
-        if: always()
-        with: { lane: validate }
-      - uses: ./.github/actions/publish-task-receipts
-        if: always()
+    steps: *unit-steps
 
   web-unit-2:
     name: Test Web (Unit 2/2)
     needs: scope-detector
     if: needs.scope-detector.result == 'success' && needs.scope-detector.outputs.job_web_unit_2 == 'true'
     runs-on: ubuntu-latest
-    steps: *source-unit-steps
+    steps: *unit-steps
 
   server-unit:
     name: Test Server (Unit)
     needs: scope-detector
     if: needs.scope-detector.result == 'success' && needs.scope-detector.outputs.job_server_unit == 'true'
     runs-on: ubuntu-latest
-    steps: *source-unit-steps
+    steps: *unit-steps
 
   component-browser:
     name: Test Web (Browser)
@@ -225,8 +203,6 @@ jobs:
       - uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'false'
-          setup-uv: 'false'
           consume-delivery-manifest: 'true'
       - run: pnpm exec playwright install chromium
       # The audited interaction suites resolve workspace imports from source.
@@ -255,8 +231,6 @@ jobs:
       - uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'false'
-          setup-uv: 'false'
           consume-delivery-manifest: 'true'
       - run: node ./tools/ci-cd-platform/run-ci-tasks.mjs contract
         env: { TEST_REPORT_NAME: contract-tests }
@@ -279,8 +253,6 @@ jobs:
       - uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'true'
-          setup-uv: 'true'
           lane: validate
           consume-delivery-manifest: 'true'
       - name: Execute selected build and typecheck in one Nx dependency graph
@@ -362,8 +334,6 @@ jobs:
         with:
           node-version: '${{ env.NODE_VERSION }}'
           cache-variant: server-${{ strategy.job-index }}
-          setup-python: 'false'
-          setup-uv: 'false'
           consume-delivery-manifest: 'true'
       - name: Prepare database schema once for the Server resource pool
         run: pnpm exec nx run database:prisma-push
@@ -390,8 +360,6 @@ jobs:
         with:
           node-version: '${{ env.NODE_VERSION }}'
           cache-variant: visual-${{ strategy.job-index }}
-          setup-python: 'false'
-          setup-uv: 'false'
           capabilities: node,pnpm,playwright
           lane: web
           consume-delivery-manifest: 'true'

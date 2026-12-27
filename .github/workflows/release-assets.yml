@@ -131,7 +131,7 @@ jobs:
           ref: ${{ steps.resolve.outputs.release_sha }}
           fetch-depth: 0
       - uses: ./.github/actions/setup-nx-affected-job
-        with: { node-version: '${{ env.NODE_VERSION }}', setup-python: 'false', setup-uv: 'false' }
+        with: { node-version: '${{ env.NODE_VERSION }}' }
       - name: Verify main test and artifact chain before native acceptance
         env:
           GITHUB_TOKEN: ${{ github.token }}

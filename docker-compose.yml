@@ -9,8 +9,26 @@
 #   测试环境（仅 postgres，tmpfs 内存模式）:
 #     docker compose --profile test up -d
 #
+#   同步测试（独立测试数据库 + PowerSync）:
+#     docker compose --profile sync-test up -d
+#
 # 生产部署见 deployment/production/README.md。
 # =============================================================================
+
+x-powersync: &powersync
+  image: journeyapps/powersync-service:1.25.0
+  volumes:
+    - ./docker/powersync/powersync.yaml:/config/powersync.yaml:ro
+    - ./docker/powersync/sync-config.yaml:/config/sync-config.yaml:ro
+  command: ['start', '-c', '/config/powersync.yaml']
+
+x-powersync-environment: &powersync-environment
+  PS_PORT: 8080
+  PS_SOURCE_PORT: 5432
+  PS_STORAGE_PORT: 5432
+  PS_JWK_N: ${POWERSYNC_PUBLIC_KEY_N:-iPsCAeT3UnpBpzEuLxRxsnj3GCGLp8UQrv5_WGLGR4Q0nw8OX_wmYGb4pGIzcnYsjM_JkmzZZxxtdS_lT6pWcQs9UdZbSxb1XDD_nRjohdrFvFEjGrATte05qm1Aj2VzmJnowh1tBC_QhVpljjQLBhfbQupgB4H-nuD4HKuzCYQ2-lo-zr2zRVQM9MBsuSFgijPHdHdejKqCKje4VIFjz-zxygoUvxtct3Fcloz06wtURLu5qSwHVAKOgwyHz008iSEZdvm7FfK0M931PH8iZKMb_2OIXDgc_vfIcXw5fadGo3qCgb0hFTE5WK3kHYlRxTCKDPCdznsdW_ZwIwXGvQ}
+  PS_JWK_E: ${POWERSYNC_PUBLIC_KEY_E:-AQAB}
+  PS_JWK_KID: ${POWERSYNC_KEY_ID:-powersync-dev-d90f228f}
 
 services:
   # ============================================================
@@ -63,33 +81,24 @@ services:
 
   # PowerSync 实时同步引擎（依赖 postgres-dev）
   powersync-dev:
+    <<: *powersync
     profiles: [dev]
-    image: journeyapps/powersync-service:1.25.0
     container_name: MemoFlow-dev-powersync
     ports:
       - '127.0.0.1:${POWERSYNC_HOST_PORT:-20222}:8080'
     depends_on:
       postgres-dev:
         condition: service_healthy
-    volumes:
-      - ./docker/powersync/powersync.yaml:/config/powersync.yaml:ro
-      - ./docker/powersync/sync-config.yaml:/config/sync-config.yaml:ro
-    command: ['start', '-c', '/config/powersync.yaml']
     environment:
-      PS_PORT: 8080
+      <<: *powersync-environment
       PS_SOURCE_HOSTNAME: postgres-dev
-      PS_SOURCE_PORT: 5432
       PS_SOURCE_DATABASE: MemoFlow
       PS_SOURCE_USERNAME: MemoFlow
       PS_SOURCE_PASSWORD: MemoFlow123
       PS_STORAGE_HOSTNAME: postgres-dev
-      PS_STORAGE_PORT: 5432
       PS_STORAGE_DATABASE: MemoFlow
       PS_STORAGE_USERNAME: MemoFlow
       PS_STORAGE_PASSWORD: MemoFlow123
-      PS_JWK_N: ${POWERSYNC_PUBLIC_KEY_N:-iPsCAeT3UnpBpzEuLxRxsnj3GCGLp8UQrv5_WGLGR4Q0nw8OX_wmYGb4pGIzcnYsjM_JkmzZZxxtdS_lT6pWcQs9UdZbSxb1XDD_nRjohdrFvFEjGrATte05qm1Aj2VzmJnowh1tBC_QhVpljjQLBhfbQupgB4H-nuD4HKuzCYQ2-lo-zr2zRVQM9MBsuSFgijPHdHdejKqCKje4VIFjz-zxygoUvxtct3Fcloz06wtURLu5qSwHVAKOgwyHz008iSEZdvm7FfK0M931PH8iZKMb_2OIXDgc_vfIcXw5fadGo3qCgb0hFTE5WK3kHYlRxTCKDPCdznsdW_ZwIwXGvQ}
-      PS_JWK_E: ${POWERSYNC_PUBLIC_KEY_E:-AQAB}
-      PS_JWK_KID: ${POWERSYNC_KEY_ID:-powersync-dev-d90f228f}
     healthcheck:
       test:
         [
@@ -110,7 +119,7 @@ services:
 
   # 测试数据库 - PostgreSQL 18，tmpfs 内存模式，关闭 fsync 提速
   postgres-test:
-    profiles: [test]
+    profiles: [test, sync-test]
     image: postgres:18
     container_name: ${TEST_DB_CONTAINER:-MemoFlow-test-db}
     environment:
@@ -142,33 +151,24 @@ services:
   # PowerSync service dedicated to authenticated Desktop/Web sync E2E.
   # It watches postgres-test instead of the unrelated local-docker database.
   powersync-test:
+    <<: *powersync
     profiles: [sync-test]
-    image: journeyapps/powersync-service:1.25.0
     container_name: ${TEST_POWERSYNC_CONTAINER:-MemoFlow-test-powersync}
     ports:
       - '${TEST_POWERSYNC_PORT:-58082}:8080'
     depends_on:
       postgres-test:
         condition: service_healthy
-    volumes:
-      - ./docker/powersync/powersync.yaml:/config/powersync.yaml:ro
-      - ./docker/powersync/sync-config.yaml:/config/sync-config.yaml:ro
-    command: ['start', '-c', '/config/powersync.yaml']
     environment:
-      PS_PORT: 8080
+      <<: *powersync-environment
       PS_SOURCE_HOSTNAME: postgres-test
-      PS_SOURCE_PORT: 5432
       PS_SOURCE_DATABASE: ${TEST_DB_NAME:-memoflow_test}
       PS_SOURCE_USERNAME: ${TEST_DB_USER:-test_user}
       PS_SOURCE_PASSWORD: ${TEST_DB_PASS:-test_pass}
       PS_STORAGE_HOSTNAME: postgres-test
-      PS_STORAGE_PORT: 5432
       PS_STORAGE_DATABASE: ${TEST_DB_NAME:-memoflow_test}
       PS_STORAGE_USERNAME: ${TEST_DB_USER:-test_user}
       PS_STORAGE_PASSWORD: ${TEST_DB_PASS:-test_pass}
-      PS_JWK_N: ${POWERSYNC_PUBLIC_KEY_N:-iPsCAeT3UnpBpzEuLxRxsnj3GCGLp8UQrv5_WGLGR4Q0nw8OX_wmYGb4pGIzcnYsjM_JkmzZZxxtdS_lT6pWcQs9UdZbSxb1XDD_nRjohdrFvFEjGrATte05qm1Aj2VzmJnowh1tBC_QhVpljjQLBhfbQupgB4H-nuD4HKuzCYQ2-lo-zr2zRVQM9MBsuSFgijPHdHdejKqCKje4VIFjz-zxygoUvxtct3Fcloz06wtURLu5qSwHVAKOgwyHz008iSEZdvm7FfK0M931PH8iZKMb_2OIXDgc_vfIcXw5fadGo3qCgb0hFTE5WK3kHYlRxTCKDPCdznsdW_ZwIwXGvQ}
-      PS_JWK_E: ${POWERSYNC_PUBLIC_KEY_E:-AQAB}
-      PS_JWK_KID: ${POWERSYNC_KEY_ID:-powersync-dev-d90f228f}
     healthcheck:
       test:
         [

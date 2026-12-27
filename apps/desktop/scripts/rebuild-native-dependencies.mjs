@@ -3,8 +3,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readFile } from 'node:fs/promises';
-
-const REQUIRED_MODULES = ['argon2', 'better-sqlite3'];
+import { electronRebuildModules } from '../runtime-external.config.mjs';
 
 function parseArgs(argv) {
   const options = {};
@@ -62,7 +61,7 @@ const task = rebuild({
   electronVersion,
   arch,
   platform,
-  onlyModules: REQUIRED_MODULES,
+  onlyModules: electronRebuildModules,
   force: true,
   mode: 'sequential',
   disablePreGypCopy: true,
@@ -74,7 +73,7 @@ task.lifecycle.on('modules-found', (modules) => {
 });
 
 await task;
-for (const moduleName of REQUIRED_MODULES) {
+for (const moduleName of electronRebuildModules) {
   if (!foundModules.includes(moduleName)) {
     throw new Error(`Electron rebuild did not discover required native module: ${moduleName}`);
   }

@@ -5,16 +5,8 @@ inputs:
   node-version:
     description: Node.js version to install
     required: true
-  setup-python:
-    description: Whether to set up Python for a CI lane that explicitly declares the capability
-    required: false
-    default: 'true'
-  setup-uv:
-    description: Whether to set up uv for a CI lane that explicitly declares the capability
-    required: false
-    default: 'true'
   capabilities:
-    description: Comma-separated toolchain capabilities for the lane receipt
+    description: Comma-separated tools for setup and the lane receipt (no spaces)
     required: false
     default: 'node,pnpm'
   cache-variant:
@@ -68,34 +60,14 @@ runs:
           --output "$LANE_INPUT_OUTPUT"
         echo "LANE_INPUT_PATH=$LANE_INPUT_OUTPUT" >> "$GITHUB_ENV"
 
-    - name: Resolve optional toolchain capabilities
-      id: capabilities
-      shell: bash
-      env:
-        SETUP_PYTHON_INPUT: ${{ inputs.setup-python }}
-        SETUP_UV_INPUT: ${{ inputs.setup-uv }}
-        CI_CAPABILITIES: ${{ inputs.capabilities }}
-        DELIVERY_MANIFEST_PATH: scope/delivery-manifest-v1.json
-      run: |
-        python_required=false
-        uv_required=false
-        if [ "$SETUP_PYTHON_INPUT" = 'true' ] && [[ ",$CI_CAPABILITIES," == *,python,* ]]; then
-          python_required=true
-        fi
-        if [ "$SETUP_UV_INPUT" = 'true' ] && [[ ",$CI_CAPABILITIES," == *,uv,* ]]; then
-          uv_required=true
-        fi
-        echo "python=$python_required" >> "$GITHUB_OUTPUT"
-        echo "uv=$uv_required" >> "$GITHUB_OUTPUT"
-
     - name: Setup Python
-      if: ${{ steps.capabilities.outputs.python == 'true' }}
+      if: ${{ contains(format(',{0},', inputs.capabilities), ',python,') }}
       uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
       with:
         python-version: '3.12'
 
     - name: Setup uv
-      if: ${{ steps.capabilities.outputs.uv == 'true' }}
+      if: ${{ contains(format(',{0},', inputs.capabilities), ',uv,') }}
       uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
       with:
         enable-cache: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event_name != 'pull_request_target' }}
@@ -149,7 +121,7 @@ runs:
           nx-${{ runner.os }}-${{ github.job }}-${{ hashFiles('package.json', 'pnpm-lock.yaml') }}-${{ runner.arch }}-${{ inputs.cache-variant }}-
 
     - name: Cache Playwright browsers
-      if: ${{ contains(inputs.capabilities, 'playwright') }}
+      if: ${{ contains(format(',{0},', inputs.capabilities), ',playwright,') }}
       id: playwright-cache
       uses: ./.github/actions/restore-main-cache
       with:
