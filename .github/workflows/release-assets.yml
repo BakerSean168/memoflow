@@ -283,6 +283,7 @@ jobs:
         working-directory: release-source/apps/desktop
         shell: bash
         env:
+          pnpm_config_filter: '@memoflow/desktop'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_OPTIONS: --require=${{ github.workspace }}/release-source/tools/ci/node-process-bootstrap.cjs
           PYTHON: ${{ env.pythonLocation }}/python
@@ -295,6 +296,7 @@ jobs:
         working-directory: release-source/apps/desktop
         shell: bash
         env:
+          pnpm_config_filter: '@memoflow/desktop'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NODE_OPTIONS: --require=${{ github.workspace }}/release-source/tools/ci/node-process-bootstrap.cjs
           PYTHON: ${{ env.pythonLocation }}/python

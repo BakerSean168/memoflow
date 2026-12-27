@@ -126,6 +126,7 @@ jobs:
         id: fixtures
         shell: pwsh
         env:
+          pnpm_config_filter: '@memoflow/desktop'
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           NODE_OPTIONS: --require=${{ github.workspace }}\tools\ci\node-process-bootstrap.cjs
           PYTHON: ${{ env.pythonLocation }}\python.exe
@@ -487,6 +488,7 @@ jobs:
       - name: Package synthetic N and current N+1 AppImage fixtures
         id: fixtures
         env:
+          pnpm_config_filter: '@memoflow/desktop'
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           NODE_OPTIONS: --require=${{ github.workspace }}/tools/ci/node-process-bootstrap.cjs
           PYTHON: ${{ env.pythonLocation }}/python

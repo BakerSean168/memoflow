@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -521,6 +522,19 @@ test('desktop packaging has one stable product identity and one native rebuild o
   const runtime = await import(
     new URL('../../../apps/desktop/runtime-external.config.mjs', import.meta.url)
   );
+  assert.deepEqual(
+    Object.keys(packageJson.dependencies)
+      .filter((name) => name.startsWith('@memoflow/'))
+      .sort(),
+    [...runtime.electronExternalWorkspacePackages].sort(),
+  );
+  for (const name of [
+    ...runtime.electronNativeRuntimePackages,
+    ...runtime.electronJsExternalPackages,
+  ]) {
+    assert.ok(packageJson.dependencies[name], name);
+  }
+
   assert.deepEqual(runtime.electronRebuildModules, ['argon2', 'better-sqlite3']);
   assert.deepEqual(runtime.electronNativeRuntimePackages, [
     ...runtime.electronRebuildModules,
@@ -1303,4 +1317,80 @@ test('Stable promotion has repository context without a checkout or a signing en
   assert.ok(jobs.finalize.needs.includes('promote-android'));
   assert.match(jobs.finalize.if, /needs\.promote-android\.result != 'cancelled'/u);
   assert.equal(jobs['mobile-android'].if, "needs.resolve.outputs.channel == 'nightly'");
+});
+
+test('desktop packages runtime externals and only target Windows prebuilds', async () => {
+  const { getStaticJSONValue, parseJSON } = await import('jsonc-eslint-parser');
+  const { getNodeModuleFileMatcher, getMainFileMatchers } =
+    await import('app-builder-lib/out/fileMatcher.js');
+  const { doMergeConfigs } = await import('app-builder-lib/out/util/config/config.js');
+  const { AppFileWalker } = await import('app-builder-lib/out/util/AppFileWalker.js');
+  const config = doMergeConfigs([
+    getStaticJSONValue(
+      parseJSON(await readRepoFile('apps/desktop/electron-builder.json5'), { jsonSyntax: 'JSON5' }),
+    ),
+  ]);
+  const app = path.resolve('apps/desktop');
+  const out = path.join(app, 'dist-package');
+  const info = {
+    projectDir: app,
+    buildResourcesDir: 'build',
+    config,
+    debugLogger: { isEnabled: false },
+  };
+  const expand = (pattern) => pattern.replaceAll('${arch}', 'x64');
+  const matchers = getMainFileMatchers(app, out, expand, config.win, { info }, out, false);
+  // Platform-specific excludes must never cause an implicit **/* app include.
+  for (const entry of matchers.filter((item) => item.from === app)) {
+    const walker = new AppFileWalker(entry, info);
+    assert.equal(
+      walker.filter(path.join(app, 'dist-developer/win-unpacked/app.exe'), {
+        isDirectory: () => false,
+      }),
+      false,
+    );
+  }
+  const matcher = getNodeModuleFileMatcher(app, out, expand, config.win, info).createFilter();
+  const ships = (file) =>
+    matcher(file, {
+      moduleFullFilePath: 'node_modules/' + file,
+      isDirectory: () => false,
+    });
+  for (const file of [
+    'better-sqlite3/prebuilds/win32-x64.node',
+    'argon2/prebuilds/win32-x64/argon2.glibc.node',
+    'argon2/build/Release/argon2.node',
+    '@prisma/client/runtime/query_compiler_fast_bg.postgresql.wasm-base64.js',
+    '@powersync/node/LICENSE',
+  ])
+    assert.ok(ships(file), file);
+  for (const file of [
+    'better-sqlite3/prebuilds/linux-x64.node',
+    'better-sqlite3/deps/sqlite3/sqlite3.c',
+    'argon2/prebuilds/win32-arm64/argon2.node',
+    '@prisma/client/runtime/query_compiler_fast_bg.mysql.wasm-base64.js',
+    '@memoflow/database/src/generated/prisma/index.js',
+    'date-fns/index.js.map',
+    'date-fns/index.d.cts',
+  ])
+    assert.ok(!ships(file), file);
+});
+
+test('T3 staging selects terminal helpers for the target, not the build host', async (context) => {
+  const { Arch } = await import('app-builder-lib');
+  const copy = context.mock.method(fs, 'cpSync', () => {});
+  const { default: stage } = await import(
+    new URL('../../../apps/desktop/scripts/copy-t3-dependencies.cjs', import.meta.url)
+  );
+  stage({ appOutDir: 'out', electronPlatformName: 'win32', arch: Arch.arm64 });
+  const [source, , { filter }] = copy.mock.calls[0].arguments;
+  const prebuilds = path.join(source, 'node-pty/prebuilds');
+  assert.ok(filter(path.join(prebuilds, 'win32-arm64')));
+  assert.ok(!filter(path.join(prebuilds, 'win32-x64')));
+  assert.ok(!filter(path.join(prebuilds, 'darwin-arm64')));
+  for (const file of ['conpty.node', 'conpty/conpty.dll', 'conpty/OpenConsole.exe']) {
+    assert.ok(filter(path.join(prebuilds, 'win32-arm64', file)));
+  }
+  assert.ok(!filter(path.join(prebuilds, 'win32-arm64/conpty.pdb')));
+  assert.ok(filter(path.join(source, 'node-pty/LICENSE')));
 });

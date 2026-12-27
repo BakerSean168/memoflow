@@ -29,25 +29,31 @@
     'dist-renderer/**/*',
     'dist-electron/**/*',
     'package.json',
+    '!node_modules/**/*.{map,d.ts,d.mts,d.cts}',
+    '!node_modules/better-sqlite3/{deps,src}/**/*',
+    // The generated PostgreSQL client loads its compiler from its own dist tree.
+    '!node_modules/@prisma/client/runtime/query_compiler_*.{cockroachdb,mysql,sqlserver,sqlite}.*',
+    // Stage the database exactly once through the explicit mapping below.
+    '!node_modules/@memoflow/database/**/*',
     {
       from: 'node_modules/is-stream',
       to: 'node_modules/winston/node_modules/is-stream',
-      filter: ['**/*'],
+      filter: ['**/*', '!**/*.{map,d.ts,d.mts,d.cts}'],
     },
     {
       from: '../../packages/database',
       to: 'node_modules/@memoflow/database',
-      filter: ['package.json', 'dist/**/*'],
+      filter: ['package.json', 'dist/**/*', '!**/*.{map,d.ts,d.mts,d.cts}'],
     },
     {
       from: '../../node_modules/dotenv',
       to: 'node_modules/dotenv',
-      filter: ['**/*'],
+      filter: ['**/*', '!**/*.{map,d.ts,d.mts,d.cts}'],
     },
     {
       from: '../../node_modules/dotenv-expand',
       to: 'node_modules/dotenv-expand',
-      filter: ['**/*'],
+      filter: ['**/*', '!**/*.{map,d.ts,d.mts,d.cts}'],
     },
   ],
   afterPack: './scripts/copy-t3-dependencies.cjs',
@@ -89,6 +95,13 @@
     category: 'public.app-category.productivity', // 添加应用类别
   },
   win: {
+    // Keep a positive include here. Exclusions alone make electron-builder
+    // implicitly include **/* from the project, including previous builds.
+    files: [
+      'package.json',
+      '!node_modules/better-sqlite3/prebuilds/!(win32-${arch}.node)',
+      '!node_modules/argon2/prebuilds/!(win32-${arch})/**/*',
+    ],
     icon: '../../packages/assets/dist/images/logos/MemoFlow.ico',
     target: [
       {

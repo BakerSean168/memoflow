@@ -81,6 +81,7 @@
       "executor": "nx:run-commands",
       "dependsOn": ["build", "t3-build"],
       "options": {
+        "env": { "pnpm_config_filter": "@memoflow/desktop" },
         "commands": [
           "node ./scripts/rebuild-native-dependencies.mjs",
           "electron-builder --dir",
@@ -102,6 +103,7 @@
       "executor": "nx:run-commands",
       "dependsOn": ["build", "t3-build"],
       "options": {
+        "env": { "pnpm_config_filter": "@memoflow/desktop" },
         "commands": [
           "node ./scripts/rebuild-native-dependencies.mjs",
           "electron-builder --publish never",

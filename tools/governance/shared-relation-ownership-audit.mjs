@@ -198,10 +198,13 @@ requireTokens('packages/goal/src/server/infrastructure/powersync.ts', [
   'createGoalPowerSyncDeletionTransactionRunner',
 ]);
 
-for (const hostPackagePath of ['apps/api/package.json', 'apps/desktop/package.json']) {
+for (const [hostPackagePath, section] of [
+  ['apps/api/package.json', 'dependencies'],
+  ['apps/desktop/package.json', 'devDependencies'],
+]) {
   const pkg = JSON.parse(read(hostPackagePath) || '{}');
-  if (pkg.dependencies?.['@memoflow/relation'] !== 'workspace:*') {
-    violations.push(`${hostPackagePath}: host must compose @memoflow/relation explicitly`);
+  if (pkg[section]?.['@memoflow/relation'] !== 'workspace:*') {
+    violations.push(`${hostPackagePath}: declare @memoflow/relation as workspace:* in ${section}`);
   }
 }
 

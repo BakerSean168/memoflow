@@ -56,18 +56,6 @@ const IGNORED_WORKSPACES = new Set([
  */
 const ALLOWED_PRODUCTION_DEPENDENCIES = new Map([
   [
-    'apps/desktop:@memoflow/schedule-ui',
-    'The renderer imports `@memoflow/schedule-ui/style.css` only (CSS side-effect, not a JS import). Kept until the schedule UI host split lands in a later phase.',
-  ],
-  [
-    'apps/desktop:@memoflow/task-ui',
-    'The renderer imports `@memoflow/task-ui/style.css` only (CSS side-effect via components.css, not a JS import). Kept until the task UI host split lands in a later phase.',
-  ],
-  [
-    'apps/desktop:@memoflow/repository-ui',
-    'The renderer imports `@memoflow/repository-ui/style.css` only (CSS side-effect via components.css, not a JS import). Kept until the repository UI host split lands in a later phase.',
-  ],
-  [
     'apps/migrator:@memoflow/database',
     'Migration runner workspace whose Prisma CLI entrypoints resolve `@memoflow/database` at runtime (not through static source imports).',
   ],
@@ -260,6 +248,13 @@ function auditProductionDependencies(workspace, importsByPackage) {
     const key = `${workspace.relDir}:${dep}`;
     if (ALLOWED_PRODUCTION_DEPENDENCIES.has(key)) continue;
     if (runtimeExternals.includes(dep)) continue;
+    if (workspace.relDir === 'apps/desktop') {
+      violations.push({
+        kind: 'bundled-desktop-dependency',
+        message: `Desktop bundles ${dep} with Vite. Move it to devDependencies or declare a runtime external.`,
+      });
+      continue;
+    }
     const usages = (importsByPackage.get(dep) ?? []).filter((usage) =>
       usage.relPath.startsWith(`${workspace.relDir}/`),
     );
@@ -309,6 +304,10 @@ function auditUndeclaredImports(workspace, importsByWorkspace, packageNames) {
       });
       continue;
     }
+    // Desktop's production manifest is the electron-builder runtime graph.
+    // Vite consumes the other declared workspace imports at build time.
+    if (workspace.relDir === 'apps/desktop' && workspace.manifest.devDependencies?.[usage.pkg])
+      continue;
     if (dependencies.has(usage.pkg)) continue;
     if (ALLOWED_TEST_DEPENDENCIES.has(allowedKey)) continue;
     const dedupeKey = `prod:${allowedKey}`;
