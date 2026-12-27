@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { resolveProdLikeHostPorts } from './load-profiles.mjs';
+import { loadClientEnv } from './vite-env.ts';
 
 const machinePorts = {
   API_HOST_PORT: '12136',
@@ -10,6 +11,22 @@ const machinePorts = {
   POSTGRES_HOST_PORT: '12140',
   REDIS_HOST_PORT: '12141',
 };
+
+test('shares host-dev ports between clients without loading the API environment', (context) => {
+  const previous = process.env;
+  context.after(() => {
+    process.env = previous;
+  });
+  process.env = { JWT_SECRET: 'server-only' };
+  const root = '/nonexistent-memoflow-client-env';
+  const dev = loadClientEnv('development', root);
+  assert.equal(dev.VITE_DEV_PORT, '20220');
+  assert.equal(dev.PROXY_TARGET_URL, 'http://localhost:20221');
+  assert.equal('JWT_SECRET' in dev, false);
+  assert.equal('PROXY_TARGET_URL' in loadClientEnv('production', root), false);
+  process.env.PROXY_TARGET_URL = 'http://localhost:3001';
+  assert.equal(loadClientEnv('development', root).PROXY_TARGET_URL, 'http://localhost:3001');
+});
 
 test('keeps the shared prod-like SSOT by default', () => {
   const result = resolveProdLikeHostPorts(machinePorts);
