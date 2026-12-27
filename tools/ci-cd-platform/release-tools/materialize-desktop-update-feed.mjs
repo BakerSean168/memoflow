@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import lifecycle from '../lib/release-lifecycle.cjs';
 import {
   resolveDesktopPlatformAssetFile,
   walkDesktopArtifactFiles,
@@ -147,7 +148,17 @@ export async function materializeDesktopUpdateFeed({
   const lanes = [];
   const skippedLanes = [];
 
+  const required = lifecycle.desktopPlatforms(channel === 'nightly' ? tag : undefined);
   for (const lane of contract.lanes) {
+    if (!required.includes(lane.sourceReleasePlatform)) {
+      skippedLanes.push({
+        platform: lane.platform,
+        arch: lane.arch,
+        installationKind: lane.installationKind,
+        reason: 'Platform paused for Nightly',
+      });
+      continue;
+    }
     const coordinates = {
       channel,
       platform: lane.platform,

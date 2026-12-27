@@ -80,6 +80,7 @@ jobs:
       release_channel: ${{ inputs.channel || 'stable' }}
       release_sha: ${{ steps.resolve.outputs.release_sha }}
       macos_signing_mode: ${{ steps.resolve.outputs.macos_signing_mode }}
+      desktop_artifacts: ${{ steps.resolve.outputs.desktop_artifacts }}
       desktop_matrix: ${{ steps.resolve.outputs.desktop_matrix }}
       recovery_only: ${{ steps.resolve.outputs.recovery_only }}
     steps:
@@ -111,7 +112,7 @@ jobs:
               core.setFailed('release tag is required');
               return;
             }
-            const { resolveReleaseSource } = require('./tools/ci-cd-platform/lib/release-lifecycle.cjs');
+            const { resolveReleaseSource, desktopBuildPlan } = require('./tools/ci-cd-platform/lib/release-lifecycle.cjs');
             const { release, sha: tagSha } = await resolveReleaseSource({
               github, ...context.repo, tag, sha: requestedSha || undefined,
               channel: process.env.RELEASE_CHANNEL,
@@ -121,31 +122,8 @@ jobs:
             core.setOutput('release_sha', tagSha);
             core.setOutput('macos_signing_mode', macosSigningMode);
 
-            // Keep normal four-platform matrix; recovery rebuilds one missing
-            // native artifact without rerunning already green other platforms.
-            const platforms = [
-              { os: 'windows-latest', platform: 'windows-x64', platform_os: 'windows',
-                arch: 'x64', signing_state: 'unsigned', runtime_executable_kind: 'packaged-exe',
-                builder_args: '--win nsis zip --x64' },
-              { os: 'ubuntu-latest', platform: 'linux-x64', platform_os: 'linux',
-                arch: 'x64', signing_state: 'unsigned', runtime_executable_kind: 'installed-deb',
-                builder_args: '--linux AppImage deb rpm --x64' },
-              { os: 'macos-15-intel', platform: 'macos-x64', platform_os: 'macos',
-                arch: 'x64', signing_state: 'macos-policy', runtime_executable_kind: 'packaged-app',
-                builder_args: '--mac dmg zip --x64' },
-              { os: 'macos-15', platform: 'macos-arm64', platform_os: 'macos',
-                arch: 'arm64', signing_state: 'macos-policy', runtime_executable_kind: 'packaged-app',
-                builder_args: '--mac dmg zip --arm64' },
-            ];
-            const requested = process.env.RECOVERY_PLATFORM || 'all';
-            if (requested !== 'all' && !platforms.some((item) => item.platform === requested)) {
-              core.setFailed('Unsupported recovery platform: ' + requested);
-              return;
-            }
-            core.setOutput('desktop_matrix', JSON.stringify({
-              include: requested === 'all' ? platforms : platforms.filter((item) => item.platform === requested),
-            }));
-            core.setOutput('recovery_only', String(requested !== 'all'));
+            const plan = desktopBuildPlan(tag, process.env.RECOVERY_PLATFORM);
+            for (const [key, value] of Object.entries(plan)) core.setOutput(key, value);
 
       - name: Checkout tested release evidence verifier
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -489,7 +467,7 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
-          pattern: desktop-{windows-x64,linux-x64,macos-x64,macos-arm64}
+          pattern: ${{ needs.prepare-release.outputs.desktop_artifacts }}
           path: artifacts
 
       - name: Require an existing draft release

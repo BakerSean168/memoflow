@@ -176,6 +176,34 @@ test('desktop update metadata closes over the canonical platform release assets'
   }
 });
 
+test('Nightly metadata permits paused Macs while requiring Linux and Windows', async () => {
+  const fixture = await createFixture();
+  try {
+    const manifest = JSON.parse(await readFile(fixture.manifestPath, 'utf8'));
+    manifest.tag = 'v1.2.3-nightly.20261227.1';
+    delete manifest.platforms['macos-arm64'];
+    delete manifest.platforms['macos-x64'];
+    manifest.assets = manifest.assets.filter((asset) => !asset.platform.startsWith('macos-'));
+    await writeFile(fixture.manifestPath, JSON.stringify(manifest));
+    const verified = await verifyDesktopUpdateMetadataClosure(fixture);
+    assert.deepEqual(
+      verified.map((entry) => entry.platform),
+      ['windows-x64', 'linux-x64'],
+    );
+    for (const platform of ['windows-x64', 'linux-x64']) {
+      const incomplete = structuredClone(manifest);
+      delete incomplete.platforms[platform];
+      await writeFile(fixture.manifestPath, JSON.stringify(incomplete));
+      await assert.rejects(
+        () => verifyDesktopUpdateMetadataClosure(fixture),
+        /missing Desktop update platform evidence/u,
+      );
+    }
+  } finally {
+    await rm(fixture.cwd, { recursive: true, force: true });
+  }
+});
+
 test('desktop update metadata fails closed when it references an artifact outside its platform release set', async () => {
   const fixture = await createFixture();
   try {

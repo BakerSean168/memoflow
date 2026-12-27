@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { matchesGlob } from 'node:path';
 import test from 'node:test';
+import YAML from 'yaml';
+import lifecycle from '../lib/release-lifecycle.cjs';
 
 const readRepoFile = (path) => readFile(new URL(`../../../${path}`, import.meta.url), 'utf8');
 
@@ -284,7 +286,18 @@ test('targeted Desktop recovery avoids repeat package builds and update gates an
   assert.match(workflow, /RECOVERY_PLATFORM:.*inputs\.recovery_platform/u);
   assert.match(workflow, /desktop_matrix:.*steps\.resolve\.outputs\.desktop_matrix/u);
   assert.match(workflow, /fromJSON\(needs\.prepare-release\.outputs\.desktop_matrix\)/u);
-  assert.match(workflow, /requested === 'all' \? platforms : platforms\.filter/u);
+  assert.match(workflow, /desktopBuildPlan\(tag, process\.env\.RECOVERY_PLATFORM\)/u);
+  const nightly = 'v1.2.3-nightly.20261227.1';
+  const recovery = lifecycle.desktopBuildPlan(nightly, 'macos-arm64');
+  assert.equal(recovery.recovery_only, 'true');
+  assert.deepEqual(
+    JSON.parse(recovery.desktop_matrix).include.map((row) => row.platform),
+    ['macos-arm64'],
+  );
+  assert.throws(
+    () => lifecycle.desktopBuildPlan(nightly, 'unknown'),
+    /Unsupported recovery platform/u,
+  );
   for (const jobName of ['windows-installed-update-e2e', 'upload-release-assets']) {
     const job = workflow.slice(workflow.indexOf('  ' + jobName + ':'));
     assert.match(job, /if: needs\.prepare-release\.outputs\.recovery_only != 'true'/u);
@@ -349,26 +362,32 @@ test('desktop release aggregation selects only platform assets from mixed run ar
   const workflow = await readRepoFile('.github/workflows/release-assets.yml');
   const job = workflow.slice(workflow.indexOf('  upload-release-assets:'));
   const download = workflowStep(job, 'Download build artifacts');
-  const pattern = download.match(/pattern: (.+)/u)?.[1];
-  assert.ok(pattern);
-  const platforms = [
-    'desktop-windows-x64',
-    'desktop-linux-x64',
-    'desktop-macos-x64',
-    'desktop-macos-arm64',
-  ];
+  assert.match(download, /needs\.prepare-release\.outputs\.desktop_artifacts/u);
+  const active = ['desktop-windows-x64', 'desktop-linux-x64'];
+  const all = [...active, 'desktop-macos-x64', 'desktop-macos-arm64'];
   const artifacts = [
-    ...platforms,
+    ...all,
     'desktop-update-installed-e2e-windows',
     'desktop-update-installed-e2e-linux-appimage',
     'desktop-update-feed-evidence',
     'desktop-update-rollout-evidence',
   ];
-
-  assert.deepEqual(
-    artifacts.filter((name) => matchesGlob(name, pattern)),
-    platforms,
-  );
+  for (const [tag, expected] of [
+    ['v1.2.3', all],
+    ['v1.2.3-nightly.20261227.1', active],
+  ]) {
+    const plan = lifecycle.desktopBuildPlan(tag, 'all');
+    assert.equal(plan.recovery_only, 'false');
+    assert.deepEqual(
+      JSON.parse(plan.desktop_matrix).include.map((row) => 'desktop-' + row.platform),
+      expected,
+    );
+    const pattern = plan.desktop_artifacts;
+    assert.deepEqual(
+      artifacts.filter((name) => matchesGlob(name, pattern)),
+      expected,
+    );
+  }
 });
 
 test('desktop packaging has one stable product identity and one native rebuild owner', async () => {
@@ -660,19 +679,34 @@ test('Desktop release matrix covers Windows, Linux, macOS Intel and Apple Silico
       readRepoFile('tools/ci-cd-platform/release-tools/verify-macos-trust.mjs'),
     ]);
 
-  for (const platform of ['windows-x64', 'linux-x64', 'macos-x64', 'macos-arm64']) {
-    assert.match(workflow, new RegExp(`platform: '${platform}'`));
-    assert.match(manifest, new RegExp(`['"]${platform}['"]`));
+  const targets = JSON.parse(lifecycle.desktopBuildPlan('v1.2.3').desktop_matrix).include;
+  assert.deepEqual(
+    targets.map(({ os, builder_args }) => [os, builder_args]),
+    [
+      ['windows-latest', '--win nsis zip --x64'],
+      ['ubuntu-latest', '--linux AppImage deb rpm --x64'],
+      ['macos-15-intel', '--mac dmg zip --x64'],
+      ['macos-15', '--mac dmg zip --arm64'],
+    ],
+  );
+  for (const target of targets) {
+    assert.equal(target.platform, target.platform_os + '-' + target.arch);
+    assert.equal(
+      target.signing_state,
+      target.platform_os === 'macos' ? 'macos-policy' : 'unsigned',
+    );
   }
-  assert.match(workflow, /os: 'macos-15-intel'[\s\S]*?builder_args: '--mac dmg zip --x64'/);
-  assert.match(workflow, /os: 'macos-15'[\s\S]*?builder_args: '--mac dmg zip --arm64'/);
+  assert.equal(
+    targets.find((row) => row.platform_os === 'linux').runtime_executable_kind,
+    'installed-deb',
+  );
+  assert.match(manifest, /lifecycle\.desktopPlatforms\(tag\)/u);
   assert.match(workflow, /macos_signing_mode:[\s\S]*?default: unsigned-pilot/);
   assert.match(
     workflow,
     /Desktop signing policy did not emit explicit signing_state and signed_mode outputs/u,
   );
   assert.match(workflow, /- signed-notarized/);
-  assert.match(workflow, /signing_state: 'macos-policy'/);
   assert.match(workflow, /Resolve Desktop signing policy/);
   assert.match(workflow, /Prepare protected macOS signing credentials/);
   assert.match(workflow, /MACOS_CSC_LINK: \$\{\{ secrets\.MACOS_CSC_LINK \}\}/);
@@ -868,7 +902,6 @@ test('Desktop release runtime gates execute before receipts and cannot be bypass
   assert.match(packagedSpec, /getByTestId\('settings-content-scroll'\)/u);
   assert.match(packagedSpec, /close-timeout/u);
   assert.match(packagedSpec, /kill\('SIGKILL'\)/u);
-  assert.match(workflow, /runtime_executable_kind: 'installed-deb'/u);
   assert.match(workflow, /gnome-keyring/u);
   assert.match(
     workflow,
@@ -971,7 +1004,6 @@ test('Linux release uses actual AppImage plus installed Debian proofs and gates 
     receipt,
     /runtime_executable_kind[^\n]*\n(?:\s*[^\n]+\n)*?\s*\n\s*"\$\{\{ runner\.os == 'Linux'/u,
   );
-  assert.match(release, /runtime_executable_kind: 'installed-deb'/u);
   assert.match(release, /name: Desktop Installed Update Gate/u);
   assert.match(workflow, /windows-installed-update:/u);
   assert.match(workflow, /linux-appimage-update:[\s\S]*runs-on: ubuntu-latest/u);
@@ -1236,4 +1268,20 @@ test('optional Android Nightly APK lane is non-blocking, secret-gated and promot
   // Gradle honors CI-supplied monotonic version metadata and falls back to variables.gradle locally.
   assert.match(gradle, /MEMOFLOW_ANDROID_VERSION_CODE/u);
   assert.match(gradle, /MEMOFLOW_ANDROID_VERSION_NAME/u);
+});
+
+test('Stable promotion has repository context without a checkout or a signing environment', async () => {
+  const { jobs } = YAML.parse(await readRepoFile('.github/workflows/release-publish.yml'));
+  const promotion = jobs['promote-android'];
+  assert.equal(promotion?.if, "needs.resolve.outputs.channel == 'stable'");
+  assert.equal(promotion['continue-on-error'], true);
+  assert.equal(promotion.steps.length, 1);
+  const [step] = promotion.steps;
+  assert.equal(step.env.GH_REPO, '${{ github.repository }}');
+  assert.doesNotMatch(JSON.stringify(promotion), /KEYSTORE|setup-java|setup-node/u);
+  assert.match(step.run, /SOURCE_NIGHTLY#v/u);
+  assert.match(step.run, /sha256sum -c/u);
+  assert.ok(jobs.finalize.needs.includes('promote-android'));
+  assert.match(jobs.finalize.if, /needs\.promote-android\.result != 'cancelled'/u);
+  assert.equal(jobs['mobile-android'].if, "needs.resolve.outputs.channel == 'nightly'");
 });

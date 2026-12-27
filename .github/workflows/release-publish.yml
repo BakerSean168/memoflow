@@ -38,6 +38,9 @@ permissions:
   actions: read
   pull-requests: read
 
+env:
+  NODE_VERSION: '24'
+
 jobs:
   resolve:
     name: Resolve immutable release source
@@ -87,7 +90,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup-nx-affected-job
         if: steps.plan.outputs.eligible == 'true'
-        with: { node-version: '24', setup-python: 'false', setup-uv: 'false' }
+        with: { node-version: '${{ env.NODE_VERSION }}', setup-python: 'false', setup-uv: 'false' }
       - name: Verify source main CI and artifact chain before mutation
         if: steps.plan.outputs.eligible == 'true'
         env:
@@ -176,7 +179,7 @@ jobs:
   mobile-android:
     name: Optional Android Nightly APK
     needs: [resolve, prepare]
-    if: needs.resolve.outputs.channel == 'nightly' || needs.resolve.outputs.channel == 'stable'
+    if: needs.resolve.outputs.channel == 'nightly'
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -193,7 +196,6 @@ jobs:
     steps:
       - name: Check Android release signing secrets
         id: android-key
-        if: needs.resolve.outputs.channel == 'nightly'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
@@ -215,24 +217,24 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Checkout exact Android release source
-        if: needs.resolve.outputs.channel == 'nightly' && steps.android-key.outputs.ready == 'true'
+        if: steps.android-key.outputs.ready == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 1
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        if: needs.resolve.outputs.channel == 'nightly' && steps.android-key.outputs.ready == 'true'
+        if: steps.android-key.outputs.ready == 'true'
         with:
-          node-version: '24'
+          node-version: '${{ env.NODE_VERSION }}'
           package-manager-cache: false
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        if: needs.resolve.outputs.channel == 'nightly' && steps.android-key.outputs.ready == 'true'
+        if: steps.android-key.outputs.ready == 'true'
         with:
           distribution: temurin
           java-version: '21'
       - name: Install Android SDK packages and workspace dependencies
-        if: needs.resolve.outputs.channel == 'nightly' && steps.android-key.outputs.ready == 'true'
+        if: steps.android-key.outputs.ready == 'true'
         run: |
           set -euo pipefail
           SDKMANAGER=/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager
@@ -241,10 +243,10 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile --ignore-scripts --reporter=append-only
       - name: Build production web bundle for bundled Android APK
-        if: needs.resolve.outputs.channel == 'nightly' && steps.android-key.outputs.ready == 'true'
+        if: steps.android-key.outputs.ready == 'true'
         run: pnpm nx run web:build --configuration=production
       - name: Build, verify and upload signed Android Nightly APK
-        if: needs.resolve.outputs.channel == 'nightly' && steps.android-key.outputs.ready == 'true'
+        if: steps.android-key.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
@@ -278,34 +280,41 @@ jobs:
           test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
           gh release upload "$RELEASE_TAG" "$OUT_DIR/$ASSET_NAME" "$OUT_DIR/${ASSET_NAME}.sha256" --clobber
       - name: Clean up temporary Android signing keystore
-        if: always() && needs.resolve.outputs.channel == 'nightly'
+        if: always()
         run: rm -f "$RUNNER_TEMP/memoflow-release.jks" "$RUNNER_TEMP/capacitor.config.json"
+
+  promote-android:
+    name: Optional Stable APK promotion
+    needs: [resolve, prepare]
+    if: needs.resolve.outputs.channel == 'stable'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write }
+    steps:
       - name: Promote immutable Android APK from selected Nightly
-        if: needs.resolve.outputs.channel == 'stable'
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           SOURCE_NIGHTLY: ${{ needs.resolve.outputs.source_nightly }}
           RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
           RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
         run: |
           set -euo pipefail
-          SRC_DIR="$RUNNER_TEMP/android-promote"
-          rm -rf "$SRC_DIR"
-          mkdir -p "$SRC_DIR"
-          if ! gh release download "$SOURCE_NIGHTLY" --pattern 'MemoFlow-Android-*.apk' --pattern 'MemoFlow-Android-*.apk.sha256' --dir "$SRC_DIR"; then
-            echo "::notice::Selected Nightly ${SOURCE_NIGHTLY} has no Android APK asset; skipping Android promotion."
+          SRC_DIR="$(mktemp -d "$RUNNER_TEMP/android-promote.XXXXXX")"
+          SOURCE_APK="MemoFlow-Android-${SOURCE_NIGHTLY#v}.apk"
+          if ! gh release download "$SOURCE_NIGHTLY" --pattern "$SOURCE_APK" --pattern "$SOURCE_APK.sha256" --dir "$SRC_DIR"; then
+            echo "::warning::Could not download optional APK from $SOURCE_NIGHTLY."
             exit 0
           fi
-          APK_SRC="$(find "$SRC_DIR" -maxdepth 1 -name 'MemoFlow-Android-*.apk' -print -quit)"
-          SHA_SRC="$(find "$SRC_DIR" -maxdepth 1 -name 'MemoFlow-Android-*.apk.sha256' -print -quit)"
-          if [ -z "$APK_SRC" ] || [ -z "$SHA_SRC" ]; then
-            echo "::notice::Selected Nightly ${SOURCE_NIGHTLY} is missing Android APK or checksum asset; skipping."
-            exit 0
-          fi
-          (cd "$SRC_DIR" && sha256sum -c "$(basename "$SHA_SRC")")
+          cd "$SRC_DIR"
+          # Verify exactly the binary being promoted, even if the sidecar names another file.
+          read -r digest filename < "$SOURCE_APK.sha256"
+          test "$filename" = "$SOURCE_APK"
+          printf '%s  %s\n' "$digest" "$SOURCE_APK" | sha256sum -c -
           ASSET_NAME="MemoFlow-Android-${RELEASE_VERSION}.apk"
-          cp "$APK_SRC" "$SRC_DIR/$ASSET_NAME"
-          (cd "$SRC_DIR" && sha256sum "$ASSET_NAME" > "${ASSET_NAME}.sha256")
+          mv "$SOURCE_APK" "$ASSET_NAME"
+          sha256sum "$ASSET_NAME" > "${ASSET_NAME}.sha256"
           test "$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft)" = true
           gh release upload "$RELEASE_TAG" "$SRC_DIR/$ASSET_NAME" "$SRC_DIR/${ASSET_NAME}.sha256" --clobber
 
@@ -320,11 +329,13 @@ jobs:
         publish-images,
         release-quality,
         mobile-android,
+        promote-android,
       ]
     if: >-
       always() && needs.prepare.result == 'success' &&
       needs.release-assets.result == 'success' && needs.publish-images.result == 'success' &&
-      needs.release-quality.result == 'success' && needs.mobile-android.result != 'cancelled'
+      needs.release-quality.result == 'success' &&
+      needs.mobile-android.result != 'cancelled' && needs.promote-android.result != 'cancelled'
     permissions: { contents: write, actions: read, pull-requests: read }
     runs-on: ubuntu-latest
     steps:
@@ -334,7 +345,7 @@ jobs:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - uses: ./.github/actions/setup-nx-affected-job
-        with: { node-version: '24', setup-python: 'false', setup-uv: 'false' }
+        with: { node-version: '${{ env.NODE_VERSION }}', setup-python: 'false', setup-uv: 'false' }
       - name: Download lane evidence from draft release
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}

@@ -10,9 +10,9 @@ import { materializeDesktopUpdateFeed } from '../release-tools/materialize-deskt
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const gitSha = '0123456789abcdef0123456789abcdef01234567';
 
-function metadata(primary, files = [primary]) {
+function metadata(primary, files = [primary], version = '1.2.3') {
   return [
-    'version: 1.2.3',
+    `version: ${version}`,
     'files:',
     ...files.flatMap((name) => [`  - url: ${name}`, '    sha512: fixture']),
     `path: ${primary}`,
@@ -34,7 +34,10 @@ async function put(root, platform, name, body) {
   };
 }
 
-async function createFixture({ windowsPrimary = 'MemoFlow-Windows-1.2.3-Setup.exe' } = {}) {
+async function createFixture({
+  version = '1.2.3',
+  windowsPrimary = 'MemoFlow-Windows-1.2.3-Setup.exe',
+} = {}) {
   const cwd = await mkdtemp(path.join(os.tmpdir(), 'memoflow-feed-publication-'));
   const artifactRoot = path.join(cwd, 'artifacts');
   const assets = [];
@@ -88,7 +91,7 @@ async function createFixture({ windowsPrimary = 'MemoFlow-Windows-1.2.3-Setup.ex
     for (const name of names) {
       assets.push(await put(artifactRoot, platform, name, `${platform}:${name}\n`));
     }
-    const metadataBody = metadata(def.primary, def.files);
+    const metadataBody = metadata(def.primary, def.files, version);
     assets.push(await put(artifactRoot, platform, def.metadata, metadataBody));
     platforms[platform] = {
       os: def.os,
@@ -107,8 +110,8 @@ async function createFixture({ windowsPrimary = 'MemoFlow-Windows-1.2.3-Setup.ex
   const manifest = {
     schemaVersion: 2,
     kind: 'desktop-release',
-    version: '1.2.3',
-    tag: 'v1.2.3',
+    version,
+    tag: 'v' + version,
     gitSha,
     platforms,
     assets,
@@ -268,8 +271,13 @@ test('release workflow materializes and retains feed evidence after metadata clo
 });
 
 test('Nightly feed is isolated from the stable pointer and retains canonical native asset hashes', async () => {
-  const fixture = await createFixture();
+  const fixture = await createFixture({ version: '1.2.3-nightly.20261227.1' });
   try {
+    const { manifest } = fixture;
+    delete manifest.platforms['macos-arm64'];
+    delete manifest.platforms['macos-x64'];
+    manifest.assets = manifest.assets.filter((asset) => !asset.platform.startsWith('macos-'));
+    await writeFile(fixture.manifestPath, JSON.stringify(manifest));
     const outputRoot = path.join(fixture.cwd, 'nightly-feed');
     const { receipt: publication } = await materializeDesktopUpdateFeed({
       manifestPath: fixture.manifestPath,
@@ -278,6 +286,8 @@ test('Nightly feed is isolated from the stable pointer and retains canonical nat
       channel: 'nightly',
     });
     assert.equal(publication.channel, 'nightly');
+    assert.equal(publication.skippedLanes.filter((lane) => lane.platform === 'darwin').length, 2);
+    assert.ok(publication.lanes.every((lane) => lane.platform !== 'darwin'));
     assert.equal(publication.pointer.name, 'nightly');
     assert.ok(publication.pointer.targetPrefix.endsWith('/nightly'));
     assert.ok(
