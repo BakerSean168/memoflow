@@ -6,7 +6,7 @@ MemoFlow's current development workstation is **Windows with WSL**. The former G
 
 | Lane        | Purpose                                                          | Default port block |
 | ----------- | ---------------------------------------------------------------- | ------------------ |
-| `host-dev`  | Windows host development, API/Web hot reload                         | 20220–20239        |
+| `host-dev`  | Windows host development, API/Web hot reload                     | 20220–20239        |
 | `prod-like` | Optional local Docker production-shaped validation               | 20200–20219        |
 | `staging`   | Separate configured deployment surface; verify host availability | 20250–20269        |
 | `prod`      | Production; not a local development lane                         | Deployment-owned   |
