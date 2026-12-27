@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { matchesGlob } from 'node:path';
 import test from 'node:test';
+import lifecycle from '../lib/release-lifecycle.cjs';
 
 const readRepoFile = (path) => readFile(new URL(`../../../${path}`, import.meta.url), 'utf8');
 
@@ -284,7 +285,9 @@ test('targeted Desktop recovery avoids repeat package builds and update gates an
   assert.match(workflow, /RECOVERY_PLATFORM:.*inputs\.recovery_platform/u);
   assert.match(workflow, /desktop_matrix:.*steps\.resolve\.outputs\.desktop_matrix/u);
   assert.match(workflow, /fromJSON\(needs\.prepare-release\.outputs\.desktop_matrix\)/u);
-  assert.match(workflow, /requested === 'all' \? platforms : platforms\.filter/u);
+  assert.match(workflow, /required = desktopPlatforms\(tag\)/u);
+  assert.match(workflow, /required\.includes\(item\.platform\)/u);
+  assert.match(workflow, /item\.platform === requested/u);
   for (const jobName of ['windows-installed-update-e2e', 'upload-release-assets']) {
     const job = workflow.slice(workflow.indexOf('  ' + jobName + ':'));
     assert.match(job, /if: needs\.prepare-release\.outputs\.recovery_only != 'true'/u);
@@ -349,26 +352,31 @@ test('desktop release aggregation selects only platform assets from mixed run ar
   const workflow = await readRepoFile('.github/workflows/release-assets.yml');
   const job = workflow.slice(workflow.indexOf('  upload-release-assets:'));
   const download = workflowStep(job, 'Download build artifacts');
-  const pattern = download.match(/pattern: (.+)/u)?.[1];
-  assert.ok(pattern);
-  const platforms = [
-    'desktop-windows-x64',
-    'desktop-linux-x64',
-    'desktop-macos-x64',
-    'desktop-macos-arm64',
-  ];
+  assert.match(download, /needs\.prepare-release\.outputs\.desktop_artifacts/u);
+  assert.ok(
+    workflow.includes(
+      "core.setOutput('desktop_artifacts', 'desktop-{' + required.join(',') + '}')",
+    ),
+  );
+  const active = ['desktop-windows-x64', 'desktop-linux-x64'];
+  const all = [...active, 'desktop-macos-x64', 'desktop-macos-arm64'];
   const artifacts = [
-    ...platforms,
+    ...all,
     'desktop-update-installed-e2e-windows',
     'desktop-update-installed-e2e-linux-appimage',
     'desktop-update-feed-evidence',
     'desktop-update-rollout-evidence',
   ];
-
-  assert.deepEqual(
-    artifacts.filter((name) => matchesGlob(name, pattern)),
-    platforms,
-  );
+  for (const [tag, expected] of [
+    ['v1.2.3', all],
+    ['v1.2.3-nightly.20261227.1', active],
+  ]) {
+    const pattern = 'desktop-{' + lifecycle.desktopPlatforms(tag).join(',') + '}';
+    assert.deepEqual(
+      artifacts.filter((name) => matchesGlob(name, pattern)),
+      expected,
+    );
+  }
 });
 
 test('desktop packaging has one stable product identity and one native rebuild owner', async () => {
@@ -662,8 +670,8 @@ test('Desktop release matrix covers Windows, Linux, macOS Intel and Apple Silico
 
   for (const platform of ['windows-x64', 'linux-x64', 'macos-x64', 'macos-arm64']) {
     assert.match(workflow, new RegExp(`platform: '${platform}'`));
-    assert.match(manifest, new RegExp(`['"]${platform}['"]`));
   }
+  assert.match(manifest, /lifecycle\.desktopPlatforms\(tag\)/u);
   assert.match(workflow, /os: 'macos-15-intel'[\s\S]*?builder_args: '--mac dmg zip --x64'/);
   assert.match(workflow, /os: 'macos-15'[\s\S]*?builder_args: '--mac dmg zip --arm64'/);
   assert.match(workflow, /macos_signing_mode:[\s\S]*?default: unsigned-pilot/);

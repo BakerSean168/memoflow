@@ -80,6 +80,7 @@ jobs:
       release_channel: ${{ inputs.channel || 'stable' }}
       release_sha: ${{ steps.resolve.outputs.release_sha }}
       macos_signing_mode: ${{ steps.resolve.outputs.macos_signing_mode }}
+      desktop_artifacts: ${{ steps.resolve.outputs.desktop_artifacts }}
       desktop_matrix: ${{ steps.resolve.outputs.desktop_matrix }}
       recovery_only: ${{ steps.resolve.outputs.recovery_only }}
     steps:
@@ -121,8 +122,9 @@ jobs:
             core.setOutput('release_sha', tagSha);
             core.setOutput('macos_signing_mode', macosSigningMode);
 
-            // Keep normal four-platform matrix; recovery rebuilds one missing
-            // native artifact without rerunning already green other platforms.
+            // Single-platform recovery may diagnose a paused target but cannot publish.
+            const { desktopPlatforms } = require('./tools/ci-cd-platform/lib/release-lifecycle.cjs');
+            const required = desktopPlatforms(tag);
             const platforms = [
               { os: 'windows-latest', platform: 'windows-x64', platform_os: 'windows',
                 arch: 'x64', signing_state: 'unsigned', runtime_executable_kind: 'packaged-exe',
@@ -137,13 +139,16 @@ jobs:
                 arch: 'arm64', signing_state: 'macos-policy', runtime_executable_kind: 'packaged-app',
                 builder_args: '--mac dmg zip --arm64' },
             ];
+            core.setOutput('desktop_artifacts', 'desktop-{' + required.join(',') + '}');
             const requested = process.env.RECOVERY_PLATFORM || 'all';
             if (requested !== 'all' && !platforms.some((item) => item.platform === requested)) {
               core.setFailed('Unsupported recovery platform: ' + requested);
               return;
             }
             core.setOutput('desktop_matrix', JSON.stringify({
-              include: requested === 'all' ? platforms : platforms.filter((item) => item.platform === requested),
+              include: requested === 'all'
+                ? platforms.filter((item) => required.includes(item.platform))
+                : platforms.filter((item) => item.platform === requested),
             }));
             core.setOutput('recovery_only', String(requested !== 'all'));
 
@@ -489,7 +494,7 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
-          pattern: desktop-{windows-x64,linux-x64,macos-x64,macos-arm64}
+          pattern: ${{ needs.prepare-release.outputs.desktop_artifacts }}
           path: artifacts
 
       - name: Require an existing draft release

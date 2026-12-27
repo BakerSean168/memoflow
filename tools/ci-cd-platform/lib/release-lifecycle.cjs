@@ -5,7 +5,13 @@ const { createHash } = require('node:crypto');
 const SHA = /^[a-f0-9]{40}$/u;
 const STABLE = /^v(\d+\.\d+\.\d+)$/u;
 const NIGHTLY = /^v(\d+\.\d+\.\d+)-nightly\.\d{8}\.\d+$/u;
-const PLATFORMS = ['windows-x64', 'linux-x64', 'macos-x64', 'macos-arm64'];
+const NIGHTLY_PLATFORMS = Object.freeze(['windows-x64', 'linux-x64']);
+const PLATFORMS = Object.freeze(['windows-x64', 'linux-x64', 'macos-x64', 'macos-arm64']);
+
+// Restore both macOS targets here after packaged Providers smoke passes on both runners.
+function desktopPlatforms(tag) {
+  return NIGHTLY.test(tag) ? NIGHTLY_PLATFORMS : PLATFORMS;
+}
 const hash = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 const output = (core, plan) => {
   for (const [name, value] of Object.entries(plan)) core.setOutput(name, String(value ?? ''));
@@ -188,7 +194,10 @@ async function readAsset(github, coordinates, release, name) {
   );
   return { json: JSON.parse(bytes.toString('utf8')), digest: asset.digest };
 }
-function validateNightlyEvidence({ nightly, release, candidate, desktop, docker, sha, tag }) {
+function validateNightlyEvidence(
+  { nightly, release, candidate, desktop, docker, sha, tag },
+  { forPromotion = false } = {},
+) {
   assert(
     nightly?.schemaVersion === 1 && nightly.kind === 'memoflow-nightly',
     'invalid Nightly manifest',
@@ -253,7 +262,7 @@ function validateNightlyEvidence({ nightly, release, candidate, desktop, docker,
     desktop.gitSha === sha && desktop.tag === tag && docker.gitSha === sha && docker.tag === tag,
     'Nightly lane identity mismatch',
   );
-  for (const platform of PLATFORMS) {
+  for (const platform of forPromotion ? PLATFORMS : desktopPlatforms(tag)) {
     assert(
       desktop.platforms?.[platform]?.runtimeValidation?.status === 'passed',
       'missing native runtime proof: ' + platform,
@@ -297,7 +306,10 @@ async function verifyPublishedNightly({ github, owner, repo, tag }) {
     names.map((name) => readAsset(github, coordinates, metadata, name)),
   );
   const [nightly, release, candidate, desktop, docker] = assets.map((a) => a.json);
-  validateNightlyEvidence({ nightly, release, candidate, desktop, docker, sha, tag });
+  validateNightlyEvidence(
+    { nightly, release, candidate, desktop, docker, sha, tag },
+    { forPromotion: true },
+  );
   for (let n = 1; n < names.length; n += 1) {
     assert(
       nightly.evidence?.[names[n]] === assets[n].digest,
@@ -447,6 +459,7 @@ async function ensureDraft({ github, owner, repo, tag, sha, channel }) {
   return release;
 }
 module.exports = {
+  desktopPlatforms,
   hash,
   output,
   releaseVersion,

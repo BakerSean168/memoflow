@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import lifecycle from '../lib/release-lifecycle.cjs';
 import { validateDesktopRuntimeValidations } from './desktop-runtime-validations.mjs';
 import { validateMacosTrustReceipt } from './verify-macos-trust.mjs';
 
@@ -9,7 +10,7 @@ if (!root || !tag || !gitSha || !output) {
   throw new Error('usage: create-desktop-manifest.mjs <artifact-root> <tag> <git-sha> <output>');
 }
 
-const REQUIRED_PLATFORMS = Object.freeze(['windows-x64', 'linux-x64', 'macos-x64', 'macos-arm64']);
+const REQUIRED_PLATFORMS = lifecycle.desktopPlatforms(tag);
 const selected = (name) =>
   /(?:\.exe|\.zip|\.dmg|\.blockmap|\.AppImage|\.deb|\.rpm|latest.*\.ya?ml)$/u.test(name);
 

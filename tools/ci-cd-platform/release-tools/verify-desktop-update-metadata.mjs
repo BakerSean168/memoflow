@@ -1,5 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import lifecycle from '../lib/release-lifecycle.cjs';
 import { fileURLToPath } from 'node:url';
 import JSON5 from 'json5';
 // DU-1401 intentionally shares this dependency-free Desktop-owned projection with release tooling.
@@ -222,7 +223,8 @@ export async function verifyDesktopUpdateMetadataClosure({
 
   const verified = [];
 
-  for (const [platform, rule] of Object.entries(DESKTOP_UPDATE_METADATA_BASELINE)) {
+  for (const platform of lifecycle.desktopPlatforms(manifest.tag)) {
+    const rule = DESKTOP_UPDATE_METADATA_BASELINE[platform];
     const platformEvidence = manifest.platforms[platform];
     if (!platformEvidence) throw new Error(`missing Desktop update platform evidence: ${platform}`);
 
