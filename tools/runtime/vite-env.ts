@@ -1,5 +1,5 @@
 import { loadEnv } from 'vite';
-import profiles from './profiles.json';
+import profiles from './profiles.json' with { type: 'json' };
 
 /** Only client and development server settings belong in the Vite/Electron launch environment. */
 export function loadClientEnv(mode: string, workspaceRoot: string): Record<string, string> {
