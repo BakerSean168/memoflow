@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadClientEnv } from '../../../tools/runtime/vite-env';
 import viteConfig from '../vite.config';
 import goalReferenceFixtureViteConfig from '../e2e/goal/reference/vite.config';
 import schedulePresentationViteConfig from '../e2e/schedule/presentation-authority/vite.config';
@@ -29,6 +30,20 @@ function workspaceAliasTarget(aliases: unknown, specifier: string): string | und
 
 describe('web Vite development configuration', () => {
   afterEach(() => vi.unstubAllEnvs());
+  it('shares host-dev ports with Desktop without loading the API environment', () => {
+    vi.stubEnv('PROXY_TARGET_URL', undefined);
+    vi.stubEnv('API_URL', undefined);
+    vi.stubEnv('VITE_DEV_PORT', undefined);
+    vi.stubEnv('JWT_SECRET', 'server-only');
+    const root = '/nonexistent-memoflow-client-env';
+    const dev = loadClientEnv('development', root);
+    expect(dev.VITE_DEV_PORT).toBe('20220');
+    expect(dev.PROXY_TARGET_URL).toBe('http://localhost:20221');
+    expect(dev).not.toHaveProperty('JWT_SECRET');
+    expect(loadClientEnv('production', root)).not.toHaveProperty('PROXY_TARGET_URL');
+    vi.stubEnv('PROXY_TARGET_URL', 'http://localhost:3001');
+    expect(loadClientEnv('development', root).PROXY_TARGET_URL).toBe('http://localhost:3001');
+  });
   it('routes both versioned APIs and Better Auth through the shared /api boundary', async () => {
     expect(typeof viteConfig).toBe('function');
     if (typeof viteConfig !== 'function') return;

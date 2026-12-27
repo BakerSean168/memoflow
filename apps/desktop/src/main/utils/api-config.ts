@@ -139,10 +139,6 @@ export function getApiBaseUrl(): string {
     return normalizeBaseUrl(`${getApiScheme(normalizedDomain)}://${normalizedDomain}`, basePath);
   }
 
-  if (!app.isPackaged && VITE_API_BASE_URL && isAbsoluteHttpUrl(VITE_API_BASE_URL)) {
-    return normalizeBaseUrl(VITE_API_BASE_URL, '');
-  }
-
   if (app.isPackaged) {
     return normalizeBaseUrl(PACKAGED_DEFAULT_API_ORIGIN, DEFAULT_API_PATH);
   }

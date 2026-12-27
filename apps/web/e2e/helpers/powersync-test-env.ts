@@ -5,7 +5,7 @@ import { parse } from 'dotenv';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = path.resolve(__dirname, '..', '..', '..', '..');
-const developmentEnvPath = path.join(workspaceRoot, '.env.development');
+const developmentEnvPath = path.join(workspaceRoot, 'tools/runtime/env/development.env');
 
 const DEFAULT_TEST_POWERSYNC_PORT = '58082';
 const REQUIRED_SIGNING_KEYS = [

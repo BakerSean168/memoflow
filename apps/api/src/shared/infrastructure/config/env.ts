@@ -1,77 +1,6 @@
-/**
- * @file env.ts
- * @description 环境变量统一加载和验证模块
- *
- * 加载优先级（后面覆盖前面）：
- * 1. .env                    - 共享默认值
- * 2. .env.{NODE_ENV}         - 环境特定配置
- * 3. .env.local              - 本地覆盖（.gitignore）
- * 4. .env.{NODE_ENV}.local   - 环境特定本地覆盖（.gitignore）
- *
- * @date 2025-12-22
- */
-
-import { config } from 'dotenv';
-import { expand } from 'dotenv-expand';
-import { resolve, dirname } from 'path';
-import { fileURLToPath } from 'url';
-import { existsSync } from 'fs';
+import { loadWorkspaceEnv } from './load-workspace-env.js';
 import { envSchema, processEnv, type Env } from './env.schema.js';
 import { ZodError } from 'zod';
-
-// ESM __dirname equivalent
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-
-// Project root (from apps/api/src/shared/infrastructure/config up 6 levels)
-const PROJECT_ROOT = resolve(__dirname, '../../../../../../');
-
-/**
- * 加载 .env 文件
- * @param filePath 文件路径
- * @param override 是否覆盖已有环境变量
- *
- * Preserves intentionally empty process.env values (e.g. vi.stubEnv(key, '') for
- * residual 1338 id-without-secret): some dotenv versions still fill empty keys
- * from files even with override:false.
- */
-function loadEnvFile(filePath: string, override = true): void {
-  if (!existsSync(filePath)) {
-    return;
-  }
-
-  const lockedEmptyKeys = Object.entries(process.env)
-    .filter(([, value]) => value === '')
-    .map(([key]) => key);
-
-  expand(config({ path: filePath, override }));
-
-  for (const key of lockedEmptyKeys) {
-    process.env[key] = '';
-  }
-}
-
-/**
- * 按优先级加载所有 .env 文件
- *
- * Highest-priority file first with override:false so:
- * - process.env already set (Docker inject, vi.stubEnv, shell) always wins
- * - among files, the first (highest) value for each key sticks
- * This keeps residual 1338 host-dev "id without secret" tests honest when
- * gitignored .env.*.local would otherwise re-fill an empty stub.
- */
-function loadAllEnvFiles(): void {
-  const nodeEnv = process.env.NODE_ENV || 'development';
-
-  const envFiles = [
-    resolve(PROJECT_ROOT, `.env.${nodeEnv}.local`),
-    resolve(PROJECT_ROOT, '.env.local'),
-    resolve(PROJECT_ROOT, `.env.${nodeEnv}`),
-    resolve(PROJECT_ROOT, '.env'),
-  ];
-
-  envFiles.forEach((file) => loadEnvFile(file, false));
-}
 
 /**
  * 格式化 Zod 验证错误
@@ -90,7 +19,7 @@ function formatZodError(error: ZodError): string {
  */
 function validateEnv(): Env {
   // 先加载所有 .env 文件
-  loadAllEnvFiles();
+  loadWorkspaceEnv();
 
   try {
     // 使用 Zod Schema 验证
@@ -107,8 +36,8 @@ function validateEnv(): Env {
       console.error('='.repeat(60));
       console.error(formatZodError(error));
       console.error('='.repeat(60));
-      console.error('\n请检查 .env 文件配置是否正确\n');
-      console.error('参考: .env.example 或 .env.development\n');
+      console.error('\n请检查运行环境和本地配置\n');
+      console.error('参考: .env.example\n');
 
       // 在非测试环境下退出
       if (process.env.NODE_ENV !== 'test') {

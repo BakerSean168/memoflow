@@ -47,9 +47,8 @@ export function getEnvironmentConfig(): EnvironmentConfig {
       : 'info';
 
   const config: EnvironmentConfig = {
-    apiBaseUrl: (env.VITE_API_BASE_URL as string | undefined) || 'http://localhost:3000/api/v1',
-    uploadBaseUrl:
-      (env.VITE_UPLOAD_BASE_URL as string | undefined) || 'http://localhost:3000/api/v1/upload',
+    apiBaseUrl: (env.VITE_API_BASE_URL as string | undefined) || '/api/v1',
+    uploadBaseUrl: (env.VITE_UPLOAD_BASE_URL as string | undefined) || '/api/v1/upload',
     timeout: Number(env.VITE_API_TIMEOUT) || 10000,
     enableMock: env.VITE_ENABLE_MOCK === 'true',
     logLevel,

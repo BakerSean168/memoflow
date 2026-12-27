@@ -1,7 +1,8 @@
 /// <reference types="vitest/config" />
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import path from 'node:path';
 import electron from 'vite-plugin-electron/simple';
+import { loadClientEnv } from '../../tools/runtime/vite-env.ts';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import {
@@ -47,7 +48,7 @@ const configDir = import.meta.dirname;
 export default defineConfig(({ command, mode }) => {
   const isDev = command === 'serve' || mode !== 'production';
   const workspaceRoot = path.resolve(configDir, '../..');
-  const env = loadEnv(mode, workspaceRoot, '');
+  const env = loadClientEnv(mode, workspaceRoot);
   Object.assign(process.env, env);
   const rendererAliases = [
     ...createWorkspaceAliasEntries(workspaceRoot),

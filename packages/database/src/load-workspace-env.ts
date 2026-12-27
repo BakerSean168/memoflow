@@ -1,7 +1,3 @@
-/**
- * Residual 1047 keep-boundary: preserve process.env + normalize postgres localhost loopback.
- * Distinct from apps/api/scripts plain loadWorkspaceEnv (no force-merge).
- */
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,12 +24,11 @@ export function loadWorkspaceEnv(nodeEnv = process.env.NODE_ENV || 'development'
     }
   }
 
-  const envFiles = [
-    resolve(WORKSPACE_ROOT, '.env'),
-    resolve(WORKSPACE_ROOT, `.env.${nodeEnv}`),
-    resolve(WORKSPACE_ROOT, '.env.local'),
-    resolve(WORKSPACE_ROOT, `.env.${nodeEnv}.local`),
-  ];
+  const envFiles = [resolve(WORKSPACE_ROOT, '.env'), resolve(WORKSPACE_ROOT, '.env.local')];
+  if (nodeEnv === 'development')
+    envFiles.unshift(resolve(WORKSPACE_ROOT, 'tools/runtime/env/development.env'));
+  if (nodeEnv === 'test') envFiles.push(resolve(WORKSPACE_ROOT, 'tools/runtime/env/test.env'));
+  envFiles.push(resolve(WORKSPACE_ROOT, `.env.${nodeEnv}.local`));
 
   for (const filePath of envFiles) {
     loadEnvFile(filePath, true);

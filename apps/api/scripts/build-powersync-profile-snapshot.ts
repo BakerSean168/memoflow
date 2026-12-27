@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { loadWorkspaceEnv } from './_shared/load-workspace-env.js';
+import { loadWorkspaceEnv } from '../src/shared/infrastructure/config/load-workspace-env.js';
 import { buildProfileSnapshot } from '../src/modules/powersync/snapshot-builder.js';
 
 interface CliOptions {

@@ -9,7 +9,7 @@
 #   测试环境（仅 postgres，tmpfs 内存模式）:
 #     docker compose --profile test up -d
 #
-# 生产环境请使用独立的 docker-compose.prod.yml。
+# 生产部署见 deployment/production/README.md。
 # =============================================================================
 
 services:

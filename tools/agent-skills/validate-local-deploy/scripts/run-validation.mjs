@@ -312,6 +312,7 @@ function isRuntimeSensitiveFile(file) {
     /^docker-compose(\..+)?\.ya?ml$/u.test(normalized) ||
     normalized.startsWith('tools/docker/') ||
     normalized.startsWith('docker/') ||
+    normalized === 'tools/runtime/env/development.env' ||
     normalized.startsWith('apps/api/') ||
     normalized.startsWith('apps/web/') ||
     normalized.startsWith('packages/ai/') ||
@@ -469,7 +470,7 @@ function isServiceStillStarting(service) {
 /**
  * Compose evidence must use the same runtime env as `pnpm docker:local:*`.
  * Bare `--env-file .env.production.local` omits POWERSYNC_* fallbacks that
- * local-compose injects from .env.development, so `compose ps/logs` fail
+ * local-compose injects from tools/runtime/env/development.env, so `compose ps/logs` fail
  * interpolation and falsely mark healthy services as missing.
  */
 function getLocalComposeEvidenceContext(workspace) {

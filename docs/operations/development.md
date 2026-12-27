@@ -4,7 +4,7 @@
 
 Use the Node.js and pnpm versions pinned by the repository. Run `pnpm install --frozen-lockfile` in each checkout and inspect [runtime ports](./runtime.md) before starting services.
 
-In a WSL worktree, use Linux Node.js and pnpm for development, tests and quality checks. For Windows Desktop development, packaging and native verification, use Windows Node.js and pnpm from PowerShell in a Windows checkout at the same revision. Keep dependencies and native build outputs separate across platforms.
+For Windows development, packaging and verification, run Windows Node.js and pnpm through PowerShell in a Windows checkout at the same revision, including when launching from WSL. Keep dependencies and native build outputs separate across platforms.
 
 Run explicitly named Nx targets rather than inventing root `dev:*` wrappers:
 

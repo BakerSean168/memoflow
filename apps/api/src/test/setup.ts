@@ -10,7 +10,7 @@ registerFastTestHooks({
   env: {
     // Must satisfy env.schema JWT_SECRET min(32); short values poison
     // process.env under vitest isolate:false and break later suite imports
-    // after loadAllEnvFiles switched to override:false (process.env wins).
+    // because explicit process values take precedence over fixture defaults.
     JWT_SECRET: 'test-jwt-secret-not-for-production',
   },
 });

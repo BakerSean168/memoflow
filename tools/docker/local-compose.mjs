@@ -4,35 +4,26 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { getRuntimeProfile, resolveProdLikeHostPorts } from '../runtime/load-profiles.mjs';
+import { readEnvFileMap } from '../runtime/env-files.mjs';
 import { detectHostEnvShadowing } from './env-shadow.mjs';
 
 export { detectHostEnvShadowing } from './env-shadow.mjs';
 
 const workspaceRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-const baseEnvFile = '.env.production';
 const envFile = '.env.production.local';
 const machineEnvFile = '.env.prod-like.local';
 const prodLikeProfile = getRuntimeProfile('prod-like');
 
 /**
- * Build Compose argv using the repository production defaults plus the optional
- * gitignored local secret overlay. Docker Compose applies later --env-file
- * entries with higher precedence, matching MemoFlow's documented env layering.
+ * Only the optional local overlay is passed to Compose. Defaults live in
+ * docker-compose.local.yml and createLocalComposeRuntimeEnv.
  *
  * @param {{ cwd?: string }} [options]
  * @returns {string[]}
  */
 export function createLocalComposeArgs(options = {}) {
   const cwd = options.cwd ?? workspaceRoot;
-  const args = [
-    'compose',
-    '-p',
-    prodLikeProfile.composeProject,
-    '-f',
-    'docker-compose.local.yml',
-    '--env-file',
-    baseEnvFile,
-  ];
+  const args = ['compose', '-p', prodLikeProfile.composeProject, '-f', 'docker-compose.local.yml'];
   if (existsSync(resolve(cwd, envFile))) {
     args.push('--env-file', envFile);
   }
@@ -41,40 +32,6 @@ export function createLocalComposeArgs(options = {}) {
 
 /** Compose argv shared by CLI and validate-local-deploy evidence collection. */
 export const localComposeArgs = createLocalComposeArgs();
-const composeArgs = localComposeArgs;
-
-function readEnvFileMap(path) {
-  if (!existsSync(path)) {
-    return new Map();
-  }
-
-  const values = new Map();
-  const lines = readFileSync(path, 'utf8').split(/\r?\n/u);
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) {
-      continue;
-    }
-
-    const separatorIndex = trimmed.indexOf('=');
-    if (separatorIndex <= 0) {
-      continue;
-    }
-
-    const key = trimmed.slice(0, separatorIndex).trim();
-    const rawValue = trimmed.slice(separatorIndex + 1).trim();
-    const value = rawValue.replace(/\s+#.*$/u, '').trim();
-
-    values.set(key, value);
-  }
-
-  return values;
-}
-
-function readEnvFileKeys(path) {
-  return new Set(readEnvFileMap(path).keys());
-}
 
 function run(bin, args, env) {
   const shouldUseCmdShim = process.platform === 'win32' && /\.(cmd|bat)$/iu.test(bin);
@@ -241,7 +198,7 @@ function applyLocalDockerHostPortIsolation(
 ) {
   /** @type {Record<string, string>} */
   const fromFile = {};
-  const profile = getRuntimeProfile('prod-like');
+  const profile = prodLikeProfile;
   const allowMachineOverride =
     machineEnvFileMap.get('LOCAL_DOCKER_MACHINE_PORTS')?.toLowerCase() === 'true';
 
@@ -319,6 +276,7 @@ export function createLocalComposeRuntimeEnv(options = {}) {
 
   const env = {
     ...process.env,
+    COMPOSE_DISABLE_ENV_FILE: '1',
     NX_DAEMON: 'false',
     NX_ISOLATE_PLUGINS: 'false',
   };
@@ -331,7 +289,7 @@ export function createLocalComposeRuntimeEnv(options = {}) {
   const envFileMap = readEnvFileMap(resolve(cwd, envFile));
   const envKeys = new Set(envFileMap.keys());
   const machineEnvFileMap = readEnvFileMap(resolve(cwd, machineEnvFile));
-  const developmentEnv = readEnvFileMap(resolve(cwd, '.env.development'));
+  const developmentEnv = readEnvFileMap(resolve(cwd, 'tools/runtime/env/development.env'));
   const shareDevelopmentSecrets =
     machineEnvFileMap.get('LOCAL_DOCKER_SHARE_DEV_SECRETS')?.toLowerCase() === 'true';
 
@@ -348,15 +306,17 @@ export function createLocalComposeRuntimeEnv(options = {}) {
     warn(warning);
   }
 
-  // Local-only secret defaults so prod-like compose can start without copying
-  // production secrets into the working tree. Never treat these as real secrets.
-  const localSecretFallbacks = {
+  // Local fixtures only. AI_PROVIDER_ENCRYPTION_KEY must still be supplied explicitly.
+  const localFallbacks = {
+    APP_VERSION: JSON.parse(readFileSync(resolve(workspaceRoot, 'package.json'), 'utf8')).version,
+    DB_NAME: 'MemoFlow',
+    DB_USER: 'MemoFlow',
     REDIS_PASSWORD: 'local-redis-password',
     JWT_SECRET: 'local-jwt-secret-change-me-for-prod-like-only',
     DB_PASSWORD: 'local-db-password',
   };
 
-  for (const [key, fallback] of Object.entries(localSecretFallbacks)) {
+  for (const [key, fallback] of Object.entries(localFallbacks)) {
     if (!env[key] && !envKeys.has(key)) {
       env[key] = fallback;
       log(
@@ -366,7 +326,7 @@ export function createLocalComposeRuntimeEnv(options = {}) {
   }
 
   const powerSyncFallbacks = {
-    POWERSYNC_URL: 'http://localhost:20202',
+    POWERSYNC_URL: prodLikeProfile.urls.powersync,
     POWERSYNC_KEY_ID: developmentEnv.get('POWERSYNC_KEY_ID') ?? 'powersync-dev-d90f228f',
     POWERSYNC_PRIVATE_KEY: developmentEnv.get('POWERSYNC_PRIVATE_KEY') ?? '',
     POWERSYNC_PUBLIC_KEY_N: developmentEnv.get('POWERSYNC_PUBLIC_KEY_N') ?? '',
@@ -451,7 +411,7 @@ function runBuildPrep(env, { skipNxCache = false } = {}) {
 }
 
 function runDockerCompose(extraArgs, env) {
-  run('docker', [...composeArgs, ...extraArgs], env);
+  run('docker', [...localComposeArgs, ...extraArgs], env);
 }
 
 function isExecutedAsCli() {

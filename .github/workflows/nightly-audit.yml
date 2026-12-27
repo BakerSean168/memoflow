@@ -261,7 +261,7 @@ jobs:
         env:
           NODE_OPTIONS: --require=${{ github.workspace }}/tools/ci/node-process-bootstrap.cjs
           TEST_REPORT_NAME: sync-e2e
-        # PowerSync signing keys come from the tracked .env.development; the
+        # PowerSync signing keys come from the tracked tools/runtime/env/development.env; the
         # collector throws instead of skipping when they are absent. The wrapper
         # owns the Xvfb/D-Bus/gnome-keyring session the Electron side requires.
         run: node ./tools/test/system-v2/run-command.mjs -- apps/web/scripts/run-linux-sync-e2e-with-keyring.sh web:e2e:sync
