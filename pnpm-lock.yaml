@@ -582,6 +582,136 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@memoflow/database':
+        specifier: workspace:*
+        version: link:../../packages/database
+      '@powersync/common':
+        specifier: 2.5.1
+        version: 2.5.1
+      '@powersync/node':
+        specifier: 1.4.1
+        version: 1.4.1(better-sqlite3@13.2.0)
+      '@prisma/adapter-pg':
+        specifier: 7.10.1
+        version: 7.10.1
+      '@prisma/client':
+        specifier: 7.10.1
+        version: 7.10.1(@typescript/typescript6@6.0.2)(prisma@7.10.1(@types/node@24.13.3)(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@13.2.0)(magicast@0.5.5)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))
+      '@prisma/client-runtime-utils':
+        specifier: 7.10.1
+        version: 7.10.1
+      '@prisma/debug':
+        specifier: 7.10.1
+        version: 7.10.1
+      '@prisma/driver-adapter-utils':
+        specifier: 7.10.1
+        version: 7.10.1
+      argon2:
+        specifier: 0.45.1
+        version: 0.45.1
+      async-mutex:
+        specifier: ^0.5.0
+        version: 0.5.0
+      better-sqlite3:
+        specifier: 13.2.0
+        version: 13.2.0
+      bindings:
+        specifier: 1.5.0
+        version: 1.5.0
+      bson:
+        specifier: ^7.3.3
+        version: 7.3.3
+      comlink:
+        specifier: ^4.4.2
+        version: 4.4.2
+      date-fns:
+        specifier: ^4.4.0
+        version: 4.4.0
+      dotenv:
+        specifier: ^18.0.3
+        version: 18.0.3
+      dotenv-expand:
+        specifier: 13.0.0
+        version: 13.0.0
+      esprima:
+        specifier: 4.0.1
+        version: 4.0.1
+      event-iterator:
+        specifier: ^2.0.0
+        version: 2.0.0
+      file-uri-to-path:
+        specifier: 2.0.0
+        version: 2.0.0
+      is-stream:
+        specifier: 2.0.1
+        version: 2.0.1
+      libsql:
+        specifier: 0.5.29
+        version: 0.5.29
+      pg:
+        specifier: 8.23.0
+        version: 8.23.0
+      pg-connection-string:
+        specifier: 2.14.0
+        version: 2.14.0
+      pg-int8:
+        specifier: 1.0.1
+        version: 1.0.1
+      pg-numeric:
+        specifier: 1.0.2
+        version: 1.0.2
+      pg-pool:
+        specifier: 3.14.0
+        version: 3.14.0(pg@8.23.0)
+      pg-protocol:
+        specifier: 1.16.0
+        version: 1.16.0
+      pg-types:
+        specifier: 4.1.0
+        version: 4.1.0
+      pgpass:
+        specifier: 1.0.6
+        version: 1.0.6
+      postgres-array:
+        specifier: 3.0.4
+        version: 3.0.4
+      postgres-bytea:
+        specifier: 3.0.0
+        version: 3.0.0
+      postgres-date:
+        specifier: 2.1.0
+        version: 2.1.0
+      postgres-interval:
+        specifier: 4.1.0
+        version: 4.1.0
+      postgres-range:
+        specifier: 1.1.4
+        version: 1.1.4
+      tslib:
+        specifier: ^2.8.1
+        version: 2.8.1
+      undici:
+        specifier: ^8.11.2
+        version: 8.11.2
+      winston:
+        specifier: 3.19.0
+        version: 3.19.0
+      winston-daily-rotate-file:
+        specifier: 5.0.0
+        version: 5.0.0(winston@3.19.0)
+      xtend:
+        specifier: 4.0.2
+        version: 4.0.2
+    devDependencies:
+      '@eslint/js':
+        specifier: ^10.0.1
+        version: 10.0.1(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))
+      '@eslint/markdown':
+        specifier: ^8.0.3
+        version: 8.0.3(supports-color@10.2.2)
+      '@lucide/vue':
+        specifier: ^1.48.0
+        version: 1.48.0(vue@3.5.48(@typescript/typescript6@6.0.2))
       '@memoflow/account':
         specifier: workspace:*
         version: link:../../packages/account
@@ -621,9 +751,6 @@ importers:
       '@memoflow/data-portability-contracts':
         specifier: workspace:*
         version: link:../../packages/data-portability-contracts
-      '@memoflow/database':
-        specifier: workspace:*
-        version: link:../../packages/database
       '@memoflow/desktop-contracts':
         specifier: workspace:*
         version: link:../../packages/desktop-contracts
@@ -729,6 +856,9 @@ importers:
       '@memoflow/setting-contracts':
         specifier: workspace:*
         version: link:../../packages/setting-contracts
+      '@memoflow/setting-ui':
+        specifier: workspace:*
+        version: link:../../packages/setting-ui
       '@memoflow/shared-primitives':
         specifier: workspace:*
         version: link:../../packages/shared-primitives
@@ -747,6 +877,9 @@ importers:
       '@memoflow/task-workspace-contracts':
         specifier: workspace:*
         version: link:../../packages/task-workspace-contracts
+      '@memoflow/test-utils':
+        specifier: workspace:*
+        version: link:../../packages/test-utils
       '@memoflow/time':
         specifier: workspace:*
         version: link:../../packages/time
@@ -762,160 +895,6 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
-      '@powersync/common':
-        specifier: 2.5.1
-        version: 2.5.1
-      '@powersync/node':
-        specifier: 1.4.1
-        version: 1.4.1(better-sqlite3@13.2.0)
-      '@prisma/adapter-pg':
-        specifier: 7.10.1
-        version: 7.10.1
-      '@prisma/client':
-        specifier: 7.10.1
-        version: 7.10.1(@typescript/typescript6@6.0.2)(prisma@7.10.1(@types/node@24.13.3)(@types/react@19.2.14)(@typescript/typescript6@6.0.2)(better-sqlite3@13.2.0)(magicast@0.5.5)(react-dom@19.2.3(react@19.2.3))(react@19.2.3))
-      '@prisma/client-runtime-utils':
-        specifier: 7.10.1
-        version: 7.10.1
-      '@prisma/debug':
-        specifier: 7.10.1
-        version: 7.10.1
-      '@prisma/driver-adapter-utils':
-        specifier: 7.10.1
-        version: 7.10.1
-      argon2:
-        specifier: 0.45.1
-        version: 0.45.1
-      argparse:
-        specifier: 3.0.2
-        version: 3.0.2
-      async-mutex:
-        specifier: ^0.5.0
-        version: 0.5.0
-      better-sqlite3:
-        specifier: 13.2.0
-        version: 13.2.0
-      bindings:
-        specifier: 1.5.0
-        version: 1.5.0
-      bson:
-        specifier: ^7.3.3
-        version: 7.3.3
-      comlink:
-        specifier: ^4.4.2
-        version: 4.4.2
-      date-fns:
-        specifier: ^4.4.0
-        version: 4.4.0
-      dotenv:
-        specifier: ^18.0.3
-        version: 18.0.3
-      dotenv-expand:
-        specifier: 13.0.0
-        version: 13.0.0
-      event-iterator:
-        specifier: ^2.0.0
-        version: 2.0.0
-      extend-shallow:
-        specifier: 3.0.2
-        version: 3.0.2
-      file-uri-to-path:
-        specifier: 2.0.0
-        version: 2.0.0
-      gray-matter:
-        specifier: 4.0.3
-        version: 4.0.3
-      is-extendable:
-        specifier: 1.0.1
-        version: 1.0.1
-      is-stream:
-        specifier: 2.0.1
-        version: 2.0.1
-      js-yaml:
-        specifier: 5.4.2
-        version: 5.4.2
-      kind-of:
-        specifier: 6.0.3
-        version: 6.0.3
-      pg:
-        specifier: 8.23.0
-        version: 8.23.0
-      pg-connection-string:
-        specifier: 2.14.0
-        version: 2.14.0
-      pg-int8:
-        specifier: 1.0.1
-        version: 1.0.1
-      pg-numeric:
-        specifier: 1.0.2
-        version: 1.0.2
-      pg-pool:
-        specifier: 3.14.0
-        version: 3.14.0(pg@8.23.0)
-      pg-protocol:
-        specifier: 1.16.0
-        version: 1.16.0
-      pg-types:
-        specifier: 4.1.0
-        version: 4.1.0
-      pgpass:
-        specifier: 1.0.6
-        version: 1.0.6
-      postgres-array:
-        specifier: 3.0.4
-        version: 3.0.4
-      postgres-bytea:
-        specifier: 3.0.0
-        version: 3.0.0
-      postgres-date:
-        specifier: 2.1.0
-        version: 2.1.0
-      postgres-interval:
-        specifier: 4.1.0
-        version: 4.1.0
-      postgres-range:
-        specifier: 1.1.4
-        version: 1.1.4
-      section-matter:
-        specifier: 1.0.0
-        version: 1.0.0
-      split2:
-        specifier: 4.2.0
-        version: 4.2.0
-      strip-bom-string:
-        specifier: 1.0.0
-        version: 1.0.0
-      tslib:
-        specifier: ^2.8.1
-        version: 2.8.1
-      undici:
-        specifier: ^8.11.2
-        version: 8.11.2
-      winston:
-        specifier: 3.19.0
-        version: 3.19.0
-      winston-daily-rotate-file:
-        specifier: 5.0.0
-        version: 5.0.0(winston@3.19.0)
-      xtend:
-        specifier: 4.0.2
-        version: 4.0.2
-    devDependencies:
-      '@eslint/js':
-        specifier: ^10.0.1
-        version: 10.0.1(eslint@10.17.0(jiti@2.7.0)(supports-color@10.2.2))
-      '@eslint/markdown':
-        specifier: ^8.0.3
-        version: 8.0.3(supports-color@10.2.2)
-      '@lucide/vue':
-        specifier: ^1.48.0
-        version: 1.48.0(vue@3.5.48(@typescript/typescript6@6.0.2))
-      '@memoflow/setting-ui':
-        specifier: workspace:*
-        version: link:../../packages/setting-ui
-      '@memoflow/test-utils':
-        specifier: workspace:*
-        version: link:../../packages/test-utils
       '@types/better-sqlite3':
         specifier: ^9.6.0
         version: 9.6.0
@@ -925,6 +904,9 @@ importers:
       '@vitejs/plugin-vue':
         specifier: 6.1.2
         version: 6.1.2(vite@8.4.4(@types/node@24.13.3)(esbuild@0.28.1)(jiti@2.7.0)(sass-embedded@1.105.0)(sass@1.105.0)(stylus@0.57.0(supports-color@10.2.2))(terser@5.46.1)(tsx@4.23.15)(yaml@2.9.0))(vue@3.5.48(@typescript/typescript6@6.0.2))
+      argparse:
+        specifier: 3.0.2
+        version: 3.0.2
       auto-launch:
         specifier: 5.0.6
         version: 5.0.6
@@ -961,6 +943,21 @@ importers:
       electron-updater:
         specifier: 6.8.9
         version: 6.8.9(supports-color@10.2.2)
+      extend-shallow:
+        specifier: 3.0.2
+        version: 3.0.2
+      gray-matter:
+        specifier: 4.0.3
+        version: 4.0.3
+      is-extendable:
+        specifier: 1.0.1
+        version: 1.0.1
+      js-yaml:
+        specifier: 5.4.2
+        version: 5.4.2
+      kind-of:
+        specifier: 6.0.3
+        version: 6.0.3
       node-machine-id:
         specifier: 1.1.12
         version: 1.1.12
@@ -973,15 +970,24 @@ importers:
       quick-lru:
         specifier: 7.3.0
         version: 7.3.0
+      section-matter:
+        specifier: 1.0.0
+        version: 1.0.0
       semver:
         specifier: 7.7.3
         version: 7.7.3
       simple-git:
         specifier: ^3.36.0
         version: 3.36.0(supports-color@10.2.2)
+      split2:
+        specifier: 4.2.0
+        version: 4.2.0
       stream-browserify:
         specifier: 3.0.0
         version: 3.0.0
+      strip-bom-string:
+        specifier: 1.0.0
+        version: 1.0.0
       tailwind-merge:
         specifier: ^3.7.0
         version: 3.7.0

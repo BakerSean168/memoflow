@@ -11,6 +11,8 @@ export const electronJsExternalPackages = [
   '@powersync/node',
   '@powersync/common',
   'date-fns',
+  // js-yaml 3 leaves an optional require('esprima') in the bundled Local Vault loader.
+  'esprima',
   // Bundle gray-matter and its js-yaml 3 dependency into main.cjs.
   // electron-builder's hoister otherwise substitutes js-yaml 4 at runtime.
   'winston',

@@ -251,29 +251,6 @@ for (const packageName of electronNativeRuntimePackages) {
   seenNativePackages.add(packageName);
 }
 
-// The local developer packager consumes exactly the closure checked below.
-// Listing does not read or mutate a packaged application or user profile.
-if (process.argv.includes('--list-runtime-dependencies')) {
-  for (const name of [...powerSyncRuntimePackages, ...nativeLoaderRuntimePackages]) {
-    collectRuntimeDependencyClosure(name);
-  }
-  console.log(
-    JSON.stringify(
-      Object.fromEntries(
-        [...seenPackages]
-          .sort()
-          .map((name) => [
-            name,
-            name.startsWith('@memoflow/')
-              ? 'workspace:*'
-              : readJson(resolvePackageJson(name)).version,
-          ]),
-      ),
-    ),
-  );
-  process.exit(0);
-}
-
 const distRoots = [
   requestedDistRoot
     ? path.resolve(desktopRoot, requestedDistRoot)
@@ -297,8 +274,9 @@ for (const asarPath of packagedAsars) {
   // File inventory alone can pass a corrupt archive when build outputs changed
   // between ASAR's size scan and content copy. Verify executable entry bytes.
   function verifiedEntry(entry) {
-    const stat = asar.statFile(asarPath, entry);
-    const bytes = asar.extractFile(asarPath, entry);
+    const nativePath = path.normalize(entry);
+    const stat = asar.statFile(asarPath, nativePath);
+    const bytes = asar.extractFile(asarPath, nativePath);
     if (
       stat.integrity?.algorithm !== 'SHA256' ||
       createHash('sha256').update(bytes).digest('hex') !== stat.integrity.hash
@@ -311,6 +289,24 @@ for (const asarPath of packagedAsars) {
     throw new Error(`Packaged app has no valid main entry in ${asarPath}`);
   verifiedEntry(appPackage.main);
   verifiedEntry('dist-renderer/index.html');
+  const prisma = 'node_modules/@memoflow/database/dist/generated/prisma';
+  for (const file of [
+    'client.js',
+    'index.js',
+    'query_compiler_fast_bg.js',
+    'query_compiler_fast_bg.wasm-base64.js',
+  ]) {
+    verifiedEntry(`${prisma}/${file}`);
+  }
+  for (const file of files) {
+    if (
+      file.endsWith('.map') ||
+      file.includes('/@memoflow/database/src/') ||
+      /^node_modules\/(mermaid|echarts|@memoflow\/app-vue)\//u.test(file)
+    ) {
+      throw new Error(`Unexpected build dependency in ${asarPath}: ${file}`);
+    }
+  }
   const resourcesRoot = path.dirname(asarPath);
   const t3 = path.join(resourcesRoot, 't3');
   const expectedRevision = fs.readFileSync(path.join(workspaceRoot, 'dist/t3/revision'), 'utf8');
@@ -322,6 +318,14 @@ for (const asarPath of packagedAsars) {
     'server/bin.mjs',
     'server/client/index.html',
     'node_modules/node-pty/package.json',
+    ...(process.platform === 'win32'
+      ? [
+          'conpty.node',
+          'conpty_console_list.node',
+          'conpty/conpty.dll',
+          'conpty/OpenConsole.exe',
+        ].map((file) => `node_modules/node-pty/prebuilds/win32-${process.arch}/${file}`)
+      : []),
     'LICENSE',
   ]) {
     const file = path.join(t3, entry);
@@ -374,7 +378,11 @@ for (const asarPath of packagedAsars) {
     (packageName) =>
       ![...nativeBindingPaths].some(
         (filePath) =>
-          filePath.startsWith(`node_modules/${packageName}/`) && filePath.endsWith('.node'),
+          filePath.startsWith(`node_modules/${packageName}/`) &&
+          filePath.endsWith('.node') &&
+          (process.platform !== 'win32' ||
+            !filePath.includes('/prebuilds/') ||
+            filePath.includes(`/prebuilds/win32-${process.arch}`)),
       ),
   );
   if (missingNativeBindings.length > 0) {

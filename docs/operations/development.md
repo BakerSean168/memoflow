@@ -31,6 +31,8 @@ The status line starts with a space when the checkout matches the recorded commi
 
 Run `pnpm nx run desktop:t3-build` to build the pinned server and its host adapter. The target installs the upstream Node and pnpm versions under `dist/t3-tools`, uses the upstream frozen lockfile, and stages the current platform's runtime in `dist/t3`. Build on the target OS and architecture. The server runs outside the Electron archive.
 
+For desktop builds, put workspace packages bundled by Vite in `apps/desktop/package.json` under `devDependencies`. Electron Builder ships the production dependency tree in both the developer and release apps. Declare workspace packages loaded from disk in `runtime-workspace-externals.json` and `dependencies`. Keep native loaders and optional platform bindings available on disk. Run the packaged smoke test against the resulting executable with `MEMOFLOW_PACKAGED_EXECUTABLE` set.
+
 Run `pnpm nx run desktop:t3-smoke` to build and exercise that directory under the system temporary directory. Keep the temporary directory outside Git checkouts so T3 can create its scratch project. The test uses the upstream ACP v2 test agent, creates two disposable Profiles, and checks the conversation after restarting the first Profile. No provider login is required.
 
 The embedded T3 page uses Web mode. The MemoFlow preload exposes selected native actions on `window.memoFlowT3` to the current Profile's loopback main frame. Authentication stays in the main process. Client settings live under the persistent session partition. The connection catalog uses Electron safe storage when available and falls back to the existing browser store otherwise.
