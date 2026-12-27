@@ -58,12 +58,7 @@ import {
   ACCOUNT_AVATAR_STORE_KEY,
   CLOUD_AVATAR_SYNC_STORE_KEY,
   ACCOUNT_SERVICE_KEY,
-  AI_ASSISTANT_RUNTIME_KEY,
-  AI_CLIENT_KEY,
-  AI_CONFIGURATION_REVISION_KEY,
-  AI_RUNTIME_USAGE_KEY,
   AI_WORKFLOW_RUNTIME_KEY,
-  ASSISTANT_SURFACE_KEY,
   AUTH_SERVICE_KEY,
   DATA_PORTABILITY_SERVICE_KEY,
   DESKTOP_ACCESS_SNAPSHOT_KEY,
@@ -497,12 +492,7 @@ export async function mountPanoramaShell(options: PanoramaMountOptions): Promise
   app.provide(NOTIFICATION_SERVICE_KEY, ports.notification);
   app.provide(SETTING_SERVICE_KEY, ports.setting);
   app.provide(DATA_PORTABILITY_SERVICE_KEY, ports.dataPortability);
-  app.provide(AI_CLIENT_KEY, ports.ai);
-  app.provide(AI_ASSISTANT_RUNTIME_KEY, ports.assistantRuntime);
-  app.provide(AI_RUNTIME_USAGE_KEY, ports.runtimeUsage);
   app.provide(AI_WORKFLOW_RUNTIME_KEY, ports.workflowRuntime);
-  app.provide(AI_CONFIGURATION_REVISION_KEY, ref(0));
-  app.provide(ASSISTANT_SURFACE_KEY, desktop ? 'desktop' : 'web');
   app.provide(MODULE_CAPSULES_KEY, defaultModuleCapsules);
   app.provide(DESKTOP_ACCESS_SNAPSHOT_KEY, accessSnapshot);
   app.provide(ACCOUNT_AVATAR_STORE_KEY, memoryAvatarStore());

@@ -186,6 +186,7 @@ export default {
     title: 'Plugins',
     description: 'Manage plugins, install official plugins and adjust access.',
   },
+  title: 'App Settings',
   navSearch: {
     placeholder: 'Search settings',
     label: 'Search settings sections',

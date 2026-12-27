@@ -40,7 +40,6 @@ const canonicalWorkflowContextFiles = [
       function closeBusinessSurface() {}
     `,
   },
-
 ];
 
 const canonicalTaskGoalFiles = [
@@ -349,10 +348,16 @@ describe('AI workflow diagnostics boundary', () => {
     },
   );
 
-  it.each(['views/AIChatView.vue', 'components/AIMessagePanel.vue'])('rejects retired Vue chat %s', (path) => {
-    const { violations } = scan({ relPath: `packages/ai-ui/src/${path}`, content: '<template />' });
-    expect(violations.some(({ kind }) => kind === 'retired-vue-chat')).toBe(true);
-  });
+  it.each(['views/AIChatView.vue', 'components/AIMessagePanel.vue'])(
+    'rejects retired Vue chat %s',
+    (path) => {
+      const { violations } = scan({
+        relPath: `packages/ai-ui/src/${path}`,
+        content: '<template />',
+      });
+      expect(violations.some(({ kind }) => kind === 'retired-vue-chat')).toBe(true);
+    },
+  );
 
   it.each([
     'requestWorkflowSurface',

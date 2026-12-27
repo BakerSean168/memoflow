@@ -23,7 +23,10 @@ import { getWebRuntime, isGuestRuntime } from './platform/mobile/runtime';
 
 provide('memoflow.aiControlsAvailable', false);
 if (getWebRuntime().mode === 'web') {
-  provide('memoflow.browserT3', defineAsyncComponent(() => import('./BrowserT3.vue')));
+  provide(
+    'memoflow.browserT3',
+    defineAsyncComponent(() => import('./BrowserT3.vue')),
+  );
 }
 
 useThemeSync();

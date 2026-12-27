@@ -1,9 +1,6 @@
 import { provide } from 'vue';
 import { ok } from '@memoflow/transport-contracts/result';
-import type {
-  PermissionCommand,
-  PermissionSnapshot,
-} from '@memoflow/ai-contracts';
+import type { PermissionCommand, PermissionSnapshot } from '@memoflow/ai-contracts';
 import type {
   DesktopStartupPatch,
   DesktopStartupSnapshot,

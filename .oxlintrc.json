@@ -1,9 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "typescript",
-    "vue"
-  ],
+  "plugins": ["typescript", "vue"],
   "categories": {
     "correctness": "off"
   },
@@ -81,51 +78,28 @@
       "error",
       {
         "enforceBuildableLibDependency": true,
-        "allow": [
-          "./generated/prisma/**",
-          "@memoflow/test-utils",
-          "@memoflow/test-utils/*"
-        ],
-        "checkDynamicDependenciesExceptions": [
-          "@memoflow/database",
-          "@memoflow/app-vue"
-        ],
+        "allow": ["./generated/prisma/**", "@memoflow/test-utils", "@memoflow/test-utils/*"],
+        "checkDynamicDependenciesExceptions": ["@memoflow/database", "@memoflow/app-vue"],
         "depConstraints": [
           {
             "sourceTag": "contracts:workspace",
-            "onlyDependOnLibsWithTags": [
-              "contracts:workspace-leaf"
-            ]
+            "onlyDependOnLibsWithTags": ["contracts:workspace-leaf"]
           },
           {
             "sourceTag": "layer:shared",
-            "onlyDependOnLibsWithTags": [
-              "layer:shared"
-            ]
+            "onlyDependOnLibsWithTags": ["layer:shared"]
           },
           {
             "sourceTag": "layer:infra",
-            "onlyDependOnLibsWithTags": [
-              "layer:shared",
-              "layer:infra"
-            ]
+            "onlyDependOnLibsWithTags": ["layer:shared", "layer:infra"]
           },
           {
             "sourceTag": "layer:domain",
-            "onlyDependOnLibsWithTags": [
-              "layer:shared",
-              "layer:infra",
-              "layer:domain"
-            ]
+            "onlyDependOnLibsWithTags": ["layer:shared", "layer:infra", "layer:domain"]
           },
           {
             "sourceTag": "layer:ui",
-            "onlyDependOnLibsWithTags": [
-              "layer:shared",
-              "layer:infra",
-              "layer:domain",
-              "layer:ui"
-            ]
+            "onlyDependOnLibsWithTags": ["layer:shared", "layer:infra", "layer:domain", "layer:ui"]
           },
           {
             "sourceTag": "layer:app",
@@ -139,17 +113,11 @@
           },
           {
             "sourceTag": "layer:testing",
-            "onlyDependOnLibsWithTags": [
-              "layer:shared",
-              "layer:infra",
-              "layer:testing"
-            ]
+            "onlyDependOnLibsWithTags": ["layer:shared", "layer:infra", "layer:testing"]
           },
           {
             "sourceTag": "layer:service",
-            "onlyDependOnLibsWithTags": [
-              "layer:shared"
-            ]
+            "onlyDependOnLibsWithTags": ["layer:shared"]
           },
           {
             "sourceTag": "platform:server",
@@ -162,43 +130,24 @@
           },
           {
             "sourceTag": "tier:platform-contracts",
-            "onlyDependOnLibsWithTags": [
-              "platform:contract-foundation"
-            ],
-            "notDependOnLibsWithTags": [
-              "tier:core",
-              "tier:client",
-              "tier:server"
-            ]
+            "onlyDependOnLibsWithTags": ["platform:contract-foundation"],
+            "notDependOnLibsWithTags": ["tier:core", "tier:client", "tier:server"]
           },
           {
             "sourceTag": "tier:core",
-            "notDependOnLibsWithTags": [
-              "tier:client",
-              "tier:server",
-              "tier:ui"
-            ]
+            "notDependOnLibsWithTags": ["tier:client", "tier:server", "tier:ui"]
           },
           {
             "sourceTag": "tier:client",
-            "notDependOnLibsWithTags": [
-              "tier:server",
-              "tier:ui"
-            ]
+            "notDependOnLibsWithTags": ["tier:server", "tier:ui"]
           },
           {
             "sourceTag": "tier:server",
-            "notDependOnLibsWithTags": [
-              "tier:client",
-              "tier:ui"
-            ]
+            "notDependOnLibsWithTags": ["tier:client", "tier:ui"]
           },
           {
             "sourceTag": "tier:ui",
-            "notDependOnLibsWithTags": [
-              "tier:server",
-              "tier:ui"
-            ]
+            "notDependOnLibsWithTags": ["tier:server", "tier:ui"]
           },
           {
             "sourceTag": "scope:account",
@@ -223,11 +172,7 @@
           },
           {
             "sourceTag": "scope:authentication",
-            "onlyDependOnLibsWithTags": [
-              "scope:shared",
-              "scope:patterns",
-              "scope:authentication"
-            ]
+            "onlyDependOnLibsWithTags": ["scope:shared", "scope:patterns", "scope:authentication"]
           },
           {
             "sourceTag": "scope:goal",
@@ -278,11 +223,7 @@
           },
           {
             "sourceTag": "scope:scheduler",
-            "onlyDependOnLibsWithTags": [
-              "scope:shared",
-              "scope:patterns",
-              "scope:scheduler"
-            ]
+            "onlyDependOnLibsWithTags": ["scope:shared", "scope:patterns", "scope:scheduler"]
           },
           {
             "sourceTag": "scope:setting",
@@ -476,11 +417,7 @@
           },
           {
             "sourceTag": "scope:ui",
-            "onlyDependOnLibsWithTags": [
-              "scope:shared",
-              "scope:patterns",
-              "scope:ui"
-            ]
+            "onlyDependOnLibsWithTags": ["scope:shared", "scope:patterns", "scope:ui"]
           },
           {
             "sourceTag": "scope:test-utils",
@@ -506,9 +443,7 @@
   },
   "overrides": [
     {
-      "files": [
-        "packages/schedule-ui/src/test/test-host.ts"
-      ],
+      "files": ["packages/schedule-ui/src/test/test-host.ts"],
       "rules": {
         "@nx/enforce-module-boundaries": [
           "error",
@@ -520,37 +455,23 @@
               "@memoflow/test-utils/*",
               "@memoflow/routine-ui/composables/routineUpcomingCache"
             ],
-            "checkDynamicDependenciesExceptions": [
-              "@memoflow/database",
-              "@memoflow/app-vue"
-            ],
+            "checkDynamicDependenciesExceptions": ["@memoflow/database", "@memoflow/app-vue"],
             "depConstraints": [
               {
                 "sourceTag": "contracts:workspace",
-                "onlyDependOnLibsWithTags": [
-                  "contracts:workspace-leaf"
-                ]
+                "onlyDependOnLibsWithTags": ["contracts:workspace-leaf"]
               },
               {
                 "sourceTag": "layer:shared",
-                "onlyDependOnLibsWithTags": [
-                  "layer:shared"
-                ]
+                "onlyDependOnLibsWithTags": ["layer:shared"]
               },
               {
                 "sourceTag": "layer:infra",
-                "onlyDependOnLibsWithTags": [
-                  "layer:shared",
-                  "layer:infra"
-                ]
+                "onlyDependOnLibsWithTags": ["layer:shared", "layer:infra"]
               },
               {
                 "sourceTag": "layer:domain",
-                "onlyDependOnLibsWithTags": [
-                  "layer:shared",
-                  "layer:infra",
-                  "layer:domain"
-                ]
+                "onlyDependOnLibsWithTags": ["layer:shared", "layer:infra", "layer:domain"]
               },
               {
                 "sourceTag": "layer:ui",
@@ -573,17 +494,11 @@
               },
               {
                 "sourceTag": "layer:testing",
-                "onlyDependOnLibsWithTags": [
-                  "layer:shared",
-                  "layer:infra",
-                  "layer:testing"
-                ]
+                "onlyDependOnLibsWithTags": ["layer:shared", "layer:infra", "layer:testing"]
               },
               {
                 "sourceTag": "layer:service",
-                "onlyDependOnLibsWithTags": [
-                  "layer:shared"
-                ]
+                "onlyDependOnLibsWithTags": ["layer:shared"]
               },
               {
                 "sourceTag": "platform:server",
@@ -596,43 +511,24 @@
               },
               {
                 "sourceTag": "tier:platform-contracts",
-                "onlyDependOnLibsWithTags": [
-                  "platform:contract-foundation"
-                ],
-                "notDependOnLibsWithTags": [
-                  "tier:core",
-                  "tier:client",
-                  "tier:server"
-                ]
+                "onlyDependOnLibsWithTags": ["platform:contract-foundation"],
+                "notDependOnLibsWithTags": ["tier:core", "tier:client", "tier:server"]
               },
               {
                 "sourceTag": "tier:core",
-                "notDependOnLibsWithTags": [
-                  "tier:client",
-                  "tier:server",
-                  "tier:ui"
-                ]
+                "notDependOnLibsWithTags": ["tier:client", "tier:server", "tier:ui"]
               },
               {
                 "sourceTag": "tier:client",
-                "notDependOnLibsWithTags": [
-                  "tier:server",
-                  "tier:ui"
-                ]
+                "notDependOnLibsWithTags": ["tier:server", "tier:ui"]
               },
               {
                 "sourceTag": "tier:server",
-                "notDependOnLibsWithTags": [
-                  "tier:client",
-                  "tier:ui"
-                ]
+                "notDependOnLibsWithTags": ["tier:client", "tier:ui"]
               },
               {
                 "sourceTag": "tier:ui",
-                "notDependOnLibsWithTags": [
-                  "tier:server",
-                  "tier:ui"
-                ]
+                "notDependOnLibsWithTags": ["tier:server", "tier:ui"]
               },
               {
                 "sourceTag": "scope:account",
@@ -712,11 +608,7 @@
               },
               {
                 "sourceTag": "scope:scheduler",
-                "onlyDependOnLibsWithTags": [
-                  "scope:shared",
-                  "scope:patterns",
-                  "scope:scheduler"
-                ]
+                "onlyDependOnLibsWithTags": ["scope:shared", "scope:patterns", "scope:scheduler"]
               },
               {
                 "sourceTag": "scope:setting",
@@ -910,11 +802,7 @@
               },
               {
                 "sourceTag": "scope:ui",
-                "onlyDependOnLibsWithTags": [
-                  "scope:shared",
-                  "scope:patterns",
-                  "scope:ui"
-                ]
+                "onlyDependOnLibsWithTags": ["scope:shared", "scope:patterns", "scope:ui"]
               },
               {
                 "sourceTag": "scope:test-utils",
@@ -940,21 +828,14 @@
       }
     },
     {
-      "files": [
-        "**/*.{js,mjs,cjs,ts,mts,cts,vue}"
-      ],
+      "files": ["**/*.{js,mjs,cjs,ts,mts,cts,vue}"],
       "env": {
         "browser": true,
         "node": true
       }
     },
     {
-      "files": [
-        "**/*.ts",
-        "**/*.tsx",
-        "**/*.mts",
-        "**/*.cts"
-      ],
+      "files": ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"],
       "rules": {
         "constructor-super": "off",
         "getter-return": "off",
@@ -1000,12 +881,7 @@
             ],
             "patterns": [
               {
-                "group": [
-                  "date-fns/*",
-                  "date-fns/fp",
-                  "date-fns/locale",
-                  "date-fns/locale/*"
-                ],
+                "group": ["date-fns/*", "date-fns/fp", "date-fns/locale", "date-fns/locale/*"],
                 "message": "ADR-037: date-fns subpaths are engine-only. Use @memoflow/time."
               }
             ]
@@ -1030,19 +906,11 @@
             ],
             "patterns": [
               {
-                "group": [
-                  "@memoflow/test-utils",
-                  "@memoflow/test-utils/*"
-                ],
+                "group": ["@memoflow/test-utils", "@memoflow/test-utils/*"],
                 "message": "Production code must not import test-only utilities."
               },
               {
-                "group": [
-                  "date-fns/*",
-                  "date-fns/fp",
-                  "date-fns/locale",
-                  "date-fns/locale/*"
-                ],
+                "group": ["date-fns/*", "date-fns/fp", "date-fns/locale", "date-fns/locale/*"],
                 "message": "ADR-037: date-fns subpaths are engine-only. Use @memoflow/time."
               }
             ]
@@ -1074,19 +942,11 @@
             ],
             "patterns": [
               {
-                "group": [
-                  "@memoflow/test-utils",
-                  "@memoflow/test-utils/*"
-                ],
+                "group": ["@memoflow/test-utils", "@memoflow/test-utils/*"],
                 "message": "Production code must not import test-only utilities."
               },
               {
-                "group": [
-                  "date-fns/*",
-                  "date-fns/fp",
-                  "date-fns/locale",
-                  "date-fns/locale/*"
-                ],
+                "group": ["date-fns/*", "date-fns/fp", "date-fns/locale", "date-fns/locale/*"],
                 "message": "ADR-037: date-fns subpaths are engine-only. Use @memoflow/time."
               },
               {
@@ -1145,18 +1005,12 @@
       }
     },
     {
-      "files": [
-        "**/*.stories.@(ts|tsx|js|jsx|mjs|cjs)",
-        "**/*.story.@(ts|tsx|js|jsx|mjs|cjs)"
-      ],
+      "files": ["**/*.stories.@(ts|tsx|js|jsx|mjs|cjs)", "**/*.story.@(ts|tsx|js|jsx|mjs|cjs)"],
       "rules": {
         "import/no-anonymous-default-export": "off",
         "react/rules-of-hooks": "off"
       },
-      "plugins": [
-        "react",
-        "import"
-      ]
+      "plugins": ["react", "import"]
     },
     {
       "files": [
@@ -1192,12 +1046,7 @@
             ],
             "patterns": [
               {
-                "group": [
-                  "date-fns/*",
-                  "date-fns/fp",
-                  "date-fns/locale",
-                  "date-fns/locale/*"
-                ],
+                "group": ["date-fns/*", "date-fns/fp", "date-fns/locale", "date-fns/locale/*"],
                 "message": "ADR-037: date-fns subpaths are engine-only. Use @memoflow/time."
               }
             ]
@@ -1206,9 +1055,7 @@
       }
     },
     {
-      "files": [
-        "packages/time/src/engine/**/*"
-      ],
+      "files": ["packages/time/src/engine/**/*"],
       "rules": {
         "no-restricted-imports": "off"
       }
@@ -1252,12 +1099,7 @@
             ],
             "patterns": [
               {
-                "group": [
-                  "date-fns/*",
-                  "date-fns/fp",
-                  "date-fns/locale",
-                  "date-fns/locale/*"
-                ],
+                "group": ["date-fns/*", "date-fns/fp", "date-fns/locale", "date-fns/locale/*"],
                 "message": "ADR-037: date-fns subpaths are engine-only. Use @memoflow/time."
               }
             ]
@@ -1289,37 +1131,23 @@
               "@memoflow/test-utils/*",
               "@memoflow/ai/server/infrastructure/ai-profile-import"
             ],
-            "checkDynamicDependenciesExceptions": [
-              "@memoflow/database",
-              "@memoflow/app-vue"
-            ],
+            "checkDynamicDependenciesExceptions": ["@memoflow/database", "@memoflow/app-vue"],
             "depConstraints": [
               {
                 "sourceTag": "contracts:workspace",
-                "onlyDependOnLibsWithTags": [
-                  "contracts:workspace-leaf"
-                ]
+                "onlyDependOnLibsWithTags": ["contracts:workspace-leaf"]
               },
               {
                 "sourceTag": "layer:shared",
-                "onlyDependOnLibsWithTags": [
-                  "layer:shared"
-                ]
+                "onlyDependOnLibsWithTags": ["layer:shared"]
               },
               {
                 "sourceTag": "layer:infra",
-                "onlyDependOnLibsWithTags": [
-                  "layer:shared",
-                  "layer:infra"
-                ]
+                "onlyDependOnLibsWithTags": ["layer:shared", "layer:infra"]
               },
               {
                 "sourceTag": "layer:domain",
-                "onlyDependOnLibsWithTags": [
-                  "layer:shared",
-                  "layer:infra",
-                  "layer:domain"
-                ]
+                "onlyDependOnLibsWithTags": ["layer:shared", "layer:infra", "layer:domain"]
               },
               {
                 "sourceTag": "layer:ui",
@@ -1342,17 +1170,11 @@
               },
               {
                 "sourceTag": "layer:testing",
-                "onlyDependOnLibsWithTags": [
-                  "layer:shared",
-                  "layer:infra",
-                  "layer:testing"
-                ]
+                "onlyDependOnLibsWithTags": ["layer:shared", "layer:infra", "layer:testing"]
               },
               {
                 "sourceTag": "layer:service",
-                "onlyDependOnLibsWithTags": [
-                  "layer:shared"
-                ]
+                "onlyDependOnLibsWithTags": ["layer:shared"]
               },
               {
                 "sourceTag": "platform:server",
@@ -1365,43 +1187,24 @@
               },
               {
                 "sourceTag": "tier:platform-contracts",
-                "onlyDependOnLibsWithTags": [
-                  "platform:contract-foundation"
-                ],
-                "notDependOnLibsWithTags": [
-                  "tier:core",
-                  "tier:client",
-                  "tier:server"
-                ]
+                "onlyDependOnLibsWithTags": ["platform:contract-foundation"],
+                "notDependOnLibsWithTags": ["tier:core", "tier:client", "tier:server"]
               },
               {
                 "sourceTag": "tier:core",
-                "notDependOnLibsWithTags": [
-                  "tier:client",
-                  "tier:server",
-                  "tier:ui"
-                ]
+                "notDependOnLibsWithTags": ["tier:client", "tier:server", "tier:ui"]
               },
               {
                 "sourceTag": "tier:client",
-                "notDependOnLibsWithTags": [
-                  "tier:server",
-                  "tier:ui"
-                ]
+                "notDependOnLibsWithTags": ["tier:server", "tier:ui"]
               },
               {
                 "sourceTag": "tier:server",
-                "notDependOnLibsWithTags": [
-                  "tier:client",
-                  "tier:ui"
-                ]
+                "notDependOnLibsWithTags": ["tier:client", "tier:ui"]
               },
               {
                 "sourceTag": "tier:ui",
-                "notDependOnLibsWithTags": [
-                  "tier:server",
-                  "tier:ui"
-                ]
+                "notDependOnLibsWithTags": ["tier:server", "tier:ui"]
               },
               {
                 "sourceTag": "scope:account",
@@ -1481,11 +1284,7 @@
               },
               {
                 "sourceTag": "scope:scheduler",
-                "onlyDependOnLibsWithTags": [
-                  "scope:shared",
-                  "scope:patterns",
-                  "scope:scheduler"
-                ]
+                "onlyDependOnLibsWithTags": ["scope:shared", "scope:patterns", "scope:scheduler"]
               },
               {
                 "sourceTag": "scope:setting",
@@ -1679,11 +1478,7 @@
               },
               {
                 "sourceTag": "scope:ui",
-                "onlyDependOnLibsWithTags": [
-                  "scope:shared",
-                  "scope:patterns",
-                  "scope:ui"
-                ]
+                "onlyDependOnLibsWithTags": ["scope:shared", "scope:patterns", "scope:ui"]
               },
               {
                 "sourceTag": "scope:test-utils",
@@ -1719,19 +1514,11 @@
           {
             "patterns": [
               {
-                "group": [
-                  "../../infrastructure-server/**",
-                  "../../api/**"
-                ],
+                "group": ["../../infrastructure-server/**", "../../api/**"],
                 "message": "Repository application tests must use ../../testing seams instead of private infrastructure or api paths."
               },
               {
-                "group": [
-                  "date-fns/*",
-                  "date-fns/fp",
-                  "date-fns/locale",
-                  "date-fns/locale/*"
-                ],
+                "group": ["date-fns/*", "date-fns/fp", "date-fns/locale", "date-fns/locale/*"],
                 "message": "ADR-037: date-fns subpaths are engine-only. Use @memoflow/time."
               }
             ],
@@ -1760,19 +1547,11 @@
           {
             "patterns": [
               {
-                "group": [
-                  "**/infrastructure-server/**",
-                  "**/api/**"
-                ],
+                "group": ["**/infrastructure-server/**", "**/api/**"],
                 "message": "AI application tests must use src/testing seams instead of private infrastructure or api paths."
               },
               {
-                "group": [
-                  "date-fns/*",
-                  "date-fns/fp",
-                  "date-fns/locale",
-                  "date-fns/locale/*"
-                ],
+                "group": ["date-fns/*", "date-fns/fp", "date-fns/locale", "date-fns/locale/*"],
                 "message": "ADR-037: date-fns subpaths are engine-only. Use @memoflow/time."
               }
             ],
@@ -1791,9 +1570,7 @@
       }
     },
     {
-      "files": [
-        "**/*.{story,stories}.{ts,tsx,js,jsx,mjs,cjs}"
-      ],
+      "files": ["**/*.{story,stories}.{ts,tsx,js,jsx,mjs,cjs}"],
       "rules": {
         "storybook/await-interactions": "error",
         "storybook/context-in-play-function": "error",

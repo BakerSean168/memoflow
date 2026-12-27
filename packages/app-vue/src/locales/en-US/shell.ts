@@ -1,14 +1,18 @@
 export default {
   browserT3: {
     title: 'Connect to Desktop AI',
-    guide: 'On this computer, open Desktop Settings → Mobile pairing. If you agree to LAN access, enable it, create an invite and copy the code for this computer’s browser. Other devices require an HTTPS invite.',
-    notice: 'Only connect to a trusted device. The new tab can operate authorized sessions. Signing out of MemoFlow Web does not sign out of T3. Revoke access on Desktop.',
+    guide:
+      'On this computer, open Desktop Settings → Mobile pairing. If you agree to LAN access, enable it, create an invite and copy the code for this computer’s browser. Other devices require an HTTPS invite.',
+    notice:
+      'Only connect to a trusted device. The new tab can operate authorized sessions. Signing out of MemoFlow Web does not sign out of T3. Revoke access on Desktop.',
     code: 'One-time pairing code',
     invalid: 'Invalid or expired invite. Generate a new code.',
-    insecure: 'Unencrypted network pairing is blocked. Use a local browser code or an HTTPS invite.',
+    insecure:
+      'Unencrypted network pairing is blocked. Use a local browser code or an HTTPS invite.',
     confirm: 'Confirm pairing and open',
     reopen: 'Reopen workspace',
-    retry: 'If unavailable, check that Desktop is online and the profile is unlocked, or use a new code.',
+    retry:
+      'If unavailable, check that Desktop is online and the profile is unlocked, or use a new code.',
     forget: 'Forget address',
   },
   newChat: 'New Chat',

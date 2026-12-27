@@ -12,8 +12,7 @@ import type { CloudAuthDesktopClientPort } from '@memoflow/cloud-auth-contracts'
 import type { ExternalAgentClientPort } from '@memoflow/cloud-auth-contracts';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { ElectronBridge } from '@memoflow/desktop-contracts';
-import type { LocalAgentClient, AgentRegistryClient } from '@memoflow/ai-client';
-import type { AIRuntimeSurface } from '@memoflow/ai-contracts';
+import type { LocalAgentClient } from '@memoflow/ai-client';
 import type {
   AccountAvatarStore,
   CloudAvatarSyncStateStore,
@@ -34,9 +33,6 @@ import type {
   IGoalKnowledgeService,
   ISettingService,
   IDataPortabilityService,
-  IAIClient,
-  IAssistantRuntimeService,
-  IRuntimeUsageService,
   IWorkflowRuntimeService,
   DesktopUpdateService,
   DesktopSyncStatusService,
@@ -76,14 +72,6 @@ export const SETTING_SERVICE_KEY: InjectionKey<ISettingService> = Symbol('Settin
 export const DATA_PORTABILITY_SERVICE_KEY: InjectionKey<IDataPortabilityService> =
   Symbol('DataPortabilityService');
 export const AI_LOCAL_AGENT_KEY: InjectionKey<LocalAgentClient> = Symbol('AILocalAgent');
-export const AI_AGENT_REGISTRY_KEY: InjectionKey<AgentRegistryClient> = Symbol('AIAgentRegistry');
-/** Per-app invalidation epoch. Contains no account data, credentials or global singleton. */
-export const AI_CONFIGURATION_REVISION_KEY: InjectionKey<Ref<number>> =
-  Symbol('AIConfigurationRevision');
-export const AI_CLIENT_KEY: InjectionKey<IAIClient> = Symbol('AIClient');
-export const AI_ASSISTANT_RUNTIME_KEY: InjectionKey<IAssistantRuntimeService> =
-  Symbol('AIAssistantRuntime');
-export const AI_RUNTIME_USAGE_KEY: InjectionKey<IRuntimeUsageService> = Symbol('AIRuntimeUsage');
 export const AI_WORKFLOW_RUNTIME_KEY: InjectionKey<IWorkflowRuntimeService> =
   Symbol('AIWorkflowRuntime');
 // ── UI / Navigation Keys ──
@@ -546,20 +534,6 @@ export interface MobileT3ChannelView {
 }
 
 export const MOBILE_T3_CHANNEL_KEY: InjectionKey<MobileT3ChannelView> = Symbol('MobileT3Channel');
-
-/**
- * Host-provided Assistant surface tag (ADR-035 / plan §4.2).
- * Web provides `'web'`, Desktop renderer provides `'desktop'`; shared
- * composables read this instead of sniffing `window`. The value travels
- * unchanged on every assistant `message` command so the Host Turn Engine
- * observes the real calling surface.
- *
- * Host 提供的 Assistant surface 标签（ADR-035 / 计划 §4.2）。Web 提供
- * `'web'`，Desktop renderer 提供 `'desktop'`；共享 composable 通过该 key
- * 读取，而不是嗅探 `window`。该值原样出现在每条 assistant `message`
- * command 上，使 Host Turn Engine 观察到真实调用 surface。
- */
-export const ASSISTANT_SURFACE_KEY: InjectionKey<AIRuntimeSurface> = Symbol('AIRuntimeSurface');
 
 export const DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<DesktopStartupService> =
   Symbol('DesktopStartupService');

@@ -2412,20 +2412,6 @@
       }
     },
     {
-      "path": "apps/web/e2e/conversation/selection/conversation-selection.spec.ts",
-      "primarySuite": "e2e",
-      "collectors": [
-        "apps/web/playwright.conversation-selection.config.ts"
-      ],
-      "measurementCollectors": [],
-      "e2eOwnership": {
-        "surface": "ai-workspace",
-        "role": "reference",
-        "lifecycle": "active",
-        "primaryCollector": "apps/web/playwright.conversation-selection.config.ts"
-      }
-    },
-    {
       "path": "apps/web/e2e/desktop-screenshots/thesis-capture.spec.ts",
       "primarySuite": "e2e",
       "collectors": [
@@ -4062,398 +4048,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/ai-ui/src/agent-instance-order.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIActivityTimeline.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIComposerControls.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIConversationSidebar.email-verification.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIConversationSidebar.status.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIFooterComposer.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIGoalWorkflowPanel.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIKnowledgeCapturePanel.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AILocalRequestCard.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIMessageContent.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIMessagePanel.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIModelPicker.interaction.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIRuntimeUsageBadge.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AITaskWorkflowPanel.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/AgentDriverIcon.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/MemoFlowAiIcon.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/composer/composer-rich-text.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/components/composer/composer-undo-grouping.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/agentActivity.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/antigravityModelPresentation.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/chatViewHelpers.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/error.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/native-model-visibility.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/newSessionSelection.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/surface-context.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useAI.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useAIChatSession.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useAIGoalWorkflow.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useAIKnowledgeCapture.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useAIModelCatalog.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useAIModelSelection.agent-instance.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useAITaskWorkflow.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useAIWorkflowPersistence.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useAIWorkflowReconciliation.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useAssistantStream.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useComposerModelSelection.new-session.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useComposerModelSelection.switch.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useConversationAttention.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useDurableConversationAttention.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useGoalNativeReviewCoordinator.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useGoalSurfaceLease.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useGoalWorkflowEvents.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/useLocalAssistantChoices.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/workflow-intent.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/composables/workspaceEventSubscription.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/t3-parity/MessagesTimeline.active-tools.parity.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/t3-parity/MessagesTimeline.logic.parity.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/t3-parity/threadFind.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/ai-ui/src/t3-parity/threadSearch.test.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/ai-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/ai/src/adapters/__tests__/goal-plan-mutation.adapter.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5202,16 +4796,6 @@
       ]
     },
     {
-      "path": "packages/app-vue/src/layouts/shell/ConversationSidebar.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/app-vue/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/app-vue/vitest.store-coverage.config.ts"
-      ]
-    },
-    {
       "path": "packages/app-vue/src/layouts/shell/DesktopUpdateShellIndicator.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5353,16 +4937,6 @@
     },
     {
       "path": "packages/app-vue/src/layouts/shell/clamp-dual.surface.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/app-vue/vitest.config.ts"
-      ],
-      "measurementCollectors": [
-        "packages/app-vue/vitest.store-coverage.config.ts"
-      ]
-    },
-    {
-      "path": "packages/app-vue/src/layouts/shell/conversation-selection.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -10850,22 +10424,6 @@
       "measurementCollectors": []
     },
     {
-      "path": "packages/setting-ui/src/components/AISettings.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/setting-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/setting-ui/src/components/AntigravityAcpDownload.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/setting-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
       "path": "packages/setting-ui/src/components/DesktopStartupNavigation.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -10875,14 +10433,6 @@
     },
     {
       "path": "packages/setting-ui/src/components/ExternalMcpClients.spec.ts",
-      "primarySuite": "unit",
-      "collectors": [
-        "packages/setting-ui/vitest.config.ts"
-      ],
-      "measurementCollectors": []
-    },
-    {
-      "path": "packages/setting-ui/src/components/NewSessionDefaultSettings.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/setting-ui/vitest.config.ts"
@@ -13609,7 +13159,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 117
+      "fileCount": 115
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -13764,21 +13314,6 @@
             "target": "web:e2e:ai-provider"
           }
         ]
-      }
-    },
-    {
-      "id": "apps/web/playwright.conversation-selection.config.ts",
-      "type": "primary",
-      "suite": "e2e",
-      "runner": "playwright",
-      "fileCount": 1,
-      "e2eOwnership": {
-        "lane": "reference",
-        "lifecycle": "active",
-        "execution": {
-          "kind": "manual",
-          "command": "pnpm exec playwright test --config apps/web/playwright.conversation-selection.config.ts"
-        }
       }
     },
     {
@@ -14126,13 +13661,6 @@
       "fileCount": 20
     },
     {
-      "id": "packages/ai-ui/vitest.config.ts",
-      "type": "primary",
-      "suite": "unit",
-      "runner": "vitest",
-      "fileCount": 49
-    },
-    {
       "id": "packages/ai/vitest.config.ts",
       "type": "primary",
       "suite": "unit",
@@ -14144,7 +13672,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 117
+      "fileCount": 115
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14466,7 +13994,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 12
+      "fileCount": 9
     },
     {
       "id": "packages/setting/vitest.config.ts",
@@ -14738,7 +14266,6 @@
       "packages/app-vue/src/layouts/shell/AppShell.spec.ts",
       "packages/app-vue/src/layouts/shell/BusinessPanel.spec.ts",
       "packages/app-vue/src/layouts/shell/CloudConnectionDialog.spec.ts",
-      "packages/app-vue/src/layouts/shell/ConversationSidebar.spec.ts",
       "packages/app-vue/src/layouts/shell/DesktopUpdateShellIndicator.spec.ts",
       "packages/app-vue/src/layouts/shell/MobileGuestMergeDialog.spec.ts",
       "packages/app-vue/src/layouts/shell/MobileKnowledgePage.spec.ts",
@@ -14754,7 +14281,6 @@
       "packages/app-vue/src/layouts/shell/__stories__/app-shell-panorama.spec.ts",
       "packages/app-vue/src/layouts/shell/business-surface-control.spec.ts",
       "packages/app-vue/src/layouts/shell/clamp-dual.surface.spec.ts",
-      "packages/app-vue/src/layouts/shell/conversation-selection.spec.ts",
       "packages/app-vue/src/layouts/shell/desktop-update-shell-indicator.presentation.spec.ts",
       "packages/app-vue/src/layouts/shell/mobile-ai-desktop.spec.ts",
       "packages/app-vue/src/layouts/shell/mobile-ai-pairing-view.spec.ts",
@@ -15182,12 +14708,12 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1273,
+    "unit": 1219,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 11,
     "boundary-main": 21,
-    "e2e": 36,
+    "e2e": 35,
     "perf": 2,
     "governance": 101
   },
@@ -15198,7 +14724,7 @@
       "desktop": 7,
       "local-validation": 6,
       "nightly": 7,
-      "reference": 7,
+      "reference": 6,
       "secure-acceptance": 1,
       "specialized": 5,
       "visual-artifact": 3
@@ -15206,7 +14732,7 @@
     "countsByRole": {
       "artifact": 3,
       "canonical": 6,
-      "reference": 7,
+      "reference": 6,
       "supplemental": 20
     },
     "automatedCollectorCount": 3,

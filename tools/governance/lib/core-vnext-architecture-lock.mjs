@@ -487,8 +487,16 @@ export function findCoreVnextArchitectureLockViolations(files) {
     }
   }
 
-  if (fileMap.has('packages/ai-ui/src/views/AIChatView.vue') || fileMap.has('packages/ai-ui/src/components/AIMessagePanel.vue')) {
-    violations.push({ file: 'packages/ai-ui/src', line: 1, kind: 'retired-vue-chat', text: 'Use the native T3 workspace' });
+  if (
+    fileMap.has('packages/ai-ui/src/views/AIChatView.vue') ||
+    fileMap.has('packages/ai-ui/src/components/AIMessagePanel.vue')
+  ) {
+    violations.push({
+      file: 'packages/ai-ui/src',
+      line: 1,
+      kind: 'retired-vue-chat',
+      text: 'Use the native T3 workspace',
+    });
   }
 
   // ADR-069 / GOAL-7205 positive locks: persistence must continue accepting Goal-only links,

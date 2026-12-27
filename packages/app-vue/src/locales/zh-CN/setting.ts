@@ -173,6 +173,7 @@ export default {
     },
   },
   plugins: { title: '插件', description: '管理插件、安装官方插件并调整授权。' },
+  title: '设置',
   navSearch: {
     placeholder: '搜索设置',
     label: '搜索设置分区',

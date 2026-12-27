@@ -4,19 +4,13 @@
   "cases": [
     {
       "id": "docs",
-      "files": [
-        "docs/internals/testing/README.md"
-      ],
+      "files": ["docs/internals/testing/README.md"],
       "expected": {
         "full": false,
         "targets": {
-          "build": [
-            "governance-tools"
-          ],
+          "build": ["governance-tools"],
           "typecheck": [],
-          "test": [
-            "governance-tools"
-          ],
+          "test": ["governance-tools"],
           "test:contract": [],
           "test:smoke": [],
           "test:integration": [],
@@ -73,18 +67,8 @@
             "ui-storybook",
             "web"
           ],
-          "typecheck": [
-            "app-vue",
-            "desktop",
-            "ui-storybook",
-            "web"
-          ],
-          "test": [
-            "app-vue",
-            "desktop",
-            "governance-tools",
-            "web"
-          ],
+          "typecheck": ["app-vue", "desktop", "ui-storybook", "web"],
+          "test": ["app-vue", "desktop", "governance-tools", "web"],
           "test:contract": [
             "account-ui",
             "goal-ui",
@@ -97,28 +81,14 @@
           ],
           "test:smoke": [],
           "test:integration": [],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
           "test:perf": [],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
-          "test:coverage": [
-            "app-vue"
-          ]
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
+          "test:coverage": ["app-vue"]
         },
         "jobs": {
           "lint": [
@@ -130,9 +100,7 @@
           ],
           "unit-1": [],
           "unit-2": [],
-          "unit-3": [
-            "desktop:test"
-          ],
+          "unit-3": ["desktop:test"],
           "build": [
             "account-ui:build",
             "app-vue:build",
@@ -151,24 +119,12 @@
             "ui-storybook:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2",
-            "web:test"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
+          "web-unit-1": ["app-vue:test#1/2", "web:test"],
+          "web-unit-2": ["app-vue:test#2/2"],
           "server-unit": [],
-          "verification-children": [
-            "desktop:test:ipc",
-            "desktop:test:main"
-          ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
+          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-ui:test:contract",
             "goal-ui:test:contract",
@@ -183,10 +139,7 @@
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "desktop:test:main",
-              "desktop:test:ipc"
-            ],
+            "keys": ["desktop:test:main", "desktop:test:ipc"],
             "estimatedMs": 7849
           }
         ]
@@ -194,9 +147,7 @@
     },
     {
       "id": "aiServer",
-      "files": [
-        "packages/ai/src/server/infrastructure/ai.module.ts"
-      ],
+      "files": ["packages/ai/src/server/infrastructure/ai.module.ts"],
       "expected": {
         "full": false,
         "targets": {
@@ -231,41 +182,17 @@
             "setting-ui",
             "web"
           ],
-          "test:contract": [
-            "setting-ui"
-          ],
-          "test:smoke": [
-            "api"
-          ],
-          "test:integration": [
-            "ai",
-            "api"
-          ],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
+          "test:contract": ["setting-ui"],
+          "test:smoke": ["api"],
+          "test:integration": ["ai", "api"],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
           "test:perf": [],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
-          "test:coverage": [
-            "ai",
-            "api",
-            "app-vue",
-            "data-portability"
-          ]
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
+          "test:coverage": ["ai", "api", "app-vue", "data-portability"]
         },
         "jobs": {
           "lint": [
@@ -276,13 +203,8 @@
             "memoflow:governance-test"
           ],
           "unit-1": [],
-          "unit-2": [
-            "data-portability:test"
-          ],
-          "unit-3": [
-            "desktop:test",
-            "ai:test"
-          ],
+          "unit-2": ["data-portability:test"],
+          "unit-3": ["desktop:test", "ai:test"],
           "build": [
             "ai:build",
             "api:build",
@@ -301,16 +223,9 @@
             "ui-storybook:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2",
-            "web:test"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
-          "server-unit": [
-            "api:test"
-          ],
+          "web-unit-1": ["app-vue:test#1/2", "web:test"],
+          "web-unit-2": ["app-vue:test#2/2"],
+          "server-unit": ["api:test"],
           "verification-children": [
             "desktop:test:ipc",
             "desktop:test:main",
@@ -320,9 +235,7 @@
           ],
           "web-visual": [],
           "component-browser": [],
-          "contract": [
-            "setting-ui:test:contract"
-          ]
+          "contract": ["setting-ui:test:contract"]
         },
         "serverShards": [
           {
@@ -341,46 +254,23 @@
     },
     {
       "id": "desktopMain",
-      "files": [
-        "apps/desktop/src/main/bootstrap.ts"
-      ],
+      "files": ["apps/desktop/src/main/bootstrap.ts"],
       "expected": {
         "full": false,
         "targets": {
-          "build": [
-            "desktop",
-            "governance-tools",
-            "web"
-          ],
-          "typecheck": [
-            "desktop",
-            "web"
-          ],
-          "test": [
-            "desktop",
-            "governance-tools",
-            "web"
-          ],
+          "build": ["desktop", "governance-tools", "web"],
+          "typecheck": ["desktop", "web"],
+          "test": ["desktop", "governance-tools", "web"],
           "test:contract": [],
           "test:smoke": [],
           "test:integration": [],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
           "test:perf": [],
           "test:interaction": [],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
           "test:coverage": []
         },
         "jobs": {
@@ -391,26 +281,14 @@
             "memoflow:governance-check",
             "memoflow:governance-test"
           ],
-          "unit-1": [
-            "desktop:test"
-          ],
+          "unit-1": ["desktop:test"],
           "unit-2": [],
           "unit-3": [],
-          "build": [
-            "desktop:build",
-            "web:build",
-            "desktop:typecheck",
-            "web:typecheck"
-          ],
-          "web-unit-1": [
-            "web:test"
-          ],
+          "build": ["desktop:build", "web:build", "desktop:typecheck", "web:typecheck"],
+          "web-unit-1": ["web:test"],
           "web-unit-2": [],
           "server-unit": [],
-          "verification-children": [
-            "desktop:test:ipc",
-            "desktop:test:main"
-          ],
+          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
           "web-visual": [],
           "component-browser": [],
           "contract": []
@@ -418,10 +296,7 @@
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "desktop:test:main",
-              "desktop:test:ipc"
-            ],
+            "keys": ["desktop:test:main", "desktop:test:ipc"],
             "estimatedMs": 7849
           }
         ]
@@ -429,46 +304,23 @@
     },
     {
       "id": "desktopRenderer",
-      "files": [
-        "apps/desktop/src/renderer/App.vue"
-      ],
+      "files": ["apps/desktop/src/renderer/App.vue"],
       "expected": {
         "full": false,
         "targets": {
-          "build": [
-            "desktop",
-            "governance-tools",
-            "web"
-          ],
-          "typecheck": [
-            "desktop",
-            "web"
-          ],
-          "test": [
-            "desktop",
-            "governance-tools",
-            "web"
-          ],
+          "build": ["desktop", "governance-tools", "web"],
+          "typecheck": ["desktop", "web"],
+          "test": ["desktop", "governance-tools", "web"],
           "test:contract": [],
           "test:smoke": [],
           "test:integration": [],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
           "test:perf": [],
           "test:interaction": [],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
           "test:coverage": []
         },
         "jobs": {
@@ -479,39 +331,22 @@
             "memoflow:governance-check",
             "memoflow:governance-test"
           ],
-          "unit-1": [
-            "desktop:test"
-          ],
+          "unit-1": ["desktop:test"],
           "unit-2": [],
           "unit-3": [],
-          "build": [
-            "desktop:build",
-            "web:build",
-            "desktop:typecheck",
-            "web:typecheck"
-          ],
-          "web-unit-1": [
-            "web:test"
-          ],
+          "build": ["desktop:build", "web:build", "desktop:typecheck", "web:typecheck"],
+          "web-unit-1": ["web:test"],
           "web-unit-2": [],
           "server-unit": [],
-          "verification-children": [
-            "desktop:test:ipc",
-            "desktop:test:main"
-          ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
+          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
+          "web-visual": ["web:e2e:visual-regression"],
           "component-browser": [],
           "contract": []
         },
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "desktop:test:main",
-              "desktop:test:ipc"
-            ],
+            "keys": ["desktop:test:main", "desktop:test:ipc"],
             "estimatedMs": 7849
           }
         ]
@@ -519,30 +354,16 @@
     },
     {
       "id": "apiRoute",
-      "files": [
-        "apps/api/src/shared/infrastructure/http/routes/infrastructure-routes.ts"
-      ],
+      "files": ["apps/api/src/shared/infrastructure/http/routes/infrastructure-routes.ts"],
       "expected": {
         "full": false,
         "targets": {
-          "build": [
-            "api",
-            "governance-tools"
-          ],
-          "typecheck": [
-            "api"
-          ],
-          "test": [
-            "api",
-            "governance-tools"
-          ],
+          "build": ["api", "governance-tools"],
+          "typecheck": ["api"],
+          "test": ["api", "governance-tools"],
           "test:contract": [],
-          "test:smoke": [
-            "api"
-          ],
-          "test:integration": [
-            "api"
-          ],
+          "test:smoke": ["api"],
+          "test:integration": ["api"],
           "test:boundary": [],
           "test:ipc": [],
           "test:main": [],
@@ -550,9 +371,7 @@
           "test:interaction": [],
           "e2e:ai-provider": [],
           "e2e:visual-regression": [],
-          "test:coverage": [
-            "api"
-          ]
+          "test:coverage": ["api"]
         },
         "jobs": {
           "lint": [
@@ -565,19 +384,11 @@
           "unit-1": [],
           "unit-2": [],
           "unit-3": [],
-          "build": [
-            "api:build",
-            "api:typecheck"
-          ],
+          "build": ["api:build", "api:typecheck"],
           "web-unit-1": [],
           "web-unit-2": [],
-          "server-unit": [
-            "api:test"
-          ],
-          "verification-children": [
-            "api:test:smoke",
-            "api:test:integration"
-          ],
+          "server-unit": ["api:test"],
+          "verification-children": ["api:test:smoke", "api:test:integration"],
           "web-visual": [],
           "component-browser": [],
           "contract": []
@@ -585,10 +396,7 @@
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "api:test:integration",
-              "api:test:smoke"
-            ],
+            "keys": ["api:test:integration", "api:test:smoke"],
             "estimatedMs": 30330
           }
         ]
@@ -596,9 +404,7 @@
     },
     {
       "id": "taskServer",
-      "files": [
-        "packages/task/src/server/transport/task.transport-handlers.ts"
-      ],
+      "files": ["packages/task/src/server/transport/task.transport-handlers.ts"],
       "expected": {
         "full": false,
         "targets": {
@@ -633,40 +439,16 @@
             "web"
           ],
           "test:contract": [],
-          "test:smoke": [
-            "api"
-          ],
-          "test:integration": [
-            "account",
-            "api",
-            "notification",
-            "task"
-          ],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
-          "test:perf": [
-            "task"
-          ],
+          "test:smoke": ["api"],
+          "test:integration": ["account", "api", "notification", "task"],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
+          "test:perf": ["task"],
           "test:interaction": [],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
-          "test:coverage": [
-            "account",
-            "api",
-            "notification",
-            "task"
-          ]
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
+          "test:coverage": ["account", "api", "notification", "task"]
         },
         "jobs": {
           "lint": [
@@ -676,17 +458,9 @@
             "memoflow:governance-check",
             "memoflow:governance-test"
           ],
-          "unit-1": [
-            "task:test"
-          ],
-          "unit-2": [
-            "desktop:test"
-          ],
-          "unit-3": [
-            "notification:test",
-            "account:test",
-            "schedule-orchestration:test"
-          ],
+          "unit-1": ["task:test"],
+          "unit-2": ["desktop:test"],
+          "unit-3": ["notification:test", "account:test", "schedule-orchestration:test"],
           "build": [
             "account:build",
             "api:build",
@@ -704,13 +478,9 @@
             "task:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "web:test"
-          ],
+          "web-unit-1": ["web:test"],
           "web-unit-2": [],
-          "server-unit": [
-            "api:test"
-          ],
+          "server-unit": ["api:test"],
           "verification-children": [
             "desktop:test:ipc",
             "desktop:test:main",
@@ -727,11 +497,7 @@
         "serverShards": [
           {
             "id": "1/2",
-            "keys": [
-              "api:test:integration",
-              "desktop:test:main",
-              "desktop:test:ipc"
-            ],
+            "keys": ["api:test:integration", "desktop:test:main", "desktop:test:ipc"],
             "estimatedMs": 33529
           },
           {
@@ -749,9 +515,7 @@
     },
     {
       "id": "hostProtocol",
-      "files": [
-        "packages/host-runtime/src/shared/protocol.ts"
-      ],
+      "files": ["packages/host-runtime/src/shared/protocol.ts"],
       "expected": {
         "full": false,
         "targets": {
@@ -853,16 +617,8 @@
             "utils",
             "web"
           ],
-          "test:contract": [
-            "account-ui",
-            "host-runtime",
-            "schedule-ui",
-            "setting-ui",
-            "task-ui"
-          ],
-          "test:smoke": [
-            "api"
-          ],
+          "test:contract": ["account-ui", "host-runtime", "schedule-ui", "setting-ui", "task-ui"],
+          "test:smoke": ["api"],
           "test:integration": [
             "account",
             "ai",
@@ -878,27 +634,13 @@
             "scheduler",
             "task"
           ],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
-          "test:perf": [
-            "task"
-          ],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
+          "test:perf": ["task"],
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
           "test:coverage": [
             "account",
             "ai",
@@ -1009,18 +751,9 @@
             "utils:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2",
-            "web:test"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
-          "server-unit": [
-            "api:test",
-            "migrator:test",
-            "database:test"
-          ],
+          "web-unit-1": ["app-vue:test#1/2", "web:test"],
+          "web-unit-2": ["app-vue:test#2/2"],
+          "server-unit": ["api:test", "migrator:test", "database:test"],
           "verification-children": [
             "desktop:test:ipc",
             "desktop:test:main",
@@ -1039,12 +772,8 @@
             "scheduler:test:integration",
             "task:test:integration"
           ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-ui:test:contract",
             "host-runtime:test:contract",
@@ -1375,9 +1104,7 @@
             "task-workspace-contracts",
             "transport-contracts"
           ],
-          "test:smoke": [
-            "api"
-          ],
+          "test:smoke": ["api"],
           "test:integration": [
             "account",
             "ai",
@@ -1393,27 +1120,13 @@
             "scheduler",
             "task"
           ],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
-          "test:perf": [
-            "task"
-          ],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
+          "test:perf": ["task"],
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
           "test:coverage": [
             "account",
             "ai",
@@ -1628,18 +1341,9 @@
             "web:typecheck",
             "database:runtime-scripts:build"
           ],
-          "web-unit-1": [
-            "web:test",
-            "app-vue:test#1/2"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
-          "server-unit": [
-            "api:test",
-            "migrator:test",
-            "database:test"
-          ],
+          "web-unit-1": ["web:test", "app-vue:test#1/2"],
+          "web-unit-2": ["app-vue:test#2/2"],
+          "server-unit": ["api:test", "migrator:test", "database:test"],
           "verification-children": [
             "desktop:test:ipc",
             "desktop:test:main",
@@ -1658,12 +1362,8 @@
             "scheduler:test:integration",
             "task:test:integration"
           ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-client:test:contract",
             "account-contracts:test:contract",
@@ -1744,9 +1444,7 @@
     },
     {
       "id": "testOnly",
-      "files": [
-        "packages/app-vue/src/shared/utils/safe-markdown.spec.ts"
-      ],
+      "files": ["packages/app-vue/src/shared/utils/safe-markdown.spec.ts"],
       "expected": {
         "full": false,
         "targets": {
@@ -1762,14 +1460,8 @@
             "task-ui",
             "ui-storybook"
           ],
-          "typecheck": [
-            "app-vue"
-          ],
-          "test": [
-            "app-vue",
-            "governance-tools",
-            "test-system-v2"
-          ],
+          "typecheck": ["app-vue"],
+          "test": ["app-vue", "governance-tools", "test-system-v2"],
           "test:contract": [
             "account-ui",
             "goal-ui",
@@ -1782,28 +1474,14 @@
           ],
           "test:smoke": [],
           "test:integration": [],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
           "test:perf": [],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
-          "test:coverage": [
-            "app-vue"
-          ]
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
+          "test:coverage": ["app-vue"]
         },
         "jobs": {
           "lint": [
@@ -1828,23 +1506,12 @@
             "ui-storybook:build",
             "app-vue:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
+          "web-unit-1": ["app-vue:test#1/2"],
+          "web-unit-2": ["app-vue:test#2/2"],
           "server-unit": [],
-          "verification-children": [
-            "desktop:test:ipc",
-            "desktop:test:main"
-          ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
+          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-ui:test:contract",
             "goal-ui:test:contract",
@@ -1859,10 +1526,7 @@
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "desktop:test:main",
-              "desktop:test:ipc"
-            ],
+            "keys": ["desktop:test:main", "desktop:test:ipc"],
             "estimatedMs": 7849
           }
         ]
@@ -1870,9 +1534,7 @@
     },
     {
       "id": "mainDocs",
-      "files": [
-        "docs/internals/testing/README.md"
-      ],
+      "files": ["docs/internals/testing/README.md"],
       "event": "push",
       "expected": {
         "full": true,
@@ -2150,9 +1812,7 @@
             "task-workspace-contracts",
             "transport-contracts"
           ],
-          "test:smoke": [
-            "api"
-          ],
+          "test:smoke": ["api"],
           "test:integration": [
             "account",
             "ai",
@@ -2168,27 +1828,13 @@
             "scheduler",
             "task"
           ],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
-          "test:perf": [
-            "task"
-          ],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
+          "test:perf": ["task"],
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
           "test:coverage": [
             "account",
             "ai",
@@ -2403,18 +2049,9 @@
             "web:typecheck",
             "database:runtime-scripts:build"
           ],
-          "web-unit-1": [
-            "web:test",
-            "app-vue:test#1/2"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
-          "server-unit": [
-            "api:test",
-            "migrator:test",
-            "database:test"
-          ],
+          "web-unit-1": ["web:test", "app-vue:test#1/2"],
+          "web-unit-2": ["app-vue:test#2/2"],
+          "server-unit": ["api:test", "migrator:test", "database:test"],
           "verification-children": [
             "desktop:test:ipc",
             "desktop:test:main",
@@ -2434,12 +2071,8 @@
             "task:test:integration",
             "task:test:perf"
           ],
-          "web-visual": [
-            "web:e2e:visual-regression#1/1"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
+          "web-visual": ["web:e2e:visual-regression#1/1"],
+          "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-client:test:contract",
             "account-contracts:test:contract",
@@ -2521,9 +2154,7 @@
     },
     {
       "id": "taskClient",
-      "files": [
-        "packages/task-client/src/index.ts"
-      ],
+      "files": ["packages/task-client/src/index.ts"],
       "expected": {
         "full": false,
         "targets": {
@@ -2557,35 +2188,17 @@
             "task-ui",
             "web"
           ],
-          "test:contract": [
-            "schedule-ui",
-            "task-client",
-            "task-ui"
-          ],
+          "test:contract": ["schedule-ui", "task-client", "task-ui"],
           "test:smoke": [],
           "test:integration": [],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
           "test:perf": [],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
-          "test:coverage": [
-            "app-vue"
-          ]
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
+          "test:coverage": ["app-vue"]
         },
         "jobs": {
           "lint": [
@@ -2597,9 +2210,7 @@
           ],
           "unit-1": [],
           "unit-2": [],
-          "unit-3": [
-            "desktop:test"
-          ],
+          "unit-3": ["desktop:test"],
           "build": [
             "app-vue:build",
             "desktop:build",
@@ -2618,24 +2229,12 @@
             "ui-storybook:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2",
-            "web:test"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
+          "web-unit-1": ["app-vue:test#1/2", "web:test"],
+          "web-unit-2": ["app-vue:test#2/2"],
           "server-unit": [],
-          "verification-children": [
-            "desktop:test:ipc",
-            "desktop:test:main"
-          ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
+          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "schedule-ui:test:contract",
             "task-client:test:contract",
@@ -2645,10 +2244,7 @@
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "desktop:test:main",
-              "desktop:test:ipc"
-            ],
+            "keys": ["desktop:test:main", "desktop:test:ipc"],
             "estimatedMs": 7849
           }
         ]
@@ -2656,9 +2252,7 @@
     },
     {
       "id": "routine-contracts",
-      "files": [
-        "packages/routine-contracts/src/routine.ts"
-      ],
+      "files": ["packages/routine-contracts/src/routine.ts"],
       "expected": {
         "full": false,
         "targets": {
@@ -2782,9 +2376,7 @@
             "setting-ui",
             "task-ui"
           ],
-          "test:smoke": [
-            "api"
-          ],
+          "test:smoke": ["api"],
           "test:integration": [
             "account",
             "ai",
@@ -2800,27 +2392,13 @@
             "scheduler",
             "task"
           ],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
-          "test:perf": [
-            "task"
-          ],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
+          "test:perf": ["task"],
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
           "test:coverage": [
             "account",
             "ai",
@@ -2940,18 +2518,9 @@
             "utils:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2",
-            "web:test"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
-          "server-unit": [
-            "api:test",
-            "migrator:test",
-            "database:test"
-          ],
+          "web-unit-1": ["app-vue:test#1/2", "web:test"],
+          "web-unit-2": ["app-vue:test#2/2"],
+          "server-unit": ["api:test", "migrator:test", "database:test"],
           "verification-children": [
             "desktop:test:ipc",
             "desktop:test:main",
@@ -2970,12 +2539,8 @@
             "scheduler:test:integration",
             "task:test:integration"
           ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-ui:test:contract",
             "host-runtime:test:contract",
@@ -3027,9 +2592,7 @@
     },
     {
       "id": "routine-client",
-      "files": [
-        "packages/routine-client/src/index.ts"
-      ],
+      "files": ["packages/routine-client/src/index.ts"],
       "expected": {
         "full": false,
         "targets": {
@@ -3050,42 +2613,18 @@
             "ui-storybook",
             "web"
           ],
-          "test": [
-            "app-vue",
-            "desktop",
-            "governance-tools",
-            "routine-client",
-            "routine-ui",
-            "web"
-          ],
-          "test:contract": [
-            "routine-client",
-            "routine-ui"
-          ],
+          "test": ["app-vue", "desktop", "governance-tools", "routine-client", "routine-ui", "web"],
+          "test:contract": ["routine-client", "routine-ui"],
           "test:smoke": [],
           "test:integration": [],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
           "test:perf": [],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
-          "test:coverage": [
-            "app-vue"
-          ]
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
+          "test:coverage": ["app-vue"]
         },
         "jobs": {
           "lint": [
@@ -3097,9 +2636,7 @@
           ],
           "unit-1": [],
           "unit-2": [],
-          "unit-3": [
-            "desktop:test"
-          ],
+          "unit-3": ["desktop:test"],
           "build": [
             "app-vue:build",
             "desktop:build",
@@ -3114,36 +2651,18 @@
             "ui-storybook:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2",
-            "web:test"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
+          "web-unit-1": ["app-vue:test#1/2", "web:test"],
+          "web-unit-2": ["app-vue:test#2/2"],
           "server-unit": [],
-          "verification-children": [
-            "desktop:test:ipc",
-            "desktop:test:main"
-          ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
-          "contract": [
-            "routine-client:test:contract",
-            "routine-ui:test:contract"
-          ]
+          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
+          "contract": ["routine-client:test:contract", "routine-ui:test:contract"]
         },
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "desktop:test:main",
-              "desktop:test:ipc"
-            ],
+            "keys": ["desktop:test:main", "desktop:test:ipc"],
             "estimatedMs": 7849
           }
         ]
@@ -3151,61 +2670,24 @@
     },
     {
       "id": "routine-ui",
-      "files": [
-        "packages/routine-ui/src/components/RoutineEditorDialog.vue"
-      ],
+      "files": ["packages/routine-ui/src/components/RoutineEditorDialog.vue"],
       "expected": {
         "full": false,
         "targets": {
-          "build": [
-            "app-vue",
-            "desktop",
-            "governance-tools",
-            "routine-ui",
-            "ui-storybook",
-            "web"
-          ],
-          "typecheck": [
-            "app-vue",
-            "desktop",
-            "routine-ui",
-            "ui-storybook",
-            "web"
-          ],
-          "test": [
-            "app-vue",
-            "desktop",
-            "governance-tools",
-            "routine-ui",
-            "web"
-          ],
-          "test:contract": [
-            "routine-ui"
-          ],
+          "build": ["app-vue", "desktop", "governance-tools", "routine-ui", "ui-storybook", "web"],
+          "typecheck": ["app-vue", "desktop", "routine-ui", "ui-storybook", "web"],
+          "test": ["app-vue", "desktop", "governance-tools", "routine-ui", "web"],
+          "test:contract": ["routine-ui"],
           "test:smoke": [],
           "test:integration": [],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
           "test:perf": [],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
-          "test:coverage": [
-            "app-vue"
-          ]
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
+          "test:coverage": ["app-vue"]
         },
         "jobs": {
           "lint": [
@@ -3217,9 +2699,7 @@
           ],
           "unit-1": [],
           "unit-2": [],
-          "unit-3": [
-            "desktop:test"
-          ],
+          "unit-3": ["desktop:test"],
           "build": [
             "app-vue:build",
             "desktop:build",
@@ -3232,35 +2712,18 @@
             "ui-storybook:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2",
-            "web:test"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
+          "web-unit-1": ["app-vue:test#1/2", "web:test"],
+          "web-unit-2": ["app-vue:test#2/2"],
           "server-unit": [],
-          "verification-children": [
-            "desktop:test:ipc",
-            "desktop:test:main"
-          ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
-          "contract": [
-            "routine-ui:test:contract"
-          ]
+          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
+          "contract": ["routine-ui:test:contract"]
         },
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "desktop:test:main",
-              "desktop:test:ipc"
-            ],
+            "keys": ["desktop:test:main", "desktop:test:ipc"],
             "estimatedMs": 7849
           }
         ]
@@ -3268,9 +2731,7 @@
     },
     {
       "id": "ai-contracts",
-      "files": [
-        "packages/ai-contracts/src/api/ai-chat.dto.ts"
-      ],
+      "files": ["packages/ai-contracts/src/api/ai-chat.dto.ts"],
       "expected": {
         "full": false,
         "targets": {
@@ -3398,9 +2859,7 @@
             "setting-ui",
             "task-ui"
           ],
-          "test:smoke": [
-            "api"
-          ],
+          "test:smoke": ["api"],
           "test:integration": [
             "account",
             "ai",
@@ -3416,27 +2875,13 @@
             "scheduler",
             "task"
           ],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
-          "test:perf": [
-            "task"
-          ],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
+          "test:perf": ["task"],
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
           "test:coverage": [
             "account",
             "ai",
@@ -3558,18 +3003,9 @@
             "utils:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2",
-            "web:test"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
-          "server-unit": [
-            "api:test",
-            "migrator:test",
-            "database:test"
-          ],
+          "web-unit-1": ["app-vue:test#1/2", "web:test"],
+          "web-unit-2": ["app-vue:test#2/2"],
+          "server-unit": ["api:test", "migrator:test", "database:test"],
           "verification-children": [
             "desktop:test:ipc",
             "desktop:test:main",
@@ -3588,12 +3024,8 @@
             "scheduler:test:integration",
             "task:test:integration"
           ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-ui:test:contract",
             "ai-client:test:contract",
@@ -3646,9 +3078,7 @@
     },
     {
       "id": "ai-client",
-      "files": [
-        "packages/ai-client/src/index.ts"
-      ],
+      "files": ["packages/ai-client/src/index.ts"],
       "expected": {
         "full": false,
         "targets": {
@@ -3671,42 +3101,18 @@
             "ui-storybook",
             "web"
           ],
-          "test": [
-            "ai-client",
-            "app-vue",
-            "desktop",
-            "governance-tools",
-            "setting-ui",
-            "web"
-          ],
-          "test:contract": [
-            "ai-client",
-            "setting-ui"
-          ],
+          "test": ["ai-client", "app-vue", "desktop", "governance-tools", "setting-ui", "web"],
+          "test:contract": ["ai-client", "setting-ui"],
           "test:smoke": [],
           "test:integration": [],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
           "test:perf": [],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
-          "test:coverage": [
-            "app-vue"
-          ]
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
+          "test:coverage": ["app-vue"]
         },
         "jobs": {
           "lint": [
@@ -3718,9 +3124,7 @@
           ],
           "unit-1": [],
           "unit-2": [],
-          "unit-3": [
-            "desktop:test"
-          ],
+          "unit-3": ["desktop:test"],
           "build": [
             "ai-client:build",
             "app-vue:build",
@@ -3737,36 +3141,18 @@
             "ui-storybook:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2",
-            "web:test"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
+          "web-unit-1": ["app-vue:test#1/2", "web:test"],
+          "web-unit-2": ["app-vue:test#2/2"],
           "server-unit": [],
-          "verification-children": [
-            "desktop:test:ipc",
-            "desktop:test:main"
-          ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
-          "contract": [
-            "ai-client:test:contract",
-            "setting-ui:test:contract"
-          ]
+          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
+          "contract": ["ai-client:test:contract", "setting-ui:test:contract"]
         },
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "desktop:test:main",
-              "desktop:test:ipc"
-            ],
+            "keys": ["desktop:test:main", "desktop:test:ipc"],
             "estimatedMs": 7849
           }
         ]
@@ -3774,9 +3160,7 @@
     },
     {
       "id": "account-client",
-      "files": [
-        "packages/account-client/src/index.ts"
-      ],
+      "files": ["packages/account-client/src/index.ts"],
       "expected": {
         "full": false,
         "targets": {
@@ -3799,42 +3183,18 @@
             "ui-storybook",
             "web"
           ],
-          "test": [
-            "account-client",
-            "account-ui",
-            "app-vue",
-            "desktop",
-            "governance-tools",
-            "web"
-          ],
-          "test:contract": [
-            "account-client",
-            "account-ui"
-          ],
+          "test": ["account-client", "account-ui", "app-vue", "desktop", "governance-tools", "web"],
+          "test:contract": ["account-client", "account-ui"],
           "test:smoke": [],
           "test:integration": [],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
           "test:perf": [],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
-          "test:coverage": [
-            "app-vue"
-          ]
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
+          "test:coverage": ["app-vue"]
         },
         "jobs": {
           "lint": [
@@ -3846,9 +3206,7 @@
           ],
           "unit-1": [],
           "unit-2": [],
-          "unit-3": [
-            "desktop:test"
-          ],
+          "unit-3": ["desktop:test"],
           "build": [
             "account-client:build",
             "account-ui:build",
@@ -3865,36 +3223,18 @@
             "ui-storybook:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2",
-            "web:test"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
+          "web-unit-1": ["app-vue:test#1/2", "web:test"],
+          "web-unit-2": ["app-vue:test#2/2"],
           "server-unit": [],
-          "verification-children": [
-            "desktop:test:ipc",
-            "desktop:test:main"
-          ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
-          "contract": [
-            "account-client:test:contract",
-            "account-ui:test:contract"
-          ]
+          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
+          "contract": ["account-client:test:contract", "account-ui:test:contract"]
         },
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "desktop:test:main",
-              "desktop:test:ipc"
-            ],
+            "keys": ["desktop:test:main", "desktop:test:ipc"],
             "estimatedMs": 7849
           }
         ]
@@ -3902,61 +3242,24 @@
     },
     {
       "id": "account-ui",
-      "files": [
-        "packages/account-ui/src/account/components/AccountSettingsComposition.vue"
-      ],
+      "files": ["packages/account-ui/src/account/components/AccountSettingsComposition.vue"],
       "expected": {
         "full": false,
         "targets": {
-          "build": [
-            "account-ui",
-            "app-vue",
-            "desktop",
-            "governance-tools",
-            "ui-storybook",
-            "web"
-          ],
-          "typecheck": [
-            "account-ui",
-            "app-vue",
-            "desktop",
-            "ui-storybook",
-            "web"
-          ],
-          "test": [
-            "account-ui",
-            "app-vue",
-            "desktop",
-            "governance-tools",
-            "web"
-          ],
-          "test:contract": [
-            "account-ui"
-          ],
+          "build": ["account-ui", "app-vue", "desktop", "governance-tools", "ui-storybook", "web"],
+          "typecheck": ["account-ui", "app-vue", "desktop", "ui-storybook", "web"],
+          "test": ["account-ui", "app-vue", "desktop", "governance-tools", "web"],
+          "test:contract": ["account-ui"],
           "test:smoke": [],
           "test:integration": [],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
           "test:perf": [],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
-          "test:coverage": [
-            "app-vue"
-          ]
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
+          "test:coverage": ["app-vue"]
         },
         "jobs": {
           "lint": [
@@ -3968,9 +3271,7 @@
           ],
           "unit-1": [],
           "unit-2": [],
-          "unit-3": [
-            "desktop:test"
-          ],
+          "unit-3": ["desktop:test"],
           "build": [
             "account-ui:build",
             "app-vue:build",
@@ -3983,35 +3284,18 @@
             "ui-storybook:typecheck",
             "web:typecheck"
           ],
-          "web-unit-1": [
-            "app-vue:test#1/2",
-            "web:test"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
+          "web-unit-1": ["app-vue:test#1/2", "web:test"],
+          "web-unit-2": ["app-vue:test#2/2"],
           "server-unit": [],
-          "verification-children": [
-            "desktop:test:ipc",
-            "desktop:test:main"
-          ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
-          "contract": [
-            "account-ui:test:contract"
-          ]
+          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
+          "contract": ["account-ui:test:contract"]
         },
         "serverShards": [
           {
             "id": "1/1",
-            "keys": [
-              "desktop:test:main",
-              "desktop:test:ipc"
-            ],
+            "keys": ["desktop:test:main", "desktop:test:ipc"],
             "estimatedMs": 7849
           }
         ]
@@ -4019,9 +3303,7 @@
     },
     {
       "id": "workspaceAliases",
-      "files": [
-        "tsconfig.workspace-src.json"
-      ],
+      "files": ["tsconfig.workspace-src.json"],
       "expected": {
         "full": true,
         "targets": {
@@ -4298,9 +3580,7 @@
             "task-workspace-contracts",
             "transport-contracts"
           ],
-          "test:smoke": [
-            "api"
-          ],
+          "test:smoke": ["api"],
           "test:integration": [
             "account",
             "ai",
@@ -4316,27 +3596,13 @@
             "scheduler",
             "task"
           ],
-          "test:boundary": [
-            "desktop"
-          ],
-          "test:ipc": [
-            "desktop"
-          ],
-          "test:main": [
-            "desktop"
-          ],
-          "test:perf": [
-            "task"
-          ],
-          "test:interaction": [
-            "ui-storybook"
-          ],
-          "e2e:ai-provider": [
-            "web"
-          ],
-          "e2e:visual-regression": [
-            "web"
-          ],
+          "test:boundary": ["desktop"],
+          "test:ipc": ["desktop"],
+          "test:main": ["desktop"],
+          "test:perf": ["task"],
+          "test:interaction": ["ui-storybook"],
+          "e2e:ai-provider": ["web"],
+          "e2e:visual-regression": ["web"],
           "test:coverage": [
             "account",
             "ai",
@@ -4551,18 +3817,9 @@
             "web:typecheck",
             "database:runtime-scripts:build"
           ],
-          "web-unit-1": [
-            "web:test",
-            "app-vue:test#1/2"
-          ],
-          "web-unit-2": [
-            "app-vue:test#2/2"
-          ],
-          "server-unit": [
-            "api:test",
-            "migrator:test",
-            "database:test"
-          ],
+          "web-unit-1": ["web:test", "app-vue:test#1/2"],
+          "web-unit-2": ["app-vue:test#2/2"],
+          "server-unit": ["api:test", "migrator:test", "database:test"],
           "verification-children": [
             "desktop:test:ipc",
             "desktop:test:main",
@@ -4581,12 +3838,8 @@
             "scheduler:test:integration",
             "task:test:integration"
           ],
-          "web-visual": [
-            "web:e2e:visual-regression"
-          ],
-          "component-browser": [
-            "ui-storybook:test:interaction"
-          ],
+          "web-visual": ["web:e2e:visual-regression"],
+          "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-client:test:contract",
             "account-contracts:test:contract",

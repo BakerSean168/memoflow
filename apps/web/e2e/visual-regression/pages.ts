@@ -20,7 +20,6 @@ import type {
 } from '@memoflow/routine-contracts';
 import type { CreateTaskPlanReq } from '@memoflow/task-contracts';
 import { RoutineConfigurationSnapshotSchema } from '@memoflow/routine-contracts';
-import { AIWorkflowRunViewSchema } from '@memoflow/ai-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import { DEFAULT_USER_PREFERENCE_PROFILE } from '@memoflow/setting-contracts';
 import * as keys from '@memoflow/app-vue/di/keys';
@@ -303,7 +302,7 @@ const SharedListFixture = defineComponent({
       );
   },
 });
-const shell = surface.startsWith('shell') || surface === 'ai';
+const shell = surface.startsWith('shell');
 const router = createRouter({
   history: createMemoryHistory(),
   routes: shell
@@ -491,99 +490,6 @@ app.provide(keys.ACCOUNT_SERVICE_KEY, {
     throw new Error('Unexpected fixture write');
   },
 } as never);
-const nativeRun = AIWorkflowRunViewSchema.parse({
-  runId: 'visual-run',
-  conversationId: 'visual-conversation',
-  kind: 'task.create',
-  status: 'suspended',
-  createdAt: stamp,
-  updatedAt: stamp,
-  suspension: {
-    type: 'task_draft_review',
-    revision: 1,
-    ownerCreate: {
-      taskId: 'ITaskPlanId_550e8400-e29b-41d4-a716-446655440001',
-      draftRef: 'task:review',
-    },
-    draft: {
-      revision: 1,
-      task: {
-        draftRef: 'task:review',
-        title: 'Review measured progress',
-        description: 'Plan drafted with AI; the Task owner owns editing and confirmation.',
-        importance: 'Moderate',
-        schedule: { kind: 'OneTime', date: '2026-10-02', timing: { kind: 'At', time: '09:00' } },
-        reminderConfig: null,
-        goalBinding: null,
-        labels: [],
-      },
-      rationale: 'A bounded review practice.',
-      warnings: [],
-    },
-    warnings: [],
-  },
-});
-if (surface === 'ai') {
-  localStorage.setItem(
-    'ai:conversation-workflow-map:v3',
-    JSON.stringify({ 'visual-conversation': { activeRunId: nativeRun.runId } }),
-  );
-  localStorage.setItem('ai:last-conversation-id', 'visual-conversation');
-}
-app.provide(keys.AI_CLIENT_KEY, {
-  listProviders: async () => ok([]),
-  listConversations: async () =>
-    ok({
-      data:
-        surface === 'ai'
-          ? [
-              {
-                id: 'visual-conversation',
-                name: 'Native Task review',
-                createdAt: stamp,
-                updatedAt: stamp,
-                metadata: { mode: 'task-create' },
-              },
-            ]
-          : scopedAcceptance
-            ? ['conversation-a', 'conversation-b'].map((id) => ({
-                id,
-                name: id,
-                createdAt: stamp,
-                updatedAt: stamp,
-                metadata: { mode: 'chat' },
-              }))
-            : [],
-    }),
-} as never);
-app.provide(keys.AI_ASSISTANT_RUNTIME_KEY, {
-  listMessages: async () => ({ messages: [] }),
-} as never);
-app.provide(keys.AI_RUNTIME_USAGE_KEY, { get: async () => null } as never);
-app.provide(keys.AI_WORKFLOW_RUNTIME_KEY, { get: async () => nativeRun } as never);
-app.provide(keys.ASSISTANT_SURFACE_KEY, 'web');
-if (params.get('acceptance') === '484') {
-  app.provide(keys.AI_AGENT_REGISTRY_KEY, {
-    list: async () => ({
-      instances: [
-        {
-          instanceId: 'codex',
-          driver: 'codex',
-          name: 'Layout acceptance',
-          accentColor: '#6366f1',
-          enabled: true,
-          revision: 0,
-          createdAt: stamp,
-          updatedAt: stamp,
-        },
-      ],
-      bindings: [],
-    }),
-    execute: async () => {
-      throw new Error('Unexpected fixture write');
-    },
-  });
-}
 const route = shell
   ? '/tasks'
   : surface === 'settings'

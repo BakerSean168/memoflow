@@ -477,7 +477,14 @@ onBeforeUnmount(() => {
                     <Copy class="size-3" aria-hidden="true" />
                     {{ t('setting.mobilePairing.copy.code') }}
                   </Button>
-                  <Button type="button" variant="outline" size="sm" :disabled="pending" data-testid="copy-browser-code" @click="copyBrowserCode(activeInvite.code)">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    :disabled="pending"
+                    data-testid="copy-browser-code"
+                    @click="copyBrowserCode(activeInvite.code)"
+                  >
                     {{ t('setting.mobilePairing.copy.browser') }}
                   </Button>
                 </div>

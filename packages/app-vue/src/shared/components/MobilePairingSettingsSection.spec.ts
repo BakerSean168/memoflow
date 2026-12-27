@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fail, ok, type Result } from '@memoflow/transport-contracts/result';
+import { decodeMobilePairingInvite, encodeMobilePairingInvite } from '@memoflow/desktop-contracts';
 import type {
   MobilePairingGrantDTO,
   MobilePairingInviteDTO,
@@ -383,6 +384,32 @@ describe('MobilePairingSettingsSection', () => {
     expect(h.wrapper.find('[data-testid="mobile-pairing-invite-code"]').exists()).toBe(false);
     expect(h.wrapper.find('[data-testid="mobile-pairing-generate"]').exists()).toBe(true);
     expect(h.service.revokeGrant).not.toHaveBeenCalled();
+  });
+
+  it('copies a loopback invitation for the same desktop without changing the grant', async () => {
+    const fixture = harness({ status: enabledStatus() });
+    await flushPromises();
+    const invite = futureInvite();
+    const payload = {
+      version: 1 as const,
+      baseUrl: invite.baseUrl,
+      expiresAt: invite.expiresAt,
+      identityId: 'identity-a',
+      profileId: 'profile-a',
+      environmentId: 'env',
+      grantId: 'grant',
+      credential: 'test-invite',
+    };
+    fixture.service.createInvite.mockResolvedValueOnce(
+      ok({ ...invite, code: encodeMobilePairingInvite(payload) }),
+    );
+    await fixture.wrapper.get('[data-testid="mobile-pairing-generate"]').trigger('click');
+    await flushPromises();
+    await fixture.wrapper.get('[data-testid="copy-browser-code"]').trigger('click');
+    expect(decodeMobilePairingInvite(clipboardWriteText.mock.calls[0]![0])).toEqual({
+      ...payload,
+      baseUrl: 'http://127.0.0.1:4001',
+    });
   });
 
   it('falls back to the enabled idle state with an expired notice when the invite expires', async () => {
