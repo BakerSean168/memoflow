@@ -262,14 +262,22 @@ describe('T3 native view', () => {
       expect(reply.ok).toBe(false);
     expect(profiles.openT3Session).not.toHaveBeenCalled();
   });
-  it('preloads chat without displaying it or hiding settings, then reuses the page', async () => {
-    const { send, pages } = fixture();
+  it('opens chat only on demand without disturbing settings and reuses it after hiding', async () => {
+    const { send, pages, profiles } = fixture();
+    expect((await send({ bounds: null, preload: true })).ok).toBe(false);
+    expect((await send({ bounds: null })).ok).toBe(true);
+    expect(profiles.openT3Session).not.toHaveBeenCalled();
+    expect(pages).toHaveLength(0);
     await send({ surface: 'tools' });
-    expect((await send({ bounds: null, preload: true })).ok).toBe(true);
-    const chat = pages[1]![0];
-    expect(chat.setVisible).not.toHaveBeenCalledWith(true);
+    await send({ bounds: null });
+    expect(pages).toHaveLength(1);
     expect(pages[0]![0].setVisible).toHaveBeenLastCalledWith(true);
     await send();
+    const chat = pages[1]![0];
+    await send({ bounds: null });
+    expect(chat.setVisible).toHaveBeenLastCalledWith(false);
+    await send();
+    expect(pages).toHaveLength(2);
     expect(chat.webContents.loadURL).toHaveBeenCalledOnce();
     expect(chat.webContents.executeJavaScript).toHaveBeenCalledOnce();
     expect(chat.setVisible).toHaveBeenLastCalledWith(true);

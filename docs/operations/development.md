@@ -35,6 +35,8 @@ For desktop builds, put workspace packages bundled by Vite in `apps/desktop/pack
 
 Run `pnpm nx run desktop:t3-smoke` to build and exercise that directory under the system temporary directory. Keep the temporary directory outside Git checkouts so T3 can create its scratch project. The test uses the upstream ACP v2 test agent, creates two disposable Profiles, and checks the conversation after restarting the first Profile. No provider login is required.
 
+Desktop creates the T3 chat view when the chat pane first becomes visible. Unlocking a Profile with chat collapsed does not start a session for that pane. The first expansion may take longer; collapsing it again keeps the loaded view and draft. Settings and mobile pairing can still start the service independently.
+
 The embedded T3 page uses Web mode. The MemoFlow preload exposes selected native actions on `window.memoFlowT3` to the current Profile's loopback main frame. Authentication stays in the main process. Client settings live under the persistent session partition. The connection catalog uses Electron safe storage when available and falls back to the existing browser store otherwise.
 
 When updating the T3 pin, run `node --test tools/runtime/t3/t3-web-bridge.test.mjs` with the submodule populated. This checks the upstream call sites adapted at build time. The bridge adds no network listener. Mobile access still uses the paired WebView session and its revocation rules.
