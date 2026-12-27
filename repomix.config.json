@@ -79,6 +79,8 @@
       "**/*.mp4",
       "**/*.webm",
       "**/*.local",
+      "**/*.env",
+      "apps/web/e2e/sync/fixtures/credentials.json",
       ".env*",
       "!/.env.example"
     ]

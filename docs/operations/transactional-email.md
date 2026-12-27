@@ -32,7 +32,7 @@ updated: 2026-07-29T00:00:00
 
 ## 环境变量（摘要）
 
-完整注释见仓库根 [`.env.example`](../../.env.example)。
+配置项及校验规则见 [API 环境配置](../../apps/api/src/shared/infrastructure/config/env.schema.ts)。
 
 ```env
 # 默认

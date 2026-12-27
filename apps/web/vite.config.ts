@@ -1,5 +1,6 @@
 /// <reference types="vitest" />
-import { defineConfig, loadEnv, type HotUpdateOptions, type Plugin, type ProxyOptions } from 'vite';
+import { defineConfig, type HotUpdateOptions, type Plugin, type ProxyOptions } from 'vite';
+import { loadClientEnv } from '../../tools/runtime/vite-env.ts';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { existsSync, mkdirSync, readFileSync, copyFileSync } from 'node:fs';
@@ -65,7 +66,7 @@ const configDir = import.meta.dirname;
 export default defineConfig(({ mode, command }) => {
   // Load env files from workspace root (centralized .env files)
   const workspaceRoot = path.resolve(configDir, '../..');
-  const env = loadEnv(mode, workspaceRoot, '');
+  const env = loadClientEnv(mode, workspaceRoot);
 
   // Dev mode: serve command or non-production mode
   const isDev = command === 'serve' || mode !== 'production';

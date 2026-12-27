@@ -8,7 +8,7 @@
  *   node ./tools/runtime/preflight.mjs --list
  */
 import { createConnection } from 'node:net';
-import { existsSync, readFileSync } from 'node:fs';
+import { readEnvFileMap } from './env-files.mjs';
 import { resolve } from 'node:path';
 import {
   getRuntimeProfile,
@@ -46,35 +46,6 @@ function parseArgs(argv) {
   }
 
   return args;
-}
-
-/**
- * @param {string} path
- * @returns {Map<string, string>}
- */
-function readEnvFileMap(path) {
-  /** @type {Map<string, string>} */
-  const values = new Map();
-  if (!existsSync(path)) {
-    return values;
-  }
-
-  for (const line of readFileSync(path, 'utf8').split(/\r?\n/u)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) {
-      continue;
-    }
-    const separatorIndex = trimmed.indexOf('=');
-    if (separatorIndex <= 0) {
-      continue;
-    }
-    const key = trimmed.slice(0, separatorIndex).trim();
-    const rawValue = trimmed.slice(separatorIndex + 1).trim();
-    const value = rawValue.replace(/\s+#.*$/u, '').trim();
-    values.set(key, value);
-  }
-
-  return values;
 }
 
 /**
@@ -138,7 +109,10 @@ async function runPreflight(profileName, options) {
 
   if (profileName === 'host-dev') {
     const localDevEnv = readEnvFileMap(resolve(process.cwd(), '.env.development.local'));
-    const workstationWebUrl = localDevEnv.get('MEMOFLOW_WEB_URL');
+    const workstationWebUrl =
+      process.env.MEMOFLOW_WEB_URL ??
+      localDevEnv.get('MEMOFLOW_WEB_URL') ??
+      readEnvFileMap(resolve(process.cwd(), '.env.local')).get('MEMOFLOW_WEB_URL');
     if (workstationWebUrl) {
       info.push(`  workstation.web=${workstationWebUrl}`);
     } else {

@@ -1,5 +1,5 @@
 # =============================================================================
-# MemoFlow 生产环境 Docker Compose
+# MemoFlow 旧版生产环境回滚配置。常规部署使用 deployment/production/docker-compose.production.yml。
 # =============================================================================
 # 启动全部服务：
 #   docker compose -f docker-compose.prod.yml --env-file .env.production.local up -d

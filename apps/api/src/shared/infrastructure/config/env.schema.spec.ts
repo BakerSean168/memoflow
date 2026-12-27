@@ -1,4 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { loadWorkspaceEnv } from './load-workspace-env';
 import { envSchema } from './env.schema';
 
 describe('envSchema LOCAL_VALIDATION', () => {
@@ -359,5 +363,41 @@ describe('external agent production environment', () => {
       1,
     );
     expect(() => envSchema.parse({ ...required, API_TRUST_PROXY_HOPS: '2' })).toThrow();
+  });
+});
+
+describe('workspace environment layers', () => {
+  it('keeps test data isolated, preserves empty overrides and excludes fixtures from deployment', () => {
+    const root = mkdtempSync(join(tmpdir(), 'memo-env-'));
+    try {
+      mkdirSync(join(root, 'tools/runtime/env'), { recursive: true });
+      writeFileSync(
+        join(root, 'tools/runtime/env/development.env'),
+        'MEMO_FIXTURE=dev\nMEMO_EMPTY=default',
+      );
+      writeFileSync(join(root, 'tools/runtime/env/test.env'), 'MEMO_FIXTURE=test');
+      writeFileSync(join(root, '.env.local'), 'MEMO_FIXTURE=local');
+      vi.stubEnv('MEMO_EMPTY', '');
+      for (const [mode, expected] of [
+        ['development', 'local'],
+        ['test', 'test'],
+      ]) {
+        vi.stubEnv('MEMO_FIXTURE', undefined);
+        loadWorkspaceEnv(mode, root);
+        expect(process.env.MEMO_FIXTURE).toBe(expected);
+      }
+      rmSync(join(root, '.env.local'));
+      for (const mode of ['staging', 'production']) {
+        vi.stubEnv('MEMO_FIXTURE', undefined);
+        loadWorkspaceEnv(mode, root);
+        expect(process.env.MEMO_FIXTURE).toBeUndefined();
+      }
+      loadWorkspaceEnv('development', root);
+      expect(process.env.MEMO_FIXTURE).toBe('dev');
+      expect(process.env.MEMO_EMPTY).toBe('');
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

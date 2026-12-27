@@ -31,17 +31,13 @@ __pycache__/
 # But don't ignore tools/build (it contains build configs, not build outputs)
 !tools/build/
 
-# Environment variables
-# ✅ 提交: .env, .env.development, .env.production, .env.example
-# ❌ 忽略: .env.local, .env.*.local (包含敏感信息)
-.env.local
-.env.*.local
-.env.prod
-# 保留示例文件
+# Only templates are tracked at the workspace root. Local overrides stay private.
+.env
+.env.*
 !.env.example
-!.env.development
-!.env.production
-!apps/*/.env.example
+*.env
+!tools/runtime/env/development.env
+!tools/runtime/env/test.env
 
 # Test coverage
 coverage
@@ -117,9 +113,6 @@ docs/.obsidian
 
 # SpecKit Agent Config (if contains credentials, uncomment)
 # .github/agents/
-
-# Windows
-D:/.e2e-test-credentials.json
 
 # Vitest HTML reports
 html/

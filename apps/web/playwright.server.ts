@@ -41,7 +41,7 @@ export function loadE2EEnv(): void {
     // Mode-specific files must win over generic local development values.
     // Otherwise a developer's Docker ports or blank DATABASE_URL can leak
     // into the isolated Playwright lane.
-    resolve(WORKSPACE_ROOT, '.env.test'),
+    resolve(WORKSPACE_ROOT, 'tools/runtime/env/test.env'),
     resolve(WORKSPACE_ROOT, '.env.test.local'),
   ];
 

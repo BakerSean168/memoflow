@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { detectHostEnvShadowing } from './env-shadow.mjs';
 import {
   createLocalComposeArgs,
+  createLocalComposeRuntimeEnv,
   createLocalDockerAuthBaseUrl,
   createLocalDockerWebUrl,
   extractHttpOrigin,
@@ -16,28 +17,32 @@ import {
 } from './local-compose.mjs';
 
 describe('createLocalComposeArgs', () => {
-  it('loads production defaults even when no local secret overlay exists', () => {
+  it('loads local Compose defaults even when no local secret overlay exists', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'memoflow-local-compose-'));
     try {
-      writeFileSync(join(cwd, '.env.production'), 'DB_NAME=MemoFlow\n');
       assert.deepEqual(createLocalComposeArgs({ cwd }), [
         'compose',
         '-p',
         'memoflow-prod-like',
         '-f',
         'docker-compose.local.yml',
-        '--env-file',
-        '.env.production',
       ]);
+      const env = createLocalComposeRuntimeEnv({ cwd, quiet: true });
+      assert.equal(env.COMPOSE_DISABLE_ENV_FILE, '1');
+      const { version } = JSON.parse(
+        readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+      );
+      assert.equal(env.APP_VERSION, process.env.APP_VERSION || version);
+      assert.equal(env.DB_NAME, process.env.DB_NAME || 'MemoFlow');
+      assert.equal(env.DB_USER, process.env.DB_USER || 'MemoFlow');
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }
   });
 
-  it('layers the gitignored local secret file after production defaults when present', () => {
+  it('layers the gitignored local secret file after local Compose defaults when present', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'memoflow-local-compose-'));
     try {
-      writeFileSync(join(cwd, '.env.production'), 'DB_NAME=MemoFlow\n');
       writeFileSync(join(cwd, '.env.production.local'), 'DB_PASSWORD=secret\n');
       assert.deepEqual(createLocalComposeArgs({ cwd }), [
         'compose',
@@ -45,8 +50,6 @@ describe('createLocalComposeArgs', () => {
         'memoflow-prod-like',
         '-f',
         'docker-compose.local.yml',
-        '--env-file',
-        '.env.production',
         '--env-file',
         '.env.production.local',
       ]);

@@ -126,10 +126,11 @@ tools/          CI, governance, runtime and test-system tooling
 git clone https://github.com/BakerSean168/memoflow.git
 cd memoflow
 pnpm install
-cp .env.example .env.local
 pnpm docker:dev:up
 pnpm nx run-many -t serve --projects=api,web --parallel=2
 ```
+
+The default local stack needs no environment file. For workstation overrides, copy selected settings from [`.env.example`](.env.example) into `.env.local`. See [runtime configuration](docs/operations/runtime.md) for test and deployment settings.
 
 For Desktop development:
 

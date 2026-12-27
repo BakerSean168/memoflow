@@ -6,22 +6,7 @@ import {
   resolveProdLikeHostPorts,
 } from './load-profiles.mjs';
 
-function readEnv(path) {
-  const values = new Map();
-  for (const line of readFileSync(path, 'utf8').split(/\r?\n/u)) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#') || !trimmed.includes('=')) continue;
-    const [key, ...rest] = trimmed.split('=');
-    values.set(
-      key,
-      rest
-        .join('=')
-        .replace(/\s+#.*$/u, '')
-        .trim(),
-    );
-  }
-  return values;
-}
+import { readEnvFileMap } from './env-files.mjs';
 
 const doc = loadRuntimeProfiles();
 assert.deepEqual(doc.primaryEnvironments, ['host-dev', 'prod-like', 'staging', 'prod']);
@@ -58,19 +43,16 @@ assert.ok(
   'api:serve must ignore partial Prisma client regeneration and restart only from stable source changes',
 );
 
-const sharedEnv = readEnv('.env');
-assert.equal(sharedEnv.has('API_PORT'), false, 'root .env must not shadow environment API_PORT');
-assert.equal(sharedEnv.has('API_HOST'), false, 'root .env must not shadow environment API_HOST');
-
-const developmentEnv = readEnv('.env.development');
-assert.equal(developmentEnv.get('VITE_DEV_PORT'), String(hostDev.ports.web));
+const developmentEnv = readEnvFileMap('tools/runtime/env/development.env');
+const testEnv = readEnvFileMap('tools/runtime/env/test.env');
+assert.equal(testEnv.get('NODE_ENV'), 'test');
+assert.equal(testEnv.get('DATABASE_URL'), testEnv.get('TEST_DATABASE_URL'));
+assert.notEqual(testEnv.get('DATABASE_URL'), developmentEnv.get('DATABASE_URL'));
+assert.equal(developmentEnv.get('MEMOFLOW_WEB_URL'), hostDev.urls.web);
+assert.equal(developmentEnv.get('AUTH_BASE_URL'), hostDev.urls.api + '/api/auth');
 assert.equal(developmentEnv.get('API_PORT'), String(hostDev.ports.api));
-assert.equal(developmentEnv.get('POWERSYNC_HOST_PORT'), String(hostDev.ports.powersync));
-assert.equal(developmentEnv.get('POSTGRES_HOST_PORT'), String(hostDev.ports.postgres));
-assert.equal(developmentEnv.get('REDIS_HOST_PORT'), String(hostDev.ports.redis));
 assert.equal(developmentEnv.get('DB_PORT'), String(hostDev.ports.postgres));
 assert.equal(developmentEnv.get('REDIS_PORT'), String(hostDev.ports.redis));
-assert.equal(developmentEnv.get('PROXY_TARGET_URL'), `http://localhost:${hostDev.ports.api}`);
 assert.equal(developmentEnv.get('POWERSYNC_URL'), `http://localhost:${hostDev.ports.powersync}`);
 
 const prodLike = getRuntimeProfile('prod-like');

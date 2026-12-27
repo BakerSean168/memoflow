@@ -1333,14 +1333,14 @@
         "testRole": "behavior"
       },
       "decision": "retain",
-      "behavior": "环境 Schema 本地开关显式 opt-in、Production Provider Secret Key 缺失即阻断",
-      "assertionEvidence": ["LOCAL_VALIDATION"],
-      "reason": "运行 envSchema.parse 条件与边界，不是真实生产配置开机验收。 代表性源码/断言已审，不代表运行依赖已验证。",
+      "behavior": "环境 Schema 本地开关显式 opt-in、Production Provider Secret Key 缺失即阻断，测试与部署隔离开发配置",
+      "assertionEvidence": ["LOCAL_VALIDATION", "expect(process.env.MEMO_FIXTURE).toBeUndefined()"],
+      "reason": "运行 envSchema.parse 并用临时目录验证配置加载优先级与隔离契约，不是真实生产配置开机验收。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "f2e7f115f6de909df7ae580bcc59e9b2580cea71ecf02414b7d7614fe1bf99d1"
+      "sourceSha256": "be3f08662b8fb5be6bbbbaa5c9a7225820937af91cb164d31c04cfc3c5296590"
     },
     {
       "path": "packages/desktop-contracts/src/intervention-window.spec.ts",

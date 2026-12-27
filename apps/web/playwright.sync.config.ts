@@ -17,7 +17,7 @@ const inventory = process.env.TEST_INVENTORY_LIST === '1';
  * The Electron main process signs in with its own app origin as the Origin
  * header (#860), and the global CORS gate rejects any Origin outside the
  * allowlist before Better Auth sees the request. Deployments that host the
- * desktop enable that origin explicitly (.env.staging lists it); this lane must
+ * desktop enable that origin explicitly; this lane must
  * mirror that shape or every desktop credential sign-in dies as a bare 403.
  */
 function createSyncApiServer() {
