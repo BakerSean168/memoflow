@@ -1,7 +1,6 @@
 import { bootstrapVisualApp } from './app-environment';
 import {
   installAccountUiHost,
-  installAiUiHost,
   installNotificationUiHost,
   installRepositoryUiHost,
   installRoutineUiHost,
@@ -376,7 +375,6 @@ app
   );
 installServerStateRuntime(app, 'web', { identityScope: 'visual-matrix' });
 installAccountUiHost(app);
-installAiUiHost(app);
 installRoutineUiHost(app);
 installNotificationUiHost(app);
 installRepositoryUiHost(app);

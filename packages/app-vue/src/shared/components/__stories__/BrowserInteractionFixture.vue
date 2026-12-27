@@ -9,73 +9,18 @@ import type { Instant } from '@memoflow/shared-primitives';
 import ProductEditorFrame from '../ProductEditorFrame.vue';
 import ProductDateTimePicker from '../ProductDateTimePicker.vue';
 import ProductSingleSelectFilter from '../ProductSingleSelectFilter.vue';
-import AIComposerControls from '@memoflow/ai-ui/components/AIComposerControls.vue';
 import { MonthDaySelector, WeekdaySelector } from '@memoflow/task-ui';
 
 const props = defineProps<{
-  scenario?: 'dialog' | 'panel' | 'picker' | 'filter' | 'recurrence' | 'model';
+  scenario?: 'dialog' | 'panel' | 'picker' | 'filter' | 'recurrence';
 }>();
 const scenario = props.scenario ?? new URLSearchParams(location.search).get('scenario') ?? 'dialog';
 const editorOpen = ref(false);
 const pickerOpen = ref(false);
 const pickedTime = ref<Instant | null>(Date.parse('2026-10-16T13:45:00Z') as Instant);
 const filterValue = ref('all');
-const agents = [
-  {
-    id: 'agent:codex',
-    name: 'Codex',
-    driver: 'codex' as const,
-    configured: true,
-    enabled: true,
-  },
-  {
-    id: 'agent:blocked',
-    name: 'Blocked Agent',
-    driver: 'codex' as const,
-    configured: true,
-    enabled: true,
-    switchBlockedReason: 'incompatible' as const,
-  },
-];
-const models = [
-  {
-    key: 'agent:codex::reference::model-a',
-    agentInstanceId: 'codex',
-    agentKey: 'agent:codex',
-    providerId: 'reference',
-    providerName: 'Reference Provider',
-    modelId: 'model-a',
-    modelName: 'Model Alpha',
-  },
-  {
-    key: 'agent:codex::reference::model-b',
-    agentInstanceId: 'codex',
-    agentKey: 'agent:codex',
-    providerId: 'reference',
-    providerName: 'Reference Provider',
-    modelId: 'model-b',
-    modelName: 'Model Beta',
-  },
-  {
-    key: 'agent:blocked::reference::model-c',
-    agentInstanceId: 'blocked',
-    agentKey: 'agent:blocked',
-    providerId: 'reference',
-    providerName: 'Reference Provider',
-    modelId: 'model-c',
-    modelName: 'Model Blocked',
-  },
-];
-const selectedAgentId = ref('agent:codex');
-const selectedModelKey = ref(models[0]!.key);
-const selectedEvidence = ref('none');
 const weekdays = ref<number[]>([1]);
 const monthDays = ref<number[]>([15]);
-function chooseModel(modelKey: string, agentId: string) {
-  selectedAgentId.value = agentId;
-  selectedModelKey.value = modelKey;
-  selectedEvidence.value = `${agentId}::${modelKey}`;
-}
 </script>
 
 <template>
@@ -182,21 +127,6 @@ function chooseModel(modelKey: string, agentId: string) {
       <p data-testid="t3-weekday-selection">{{ weekdays.join(',') }}</p>
       <div data-testid="t3-month-days"><MonthDaySelector v-model="monthDays" /></div>
       <p data-testid="t3-month-day-selection">{{ monthDays.join(',') }}</p>
-    </section>
-
-    <section v-else-if="scenario === 'model'" class="max-w-lg space-y-4">
-      <AIComposerControls
-        :agents="agents"
-        :selected-agent-id="selectedAgentId"
-        :models="models"
-        :selected-model-key="selectedModelKey"
-        permission-mode="approval-required"
-        :native="false"
-        :disabled="false"
-        @select-model="chooseModel"
-      />
-      <p data-testid="t3-model-selection">{{ selectedEvidence }}</p>
-      <button type="button" data-testid="t3-model-next">Next focus target</button>
     </section>
   </main>
 </template>

@@ -16,6 +16,13 @@ describe('createAppRouter', () => {
     expect(route.meta.title).toBe('aiAssistant.chatPage.title');
   });
 
+  it('opens the browser connection dialog for wide Web deep links', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    const router = createAppRouter({ history: createMemoryHistory(), canAccessApp: () => true, browserT3: true });
+    await router.push('/ai/chat');
+    expect(router.currentRoute.value.fullPath).toBe('/?ai=connect');
+  });
+
   it('redirects the legacy /ai/chat entry to the AI workspace root', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
     const router = createAppRouter({

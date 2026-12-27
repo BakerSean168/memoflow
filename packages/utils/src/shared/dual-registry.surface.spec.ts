@@ -626,15 +626,6 @@ import {
         '../../../../apps/desktop/src/main/modules/ai/desktop-automation-tool-executor.adapter.ts',
       ),
     ];
-    const goalWorkflow = readFileSync(
-      resolve(sharedDir, '../../../ai-ui/src/composables/useAIGoalWorkflow.ts'),
-      'utf8',
-    );
-    const workflowPersistence = readFileSync(
-      resolve(sharedDir, '../../../ai-ui/src/composables/useAIWorkflowPersistence.ts'),
-      'utf8',
-    );
-
     it('owns sole reminder time helpers and shared barrel export', () => {
       expect(sole).toContain('Residual 1007');
       expect(sole).toMatch(/export function normalizeReminderTimeOfDay\b/);
@@ -648,16 +639,8 @@ import {
       for (const path of retiredAutomationPaths) expect(existsSync(path), path).toBe(false);
     });
 
-    it('keeps Goal vNext free of local reminder-time helper duplicates', () => {
-      for (const [label, source] of [
-        ['useAIGoalWorkflow', goalWorkflow],
-        ['useAIWorkflowPersistence', workflowPersistence],
-      ] as const) {
-        expect(source, label).not.toMatch(/function normalizeReminderTimeOfDay\b/);
-        expect(source, label).not.toMatch(/function buildReminderStartTimestamp\b/);
-        expect(source, label).not.toMatch(/const DEFAULT_REMINDER_TIME_OF_DAY\b/);
-        expect(source, label).not.toMatch(/const REMINDER_TIME_OF_DAY_PATTERN\b/);
-      }
+    it('keeps retired Vue AI workflows out of the product', () => {
+      expect(existsSync(resolve(sharedDir, '../../../ai-ui/src'))).toBe(false);
     });
 
     it('normalizes HH:mm and builds next start timestamp', () => {

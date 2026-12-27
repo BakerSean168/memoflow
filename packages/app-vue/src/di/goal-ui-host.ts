@@ -2,7 +2,7 @@ import { inject } from 'vue';
 import type { App } from 'vue';
 import { GOAL_UI_HOST_KEY, type GoalUiHost } from '@memoflow/goal-ui/host';
 
-// Re-export the injection key so downstream test seams (e.g. ai-ui) can provide
+// Re-export the injection key so downstream test seams can provide
 // the Goal host through this composition-root module instead of importing the
 // goal-ui package directly across a tier:ui boundary.
 export { GOAL_UI_HOST_KEY };

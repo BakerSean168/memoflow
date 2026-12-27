@@ -46,7 +46,6 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
   'goal-contracts': ['./*'],
   'ai-contracts': ['./*'],
   'ai-client': ['./*'],
-  'ai-ui': ['./*', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   'goal-ui': ['./composables/useGoal', './host', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   'notification-client': [],
   'routine-client': [],
@@ -168,9 +167,7 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
     // Source-only entrypoints (#1894): the workspace export map is the single
     // source of truth for workspace package resolution, so the E2E and story
     // harnesses reach these through the package export condition.
-    './di/ai-ui-host',
     './di/task-ui-host',
-    './layouts/shell/ConversationSidebar.vue',
     './layouts/shell/WindowHeader.vue',
     './layouts/shell/plugin-nav-capsules',
     './shared/components/ProductDateTimePicker.vue',

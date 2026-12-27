@@ -8,7 +8,7 @@
  * 3. 全局辅助交互 (GlobalCommandPalette, GlobalSheet, GlobalProgressBar)
  * 4. 错误兜底系统 (GlobalErrorBoundary)
  */
-import { provide } from 'vue';
+import { defineAsyncComponent, provide } from 'vue';
 import { Toaster } from '@memoflow/ui-vue-shadcn/components/ui/sonner';
 import { TooltipProvider } from '@memoflow/ui-vue-shadcn/components/ui/tooltip';
 import {
@@ -19,9 +19,12 @@ import {
   useThemeSync,
 } from '@memoflow/app-vue/web-shell-core';
 import { GlobalOverlays } from '@memoflow/app-vue/web-overlays';
-import { isGuestRuntime } from './platform/mobile/runtime';
+import { getWebRuntime, isGuestRuntime } from './platform/mobile/runtime';
 
 provide('memoflow.aiControlsAvailable', false);
+if (getWebRuntime().mode === 'web') {
+  provide('memoflow.browserT3', defineAsyncComponent(() => import('./BrowserT3.vue')));
+}
 
 useThemeSync();
 useLocaleSync();

@@ -134,12 +134,12 @@ test('authoritative Nx boundary policy must match the Oxlint bridge exactly', as
   assert.throws(() => checkBoundaryPolicy(overrideDrift, policy));
 
   const exceptionDrift = structuredClone(oxlintConfig);
-  const aiOverride = exceptionDrift.overrides.find(
+  const testOverride = exceptionDrift.overrides.find(
     (item) =>
       item.rules?.['@nx/enforce-module-boundaries'] !== undefined &&
-      item.files?.[0] === 'packages/ai-ui/src/**/*.spec.ts',
+      item.files?.[0] === 'packages/schedule-ui/src/test/test-host.ts',
   );
-  aiOverride.rules['@nx/enforce-module-boundaries'][1].checkDynamicDependenciesExceptions = [
+  testOverride.rules['@nx/enforce-module-boundaries'][1].checkDynamicDependenciesExceptions = [
     '@memoflow/database',
   ];
   assert.throws(() => checkBoundaryPolicy(exceptionDrift, policy));
@@ -170,7 +170,7 @@ test('eslint.config.ts derives every boundary rule from the canonical policy mod
 
 test('residual selection retains only Vue and nested JSON owners', () => {
   assert.equal(isResidual('packages/app-vue/src/modules/setting/components/AISettings.vue'), true);
-  assert.equal(isResidual('packages/ai-ui/src/composables/useAIChatView.ts'), false);
+  assert.equal(isResidual('packages/account-ui/src/composables/useAuthenticationStore.ts'), false);
   assert.equal(isResidual('packages/app-react/src/hooks/useTime.tsx'), false);
   assert.equal(isResidual('apps/storybook/src/MyCard.stories.ts'), false);
   assert.equal(isResidual('packages/patterns/tsconfig.json'), true);
@@ -224,7 +224,7 @@ test('Storybook bridge follows the installed recommended story rules', async () 
 
 test('Vue template residual: deny v-for without key / allow with key (Oxlint 无对应)', async () => {
   await probe(
-    'packages/ai-ui/src/__quality_vue_key_deny.vue',
+    'packages/account-ui/src/__quality_vue_key_deny.vue',
     '<template><span v-for="item in items">{{ item }}</span></template>\n<script setup lang="ts">const items = [1, 2];</script>\n',
     (file) => {
       assert.equal(isResidual(file), true);
@@ -237,7 +237,7 @@ test('Vue template residual: deny v-for without key / allow with key (Oxlint 无
     },
   );
   await probe(
-    'packages/ai-ui/src/__quality_vue_key_allow.vue',
+    'packages/account-ui/src/__quality_vue_key_allow.vue',
     '<template><span v-for="item in items" :key="item">{{ item }}</span></template>\n<script setup lang="ts">const items = [1, 2];</script>\n',
     (file) => {
       const es = runEs(file);
@@ -306,7 +306,7 @@ export const x = [new Date().toLocaleDateString(), new Date().toLocaleTimeString
 test('product-time excludes tests and stories in both engines', async () => {
   for (const ext of ['test.tsx', 'stories.ts']) {
     await probe(
-      `packages/ai-ui/src/__quality_time_allow.${ext}`,
+      `packages/account-ui/src/__quality_time_allow.${ext}`,
       "export default { title: 'Probe' };\nexport const Primary = { args: { stamp: new Date().toLocaleString() } };\n",
       (file) => {
         for (const run of [runEs, runOx]) {
@@ -372,7 +372,7 @@ test('patterns JSON residual: @nx/dependency-checks deny/allow, Oxlint cannot li
 test('file-level classify splits the OXC batch from the ESLint residual batch', () => {
   const { lintable, oxlintTargets, eslintTargets } = classifyTargets([
     'packages/time/src/a.ts',
-    'packages/ai-ui/src/components/B.vue',
+    'packages/account-ui/src/components/B.vue',
     'packages/app-react/src/hooks/useTime.tsx',
     'packages/patterns/package.json',
     'docs/readme.md',
@@ -381,20 +381,20 @@ test('file-level classify splits the OXC batch from the ESLint residual batch', 
   // Docs are not lintable; the residual JSON owner survives even though it is
   // not an ESLint/JS extension and would otherwise be dropped.
   assert.deepEqual(lintable, [
-    'packages/ai-ui/src/components/B.vue',
+    'packages/account-ui/src/components/B.vue',
     'packages/ai/src/server/x.ts',
     'packages/app-react/src/hooks/useTime.tsx',
     'packages/patterns/package.json',
     'packages/time/src/a.ts',
   ]);
   assert.deepEqual(oxlintTargets, [
-    'packages/ai-ui/src/components/B.vue',
+    'packages/account-ui/src/components/B.vue',
     'packages/ai/src/server/x.ts',
     'packages/app-react/src/hooks/useTime.tsx',
     'packages/time/src/a.ts',
   ]);
   assert.deepEqual(eslintTargets, [
-    'packages/ai-ui/src/components/B.vue',
+    'packages/account-ui/src/components/B.vue',
     'packages/patterns/package.json',
   ]);
 });
@@ -502,7 +502,7 @@ test('file-level runner routes structural change sets to the full lint fallback'
 
 test('file-level lane still blocks an ESLint-only residual error with real engines', async () => {
   await probe(
-    'packages/ai-ui/src/__quality_file_lint_deny.vue',
+    'packages/account-ui/src/__quality_file_lint_deny.vue',
     '<template><span v-for="x in [1]">{{ x }}</span></template>\n',
     async (file) => {
       const code = await runFileLint({ root, mode: 'files', files: [file] });
@@ -530,7 +530,7 @@ const affectedGraph = {
     time: { data: { root: 'packages/time', targets: { lint: {}, 'lint-oxc': {} } } },
     mobile: { data: { root: 'apps/mobile', targets: { lint: {} } } },
     memoflow: { data: { root: '.', targets: { 'docs-check': {} } } },
-    'ai-ui': { data: { root: 'packages/ai-ui', targets: { lint: {}, 'lint-oxc': {} } } },
+    'account-ui': { data: { root: 'packages/account-ui', targets: { lint: {}, 'lint-oxc': {} } } },
   },
 };
 
@@ -540,18 +540,18 @@ test('affected plan keeps Oxlint projects apart from legacy ESLint-only projects
   const plan = planAffectedLint({
     root,
     mode: 'project',
-    projects: ['time', 'ai-ui', 'mobile', 'memoflow'],
+    projects: ['time', 'account-ui', 'mobile', 'memoflow'],
     graph: affectedGraph,
   });
-  assert.deepEqual(plan.oxlintProjects, ['ai-ui', 'time']);
+  assert.deepEqual(plan.oxlintProjects, ['account-ui', 'time']);
   // A project without the Oxlint target keeps whole-project ESLint; the root
   // project has no lint target at all and is skipped, as before.
   assert.deepEqual(plan.eslintOnlyProjects, ['mobile']);
-  assert.deepEqual(plan.projects, ['ai-ui', 'memoflow', 'mobile', 'time']);
+  assert.deepEqual(plan.projects, ['account-ui', 'memoflow', 'mobile', 'time']);
   assert.ok(plan.residualFiles.length > 0);
   assert.ok(
     plan.residualFiles.every(
-      (file) => file.startsWith('packages/ai-ui/') || file.startsWith('packages/time/'),
+      (file) => file.startsWith('packages/account-ui/') || file.startsWith('packages/time/'),
     ),
     'residual scope must stay inside the affected projects',
   );
@@ -605,7 +605,7 @@ test('affected runner calls Oxlint first, then ESLint only on residual files', a
     plan: {
       oxlintProjects: ['time'],
       eslintOnlyProjects: [],
-      residualFiles: ['packages/ai-ui/src/a.vue'],
+      residualFiles: ['packages/account-ui/src/a.vue'],
       fallback: { triggered: false, reasons: [] },
     },
     prepareGraph: cleanGraph,
@@ -621,7 +621,7 @@ test('affected runner calls Oxlint first, then ESLint only on residual files', a
   );
   assert.ok(calls[0].args.includes('lint-oxc'));
   assert.ok(calls[0].args.includes('--projects=time'));
-  assert.deepEqual(calls[1].args.slice(1), ['packages/ai-ui/src/a.vue']);
+  assert.deepEqual(calls[1].args.slice(1), ['packages/account-ui/src/a.vue']);
 });
 
 test('affected runner blocks on an ESLint-only error even when Oxlint passes', async () => {
@@ -630,7 +630,7 @@ test('affected runner blocks on an ESLint-only error even when Oxlint passes', a
     plan: {
       oxlintProjects: ['time'],
       eslintOnlyProjects: [],
-      residualFiles: ['packages/ai-ui/src/a.vue'],
+      residualFiles: ['packages/account-ui/src/a.vue'],
       fallback: { triggered: false, reasons: [] },
     },
     prepareGraph: cleanGraph,
@@ -705,7 +705,7 @@ test('affected runner routes structural change sets to the full lint fallback', 
 
 test('affected lane still blocks an ESLint-only residual error with real engines', async () => {
   await probe(
-    'packages/ai-ui/src/__quality_affected_deny.vue',
+    'packages/account-ui/src/__quality_affected_deny.vue',
     '<template><span v-for="x in [1]">{{ x }}</span></template>\n',
     async (file) => {
       const code = await runAffectedLint({
@@ -725,7 +725,7 @@ test('affected lane still blocks an ESLint-only residual error with real engines
 
 test('affected lane passes a clean residual file with real engines', async () => {
   await probe(
-    'packages/ai-ui/src/__quality_affected_clean.vue',
+    'packages/account-ui/src/__quality_affected_clean.vue',
     '<template><span>OK</span></template>\n',
     async (file) => {
       const code = await runAffectedLint({
@@ -916,7 +916,7 @@ test('fix lane applies an Oxlint-only fix and is idempotent on a second run', as
 
 test('fix lane applies an ESLint-only residual fix on a Vue SFC', async () => {
   await probe(
-    'packages/ai-ui/src/__quality_fix_vue.vue',
+    'packages/account-ui/src/__quality_fix_vue.vue',
     "<template><div>{{ foo }}</div></template>\n<script>\nexport default {\n  props: { foo: { type: 'String' } },\n};\n</script>\n",
     async (file) => {
       const code = await runFixLint({ root, mode: 'files', files: [file] });
@@ -930,7 +930,7 @@ test('fix lane applies an ESLint-only residual fix on a Vue SFC', async () => {
 
 test('fix lane exits non-zero when an ESLint-only residual error is not auto-fixable', async () => {
   await probe(
-    'packages/ai-ui/src/__quality_fix_unfixable.vue',
+    'packages/account-ui/src/__quality_fix_unfixable.vue',
     '<template><span v-for="item in items">{{ item }}</span></template>\n<script setup lang="ts">const items = [1, 2];</script>\n',
     async (file) => {
       const code = await runFixLint({ root, mode: 'files', files: [file] });

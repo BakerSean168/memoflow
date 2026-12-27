@@ -2,6 +2,7 @@
 import {
   cloneVNode,
   defineComponent,
+  inject,
   provide,
   watch,
   type Component,
@@ -39,6 +40,7 @@ import CloudConnectionDialog from './CloudConnectionDialog.vue';
 import { BusinessTabIdKey } from './useTabTitle';
 import { resolvePanelRouteIdentity } from './panel-cache-key';
 
+const browserT3 = inject<Component | null>('memoflow.browserT3', null);
 const props = defineProps<{
   shellState: 'chat' | 'split' | 'focus';
   workspaceChromeStyle: Record<string, string>;
@@ -203,6 +205,7 @@ function tabScope(id: string): Component {
         @window-close="windowControls.closeWindow()"
       >
         <template #status-actions>
+          <component :is="browserT3" v-if="browserT3" />
           <DesktopUpdateShellIndicator @open-updates="onOpenUpdateSettings" />
           <SyncStatusIndicator
             :cloud-account-bound="syncIndicatorVisible"

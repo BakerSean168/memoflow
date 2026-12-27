@@ -122,7 +122,6 @@
     "email": "lulouhao@stu.sicau.edu.cn"
   },
   "devDependencies": {
-    "@memoflow/ai-ui": "workspace:*",
     "@eslint/js": "^10.0.1",
     "@eslint/markdown": "^8.0.3",
     "@lucide/vue": "^1.48.0",

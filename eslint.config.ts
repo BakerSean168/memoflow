@@ -56,13 +56,11 @@ const layerInfraImportGroups = [
 
 /**
  * The tier:ui package family. The list mirrors the `tier:ui` Nx project tag
- * (account-ui, ai-ui, goal-ui, notification-ui, repository-ui, routine-ui,
  * schedule-ui, setting-ui, task-ui) plus `ui-host-contracts`, the shared UI host
  * port package that carries the same transport-free contract role.
  */
 const tierUiPackageSourceGlobs = [
   'packages/account-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
-  'packages/ai-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
   'packages/goal-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
   'packages/notification-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
   'packages/repository-ui/src/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx,vue}',
@@ -82,7 +80,6 @@ const tierUiPackageSourceGlobs = [
  *
  * The ban is expressed here as a file-level import rule rather than an Nx
  * `notDependOnLibsWithTags` entry: Nx evaluates tag bans over the transitive
- * project graph, so a legitimate `app-vue -> ai-ui -> ai` path (and the
  * test-utils -> database dev edge) would be rejected even though the shell
  * never imports the server package itself.
  */
@@ -346,7 +343,6 @@ export default tseslint.config(
     {
       files: [
         'packages/app-vue/src/layouts/**/*.{ts,tsx,vue}',
-        'packages/ai-ui/src/**/*.{ts,tsx,vue}',
         'packages/app-react/src/**/*.{ts,tsx}',
       ],
       ignores: [

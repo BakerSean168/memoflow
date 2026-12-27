@@ -25,4 +25,3 @@ export { createRoutineUiHost, installRoutineUiHost } from './routine-ui-host';
 export { createScheduleUiHost, installScheduleUiHost } from './schedule-ui-host';
 export { installPlatformRendererHost } from './platform-ui-host';
 
-export { createAiUiHost, installAiUiHost } from './ai-ui-host';

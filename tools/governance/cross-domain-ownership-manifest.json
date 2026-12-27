@@ -31,8 +31,14 @@
     {
       "id": "ai",
       "packagePath": "packages/ai",
-      "forbiddenProductionDependencies": ["@memoflow/repository", "@memoflow/setting"],
-      "forbiddenProductionImports": ["@memoflow/repository", "@memoflow/setting"],
+      "forbiddenProductionDependencies": [
+        "@memoflow/repository",
+        "@memoflow/setting"
+      ],
+      "forbiddenProductionImports": [
+        "@memoflow/repository",
+        "@memoflow/setting"
+      ],
       "forbiddenConfigurationReferences": []
     },
     {
@@ -74,63 +80,101 @@
     {
       "id": "goal",
       "packagePath": "packages/goal",
-      "forbiddenProductionDependencies": ["@memoflow/schedule", "@memoflow/task"],
-      "forbiddenProductionImports": ["@memoflow/schedule", "@memoflow/task"],
+      "forbiddenProductionDependencies": [
+        "@memoflow/schedule",
+        "@memoflow/task"
+      ],
+      "forbiddenProductionImports": [
+        "@memoflow/schedule",
+        "@memoflow/task"
+      ],
       "forbiddenConfigurationReferences": [
         {
           "path": "packages/goal/tsup.config.ts",
-          "values": ["@memoflow/schedule"]
+          "values": [
+            "@memoflow/schedule"
+          ]
         }
       ]
     },
     {
       "id": "task",
       "packagePath": "packages/task",
-      "forbiddenProductionDependencies": ["@memoflow/schedule"],
-      "forbiddenProductionImports": ["@memoflow/schedule"],
+      "forbiddenProductionDependencies": [
+        "@memoflow/schedule"
+      ],
+      "forbiddenProductionImports": [
+        "@memoflow/schedule"
+      ],
       "forbiddenConfigurationReferences": [
         {
           "path": "packages/task/tsup.config.ts",
-          "values": ["@memoflow/schedule"]
+          "values": [
+            "@memoflow/schedule"
+          ]
         }
       ]
     },
     {
       "id": "routine",
       "packagePath": "packages/routine",
-      "forbiddenProductionDependencies": ["@memoflow/schedule"],
-      "forbiddenProductionImports": ["@memoflow/schedule"],
+      "forbiddenProductionDependencies": [
+        "@memoflow/schedule"
+      ],
+      "forbiddenProductionImports": [
+        "@memoflow/schedule"
+      ],
       "forbiddenConfigurationReferences": [
         {
           "path": "packages/routine/tsup.config.ts",
-          "values": ["@memoflow/schedule"]
+          "values": [
+            "@memoflow/schedule"
+          ]
         }
       ]
     },
     {
       "id": "notification",
       "packagePath": "packages/notification",
-      "forbiddenProductionDependencies": ["@memoflow/powersync-schema", "@memoflow/scheduler"],
-      "forbiddenProductionImports": ["@memoflow/powersync-schema", "@memoflow/scheduler"],
+      "forbiddenProductionDependencies": [
+        "@memoflow/powersync-schema",
+        "@memoflow/scheduler"
+      ],
+      "forbiddenProductionImports": [
+        "@memoflow/powersync-schema",
+        "@memoflow/scheduler"
+      ],
       "forbiddenConfigurationReferences": [
         {
           "path": "packages/notification/tsconfig.json",
-          "values": ["@memoflow/powersync-schema"]
+          "values": [
+            "@memoflow/powersync-schema"
+          ]
         }
       ]
     },
     {
       "id": "app-react-host",
       "packagePath": "packages/app-react",
-      "forbiddenProductionDependencies": ["@memoflow/repository", "@memoflow/scheduler"],
-      "forbiddenProductionImports": ["@memoflow/repository", "@memoflow/scheduler"],
+      "forbiddenProductionDependencies": [
+        "@memoflow/repository",
+        "@memoflow/scheduler"
+      ],
+      "forbiddenProductionImports": [
+        "@memoflow/repository",
+        "@memoflow/scheduler"
+      ],
       "forbiddenConfigurationReferences": []
     },
     {
       "id": "app-vue-host",
       "packagePath": "packages/app-vue",
-      "forbiddenProductionDependencies": ["@memoflow/cloud-auth"],
-      "forbiddenProductionImports": ["@memoflow/cloud-auth"],
+      "forbiddenProductionDependencies": [
+        "@memoflow/cloud-auth"
+      ],
+      "forbiddenProductionImports": [
+        "@memoflow/cloud-auth"
+      ],
       "forbiddenConfigurationReferences": []
     },
     {
@@ -158,8 +202,7 @@
         "@memoflow/account-contracts",
         "@memoflow/account-client",
         "@memoflow/account-ui",
-        "@memoflow/routine-ui",
-        "@memoflow/ai-ui"
+        "@memoflow/routine-ui"
       ],
       "forbiddenProductionImports": [
         "@memoflow/repository",
@@ -183,8 +226,7 @@
         "@memoflow/account-contracts",
         "@memoflow/account-client",
         "@memoflow/account-ui",
-        "@memoflow/routine-ui",
-        "@memoflow/ai-ui"
+        "@memoflow/routine-ui"
       ],
       "forbiddenConfigurationReferences": []
     },
@@ -208,7 +250,6 @@
         "@memoflow/notification-ui",
         "@memoflow/account-ui",
         "@memoflow/routine-ui",
-        "@memoflow/ai-ui",
         "@memoflow/setting-ui"
       ],
       "forbiddenProductionImports": [
@@ -228,7 +269,6 @@
         "@memoflow/notification-ui",
         "@memoflow/account-ui",
         "@memoflow/routine-ui",
-        "@memoflow/ai-ui",
         "@memoflow/setting-ui"
       ],
       "forbiddenConfigurationReferences": []
@@ -236,16 +276,24 @@
     {
       "id": "schedule-orchestration",
       "packagePath": "packages/schedule-orchestration",
-      "forbiddenProductionDependencies": ["@memoflow/schedule"],
-      "forbiddenProductionImports": ["@memoflow/schedule"],
+      "forbiddenProductionDependencies": [
+        "@memoflow/schedule"
+      ],
+      "forbiddenProductionImports": [
+        "@memoflow/schedule"
+      ],
       "forbiddenConfigurationReferences": [
         {
           "path": "packages/schedule-orchestration/tsconfig.json",
-          "values": ["@memoflow/schedule"]
+          "values": [
+            "@memoflow/schedule"
+          ]
         },
         {
           "path": "packages/schedule-orchestration/tsup.config.ts",
-          "values": ["@memoflow/schedule"]
+          "values": [
+            "@memoflow/schedule"
+          ]
         }
       ]
     },
@@ -270,126 +318,237 @@
     }
   ],
   "retiredVocabulary": [
-    { "id": "task-template-type", "token": "TaskTemplate", "roots": ["apps", "packages"] },
-    { "id": "task-instance-type", "token": "TaskInstance", "roots": ["apps", "packages"] },
+    {
+      "id": "task-template-type",
+      "token": "TaskTemplate",
+      "roots": [
+        "apps",
+        "packages"
+      ]
+    },
+    {
+      "id": "task-instance-type",
+      "token": "TaskInstance",
+      "roots": [
+        "apps",
+        "packages"
+      ]
+    },
     {
       "id": "reminder-template-type",
       "token": "ReminderTemplate",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
-    { "id": "reminder-group-type", "token": "ReminderGroup", "roots": ["apps", "packages"] },
-    { "id": "schedule-task-type", "token": "ScheduleTask", "roots": ["apps", "packages"] },
+    {
+      "id": "reminder-group-type",
+      "token": "ReminderGroup",
+      "roots": [
+        "apps",
+        "packages"
+      ]
+    },
+    {
+      "id": "schedule-task-type",
+      "token": "ScheduleTask",
+      "roots": [
+        "apps",
+        "packages"
+      ]
+    },
     {
       "id": "schedule-execution-type",
       "token": "ScheduleExecution",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "notification-template-type",
       "token": "NotificationTemplate",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "notification-channel-type",
       "token": "NotificationChannel",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
-    { "id": "user-setting-type", "token": "UserSetting", "roots": ["apps", "packages"] },
+    {
+      "id": "user-setting-type",
+      "token": "UserSetting",
+      "roots": [
+        "apps",
+        "packages"
+      ]
+    },
     {
       "id": "activity-ledger-type",
       "token": "ActivityLedger",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
-    { "id": "dashboard-data-type", "token": "DashboardData", "roots": ["apps", "packages"] },
+    {
+      "id": "dashboard-data-type",
+      "token": "DashboardData",
+      "roots": [
+        "apps",
+        "packages"
+      ]
+    },
     {
       "id": "routine-ui-host-module-singleton",
       "token": "routineUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "routine-ui-host-binder",
       "token": "bindRoutineUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "notification-ui-host-module-singleton",
       "token": "notificationUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "notification-ui-host-binder",
       "token": "bindNotificationUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "repository-ui-host-module-singleton",
       "token": "repositoryUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "repository-ui-host-binder",
       "token": "bindRepositoryUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "account-ui-host-module-singleton",
       "token": "accountUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "account-ui-host-binder",
       "token": "bindAccountUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "ai-ui-host-module-singleton",
       "token": "aiUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "ai-ui-host-binder",
       "token": "bindAiUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "schedule-ui-host-module-singleton",
       "token": "scheduleUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "schedule-ui-host-binder",
       "token": "bindScheduleUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "goal-ui-host-module-singleton",
       "token": "goalUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "goal-ui-host-binder",
       "token": "bindGoalUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "setting-ui-host-module-singleton",
       "token": "settingUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "setting-ui-host-binder",
       "token": "bindSettingUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "task-ui-host-module-singleton",
       "token": "taskUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     },
     {
       "id": "task-ui-host-binder",
       "token": "bindTaskUiHost",
-      "roots": ["apps", "packages"]
+      "roots": [
+        "apps",
+        "packages"
+      ]
     }
   ],
   "exceptions": [

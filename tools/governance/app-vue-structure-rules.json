@@ -7,7 +7,9 @@
       "contract": "task-authority",
       "reason": "task-authority: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/task-ui/src/stores/task-store.ts",
-      "forbidElements": ["TaskPlanClientDTO"],
+      "forbidElements": [
+        "TaskPlanClientDTO"
+      ],
       "forbidObjectProperties": [
         {
           "name": "templates"
@@ -19,14 +21,19 @@
           "name": "pagination"
         }
       ],
-      "forbidPropertyNames": ["currentTemplate"]
+      "forbidPropertyNames": [
+        "currentTemplate"
+      ]
     },
     {
       "id": "rule-task-authority-50",
       "contract": "task-authority",
       "reason": "task-authority: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/task-ui/src/views/TaskManagementView.vue",
-      "forbidIdentifiers": ["fetchTaskGraph", "refreshTaskManagement"],
+      "forbidIdentifiers": [
+        "fetchTaskGraph",
+        "refreshTaskManagement"
+      ],
       "forbidExpressionPatterns": [
         {
           "pattern": "\\.setTemplates\\("
@@ -38,7 +45,11 @@
       "contract": "task-authority",
       "reason": "task-authority: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/task-ui/src/views/TaskDetailView.vue",
-      "forbidIdentifiers": ["fetchTaskGraph", "fetchTemplate", "loadDetailPage"],
+      "forbidIdentifiers": [
+        "fetchTaskGraph",
+        "fetchTemplate",
+        "loadDetailPage"
+      ],
       "forbidExpressionPatterns": [
         {
           "pattern": "\\.setTemplates\\("
@@ -50,8 +61,12 @@
       "contract": "normal-planner-scheduler-boundary",
       "reason": "normal-planner-scheduler-boundary: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/schedule-ui/src/views/ScheduleCalendarView.vue",
-      "forbidElements": ["DevScheduleDebugPanel"],
-      "forbidIdentifiers": ["scheduleTasks"],
+      "forbidElements": [
+        "DevScheduleDebugPanel"
+      ],
+      "forbidIdentifiers": [
+        "scheduleTasks"
+      ],
       "requireExpressions": [
         "scheduleHost.useStrictInject(scheduleHost.GOAL_SERVICE_KEY, 'GoalService')"
       ],
@@ -71,7 +86,9 @@
           "name": "scheduleTasks"
         }
       ],
-      "forbidElements": ["ScheduleTaskClientDTO"],
+      "forbidElements": [
+        "ScheduleTaskClientDTO"
+      ],
       "forbidExpressionPatterns": [
         {
           "pattern": "plannerRoutineOccurrences\\.value = \\[\\];"
@@ -80,7 +97,10 @@
           "pattern": "Phase 5 will"
         }
       ],
-      "requireIdentifiers": ["projections", "fetchRoutineUpcomingCached"],
+      "requireIdentifiers": [
+        "projections",
+        "fetchRoutineUpcomingCached"
+      ],
       "requireExpressions": [],
       "requireExpressionPatterns": [
         {
@@ -105,15 +125,24 @@
           "flags": "s"
         }
       ],
-      "forbidCalls": ["readonly"],
-      "requireIdentifiers": ["calendarEntries", "taskOccurrences", "goals", "routineOccurrences"]
+      "forbidCalls": [
+        "readonly"
+      ],
+      "requireIdentifiers": [
+        "calendarEntries",
+        "taskOccurrences",
+        "goals",
+        "routineOccurrences"
+      ]
     },
     {
       "id": "rule-scheduler-boundary-55",
       "contract": "scheduler-boundary",
       "reason": "scheduler-boundary: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/schedule-contracts/src/planner.ts",
-      "forbidCalls": ["readonly"]
+      "forbidCalls": [
+        "readonly"
+      ]
     },
     {
       "id": "rule-planner-owner-command-boundary-56",
@@ -125,9 +154,17 @@
           "pattern": "from ['\"]@memoflow\\/schedule-orchestration"
         }
       ],
-      "forbidElements": ["ScheduleTaskClientDTO", "SchedulingPort", "ScheduledInvocationContext"],
-      "forbidIdentifiers": ["updateTaskMetadata"],
-      "forbidCalls": ["createTask"],
+      "forbidElements": [
+        "ScheduleTaskClientDTO",
+        "SchedulingPort",
+        "ScheduledInvocationContext"
+      ],
+      "forbidIdentifiers": [
+        "updateTaskMetadata"
+      ],
+      "forbidCalls": [
+        "createTask"
+      ],
       "requireTypeNodes": [
         "Pick<ScheduleClientPort, 'updateSchedule'>",
         "PlannerTaskCommandPort",
@@ -144,15 +181,21 @@
           "from": "@memoflow/desktop-contracts"
         }
       ],
-      "requireExports": ["ElectronBridge"],
-      "requireTypeNodes": ["InjectionKey<ElectronBridge>"]
+      "requireExports": [
+        "ElectronBridge"
+      ],
+      "requireTypeNodes": [
+        "InjectionKey<ElectronBridge>"
+      ]
     },
     {
       "id": "rule-desktop-bridge-electron-bridge-dual-62",
       "contract": "desktop-bridge-electron-bridge-dual",
       "reason": "desktop-bridge-electron-bridge-dual: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/app-vue/src/index.ts",
-      "forbidTypeReferences": ["DesktopBridge"],
+      "forbidTypeReferences": [
+        "DesktopBridge"
+      ],
       "requireStatementPatterns": [
         {
           "pattern": "type ElectronBridge"
@@ -164,8 +207,12 @@
       "contract": "desktop-bridge-electron-bridge-dual",
       "reason": "desktop-bridge-electron-bridge-dual: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/app-vue/src/shared/composables/useDesktopWindowControls.ts",
-      "forbidElements": ["DesktopBridge"],
-      "requireIdentifiers": ["ElectronBridge"]
+      "forbidElements": [
+        "DesktopBridge"
+      ],
+      "requireIdentifiers": [
+        "ElectronBridge"
+      ]
     },
     {
       "id": "rule-desktop-auth-api-key-dual-64",
@@ -180,29 +227,43 @@
       "requireImports": [
         {
           "from": "../shared/utils/desktop-auth-recovery",
-          "names": ["DesktopAuthApi"]
+          "names": [
+            "DesktopAuthApi"
+          ]
         },
         {
           "from": "@memoflow/desktop-contracts",
-          "names": ["ElectronBridge"]
+          "names": [
+            "ElectronBridge"
+          ]
         }
       ],
-      "requireExports": ["DESKTOP_AUTH_API_KEY", "DESKTOP_BRIDGE_KEY"],
-      "requireExpressions": ["Symbol('DesktopBridge')", "Symbol('DesktopAuthApi')"]
+      "requireExports": [
+        "DESKTOP_AUTH_API_KEY",
+        "DESKTOP_BRIDGE_KEY"
+      ],
+      "requireExpressions": [
+        "Symbol('DesktopBridge')",
+        "Symbol('DesktopAuthApi')"
+      ]
     },
     {
       "id": "rule-desktop-auth-api-key-dual-65",
       "contract": "desktop-auth-api-key-dual",
       "reason": "desktop-auth-api-key-dual: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/app-vue/src/shared/utils/desktop-auth-recovery.ts",
-      "requireTypeMembers": ["invoke?: (channel: string, ...args: unknown[]) => Promise<unknown>"]
+      "requireTypeMembers": [
+        "invoke?: (channel: string, ...args: unknown[]) => Promise<unknown>"
+      ]
     },
     {
       "id": "rule-notification-authority-66",
       "contract": "notification-authority",
       "reason": "notification-authority: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/notification-ui/src/stores/notification-store.ts",
-      "forbidElements": ["NotificationClientDTO"],
+      "forbidElements": [
+        "NotificationClientDTO"
+      ],
       "forbidObjectProperties": [
         {
           "name": "notifications"
@@ -211,7 +272,11 @@
           "name": "error"
         }
       ],
-      "forbidPropertyNames": ["unreadCount", "isLoading", "isInitialized"]
+      "forbidPropertyNames": [
+        "unreadCount",
+        "isLoading",
+        "isInitialized"
+      ]
     },
     {
       "id": "rule-notification-authority-67",
@@ -226,8 +291,15 @@
           "pattern": "\\.addNotification\\("
         }
       ],
-      "forbidElements": ["NotificationClientDTO"],
-      "forbidIdentifiers": ["incrementUnread", "setQueryData", "invalidateQueries", "getQueryData"],
+      "forbidElements": [
+        "NotificationClientDTO"
+      ],
+      "forbidIdentifiers": [
+        "incrementUnread",
+        "setQueryData",
+        "invalidateQueries",
+        "getQueryData"
+      ],
       "requireExpressionPatterns": [
         {
           "pattern": "dispatcher\\.invalidate"
@@ -239,7 +311,11 @@
       "contract": "notification-authority",
       "reason": "notification-authority: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/notification-ui/src/initialization/notification-sse-invalidation-source.ts",
-      "forbidIdentifiers": ["setQueryData", "invalidateQueries", "getQueryData"]
+      "forbidIdentifiers": [
+        "setQueryData",
+        "invalidateQueries",
+        "getQueryData"
+      ]
     },
     {
       "id": "rule-notification-authority-69",
@@ -247,10 +323,19 @@
       "reason": "notification-authority: AST/type structural rules replacing source-text locks (#502).",
       "scan": {
         "root": "packages/notification-ui/src",
-        "extensions": [".ts", ".vue"],
-        "exclude": [".spec.", "notificationCache.ts"]
+        "extensions": [
+          ".ts",
+          ".vue"
+        ],
+        "exclude": [
+          ".spec.",
+          "notificationCache.ts"
+        ]
       },
-      "forbidCalls": ["invalidateQueries", "setQueryData"]
+      "forbidCalls": [
+        "invalidateQueries",
+        "setQueryData"
+      ]
     },
     {
       "id": "rule-service-client-port-facade-keep-boundary-84",
@@ -260,7 +345,9 @@
       "requireImports": [
         {
           "from": "@memoflow/cloud-auth-contracts",
-          "names": ["CloudAuthClientPort"]
+          "names": [
+            "CloudAuthClientPort"
+          ]
         },
         {
           "from": "@memoflow/goal-client"
@@ -348,25 +435,6 @@
       ]
     },
     {
-      "id": "rule-use-ai-chat-host-dispatch-99",
-      "contract": "use-ai-chat-host-dispatch",
-      "reason": "use-ai-chat-host-dispatch: AST/type structural rules replacing source-text locks (#502).",
-      "file": "packages/ai-ui/src/composables/types.ts",
-      "forbidStringLiterals": ["streamMessage", "listMessages"]
-    },
-    {
-      "id": "rule-use-ai-chat-host-dispatch-100",
-      "contract": "use-ai-chat-host-dispatch",
-      "reason": "use-ai-chat-host-dispatch: AST/type structural rules replacing source-text locks (#502).",
-      "file": "packages/ai-ui/src/composables/useAIChatView.ts",
-      "requireIdentifiers": ["AI_ASSISTANT_RUNTIME_KEY"],
-      "requireExpressionPatterns": [
-        {
-          "pattern": "aiHost\\.useStrictInject\\(\\s*aiHost\\.AI_ASSISTANT_RUNTIME_KEY,\\s*'AIAssistantRuntime',?\\s*\\)"
-        }
-      ]
-    },
-    {
       "id": "rule-use-ai-chat-host-dispatch-101",
       "contract": "use-ai-chat-host-dispatch",
       "reason": "use-ai-chat-host-dispatch: AST/type structural rules replacing source-text locks (#502).",
@@ -379,7 +447,10 @@
         "createAgentRegistryHttpClient",
         "createRuntimeUsageHttpClient"
       ],
-      "forbidStringLiterals": ["memoflow.t3Views", "@memoflow/ai-client"]
+      "forbidStringLiterals": [
+        "memoflow.t3Views",
+        "@memoflow/ai-client"
+      ]
     },
     {
       "id": "rule-use-ai-chat-host-dispatch-102",
@@ -387,7 +458,9 @@
       "reason": "use-ai-chat-host-dispatch: AST/type structural rules replacing source-text locks (#502).",
       "file": "apps/desktop/src/renderer/platform/di-app.ts",
       "requireExpressionPatterns": [
-        { "pattern": "app\\.provide\\(\\s*['\"]memoflow\\.t3Views['\"]\\s*,\\s*true\\s*\\)" }
+        {
+          "pattern": "app\\.provide\\(\\s*['\"]memoflow\\.t3Views['\"]\\s*,\\s*true\\s*\\)"
+        }
       ],
       "forbidIdentifiers": [
         "createAssistantRuntimeIpcClient",
@@ -405,7 +478,10 @@
       "contract": "use-ai-chat-host-dispatch",
       "reason": "Desktop delegates chat and settings to the native T3 view (#1718).",
       "file": "packages/app-vue/src/layouts/shell/AppShell.vue",
-      "requireIdentifiers": ["T3Surface", "hasT3Host"],
+      "requireIdentifiers": [
+        "T3Surface",
+        "hasT3Host"
+      ],
       "forbidIdentifiers": [
         "AIChatView",
         "useShellConversationSurface",
@@ -414,143 +490,14 @@
       ]
     },
     {
-      "id": "rule-use-ai-chat-host-dispatch-103",
-      "contract": "use-ai-chat-host-dispatch",
-      "reason": "use-ai-chat-host-dispatch: AST/type structural rules replacing source-text locks (#502).",
-      "file": "packages/ai-ui/src/components/AIFooterComposer.vue",
-      "forbidClassTokens": ["ai-chat-execution-profile", "select-execution-profile"],
-      "forbidAttributes": [
-        {
-          "name": "value",
-          "value": "pi_readonly"
-        },
-        {
-          "name": "value",
-          "value": "direct_turn"
-        }
-      ],
-      "requireStringLiterals": ["ai-chat-stop-generating"]
-    },
-    {
-      "id": "rule-use-ai-chat-host-dispatch-104",
-      "contract": "use-ai-chat-host-dispatch",
-      "reason": "use-ai-chat-host-dispatch: AST/type structural rules replacing source-text locks (#502).",
-      "file": "packages/ai-ui/src/views/AIChatView.vue",
-      "forbidAttributes": [
-        {
-          "name": ":execution-profile-id",
-          "value": "executionProfileId"
-        },
-        {
-          "name": "@select-execution-profile",
-          "value": "selectExecutionProfile"
-        }
-      ],
-      "requireAttributes": [
-        {
-          "name": "@stop",
-          "value": "stopGenerating"
-        }
-      ],
-      "requireStatementPatterns": [
-        {
-          "pattern": "if \\(toolMode\\.value === 'goal-create'\\) void cancelGoalAgentRun\\(\\);"
-        }
-      ]
-    },
-    {
-      "id": "rule-use-ai-chat-host-dispatch-105",
-      "contract": "use-ai-chat-host-dispatch",
-      "reason": "use-ai-chat-host-dispatch: AST/type structural rules replacing source-text locks (#502).",
-      "files": [
-        "packages/ai-ui/src/composables/useAIChatSession.ts",
-        "packages/ai-ui/src/composables/useAssistantStream.ts",
-        "packages/ai-ui/src/composables/conversationProjection.history.ts",
-        "packages/ai-ui/src/composables/conversationProjection.mutations.ts",
-        "packages/ai-ui/src/composables/conversationProjection.titles.ts",
-        "packages/ai-ui/src/composables/useAIComposerContext.ts"
-      ],
-      "forbidIdentifiers": [
-        "useAssistantDispatch",
-        "activeHostRunId",
-        "createHostOpenChatRunId",
-        "buildHostOpenChatStopCancelCommand",
-        "dispatchAssistant"
-      ],
-      "forbidCalls": [
-        "loadService.dispatchAssistant",
-        "loadService.streamMessage",
-        "loadService.sendMessage"
-      ],
-      "requireTypeMembers": ["runtime:AssistantRuntimeClient"],
-      "requireExpressions": [
-        "state.options.runtime.listMessages(conversationId)",
-        "state.options.runtime.deleteConversation(id)",
-        "state.options.runtime.listMessages(conversationId, kind)",
-        "options.runtime.cancelRun(runId)",
-        "event.type === 'assistant.message.delta'",
-        "event.type === 'assistant.usage.updated'",
-        "event.type === 'assistant.run.completed'"
-      ],
-      "requireCalls": ["options.runtime.streamMessage"],
-      "requireObjectPropertyTexts": [
-        "providerId: selectedModel!.providerId",
-        "modelId: selectedModel!.modelId"
-      ],
-      "requireObjectProperties": [
-        {
-          "name": "runtimeKind",
-          "value": "local_agent"
-        }
-      ],
-      "requireIdentifiers": ["nativeModelOptions", "activeRuntimeRunId"]
-    },
-    {
-      "id": "rule-aisettings-provider-onboarding-v2-165",
-      "contract": "AISettings.provider-onboarding-v2",
-      "reason": "AISettings.provider-onboarding-v2: AST/type structural rules replacing source-text locks (#502).",
-      "file": "packages/setting-ui/src/components/AISettings.vue",
-      "forbidElements": ["AI_PROVIDER_TEMPLATES", "OnboardingStep"],
-      "forbidIdentifiers": [
-        "submitQuickProvider",
-        "providerCatalog",
-        "openOnboarding",
-        "onboardingOpen"
-      ],
-      "forbidExpressionPatterns": [
-        {
-          "pattern": "instance\\.instanceId !== 'mastra'"
-        }
-      ],
-      "requireElements": ["ProviderSettingsPanel"],
-      "requireObjectProperties": [
-        {
-          "name": "action",
-          "value": "update"
-        }
-      ],
-      "requireObjectPropertyTexts": ["expectedRevision: instance.revision"],
-      "requireStringFragments": ["ai-provider-toggle-"]
-    },
-    {
-      "id": "rule-aisettings-provider-onboarding-v2-166",
-      "contract": "AISettings.provider-onboarding-v2",
-      "reason": "AISettings.provider-onboarding-v2: AST/type structural rules replacing source-text locks (#502).",
-      "file": "packages/setting-ui/src/components/AddProviderInstanceDialog.vue",
-      "forbidElements": ["AI_PROVIDER_TEMPLATES", "OnboardingStep"],
-      "forbidIdentifiers": [
-        "submitQuickProvider",
-        "providerCatalog",
-        "openOnboarding",
-        "onboardingOpen"
-      ]
-    },
-    {
       "id": "rule-use-data-portability-171",
       "contract": "use-data-portability",
       "reason": "use-data-portability: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/app-vue/src/shared/composables/useDataPortability.ts",
-      "requireIdentifiers": ["DATA_PORTABILITY_SERVICE_KEY", "DESKTOP_AUTH_API_KEY"],
+      "requireIdentifiers": [
+        "DATA_PORTABILITY_SERVICE_KEY",
+        "DESKTOP_AUTH_API_KEY"
+      ],
       "requireStatements": [
         "const isServerDisclosureAvailable = ref(service !== undefined && desktopApi === undefined);"
       ],
@@ -559,14 +506,18 @@
           "pattern": "if \\(!service \\|\\| desktopApi !== undefined\\)"
         }
       ],
-      "requireStringLiterals": ["setting.advanced.serverDisclosureUnavailable"]
+      "requireStringLiterals": [
+        "setting.advanced.serverDisclosureUnavailable"
+      ]
     },
     {
       "id": "rule-use-data-portability-172",
       "contract": "use-data-portability",
       "reason": "use-data-portability: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/data-portability/src/infrastructure-client/adapters/ipc/data-portability-ipc.adapter.ts",
-      "requireIdentifiers": ["exportServerHeldDataDisclosure"],
+      "requireIdentifiers": [
+        "exportServerHeldDataDisclosure"
+      ],
       "requireObjectProperties": [
         {
           "name": "code",
@@ -582,7 +533,10 @@
       "contract": "use-data-portability",
       "reason": "use-data-portability: AST/type structural rules replacing source-text locks (#502).",
       "file": "packages/app-vue/src/shared/components/DataSettingsSection.vue",
-      "requireClassTokens": ["isServerDisclosureAvailable", "exportServerHeldDataDisclosure"],
+      "requireClassTokens": [
+        "isServerDisclosureAvailable",
+        "exportServerHeldDataDisclosure"
+      ],
       "requireAttributes": [
         {
           "name": ":server-data-disclosure-available",
@@ -592,26 +546,6 @@
           "name": "@export-server-data-disclosure",
           "value": "exportServerHeldDataDisclosure"
         }
-      ]
-    },
-    {
-      "id": "rule-ai-ui-narrow-ports-174",
-      "contract": "ai-ui-narrow-ports",
-      "reason": "ai-ui-narrow-ports: #1677 Phase 3 最小档，ai-ui 宿主服务键只允许经 Pick 子集收窄的 Ai*ServicePort，不得保留 InjectionKey<全量 ClientPort>.",
-      "file": "packages/ai-ui/src/ai-ui-host.ts",
-      "requireTypeAliases": ["AiGoalServicePort", "AiTaskServicePort", "AiRepositoryServicePort"],
-      "requireTypeNodes": [
-        "Pick<GoalClientPort, 'getGoalAggregateView'>",
-        "Pick<TaskClientPort, 'getPlan'>",
-        "Pick<RepositoryClientPort,'getLocalVaultBinding'|'writeLocalVaultNote'>",
-        "InjectionKey<AiGoalServicePort>",
-        "InjectionKey<AiTaskServicePort>",
-        "InjectionKey<AiRepositoryServicePort>"
-      ],
-      "forbidTypeNodes": [
-        "InjectionKey<GoalClientPort>",
-        "InjectionKey<TaskClientPort>",
-        "InjectionKey<RepositoryClientPort>"
       ]
     }
   ]

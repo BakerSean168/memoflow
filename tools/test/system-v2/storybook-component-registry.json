@@ -586,13 +586,6 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/AISettings.vue",
-      "package": "@memoflow/setting-ui",
-      "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/AISettings.stories.ts",
-      "status": "present"
-    },
-    {
       "path": "packages/app-vue/src/shared/components/KeyboardSettings.vue",
       "package": "@memoflow/app-vue",
       "kind": "component",
@@ -607,59 +600,10 @@
       "status": "present"
     },
     {
-      "path": "packages/setting-ui/src/components/NewSessionDefaultSettings.vue",
-      "package": "@memoflow/setting-ui",
-      "kind": "component",
-      "storyPath": "packages/setting-ui/src/components/NewSessionDefaultSettings.stories.ts",
-      "status": "present"
-    },
-    {
       "path": "packages/setting-ui/src/views/UserSettingsView.vue",
       "package": "@memoflow/setting-ui",
       "kind": "component",
       "storyPath": "packages/setting-ui/src/views/UserSettingsView.stories.ts",
-      "status": "present"
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIMessagePanel.vue",
-      "package": "@memoflow/ai-ui",
-      "kind": "component",
-      "storyPath": "packages/ai-ui/src/components/AIMessagePanel.stories.ts",
-      "status": "present"
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIFooterComposer.vue",
-      "package": "@memoflow/ai-ui",
-      "kind": "component",
-      "storyPath": "packages/ai-ui/src/components/AIFooterComposer.stories.ts",
-      "status": "present"
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIConversationSidebar.vue",
-      "package": "@memoflow/ai-ui",
-      "kind": "component",
-      "storyPath": "packages/ai-ui/src/components/AIConversationSidebar.stories.ts",
-      "status": "present"
-    },
-    {
-      "path": "packages/ai-ui/src/components/AILocalRequestCard.vue",
-      "package": "@memoflow/ai-ui",
-      "kind": "component",
-      "storyPath": "packages/ai-ui/src/components/AILocalRequestCard.stories.ts",
-      "status": "present"
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIModelTraitsPanel.vue",
-      "package": "@memoflow/ai-ui",
-      "kind": "component",
-      "storyPath": "packages/ai-ui/src/components/AIModelTraitsPanel.stories.ts",
-      "status": "present"
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIActivityTimeline.vue",
-      "package": "@memoflow/ai-ui",
-      "kind": "component",
-      "storyPath": "packages/ai-ui/src/components/AIActivityTimeline.stories.ts",
       "status": "present"
     },
     {
@@ -908,13 +852,6 @@
       "status": "present"
     },
     {
-      "path": "packages/app-vue/src/layouts/shell/ConversationSidebar.vue",
-      "package": "@memoflow/app-vue",
-      "kind": "component",
-      "storyPath": "packages/app-vue/src/layouts/shell/ConversationSidebar.stories.ts",
-      "status": "present"
-    },
-    {
       "path": "packages/app-vue/src/views/DesktopProfileAccessView.vue",
       "package": "@memoflow/app-vue",
       "kind": "component",
@@ -1073,41 +1010,6 @@
       "package": "@memoflow/app-vue",
       "kind": "component",
       "storyPath": "packages/app-vue/src/layouts/shell/SyncStatusIndicator.stories.ts",
-      "status": "present"
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIComposerControls.vue",
-      "package": "@memoflow/ai-ui",
-      "kind": "component",
-      "storyPath": "packages/ai-ui/src/components/AIComposerControls.stories.ts",
-      "status": "present"
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIMessageContent.vue",
-      "package": "@memoflow/ai-ui",
-      "kind": "component",
-      "storyPath": "packages/ai-ui/src/components/AIMessageContent.stories.ts",
-      "status": "present"
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIGoalWorkflowPanel.vue",
-      "package": "@memoflow/ai-ui",
-      "kind": "component",
-      "storyPath": "packages/ai-ui/src/components/AIGoalWorkflowPanel.stories.ts",
-      "status": "present"
-    },
-    {
-      "path": "packages/ai-ui/src/components/AITaskWorkflowPanel.vue",
-      "package": "@memoflow/ai-ui",
-      "kind": "component",
-      "storyPath": "packages/ai-ui/src/components/AITaskWorkflowPanel.stories.ts",
-      "status": "present"
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIKnowledgeCapturePanel.vue",
-      "package": "@memoflow/ai-ui",
-      "kind": "component",
-      "storyPath": "packages/ai-ui/src/components/AIKnowledgeCapturePanel.stories.ts",
       "status": "present"
     },
     {

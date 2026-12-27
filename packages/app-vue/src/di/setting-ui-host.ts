@@ -30,8 +30,7 @@ import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 import type { App } from 'vue';
 import { SETTING_UI_HOST_KEY, type SettingUiHost } from '@memoflow/setting-ui/host';
 
-// Re-export the injection key so downstream test seams (e.g. setting-ui,
-// ai-ui) can provide the Settings host through this composition-root module
+// Re-export the injection key so downstream test seams can provide the Settings host through this composition-root module
 // instead of importing the setting-ui package directly across a tier:ui
 // boundary.
 export { SETTING_UI_HOST_KEY };
@@ -59,15 +58,6 @@ import {
   SettingsSection,
   SettingsStatusBlock,
 } from '../components/shared/settings';
-import AgentDriverIcon from '@memoflow/ai-ui/components/AgentDriverIcon.vue';
-import {
-  getAIErrorMessage,
-  getNativeAgentExecutionFailureMessage,
-} from '@memoflow/ai-ui/composables/error';
-import { useAI } from '@memoflow/ai-ui/composables/useAI';
-import ProviderInstanceIcon from '@memoflow/ai-ui/components/ProviderInstanceIcon.vue';
-import ProviderModelsSection from '@memoflow/ai-ui/components/ProviderModelsSection.vue';
-import { sortAgentInstances } from '@memoflow/ai-ui/agent-instance-order';
 import ProductSurfaceHeader from '../shared/components/ProductSurfaceHeader.vue';
 import { useAppShellStore } from '../layouts/shell/useAppShellStore';
 import { returnFromSettingsScene } from '../layouts/shell/useShellRouterSync';
@@ -77,7 +67,6 @@ import UserPreferenceSettingsSection from '../shared/components/UserPreferenceSe
 import { setProductTimePreferences } from '../shared/utils/product-time';
 import { setI18nLocale } from '../plugins/i18n';
 import {
-  AI_AGENT_REGISTRY_KEY,
   AI_LOCAL_AGENT_KEY,
   DESKTOP_ACCESS_SNAPSHOT_KEY,
   DESKTOP_BRIDGE_KEY,
@@ -288,17 +277,12 @@ export function createSettingUiHost(useT3 = false): SettingUiHost {
 
     DESKTOP_UPDATE_SERVICE_KEY,
     DESKTOP_STARTUP_SERVICE_KEY,
-    AI_AGENT_REGISTRY_KEY,
     AI_LOCAL_AGENT_KEY,
     EXTERNAL_AGENT_SERVICE_KEY,
     readDesktopAccessSnapshot,
     getDesktopAuthApi,
     setProductTimePreferences,
     setI18nLocale,
-    useAiFacade: useAI,
-    getAIErrorMessage,
-    getNativeAgentExecutionFailureMessage,
-    sortAgentInstances,
     useAppShellStore,
     returnFromSettingsScene,
     components: {
@@ -309,9 +293,6 @@ export function createSettingUiHost(useT3 = false): SettingUiHost {
       SettingsDialogShell,
       SettingsObjectCard,
       ProductSurfaceHeader,
-      AgentDriverIcon,
-      ProviderInstanceIcon,
-      ProviderModelsSection,
     },
   } satisfies SettingUiHost;
 }

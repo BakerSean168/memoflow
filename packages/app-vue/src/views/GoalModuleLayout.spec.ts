@@ -38,7 +38,6 @@ import { useNativeBusinessPanelBridge } from '../layouts/shell/useNativeBusiness
 import { useShellRouterSync } from '../layouts/shell/useShellRouterSync';
 import { useAppShellStore, MAX_BUSINESS_TABS } from '../layouts/shell/useAppShellStore';
 import { canLeaveBusinessSurface } from '../layouts/shell/surface-leave-protocol';
-import { canLeaveAIWorkflowReview } from '@memoflow/ai-ui/composables/chatViewHelpers';
 
 const confirmState = vi.hoisted(() => {
   let answer = false;
@@ -419,13 +418,7 @@ describe('GoalModuleLayout', () => {
     const originalConfirm = window.confirm;
     const nativeConfirm = vi.fn(() => false);
     window.confirm = nativeConfirm;
-    const leave = () =>
-      canLeaveAIWorkflowReview(
-        'goal-create',
-        { goal: false, task: false, knowledge: false },
-        () => canLeaveBusinessSurface((key) => key),
-        vi.fn(),
-      );
+    const leave = () => canLeaveBusinessSurface((key) => key);
     const reviewRoute = router.currentRoute.value.fullPath;
     confirmState.setAnswer(false);
     await expect(leave()).resolves.toBe(false);

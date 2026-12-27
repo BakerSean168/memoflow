@@ -10,33 +10,6 @@
       "kind": "permitted",
       "reason": "Internal developer surface: error-boundary crash formatting (formatError) displays the underlying crash message to aid in-app diagnostics. NOT a public operation failure; deliberately retained.",
       "status": "permanent"
-    },
-    "0a78458be2e6683dbd24": {
-      "ruleId": "FAILURE_MESSAGE_BRANCH",
-      "file": "packages/ai-ui/src/t3-parity/messages-timeline-incremental.ts",
-      "snippet": "a.message === bm.message",
-      "owner": "t3-parity-port",
-      "kind": "permitted",
-      "reason": "Ported T3 MessagesTimeline.logic.ts projection logic (fixed SHA 59c38681, #1165): message-equality/compaction branches are upstream row-identity/comparison logic, not MemoFlow failure paths; deliberately retained as a faithful port.",
-      "status": "permanent"
-    },
-    "358208962d54763d00da": {
-      "ruleId": "FAILURE_MESSAGE_BRANCH",
-      "file": "packages/ai-ui/src/t3-parity/messages-timeline-incremental.ts",
-      "snippet": "a.message === bm.message",
-      "owner": "t3-parity-port",
-      "kind": "permitted",
-      "reason": "Ported T3 MessagesTimeline.logic.ts projection logic (fixed SHA 59c38681, #1165): message-equality/compaction branches are upstream row-identity/comparison logic, not MemoFlow failure paths; deliberately retained as a faithful port.",
-      "status": "permanent"
-    },
-    "99cc362f2241860972e8": {
-      "ruleId": "FAILURE_MESSAGE_BRANCH",
-      "file": "packages/ai-ui/src/t3-parity/messages-timeline-incremental.ts",
-      "snippet": "entry.message === previousEntry.message",
-      "owner": "t3-parity-port",
-      "kind": "permitted",
-      "reason": "Ported T3 MessagesTimeline.logic.ts projection logic (fixed SHA 59c38681, #1165): message-equality/compaction branches are upstream row-identity/comparison logic, not MemoFlow failure paths; deliberately retained as a faithful port.",
-      "status": "permanent"
     }
   }
 }

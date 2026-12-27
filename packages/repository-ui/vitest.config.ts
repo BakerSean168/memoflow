@@ -11,13 +11,6 @@ export default mergeConfig(
     environment: 'happy-dom',
     aliasEntries: [
       {
-        find: '@repository-ui-test-host/ai/chatViewHelpers',
-        replacement: path.resolve(
-          import.meta.dirname,
-          '../ai-ui/src/composables/chatViewHelpers.ts',
-        ),
-      },
-      {
         find: /^@repository-ui-test-host\/(.+)$/,
         replacement: path.resolve(import.meta.dirname, '../app-vue/src/$1'),
       },

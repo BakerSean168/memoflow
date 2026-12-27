@@ -85,7 +85,6 @@ import {
   TASK_SERVICE_KEY,
 } from '../../../di/keys';
 import { installAccountUiHost } from '../../../di/account-ui-host';
-import { installAiUiHost } from '../../../di/ai-ui-host';
 import { installGoalUiHost } from '../../../di/goal-ui-host';
 import { installNotificationUiHost } from '../../../di/notification-ui-host';
 import { installRepositoryUiHost } from '../../../di/repository-ui-host';
@@ -398,7 +397,6 @@ export async function mountPanoramaShell(options: PanoramaMountOptions): Promise
   installSettingUiHost(app);
   installGoalUiHost(app);
   installAccountUiHost(app);
-  installAiUiHost(app);
   installRoutineUiHost(app);
   installNotificationUiHost(app);
   installRepositoryUiHost(app);

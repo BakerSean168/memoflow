@@ -30,7 +30,6 @@ const config: StorybookConfig = {
         '../../../packages/setting-ui/src/**/*.stories.@(js|jsx|ts|tsx|vue)',
         '../../../packages/task-ui/src/**/*.stories.@(js|jsx|ts|tsx|vue)',
         '../../../packages/goal-ui/src/**/*.stories.@(js|jsx|ts|tsx|vue)',
-        '../../../packages/ai-ui/src/**/*.stories.@(js|jsx|ts|tsx|vue)',
         '../../../packages/repository-ui/src/**/*.stories.@(js|jsx|ts|tsx|vue)',
         '../../../packages/routine-ui/src/**/*.stories.@(js|jsx|ts|tsx|vue)',
         '../../../packages/schedule-ui/src/**/*.stories.@(js|jsx|ts|tsx|vue)',

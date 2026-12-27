@@ -480,7 +480,6 @@ test('Unit/Contract aliases come from exact Nx execution configuration, not proj
     'account-ui',
     'ai-client',
     'ai-contracts',
-    'ai-ui',
     'cloud-auth-contracts',
     'data-portability-contracts',
     'desktop-contracts',

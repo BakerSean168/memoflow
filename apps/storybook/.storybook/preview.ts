@@ -1,6 +1,5 @@
 /* eslint-disable @nx/enforce-module-boundaries -- Storybook config imports workspace helpers and packages */
 import { installAccountUiHost } from '../../../packages/app-vue/src/di/account-ui-host';
-import { installAiUiHost } from '../../../packages/app-vue/src/di/ai-ui-host';
 import { installGoalUiHost } from '../../../packages/app-vue/src/di/goal-ui-host';
 import { installNotificationUiHost } from '../../../packages/app-vue/src/di/notification-ui-host';
 import { installSettingUiHost } from '../../../packages/app-vue/src/di/setting-ui-host';
@@ -20,7 +19,6 @@ import '../../../packages/app-vue/src/styles/index.css';
 
 setup((app) => {
   installAccountUiHost(app);
-  installAiUiHost(app);
   installGoalUiHost(app);
   installNotificationUiHost(app);
   installSettingUiHost(app);

@@ -15,7 +15,6 @@
     "@memoflow/setting-ui": "workspace:*",
     "@memoflow/task-ui": "workspace:*",
     "@memoflow/notification-ui": "workspace:*",
-    "@memoflow/ai-ui": "workspace:*",
     "@memoflow/goal-ui": "workspace:*"
   },
   "dependencies": {
