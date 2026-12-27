@@ -7,6 +7,7 @@ import {
   electronExternalWorkspacePackages,
   electronJsExternalPackages,
   electronNativeRuntimePackages,
+  electronRebuildModules,
   nativeLoaderRuntimePackages,
   powerSyncRuntimePackages,
 } from '../runtime-external.config.mjs';
@@ -19,12 +20,7 @@ const seenPackages = new Set();
 const seenNativePackages = new Set();
 const requiredUnpackedPackages = new Set(powerSyncRuntimePackages);
 const requiredRuntimeLoaderPackages = new Set(nativeLoaderRuntimePackages);
-// Argon2 and better-sqlite3 are compiled for the Electron ABI by
-// rebuild-native-dependencies.mjs (the sole ABI owner under npmRebuild: false).
-// Their package.json can ship while the .node binding is missing, which only
-// fails at runtime the first time SQLite or argon2 is touched, so assert the
-// compiled binding is actually present and unpacked from app.asar.
-const requiredNativeBinaries = ['argon2', 'better-sqlite3'];
+
 // libsql is a thin JS loader whose N-API binding lives in a platform-specific
 // optional dependency (@libsql/<target>, e.g. @libsql/linux-x64-gnu). The
 // libsql package tree ships even when the matching platform package was not
@@ -372,7 +368,9 @@ for (const asarPath of packagedAsars) {
     .sort();
 
   const nativeBindingPaths = new Set([...unpackedFiles, ...resourceNodeModulesFiles]);
-  const missingNativeBindings = requiredNativeBinaries.filter(
+  // A package.json alone does not guarantee that the rebuilt Electron binding
+  // is present and unpacked from app.asar.
+  const missingNativeBindings = electronRebuildModules.filter(
     (packageName) =>
       ![...nativeBindingPaths].some(
         (filePath) =>

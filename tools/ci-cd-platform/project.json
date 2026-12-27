@@ -28,6 +28,7 @@
       "{workspaceRoot}/apps/desktop/*.mjs",
       "{workspaceRoot}/apps/desktop/*.json5",
       "{workspaceRoot}/apps/desktop/package.json",
+      "{workspaceRoot}/apps/desktop/runtime-workspace-externals.json",
       "{workspaceRoot}/apps/desktop/e2e/**/*",
       "{workspaceRoot}/apps/desktop/scripts/**/*",
       "{workspaceRoot}/deployment/**/*",

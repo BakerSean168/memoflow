@@ -155,7 +155,7 @@ jobs:
             fs.writeFileSync('reports/candidate/candidate-set-v1.json', JSON.stringify(source.candidate, null, 2) + '\n');
 
       - uses: ./.github/actions/setup-nx-affected-job
-        with: { node-version: '${{ env.NODE_VERSION }}', setup-python: 'false', setup-uv: 'false' }
+        with: { node-version: '${{ env.NODE_VERSION }}' }
       - name: Verify Candidate API identity, archive digest and source test chain
         env:
           GITHUB_TOKEN: ${{ github.token }}

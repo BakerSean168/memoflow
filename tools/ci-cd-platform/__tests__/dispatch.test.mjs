@@ -74,8 +74,7 @@ test('workflow runs Lint beside Changes, one Build + Typecheck and resource-owne
     assert.equal(services, undefined, id);
     assert.equal(env?.UNIT_SHARD_ID, shard ? id : undefined);
     const setup = steps.find((s) => s.uses === './.github/actions/setup-nx-affected-job');
-    assert.equal(setup.with['setup-python'], String(shard), id);
-    assert.equal(setup.with['setup-uv'], String(shard), id);
+    assert.equal(setup.with.capabilities ?? 'node,pnpm', 'node,pnpm', id);
     const task = steps.find((s) => s.run?.includes('run-ci-tasks.mjs'));
     assert.equal(
       task.run.replace('"$GITHUB_JOB"', id),
@@ -137,6 +136,27 @@ test('Server shards use history, retain exact ownership, balance work and do not
   assert.deepEqual(planServerShards([]), []);
   assert.equal(planServerShards([{ key: 'api:test:smoke' }]).length, 1);
 });
+test('optional setup tools follow the capabilities recorded for each job', async () => {
+  const setupPath = './.github/actions/setup-nx-affected-job';
+  const action = YAML.parse(await readFile(setupPath + '/action.yml', 'utf8'));
+  assert.equal(action.inputs.capabilities.default, 'node,pnpm');
+  for (const [name, capability] of [
+    ['Setup Python', 'python'],
+    ['Setup uv', 'uv'],
+    ['Cache Playwright browsers', 'playwright'],
+  ]) {
+    const step = action.runs.steps.find((s) => s.name === name);
+    assert.equal(
+      step.if,
+      `\${{ contains(format(',{0},', inputs.capabilities), ',${capability},') }}`,
+      name,
+    );
+  }
+  const nightly = YAML.parse(await readFile('.github/workflows/nightly-audit.yml', 'utf8'));
+  const syncSetup = nightly.jobs['sync-e2e'].steps.find((s) => s.uses === setupPath);
+  assert.ok(syncSetup.with.capabilities.split(',').includes('python'));
+});
+
 test('every delivery lane command has a manifest-bound lane input provisioned by setup', async () => {
   const { jobs } = YAML.parse(await readFile('.github/workflows/ci.yml', 'utf8'));
   for (const [id, job] of Object.entries(jobs)) {

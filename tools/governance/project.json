@@ -25,6 +25,7 @@
       "{workspaceRoot}/tools/runtime/env/*.env",
       "{workspaceRoot}/deployment/production/.env.example",
       "{workspaceRoot}/Dockerfile.api",
+      "{workspaceRoot}/docker-compose.local.yml",
       "{workspaceRoot}/eslint.config.ts",
       "{workspaceRoot}/vitest*.ts",
       "{workspaceRoot}/tsconfig.workspace-*.json",

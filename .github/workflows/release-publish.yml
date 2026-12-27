@@ -90,7 +90,7 @@ jobs:
           fetch-depth: 0
       - uses: ./.github/actions/setup-nx-affected-job
         if: steps.plan.outputs.eligible == 'true'
-        with: { node-version: '${{ env.NODE_VERSION }}', setup-python: 'false', setup-uv: 'false' }
+        with: { node-version: '${{ env.NODE_VERSION }}' }
       - name: Verify source main CI and artifact chain before mutation
         if: steps.plan.outputs.eligible == 'true'
         env:
@@ -345,7 +345,7 @@ jobs:
           ref: ${{ needs.resolve.outputs.sha }}
           fetch-depth: 0
       - uses: ./.github/actions/setup-nx-affected-job
-        with: { node-version: '${{ env.NODE_VERSION }}', setup-python: 'false', setup-uv: 'false' }
+        with: { node-version: '${{ env.NODE_VERSION }}' }
       - name: Download lane evidence from draft release
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}

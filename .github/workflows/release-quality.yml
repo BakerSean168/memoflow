@@ -37,8 +37,6 @@ jobs:
       - uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: '24'
-          setup-python: 'false'
-          setup-uv: 'false'
           capabilities: node,pnpm,playwright,postgres
       - name: Bind standalone audit commands to a full Web lane input
         env:

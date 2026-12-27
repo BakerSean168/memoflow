@@ -17,6 +17,23 @@
 #   - PowerSync: http://localhost:20202
 # =============================================================================
 
+x-local-build: &local-build
+  context: .
+  args:
+    VERSION: local
+    PNPM_REGISTRY: ${PNPM_REGISTRY:-https://registry.npmmirror.com}
+  labels:
+    org.opencontainers.image.created: ${BUILD_DATE:-unknown}
+    org.opencontainers.image.revision: ${VCS_REF:-unknown}
+
+x-database-environment: &database-environment
+  NODE_ENV: production
+  DB_HOST: postgres
+  DB_PORT: 5432
+  DB_NAME: ${DB_NAME:?set DB_NAME}
+  DB_USER: ${DB_USER:?set DB_USER}
+  DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+
 services:
   postgres:
     image: postgres:18
@@ -86,29 +103,18 @@ services:
     image: memoflow-migrator:local
     pull_policy: never
     build:
-      context: .
+      <<: *local-build
       dockerfile: Dockerfile.api
       target: migrator-runtime
-      args:
-        VERSION: local
-        PNPM_REGISTRY: ${PNPM_REGISTRY:-https://registry.npmmirror.com}
-      labels:
-        org.opencontainers.image.created: ${BUILD_DATE:-unknown}
-        org.opencontainers.image.revision: ${VCS_REF:-unknown}
     restart: 'no'
     init: true
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      NODE_ENV: production
+      <<: *database-environment
       # 本地验证环境（空库）：允许 db push 接受 data-loss 警告（唯一约束重建）。
       MIGRATOR_ACCEPT_DATA_LOSS: ${MIGRATOR_ACCEPT_DATA_LOSS:-1}
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_NAME: ${DB_NAME:?set DB_NAME}
-      DB_USER: ${DB_USER:?set DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
     networks:
       - memoflow-local-network
 
@@ -116,15 +122,9 @@ services:
     image: memoflow-api:local
     pull_policy: never
     build:
-      context: .
+      <<: *local-build
       dockerfile: Dockerfile.api
       target: api-runtime
-      args:
-        VERSION: local
-        PNPM_REGISTRY: ${PNPM_REGISTRY:-https://registry.npmmirror.com}
-      labels:
-        org.opencontainers.image.created: ${BUILD_DATE:-unknown}
-        org.opencontainers.image.revision: ${VCS_REF:-unknown}
     restart: unless-stopped
     init: true
     depends_on:
@@ -135,7 +135,7 @@ services:
       migrator:
         condition: service_completed_successfully
     environment:
-      NODE_ENV: production
+      <<: *database-environment
       # Local Docker only: open console email-code capture endpoint for register→verify flows
       # without production mail. Must not appear in release/production compose.
       LOCAL_VALIDATION: ${LOCAL_VALIDATION:-1}
@@ -175,11 +175,6 @@ services:
       GITHUB_APP_WEBHOOK_SECRET: ${GITHUB_APP_WEBHOOK_SECRET:-}
       GITHUB_INSTALLATION_ROUTE_KEY: ${GITHUB_INSTALLATION_ROUTE_KEY:-}
       GITHUB_INSTALLATION_ROUTE_TARGETS: ${GITHUB_INSTALLATION_ROUTE_TARGETS:-}
-      DB_HOST: postgres
-      DB_PORT: 5432
-      DB_NAME: ${DB_NAME:?set DB_NAME}
-      DB_USER: ${DB_USER:?set DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
@@ -236,14 +231,8 @@ services:
     image: memoflow-powersync:local
     pull_policy: never
     build:
-      context: .
+      <<: *local-build
       dockerfile: docker/powersync/Dockerfile.bake
-      args:
-        VERSION: local
-        PNPM_REGISTRY: ${PNPM_REGISTRY:-https://registry.npmmirror.com}
-      labels:
-        org.opencontainers.image.created: ${BUILD_DATE:-unknown}
-        org.opencontainers.image.revision: ${VCS_REF:-unknown}
     restart: unless-stopped
     depends_on:
       api:
@@ -287,13 +276,10 @@ services:
     image: memoflow-web:local
     pull_policy: never
     build:
-      context: .
+      <<: *local-build
       dockerfile: Dockerfile.web
       args:
         VERSION: local
-      labels:
-        org.opencontainers.image.created: ${BUILD_DATE:-unknown}
-        org.opencontainers.image.revision: ${VCS_REF:-unknown}
     restart: unless-stopped
     depends_on:
       api:

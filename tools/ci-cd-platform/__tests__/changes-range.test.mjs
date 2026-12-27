@@ -150,8 +150,8 @@ test('Changes uses a lean install but retains the identical Nx task-level select
   );
   assert.equal(setup.with['changes-only'], 'true');
   assert.equal(setup.with['enable-nx-cache'], 'false');
-  assert.equal(setup.with['setup-python'], 'false');
-  assert.equal(setup.with['setup-uv'], 'false');
+  assert.equal(action.inputs.capabilities.default, 'node,pnpm');
+  assert.equal(setup.with.capabilities, undefined);
   const scope = changes.steps.find((step) => step.id === 'scope');
   const legacyRange = action.runs.steps.find((step) => step.name === 'Derive SHAs for affected');
   assert.match(

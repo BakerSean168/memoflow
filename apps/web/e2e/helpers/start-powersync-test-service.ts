@@ -18,17 +18,7 @@ async function main(): Promise<void> {
 
   execFileSync(
     'docker',
-    [
-      'compose',
-      '--profile',
-      'test',
-      '--profile',
-      'sync-test',
-      'up',
-      '-d',
-      '--wait',
-      'powersync-test',
-    ],
+    ['compose', '--profile', 'sync-test', 'up', '-d', '--wait', 'powersync-test'],
     { cwd: workspaceRoot, stdio: 'inherit' },
   );
 

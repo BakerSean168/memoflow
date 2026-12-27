@@ -36,8 +36,6 @@ jobs:
         uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: ${{ env.NODE_VERSION }}
-          setup-python: 'false'
-          setup-uv: 'false'
           lane: coverage
 
       - name: Generate full coverage audit manifest
@@ -96,8 +94,6 @@ jobs:
       - uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'false'
-          setup-uv: 'false'
       # PRs check changed files only (Q1); the nightly audit is the full-repo
       # backstop that catches format drift anywhere else (Q6).
       - name: Full-repo format check with receipt
@@ -138,8 +134,6 @@ jobs:
       - uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'false'
-          setup-uv: 'false'
           capabilities: node,pnpm,playwright,postgres
       - name: Bind standalone audit commands to a full Web lane input
         env:
@@ -212,8 +206,6 @@ jobs:
       - uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'true'
-          setup-uv: 'false'
           capabilities: node,pnpm,playwright,python
       - name: Install Linux Electron runtime dependencies
         run: |
@@ -239,7 +231,7 @@ jobs:
       - name: Start isolated Postgres and PowerSync services
         # Same composition the collector asserts in start-powersync-test-service.ts;
         # starting it here makes container failure visible before the suite.
-        run: docker compose --profile test --profile sync-test up -d --wait postgres-test powersync-test
+        run: docker compose --profile sync-test up -d --wait postgres-test powersync-test
       - name: Prepare database schema
         run: pnpm exec nx run database:prisma-push
       - name: Run Web/Desktop sync regression under Xvfb with a real keyring
@@ -316,8 +308,6 @@ jobs:
       - uses: ./.github/actions/setup-nx-affected-job
         with:
           node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'false'
-          setup-uv: 'false'
           capabilities: node,pnpm,performance
           lane: performance
       - name: Generate full delivery manifest
