@@ -18,6 +18,8 @@ pnpm nx run desktop:serve-safe
 
 ### T3 Code source
 
+For browser access, explicitly enable pairing in Desktop on a trusted network. This also enables LAN access; it is off by default. Copy a fresh local browser code and confirm the loopback address in Web → AI. The code and its mobile counterpart share a single use. A different computer requires a trusted HTTPS endpoint; plain HTTP on the LAN is rejected. Chat runs in a separate T3 tab backed by that Desktop Profile, not a cloud service. Signing out of MemoFlow or forgetting the address does not revoke T3 access. Revoke the paired session in Desktop before sharing a browser.
+
 MemoFlow pins the complete [T3 Code repository](https://github.com/pingdotgg/t3code) as a Git submodule. To populate it after cloning or to match the current MemoFlow revision after switching branches, run the following from the repository root.
 
 ```bash

@@ -158,8 +158,7 @@
         "@memoflow/account-contracts",
         "@memoflow/account-client",
         "@memoflow/account-ui",
-        "@memoflow/routine-ui",
-        "@memoflow/ai-ui"
+        "@memoflow/routine-ui"
       ],
       "forbiddenProductionImports": [
         "@memoflow/repository",
@@ -183,8 +182,7 @@
         "@memoflow/account-contracts",
         "@memoflow/account-client",
         "@memoflow/account-ui",
-        "@memoflow/routine-ui",
-        "@memoflow/ai-ui"
+        "@memoflow/routine-ui"
       ],
       "forbiddenConfigurationReferences": []
     },
@@ -208,7 +206,6 @@
         "@memoflow/notification-ui",
         "@memoflow/account-ui",
         "@memoflow/routine-ui",
-        "@memoflow/ai-ui",
         "@memoflow/setting-ui"
       ],
       "forbiddenProductionImports": [
@@ -228,7 +225,6 @@
         "@memoflow/notification-ui",
         "@memoflow/account-ui",
         "@memoflow/routine-ui",
-        "@memoflow/ai-ui",
         "@memoflow/setting-ui"
       ],
       "forbiddenConfigurationReferences": []
@@ -270,15 +266,31 @@
     }
   ],
   "retiredVocabulary": [
-    { "id": "task-template-type", "token": "TaskTemplate", "roots": ["apps", "packages"] },
-    { "id": "task-instance-type", "token": "TaskInstance", "roots": ["apps", "packages"] },
+    {
+      "id": "task-template-type",
+      "token": "TaskTemplate",
+      "roots": ["apps", "packages"]
+    },
+    {
+      "id": "task-instance-type",
+      "token": "TaskInstance",
+      "roots": ["apps", "packages"]
+    },
     {
       "id": "reminder-template-type",
       "token": "ReminderTemplate",
       "roots": ["apps", "packages"]
     },
-    { "id": "reminder-group-type", "token": "ReminderGroup", "roots": ["apps", "packages"] },
-    { "id": "schedule-task-type", "token": "ScheduleTask", "roots": ["apps", "packages"] },
+    {
+      "id": "reminder-group-type",
+      "token": "ReminderGroup",
+      "roots": ["apps", "packages"]
+    },
+    {
+      "id": "schedule-task-type",
+      "token": "ScheduleTask",
+      "roots": ["apps", "packages"]
+    },
     {
       "id": "schedule-execution-type",
       "token": "ScheduleExecution",
@@ -294,13 +306,21 @@
       "token": "NotificationChannel",
       "roots": ["apps", "packages"]
     },
-    { "id": "user-setting-type", "token": "UserSetting", "roots": ["apps", "packages"] },
+    {
+      "id": "user-setting-type",
+      "token": "UserSetting",
+      "roots": ["apps", "packages"]
+    },
     {
       "id": "activity-ledger-type",
       "token": "ActivityLedger",
       "roots": ["apps", "packages"]
     },
-    { "id": "dashboard-data-type", "token": "DashboardData", "roots": ["apps", "packages"] },
+    {
+      "id": "dashboard-data-type",
+      "token": "DashboardData",
+      "roots": ["apps", "packages"]
+    },
     {
       "id": "routine-ui-host-module-singleton",
       "token": "routineUiHost",

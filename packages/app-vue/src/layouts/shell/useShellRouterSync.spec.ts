@@ -216,6 +216,16 @@ describe('useShellRouterSync startup restoration', () => {
     wrapper.unmount();
   });
 
+  it('keeps the browser connection intent until the launcher mounts', async () => {
+    const fixture = await mountRouterSync('/?ai=connect');
+    fixture.store.openTab({ module: 'goal', route: '/goals', title: 'Goals', intent: 'deeplink' });
+    const wrapper = fixture.mount();
+    await flushPromises();
+    expect(fixture.router.currentRoute.value.query.ai).toBe('connect');
+    expect(fixture.store.activeTab?.route).toBe('/goals');
+    wrapper.unmount();
+  });
+
   it('preserves a hidden persisted business tab when startup restores its existing URL', async () => {
     const fixture = await mountRouterSync('/goals');
     fixture.store.openTab({

@@ -23,7 +23,6 @@ import { scheduleRoutes } from '@memoflow/schedule-ui';
 import { repositoryRoutes } from '@memoflow/repository-ui';
 import { notificationRoutes } from '@memoflow/notification-ui';
 import { settingRoutes } from '@memoflow/setting-ui';
-import { aiRoutes } from '@memoflow/ai-ui/router';
 
 /** Nested-route clone that swaps the component of every named match. */
 function withComponentOverrides(
@@ -45,22 +44,6 @@ function withComponentOverrides(
 }
 
 /**
- * `/ai/chat` redirects to the root workspace. The narrow shell keeps its three
- * first-level pages in the root URL, so the redirect has to carry the AI intent
- * (`/?section=ai`) there. Wide viewports keep the historical redirect to `/`.
- */
-function withNarrowAiIntent(routes: RouteRecordRaw[]): RouteRecordRaw[] {
-  return routes.map((route): RouteRecordRaw => {
-    if (route.name !== 'ai-chat') return route;
-    return {
-      path: route.path,
-      name: route.name,
-      redirect: () => (isMobileShellWindow() ? mobileSectionLocation('ai') : '/'),
-    };
-  });
-}
-
-/**
  * 窄屏设置/账户深链：桌面 `/settings`、`/account` 是壳层设置弹窗的深链，AppShell
  * 保持工作区常驻并从路由打开弹窗。窄屏没有桌面壳，`/settings`（含 `/account`
  * 重定向到它的设置 tab 地址）直接由移动设置页渲染既有 UserSettingsView；
@@ -76,6 +59,7 @@ function withMobileSettingsRoute(routes: RouteRecordRaw[]): RouteRecordRaw[] {
 }
 
 export function createAppRouter(options?: {
+  browserT3?: boolean;
   history?: RouterHistory;
   canAccessApp?: () => boolean;
   loginRoute?: string;
@@ -127,7 +111,14 @@ export function createAppRouter(options?: {
         ...scheduleRoutes,
         ...repositoryRoutes,
         ...notificationRoutes,
-        ...withNarrowAiIntent(aiRoutes),
+        {
+          path: '/ai/chat',
+          name: 'ai-chat',
+          redirect: () => {
+            if (isMobileShellWindow()) return mobileSectionLocation('ai');
+            return options?.browserT3 ? { path: '/', query: { ai: 'connect' } } : '/';
+          },
+        },
         ...withMobileSettingsRoute(settingRoutes),
         // Host-provided additional routes
         ...additionalRoutes,

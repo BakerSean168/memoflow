@@ -30,52 +30,10 @@
       "reason": "Standalone focus window chrome; window and session actions use the window visual layer."
     },
     {
-      "path": "packages/ai-ui/src/components/AIComposerControls.vue",
-      "native": ["button", "input"],
-      "category": "custom-control",
-      "reason": "Model/agent picker tiles and segmented radios are the control; the search field needs a native ref for focus."
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIConversationSidebar.vue",
-      "native": ["button"],
-      "category": "custom-control",
-      "reason": "Goal and note rows are the control."
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIFooterComposer.vue",
-      "native": ["button", "file-input"],
-      "category": "custom-control",
-      "reason": "The Tiptap composer uses custom mention result rows and a hidden native file picker opened by the attachment action."
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIMessagePanel.vue",
-      "native": ["button"],
-      "category": "custom-control",
-      "reason": "Welcome tiles and the Ask User option rows/dismiss control are custom interaction surfaces; free text uses the library Input."
-    },
-    {
-      "path": "packages/ai-ui/src/components/AIModelTraitsPanel.vue",
-      "native": ["button"],
-      "category": "custom-control",
-      "reason": "Reasoning-effort rows are a segmented radio control, not a generic action button."
-    },
-    {
-      "path": "packages/ai-ui/src/views/AIChatView.vue",
-      "native": ["button"],
-      "category": "custom-control",
-      "reason": "The mobile sidebar backdrop is part of the overlay interaction surface and carries its own click behavior."
-    },
-    {
       "path": "packages/app-vue/src/layouts/shell/BusinessPanel.vue",
       "native": ["button"],
       "category": "custom-control",
       "reason": "Panel tab strip, tab close and focus toggle are shell chrome implemented by this component."
-    },
-    {
-      "path": "packages/app-vue/src/layouts/shell/ConversationSidebar.vue",
-      "native": ["button", "input"],
-      "category": "custom-control",
-      "reason": "Conversation rows, archive pagination and inline rename/search fields are the sidebar control itself; inputs need native refs."
     },
     {
       "path": "packages/app-vue/src/layouts/shell/DesktopUpdateShellIndicator.vue",
@@ -93,7 +51,7 @@
       "path": "packages/app-vue/src/layouts/shell/MobileShell.vue",
       "native": ["button"],
       "category": "custom-control",
-      "reason": "The bottom three-entry navigation cells (\u6211 / AI \u5bf9\u8bdd / \u4e1a\u52a1) are the shell chrome interaction surface implemented by this component."
+      "reason": "The bottom three-entry navigation cells (我 / AI 对话 / 业务) are the shell chrome interaction surface implemented by this component."
     },
     {
       "path": "packages/app-vue/src/layouts/shell/SyncStatusIndicator.vue",
@@ -216,18 +174,6 @@
       "reason": "Permission preset cards are selectable tiles for the permission profile."
     },
     {
-      "path": "packages/setting-ui/src/components/AISettings.vue",
-      "native": ["button"],
-      "category": "custom-control",
-      "reason": "Agent instance rows are the selection control for the active instance."
-    },
-    {
-      "path": "packages/setting-ui/src/components/AddProviderInstanceDialog.vue",
-      "native": ["button", "input"],
-      "category": "custom-control",
-      "reason": "Step rows, agent cards, colour swatches and the native colour input are the wizard controls."
-    },
-    {
       "path": "packages/app-vue/src/shared/components/AppearanceSettings.vue",
       "native": ["button", "input"],
       "category": "custom-control",
@@ -274,12 +220,6 @@
       "native": ["button"],
       "category": "custom-control",
       "reason": "The task plan row is the navigation control."
-    },
-    {
-      "path": "packages/setting-ui/src/components/AddProviderInstanceWizardSteps.vue",
-      "native": ["button"],
-      "category": "custom-control",
-      "reason": "Wizard step rows are the step navigation control."
     }
   ],
   "converted": [

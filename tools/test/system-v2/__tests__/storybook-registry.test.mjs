@@ -198,6 +198,7 @@ test('the VITEST branch keeps only audited browser suites', () => {
   assert.ok(browserList, 'main.ts must define the audited browser suite list');
   const entries = [...browserList[1].matchAll(/'([^']+)'/g)].map((match) => match[1]);
   assert.deepEqual(entries, [
+    '../../../apps/web/src/BrowserT3.stories.ts',
     '../../../apps/web/src/auth/WebAuthView.stories.ts',
     '../../../packages/goal-ui/src/components/dialogs/GoalDialog.stories.ts',
     '../../../packages/task-ui/src/components/TaskPlanForm/TaskPlanForm.stories.ts',

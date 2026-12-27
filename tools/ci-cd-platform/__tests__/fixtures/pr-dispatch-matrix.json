@@ -48,13 +48,12 @@
     },
     {
       "id": "chat",
-      "files": ["packages/app-vue/src/di/ai-ui-host.ts"],
+      "files": ["packages/app-vue/src/layouts/shell/T3Surface.vue"],
       "expected": {
         "full": false,
         "targets": {
           "build": [
             "account-ui",
-            "ai-ui",
             "app-vue",
             "desktop",
             "goal-ui",
@@ -72,7 +71,6 @@
           "test": ["app-vue", "desktop", "governance-tools", "web"],
           "test:contract": [
             "account-ui",
-            "ai-ui",
             "goal-ui",
             "notification-ui",
             "repository-ui",
@@ -105,7 +103,6 @@
           "unit-3": ["desktop:test"],
           "build": [
             "account-ui:build",
-            "ai-ui:build",
             "app-vue:build",
             "desktop:build",
             "goal-ui:build",
@@ -130,7 +127,6 @@
           "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-ui:test:contract",
-            "ai-ui:test:contract",
             "goal-ui:test:contract",
             "notification-ui:test:contract",
             "repository-ui:test:contract",
@@ -157,7 +153,6 @@
         "targets": {
           "build": [
             "ai",
-            "ai-ui",
             "api",
             "app-vue",
             "data-portability",
@@ -169,7 +164,6 @@
           ],
           "typecheck": [
             "ai",
-            "ai-ui",
             "api",
             "app-vue",
             "data-portability",
@@ -180,7 +174,6 @@
           ],
           "test": [
             "ai",
-            "ai-ui",
             "api",
             "app-vue",
             "data-portability",
@@ -189,7 +182,7 @@
             "setting-ui",
             "web"
           ],
-          "test:contract": ["ai-ui", "setting-ui"],
+          "test:contract": ["setting-ui"],
           "test:smoke": ["api"],
           "test:integration": ["ai", "api"],
           "test:boundary": ["desktop"],
@@ -214,7 +207,6 @@
           "unit-3": ["desktop:test", "ai:test"],
           "build": [
             "ai:build",
-            "ai-ui:build",
             "api:build",
             "app-vue:build",
             "data-portability:build",
@@ -223,7 +215,6 @@
             "ui-storybook:build",
             "web:build",
             "ai:typecheck",
-            "ai-ui:typecheck",
             "api:typecheck",
             "app-vue:typecheck",
             "data-portability:typecheck",
@@ -244,7 +235,7 @@
           ],
           "web-visual": [],
           "component-browser": [],
-          "contract": ["ai-ui:test:contract", "setting-ui:test:contract"]
+          "contract": ["setting-ui:test:contract"]
         },
         "serverShards": [
           {
@@ -533,7 +524,6 @@
             "account",
             "account-ui",
             "ai",
-            "ai-ui",
             "api",
             "app-vue",
             "cloud-auth",
@@ -567,7 +557,6 @@
             "account",
             "account-ui",
             "ai",
-            "ai-ui",
             "api",
             "app-react",
             "app-vue",
@@ -601,7 +590,6 @@
             "account",
             "account-ui",
             "ai",
-            "ai-ui",
             "api",
             "app-vue",
             "cloud-auth",
@@ -629,14 +617,7 @@
             "utils",
             "web"
           ],
-          "test:contract": [
-            "account-ui",
-            "ai-ui",
-            "host-runtime",
-            "schedule-ui",
-            "setting-ui",
-            "task-ui"
-          ],
+          "test:contract": ["account-ui", "host-runtime", "schedule-ui", "setting-ui", "task-ui"],
           "test:smoke": ["api"],
           "test:integration": [
             "account",
@@ -711,7 +692,6 @@
             "account:build",
             "account-ui:build",
             "ai:build",
-            "ai-ui:build",
             "api:build",
             "app-vue:build",
             "cloud-auth:build",
@@ -742,7 +722,6 @@
             "account:typecheck",
             "account-ui:typecheck",
             "ai:typecheck",
-            "ai-ui:typecheck",
             "api:typecheck",
             "app-react:typecheck",
             "app-vue:typecheck",
@@ -797,7 +776,6 @@
           "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-ui:test:contract",
-            "ai-ui:test:contract",
             "host-runtime:test:contract",
             "schedule-ui:test:contract",
             "setting-ui:test:contract",
@@ -863,7 +841,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-vue",
             "assets",
@@ -941,7 +918,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-react",
             "app-vue",
@@ -1020,7 +996,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-vue",
             "assets",
@@ -1096,7 +1071,6 @@
             "account-ui",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "cloud-auth-contracts",
             "data-portability-contracts",
             "desktop-contracts",
@@ -1223,7 +1197,6 @@
             "ai:build",
             "ai-client:build",
             "ai-contracts:build",
-            "ai-ui:build",
             "api:build",
             "app-vue:build",
             "assets:build",
@@ -1298,7 +1271,6 @@
             "ai:typecheck",
             "ai-client:typecheck",
             "ai-contracts:typecheck",
-            "ai-ui:typecheck",
             "api:typecheck",
             "app-react:typecheck",
             "app-vue:typecheck",
@@ -1398,7 +1370,6 @@
             "account-ui:test:contract",
             "ai-client:test:contract",
             "ai-contracts:test:contract",
-            "ai-ui:test:contract",
             "cloud-auth-contracts:test:contract",
             "data-portability-contracts:test:contract",
             "desktop-contracts:test:contract",
@@ -1479,7 +1450,6 @@
         "targets": {
           "build": [
             "account-ui",
-            "ai-ui",
             "goal-ui",
             "governance-tools",
             "notification-ui",
@@ -1494,7 +1464,6 @@
           "test": ["app-vue", "governance-tools", "test-system-v2"],
           "test:contract": [
             "account-ui",
-            "ai-ui",
             "goal-ui",
             "notification-ui",
             "repository-ui",
@@ -1527,7 +1496,6 @@
           "unit-3": [],
           "build": [
             "account-ui:build",
-            "ai-ui:build",
             "goal-ui:build",
             "notification-ui:build",
             "repository-ui:build",
@@ -1546,7 +1514,6 @@
           "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-ui:test:contract",
-            "ai-ui:test:contract",
             "goal-ui:test:contract",
             "notification-ui:test:contract",
             "repository-ui:test:contract",
@@ -1582,7 +1549,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-vue",
             "assets",
@@ -1660,7 +1626,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-react",
             "app-vue",
@@ -1739,7 +1704,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-vue",
             "assets",
@@ -1815,7 +1779,6 @@
             "account-ui",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "cloud-auth-contracts",
             "data-portability-contracts",
             "desktop-contracts",
@@ -1942,7 +1905,6 @@
             "ai:build",
             "ai-client:build",
             "ai-contracts:build",
-            "ai-ui:build",
             "api:build",
             "app-vue:build",
             "assets:build",
@@ -2017,7 +1979,6 @@
             "ai:typecheck",
             "ai-client:typecheck",
             "ai-contracts:typecheck",
-            "ai-ui:typecheck",
             "api:typecheck",
             "app-react:typecheck",
             "app-vue:typecheck",
@@ -2118,7 +2079,6 @@
             "account-ui:test:contract",
             "ai-client:test:contract",
             "ai-contracts:test:contract",
-            "ai-ui:test:contract",
             "cloud-auth-contracts:test:contract",
             "data-portability-contracts:test:contract",
             "desktop-contracts:test:contract",
@@ -2199,7 +2159,6 @@
         "full": false,
         "targets": {
           "build": [
-            "ai-ui",
             "app-vue",
             "desktop",
             "governance-tools",
@@ -2210,7 +2169,6 @@
             "web"
           ],
           "typecheck": [
-            "ai-ui",
             "app-react",
             "app-vue",
             "desktop",
@@ -2222,7 +2180,6 @@
             "web"
           ],
           "test": [
-            "ai-ui",
             "app-vue",
             "desktop",
             "governance-tools",
@@ -2231,7 +2188,7 @@
             "task-ui",
             "web"
           ],
-          "test:contract": ["ai-ui", "schedule-ui", "task-client", "task-ui"],
+          "test:contract": ["schedule-ui", "task-client", "task-ui"],
           "test:smoke": [],
           "test:integration": [],
           "test:boundary": ["desktop"],
@@ -2255,7 +2212,6 @@
           "unit-2": [],
           "unit-3": ["desktop:test"],
           "build": [
-            "ai-ui:build",
             "app-vue:build",
             "desktop:build",
             "schedule-ui:build",
@@ -2263,7 +2219,6 @@
             "task-ui:build",
             "ui-storybook:build",
             "web:build",
-            "ai-ui:typecheck",
             "app-react:typecheck",
             "app-vue:typecheck",
             "desktop:typecheck",
@@ -2281,7 +2236,6 @@
           "web-visual": ["web:e2e:visual-regression"],
           "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
-            "ai-ui:test:contract",
             "schedule-ui:test:contract",
             "task-client:test:contract",
             "task-ui:test:contract"
@@ -2308,7 +2262,6 @@
             "account-ui",
             "agent-gateway",
             "ai",
-            "ai-ui",
             "api",
             "app-vue",
             "cloud-auth",
@@ -2346,7 +2299,6 @@
             "account-ui",
             "agent-gateway",
             "ai",
-            "ai-ui",
             "api",
             "app-react",
             "app-vue",
@@ -2384,7 +2336,6 @@
             "account-ui",
             "agent-gateway",
             "ai",
-            "ai-ui",
             "api",
             "app-vue",
             "cloud-auth",
@@ -2417,7 +2368,6 @@
           ],
           "test:contract": [
             "account-ui",
-            "ai-ui",
             "host-runtime",
             "routine-client",
             "routine-contracts",
@@ -2502,7 +2452,6 @@
             "account-ui:build",
             "agent-gateway:build",
             "ai:build",
-            "ai-ui:build",
             "api:build",
             "app-vue:build",
             "cloud-auth:build",
@@ -2537,7 +2486,6 @@
             "account-ui:typecheck",
             "agent-gateway:typecheck",
             "ai:typecheck",
-            "ai-ui:typecheck",
             "api:typecheck",
             "app-react:typecheck",
             "app-vue:typecheck",
@@ -2595,7 +2543,6 @@
           "component-browser": ["ui-storybook:test:interaction"],
           "contract": [
             "account-ui:test:contract",
-            "ai-ui:test:contract",
             "host-runtime:test:contract",
             "routine-client:test:contract",
             "routine-contracts:test:contract",
@@ -2796,7 +2743,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-vue",
             "cloud-auth",
@@ -2835,7 +2781,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-react",
             "app-vue",
@@ -2874,7 +2819,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-vue",
             "cloud-auth",
@@ -2908,7 +2852,6 @@
             "account-ui",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "goal-ui",
             "host-runtime",
             "repository-ui",
@@ -2994,7 +2937,6 @@
             "ai:build",
             "ai-client:build",
             "ai-contracts:build",
-            "ai-ui:build",
             "api:build",
             "app-vue:build",
             "cloud-auth:build",
@@ -3030,7 +2972,6 @@
             "ai:typecheck",
             "ai-client:typecheck",
             "ai-contracts:typecheck",
-            "ai-ui:typecheck",
             "api:typecheck",
             "app-react:typecheck",
             "app-vue:typecheck",
@@ -3089,7 +3030,6 @@
             "account-ui:test:contract",
             "ai-client:test:contract",
             "ai-contracts:test:contract",
-            "ai-ui:test:contract",
             "goal-ui:test:contract",
             "host-runtime:test:contract",
             "repository-ui:test:contract",
@@ -3144,7 +3084,6 @@
         "targets": {
           "build": [
             "ai-client",
-            "ai-ui",
             "app-vue",
             "desktop",
             "governance-tools",
@@ -3154,7 +3093,6 @@
           ],
           "typecheck": [
             "ai-client",
-            "ai-ui",
             "app-react",
             "app-vue",
             "desktop",
@@ -3163,16 +3101,8 @@
             "ui-storybook",
             "web"
           ],
-          "test": [
-            "ai-client",
-            "ai-ui",
-            "app-vue",
-            "desktop",
-            "governance-tools",
-            "setting-ui",
-            "web"
-          ],
-          "test:contract": ["ai-client", "ai-ui", "setting-ui"],
+          "test": ["ai-client", "app-vue", "desktop", "governance-tools", "setting-ui", "web"],
+          "test:contract": ["ai-client", "setting-ui"],
           "test:smoke": [],
           "test:integration": [],
           "test:boundary": ["desktop"],
@@ -3197,14 +3127,12 @@
           "unit-3": ["desktop:test"],
           "build": [
             "ai-client:build",
-            "ai-ui:build",
             "app-vue:build",
             "desktop:build",
             "setting-ui:build",
             "ui-storybook:build",
             "web:build",
             "ai-client:typecheck",
-            "ai-ui:typecheck",
             "app-react:typecheck",
             "app-vue:typecheck",
             "desktop:typecheck",
@@ -3219,68 +3147,7 @@
           "verification-children": ["desktop:test:ipc", "desktop:test:main"],
           "web-visual": ["web:e2e:visual-regression"],
           "component-browser": ["ui-storybook:test:interaction"],
-          "contract": ["ai-client:test:contract", "ai-ui:test:contract", "setting-ui:test:contract"]
-        },
-        "serverShards": [
-          {
-            "id": "1/1",
-            "keys": ["desktop:test:main", "desktop:test:ipc"],
-            "estimatedMs": 7849
-          }
-        ]
-      }
-    },
-    {
-      "id": "ai-ui",
-      "files": ["packages/ai-ui/src/components/AIComposerControls.vue"],
-      "expected": {
-        "full": false,
-        "targets": {
-          "build": ["ai-ui", "app-vue", "desktop", "governance-tools", "ui-storybook", "web"],
-          "typecheck": ["ai-ui", "app-vue", "desktop", "ui-storybook", "web"],
-          "test": ["ai-ui", "app-vue", "desktop", "governance-tools", "web"],
-          "test:contract": ["ai-ui"],
-          "test:smoke": [],
-          "test:integration": [],
-          "test:boundary": ["desktop"],
-          "test:ipc": ["desktop"],
-          "test:main": ["desktop"],
-          "test:perf": [],
-          "test:interaction": ["ui-storybook"],
-          "e2e:ai-provider": ["web"],
-          "e2e:visual-regression": ["web"],
-          "test:coverage": ["app-vue"]
-        },
-        "jobs": {
-          "lint": [
-            "workspace:lint",
-            "workspace:format",
-            "workspace:sync",
-            "memoflow:governance-check",
-            "memoflow:governance-test"
-          ],
-          "unit-1": [],
-          "unit-2": [],
-          "unit-3": ["desktop:test"],
-          "build": [
-            "ai-ui:build",
-            "app-vue:build",
-            "desktop:build",
-            "ui-storybook:build",
-            "web:build",
-            "ai-ui:typecheck",
-            "app-vue:typecheck",
-            "desktop:typecheck",
-            "ui-storybook:typecheck",
-            "web:typecheck"
-          ],
-          "web-unit-1": ["app-vue:test#1/2", "web:test"],
-          "web-unit-2": ["app-vue:test#2/2"],
-          "server-unit": [],
-          "verification-children": ["desktop:test:ipc", "desktop:test:main"],
-          "web-visual": ["web:e2e:visual-regression"],
-          "component-browser": ["ui-storybook:test:interaction"],
-          "contract": ["ai-ui:test:contract"]
+          "contract": ["ai-client:test:contract", "setting-ui:test:contract"]
         },
         "serverShards": [
           {
@@ -3450,7 +3317,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-vue",
             "assets",
@@ -3528,7 +3394,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-react",
             "app-vue",
@@ -3607,7 +3472,6 @@
             "ai",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "api",
             "app-vue",
             "assets",
@@ -3683,7 +3547,6 @@
             "account-ui",
             "ai-client",
             "ai-contracts",
-            "ai-ui",
             "cloud-auth-contracts",
             "data-portability-contracts",
             "desktop-contracts",
@@ -3810,7 +3673,6 @@
             "ai:build",
             "ai-client:build",
             "ai-contracts:build",
-            "ai-ui:build",
             "api:build",
             "app-vue:build",
             "assets:build",
@@ -3885,7 +3747,6 @@
             "ai:typecheck",
             "ai-client:typecheck",
             "ai-contracts:typecheck",
-            "ai-ui:typecheck",
             "api:typecheck",
             "app-react:typecheck",
             "app-vue:typecheck",
@@ -3985,7 +3846,6 @@
             "account-ui:test:contract",
             "ai-client:test:contract",
             "ai-contracts:test:contract",
-            "ai-ui:test:contract",
             "cloud-auth-contracts:test:contract",
             "data-portability-contracts:test:contract",
             "desktop-contracts:test:contract",

@@ -114,14 +114,8 @@
       "types": "./dist/components/shared/ListPageShell.vue.d.ts",
       "import": "./dist/components/shared/ListPageShell.vue.js"
     },
-    "./di/ai-ui-host": {
-      "@memoflow/source": "./src/di/ai-ui-host.ts"
-    },
     "./di/task-ui-host": {
       "@memoflow/source": "./src/di/task-ui-host.ts"
-    },
-    "./layouts/shell/ConversationSidebar.vue": {
-      "@memoflow/source": "./src/layouts/shell/ConversationSidebar.vue"
     },
     "./layouts/shell/WindowHeader.vue": {
       "@memoflow/source": "./src/layouts/shell/WindowHeader.vue"
@@ -151,7 +145,6 @@
     "@memoflow/shared-primitives": "workspace:*",
     "@memoflow/task-contracts": "workspace:*",
     "vue": "^3.5.48",
-    "@memoflow/ai-ui": "workspace:*",
     "@memoflow/setting-ui": "workspace:*",
     "@memoflow/task-client": "workspace:*",
     "@memoflow/goal-client": "workspace:*",

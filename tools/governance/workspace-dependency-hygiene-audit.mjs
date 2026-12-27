@@ -77,18 +77,9 @@ const ALLOWED_PRODUCTION_DEPENDENCIES = new Map([
  * Test/story imports allowed without a matching declaration. Each entry needs a
  * concrete reason; prefer fixing the manifest instead.
  *
- * These two are pre-existing (origin/main) test/story imports resolved by the
- * workspace-wide vitest `resolve.alias` table in `vitest.shared.ts`. Declaring
- * them in `devDependencies` would put `devDependencies` edges into the Nx
- * project graph and create build cycles (`ai-ui -> task-ui -> app-vue -> ai-ui`,
- * `schedule-ui -> task-ui -> app-vue -> schedule-ui`), so Phase 0 keeps them
- * undeclared and gates the rest.
+ * Story imports resolved by the workspace Vitest aliases can otherwise introduce build cycles.
  */
 const ALLOWED_TEST_DEPENDENCIES = new Map([
-  [
-    'packages/ai-ui:@memoflow/goal-ui',
-    'Test-only vi.mock of goal-ui in useAIGoalWorkflow.spec; resolved via vitest.shared.ts alias. Declaring it would create a devDependency build cycle through app-vue.',
-  ],
   [
     'packages/schedule-ui:@memoflow/task-ui',
     'Story-only import of useTaskUiHost in ScheduleCalendarView.stories.ts; resolved via vitest.shared.ts alias. Declaring it would create a devDependency build cycle through app-vue.',
@@ -98,7 +89,6 @@ const ALLOWED_TEST_DEPENDENCIES = new Map([
 /** Host-export build entries: `./host` is emitted from `<pkg>-host.ts` in `src/`. */
 const HOST_ENTRY_FILES = new Map([
   ['account-ui', 'account-ui-host.ts'],
-  ['ai-ui', 'ai-ui-host.ts'],
   ['goal-ui', 'goal-ui-host.ts'],
   ['notification-ui', 'notification-ui-host.ts'],
   ['repository-ui', 'repository-ui-host.ts'],

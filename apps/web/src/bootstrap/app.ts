@@ -125,6 +125,7 @@ export async function bootstrapMainApp() {
   app.use(createI18nPlugin(resolvedLocale, localeMessages));
 
   const router = createAppRouter({
+    browserT3: webRuntime.mode === 'web',
     history: createWebHistory(),
     canAccessApp: () =>
       authStore.isAuthenticated ||

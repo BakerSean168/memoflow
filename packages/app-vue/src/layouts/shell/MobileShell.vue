@@ -30,7 +30,16 @@
  * 开关或占位；窄屏四宽度（360/390/412/430 CSS px）的对照核查结论见 PR 正文，
  * 契约由 shell-host.spec.ts 的定向回归锁定。
  */
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
+import {
+  computed,
+  inject,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  ref,
+  watch,
+  type Component,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import { LayoutGrid, MessageSquare, User, type LucideIcon } from '@lucide/vue';
 import { getI18nGlobal } from '../../plugins/i18n';
@@ -131,6 +140,7 @@ const navSafeAreaStyle = {
 };
 
 const keyboardOpen = ref(false);
+const browserT3 = inject<Component | null>('memoflow.browserT3', null);
 const nativeAiKeyboardOpen = ref(false);
 const aiWorkspaceConnected = ref(false);
 const aiGuideRef = ref<{
@@ -338,6 +348,7 @@ async function selectSection(next: MobileShellSection): Promise<void> {
         <MobileNotificationBanner />
         <MobileBusinessHome v-if="section === 'business'" />
         <MobileMePage v-else-if="section === 'me'" />
+        <component :is="browserT3" v-else-if="browserT3" inline />
         <!-- AI 段是整页连接引导 / 独立 T3 Code 原生 WebView 工作区（#1690 C-a-3c-4）。 -->
         <MobileAiGuidePage
           v-else

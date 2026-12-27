@@ -40,22 +40,6 @@ const canonicalWorkflowContextFiles = [
       function closeBusinessSurface() {}
     `,
   },
-  {
-    relPath: 'packages/ai-ui/src/views/AIChatView.vue',
-    content: `
-      <AIMessagePanel>
-        <template #workflow-context>
-          <AIGoalWorkflowPanel/>
-          <AITaskWorkflowPanel/>
-          <AIKnowledgeCapturePanel/>
-        </template>
-      </AIMessagePanel>
-    `,
-  },
-  {
-    relPath: 'packages/ai-ui/src/components/AIMessagePanel.vue',
-    content: '<div data-testid="ai-message-panel"><slot name="workflow-context" /></div>',
-  },
 ];
 
 const canonicalTaskGoalFiles = [
@@ -364,37 +348,16 @@ describe('AI workflow diagnostics boundary', () => {
     },
   );
 
-  it('requires inline Goal, Task and Knowledge diagnostics on both chat widths', () => {
-    const brokenWorkflowFiles = canonicalWorkflowContextFiles.map((file) =>
-      file.relPath === 'packages/ai-ui/src/views/AIChatView.vue'
-        ? {
-            ...file,
-            content:
-              '<AIMessagePanel><AIGoalWorkflowPanel/><AITaskWorkflowPanel/></AIMessagePanel>',
-          }
-        : file,
-    );
-    const { violations } = findCoreVnextArchitectureLockViolations([
-      ...canonicalNotificationFiles,
-      ...canonicalTaskGoalFiles,
-      ...brokenWorkflowFiles,
-    ]);
-    expect(violations.some(({ kind }) => kind === 'ai-workflow-diagnostics-missing')).toBe(true);
-  });
-
-  it('rejects dropping the workflow context outlet from the chat timeline', () => {
-    const brokenWorkflowFiles = canonicalWorkflowContextFiles.map((file) =>
-      file.relPath === 'packages/ai-ui/src/components/AIMessagePanel.vue'
-        ? { ...file, content: '<div data-testid="ai-message-panel"></div>' }
-        : file,
-    );
-    const { violations } = findCoreVnextArchitectureLockViolations([
-      ...canonicalNotificationFiles,
-      ...canonicalTaskGoalFiles,
-      ...brokenWorkflowFiles,
-    ]);
-    expect(violations.some(({ kind }) => kind === 'ai-workflow-diagnostics-missing')).toBe(true);
-  });
+  it.each(['views/AIChatView.vue', 'components/AIMessagePanel.vue'])(
+    'rejects retired Vue chat %s',
+    (path) => {
+      const { violations } = scan({
+        relPath: `packages/ai-ui/src/${path}`,
+        content: '<template />',
+      });
+      expect(violations.some(({ kind }) => kind === 'retired-vue-chat')).toBe(true);
+    },
+  );
 
   it.each([
     'requestWorkflowSurface',

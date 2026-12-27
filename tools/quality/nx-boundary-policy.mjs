@@ -394,10 +394,6 @@ export const boundaryAllowOverrides = [
     allow: ['@memoflow/routine-ui/composables/routineUpcomingCache'],
   },
   {
-    files: ['packages/ai-ui/src/**/*.spec.ts'],
-    allow: ['@memoflow/ai/testing', '@memoflow/repository-ui', '@memoflow/task-ui'],
-  },
-  {
     files: [
       'packages/data-portability/src/server/infrastructure/prisma-profile-import-message-archive.test.ts',
     ],

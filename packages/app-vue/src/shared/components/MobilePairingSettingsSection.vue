@@ -17,6 +17,7 @@ import type {
   MobilePairingStatusDTO,
 } from '@memoflow/desktop-contracts';
 import { formatLocaleMediumDateTime } from '@memoflow/time';
+import { decodeMobilePairingInvite, encodeMobilePairingInvite } from '@memoflow/desktop-contracts';
 import { DESKTOP_ACCESS_SNAPSHOT_KEY, MOBILE_PAIRING_SERVICE_KEY } from '../../di/keys';
 import { useStrictInject } from '../utils/useStrictInject';
 import {
@@ -307,6 +308,17 @@ async function handleRevokeAll(): Promise<void> {
   }
 }
 
+async function copyBrowserCode(code: string): Promise<void> {
+  try {
+    const payload = decodeMobilePairingInvite(code);
+    const local = new URL(payload.baseUrl);
+    local.hostname = '127.0.0.1';
+    await copyText(encodeMobilePairingInvite({ ...payload, baseUrl: local.origin }));
+  } catch {
+    toast.error(t('setting.mobilePairing.copy.failure'));
+  }
+}
+
 async function copyText(text: string): Promise<void> {
   if (!text) return;
   try {
@@ -464,6 +476,16 @@ onBeforeUnmount(() => {
                   >
                     <Copy class="size-3" aria-hidden="true" />
                     {{ t('setting.mobilePairing.copy.code') }}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    :disabled="pending"
+                    data-testid="copy-browser-code"
+                    @click="copyBrowserCode(activeInvite.code)"
+                  >
+                    {{ t('setting.mobilePairing.copy.browser') }}
                   </Button>
                 </div>
               </div>

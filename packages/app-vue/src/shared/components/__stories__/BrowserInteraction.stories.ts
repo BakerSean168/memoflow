@@ -110,24 +110,6 @@ export const SingleSelectFilter: Story = {
   },
 };
 
-export const ModelPicker: Story = {
-  name: 'AI model picker: keyboard selection and blocked model',
-  args: { scenario: 'model' },
-  play: async ({ canvasElement }) => {
-    const page = bodyOf(canvasElement);
-    await userEvent.click(page.getByTestId('ai-chat-model-selector'));
-    const search = await page.findByTestId('ai-model-picker-search');
-    await expect(search).toHaveFocus();
-    await userEvent.type(search, 'Model');
-    await expect(page.getAllByTestId('ai-model-picker-option')).toHaveLength(3);
-    await expect(page.getByRole('button', { name: /Model Blocked/ })).toBeDisabled();
-    // T3 keeps focus in search with the first result highlighted; one ArrowDown
-    // moves to Model Beta.
-    await userEvent.keyboard('{ArrowDown}{Enter}');
-    await expect(page.getByTestId('t3-model-selection')).toHaveTextContent('model-b');
-  },
-};
-
 export const TaskRecurrence: Story = {
   name: 'Task recurrence: weekday Space and Enter',
   args: { scenario: 'recurrence' },

@@ -487,29 +487,17 @@ export function findCoreVnextArchitectureLockViolations(files) {
     }
   }
 
-  // AIC-3003 retires the shell-owned workflow surface. #569 now projects the
-  // three workflow diagnostics directly below the chat timeline, on both
-  // mobile and desktop; do not resurrect the retired context-sidebar toggle.
-  requireTokens(
-    violations,
-    fileMap,
-    'packages/ai-ui/src/views/AIChatView.vue',
-    [
-      '<AIMessagePanel',
-      '<template #workflow-context>',
-      '<AIGoalWorkflowPanel',
-      '<AITaskWorkflowPanel',
-      '<AIKnowledgeCapturePanel',
-    ],
-    'ai-workflow-diagnostics-missing',
-  );
-  requireTokens(
-    violations,
-    fileMap,
-    'packages/ai-ui/src/components/AIMessagePanel.vue',
-    ['data-testid="ai-message-panel"', '<slot name="workflow-context" />'],
-    'ai-workflow-diagnostics-missing',
-  );
+  if (
+    fileMap.has('packages/ai-ui/src/views/AIChatView.vue') ||
+    fileMap.has('packages/ai-ui/src/components/AIMessagePanel.vue')
+  ) {
+    violations.push({
+      file: 'packages/ai-ui/src',
+      line: 1,
+      kind: 'retired-vue-chat',
+      text: 'Use the native T3 workspace',
+    });
+  }
 
   // ADR-069 / GOAL-7205 positive locks: persistence must continue accepting Goal-only links,
   // and Task must own the bounded read seam consumed later by Goal Workspace.
@@ -605,8 +593,7 @@ export function formatCoreVnextArchitectureLockViolation({ file, line, kind, tex
       'AI workflow diagnostics are context/status only; owner forms and direct owner mutations belong to native business surfaces (AIC-3003)',
     'ai-retired-shell-workflow-surface':
       'The shell-owned BusinessPanel workflow surface is retired; keep workflow details inside the explicit AI conversation diagnostics view (AIC-3003)',
-    'ai-workflow-diagnostics-missing':
-      'AI workflow diagnostics must remain explicitly reachable from the conversation on desktop and mobile after shell workflow-surface retirement (AIC-3003)',
+    'retired-vue-chat': 'Vue chat is retired; use the native T3 workspace',
     'ai-retired-goal-task-draft':
       'AI production code must use canonical Goal/Task workflow contracts and must not resurrect retired Goal/Task draft fields or validators',
     'task-legacy-classification':

@@ -136,13 +136,12 @@ registry only matches arbitrary values (`utility-[…]`), while every case below
 already a scale class. Each one is enumerated here and carries a one-line
 comment at the call site naming what the space is reserved for.
 
-| File                                                                                  | Class               | Reserved for                                          |
-| ------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------- |
-| `packages/ai-ui/src/components/AIConversationSidebar.vue`                             | `pr-24`             | floating action area at the end of a conversation row |
-| `packages/notification-ui/src/components/NotificationCapsulePreview.vue`              | conditional `pr-28` | `owner-command` action buttons                        |
-| `packages/notification-ui/src/components/NotificationItem.vue`                        | conditional `pr-28` | quick actions                                         |
-| `packages/ui-vue-shadcn/src/components/custom/form/date-time/ReminderOffsetField.vue` | `pr-20`             | suffix unit rendered inside the field                 |
-| `packages/ui-vue-shadcn/src/components/ui/drawer/DrawerContent.vue`                   | `mt-24`             | upstream parity with shadcn/vaul drawers              |
+| File                                                                                  | Class               | Reserved for                             |
+| ------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------- |
+| `packages/notification-ui/src/components/NotificationCapsulePreview.vue`              | conditional `pr-28` | `owner-command` action buttons           |
+| `packages/notification-ui/src/components/NotificationItem.vue`                        | conditional `pr-28` | quick actions                            |
+| `packages/ui-vue-shadcn/src/components/custom/form/date-time/ReminderOffsetField.vue` | `pr-20`             | suffix unit rendered inside the field    |
+| `packages/ui-vue-shadcn/src/components/ui/drawer/DrawerContent.vue`                   | `mt-24`             | upstream parity with shadcn/vaul drawers |
 
 The macOS window-control reservation is a named variable rather than a literal:
 `--window-controls-inset` (default `80px`) lives with the shell tokens in

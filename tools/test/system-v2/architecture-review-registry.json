@@ -2750,41 +2750,6 @@
       "sourceSha256": "2fc2a9c19df7ddb88b5fae9b315286e36adc5b319179698995e119a47cd87783"
     },
     {
-      "path": "packages/app-vue/src/layouts/shell/ConversationSidebar.spec.ts",
-      "reviewScope": "representative-assertions",
-      "classification": {
-        "testType": "component",
-        "testRole": "behavior"
-      },
-      "decision": "retain",
-      "behavior": "会话状态、搜索与焦点恢复，账户块（头像/昵称/云账户邮箱）与独立齿轮设置入口的分离、个人卡片不含“设置”项且不出现纵向滚动容器、卡片内“编辑个人资料”只发出 profile editor 意图、切换账号子菜单与退出登录事件，跨组选择、失败项保留和旧 Profile 结果隔离，批量结果只以浮层 toast 呈现且列表流内无常驻结果行、失败 toast 带可点击重试并真正重跑同一批会话、toast 出现前后侧栏结构与行顺序不变，T3 Code 单槽位行操作、单项/批量右键菜单、F2 重命名，侧栏已归档专属分区的折叠/数量/时间/空态/分页与恢复（走批量结果通路），以及顶栏无归档筛选",
-      "assertionEvidence": [
-        "conversation-archived-section",
-        "conversation-archived-toggle",
-        "archived-conversation-row",
-        "conversation-search-input",
-        "aria-selected",
-        "conversation-bulk-results",
-        "data-sonner-toast",
-        "data-action",
-        "bulkAction",
-        "shell-add-account",
-        "shell-logout",
-        "shell-account-card",
-        "shell-account-card-panel",
-        "shell-account-email",
-        "shell-edit-profile",
-        "shell-switch-account",
-        "threadTitleMatchesQuery"
-      ],
-      "reason": "单组件 Happy DOM，键盘事件合成无法代替真浏览器原生 FocusTrap/Menu RovingTabindex。 本轮为代表性源码与断言审查；没有声称单个 case 的运行成功或替代等价。",
-      "replacement": {
-        "status": "none-verified",
-        "testFiles": []
-      },
-      "sourceSha256": "a32121e760afed8060d6698e3c39a5a85998474ff8584a5eaf3be6b2ce24c72a"
-    },
-    {
       "path": "packages/app-vue/src/layouts/shell/WindowHeader.spec.ts",
       "reviewScope": "representative-assertions",
       "classification": {
@@ -2826,14 +2791,18 @@
         "testRole": "behavior"
       },
       "decision": "retain",
-      "behavior": "Shell 业务路由、Focus 协商与批量关闭时 URL/Tab 一致、dirty 取消和受控会话保护",
-      "assertionEvidence": ["moduleForPath('/goals')", "closeAllTabs"],
+      "behavior": "Shell 业务路由、恢复业务标签页时保留浏览器配对意图、Focus 协商与批量关闭时 URL/Tab 一致、dirty 取消和受控会话保护",
+      "assertionEvidence": [
+        "moduleForPath('/goals')",
+        "currentRoute.value.query.ai",
+        "closeAllTabs"
+      ],
       "reason": "使用真实 Vue Router 的 MemoryHistory 和 Mount Host，层级定位 Component/Hook；浏览器 URL History/Popstate 仍待专用 E2E。 本轮为代表性源码与断言审查；没有声称单个 case 的运行成功或替代等价。 新增批量关闭和插件标签页打开、复用、清理旧标签及关闭，均使用真实 MemoryHistory 和 Mount Host 验证，保留 component/behavior 定位。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "4092dc1ebf77c77aacf78b9aef838232181268d496dc62a40936ee1c3b128bd7"
+      "sourceSha256": "7d76246fefcc73d7dbc2c1c1bcdf5b1a9821fd49d87af3d149b3fadf664652a8"
     },
     {
       "path": "packages/app-vue/src/shared/components/KeyboardHelp.spec.ts",
@@ -2987,52 +2956,6 @@
         "testFiles": []
       },
       "sourceSha256": "28712ea84d0c1d39a2ee4b910312d0478809ed44fceb1b7214228dc9a1965bde"
-    },
-    {
-      "path": "packages/app-vue/src/layouts/shell/conversation-selection.spec.ts",
-      "reviewScope": "representative-assertions",
-      "classification": {
-        "testType": "unit",
-        "testRole": "behavior"
-      },
-      "decision": "retain",
-      "behavior": "Profile 作用域选择、范围锚点、过滤/删除/重排收敛、成功项收敛与操作代次隔离",
-      "assertionEvidence": [
-        "selectedIds.value",
-        "isOperationCurrent(operation)",
-        "startOperation()"
-      ],
-      "reason": "直接调用侧栏 UI store；不替代真实鼠标、菜单和焦点测试。",
-      "replacement": {
-        "status": "none-verified",
-        "testFiles": []
-      },
-      "sourceSha256": "27fc55531cb25f40a7610f6501d7f7b005878d6cc59db0f48a7c33e9c3522588"
-    },
-    {
-      "path": "apps/web/e2e/conversation/selection/conversation-selection.spec.ts",
-      "reviewScope": "representative-assertions",
-      "classification": {
-        "testType": "e2e",
-        "testRole": "behavior"
-      },
-      "decision": "retain",
-      "behavior": "真实鼠标和键盘的跨组/非连续选择、右键菜单数量、部分失败 Undo 与批量结果浮层 toast（失败带 Retry、fixed 浮层不顶动列表、无常驻结果行）、Profile 卸载后的过期结果静默、窄栏、危险删除确认，以及行操作平时隐藏、悬浮或键盘聚焦才出现（T3 Code 单槽位）",
-      "assertionEvidence": [
-        "aria-selected",
-        "conversation-context-status",
-        "conversation-bulk-results",
-        "data-sonner-toast",
-        "Retry",
-        "Control+z",
-        "width.scroll"
-      ],
-      "reason": "Reference lane 隔离页面挂载生产侧栏、键盘运行时和会话 Owner；服务为内存 doubles，不声称验证 Windows 安装版。",
-      "replacement": {
-        "status": "none-verified",
-        "testFiles": []
-      },
-      "sourceSha256": "fe867a0ccadb9fc930f621369c5ce4b5e7baf47fb14e64c4c1e99d5d66fd9c85"
     }
   ],
   "storyReviews": [],

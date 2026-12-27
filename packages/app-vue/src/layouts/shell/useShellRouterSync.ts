@@ -466,6 +466,7 @@ export function useShellRouterSync() {
     }
 
     // 独立设置深链：保留后台 tabs，不覆盖到业务 Tab。
+    if (route.path === '/' && route.query.ai === 'connect') return;
     if (isStandaloneSettingsPath(route.path) || route.meta.shellScene === 'settings') {
       return;
     }

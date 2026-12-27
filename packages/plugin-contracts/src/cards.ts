@@ -40,7 +40,7 @@ const asOf = z.iso.datetime({ offset: true });
  * - `packages/goal-ui|task-ui|routine-ui|schedule-ui|repository-ui|notification-ui/src/router/index.ts`
  *   — `/goals`, `/tasks`, `/routines`, `/schedule`, `/repository`,
  *   `/notifications`.
- * - `packages/ai-ui/src/router/index.ts` — `/ai/chat`, a deep-link redirect to `/`.
+ * - `packages/app-vue/src/router/index.ts` — `/ai/chat`, a deep-link redirect to `/`.
  * - `apps/desktop/src/renderer/plugins/routes.ts` (injected through
  *   `additionalRoutes` in `bootstrap/app.ts`) — the plugin page `/plugins/:pluginId`.
  *

@@ -81,7 +81,6 @@
     "goal-contracts": "runtime-lib",
     "ai-contracts": "runtime-lib",
     "goal-ui": "runtime-lib",
-    "ai-ui": "runtime-lib",
     "notification-contracts": "runtime-lib",
     "goal-workspace-contracts": "runtime-lib",
     "task-workspace-contracts": "runtime-lib",

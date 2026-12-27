@@ -13,91 +13,6 @@
       "reason": "组件几何高度（画布/列表/控件）"
     },
     {
-      "file": "packages/ai-ui/src/components/AIComposerControls.vue",
-      "token": "h-[min(346px,calc(100dvh-80px))]",
-      "reason": "视口高度约束，随窗口变化，无刻度等价值"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIComposerControls.vue",
-      "token": "max-w-[calc(100vw-1.5rem)]",
-      "reason": "视口宽度约束，随窗口变化，无刻度等价值"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIComposerControls.vue",
-      "token": "max-w-[clamp(7rem,42cqw,15rem)]",
-      "reason": "响应式容器尺寸计算式，无刻度等价值"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIComposerControls.vue",
-      "token": "min-h-[2.75em]",
-      "reason": "组件几何高度（画布/列表/控件）"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIComposerControls.vue",
-      "token": "w-[3px]",
-      "reason": "组件几何宽度（面板/画布/控件）"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIComposerControls.vue",
-      "token": "w-[min(37.25rem,calc(100vw-1.5rem))]",
-      "reason": "视口宽度约束，随窗口变化，无刻度等价值"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIFooterComposer.vue",
-      "token": "bottom-[calc(100%-0.25rem)]",
-      "reason": "覆盖层定位偏移（相对容器百分比）"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIFooterComposer.vue",
-      "token": "max-w-[15rem]",
-      "reason": "内容/浮层容器最大宽度，几何约束"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIFooterComposer.vue",
-      "token": "max-w-[52rem]",
-      "reason": "内容/浮层容器最大宽度，几何约束"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIFooterComposer.vue",
-      "token": "w-[min(24rem,calc(100%-1rem))]",
-      "reason": "相对容器比例尺寸，无刻度等价值"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIMessagePanel.vue",
-      "token": "h-[18px]",
-      "reason": "组件几何高度（画布/列表/控件）"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIMessagePanel.vue",
-      "token": "max-w-[15rem]",
-      "reason": "内容/浮层容器最大宽度，几何约束"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIMessagePanel.vue",
-      "token": "max-w-[52rem]",
-      "reason": "内容/浮层容器最大宽度，几何约束"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIMessagePanel.vue",
-      "token": "max-w-[calc(20cqw-0.5rem)]",
-      "reason": "浮动动作带按容器宽度计算，无刻度等价值"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIMessagePanel.vue",
-      "token": "min-h-[27rem]",
-      "reason": "组件几何高度（画布/列表/控件）"
-    },
-    {
-      "file": "packages/ai-ui/src/components/AIMessagePanel.vue",
-      "token": "w-[18px]",
-      "reason": "组件几何宽度（面板/画布/控件）"
-    },
-    {
-      "file": "packages/ai-ui/src/views/AIChatView.vue",
-      "token": "w-[min(22rem,calc(100vw-3rem))]",
-      "reason": "视口宽度约束，随窗口变化，无刻度等价值"
-    },
-    {
       "file": "packages/app-vue/src/layouts/shell/ShellWorkspace.vue",
       "token": "h-[85vh]",
       "reason": "视口高度约束，随窗口变化，无刻度等价值"
@@ -465,41 +380,6 @@
     {
       "file": "packages/schedule-ui/src/components/CreateScheduleDialog.vue",
       "token": "max-w-[620px]",
-      "reason": "内容/浮层容器最大宽度，几何约束"
-    },
-    {
-      "file": "packages/setting-ui/src/components/AddProviderInstanceDialog.vue",
-      "token": "max-h-[min(90dvh,46rem)]",
-      "reason": "视口高度约束，随窗口变化，无刻度等价值"
-    },
-    {
-      "file": "packages/setting-ui/src/components/AddProviderInstanceDialog.vue",
-      "token": "w-[calc(100%-2rem)]",
-      "reason": "相对容器比例尺寸，无刻度等价值"
-    },
-    {
-      "file": "packages/setting-ui/src/components/AISettings.vue",
-      "token": "max-h-[18rem]",
-      "reason": "组件几何高度（画布/列表/控件）"
-    },
-    {
-      "file": "packages/setting-ui/src/components/AISettings.vue",
-      "token": "max-w-[min(28rem,calc(100vw-2rem))]",
-      "reason": "视口宽度约束，随窗口变化，无刻度等价值"
-    },
-    {
-      "file": "packages/setting-ui/src/components/AISettings.vue",
-      "token": "h-[min(44rem,calc(100dvh-13rem))]",
-      "reason": "视口高度约束，随窗口变化，无刻度等价值"
-    },
-    {
-      "file": "packages/setting-ui/src/components/AISettings.vue",
-      "token": "min-h-[32rem]",
-      "reason": "组件几何高度（画布/列表/控件）"
-    },
-    {
-      "file": "packages/setting-ui/src/components/NewSessionDefaultSettings.vue",
-      "token": "max-w-[14rem]",
       "reason": "内容/浮层容器最大宽度，几何约束"
     },
     {

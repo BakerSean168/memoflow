@@ -11,41 +11,15 @@
  * keeps DI, server-state, i18n/theme synchronisation,
  * platform bridges and cross-domain facades.
  */
-import { defineAsyncComponent, inject, type Component, type InjectionKey, type Ref } from 'vue';
+import { inject, type Component, type InjectionKey, type Ref } from 'vue';
 import type {
   PermissionCommand,
   PermissionSnapshot,
-  AgentConversationSelection,
-  AgentInstance,
-  AgentRegistryCommand,
-  AgentRegistrySnapshot,
-  AIProviderCatalogEntryDTO,
-  AIProviderConfigClientDTO,
-  AIProviderModelCatalogSnapshot,
-  CommitAIProviderOnboardingReq,
-  CommitAIProviderReplacementReq,
-  TestAIProviderReq,
-  TestAIProviderRes,
-  UpdateAIProviderConfigReq,
-  UpdateAIProviderConfigRes,
-  AIChatPermissionMode,
-  AcpCatalogSnapshot,
-  LocalAgentAuthState,
-  LocalAgentConnection,
-  LocalAgentDriver,
-  LocalAgentStatus,
   LocalMcpClient,
   LocalMcpClientCreate,
   LocalMcpClientCredential,
   LocalMcpEndpoint,
   LocalGatewayAuditRecord,
-  WslDiscoveryResult,
-  LiveAcpRegistrySearchResult,
-  ProbeAIProviderConnectionReq,
-  ProbeAIProviderConnectionRes,
-  ProbeAIProviderReplacementReq,
-  TestAIProviderOnboardingModelReq,
-  TestAIProviderOnboardingModelRes,
 } from '@memoflow/ai-contracts';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
 import type { SettingClientPort } from '@memoflow/setting-client';
@@ -59,102 +33,12 @@ export type SettingLocalePreference = SettingLocale | 'system';
 
 /** Native (non-BYOA) agent transport consumed by the AI settings surfaces. */
 export interface SettingLocalAgentPort {
-  readAcpCatalog?(): Promise<AcpCatalogSnapshot>;
   permissions(command: PermissionCommand): Promise<PermissionSnapshot>;
-  listConnections(): Promise<LocalAgentConnection[]>;
-  probeConnection(id: string): Promise<LocalAgentStatus>;
-  cachedCatalogConnection(id: string): Promise<LocalAgentStatus | null>;
-  probeDefaultDriver(driver: LocalAgentDriver): Promise<LocalAgentStatus>;
-  discoverWsl?(driver: 'codex' | 'dsh', distribution?: string): Promise<WslDiscoveryResult>;
-  searchAcpRegistry?(query?: string): Promise<LiveAcpRegistrySearchResult>;
-  startLogin(connectionId: string): Promise<LocalAgentAuthState>;
-  loginStatus(connectionId: string): Promise<LocalAgentAuthState>;
-  cancelLogin(connectionId: string, flowId: string): Promise<LocalAgentAuthState>;
-  completeLogin(
-    connectionId: string,
-    flowId: string,
-    callbackUrl: string,
-  ): Promise<LocalAgentAuthState>;
-  signOut(connectionId: string): Promise<LocalAgentAuthState>;
   listMcpClients(): Promise<LocalMcpClient[]>;
   createMcpClient(client: LocalMcpClientCreate): Promise<LocalMcpClientCredential>;
   revokeMcpClient(id: string): Promise<LocalMcpClient>;
   getMcpEndpoint(): Promise<LocalMcpEndpoint | null>;
   listGatewayAudit?(limit?: number): Promise<LocalGatewayAuditRecord[]>;
-}
-
-/** Agent instance registry transport consumed by the AI settings surfaces. */
-export interface SettingAgentRegistryPort {
-  list(): Promise<AgentRegistrySnapshot>;
-  execute(
-    command: Exclude<AgentRegistryCommand, { action: 'list' }>,
-  ): Promise<AgentInstance | AgentRegistrySnapshot | AgentConversationSelection | null>;
-}
-
-/** Identity-scoped Composer memory shared with the AI feature (issue #925). */
-export interface SettingComposerSessionSelection {
-  runtimeKind: 'local_agent' | 'builtin';
-  connectionId?: string;
-  modelId?: string;
-  agentInstanceId?: string;
-  modelKey?: string;
-  reasoningEffort?: string;
-  serviceTier?: string;
-  permissionMode?: AIChatPermissionMode;
-}
-
-export interface SettingComposerDefaultsPort {
-  readNewSessionDefault(): {
-    enabled: boolean;
-    selection: SettingComposerSessionSelection | null;
-  };
-  writeNewSessionDefault(value: {
-    enabled: boolean;
-    selection: SettingComposerSessionSelection | null;
-  }): void;
-  readStickySelection(): SettingComposerSessionSelection | null;
-}
-
-/** AI provider facade owned by the AI feature (`useAI`). */
-export interface SettingAiFacade {
-  providers: Ref<AIProviderConfigClientDTO[]>;
-  /** New-conversation Composer default and last-used memory (identity-scoped). */
-  composerDefaults: SettingComposerDefaultsPort;
-  invalidateConfiguration(): void;
-  loadProviders(): Promise<AIProviderConfigClientDTO[]>;
-  /** Built-in + custom Provider catalogue used by the add/edit dialog. */
-  loadProviderCatalog(): Promise<AIProviderCatalogEntryDTO[]>;
-  probeProviderConnection(
-    request: ProbeAIProviderConnectionReq,
-  ): Promise<ProbeAIProviderConnectionRes>;
-  probeProviderReplacement(
-    providerId: string,
-    request: ProbeAIProviderReplacementReq,
-  ): Promise<ProbeAIProviderConnectionRes>;
-  testProviderOnboardingModel(
-    request: TestAIProviderOnboardingModelReq,
-  ): Promise<TestAIProviderOnboardingModelRes>;
-  commitProviderOnboarding(
-    request: CommitAIProviderOnboardingReq,
-  ): Promise<AIProviderConfigClientDTO>;
-  commitProviderReplacement(
-    providerId: string,
-    request: CommitAIProviderReplacementReq,
-  ): Promise<AIProviderConfigClientDTO>;
-  refreshProviderModels(
-    providerId: string,
-    force?: boolean,
-  ): Promise<AIProviderModelCatalogSnapshot>;
-  /** Rename / toggle active / mark default. Secrets and endpoints only move
-   * through the replacement onboarding flow above. */
-  updateProvider(
-    id: string,
-    request: UpdateAIProviderConfigReq,
-  ): Promise<UpdateAIProviderConfigRes>;
-  deleteProvider(id: string): Promise<void>;
-  setDefaultProvider(providerId: string): Promise<void>;
-  /** Cheap authenticity probe against an already-saved Provider connection. */
-  testProvider(request: TestAIProviderReq): Promise<TestAIProviderRes>;
 }
 
 /** Desktop bridge surface used by the ACP / import-export flows. */
@@ -186,7 +70,6 @@ export interface SettingUiHost extends PlatformRendererHost {
   DESKTOP_ACCESS_SNAPSHOT_KEY: InjectionKey<Ref<DesktopAccessSnapshot | null>>;
   DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<unknown>;
   DESKTOP_UPDATE_SERVICE_KEY: InjectionKey<unknown>;
-  AI_AGENT_REGISTRY_KEY: InjectionKey<SettingAgentRegistryPort>;
   AI_LOCAL_AGENT_KEY: InjectionKey<SettingLocalAgentPort>;
   /**
    * Capability probe for the Account applications/tokens sections (#1677).
@@ -210,18 +93,6 @@ export interface SettingUiHost extends PlatformRendererHost {
   setProductTimePreferences(preferences: Record<string, unknown>): void;
   setI18nLocale(locale: SettingLocale): Promise<void>;
 
-  useAiFacade(): SettingAiFacade;
-  getAIErrorMessage(
-    error: unknown,
-    t: (key: string, params?: Record<string, unknown>) => string,
-    fallbackKey: string,
-  ): string;
-  getNativeAgentExecutionFailureMessage(
-    failure: unknown,
-    t: (key: string, params?: Record<string, unknown>) => string,
-  ): string;
-  sortAgentInstances(instances: readonly AgentInstance[]): AgentInstance[];
-
   useAppShellStore(): SettingShellStore;
   returnFromSettingsScene(
     router: unknown,
@@ -236,10 +107,7 @@ export interface SettingUiHost extends PlatformRendererHost {
     | 'SettingsDangerZone'
     | 'SettingsDialogShell'
     | 'SettingsObjectCard'
-    | 'ProductSurfaceHeader'
-    | 'AgentDriverIcon'
-    | 'ProviderInstanceIcon'
-    | 'ProviderModelsSection',
+    | 'ProductSurfaceHeader',
     Component
   >;
 }
@@ -248,11 +116,6 @@ export interface SettingUiHost extends PlatformRendererHost {
 export interface SettingExternalAgentService {
   [key: string]: unknown;
 }
-
-// The chat host needs only this dialog. Keep the Settings pages out of the initial chat bundle.
-export const AddProviderInstanceDialog = defineAsyncComponent(
-  () => import('./components/AddProviderInstanceDialog.vue'),
-);
 
 /**
  * Narrow host port consumed by the standalone theme helpers. They receive the
