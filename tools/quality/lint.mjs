@@ -138,7 +138,7 @@ export function planFileLint({
 } = {}) {
   root = path.resolve(root);
   const patterns = loadIgnorePatterns(root);
-  const plan = planFiles({ root, mode, base, head, files });
+  const plan = planFiles({ root, mode, base, head, files, patterns });
   const candidates = [...new Set(plan.checkable)].filter((file) =>
     existsSync(path.join(root, file)),
   );
@@ -212,7 +212,7 @@ export function planAffectedLint({
   let fallback = { triggered: false, reasons: [] };
   if (mode === 'affected') {
     const patterns = loadIgnorePatterns(root);
-    const plan = planFiles({ root, mode: 'changed', base, head });
+    const plan = planFiles({ root, mode: 'changed', base, head, patterns });
     const untracked = listUntrackedLintable(root, patterns);
     const reasons = detectFallback({
       skipped: plan.skipped,

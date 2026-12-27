@@ -9,9 +9,10 @@ identities. No branch-protection or `CI Check` condition is bypassed.
 
 - `.oxfmtrc.json`, `oxfmt@0.83.0` are the formatter source of truth.
 - `pnpm format:check`, `pnpm format`, and `pnpm format:changed` retain the
-  Git-managed file selection, `.prettierignore` (supported natively by Oxfmt),
+  Git-managed file selection,
   `--all` / `--changed` / `--write`, strict exit codes, and the versioned
   `quality-fmt-receipt-v1` with `tool: oxfmt`.
+- Format and lint read `ignorePatterns` from `.oxfmtrc.json` when selecting files.
 - The first migration accepted 69 Prettier-clean files with mechanical Oxfmt
   differences. Nx 23.3 also detects Oxfmt for `nx format` and generators.
 

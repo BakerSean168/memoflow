@@ -119,20 +119,17 @@ export function listWorkingTreeChanges(root) {
   return parsePorcelainZ(git(root, ['status', '--porcelain', '-z']));
 }
 
-export function loadIgnorePatterns(root, file = '.prettierignore') {
-  const target = path.join(root, file);
+export function loadIgnorePatterns(root) {
+  const target = path.join(root, '.oxfmtrc.json');
   if (!existsSync(target)) return [];
-  return readFileSync(target, 'utf8')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith('#'));
+  return JSON.parse(readFileSync(target, 'utf8')).ignorePatterns ?? [];
 }
 
 const REGEX_SPECIAL = /[.+^${}()|[\]\\]/g;
 
 /**
  * Minimal gitignore-style glob → RegExp covering the pattern forms this
- * repository retains in .prettierignore: anchored paths (`/dist`,
+ * repository uses in .oxfmtrc.json: anchored paths (`/dist`,
  * `packages/.../generated`), `**` segments, single `*`, and bare basenames
  * (`pnpm-lock.yaml`). A pattern also matches everything below a directory it
  * names.
@@ -186,8 +183,14 @@ export function classifyPath(file, patterns, extensions = OXFMT_EXTENSIONS) {
  * record of everything skipped and why (deleted / renamed / ignored /
  * unsupported), so CI receipts can prove what was and was not examined.
  */
-export function planFiles({ root, mode, base = 'origin/main', head = 'HEAD', files }) {
-  const patterns = loadIgnorePatterns(root);
+export function planFiles({
+  root,
+  mode,
+  base = 'origin/main',
+  head = 'HEAD',
+  files,
+  patterns = loadIgnorePatterns(root),
+}) {
   const skipped = { deleted: [], renamed: [], ignored: [], unsupported: [] };
   let candidates = [];
   let changed = null;
