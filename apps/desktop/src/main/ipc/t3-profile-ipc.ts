@@ -15,7 +15,6 @@ import type { T3ProfileConnection } from '../runtime/t3-profile';
 const layout = z.strictObject({
   profileId: ProfileIdSchema,
   captureOnly: z.literal(true).optional(),
-  preload: z.literal(true).optional(),
   surface: z.enum(['chat', 'providers', 'tools']),
   language: z.enum(['en', 'zh']).optional(),
   bounds: z
@@ -385,8 +384,8 @@ export function createViews(
   }
   async function prepare(
     surface: Layout['surface'],
-    language?: Layout['language'],
-    bounds?: Electron.Rectangle,
+    language: Layout['language'],
+    bounds: Electron.Rectangle,
   ) {
     if (disposed || !isCurrentProfile()) return;
     let page = pages.get(surface);
@@ -507,7 +506,7 @@ export function createViews(
       // The readiness gate below measures the workspace node, so the still-hidden
       // view is sized the way `show()` will size it. A view that never received
       // bounds has a 0×0 document, where every box would measure zero.
-      if (bounds) page.setBounds(bounds);
+      page.setBounds(bounds);
       try {
         authenticated ??= connection.authenticate(web.session).catch((error) => {
           authenticated = undefined;
@@ -610,27 +609,24 @@ export function registerT3ProfileIpc(
     const denied = () => fail({ code: 'PROFILE_CHANGED', message: '当前账户不可用' });
     if (!owner) return fail({ code: 'T3_WINDOW_PENDING', message: '主窗口尚未就绪' });
     if (!allowed()) return denied();
-    const { preload, captureOnly } = input.data;
-    if (captureOnly && (preload || bounds || surface !== 'chat')) return denied();
-    if (preload && (surface !== 'chat' || bounds)) return denied();
-    if (!preload) {
-      if (!bounds && requested !== surface) return ok(null);
-      if (captureOnly) {
-        const request = revision;
-        const target = views;
-        if (!target || target.owner !== owner) return denied();
-        const image = await target.captureChat().catch(() => null);
-        if (request !== revision || target.disposed || target !== views || !allowed())
-          return denied();
-        return ok(image);
-      }
-      revision++;
-      if (requested !== surface || !bounds) views?.hide();
-      requested = bounds ? surface : undefined;
-      if (!bounds) return ok(null);
+    const { captureOnly } = input.data;
+    if (captureOnly && (bounds || surface !== 'chat')) return denied();
+    if (!bounds && requested !== surface) return ok(null);
+    if (captureOnly) {
+      const request = revision;
+      const target = views;
+      if (!target || target.owner !== owner) return denied();
+      const image = await target.captureChat().catch(() => null);
+      if (request !== revision || target.disposed || target !== views || !allowed())
+        return denied();
+      return ok(image);
     }
+    revision++;
+    if (requested !== surface || !bounds) views?.hide();
+    requested = bounds ? surface : undefined;
+    if (!bounds) return ok(null);
     const id = revision;
-    const current = () => (preload || id === revision) && allowed();
+    const current = () => id === revision && allowed();
     let stage = 'session';
     try {
       const connection = await profiles.openT3Session(profileId);
@@ -646,10 +642,6 @@ export function registerT3ProfileIpc(
       const target = views;
       const display = loading.then(async () => {
         if (!current() || target.disposed) return;
-        if (!bounds) {
-          await target.prepare('chat', input.data.language);
-          return;
-        }
         const clipped = clipBounds(
           bounds,
           owner.webContents.getZoomFactor(),

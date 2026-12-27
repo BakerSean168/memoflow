@@ -154,15 +154,13 @@ function flush() {
   publish();
 }
 function schedule() {
+  if (props.hidden || !profile.value) return;
   // Chromium suspends animation frames for a hidden or occluded page, and on
   // macOS the native surface that covers the shell is itself enough to stop
   // them. Publishing only from `requestAnimationFrame` therefore never reports
   // bounds there. Keep the frame for coalescing, but never depend on one
   // arriving.
   if (!frame) frame = requestAnimationFrame(flush);
-  // Only keep polling while there is a surface that should be visible: the
-  // shell idles when the slot is hidden by its owner or nothing is showing.
-  if (props.hidden || !profile.value) return;
   settling = true;
   // Never park a timer on the page's throttled timer budget: on macOS a
   // background/occluded renderer with a live timer has its timer wakeup moved
@@ -230,36 +228,6 @@ function hide(keepFrame = false) {
   active = undefined;
   last = '';
 }
-// A collapsed chat column stays mounted. Warm it once per unlocked profile.
-watch(
-  profile,
-  (profileId, _, onCleanup) => {
-    if (!profileId || !bridge || props.surface !== 'chat' || !props.hidden) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    onCleanup(() => {
-      stopped = true;
-      clearTimeout(timer);
-    });
-    async function warm(attempt: number) {
-      if (stopped || !props.hidden) return;
-      const result = (await bridge
-        ?.invoke(AIChannels.T3_VIEW, {
-          profileId,
-          surface: 'chat',
-          bounds: null,
-          ...(language.value ? { language: language.value } : {}),
-          preload: true,
-        })
-        .catch(() => undefined)) as { error?: { code?: string } } | undefined;
-      const delay = delays[attempt];
-      if (!stopped && result?.error?.code === 'T3_WINDOW_PENDING' && delay !== undefined)
-        timer = setTimeout(() => void warm(attempt + 1), delay);
-    }
-    void warm(0);
-  },
-  { immediate: true },
-);
 watch([profile, language, () => props.hidden, () => props.surface], () => {
   hide();
   failure.value = '';

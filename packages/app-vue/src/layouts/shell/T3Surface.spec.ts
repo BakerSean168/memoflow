@@ -9,7 +9,11 @@ import T3Surface from './T3Surface.vue';
 
 installShellTestCleanup();
 
-function mountSurface(surface: 'chat' | 'providers' = 'chat', initialError?: string) {
+function mountSurface(
+  surface: 'chat' | 'providers' = 'chat',
+  initialError?: string,
+  hidden = false,
+) {
   let pending: FrameRequestCallback[] = [];
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     pending.push(callback);
@@ -32,7 +36,7 @@ function mountSurface(surface: 'chat' | 'providers' = 'chat', initialError?: str
   }
   const wrapper = mount(T3Surface, {
     attachTo: host,
-    props: { surface },
+    props: { surface, hidden },
     global: {
       provide: {
         [DESKTOP_BRIDGE_KEY as symbol]: { invoke },
@@ -45,15 +49,35 @@ function mountSurface(surface: 'chat' | 'providers' = 'chat', initialError?: str
     () => new DOMRect(bounds.x, bounds.y, bounds.width, bounds.height),
   );
   frame();
-  expect(invoke).toHaveBeenCalledWith(AIChannels.T3_VIEW, {
-    surface,
-    profileId: 'p_A',
-    bounds,
-  });
+  if (!hidden) {
+    expect(invoke).toHaveBeenCalledWith(AIChannels.T3_VIEW, {
+      surface,
+      profileId: 'p_A',
+      bounds,
+    });
+  }
   return { host, wrapper, access, invoke, bounds, frame };
 }
 
 describe('T3 native surface layout', () => {
+  it('waits for first expansion and opens only the current unlocked profile', async () => {
+    const { wrapper, access, invoke, bounds, frame } = mountSurface('chat', undefined, true);
+    access.value.unlockState = 'LOCKED';
+    await nextTick();
+    access.value = { unlockState: 'UNLOCKED', profile: { profileId: 'p_B' } };
+    await nextTick();
+    window.dispatchEvent(new Event('resize'));
+    frame();
+    expect(invoke).not.toHaveBeenCalled();
+    await wrapper.setProps({ hidden: false });
+    frame();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(AIChannels.T3_VIEW, {
+      surface: 'chat',
+      profileId: 'p_B',
+      bounds,
+    });
+  });
+
   it('shows a spinner from the first frame until the native page is ready', async () => {
     const { wrapper } = mountSurface();
     expect(wrapper.find('[role="status"]').exists()).toBe(true);
