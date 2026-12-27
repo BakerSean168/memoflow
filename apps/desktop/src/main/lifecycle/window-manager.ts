@@ -25,6 +25,7 @@ import {
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import { createLogger } from '@memoflow/utils/logger';
 import { applyWindowChromeTheme, createNativeWindowChromeOptions } from './desktop-chrome';
+import { hasAttachedChildViews, startT3LayoutWake } from './t3-layout-wake';
 import type { DesktopChromeTheme } from './desktop-chrome';
 import { hasResolvedPreload, resolvePreloadPath } from '../utils/resolve-preload-path';
 import { resolveWindowIconPath } from '../utils/app-icon';
@@ -96,6 +97,10 @@ export class WindowManager {
   private allowProcessExit = () => false;
   private cleaningUp = false;
   private lifecyclePreference: DesktopLifecyclePreference | null = null;
+  /** Stops the heartbeat that nudges the shell behind a native T3 view. */
+  private stopT3LayoutWake: (() => void) | null = null;
+  /** Polls the main window's content view for attached child views. */
+  private childrenWatch: ReturnType<typeof setInterval> | undefined;
 
   constructor(config: WindowManagerConfig = {}) {
     const preloadPath = config.preloadPath || resolvePreloadPath(__dirname);
@@ -348,6 +353,26 @@ export class WindowManager {
     this.mainWindow.removeMenu();
 
     this.attachWindowDiagnostics(this.mainWindow, 'main');
+    // A child view is attached by the IPC handler (ContentView has no add
+    // event), so poll the main window's children on the same cadence the
+    // heartbeat uses: start when one is attached, stop when they are all gone.
+    const created = this.mainWindow;
+    const childWatch = setInterval(() => {
+      const win = this.mainWindow;
+      if (this.cleaningUp || !win || win !== created || win.isDestroyed()) {
+        this.stopT3LayoutWake?.();
+        this.stopT3LayoutWake = null;
+        return clearInterval(childWatch);
+      }
+      if (hasAttachedChildViews(win)) this.syncT3LayoutWake(win);
+      else if (this.stopT3LayoutWake) {
+        this.stopT3LayoutWake();
+        this.stopT3LayoutWake = null;
+      }
+    }, 500);
+    childWatch.unref?.();
+    clearInterval(this.childrenWatch);
+    this.childrenWatch = childWatch;
     this.attachWindowControlStateSync(this.mainWindow);
     this.mainWindowStateManager.manage(this.mainWindow);
 
@@ -404,6 +429,10 @@ export class WindowManager {
 
     // 窗口关闭事件
     this.mainWindow.on('closed', () => {
+      this.stopT3LayoutWake?.();
+      this.stopT3LayoutWake = null;
+      clearInterval(this.childrenWatch);
+      this.childrenWatch = undefined;
       this.mainWindowStateManager?.unmanage();
       this.mainWindowStateManager = null;
       this.mainWindow = null;
@@ -790,6 +819,18 @@ export class WindowManager {
     }
   }
 
+  /**
+   * While a native T3 view is attached to the main window, its occluded shell
+   * renderer stops responding to its own timers on macOS. Nudge it once a
+   * second so the slot behind the view is re-sampled with a message task.
+   */
+  private syncT3LayoutWake(window: BrowserWindow): void {
+    if (this.stopT3LayoutWake) return;
+    this.stopT3LayoutWake = startT3LayoutWake(
+      window as unknown as Parameters<typeof startT3LayoutWake>[0],
+    );
+  }
+
   private attachWindowDiagnostics(window: BrowserWindow, windowType: WindowType): void {
     window.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
       logger.error('Window failed to load content', {
@@ -1056,6 +1097,10 @@ export class WindowManager {
   cleanup(): void {
     logger.info('Cleaning up WindowManager');
     this.cleaningUp = true;
+    this.stopT3LayoutWake?.();
+    this.stopT3LayoutWake = null;
+    clearInterval(this.childrenWatch);
+    this.childrenWatch = undefined;
 
     if (this.profileAccessWindow && !this.profileAccessWindow.isDestroyed()) {
       this.profileAccessWindow.close();

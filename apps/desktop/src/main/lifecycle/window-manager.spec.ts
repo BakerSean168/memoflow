@@ -440,6 +440,24 @@ describe('Windows main-window close lifecycle', () => {
     expect(manager.focusActiveWindow()).toBe(true);
   });
 
+  it('nudges the shell to re-sample layout while a native T3 view covers it', async () => {
+    const wake = await import('./t3-layout-wake');
+    const spy = vi.spyOn(wake, 'startT3LayoutWake');
+    try {
+      // The stub window has no content view; provide one so the 500ms child
+      // watch sees a native view attached to the main window.
+      const main = await open();
+      Object.defineProperty(main, 'contentView', { configurable: true, value: { children: [{}] } });
+      await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(1), { timeout: 2_000 });
+      await vi.waitFor(
+        () => expect(main.webContents.send).toHaveBeenCalledWith(wake.T3_LAYOUT_WAKE_CHANNEL),
+        { timeout: 2_000 },
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('OS session termination requests coordinated quit', async () => {
     const main = await open();
     const event = { preventDefault: vi.fn() };

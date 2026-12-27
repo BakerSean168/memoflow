@@ -22,6 +22,7 @@ const delays = [100, 250, 500, 1000, 2000];
 let last = '';
 let revision = 0;
 let covering = false;
+let hideEpoch = 0;
 let active: { profileId: string; surface: string } | undefined;
 const profile = computed(() =>
   access?.value?.unlockState === 'UNLOCKED' ? access.value.profile?.profileId : undefined,
@@ -64,7 +65,10 @@ function coverage(el: HTMLElement, rect: DOMRect) {
 function publish() {
   const el = slot.value;
   const profileId = profile.value;
-  if (!el || !bridge || !profileId || props.hidden || document.hidden) return hide();
+  if (!el || !bridge || !profileId || props.hidden) return hide();
+  // `document.hidden` is advisory here: the shell can still lay the slot out
+  // behind a native surface on macOS (Nightly run 52027019113), and the
+  // geometry checks below are what decide whether the slot is showable.
   const rect = el.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return hide();
   const covered = coverage(el, rect);
@@ -88,15 +92,23 @@ function publish() {
     bounds,
     ...(language.value ? { language: language.value } : {}),
   };
+  // The slot is laid out and is showing (or being asked to show) the surface.
+  settling = false;
   const key = JSON.stringify(data);
   if (key === last) return;
   clearTimeout(retryTimer);
   last = key;
   active = { profileId, surface: props.surface };
   const current = ++revision;
+  const epoch = hideEpoch;
   void bridge
     .invoke(AIChannels.T3_VIEW, data)
     .then((result) => {
+      // An explicit hide landed while the main process was still loading the
+      // view: undo the now-stale show instead of leaving it over the next
+      // screen (Nightly run 52027019113: macOS hung on a providers view shown
+      // over shortcuts).
+      if (props.hidden || epoch !== hideEpoch) return hide();
       if (current !== revision) return;
       const reply = result as {
         ok?: boolean;
@@ -130,36 +142,41 @@ function publish() {
     });
 }
 let frame = 0;
-let settle: ReturnType<typeof setTimeout> | undefined;
 let wake: MessageChannel | undefined;
-let wakeQueued = false;
+// Set while the native surface should be shown but the slot is not currently
+// presenting a live layout (zero size, covered, or a hide that raced a show).
+// The message task keeps checking until the slot is back, because frames and
+// timers are not reliable while a native view covers the shell.
+let settling = false;
 function flush() {
   if (frame) cancelAnimationFrame(frame);
   frame = 0;
-  clearTimeout(settle);
-  settle = undefined;
-  wakeQueued = false;
   publish();
 }
 function schedule() {
-  if (frame || settle !== undefined || wakeQueued) return;
   // Chromium suspends animation frames for a hidden or occluded page, and on
   // macOS the native surface that covers the shell is itself enough to stop
   // them. Publishing only from `requestAnimationFrame` therefore never reports
   // bounds there. Keep the frame for coalescing, but never depend on one
   // arriving.
-  frame = requestAnimationFrame(flush);
-  settle = setTimeout(flush, 100);
-  // macOS also suspends the timer budget of a background/occluded renderer
-  // after a few minutes, which silently stopped layout publication: the shell
-  // stopped answering the packaged smoke's DOM probe while the main process
-  // and the native view stayed alive (Nightly run 52014267523). Layout
-  // publication is state, not a frame, so a message task is the fallback that
-  // stays alive when timers are suspended.
+  if (!frame) frame = requestAnimationFrame(flush);
+  // Only keep polling while there is a surface that should be visible: the
+  // shell idles when the slot is hidden by its owner or nothing is showing.
+  if (props.hidden || !profile.value) return;
+  settling = true;
+  // Never park a timer on the page's throttled timer budget: on macOS a
+  // background/occluded renderer with a live timer has its timer wakeup moved
+  // onto a long exponential back-off (Nightly run 52027019113: the shell kept
+  // answering DOM probes while no queued timer ever fired, so neither layout
+  // nor a queued hide ever ran). A message task is not part of the timer
+  // budget and does not need a frame; re-arm it on message tasks while the
+  // surface is still settling so no single lost task can strand it.
   wake ??= new MessageChannel();
-  wakeQueued = true;
   wake.port1.onmessage = () => {
-    if (wakeQueued) flush();
+    // The task may arrive after a hide dropped the pending frame: publish()
+    // is idempotent and checks every precondition itself.
+    flush();
+    if (settling && !props.hidden && profile.value) schedule();
   };
   wake.port2.postMessage(null);
 }
@@ -202,6 +219,13 @@ function hide(keepFrame = false) {
   clearTimeout(retryTimer);
   attempts = 0;
   revision++;
+  hideEpoch++;
+  // Dropping the queued frame/task here also drops a layout that was already
+  // sampled; mark the surface as settling so the next message task re-samples
+  // once the slot is showable again.
+  if (frame) cancelAnimationFrame(frame);
+  frame = 0;
+  settling = true;
   if (active) void bridge?.invoke(AIChannels.T3_VIEW, { ...active, bounds: null }).catch(() => {});
   active = undefined;
   last = '';
@@ -243,7 +267,17 @@ watch([profile, language, () => props.hidden, () => props.surface], () => {
 });
 let resize: ResizeObserver;
 let overlays: MutationObserver;
+let stopWake: (() => void) | undefined;
 onMounted(() => {
+  // The main process nudges the shell while a native T3 view covers it: the
+  // occluded renderer's timers are throttled on macOS but message tasks still
+  // run (Nightly run 52027019113). Re-sample on message tasks only.
+  const wake = (window as { memoFlowT3?: { onLayoutWake?: (callback: () => void) => () => void } })
+    .memoFlowT3?.onLayoutWake;
+  if (typeof wake === 'function')
+    stopWake = wake(() => {
+      if (!props.hidden && profile.value) schedule();
+    });
   resize = new ResizeObserver(schedule);
   resize.observe(slot.value!);
   overlays = new MutationObserver(schedule);
@@ -270,14 +304,14 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   hide();
+  settling = false;
   cancelAnimationFrame(frame);
   frame = 0;
-  clearTimeout(settle);
-  settle = undefined;
-  wakeQueued = false;
   wake?.port1.close();
   wake?.port2.close();
   wake = undefined;
+  stopWake?.();
+  stopWake = undefined;
   resize?.disconnect();
   overlays?.disconnect();
   window.removeEventListener('resize', schedule);

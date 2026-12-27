@@ -57,5 +57,12 @@ if (
       ipcRenderer.on('memoflow:t3-resume', resume);
       return () => ipcRenderer.removeListener('memoflow:t3-resume', resume);
     },
+    // Main process heartbeat while a native T3 view covers the shell (macOS
+    // throttles the occluded renderer's timers, not message tasks).
+    onLayoutWake: (callback: () => void) => {
+      const wake = () => callback();
+      ipcRenderer.on('memoflow:t3-layout-wake', wake);
+      return () => ipcRenderer.removeListener('memoflow:t3-layout-wake', wake);
+    },
   });
 }
