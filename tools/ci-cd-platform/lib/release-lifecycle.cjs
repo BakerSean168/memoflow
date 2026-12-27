@@ -5,12 +5,67 @@ const { createHash } = require('node:crypto');
 const SHA = /^[a-f0-9]{40}$/u;
 const STABLE = /^v(\d+\.\d+\.\d+)$/u;
 const NIGHTLY = /^v(\d+\.\d+\.\d+)-nightly\.\d{8}\.\d+$/u;
+const DESKTOP_TARGETS = [
+  {
+    os: 'windows-latest',
+    platform: 'windows-x64',
+    platform_os: 'windows',
+    arch: 'x64',
+    signing_state: 'unsigned',
+    runtime_executable_kind: 'packaged-exe',
+    builder_args: '--win nsis zip --x64',
+  },
+  {
+    os: 'ubuntu-latest',
+    platform: 'linux-x64',
+    platform_os: 'linux',
+    arch: 'x64',
+    signing_state: 'unsigned',
+    runtime_executable_kind: 'installed-deb',
+    builder_args: '--linux AppImage deb rpm --x64',
+  },
+  {
+    os: 'macos-15-intel',
+    platform: 'macos-x64',
+    platform_os: 'macos',
+    arch: 'x64',
+    signing_state: 'macos-policy',
+    runtime_executable_kind: 'packaged-app',
+    builder_args: '--mac dmg zip --x64',
+  },
+  {
+    os: 'macos-15',
+    platform: 'macos-arm64',
+    platform_os: 'macos',
+    arch: 'arm64',
+    signing_state: 'macos-policy',
+    runtime_executable_kind: 'packaged-app',
+    builder_args: '--mac dmg zip --arm64',
+  },
+];
+const PLATFORMS = Object.freeze(DESKTOP_TARGETS.map((row) => row.platform));
+// Resume macOS only after packaged Providers smoke passes on both runners.
 const NIGHTLY_PLATFORMS = Object.freeze(['windows-x64', 'linux-x64']);
-const PLATFORMS = Object.freeze(['windows-x64', 'linux-x64', 'macos-x64', 'macos-arm64']);
 
-// Restore both macOS targets here after packaged Providers smoke passes on both runners.
 function desktopPlatforms(tag) {
   return NIGHTLY.test(tag) ? NIGHTLY_PLATFORMS : PLATFORMS;
+}
+
+function desktopBuildPlan(tag, recoveryPlatform) {
+  const recovery = recoveryPlatform || 'all';
+  const recoveryOnly = recovery !== 'all';
+  const required = desktopPlatforms(tag);
+  const selected = recoveryOnly ? [recovery] : required;
+  const include = selected.map((platform) => {
+    const row = DESKTOP_TARGETS.find((target) => target.platform === platform);
+    assert(row, 'Unsupported recovery platform: ' + platform);
+    return { ...row };
+  });
+  return {
+    desktop_matrix: JSON.stringify({ include }),
+    desktop_artifacts: 'desktop-{' + required.join(',') + '}',
+    recovery_only: String(recoveryOnly),
+  };
 }
 const hash = (bytes) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 const output = (core, plan) => {
@@ -460,6 +515,7 @@ async function ensureDraft({ github, owner, repo, tag, sha, channel }) {
 }
 module.exports = {
   desktopPlatforms,
+  desktopBuildPlan,
   hash,
   output,
   releaseVersion,

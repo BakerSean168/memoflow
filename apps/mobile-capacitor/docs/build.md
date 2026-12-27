@@ -206,18 +206,18 @@ keytool -genkeypair -v -keystore apps/mobile-capacitor/android/keystore/memoflow
 
 ## GitHub Release and Nightly APK
 
-`release-publish.yml` includes an optional `mobile-android` job (`continue-on-error: true`,
-so it never blocks desktop or server publications):
+`release-publish.yml` runs one optional job per channel. A failed APK job does not block desktop
+or server publication. Cancellation stops finalization.
 
-- **Nightly**: builds a signed `bundled` Release APK (`MemoFlow-Android-<version>.apk` plus
+- **Nightly** runs `mobile-android` to build a signed `bundled` Release APK (`MemoFlow-Android-<version>.apk` plus
   `.sha256`) at the exact Nightly SHA, setting `MEMOFLOW_ANDROID_VERSION_CODE` to the
   workflow run number and `MEMOFLOW_ANDROID_VERSION_NAME` to the Nightly version so testers
   can upgrade in place without losing local SQLite data. It verifies the signature with
   `apksigner`, checks plugin registration and bundled config (`assets/public/index.html`,
   no `server.url`, `webContentsDebuggingEnabled=false`), and uploads both files to the
   draft release.
-- **Stable**: promotes the exact verified APK binary from `source_nightly` without
-  rebuilding (verifying its `.sha256` before upload).
+- **Stable** runs `promote-android` to verify the APK and checksum named for the selected
+  `source_nightly` tag and upload the same binary. This job does not use signing keys.
 
 Configure these four GitHub repository secrets to enable automated Nightly APK builds:
 
