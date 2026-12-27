@@ -273,6 +273,81 @@ describe('T3 native surface layout', () => {
     );
   });
 
+  it('keeps re-sampling on message tasks when the slot loses its size and returns', async () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const { wrapper, invoke, bounds } = mountSurface();
+    await nextTick();
+    await nextTick();
+    const rect = vi.spyOn(wrapper.element, 'getBoundingClientRect');
+    rect.mockReturnValue(new DOMRect(0, 0, 0, 0));
+    window.dispatchEvent(new Event('resize'));
+    for (let wait = 0; wait < 10 && invoke.mock.calls.length < 2; wait += 1) await tick();
+    expect(invoke.mock.lastCall?.[1]).toEqual({
+      surface: 'chat',
+      profileId: 'p_A',
+      bounds: null,
+    });
+    rect.mockReturnValue(new DOMRect(bounds.x, bounds.y, bounds.width, bounds.height));
+    for (let wait = 0; wait < 10 && invoke.mock.calls.length < 3; wait += 1) await tick();
+    expect(invoke.mock.lastCall?.[1]).toEqual({ surface: 'chat', profileId: 'p_A', bounds });
+  });
+
+  it('re-samples the layout when the main process reports a native view covers the shell', async () => {
+    let wake: (() => void) | undefined;
+    const stop = vi.fn();
+    vi.stubGlobal('memoFlowT3', {
+      onLayoutWake: vi.fn((callback: () => void) => {
+        wake = callback;
+        return stop;
+      }),
+    });
+    onTestFinished(() => vi.unstubAllGlobals());
+    const { wrapper, invoke, bounds } = mountSurface();
+    await nextTick();
+    expect(wake).toBeTypeOf('function');
+    const rect = vi.spyOn(wrapper.element, 'getBoundingClientRect');
+    rect.mockReturnValue(new DOMRect(0, 0, 0, 0));
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(invoke.mock.lastCall?.[1]).toEqual({
+      surface: 'chat',
+      profileId: 'p_A',
+      bounds: null,
+    });
+    rect.mockReturnValue(new DOMRect(bounds.x, bounds.y, bounds.width, bounds.height));
+    wake!();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(invoke.mock.lastCall?.[1]).toEqual({ surface: 'chat', profileId: 'p_A', bounds });
+    wrapper.unmount();
+    expect(stop).toHaveBeenCalled();
+  });
+
+  it('undoes a show whose load finishes after an explicit hide', async () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+    let release: (() => void) | undefined;
+    const { wrapper, invoke, bounds } = mountSurface();
+    invoke.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ ok: true });
+        }),
+    );
+    const rect = vi.spyOn(wrapper.element, 'getBoundingClientRect');
+    rect.mockReturnValue(new DOMRect(0, 0, 0, 0));
+    window.dispatchEvent(new Event('resize'));
+    for (let wait = 0; wait < 10 && invoke.mock.calls.length < 2; wait += 1) await tick();
+    expect(invoke).toHaveBeenCalledTimes(2);
+    await wrapper.setProps({ hidden: true });
+    release?.();
+    for (let wait = 0; wait < 10; wait += 1) await tick();
+    expect(invoke.mock.lastCall?.[1]).toEqual({
+      surface: 'chat',
+      profileId: 'p_A',
+      bounds: null,
+    });
+    rect.mockReturnValue(new DOMRect(bounds.x, bounds.y, bounds.width, bounds.height));
+  });
+
   it('keeps the view hidden through resize frames and only restores the unlocked profile', async () => {
     const { wrapper, invoke, bounds, access, frame } = mountSurface();
     window.dispatchEvent(new Event('resize'));
