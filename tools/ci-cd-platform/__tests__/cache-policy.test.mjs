@@ -274,7 +274,7 @@ test('workflows cannot bypass the shared Actions cache write boundary', async ()
   for (const file of files.filter((file) => /\.ya?ml$/u.test(file))) {
     const source = await read(`.github/${file}`);
     if (/uses: actions\/cache(?:\/save)?@/u.test(source)) {
-      assert.equal(file, 'actions/restore-main-cache/action.yml', file);
+      assert.equal(file, path.join('actions', 'restore-main-cache', 'action.yml'), file);
     }
     for (const line of source
       .split('\n')
