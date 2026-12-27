@@ -87,11 +87,10 @@ test('manifest consumers recover shallow merge ranges without changing SHAs or a
 });
 
 test('every Unit shard provides history required when LPT moves the live Git selector test', async () => {
-  const workflow = await read('.github/workflows/ci.yml');
+  const { jobs } = YAML.parse(await read('.github/workflows/ci.yml'));
   for (const job of ['unit-1', 'unit-2', 'unit-3']) {
-    const section = workflow.match(new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=^  \\S)`, 'mu'))?.[1];
-    assert.ok(section, job);
-    assert.match(section, /with: \{ fetch-depth: 0 \}/u, job);
+    const checkout = jobs[job].steps.find((step) => step.uses?.startsWith('actions/checkout@'));
+    assert.equal(checkout?.with?.['fetch-depth'], 0, job);
   }
 });
 
