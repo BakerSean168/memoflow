@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -28,7 +28,7 @@ function fixture(component = '<div class="flex w-[137px]" />\n') {
       encoding: 'utf8',
     });
   git(['init', '-q']);
-  execFileSync('mkdir', ['-p', path.join(dir, path.dirname(COMPONENT))]);
+  mkdirSync(path.join(dir, path.dirname(COMPONENT)), { recursive: true });
   writeFileSync(path.join(dir, COMPONENT), component);
   writeFileSync(path.join(dir, 'exemptions.json'), registry([]));
   git(['add', '-A']);
