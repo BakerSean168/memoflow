@@ -317,7 +317,6 @@ function isRuntimeSensitiveFile(file) {
     normalized.startsWith('apps/web/') ||
     normalized.startsWith('packages/ai/') ||
     normalized === 'Caddyfile' ||
-    normalized === 'nginx.conf' ||
     /^\.env(\..+)?$/u.test(normalized) ||
     lower.includes('powersync') ||
     lower.includes('snapshot')

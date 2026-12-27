@@ -8,7 +8,11 @@
     "test": {
       "executor": "nx:run-commands",
       "cache": true,
-      "inputs": ["{projectRoot}/**/*"],
+      "inputs": [
+        "{projectRoot}/**/*",
+        "{workspaceRoot}/.oxfmtrc.json",
+        "{workspaceRoot}/.oxlintrc.json"
+      ],
       "options": { "command": "node --test tools/quality/__tests__/*.test.mjs" }
     }
   }

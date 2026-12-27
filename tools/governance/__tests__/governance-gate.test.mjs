@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 const rootProject = JSON.parse(readFileSync(path.join(ROOT, 'project.json'), 'utf8'));
-const gateCommand = rootProject.targets['governance-check'].options.command;
-const gateScripts = [...gateCommand.matchAll(/node \.\/([\w./-]+\.mjs)/gu)].map(
-  (match) => match[1],
+const gate = rootProject.targets['governance-check'].options;
+const gateScripts = gate.commands.map(
+  (command) => command.match(/^node \.\/([\w./-]+\.mjs)(?: --check)?$/u)?.[1],
 );
 const TOOL_TEST_OWNERS = [
   'test:governance',
@@ -17,7 +17,9 @@ const TOOL_TEST_OWNERS = [
 ];
 
 describe('root governance gate', () => {
-  it('runs every referenced script exactly once', () => {
+  it('runs each audit once, in order', () => {
+    expect(gate.parallel).toBe(false);
+    expect(gateScripts).not.toContain(undefined);
     expect(gateScripts.length).toBeGreaterThan(0);
     expect(gateScripts.filter((script, index) => gateScripts.indexOf(script) !== index)).toEqual(
       [],
@@ -31,7 +33,7 @@ describe('root governance gate', () => {
   });
 
   it('keeps the removed engineering rule framework out of the gate', () => {
-    expect(gateCommand).not.toMatch(/engineering-rule|engineering-rules\.json/gu);
+    expect(gate.commands.join(' ')).not.toMatch(/engineering-rule|engineering-rules\.json/gu);
     expect(gateScripts).not.toContain('tools/governance/engineering-rule-adapter.mjs');
     expect(gateScripts).not.toContain('tools/governance/engineering-input-dependency-audit.mjs');
   });

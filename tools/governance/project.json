@@ -12,6 +12,7 @@
       "!{projectRoot}/**/.tmp-*",
       "!{projectRoot}/**/*.tmp",
       "{workspaceRoot}/AGENTS.md",
+      "{workspaceRoot}/project.json",
       "{workspaceRoot}/docs/internals/decisions/ADR-113-retire-product-governance-runtime-keep-engineering-governance.md",
       "{workspaceRoot}/docs/internals/decisions/ADR-110-governance-permanent-executable-reference-module.md",
       "{workspaceRoot}/apps/**/src/**/*",
@@ -28,8 +29,8 @@
       "{workspaceRoot}/vitest*.ts",
       "{workspaceRoot}/tsconfig.workspace-*.json",
       "{workspaceRoot}/pnpm-lock.yaml",
-      "{workspaceRoot}/tools/test/nx-test-system/src/generators/sync-test-targets/generator.js",
-      "{workspaceRoot}/tools/test/test-target-governance.mjs",
+      "{workspaceRoot}/tools/test/nx-test-system/src/**/*.js",
+      "{workspaceRoot}/tools/test/nx-test-system/check-targets.mjs",
       "{workspaceRoot}/apps/web/e2e/**/*.ts",
       "{workspaceRoot}/docs/**/*.md"
     ]

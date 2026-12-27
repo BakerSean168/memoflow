@@ -142,7 +142,7 @@ jobs:
     if: needs.scope-detector.result == 'success' && needs.scope-detector.outputs.job_unit_1 == 'true'
     runs-on: ubuntu-latest
     env: { UNIT_SHARD_ID: unit-1 }
-    steps:
+    steps: &unit-steps
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { fetch-depth: 0 }
       - uses: ./.github/actions/setup-nx-affected-job
@@ -152,7 +152,7 @@ jobs:
           setup-uv: 'true'
           lane: validate
           consume-delivery-manifest: 'true'
-      - run: node ./tools/ci-cd-platform/run-ci-tasks.mjs unit-1
+      - run: node ./tools/ci-cd-platform/run-ci-tasks.mjs "$GITHUB_JOB"
         env: { DELIVERY_LANE: validate }
       - uses: ./.github/actions/publish-lane-evidence
         if: always()
@@ -166,23 +166,7 @@ jobs:
     if: needs.scope-detector.result == 'success' && needs.scope-detector.outputs.job_unit_2 == 'true'
     runs-on: ubuntu-latest
     env: { UNIT_SHARD_ID: unit-2 }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { fetch-depth: 0 }
-      - uses: ./.github/actions/setup-nx-affected-job
-        with:
-          node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'true'
-          setup-uv: 'true'
-          lane: validate
-          consume-delivery-manifest: 'true'
-      - run: node ./tools/ci-cd-platform/run-ci-tasks.mjs unit-2
-        env: { DELIVERY_LANE: validate }
-      - uses: ./.github/actions/publish-lane-evidence
-        if: always()
-        with: { lane: validate }
-      - uses: ./.github/actions/publish-task-receipts
-        if: always()
+    steps: *unit-steps
 
   unit-3:
     name: Test (3/3)
@@ -190,30 +174,14 @@ jobs:
     if: needs.scope-detector.result == 'success' && needs.scope-detector.outputs.job_unit_3 == 'true'
     runs-on: ubuntu-latest
     env: { UNIT_SHARD_ID: unit-3 }
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { fetch-depth: 0 }
-      - uses: ./.github/actions/setup-nx-affected-job
-        with:
-          node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'true'
-          setup-uv: 'true'
-          lane: validate
-          consume-delivery-manifest: 'true'
-      - run: node ./tools/ci-cd-platform/run-ci-tasks.mjs unit-3
-        env: { DELIVERY_LANE: validate }
-      - uses: ./.github/actions/publish-lane-evidence
-        if: always()
-        with: { lane: validate }
-      - uses: ./.github/actions/publish-task-receipts
-        if: always()
+    steps: *unit-steps
 
   web-unit-1:
     name: Test Web (Unit 1/2)
     needs: scope-detector
     if: needs.scope-detector.result == 'success' && needs.scope-detector.outputs.job_web_unit_1 == 'true'
     runs-on: ubuntu-latest
-    steps:
+    steps: &source-unit-steps
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with: { fetch-depth: 0 }
       - uses: ./.github/actions/setup-nx-affected-job
@@ -223,7 +191,7 @@ jobs:
           setup-uv: 'false'
           lane: validate
           consume-delivery-manifest: 'true'
-      - run: node ./tools/ci-cd-platform/run-ci-tasks.mjs web-unit-1
+      - run: node ./tools/ci-cd-platform/run-ci-tasks.mjs "$GITHUB_JOB"
         env: { DELIVERY_LANE: validate }
       - uses: ./.github/actions/publish-lane-evidence
         if: always()
@@ -236,46 +204,14 @@ jobs:
     needs: scope-detector
     if: needs.scope-detector.result == 'success' && needs.scope-detector.outputs.job_web_unit_2 == 'true'
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { fetch-depth: 0 }
-      - uses: ./.github/actions/setup-nx-affected-job
-        with:
-          node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'false'
-          setup-uv: 'false'
-          lane: validate
-          consume-delivery-manifest: 'true'
-      - run: node ./tools/ci-cd-platform/run-ci-tasks.mjs web-unit-2
-        env: { DELIVERY_LANE: validate }
-      - uses: ./.github/actions/publish-lane-evidence
-        if: always()
-        with: { lane: validate }
-      - uses: ./.github/actions/publish-task-receipts
-        if: always()
+    steps: *source-unit-steps
 
   server-unit:
     name: Test Server (Unit)
     needs: scope-detector
     if: needs.scope-detector.result == 'success' && needs.scope-detector.outputs.job_server_unit == 'true'
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with: { fetch-depth: 0 }
-      - uses: ./.github/actions/setup-nx-affected-job
-        with:
-          node-version: '${{ env.NODE_VERSION }}'
-          setup-python: 'false'
-          setup-uv: 'false'
-          lane: validate
-          consume-delivery-manifest: 'true'
-      - run: node ./tools/ci-cd-platform/run-ci-tasks.mjs server-unit
-        env: { DELIVERY_LANE: validate }
-      - uses: ./.github/actions/publish-lane-evidence
-        if: always()
-        with: { lane: validate }
-      - uses: ./.github/actions/publish-task-receipts
-        if: always()
+    steps: *source-unit-steps
 
   component-browser:
     name: Test Web (Browser)

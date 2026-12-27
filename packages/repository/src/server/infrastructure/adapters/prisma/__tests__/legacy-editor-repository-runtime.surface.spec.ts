@@ -163,7 +163,7 @@ describe('legacy editor/repository runtime surface', () => {
     );
     expect(coverageWorkflow).toContain('GOVERNED_COVERAGE_PROJECTS:');
     expect(coverageWorkflow).not.toMatch(/GOVERNED_COVERAGE_PROJECTS:\s*'[^']*\beditor\b[^']*'/);
-    expect(coverageWorkflow).toContain('domain-shared,goal,notification');
+    expect(coverageWorkflow).toMatch(/GOVERNED_COVERAGE_PROJECTS:\s*'[^']*\bgoal\b/);
   });
 
   it('ADR-031 and server-feature-shape audit exclude retired synthetic/editor packages (residual 184)', () => {

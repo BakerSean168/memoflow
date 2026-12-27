@@ -145,13 +145,19 @@ describe('production GitHub login callback wiring', () => {
   });
 
   it('keeps the login callback reachable on the Web host through the same-origin API proxy', () => {
-    const nginx = readFileSync(resolve(__dirname, '../../../../../../nginx.conf'), 'utf8');
+    const nginx = readFileSync(
+      resolve(__dirname, '../../../../../../docker/web/nginx.conf'),
+      'utf8',
+    );
     expect(nginx).toContain('location /api/ {');
     expect(nginx).toContain('proxy_pass $api_upstream;');
   });
 
   it('routes OAuth and OIDC discovery from the Web origin to the API instead of SPA fallback', () => {
-    const nginx = readFileSync(resolve(__dirname, '../../../../../../nginx.conf'), 'utf8');
+    const nginx = readFileSync(
+      resolve(__dirname, '../../../../../../docker/web/nginx.conf'),
+      'utf8',
+    );
     expect(nginx).toContain(
       'location ~ ^/\\.well-known/(oauth-authorization-server|openid-configuration)/api/auth$ {',
     );

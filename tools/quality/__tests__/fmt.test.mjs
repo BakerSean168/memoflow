@@ -16,8 +16,10 @@ function fixture() {
       encoding: 'utf8',
     });
   git(['init', '-q']);
-  writeFileSync(path.join(dir, '.oxfmtrc.json'), '{\n  "semi": true,\n  "singleQuote": true\n}\n');
-  writeFileSync(path.join(dir, '.prettierignore'), 'ignored-dir\n');
+  writeFileSync(
+    path.join(dir, '.oxfmtrc.json'),
+    '{\n  "semi": true,\n  "singleQuote": true,\n  "ignorePatterns": ["ignored-dir"]\n}\n',
+  );
   writeFileSync(path.join(dir, 'bad.ts'), 'export const x = "a"\n');
   writeFileSync(path.join(dir, 'good.ts'), "export const y = 'b';\n");
   mkdirSync(path.join(dir, 'ignored-dir'), { recursive: true });
@@ -40,7 +42,7 @@ test('fmt --all --check flags only the unformatted managed file and writes a rec
   assert.equal(receipt.kind, 'quality-fmt-receipt-v1');
   assert.equal(receipt.tool, 'oxfmt');
   assert.deepEqual(receipt.filesDifferent, ['bad.ts']);
-  assert.equal(receipt.skipped.unsupported, 2); // .prettierignore, note.txt
+  assert.equal(receipt.skipped.unsupported, 1); // note.txt
   assert.equal(receipt.skipped.ignored, 1); // ignored-dir/also-bad.ts
   assert.ok(receipt.digest);
 });

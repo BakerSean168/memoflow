@@ -2380,12 +2380,12 @@
       "decision": "retain",
       "behavior": "Trusted Web Origin URL、CORS 去重和 LOCAL_VALIDATION COOP Security Flag 规则",
       "assertionEvidence": ["deriveWebOrigin('http://oracle"],
-      "reason": "多数测试直接调用纯函数，其余检查部署 YAML 来源；不是全文件源码文本测试。 源码/代表性断言审查；不宣称实际数据库、外部服务或桌面运行凭证。",
+      "reason": "多数测试直接调用纯函数，其余检查部署 YAML、Web Nginx 代理和 API 配置接线；不依赖运行中的服务。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "476f0d545975c0bb25de8a9f5523d9a187a0c406c0ae4594bef1e65fd2b81c48"
+      "sourceSha256": "a12355695f0e00db1e1ca1ac85e4359a7fe3cc5ffff17145b62abc2ed780ee56"
     },
     {
       "path": "packages/account/src/server/infrastructure/__tests__/account-repositories.surface.spec.ts",

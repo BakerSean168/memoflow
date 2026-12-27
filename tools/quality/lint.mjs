@@ -52,14 +52,12 @@ const toolDir = path.dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = path.resolve(toolDir, '..', '..');
 
 const nxBin = () => path.join(workspaceRoot, 'node_modules', 'nx', 'dist', 'bin', 'nx.js');
-const oxlintBin = () =>
-  process.env.QUALITY_OXLINT_BIN ??
-  path.join(
-    workspaceRoot,
-    'node_modules',
-    '.bin',
-    process.platform === 'win32' ? 'oxlint.cmd' : 'oxlint',
-  );
+function runOxlint(execute, label, args, cwd) {
+  const override = process.env.QUALITY_OXLINT_BIN;
+  if (override) return execute(label, override, args, { cwd });
+  const cli = path.join(workspaceRoot, 'node_modules', 'oxlint', 'bin', 'oxlint');
+  return execute(label, process.execPath, [cli, ...args], { cwd });
+}
 const eslintBin = () =>
   process.env.QUALITY_ESLINT_BIN ??
   path.join(workspaceRoot, 'node_modules', 'eslint', 'bin', 'eslint.js');
@@ -138,7 +136,7 @@ export function planFileLint({
 } = {}) {
   root = path.resolve(root);
   const patterns = loadIgnorePatterns(root);
-  const plan = planFiles({ root, mode, base, head, files });
+  const plan = planFiles({ root, mode, base, head, files, patterns });
   const candidates = [...new Set(plan.checkable)].filter((file) =>
     existsSync(path.join(root, file)),
   );
@@ -212,7 +210,7 @@ export function planAffectedLint({
   let fallback = { triggered: false, reasons: [] };
   if (mode === 'affected') {
     const patterns = loadIgnorePatterns(root);
-    const plan = planFiles({ root, mode: 'changed', base, head });
+    const plan = planFiles({ root, mode: 'changed', base, head, patterns });
     const untracked = listUntrackedLintable(root, patterns);
     const reasons = detectFallback({
       skipped: plan.skipped,
@@ -380,7 +378,7 @@ export async function runFileLint({
 
   let code = 0;
   if (resolved.oxlintTargets.length) {
-    const ox = execute('Oxlint', oxlintBin(), resolved.oxlintTargets, { cwd: root });
+    const ox = runOxlint(execute, 'Oxlint', resolved.oxlintTargets, root);
     if (ox.status !== 0) code = ox.status ?? 1;
   }
   if (resolved.eslintTargets.length) {
@@ -570,9 +568,7 @@ export async function runFixLint({
 
   let code = 0;
   if (resolved.oxlintTargets.length) {
-    const ox = execute('Oxlint --fix', oxlintBin(), ['--fix', ...resolved.oxlintTargets], {
-      cwd: root,
-    });
+    const ox = runOxlint(execute, 'Oxlint --fix', ['--fix', ...resolved.oxlintTargets], root);
     if (ox.status !== 0) code = ox.status ?? 1;
   }
   if (resolved.eslintTargets.length) {

@@ -31,11 +31,14 @@ import {
 const policy = { moduleBoundaryOptions, boundaryAllowOverrides, boundaryDisabledFiles };
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const oxlint = path.join(root, 'node_modules', '.bin', 'oxlint');
+const oxlint = path.join(root, 'node_modules', 'oxlint', 'bin', 'oxlint');
 const eslint = path.join(root, 'node_modules', 'eslint', 'bin', 'eslint.js');
 // GitHub annotations omit the help text asserted by the parity probes.
 const runOx = (file) =>
-  spawnSync(oxlint, ['--quiet', '--format=default', file], { cwd: root, encoding: 'utf8' });
+  spawnSync(process.execPath, [oxlint, '--quiet', '--format=default', file], {
+    cwd: root,
+    encoding: 'utf8',
+  });
 const runEs = (file) =>
   spawnSync(process.execPath, [eslint, file], { cwd: root, encoding: 'utf8' });
 
@@ -437,7 +440,7 @@ test('file-level runner calls Oxlint first, then ESLint only on residual files',
     calls.map((call) => call.label),
     ['Oxlint', 'ESLint residual'],
   );
-  assert.deepEqual(calls[0].args, ['a.ts', 'b.vue']);
+  assert.deepEqual(calls[0].args, [oxlint, 'a.ts', 'b.vue']);
   assert.ok(calls[1].args.includes('b.vue'));
   assert.ok(!calls[1].args.includes('a.ts'), 'ESLint must not re-check non-residual files');
 });
@@ -792,7 +795,7 @@ test('fix lane runs Oxlint --fix first, then ESLint --fix only on residual files
     calls.map((call) => call.label),
     ['Oxlint --fix', 'ESLint --fix residual'],
   );
-  assert.deepEqual(calls[0].args, ['--fix', 'a.ts', 'b.vue']);
+  assert.deepEqual(calls[0].args, [oxlint, '--fix', 'a.ts', 'b.vue']);
   assert.ok(calls[1].args.includes('--fix'));
   assert.ok(calls[1].args.includes('b.vue'));
   assert.ok(!calls[1].args.includes('a.ts'), 'ESLint must not fix non-residual files');

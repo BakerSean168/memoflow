@@ -15,6 +15,7 @@
       "{workspaceRoot}/apps/**/*.config.{ts,mts,cts,js,mjs,cjs}",
       "{workspaceRoot}/packages/**/*.config.{ts,mts,cts,js,mjs,cjs}",
       "{workspaceRoot}/tools/build/**/*",
+      "{workspaceRoot}/tools/test/nx-test-system/**/*",
       "{workspaceRoot}/tools/ci/node-process-bootstrap.cjs",
       "{workspaceRoot}/apps/web/web-specialized-specs.mjs",
       "{workspaceRoot}/tools/test/system-v2/lib/web-shards.mjs",

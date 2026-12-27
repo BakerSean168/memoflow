@@ -1,6 +1,0 @@
-{
-  // Workspace packages publish their built declarations through the `types` export condition.
-  // Without the `@memoflow/source` custom condition, TypeScript resolves every workspace
-  // package through those published declarations instead of the source tree.
-  "extends": "./tsconfig.base.json"
-}

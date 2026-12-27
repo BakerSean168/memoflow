@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import ts from 'typescript';
+import YAML from 'yaml';
 import test from 'node:test';
 
 const read = (file) => readFile(file, 'utf8');
@@ -106,7 +107,6 @@ test('workspace-wide build and test configuration is a shared global input', asy
   for (const file of [
     'tsconfig.base.json',
     'tsconfig.workspace-src.json',
-    'tsconfig.workspace-dist.json',
     'vitest.shared.ts',
     'vitest.workspace-helpers.ts',
     'workspace-resolution.ts',
@@ -514,4 +514,87 @@ test('Unit/Contract aliases come from exact Nx execution configuration, not proj
     'task-workspace-contracts',
     'transport-contracts',
   ]);
+});
+
+test('root scripts and nightly coverage select existing Nx targets', async () => {
+  const { scripts } = JSON.parse(await read('package.json'));
+  const { plugins } = JSON.parse(await read('nx.json'));
+  const projects = await workspaceProjects();
+  const targets = new Map(projects.map(({ name, targets }) => [name, targets]));
+  const missing = [];
+  for (const [name, command] of Object.entries(scripts)) {
+    for (const [, project, target] of command.matchAll(/pnpm nx run ([\w-]+):([\w:-]+)/gu)) {
+      if (!targets.get(project)?.[target]) missing.push([name, project, target]);
+    }
+    const runMany = command.match(/pnpm nx run-many -t ([\w:-]+)/u);
+    if (!runMany) continue;
+    const target = runMany[1];
+    const selected = command.match(/--projects=([\w,-]+)/u)?.[1].split(',');
+    if (selected) {
+      for (const project of selected) {
+        if (!targets.get(project)?.[target]) missing.push([name, project, target]);
+      }
+    } else if (
+      !projects.some((p) => p.targets?.[target]) &&
+      !plugins.some((p) => p.options?.targetName === target)
+    ) {
+      missing.push([name, '*', target]);
+    }
+  }
+  const { jobs } = YAML.parse(await read('.github/workflows/nightly-audit.yml'));
+  for (const name of jobs.coverage.env.GOVERNED_COVERAGE_PROJECTS.split(',')) {
+    if (!targets.get(name)?.['test:coverage'])
+      missing.push(['nightly-audit', name, 'test:coverage']);
+  }
+  assert.deepEqual(missing, []);
+});
+
+test('governance caches include audit scripts, their configuration and runtime helpers', async () => {
+  const nx = JSON.parse(await read('nx.json'));
+  const root = JSON.parse(await read('project.json'));
+  const options = root.targets['governance-check'].options;
+  for (const command of options.commands) {
+    const script = command.split(' ')[1].slice(2);
+    assert.ok(hashesFile(nx, root, 'governance-check', script), script);
+  }
+  for (const file of [
+    'tools/test/failure-matrix.json',
+    'packages/task/package.json',
+    'tsconfig.workspace-paths.json',
+  ]) {
+    assert.ok(hashesFile(nx, root, 'governance-check', file), file);
+  }
+  assert.ok(hashesFile(nx, root, 'docs-check', 'apps/web/project.json'));
+  assert.ok(hashesFile(nx, root, 'test:governance', 'tools/runtime/load-profiles.mjs'));
+});
+
+test('explicit cross-project build dependencies still have an owner', async () => {
+  const projects = await workspaceProjects();
+  const owners = new Set(projects.filter((p) => p.targets?.build).map((p) => p.name));
+  const orphaned = [];
+  for (const { name, targets } of projects) {
+    for (const [target, config] of Object.entries(targets ?? {})) {
+      for (const dependency of config.dependsOn ?? []) {
+        if (typeof dependency !== 'string' || targets[dependency]) continue;
+        const owner = dependency.match(/^([\w-]+):build$/u)?.[1];
+        if (owner && !owners.has(owner)) orphaned.push([name, target, dependency]);
+      }
+    }
+  }
+  assert.deepEqual(orphaned, []);
+});
+
+test('test target sync preserves proxy inputs and both Scheduler coverage suites', async () => {
+  const projects = await workspaceProjects();
+  const api = projects.find((entry) => entry.name === 'api');
+  const scheduler = projects.find((entry) => entry.name === 'scheduler');
+  const nx = JSON.parse(await read('nx.json'));
+  assert.ok(hashesFile(nx, api, 'test', 'docker/web/nginx.conf'));
+  assert.deepEqual(
+    scheduler.targets['test:coverage'].options.commands.map(
+      ({ command }) => command.split('--config ')[1],
+    ),
+    ['vitest.config.ts --coverage', 'vitest.mappers.config.ts --coverage'],
+  );
+  execFileSync(process.execPath, ['tools/test/nx-test-system/check-targets.mjs', '--check']);
 });
