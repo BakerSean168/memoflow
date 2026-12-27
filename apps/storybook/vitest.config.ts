@@ -41,9 +41,9 @@ export default defineConfig({
           name: 'storybook',
           // Vitest 5 defaults `clearMocks` to true; keep the Vitest 4 semantics.
           clearMocks: false,
+          api: { host: '127.0.0.1', port: 63315 },
           browser: {
             enabled: true,
-            api: { host: '127.0.0.1', port: 63315 },
             provider: playwright({ contextOptions: { colorScheme: 'light' } }),
             headless: true,
             instances: [{ browser: 'chromium' }],
@@ -52,7 +52,7 @@ export default defineConfig({
           // Never turn off the optimizer, which breaks browser ESM interop.
           deps: {
             optimizer: {
-              web: {
+              client: {
                 enabled: true,
                 include: [
                   'storybook/test',

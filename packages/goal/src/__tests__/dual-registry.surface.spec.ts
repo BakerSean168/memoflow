@@ -47,14 +47,22 @@ import { describe, expect, it } from 'vitest';
       }
     });
 
-    it('integration vitest configs alias globalSetup to test-utils sole', () => {
-      for (const pkg of packages) {
+    it('domain integration suites use the shared setup with one worker', () => {
+      const config = readFileSync(
+        resolve(__dirname, '../../../../vitest.workspace-helpers.ts'),
+        'utf8',
+      );
+      expect(config).toContain('src/setup/integration-global-setup.ts');
+      expect(config).toContain('maxWorkers: 1');
+      for (const pkg of [...packages, 'notification', 'scheduler']) {
         const source = readFileSync(
           resolve(__dirname, `../../../${pkg}/vitest.integration.config.ts`),
           'utf8',
         );
-        expect(source, pkg).toContain('Residual 1037');
-        expect(source, pkg).toContain('../test-utils/src/setup/integration-global-setup.ts');
+        expect(source, pkg).toContain('../../vitest.workspace-helpers.ts');
+        expect(source, pkg).toContain(
+          'createDomainIntegrationConfig(import.meta.dirname, createIntegrationTestEnv())',
+        );
         expect(source, pkg).not.toContain('./src/__tests__/integration-global-setup.ts');
       }
     });
