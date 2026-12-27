@@ -52,7 +52,7 @@ const args = useNetworkNamespace
 console.log(
   '[Storybook Browser] Vitest + Playwright Chromium; ' +
     (useNetworkNamespace ? 'WSL user/network namespace (loopback only)' : 'host network') +
-    '; 4 suites / 17 interactions required.',
+    '; 5 suites / 17 interactions required.',
 );
 if (useNetworkNamespace) {
   console.log(
@@ -84,7 +84,7 @@ if (exit !== 0) {
 
 const report = JSON.parse(readFileSync(results, 'utf8'));
 assert.equal(report.success, true, 'Vitest JSON report must succeed');
-assert.equal(report.numPassedTestSuites, 4, 'Four audited Story files are required');
+assert.equal(report.numPassedTestSuites, 5, 'Five audited Story files are required');
 assert.equal(report.numTotalTests, 17, 'Do not silently lose audited Story interactions');
 assert.equal(report.numPassedTests, 17, 'All seventeen interactions must pass');
 assert.equal(report.numFailedTests, 0, 'No failing tests allowed');
@@ -97,5 +97,5 @@ assert.equal(ids.length, 17);
 assert.equal(new Set(ids).size, 17, 'Story IDs must be unique');
 assert.ok(ids.every(Boolean), 'Storybook addon must link every result to a Story ID');
 console.log(
-  '[Storybook Browser] PASS: 4/4 Story files, 17/17 interactions, no skipped or todo tests.',
+  '[Storybook Browser] PASS: 5/5 Story files, 17/17 interactions, no skipped or todo tests.',
 );

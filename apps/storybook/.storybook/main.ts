@@ -11,9 +11,10 @@ import {
 const workspace = path.resolve(import.meta.dirname, '../../..');
 
 // Storybook UI exposes the full catalog. The Vitest browser project owns only
-// the four audited interaction suites (17 stories); loading every draft story
+// the audited interaction suites; loading every draft story
 // in a test browser also loads unverified deep application imports.
 const browserTestStories = [
+  '../../../apps/web/src/BrowserT3.stories.ts',
   '../../../apps/web/src/auth/WebAuthView.stories.ts',
   '../../../packages/goal-ui/src/components/dialogs/GoalDialog.stories.ts',
   '../../../packages/task-ui/src/components/TaskPlanForm/TaskPlanForm.stories.ts',
@@ -34,6 +35,7 @@ const config: StorybookConfig = {
         '../../../packages/routine-ui/src/**/*.stories.@(js|jsx|ts|tsx|vue)',
         '../../../packages/schedule-ui/src/**/*.stories.@(js|jsx|ts|tsx|vue)',
         '../../../apps/web/src/auth/*.stories.ts',
+        '../../../apps/web/src/BrowserT3.stories.ts',
       ],
   addons: ['@storybook/addon-docs', '@storybook/addon-vitest'],
   framework: { name: '@storybook/vue3-vite', options: {} },
