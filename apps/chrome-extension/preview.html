@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>MemoFlow 捕获预览（隔离 fixture）</title>
+    <link rel="stylesheet" href="preview.css" />
+  </head>
+  <body>
+    <header>
+      <strong>知行 MemoFlow · 扩展预览</strong>
+      <span class="badge">隔离 fixture · 不连接真实 Profile</span>
+    </header>
+    <main>
+      <section>
+        <h1>捕获预览</h1>
+        <p id="fixtureNote">
+          仅使用隔离内存演示服务，请勿输入真实敏感信息。服务停止或离线时不会保存。
+        </p>
+        <p id="restrictedText" class="warning" hidden></p>
+        <div class="target">
+          <div>设备 <b id="deviceName"></b></div>
+          <div>连接状态 <b id="connectionStatus"></b></div>
+          <label>目标 Profile<select id="profileSelect" aria-label="目标 Profile"></select></label>
+          <p id="reconfirmNote" class="warning" hidden>
+            目标或授权已变化，未完成操作须重新确认目标后再保存。
+          </p>
+          <div class="actions">
+            <button type="button" id="connectButton">确认目标并连接</button>
+            <button type="button" id="disconnectButton" hidden>断开并撤销</button>
+          </div>
+        </div>
+        <div id="errorBox" class="error" role="alert" hidden>
+          <strong id="errorTitle"></strong>
+          <p id="errorHint"></p>
+          <p id="errorPolicy"></p>
+        </div>
+        <form id="draftForm">
+          <div class="grid">
+            <label>保存类型<select id="typeSelect" aria-label="保存类型"></select></label>
+            <label>目标项目<select id="projectSelect" aria-label="目标项目"></select></label>
+            <label class="wide"
+              >标题 / 名称<input id="nameInput" maxlength="160" aria-label="标题 / 名称"
+            /></label>
+            <label class="wide"
+              >来源链接<input id="sourceInput" maxlength="2048" aria-label="来源链接"
+            /></label>
+            <p id="urlNotice" class="wide notice"></p>
+            <label class="wide"
+              >内容 / 选区<textarea
+                id="descriptionInput"
+                rows="6"
+                maxlength="8000"
+                aria-label="内容 / 选区"
+              ></textarea>
+            </label>
+          </div>
+          <div id="dedupeHint" class="warning" hidden></div>
+          <div class="actions">
+            <button type="button" id="saveButton" class="primary">确认保存</button>
+            <button type="button" id="retryButton" hidden>检查回执并重试</button>
+            <button type="button" id="editButton" hidden>修改内容</button>
+            <button type="button" id="cancelButton">取消</button>
+          </div>
+        </form>
+        <div id="preview">
+          <h2>实际发送字段</h2>
+          <dl id="fieldList"></dl>
+        </div>
+        <div id="receipt" class="receipt" hidden>
+          <h2>保存回执</h2>
+          <p id="receiptText"></p>
+          <div class="actions">
+            <button type="button" id="openResultButton" class="primary">打开业务链接</button>
+          </div>
+          <code id="resultLink"></code>
+        </div>
+        <p id="notice" class="notice" role="status"></p>
+      </section>
+
+      <section>
+        <h2>已保存项目</h2>
+        <p id="collectionEmpty">连接后可查看当前 Profile 的示例记录。</p>
+        <ul id="itemList"></ul>
+      </section>
+
+      <section>
+        <h2>项目现场（可选权限：tabs + tabGroups）</h2>
+        <p>
+          仅在点击按钮时请求可选权限并读取当前窗口标签；拒绝不影响基础选区捕获与保存。不扫描后台历史。
+        </p>
+        <div class="actions">
+          <button type="button" id="captureGroupsButton">读取当前标签组…</button>
+        </div>
+        <p id="groupNotice" class="notice" role="status"></p>
+        <div id="groupPreviews"></div>
+        <div id="groupEditor" hidden>
+          <h3>标签组预览</h3>
+          <label>分组名称<input id="groupNameInput" maxlength="160" aria-label="分组名称" /></label>
+          <label
+            >目标项目<select id="groupProjectSelect" aria-label="标签组目标项目"></select
+          ></label>
+          <ol id="groupPages"></ol>
+          <p id="groupExcluded" class="notice"></p>
+          <div class="actions">
+            <button type="button" id="saveGroupButton" class="primary">保存此标签组</button>
+            <button type="button" id="retryGroupButton" hidden>检查回执并重试</button>
+          </div>
+          <p id="groupReceipt" class="receipt" hidden></p>
+          <div id="groupReceiptActions" class="actions" hidden>
+            <button type="button" id="openGroupResultButton" class="primary">打开回执链接</button>
+          </div>
+        </div>
+        <div id="restorePanel" class="restore" hidden>
+          <h3>恢复预览</h3>
+          <p>
+            只打开勾选且尚未打开的页面；不会自动关闭原标签，也不恢复表单、登录状态或网页 JS 内存。
+          </p>
+          <ul id="restoreList"></ul>
+          <p id="restoreExcluded" class="notice"></p>
+          <div class="actions">
+            <button type="button" id="confirmRestoreButton" class="primary">恢复所选子集</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>安全边界（本原型）</h2>
+        <ul class="boundaries">
+          <li>不直连数据库，不持有全权 MCP / T3 / 云端凭据，不读取或复制 Cookie。</li>
+          <li>网页内容仅作为待确认数据展示，不会作为 Agent 指令执行。</li>
+          <li>仅在用户触发按钮或右键菜单时读取当前页面/选区；默认排除隐身上下文。</li>
+          <li>拒绝浏览器内部页、扩展商店和危险协议；URL 查询参数与片段默认排除。</li>
+          <li>写入经受限回环适配器校验扩展 Origin、目标 Profile、权限与操作标识。</li>
+        </ul>
+      </section>
+    </main>
+    <script type="module" src="preview.js"></script>
+  </body>
+</html>

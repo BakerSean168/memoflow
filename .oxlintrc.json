@@ -1014,17 +1014,6 @@
     },
     {
       "files": [
-        "**/eslint.config.{js,mjs,cjs,ts,mts,cts}",
-        "**/tsup.config.{js,mjs,cjs,ts,mts,cts}",
-        "**/vite.config.{js,mjs,cjs,ts,mts,cts}",
-        "**/vitest*.config.{js,mjs,cjs,ts,mts,cts}"
-      ],
-      "rules": {
-        "@nx/enforce-module-boundaries": "off"
-      }
-    },
-    {
-      "files": [
         "**/__tests__/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}",
         "**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}",
         "**/src/test/**/*.{js,mjs,cjs,ts,mts,cts,jsx,tsx}",
@@ -1602,6 +1591,19 @@
       ],
       "rules": {
         "product-time/no-private-format": "off"
+      }
+    },
+    {
+      "files": [
+        "**/eslint.config.{js,mjs,cjs,ts,mts,cts}",
+        "**/tsup.config.{js,mjs,cjs,ts,mts,cts}",
+        "**/vite.config.{js,mjs,cjs,ts,mts,cts}",
+        "**/vitest*.config.{js,mjs,cjs,ts,mts,cts}",
+        "apps/chrome-extension/**",
+        "apps/web/src/vite.config.spec.ts"
+      ],
+      "rules": {
+        "@nx/enforce-module-boundaries": "off"
       }
     }
   ],

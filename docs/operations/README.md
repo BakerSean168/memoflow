@@ -6,6 +6,7 @@ Procedures to operate or change MemoFlow. Read the relevant runbook only when ne
 - [Local and CI testing](./testing.md)
 - [Runtime environments and ports](./runtime.md)
 - [Local Docker validation](./local-docker.md)
+- [Chrome extension prototype (isolated fixture)](./chrome-extension-fixture.md)
 - [Release](./release.md)
 - [Deployment](./deployment.md)
 - [Observability](./observability.md)
