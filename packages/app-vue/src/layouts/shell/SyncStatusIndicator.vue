@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
-import { AlertTriangle, Cloud, CloudOff, RefreshCw } from '@lucide/vue';
+import { AlertTriangle, Cloud, CloudOff, LogIn, RefreshCw } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { Button, Popover, PopoverContent, PopoverTrigger } from '@memoflow/ui-vue-shadcn';
 import type { DesktopSyncSnapshotDTO, ProfileCloudState } from '@memoflow/desktop-contracts';
@@ -20,6 +20,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   (e: 'connect-cloud'): void;
+  (e: 'reauthenticate'): void;
   (e: 'request-avatar-refresh'): void;
   (e: 'dismiss-avatar-alignment'): void;
 }>();
@@ -71,6 +72,8 @@ const tooltip = computed(() => {
     ? t('shell.sync.tooltip.synced', { time: lastSyncedText.value })
     : t('shell.sync.tooltip.syncedNoTime');
 });
+
+const needsReauth = computed(() => props.cloudState === 'REAUTH_REQUIRED');
 
 const errorCategoryText = computed(() => {
   if (props.cloudState === 'ACCOUNT_CLOSED') return t('shell.sync.error.accountClosed');
@@ -230,6 +233,14 @@ onBeforeUnmount(() => {
           {{ t('shell.sync.errorLabel') }}：{{ errorCategoryText }}
         </p>
 
+        <p
+          v-if="needsReauth"
+          class="rounded-md bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive"
+          data-testid="sync-status-reauth-note"
+        >
+          {{ t('shell.sync.reauthNote') }}
+        </p>
+
         <template v-if="hasDetails">
           <div v-if="presentation.profileItems.length > 0" class="space-y-1.5">
             <p class="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -330,6 +341,17 @@ onBeforeUnmount(() => {
         </div>
 
         <Button
+          v-if="needsReauth"
+          type="button"
+          class="flex w-full items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-medium"
+          data-testid="sync-status-reauthenticate"
+          @click="emit('reauthenticate')"
+        >
+          <LogIn class="h-3.5 w-3.5" aria-hidden="true" />
+          {{ t('shell.account.reauthenticate') }}
+        </Button>
+        <Button
+          v-else
           type="button"
           variant="outline"
           class="flex w-full items-center justify-center gap-1.5 rounded-md border-primary/30 bg-primary/10 px-2 py-1.5 text-[11px] font-medium text-primary hover:bg-primary/15"

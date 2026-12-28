@@ -197,6 +197,7 @@ export default {
     },
     errorLabel: '异常',
     offlineNote: '服务器不可达，已存本地，联网后自动同步',
+    reauthNote: '登录状态已失效，重新登录后才能继续同步。本地档案不受影响。',
     alignedNotice: '已按云端较新版本对齐（{time}）',
     dismissAligned: '知道了',
     syncNow: '立即同步',
