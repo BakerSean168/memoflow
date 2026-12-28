@@ -96,3 +96,28 @@ flowchart LR
 ### 打包、升级和回退
 
 按 OS/架构单独封装签名的 Node、原生模块、PowerSync worker、锁定的 T3 运行时及兼容清单。桌面可随包携带，独立安装无需 Electron。核对构建、协议与 schema 可读写范围。更新先停写排空、备份并验证可恢复，再原子换包。健康检查失败先停新实例并确认锁和子树释放，再切回旧包和进程内装配。若已写不兼容格式则阻止自动回退，保留新副本，显式恢复，禁止用旧备份静默覆盖新写入。
+
+## 无界面验证
+
+在仓库根目录用 Node 24.22.1、pnpm 11.20.0 安装锁定依赖后运行。只执行第一条即可复核任务路径，无需 Electron、显示器或登录。第二组要求在隔离构建副本准备好锁定的 T3 依赖和产物。
+
+```bash
+node tools/runtime/local-server-eval/run.mjs
+
+# T3 标准构建入口（需要足够内存），再单跑现有受控用例
+node tools/runtime/t3/prepare.mjs
+MEMOFLOW_T3_SMOKE=1 pnpm exec vitest run --config apps/desktop/vitest.config.ts \
+  t3-business-tools.spec.ts --maxWorkers=1 -t 'exercises the packaged T3 MCP toolkit'
+```
+
+[运行器](../../../tools/runtime/local-server-eval/run.mjs)临时打包，不注册产品入口。子进程仅使用新建的随机工作目录，父进程经 IPC 传入随机密码、身份及一次性解锁票据。结束删除临时目录和 bundle。没有读取现有 Profile 的参数。移除该目录即可撤回原型。
+
+| 验证面                                                                | 观察和断言                                                                                                                                                                                                                                                                                                                  | 证据边界                                                                                                                                                                    |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [所有权和解锁](../../../tools/runtime/local-server-eval/owner.mjs)    | 同目录双进程争用独立 SQLite 文件的 BEGIN EXCLUSIVE，1 成功、1 busy。另一目录指定已占端口失败。真实 ProfilePasswordStore 创建凭据并解包，锁定清钥后旧读写令牌和解锁票据失效                                                                                                                                                  | 临时目录即所有权边界，身份与 Profile 一对一。未接生产发现、跨版本互斥、密钥环或数据库加密                                                                                   |
+| 传输与隔离                                                            | 真回环 HTTP。错误 Host、null Origin、错 Profile、只读写入返回 403，错版本 409，未知凭据 401，未知动作 404。第二个 Profile 不接受第一套令牌，任务、调度与调用均为空                                                                                                                                                          | 父进程为信任根，只发两种作用域。尚无外部配对、事件补发、通用取消和令牌续期                                                                                                  |
+| [任务与持久化](../../../tools/runtime/local-server-eval/business.mjs) | 真实 @powersync/node worker、PowerSyncAppSchema、Task 模块、移动离线控制器及 PowerSync 仓储。并发两次相同创建返回同 ID，断开后新 TCP 连接读回。完成后 SIGKILL 重开，重试同命令及有序重启后均为 1 条                                                                                                                         | 仅一个固定任务，以串行队列及查已有任务去重。未验证任意请求幂等、任务与计划跨事务崩溃、云同步和 outbox 投递                                                                  |
+| 调度与退出                                                            | 手工写入一次 invocation，真实 ScheduledInvocationQueue、NodeTimer、PowerSync claim 和 attempt。客户端断开期间到期，重开后 1 个 succeeded、1 条成功 attempt、1 条处理器追加记录。管理管道断开与主动停止均正常退出且回环端口拒连                                                                                              | UTC、无云对端、计数处理器为替身。没有自动提醒投影、系统通知、执行中断电或带 T3 子树的孤儿恢复                                                                               |
+| T3 与 MCP（独立实验）                                                 | 已有 [smoke](../../../tools/runtime/t3/smoke.mjs) 与 [业务探针](../../../tools/runtime/t3/business-probe.mjs) 定向用例 1 通过。匿名 /mcp 在发现前 401。T3 向受控 ACP 提供 MCP stdio，Goal 拒绝创建、批准创建、更新及读回，行数依次 0/1/1。真实 T3 完成一轮、归档恢复、关闭，切 B 不见 A 线程，再开 A 恢复 SQLite 与环境身份 | 上游 mock Agent、脚本确认、活动状态与内存 SQLite 业务夹具。真实 T3 Server、工具宿主和 Goal 操作。没有外部 OAuth 授权成功链、真实模型、与任务进程共用 Profile 或锁定联动证据 |
+
+T3 使用 gitlink `27fcf0245`、Node 26.14.0、pnpm 12.26.0。N100 构建上游 Web 时耗尽 4 GiB swap，停止构建。实测在隔离副本用仓库 pack-server.mjs、stageServer 的依赖复制及 build.mjs 的适配器打包步骤，省略 Web 构建、复制和 client/index.html 存在性检查。未改上游代码。仅复制服务产物到缺少上游依赖的工作区时 ACP 报 `no probe output`，改在已安装锁定依赖的副本执行通过。该副本基于 `916ce1055`，与 `5b1cfc050` 的上述 T3 脚本、gitlink 及业务用例相同。此结果不验证 Web 资产或发布包。
