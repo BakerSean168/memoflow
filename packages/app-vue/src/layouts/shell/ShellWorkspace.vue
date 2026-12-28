@@ -84,6 +84,7 @@ const props = defineProps<{
   onRequestAvatarRefresh: () => void;
   onDismissAvatarAlignment: () => void;
   onOpenCloudConnection: () => void;
+  onReauthenticateCloud: () => void;
   onOpenSettings: () => void;
   onAddAccount: () => void;
   onSwitchProfile: (profileId: string) => void;
@@ -215,6 +216,7 @@ function tabScope(id: string): Component {
             @request-avatar-refresh="onRequestAvatarRefresh"
             @dismiss-avatar-alignment="onDismissAvatarAlignment"
             @connect-cloud="onOpenCloudConnection"
+            @reauthenticate="onReauthenticateCloud"
           />
           <Button
             variant="ghost"

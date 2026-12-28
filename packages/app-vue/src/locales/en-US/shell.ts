@@ -203,6 +203,8 @@ export default {
     },
     errorLabel: 'Error',
     offlineNote: 'Server unreachable; changes are stored locally and will sync when online',
+    reauthNote:
+      'Sign-in has expired. Reauthenticate to resume sync. Your local profile is unaffected.',
     alignedNotice: 'Aligned with a newer cloud version ({time})',
     dismissAligned: 'Got it',
     syncNow: 'Sync now',

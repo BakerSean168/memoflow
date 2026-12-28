@@ -103,6 +103,10 @@ function handleToggleWorkspaceFocus(): void {
 // ── 用户 / 账户入口（顶部账户菜单，§9；投影/动作在 useShellAccountSurface） ──
 const cloudConnectionOpen = ref(false);
 const cloudConnectionIntent = ref<'add_account' | 'reauthenticate'>('add_account');
+function reauthenticateCloud(): void {
+  cloudConnectionIntent.value = 'reauthenticate';
+  cloudConnectionOpen.value = true;
+}
 const {
   desktopAccess,
   desktopProfiles,
@@ -296,6 +300,7 @@ onBeforeUnmount(() => stopShortcuts());
     :on-request-avatar-refresh="() => void refreshAccountAvatar()"
     :on-dismiss-avatar-alignment="dismissCloudAlignment"
     :on-open-cloud-connection="openCloudConnection"
+    :on-reauthenticate-cloud="reauthenticateCloud"
     :on-open-settings="() => openSettings()"
     :on-add-account="addMenuAccount"
     :on-switch-profile="switchProfile"

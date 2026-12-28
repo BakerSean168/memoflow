@@ -14,14 +14,16 @@ import zhShell from '../../locales/zh-CN/shell';
 
 installShellTestCleanup();
 
-const i18n = createI18n({
-  legacy: false,
-  locale: 'en-US',
-  messages: {
-    'en-US': { shell: enShell },
-    'zh-CN': { shell: zhShell },
-  },
-});
+function createTestI18n(locale: 'en-US' | 'zh-CN' = 'en-US') {
+  return createI18n({
+    legacy: false,
+    locale,
+    messages: {
+      'en-US': { shell: enShell },
+      'zh-CN': { shell: zhShell },
+    },
+  });
+}
 
 const popoverStubs = {
   Popover: {
@@ -94,6 +96,7 @@ function mountIndicator(
     cloudState?: ProfileCloudState;
     avatarPending?: boolean;
     avatarAlignedAt?: number | null;
+    locale?: 'en-US' | 'zh-CN';
   } = {},
 ) {
   const harness = createService(options.snapshot ?? snapshot());
@@ -107,7 +110,7 @@ function mountIndicator(
         avatarAlignedAt: options.avatarAlignedAt ?? null,
       },
       global: {
-        plugins: [i18n],
+        plugins: [createTestI18n(options.locale)],
         provide: {
           ...(options.service === null
             ? {}
@@ -272,5 +275,102 @@ describe('SyncStatusIndicator', () => {
 
     await wrapper.get('[data-testid="sync-status-dismiss-aligned"]').trigger('click');
     expect(wrapper.emitted('dismiss-avatar-alignment')).toHaveLength(1);
+  });
+
+  it('guides re-authentication when the cloud state requires reauth', async () => {
+    const { wrapper, harness } = mountIndicator({ cloudState: 'REAUTH_REQUIRED' });
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="sync-status-indicator"]').attributes('data-state')).toBe(
+      'error',
+    );
+    expect(wrapper.find('[data-testid="sync-status-alert-dot"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="sync-status-error"]').text()).toContain('Sign-in expired');
+    expect(wrapper.get('[data-testid="sync-status-reauth-note"]').text()).toContain(
+      'Sign-in has expired. Reauthenticate to resume sync.',
+    );
+    expect(wrapper.find('[data-testid="sync-status-sync-now"]').exists()).toBe(false);
+
+    const button = wrapper.get('[data-testid="sync-status-reauthenticate"]');
+    expect(button.text()).toContain('Reauthenticate this account');
+
+    await button.trigger('click');
+    expect(wrapper.emitted('reauthenticate')).toHaveLength(1);
+    expect(harness.service.syncNow).not.toHaveBeenCalled();
+  });
+
+  it('renders the re-authentication guidance in the active locale', async () => {
+    const { wrapper } = mountIndicator({ cloudState: 'REAUTH_REQUIRED', locale: 'zh-CN' });
+    await flushPromises();
+
+    expect(wrapper.get('[data-testid="sync-status-reauth-note"]').text()).toContain(
+      '登录状态已失效，重新登录后才能继续同步。',
+    );
+    expect(wrapper.get('[data-testid="sync-status-reauthenticate"]').text()).toContain(
+      '重新认证此账号',
+    );
+  });
+
+  it('returns to retry sync once re-authentication restores the cloud state', async () => {
+    const { wrapper, harness } = mountIndicator({ cloudState: 'REAUTH_REQUIRED' });
+    await flushPromises();
+
+    await wrapper.get('[data-testid="sync-status-reauthenticate"]').trigger('click');
+    await wrapper.setProps({ cloudState: 'ONLINE' });
+    harness.emit(snapshot({ business: { phase: 'synced', errorCategory: null } }));
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="sync-status-reauth-note"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="sync-status-reauthenticate"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="sync-status-sync-now"]').trigger('click');
+    await flushPromises();
+    expect(harness.service.syncNow).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the local profile and retry entry when re-authentication is cancelled or fails', async () => {
+    const { wrapper, harness } = mountIndicator({ cloudState: 'REAUTH_REQUIRED' });
+    await flushPromises();
+
+    await wrapper.get('[data-testid="sync-status-reauthenticate"]').trigger('click');
+    await flushPromises();
+
+    // The dialog closing without a state change leaves the profile and retry entry intact.
+    expect(wrapper.get('[data-testid="sync-status-reauth-note"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="sync-status-reauthenticate"]').isVisible()).toBe(true);
+    expect(harness.service.syncNow).not.toHaveBeenCalled();
+  });
+
+  it('keeps retrying sync for offline and network failures without asking to sign in again', async () => {
+    const offline = mountIndicator({ cloudState: 'OFFLINE' });
+    await flushPromises();
+    expect(offline.wrapper.find('[data-testid="sync-status-reauthenticate"]').exists()).toBe(false);
+    expect(offline.wrapper.find('[data-testid="sync-status-reauth-note"]').exists()).toBe(false);
+    await offline.wrapper.get('[data-testid="sync-status-sync-now"]').trigger('click');
+    await flushPromises();
+    expect(offline.harness.service.syncNow).toHaveBeenCalledOnce();
+
+    const network = mountIndicator({
+      snapshot: snapshot({ business: { phase: 'download_error', errorCategory: 'network' } }),
+    });
+    await flushPromises();
+    expect(
+      network.wrapper.get('[data-testid="sync-status-indicator"]').attributes('data-state'),
+    ).toBe('offline');
+    expect(network.wrapper.find('[data-testid="sync-status-reauthenticate"]').exists()).toBe(false);
+    await network.wrapper.get('[data-testid="sync-status-sync-now"]').trigger('click');
+    await flushPromises();
+    expect(network.harness.service.syncNow).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the closed-account state disabled without a re-authentication action', async () => {
+    const { wrapper, harness } = mountIndicator({ cloudState: 'ACCOUNT_CLOSED' });
+    await flushPromises();
+
+    expect(wrapper.find('[data-testid="sync-status-reauthenticate"]').exists()).toBe(false);
+    expect(
+      wrapper.get('[data-testid="sync-status-sync-now"]').attributes('disabled'),
+    ).toBeDefined();
+    await wrapper.get('[data-testid="sync-status-sync-now"]').trigger('click');
+    expect(harness.service.syncNow).not.toHaveBeenCalled();
   });
 });
