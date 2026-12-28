@@ -4,10 +4,56 @@ import { endpoint, failure, requestSchema, type Reply, type Task } from './src/l
 
 type Grant = { client: string; expires: number };
 
-// One instance, one synthetic Profile, fixed list/rename scopes. No desktop or cloud credentials.
-export function createFixture() {
+// Each listener and Profile generation owns a separate set of short-lived grants.
+export function createGrants() {
   const tickets = new Map<string, Grant>();
   const sessions = new Map<string, Grant>();
+
+  return {
+    authorize(
+      req: { requestId: string; client: string } & (
+        | { method: 'confirm' }
+        | { method: 'exchange'; ticket: string }
+        | { method: string; session: string }
+      ),
+      now: number,
+    ) {
+      const { client, requestId } = req;
+      for (const grants of [tickets, sessions]) {
+        for (const [key, grant] of grants) if (grant.expires <= now) grants.delete(key);
+      }
+
+      if (!('session' in req) && req.method === 'confirm') {
+        const ticket = randomUUID();
+        tickets.set(ticket, { client, expires: now + 15000 });
+        return { kind: 'ticket', requestId, ticket } as const;
+      }
+      if ('ticket' in req) {
+        const grant = tickets.get(req.ticket);
+        tickets.delete(req.ticket);
+        if (grant?.client !== client) return failure(requestId, 'denied');
+        const session = randomUUID();
+        sessions.set(session, { client, expires: now + 15 * 60_000 });
+        return { kind: 'session', requestId, session } as const;
+      }
+
+      if (sessions.get(req.session)?.client !== client) return failure(requestId, 'denied');
+
+      return null;
+    },
+    disconnect(session: string) {
+      sessions.delete(session);
+    },
+    revoke() {
+      tickets.clear();
+      sessions.clear();
+    },
+  };
+}
+
+// One instance, one synthetic Profile, fixed list/rename scopes. No desktop or cloud credentials.
+export function createFixture() {
+  const grants = createGrants();
   const writes = new Map<string, string>();
   const tasks: Task[] = ['确认周末的火车时刻', '整理徒步路线', '预订山间小屋'].map((name) => ({
     id: randomUUID(),
@@ -20,29 +66,13 @@ export function createFixture() {
     const parsed = requestSchema.safeParse(input);
     if (!parsed.success) return failure(randomUUID(), 'invalid');
     const req = parsed.data;
-    const { requestId, client } = req;
+    const { requestId } = req;
     const now = Date.now();
     if (req.version !== 1) return failure(requestId, 'incompatible');
     if (now < lockedUntil) return failure(requestId, 'locked');
-    for (const grants of [tickets, sessions]) {
-      for (const [key, grant] of grants) if (grant.expires <= now) grants.delete(key);
-    }
-
-    if (req.method === 'confirm') {
-      const ticket = randomUUID();
-      tickets.set(ticket, { client, expires: now + 15000 });
-      return { kind: 'ticket', requestId, ticket };
-    }
-    if (req.method === 'exchange') {
-      const grant = tickets.get(req.ticket);
-      tickets.delete(req.ticket);
-      if (grant?.client !== client) return failure(requestId, 'denied');
-      const session = randomUUID();
-      sessions.set(session, { client, expires: now + 15 * 60_000 });
-      return { kind: 'session', requestId, session };
-    }
-
-    if (sessions.get(req.session)?.client !== client) return failure(requestId, 'denied');
+    const reply = grants.authorize(req, now);
+    if (reply) return reply;
+    if (!('session' in req)) return failure(requestId, 'denied');
     const snapshot = (committed: boolean): Reply => ({
       kind: 'snapshot',
       requestId,
@@ -51,14 +81,13 @@ export function createFixture() {
     });
     switch (req.method) {
       case 'disconnect':
-        sessions.delete(req.session);
+        grants.disconnect(req.session);
         return { kind: 'disconnected', requestId };
       case 'fixture.fail':
         if (req.fault === 'locked' || req.fault === 'denied') {
-          tickets.clear();
-          sessions.clear();
+          grants.revoke();
           if (req.fault === 'locked') lockedUntil = now + 10000;
-        } else sessions.delete(req.session);
+        } else grants.disconnect(req.session);
         return failure(requestId, req.fault);
       case 'tasks.list':
         return snapshot(!!req.receipt && writes.has(req.receipt));
