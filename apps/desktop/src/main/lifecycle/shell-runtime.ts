@@ -34,6 +34,7 @@ import { MobilePairingPreference } from '../profile/mobile-pairing-preference';
 import { registerProfileAvatarIpc } from '../profile/profile-avatar-ipc';
 import { registerCloudAuthIpc } from '../profile/cloud-auth-ipc';
 import { registerT3ProfileIpc } from '../ipc/t3-profile-ipc';
+import { registerWebPanelIpc } from '../ipc/web-panel-ipc';
 import { registerMobilePairingIpc } from '../ipc/mobile-pairing-ipc';
 import { registerExternalAgentIpc } from '../profile/external-agent-ipc';
 import { CloudSessionStore } from '../profile/cloud-session-store';
@@ -304,6 +305,9 @@ export async function initializeShellRuntime(
     () => (windowManager.canNavigateToMainWindow() ? windowManager.getMainWindow() : null),
     { performance: deps.performanceSettings },
   );
+  const webPanelIpc = registerWebPanelIpc(profileRuntimeManager, () =>
+    windowManager.canNavigateToMainWindow() ? windowManager.getMainWindow() : null,
+  );
   windowManager.setSleepGuard(() => t3ProfileIpc.canHibernate());
   registerMobilePairingIpc(profileRuntimeManager, () =>
     windowManager.canNavigateToMainWindow() ? windowManager.getMainWindow() : null,
@@ -387,6 +391,7 @@ export async function initializeShellRuntime(
         mainRuntime.notification?.clearPresentation();
         active.interventionWindowController = null;
         active.focusWindowController = null;
+        webPanelIpc.dispose();
       },
     };
   });

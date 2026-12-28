@@ -30,3 +30,11 @@ export {
   type SettingsSectionNavigation,
   type SettingsSectionRegistry,
 } from './settings-section-registry';
+export {
+  requestExternalUrlOpen,
+  requestWebPanelOpen,
+  WEB_PANEL_EXTERNAL_EVENT,
+  WEB_PANEL_OPEN_EVENT,
+  type WebPanelOpenDetail,
+  type WebPanelSource,
+} from './web-panel-host';

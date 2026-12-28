@@ -31,6 +31,7 @@ import {
   TaskChannels,
   TaskWorkspaceChannels,
   WindowChannels,
+  WebPanelChannels,
   PluginChannels,
 } from '@memoflow/desktop-contracts';
 
@@ -103,6 +104,7 @@ export const ALLOWED_CHANNELS = [
   ...SUPPORTED_REPOSITORY_CHANNELS,
   ...Object.values(SettingChannels),
   ...Object.values(WindowChannels),
+  ...Object.values(WebPanelChannels),
   AIChannels.T3_VIEW,
   AIChannels.ANALYTICS_QUERY,
   AIChannels.EVALUATION_OVERVIEW_GET,

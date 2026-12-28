@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useT3References } from './useT3References';
+import { WEB_PANEL_HOST_KEY, useWebPanelHost } from './useWebPanelHost';
 import T3Surface from './T3Surface.vue';
 import { DesktopProfileImportChannels, WindowChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
@@ -61,6 +62,7 @@ provide(GoalSurfaceStatusSinkKey, {
 provide(GoalSurfaceLeaveGuardKey, (t, to) => canLeaveBusinessSurface(t, to));
 provideTaskNativeSurface();
 useNativeBusinessPanelBridge(goalNativeSurface);
+provide(WEB_PANEL_HOST_KEY, useWebPanelHost());
 
 // ── 宿主环境（沿 isDesktopEnvironment 分支模式，V2 决策 #6） ──
 // Residual 913: detect via hasDesktopAuthApi (no electronAPI unknown cast dual).

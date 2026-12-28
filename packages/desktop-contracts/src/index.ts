@@ -177,3 +177,4 @@ export * from './mobile-pairing';
 export * from './desktop-startup';
 export * from './desktop-performance';
 export * from './system-memory';
+export * from './web-panel';
