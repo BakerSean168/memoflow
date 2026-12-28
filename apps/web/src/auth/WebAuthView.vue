@@ -89,6 +89,11 @@ const probeFailed = ref(false);
 // shell. A browser tab keeps the same-origin cookie lane and never shows this.
 const runtime = getWebRuntime();
 const isBundled = runtime.mode === 'bundled';
+const showLocalFixture =
+  import.meta.env.DEV &&
+  import.meta.env.MODE === 'local-fixture' &&
+  !isBundled &&
+  location.hostname === '127.0.0.1';
 const hasKnownGithubProvider = () => isBundled && runtime.authBaseUrl === OFFICIAL_SERVER_URL;
 const githubLoginAvailable = ref(hasKnownGithubProvider());
 let generation = 0;
@@ -597,6 +602,17 @@ watch([newPassword, confirmNewPassword], () => {
           <Loader2 v-if="isLoading && action === 'login'" class="mr-2 h-4 w-4 animate-spin" />
           {{ t(isLoading && action === 'login' ? 'auth.login.submitting' : 'auth.login.submit') }}
         </Button>
+        <a
+          v-if="showLocalFixture"
+          href="/local/"
+          class="rounded-md border border-amber-300/40 py-2 text-center text-sm text-amber-200 hover:bg-amber-300/10"
+        >
+          {{
+            currentLocale === 'zh-CN'
+              ? '本机模式演示 · 仅示例数据'
+              : 'Local demo · Sample data only'
+          }}
+        </a>
         <Button
           v-if="isBundled"
           data-testid="guest-mode-button"

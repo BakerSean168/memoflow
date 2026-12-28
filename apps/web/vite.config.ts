@@ -1,6 +1,7 @@
 /// <reference types="vitest" />
 import { defineConfig, type HotUpdateOptions, type Plugin, type ProxyOptions } from 'vite';
 import { loadClientEnv } from '../../tools/runtime/vite-env.ts';
+import { localFixturePlugin } from './local-fixture.ts';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { existsSync, mkdirSync, readFileSync, copyFileSync } from 'node:fs';
@@ -69,6 +70,7 @@ export default defineConfig(({ mode, command }) => {
   const env = loadClientEnv(mode, workspaceRoot);
 
   // Dev mode: serve command or non-production mode
+  const localFixture = command === 'serve' && mode === 'local-fixture';
   const isDev = command === 'serve' || mode !== 'production';
   // Vite's bundled dev mode keeps HMR while collapsing the browser-facing native-ESM
   // request graph. MemoFlow enables it for the persistent GCP host-dev lane, where the
@@ -167,6 +169,7 @@ export default defineConfig(({ mode, command }) => {
       alias: resolveAliases,
     },
     plugins: [
+      localFixture && localFixturePlugin(),
       vue({
         template: {
           transformAssetUrls: {
@@ -219,12 +222,13 @@ export default defineConfig(({ mode, command }) => {
       nxReadySignal(),
     ].filter(Boolean),
     server: {
+      ...(localFixture ? { host: '127.0.0.1', cors: false } : {}),
       port: Number(env.VITE_DEV_PORT) || 5173,
       strictPort: true,
       open: false,
       allowedHosts: allowedDevHosts,
       middlewareMode: false,
-      hmr: isE2eServer ? false : undefined,
+      hmr: isE2eServer || localFixture ? false : undefined,
       // #505: a concurrent workspace build rewrites packages/*/dist while the
       // E2E server is live; never invalidate or re-serve those files mid-run.
       watch: isE2eServer ? { ignored: ['**/packages/*/dist/**'] } : undefined,
