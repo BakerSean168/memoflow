@@ -7,7 +7,7 @@ updated: 2026-12-29T00:00:00+08:00
 
 # ADR-129: 独立 Local Server 评估
 
-**状态：** 提案，待 [#1942](https://github.com/BakerSean168/memoflow/issues/1942) 确认。生产继续遵循[架构规范](../standards/architecture.md)与 [ADR-124](./ADR-124-local-mcp-host-credentials-and-cloud-boundary.md)。范围限本机单用户，不迁移用户数据、不替换 T3 Server。
+**状态：** 提案，建议搁置生产迁移，待 [#1942](https://github.com/BakerSean168/memoflow/issues/1942) 确认。生产继续遵循[架构规范](../standards/architecture.md)与 [ADR-124](./ADR-124-local-mcp-host-credentials-and-cloud-boundary.md)。范围限本机单用户，不迁移用户数据、不替换 T3 Server。
 
 ## 当前能力与迁移边界
 
@@ -121,3 +121,51 @@ MEMOFLOW_T3_SMOKE=1 pnpm exec vitest run --config apps/desktop/vitest.config.ts 
 | T3 与 MCP（独立实验）                                                 | 已有 [smoke](../../../tools/runtime/t3/smoke.mjs) 与 [业务探针](../../../tools/runtime/t3/business-probe.mjs) 定向用例 1 通过。匿名 /mcp 在发现前 401。T3 向受控 ACP 提供 MCP stdio，Goal 拒绝创建、批准创建、更新及读回，行数依次 0/1/1。真实 T3 完成一轮、归档恢复、关闭，切 B 不见 A 线程，再开 A 恢复 SQLite 与环境身份 | 上游 mock Agent、脚本确认、活动状态与内存 SQLite 业务夹具。真实 T3 Server、工具宿主和 Goal 操作。没有外部 OAuth 授权成功链、真实模型、与任务进程共用 Profile 或锁定联动证据 |
 
 T3 使用 gitlink `27fcf0245`、Node 26.14.0、pnpm 12.26.0。N100 构建上游 Web 时耗尽 4 GiB swap，停止构建。实测在隔离副本用仓库 pack-server.mjs、stageServer 的依赖复制及 build.mjs 的适配器打包步骤，省略 Web 构建、复制和 client/index.html 存在性检查。未改上游代码。仅复制服务产物到缺少上游依赖的工作区时 ACP 报 `no probe output`，改在已安装锁定依赖的副本执行通过。该副本基于 `916ce1055`，与 `5b1cfc050` 的上述 T3 脚本、gitlink 及业务用例相同。此结果不验证 Web 资产或发布包。
+
+## N100 成本对照
+
+2026-12-29，Intel N100，5.8 GiB RAM，Debian 13 x64，Linux 6.12.63，Xvfb 1280×900，Electron 45.8.2，系统 Chromium 156.0.8078.79。使用 `5b1cfc050` 的桌面 production 产物，隔离副本先构建 app-vue、schedule/goal/task/notification/repository-ui 样式，再在 apps/desktop 跑 Vite production build。两个桌面场景同二进制、同参数、不同空白根。使用解包运行时，未测安装器、签名或发布包。无 AI 视图、真实 Agent 或云连接。
+
+```bash
+# 已准备桌面 production 构建和匹配的 Electron，Linux 专用测试显示器
+EVAL_DESKTOP="$PWD/apps/desktop" \
+EVAL_ELECTRON="$(node -p "require('electron')")" \
+EVAL_CHROMIUM="$(command -v chromium)" \
+xvfb-run -a -s '-screen 0 1280x900x24 -nolisten tcp' \
+  node tools/runtime/local-server-eval/run.mjs --measure
+```
+
+本机用独立 Xvfb 显示器和外置同版本 Electron 绝对路径。浏览器可省略。仅在隔离测试环境运行，Playwright 以测试参数启动，无真实用户目录。按 [#1941](https://github.com/BakerSean168/memoflow/issues/1941) 的进程口径，[采样器](../../../tools/runtime/local-server-eval/measure.mjs) 对照 app.getAppMetrics 和 WebContents 的 PID，按根进程及后代去重汇总 /proc/PID/smaps_rollup 的 PSS。排除驱动、Xvfb、已脱离进程树的辅助进程和其他应用。就绪后等 2 秒，间隔 5 秒读取两次，PID 集不稳则丢弃重取。CPU 为 stat 的用户态加内核态时间差，10 ms 粒度，0 只表示未跨刻度。后台成本限短时无操作，未模拟长期托盘休眠。
+
+| 场景与就绪点                                   |   就绪 ms | PSS 首 / 末 KiB | CPU ms / 5 s | PID 数 |
+| ---------------------------------------------- | --------: | --------------: | -----------: | -----: |
+| 现行桌面到 Profile 入口可见                    |      1840 | 403016 / 399214 |           10 |      6 |
+| 现行入口注册本地账户到 app-shell 可见          | 另加 2132 | 522125 / 515853 |           60 |      6 |
+| 桌面入口加服务，Main 读回服务任务              |      2975 | 613207 / 611720 |            0 |      7 |
+| 仅服务，进程启动到设密、解锁、创建并读回       |      1120 | 212449 / 212449 |            0 |      1 |
+| 隔离预热 Chromium，保留空白页                  |    已运行 | 398468 / 397726 |           20 |      9 |
+| 上述浏览器加已运行服务，新标签读回并显示任务名 |  另加 105 | 629310 / 623162 |            0 |     11 |
+
+本次完整运行的 PID 如下。桌面每次仅一个 WebContents，顺序为 Main、GPU、Utility、Tab、两个未被 Electron 指标分类的子进程。浏览器按整树统计，不拆各标签独占值。
+
+```text
+gate       3888131 3888166 3888170 3888195 3888133 3888134
+workspace  同 gate，Tab 换为 3888376
+combined   3888585 3888646 3888650 3888675 3888587 3888588 + Node 3888692
+service    3888731
+chromium   3888874 3888894 3888895 3888916 3888915 3888935 3888970 3888981 3888982
+new tab    同 chromium，加 3889135 和 service 3888731
+```
+
+- 末次 PSS 换算，桌面工作区 503.8 MiB，组合 597.4 MiB，比同一入口的 389.9 MiB 多 207.5 MiB。组合让真实 Electron 保持在入口，以 Playwright 驱动 Main 跨进程读取，避免激活第二套领域模块。尚无接入完整业务 UI 的桌面客户端。
+- 仅服务 207.5 MiB。浏览器加服务共 608.6 MiB，扣除已有浏览器 388.4 MiB 后增量 220.2 MiB。使用新建隔离上下文模拟已开浏览器，页面只有一个输出框。105 ms 不含启动服务和浏览器。此增量不能外推为完整 Web 的成本。
+- 单次顺序实测，未清 OS 缓存。桌面两段计时合计 3972 ms，排除入口采样等待。初次探索时仅到入口曾耗时 5992 ms，说明缓存和负载会明显影响结果。工作量、功能覆盖和就绪点不同，不据此给出加速比或节省承诺。
+- 两个服务场景结束前均重读确认一条任务、一次调度、一次成功记录和一次处理。关闭后 1 秒内复查，采样 PID 存活数为 0，服务端口拒连。现行桌面工作区退出时日志出现 `countPendingSyncChanges` 访问已关闭 PowerSync 连接的 `ConnectionClosedError`，没有进程残留，仍需单独解决排空顺序。
+
+## 决定建议与重评条件
+
+**建议搁置生产宿主迁移，保留可逆实验，待 #1942 确认。** 任务和调度能脱离 Electron，独立 T3 也能在受控条件下执行工具。只开服务有减少常驻成本的空间，但桌面入口叠加服务已经高于现行完整工作区。两个实验尚未证明同一生产 Profile 下的撤权、崩溃恢复和系统集成。保持 ADR-124 与默认桌面路径，优先推进 #1941。
+
+- #1943 可先验证同源 UI、配对、只读任务契约与失效恢复。要读生产数据仍需另行批准由现有桌面 owner 提供窄接口。在此之前不承诺关闭桌面后继续用 Web/PWA，也不让页面直接打开本地库。
+- #1944 浏览器扩展可先做显式用户触发的采集预览。写入需经已配对且解锁的 owner，按扩展来源和最小 scope 授权，离线或锁定时提示打开桌面。不能借用 T3 或 MCP 凭据。现有桌面插件仍由 Electron supervisor 托管，#1945 网页面板独立推进。
+- 重评需要两宿主共锁及旧版本拒入、跨平台密钥与原生包、真实 T3/插件随锁定排空、同步和任务副作用故障恢复、升级回退演练。再以相同已解锁任务界面、相同打包参数，多轮测首开、后台和恢复。上述条件未满足前不引入常驻服务、产品命令或数据格式变更。

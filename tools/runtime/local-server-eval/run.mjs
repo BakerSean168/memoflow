@@ -174,7 +174,10 @@ try {
       js: "import {createRequire} from 'node:module'; const require = createRequire(import.meta.url);",
     },
   });
-  await exercise();
+  if (process.argv.includes('--measure')) {
+    const { measure } = await import('./measure.mjs');
+    await measure({ fixture, launch, root });
+  } else await exercise();
   assert.equal(live.size, 0);
 } finally {
   await Promise.all(
