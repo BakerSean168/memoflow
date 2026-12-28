@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   cloneVNode,
+  computed,
   defineComponent,
   inject,
   provide,
@@ -39,8 +40,12 @@ import ProfileImportDialog from './ProfileImportDialog.vue';
 import CloudConnectionDialog from './CloudConnectionDialog.vue';
 import { BusinessTabIdKey } from './useTabTitle';
 import { resolvePanelRouteIdentity } from './panel-cache-key';
+import WebPanelSurface from './WebPanelSurface.vue';
+import { WEB_PANEL_HOST_KEY } from './useWebPanelHost';
 
 const browserT3 = inject<Component | null>('memoflow.browserT3', null);
+const webPanel = inject(WEB_PANEL_HOST_KEY, null);
+const webPanelOpen = computed(() => webPanel?.open.value === true);
 const props = defineProps<{
   shellState: 'chat' | 'split' | 'focus';
   workspaceChromeStyle: Record<string, string>;
@@ -374,6 +379,15 @@ function tabScope(id: string): Component {
               @keydown.right.prevent="onResizePanelBy(-24)"
             />
           </div>
+
+          <!-- 隔离网页面板（#1945）：原生 WebContentsView 的 DOM 槽位，窄视口覆盖工作区。 -->
+          <div
+            v-if="webPanelOpen"
+            data-testid="shell-web-panel-host"
+            class="workspace-web-panel-host order-3 flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-l border-[hsl(var(--border-subtle))] bg-background"
+          >
+            <WebPanelSurface />
+          </div>
         </div>
       </div>
 
@@ -500,6 +514,23 @@ function tabScope(id: string): Component {
 .workspace-business-surface {
   --background: var(--workspace-business);
   background: hsl(var(--workspace-business));
+}
+
+.workspace-web-panel-host {
+  width: min(42%, 640px);
+  min-width: 320px;
+  background: hsl(var(--workspace-primary));
+  box-shadow: -1px 0 0 hsl(var(--border-subtle));
+}
+
+@media (max-width: 1023px) {
+  .workspace-web-panel-host {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 .workspace-resizer {

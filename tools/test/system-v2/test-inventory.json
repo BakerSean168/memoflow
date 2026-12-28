@@ -1260,6 +1260,22 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/ipc/web-panel-ipc.spec.ts",
+      "primarySuite": "boundary-ipc",
+      "collectors": [
+        "apps/desktop/vitest.ipc.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/main/ipc/web-panel-policy.spec.ts",
+      "primarySuite": "boundary-ipc",
+      "collectors": [
+        "apps/desktop/vitest.ipc.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/lifecycle/app-lifecycle.spec.ts",
       "primarySuite": "boundary-main",
       "collectors": [
@@ -13256,7 +13272,7 @@
       "type": "primary",
       "suite": "boundary-ipc",
       "runner": "vitest",
-      "fileCount": 11
+      "fileCount": 13
     },
     {
       "id": "apps/desktop/vitest.main.config.ts",
@@ -14703,7 +14719,7 @@
     "unit": 1218,
     "integration": 61,
     "smoke": 3,
-    "boundary-ipc": 11,
+    "boundary-ipc": 13,
     "boundary-main": 21,
     "e2e": 35,
     "perf": 2,

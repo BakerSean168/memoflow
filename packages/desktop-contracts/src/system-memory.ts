@@ -12,6 +12,7 @@ export const MemoryProcessCategorySchema = z.enum([
   't3-chat',
   't3-providers',
   't3-tools',
+  'web-panel',
   'gpu',
   'services',
   'external-agent',

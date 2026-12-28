@@ -52,16 +52,36 @@
         >
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0 space-y-1">
-              <a
-                class="break-all text-sm font-medium underline-offset-4 hover:underline"
-                :href="repositoryUrl(connection)"
-                target="_blank"
-                rel="noopener noreferrer"
-                >{{
-                  connection.observation?.repositoryFullName ??
-                  connection.repositoryFullNameSnapshot
-                }}</a
-              >
+              <div class="flex min-w-0 items-center gap-1">
+                <a
+                  class="min-w-0 break-all text-sm font-medium underline-offset-4 hover:underline"
+                  :href="repositoryUrl(connection)"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  @click="openExternal(repositoryUrl(connection), $event)"
+                  >{{
+                    connection.observation?.repositoryFullName ??
+                    connection.repositoryFullNameSnapshot
+                  }}</a
+                >
+                <Button
+                  v-if="isDesktop"
+                  variant="ghost"
+                  size="sm"
+                  class="h-6 shrink-0 px-2 text-xs"
+                  data-testid="knowledge-link-open-in-panel"
+                  @click="
+                    openInPanel(
+                      repositoryUrl(connection),
+                      connection.observation?.repositoryFullName ??
+                        connection.repositoryFullNameSnapshot,
+                    )
+                  "
+                >
+                  <PanelRight class="mr-1 h-3 w-3" />
+                  {{ t('shell.webPanel.openInPanel') }}
+                </Button>
+              </div>
               <p class="text-xs text-muted-foreground">
                 {{ connection.observation?.defaultBranch ?? '—' }} ·
                 {{
@@ -148,13 +168,27 @@
       >
         <p class="text-sm font-medium">{{ linkedNote.title }}</p>
         <p class="mt-1 break-all text-xs text-muted-foreground">{{ linkedNote.path }}</p>
-        <a
-          :href="linkedNote.url"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="mt-3 inline-flex items-center gap-2 text-sm text-primary underline-offset-4 hover:underline"
-          >{{ t('repository.hub.openGitHub') }}<ExternalLink class="h-4 w-4"
-        /></a>
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <a
+            :href="linkedNote.url"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-2 text-sm text-primary underline-offset-4 hover:underline"
+            @click="openExternal(linkedNote.url, $event)"
+            >{{ t('repository.hub.openGitHub') }}<ExternalLink class="h-4 w-4"
+          /></a>
+          <Button
+            v-if="isDesktop"
+            variant="outline"
+            size="sm"
+            class="h-7 px-2 text-xs"
+            data-testid="knowledge-linked-note-open-in-panel"
+            @click="openInPanel(linkedNote.url, linkedNote.title)"
+          >
+            <PanelRight class="mr-1 h-3 w-3" />
+            {{ t('shell.webPanel.openInPanel') }}
+          </Button>
+        </div>
       </section>
       <p v-else-if="linkedNoteError" class="px-1 text-sm text-muted-foreground" role="status">
         {{ linkedNoteError }}
@@ -176,7 +210,8 @@ import { computed, inject, onActivated, onBeforeUnmount, onDeactivated, ref, wat
 import { useRoute } from 'vue-router';
 import { useRepositoryUiHost } from '../repository-ui-host';
 import { useI18n } from 'vue-i18n';
-import { AtSign, ExternalLink, GitBranch, Link2, RefreshCw, Unplug } from '@lucide/vue';
+import { AtSign, ExternalLink, GitBranch, Link2, PanelRight, RefreshCw, Unplug } from '@lucide/vue';
+import { requestExternalUrlOpen, requestWebPanelOpen } from '@memoflow/ui-host-contracts';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import type { KnowledgeRemoteBindingClientDTO } from '@memoflow/repository-contracts';
 import { useGitHubKnowledgeConnection } from '../composables/useGitHubKnowledgeConnection';
@@ -184,6 +219,15 @@ const { t } = useI18n();
 const route = useRoute();
 const repositoryHost = useRepositoryUiHost();
 const service = inject(repositoryHost.REPOSITORY_SERVICE_KEY)!;
+const isDesktop = computed(() => typeof window !== 'undefined' && 'electronAPI' in window);
+function openExternal(url: string, event: MouseEvent): void {
+  if (!isDesktop.value) return;
+  event.preventDefault();
+  requestExternalUrlOpen(url);
+}
+function openInPanel(url: string, title?: string): void {
+  requestWebPanelOpen(url, { kind: 'note', ...(title ? { title } : {}) });
+}
 const linkedNote = ref<{ title: string; path: string; url: string } | null>(null);
 repositoryHost.useTabObjectTitle(computed(() => linkedNote.value?.title ?? null));
 const linkedNoteError = ref('');

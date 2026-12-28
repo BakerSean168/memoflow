@@ -314,6 +314,17 @@ export const SystemChannels = {
   SYSTEM_NOTICE_READY: 'system:notice:ready',
 } as const;
 
+/** Isolated side web panel (#1945); content has no preload or IPC bridge. */
+export const WebPanelChannels = {
+  OPEN: 'web-panel:open',
+  LAYOUT: 'web-panel:layout',
+  NAVIGATE: 'web-panel:navigate',
+  CLOSE: 'web-panel:close',
+  QUOTE: 'web-panel:quote',
+  OPEN_EXTERNAL: 'web-panel:open-external',
+  STATE: 'web-panel:state',
+} as const;
+
 export const DesktopFeatureChannels = {
   AUTO_LAUNCH_IS_ENABLED: 'desktop:autoLaunch:isEnabled',
   AUTO_LAUNCH_ENABLE: 'desktop:autoLaunch:enable',
