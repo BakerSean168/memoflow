@@ -37,6 +37,7 @@ import type { DesktopProfileRuntimeManager } from '../profile';
 import type { DesktopLifecyclePreference } from './desktop-lifecycle-preference';
 import type { DesktopPerformanceSettings } from './desktop-performance-settings';
 import { registerMemoryWebContents } from '../utils/memory-process-registry';
+import { attachRendererHealthDiagnostics } from '../utils/renderer-diagnostics';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1014,23 +1015,9 @@ export class WindowManager {
       });
     });
 
-    window.webContents.on('render-process-gone', (_event, details) => {
-      logger.error('Renderer process exited unexpectedly', {
-        windowType,
-        reason: details.reason,
-        exitCode: details.exitCode,
-      });
-    });
-
-    // A wedged shell renderer used to leave no trace in the main-process log:
-    // the packaged smoke only saw its DOM probe stop answering (Nightly run
-    // 52014267523). Record the shell renderer's health next to its crashes.
-    window.webContents.on('unresponsive', () => {
-      logger.warn('Renderer process unresponsive', { windowType });
-    });
-    window.webContents.on('responsive', () => {
-      logger.info('Renderer process responsive again', { windowType });
-    });
+    // Shell renderer health is logged with its role and window type so it can
+    // be told apart from the native T3 views that share the process tree.
+    attachRendererHealthDiagnostics(window.webContents, { role: 'shell', windowType });
 
     window.webContents.on('console-message', (_event, level, message, line, sourceId) => {
       logger.info('Renderer console message', {

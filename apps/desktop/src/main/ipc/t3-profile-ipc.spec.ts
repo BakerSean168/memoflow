@@ -19,6 +19,7 @@ import {
 import { DesktopPerformanceSettings } from '../lifecycle/desktop-performance-settings';
 
 let viewConfigs: Array<{ partition?: string; additionalArguments?: string[] }> = [];
+let pageWebContentsHook: ((web: ReturnType<typeof createPageWebContents>) => void) | undefined;
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   safeStorage: {
@@ -34,6 +35,7 @@ vi.mock('electron', () => ({
     constructor(options?: { webPreferences?: { partition?: string } }) {
       viewConfigs.push(options?.webPreferences ?? {});
       this.webContents = createPageWebContents(currentSession);
+      pageWebContentsHook?.(this.webContents);
     }
   },
 }));
@@ -45,10 +47,11 @@ function createPageWebContents(session: ReturnType<typeof createSession>) {
     mainFrame: { url: 'http://127.0.0.1:4001/settings/providers' },
     setWindowOpenHandler: vi.fn(),
     getURL: vi.fn(() => 'http://127.0.0.1:4001/settings/providers'),
+    getOSProcessId: vi.fn(() => 4242),
     // Every page of one view shares its Profile partition's session.
     session,
     ipc: { handle: vi.fn() },
-    isDestroyed: () => false,
+    isDestroyed: vi.fn(() => false),
     close: vi.fn(),
     loadURL: vi.fn(),
     insertCSS: vi.fn(),
@@ -87,6 +90,21 @@ function performanceSettings() {
   const root = mkdtempSync(path.join(tmpdir(), 'mf-t3-performance-'));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   return new DesktopPerformanceSettings(path.join(root, 'desktop-performance.json'));
+}
+
+function captureConsole() {
+  const lines: string[] = [];
+  const spies = (['log', 'info', 'warn', 'error'] as const).map((method) =>
+    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+      lines.push(
+        args.map((arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg))).join(' '),
+      );
+    }),
+  );
+  return {
+    text: () => lines.join('\n'),
+    restore: () => spies.forEach((spy) => spy.mockRestore()),
+  };
 }
 
 function setProbe(web: { executeJavaScript: unknown }, result: unknown | (() => Promise<unknown>)) {
@@ -134,6 +152,7 @@ function fixture(ready = true, options: T3ProfileIpcOptions = {}) {
   vi.mocked(ipcMain.handle).mockClear();
   vi.mocked(shell.openExternal).mockClear();
   viewConfigs = [];
+  pageWebContentsHook = undefined;
   const t3Controller = registerT3ProfileIpc(
     profiles,
     () => (ready ? (owner as unknown as BrowserWindow) : null),
@@ -774,21 +793,182 @@ describe('T3 native view', () => {
   it('reports a wedged or crashed T3 renderer for the surface that owns it', async () => {
     const { send, pages } = fixture();
     await send({ surface: 'providers' });
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const web = pages[0]![0].webContents;
-    // A T3 document that dies or stops responding is a separate renderer from
-    // the shell: without these events the only symptom is a surface that never
-    // appears, which is what made #1929 indistinguishable from a slow load.
-    web.emit('unresponsive');
-    web.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 133 });
-    web.emit('responsive');
-    expect(warn.mock.calls.map(([message]) => message)).toEqual([
-      '[t3-profile] T3 renderer unresponsive',
-      '[t3-profile] T3 renderer exited',
-      '[t3-profile] T3 renderer responsive again',
-    ]);
-    expect(warn.mock.calls[1]![1]).toMatchObject({ surface: 'providers', reason: 'crashed' });
-    warn.mockRestore();
+    const output = captureConsole();
+    try {
+      const web = pages[0]![0].webContents;
+      // A T3 document that dies or stops responding is a separate renderer from
+      // the shell: without these events the only symptom is a surface that never
+      // appears, which is what made #1929 indistinguishable from a slow load.
+      web.emit('unresponsive');
+      web.emit('responsive');
+      web.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 133 });
+    } finally {
+      output.restore();
+    }
+    const text = output.text();
+    expect(text).toContain('Renderer process unresponsive');
+    expect(text).toContain('Renderer process responsive again');
+    expect(text).toContain('Renderer process exited unexpectedly');
+    expect(text).toContain('"renderer":"t3-view"');
+    expect(text).toContain('"surface":"providers"');
+    expect(text).toContain('"reason":"crashed"');
+    expect(text).toContain('"exitCode":133');
+    expect(text).not.toContain('"renderer":"shell"');
+  });
+
+  it('drops a crashed T3 page and mounts a fresh native view on the next show', async () => {
+    const { send, pages, owner } = fixture();
+    await send({ surface: 'providers' });
+    const first = pages[0]![0];
+    expect(first.setVisible).toHaveBeenLastCalledWith(true);
+    first.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 133 });
+    expect(first.webContents.close).toHaveBeenCalledOnce();
+    expect(owner.contentView.removeChildView).toHaveBeenCalledWith(first);
+    // Duplicate or late crash notifications must not tear anything else down.
+    first.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 133 });
+    expect(first.webContents.close).toHaveBeenCalledOnce();
+    expect((await send({ surface: 'providers' })).ok).toBe(true);
+    expect(pages).toHaveLength(2);
+    const second = pages[1]![0];
+    expect(second.webContents.loadURL).toHaveBeenCalledWith(
+      'http://127.0.0.1:4001/settings/providers',
+    );
+    expect(second.setVisible).toHaveBeenLastCalledWith(true);
+  });
+
+  it('rebuilds a page whose renderer was already destroyed instead of showing it', async () => {
+    const { send, pages, owner } = fixture();
+    await send({ surface: 'providers' });
+    const first = pages[0]![0];
+    first.webContents.isDestroyed.mockReturnValue(true);
+    expect((await send({ surface: 'providers' })).ok).toBe(true);
+    expect(pages).toHaveLength(2);
+    expect(first.webContents.close).not.toHaveBeenCalled();
+    expect(owner.contentView.removeChildView).toHaveBeenCalledWith(first);
+    expect(pages[1]![0].setVisible).toHaveBeenLastCalledWith(true);
+  });
+
+  it('does not show a view whose preparation finished after a hide', async () => {
+    const { send, pages } = fixture();
+    let releaseReadiness!: (value: { ready: boolean; state: string; samples: number }) => void;
+    pageWebContentsHook = (web) => {
+      pageWebContentsHook = undefined;
+      web.executeJavaScript.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseReadiness = resolve;
+          }),
+      );
+    };
+    const showing = send({ surface: 'providers' });
+    await vi.waitFor(() => expect(pages).toHaveLength(1));
+    expect(await send({ surface: 'providers', bounds: null })).toEqual({ ok: true, data: null });
+    releaseReadiness({ ready: true, state: 'laid-out', samples: 8 });
+    expect(await showing).toMatchObject({ ok: false });
+    const page = pages[0]![0];
+    expect(page.setVisible).not.toHaveBeenCalledWith(true);
+    // A later show remounts the same hidden page instead of stranding it.
+    expect((await send({ surface: 'providers' })).ok).toBe(true);
+    expect(page.setVisible).toHaveBeenLastCalledWith(true);
+    expect(pages).toHaveLength(1);
+  });
+
+  it('keeps the latest surface visible when a switched page finishes preparing late', async () => {
+    const { send, pages } = fixture();
+    let releaseProviders!: (value: { ready: boolean; state: string; samples: number }) => void;
+    pageWebContentsHook = (web) => {
+      pageWebContentsHook = undefined;
+      web.executeJavaScript.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseProviders = resolve;
+          }),
+      );
+    };
+    const providers = send({ surface: 'providers' });
+    await vi.waitFor(() => expect(pages).toHaveLength(1));
+    const chat = send({ surface: 'chat' });
+    releaseProviders({ ready: true, state: 'laid-out', samples: 8 });
+    expect(await providers).toMatchObject({ ok: false });
+    expect(await chat).toMatchObject({ ok: true });
+    expect(pages).toHaveLength(2);
+    expect(pages[0]![0].setVisible).not.toHaveBeenCalledWith(true);
+    expect(pages[1]![0].webContents.loadURL).toHaveBeenCalledWith('http://127.0.0.1:4001/');
+    expect(pages[1]![0].setVisible).toHaveBeenLastCalledWith(true);
+  });
+
+  it('reports a failure when the page crashes while its workspace is loading', async () => {
+    const { send, pages } = fixture();
+    let releaseReadiness!: (value: { ready: boolean; state: string; samples: number }) => void;
+    pageWebContentsHook = (web) => {
+      pageWebContentsHook = undefined;
+      web.executeJavaScript.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseReadiness = resolve;
+          }),
+      );
+    };
+    const showing = send({ surface: 'providers' });
+    await vi.waitFor(() => expect(pages).toHaveLength(1));
+    const first = pages[0]![0];
+    first.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 133 });
+    releaseReadiness({ ready: true, state: 'laid-out', samples: 8 });
+    expect(await showing).toMatchObject({
+      ok: false,
+      error: { code: 'T3_UNAVAILABLE', stage: 'view' },
+    });
+    expect(first.webContents.close).toHaveBeenCalledOnce();
+    // Retrying after the failure builds a new page instead of reusing the crash.
+    expect((await send({ surface: 'providers' })).ok).toBe(true);
+    expect(pages).toHaveLength(2);
+    expect(pages[1]![0].setVisible).toHaveBeenLastCalledWith(true);
+  });
+
+  it('treats repeated show and hide requests as idempotent for one page', async () => {
+    const { send, pages } = fixture();
+    await send({ surface: 'providers' });
+    const page = pages[0]![0];
+    expect((await send({ surface: 'providers' })).ok).toBe(true);
+    expect(pages).toHaveLength(1);
+    expect(page.webContents.loadURL).toHaveBeenCalledOnce();
+    expect(page.setVisible).toHaveBeenLastCalledWith(true);
+    expect((await send({ surface: 'providers', bounds: null })).ok).toBe(true);
+    const hiddenCalls = page.setVisible.mock.calls.length;
+    expect((await send({ surface: 'providers', bounds: null })).ok).toBe(true);
+    expect(page.setVisible).toHaveBeenCalledTimes(hiddenCalls);
+    expect(page.setVisible).toHaveBeenLastCalledWith(false);
+    expect((await send({ surface: 'providers' })).ok).toBe(true);
+    expect(pages).toHaveLength(1);
+    expect(page.webContents.loadURL).toHaveBeenCalledOnce();
+    expect(page.setVisible).toHaveBeenLastCalledWith(true);
+  });
+
+  it('remounts providers after idle reclaim without letting the old timer close the new page', async () => {
+    vi.useFakeTimers();
+    try {
+      const performance = performanceSettings();
+      const { send, pages } = fixture(true, { performance });
+      await send({ surface: 'providers' });
+      const first = pages[0]![0];
+      setProbe(first.webContents, { safe: true });
+      await send({ surface: 'providers', bounds: null });
+      await vi.advanceTimersByTimeAsync(60_000);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(first.webContents.close).toHaveBeenCalledOnce();
+      expect((await send({ surface: 'providers' })).ok).toBe(true);
+      expect(pages).toHaveLength(2);
+      const second = pages[1]![0];
+      expect(second.webContents.loadURL).toHaveBeenCalledWith(
+        'http://127.0.0.1:4001/settings/providers',
+      );
+      expect(second.setVisible).toHaveBeenLastCalledWith(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(second.webContents.close).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reclaims idle providers/tools before chat without stopping the T3 service', async () => {

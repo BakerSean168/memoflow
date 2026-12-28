@@ -394,4 +394,66 @@ describe('T3 native surface layout', () => {
       bounds,
     });
   });
+
+  it('ignores a stale show reply after a newer surface switch', async () => {
+    const { wrapper, invoke, bounds, frame } = mountSurface();
+    let releaseProviders: (() => void) | undefined;
+    invoke.mockImplementation((_channel: string, layout: unknown) => {
+      const data = layout as { surface?: string; bounds?: unknown } | undefined;
+      if (data?.surface === 'providers' && data.bounds)
+        return new Promise((resolve) => {
+          releaseProviders = () => resolve({ ok: true });
+        });
+      return Promise.resolve({ ok: true });
+    });
+    await wrapper.setProps({ surface: 'providers' });
+    frame();
+    expect(invoke).toHaveBeenLastCalledWith(AIChannels.T3_VIEW, {
+      surface: 'providers',
+      profileId: 'p_A',
+      bounds,
+    });
+    expect(releaseProviders).toBeTypeOf('function');
+    await wrapper.setProps({ surface: 'chat' });
+    frame();
+    expect(invoke).toHaveBeenLastCalledWith(AIChannels.T3_VIEW, {
+      surface: 'chat',
+      profileId: 'p_A',
+      bounds,
+    });
+    const callsBeforeLateReply = invoke.mock.calls.length;
+    releaseProviders?.();
+    await nextTick();
+    await nextTick();
+    expect(invoke).toHaveBeenCalledTimes(callsBeforeLateReply);
+    expect(invoke.mock.lastCall?.[1]).toEqual({ surface: 'chat', profileId: 'p_A', bounds });
+  });
+
+  it('clears transient main-process state when unmounted while covered', async () => {
+    const { host, wrapper, invoke, frame } = mountSurface();
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+    await nextTick();
+    await tick();
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    host.append(menu);
+    vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 50, 400, 360));
+    window.dispatchEvent(new Event('resize'));
+    frame();
+    await tick();
+    expect(invoke.mock.lastCall?.[1]).toEqual({
+      surface: 'chat',
+      profileId: 'p_A',
+      bounds: null,
+      transient: true,
+    });
+    const callsBeforeUnmount = invoke.mock.calls.length;
+    wrapper.unmount();
+    expect(invoke).toHaveBeenCalledTimes(callsBeforeUnmount + 1);
+    expect(invoke.mock.lastCall?.[1]).toEqual({
+      surface: 'chat',
+      profileId: 'p_A',
+      bounds: null,
+    });
+  });
 });
