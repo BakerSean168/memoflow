@@ -1,3 +1,8 @@
+import { request as httpRequest } from 'node:http';
+import { createServer } from 'vite';
+import { createFixture, localFixturePlugin } from '../local-fixture';
+import { useLocalProfile, loopbackTransport } from './local/client';
+import { endpoint, failure, profile, type Request, type Reply } from './local/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import viteConfig from '../vite.config';
 import goalReferenceFixtureViteConfig from '../e2e/goal/reference/vite.config';
@@ -302,4 +307,263 @@ describe('E2E fixture Vite configuration', () => {
       }
     });
   }
+});
+
+describe('opt-in local Web fixture', () => {
+  const id = () => crypto.randomUUID();
+  const base = () => ({ client: id(), requestId: id(), version: 1 });
+  function pair(dispatch: ReturnType<typeof createFixture>) {
+    const context = base();
+    const grant = dispatch({ ...context, method: 'confirm', profile });
+    if (grant.kind !== 'ticket') throw new Error('Expected a fixture ticket');
+    const exchange = { ...context, requestId: id(), method: 'exchange', ticket: grant.ticket };
+    const session = dispatch(exchange);
+    if (session.kind !== 'session') throw new Error('Expected a fixture session');
+    expect(dispatch({ ...exchange, requestId: id() })).toMatchObject({ code: 'denied' });
+    return { ...context, session: session.session };
+  }
+
+  it('excludes the local plugin from regular serve and builds', async () => {
+    if (typeof viteConfig !== 'function') throw new Error('Expected a config factory');
+    for (const [command, mode, enabled] of [
+      ['serve', 'development', false],
+      ['build', 'local-fixture', false],
+      ['serve', 'local-fixture', true],
+    ] as const) {
+      const config = await viteConfig({ command, mode });
+      expect(
+        config.plugins?.some(
+          (plugin) => plugin && 'name' in plugin && plugin.name === 'memoflow-local-fixture',
+        ),
+      ).toBe(enabled);
+      if (enabled)
+        expect(config.server).toMatchObject({ host: '127.0.0.1', cors: false, hmr: false });
+    }
+  });
+
+  it('checks the actual listener port, Host and Origin before issuing a ticket', async () => {
+    const server = await createServer({
+      configFile: false,
+      plugins: [localFixturePlugin()],
+      server: { host: '127.0.0.1', port: 0, hmr: false },
+      optimizeDeps: { noDiscovery: true },
+      publicDir: false,
+    });
+    try {
+      await server.listen();
+      const address = server.httpServer?.address();
+      if (!address || typeof address === 'string') throw new Error('Missing listener');
+      const host = '127.0.0.1:' + address.port;
+      const origin = 'http://' + host;
+      function post(Host: string, Origin: string) {
+        return new Promise<{ status?: number; cache?: string; reply: Reply }>((resolve, reject) => {
+          const req = httpRequest(
+            origin + endpoint,
+            { method: 'POST', headers: { Host, Origin, 'Content-Type': 'application/json' } },
+            (res) => {
+              let body = '';
+              res.setEncoding('utf8');
+              res.on('data', (chunk) => {
+                body += chunk;
+              });
+              res.on('end', () =>
+                resolve({
+                  status: res.statusCode,
+                  cache: res.headers['cache-control'],
+                  reply: JSON.parse(body),
+                }),
+              );
+            },
+          );
+          req.on('error', reject);
+          req.end(JSON.stringify({ ...base(), method: 'confirm', profile }));
+        });
+      }
+      for (const [h, o] of [
+        [host, 'null'],
+        [host, 'https://untrusted.example'],
+        [host, 'http://127.0.0.1:1'],
+        ['localhost:' + address.port, origin],
+        ['127.0.0.1:1', origin],
+      ]) {
+        expect(await post(h, o)).toMatchObject({
+          status: 403,
+          cache: 'no-store',
+          reply: { code: 'denied' },
+        });
+      }
+      expect(await post(host, origin)).toMatchObject({
+        status: 200,
+        cache: 'no-store',
+        reply: { kind: 'ticket' },
+      });
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('rejects unknown methods, wrong profiles, versions, expired tickets and foreign sessions', () => {
+    const dispatch = createFixture();
+    const context = base();
+    const confirm = { ...context, method: 'confirm', profile };
+    expect(dispatch({ ...confirm, version: 2 })).toEqual(
+      failure(context.requestId, 'incompatible'),
+    );
+    for (const wrong of [
+      { ...confirm, method: 'ipc' },
+      { ...confirm, profile: 'foreign' },
+      { ...confirm, path: '/private/data' },
+    ]) {
+      expect(dispatch(wrong)).toEqual({ ...failure(expect.any(String), 'invalid') });
+    }
+    const grant = dispatch(confirm);
+    if (grant.kind !== 'ticket') throw new Error('Missing ticket');
+    const session = pair(dispatch);
+    const list = { ...session, method: 'tasks.list' };
+    expect(dispatch({ ...list, client: id() })).toMatchObject({ code: 'denied' });
+    expect(dispatch({ ...list, session: id() })).toMatchObject({ code: 'denied' });
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 16 * 60_000);
+    try {
+      expect(dispatch({ ...context, method: 'exchange', ticket: grant.ticket })).toMatchObject({
+        code: 'denied',
+      });
+      expect(dispatch(list)).toMatchObject({ code: 'denied' });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('deduplicates across reconnects, rejects changed payloads and fences stale writers', () => {
+    const dispatch = createFixture();
+    const session = pair(dispatch);
+    const list = { ...session, method: 'tasks.list' };
+    const snapshot = dispatch(list);
+    if (snapshot.kind !== 'snapshot') throw new Error('Missing tasks');
+    const write = {
+      method: 'tasks.rename',
+      task: snapshot.tasks[0].id,
+      name: '改签车票',
+      expectedVersion: 1,
+      key: id(),
+    };
+    expect(dispatch({ ...session, ...write })).toMatchObject({ committed: true });
+    dispatch({ ...session, method: 'disconnect' });
+    expect(dispatch(list)).toMatchObject({ code: 'denied' });
+    expect(dispatch({ ...session, ...write })).toMatchObject({ code: 'denied' });
+    const fresh = pair(dispatch);
+    const replay = { ...fresh, ...write };
+    expect(dispatch(replay)).toMatchObject({
+      committed: true,
+      tasks: expect.arrayContaining([{ id: write.task, name: write.name, version: 2 }]),
+    });
+    expect(dispatch({ ...replay, name: '其他' })).toMatchObject({ code: 'conflict' });
+    expect(dispatch({ ...replay, key: id() })).toMatchObject({ code: 'conflict' });
+  });
+
+  it.each(['stopped', 'locked', 'denied', 'incompatible', 'interrupted'] as const)(
+    'recovers from %s without a cloud fallback',
+    async (fault) => {
+      const dispatch = createFixture();
+      const peer = pair(dispatch);
+      const view = useLocalProfile({ send: async (request) => dispatch(request) });
+      expect(view.matches.value).toEqual([]);
+      await view.confirm();
+      const task = view.matches.value[0];
+      view.edit(task);
+      await view.simulate(fault);
+      expect(view.state.value).toBe(fault);
+      expect(view.matches.value).toEqual([]);
+      expect(!!view.draft.value).toBe(fault === 'interrupted' || fault === 'stopped');
+      if (fault === 'locked') {
+        await view.confirm();
+        expect(view.state.value).toBe('locked');
+      }
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 11000);
+      try {
+        if (fault === 'locked' || fault === 'denied') {
+          expect(dispatch({ ...peer, method: 'tasks.list' })).toMatchObject({ code: 'denied' });
+          expect(
+            dispatch({
+              ...peer,
+              method: 'tasks.rename',
+              task: task.id,
+              key: id(),
+              name: 'stale',
+              expectedVersion: 1,
+            }),
+          ).toMatchObject({ code: 'denied' });
+        }
+        await view.confirm();
+        expect(view.state.value).toBe('connected');
+        view.disconnect();
+        expect(view.state.value).toBe('idle');
+        expect(view.matches.value).toEqual([]);
+      } finally {
+        clock.mockRestore();
+      }
+    },
+  );
+
+  it('reconciles a lost save response without replay and reads the change in a fresh tab', async () => {
+    const dispatch = createFixture();
+    let writes = 0;
+    const send = async (request: Request) => {
+      const reply = dispatch(request);
+      if (request.method !== 'tasks.rename') return reply;
+      writes++;
+      return failure(request.requestId, 'interrupted');
+    };
+    const view = useLocalProfile({ send });
+    await view.confirm();
+    view.query.value = '徒步';
+    expect(view.matches.value).toHaveLength(1);
+    view.edit(view.matches.value[0]);
+    view.draft.value!.name = '新路线';
+    await view.save();
+    expect(view.state.value).toBe('interrupted');
+    expect(view.draft.value?.name).toBe('新路线');
+    await view.confirm();
+    expect(view.draft.value).toBeUndefined();
+    expect(writes).toBe(1);
+    const other = useLocalProfile({ send });
+    await other.confirm();
+    other.query.value = '新路线';
+    expect(other.matches.value[0].version).toBe(2);
+    await other.simulate('denied');
+    await view.refresh();
+    expect(view.state.value).toBe('denied');
+    expect(view.matches.value).toEqual([]);
+  });
+
+  it('keeps the ticket in a POST body and never puts it in the address or browser storage', async () => {
+    const dispatch = createFixture();
+    const href = location.href;
+    const historyLength = history.length;
+    const post = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, options) => {
+      expect(url).toBe(endpoint);
+      expect(options).toMatchObject({
+        method: 'POST',
+        credentials: 'omit',
+        cache: 'no-store',
+        redirect: 'error',
+        mode: 'same-origin',
+      });
+      return Response.json(dispatch(JSON.parse(String(options?.body))));
+    });
+    try {
+      const view = useLocalProfile(loopbackTransport);
+      await view.confirm();
+      expect(view.state.value).toBe('connected');
+      expect(post).toHaveBeenCalledTimes(3);
+      expect(JSON.parse(String(post.mock.calls[1][1]?.body))).toMatchObject({
+        method: 'exchange',
+        ticket: expect.any(String),
+      });
+      expect(location.href).toBe(href);
+      expect(history.length).toBe(historyLength);
+      expect(localStorage.length + sessionStorage.length).toBe(0);
+    } finally {
+      post.mockRestore();
+    }
+  });
 });
