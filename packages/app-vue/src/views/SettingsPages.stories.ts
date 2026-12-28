@@ -18,7 +18,6 @@ export const AppearanceAndLanguage: Story = {
 export const KeyboardShortcuts: Story = {
   render: () => renderSettingsPage({ initialTab: 'shortcuts' }),
 };
-export const AI: Story = { render: () => renderSettingsPage({ initialTab: 'ai' }) };
 export const Notifications: Story = {
   render: () => renderSettingsPage({ initialTab: 'notifications' }),
 };

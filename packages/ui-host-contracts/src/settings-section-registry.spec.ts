@@ -82,8 +82,8 @@ describe('createSettingsSectionRegistry', () => {
   it('rejects a duplicate batch atomically without applying any descriptor', () => {
     const registry = createSettingsSectionRegistry();
 
-    expect(() => registry.registerAll([section('ai', 30), section('ai', 31)])).toThrow(
-      /Duplicate settings section id: ai/,
+    expect(() => registry.registerAll([section('account', 30), section('account', 31)])).toThrow(
+      /Duplicate settings section id: account/,
     );
     expect(registry.size).toBe(0);
   });

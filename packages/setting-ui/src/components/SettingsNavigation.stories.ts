@@ -6,7 +6,6 @@ const items = [
   { value: 'shortcuts', label: 'Keyboard shortcuts' },
   { value: 'appearance', label: 'Appearance & Language' },
   { value: 'repository', label: 'Knowledge Repository' },
-  { value: 'ai', label: 'AI' },
   { value: 'notifications', label: 'Notifications & Reminders' },
   { value: 'account', label: 'Account & Privacy' },
   { value: 'data', label: 'Data' },

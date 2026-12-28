@@ -989,7 +989,7 @@ describe('AppShell right-panel integration', () => {
     const { wrapper, router } = await mountShell('/goals');
     await flushPromises();
 
-    await router.push('/settings?tab=ai');
+    await router.push('/settings?tab=appearance');
     await flushPromises();
     expect(document.querySelector('[data-testid="shell-settings-dialog"]')).not.toBeNull();
 
@@ -1008,10 +1008,10 @@ describe('AppShell right-panel integration', () => {
     const { wrapper, router } = await mountShell('/goals');
     await flushPromises();
 
-    await router.push('/settings?tab=ai');
+    await router.push('/settings?tab=appearance');
     await flushPromises();
     const firstView = wrapper.getComponent(UserSettingsViewStub);
-    expect(firstView.props('initialTab')).toBe('ai');
+    expect(firstView.props('initialTab')).toBe('appearance');
     expect(goalRouteMountCount).toBe(1);
 
     // The same mounted shell handles a partition switch through the route contract:
@@ -1032,14 +1032,14 @@ describe('AppShell right-panel integration', () => {
   });
 
   it('opens the settings dialog on a direct settings URL and replaces it on close', async () => {
-    const { wrapper, router } = await mountShell('/settings?tab=ai');
+    const { wrapper, router } = await mountShell('/settings?tab=appearance');
     await flushPromises();
 
     // A reloaded deep link still lands on the workspace with the dialog open.
     expect(wrapper.get('[data-testid="app-shell"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="settings-view"]').exists()).toBe(false);
     expect(document.querySelector('[data-testid="shell-settings-dialog"]')).not.toBeNull();
-    expect(wrapper.getComponent(UserSettingsViewStub).props('initialTab')).toBe('ai');
+    expect(wrapper.getComponent(UserSettingsViewStub).props('initialTab')).toBe('appearance');
 
     // No captured origin on a cold load: closing goes Home instead of leaving a
     // blank page on the settings route.

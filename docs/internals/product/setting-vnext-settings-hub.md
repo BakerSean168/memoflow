@@ -511,13 +511,12 @@ unsupported on this host
 ```text
 /settings?tab=appearance
 /settings?tab=repository
-/settings?tab=ai
 /settings?tab=notifications
 /settings?tab=account
 /settings?tab=data
 ```
 
-surviving 6 个 query value 是已有产品/测试 contract，继续保护。旧 `advanced` 或未知值回落到 `appearance`。
+surviving 5 个 query value 是已有产品/测试 contract，继续保护。Issue #1951 起外层 `ai` 分组及 `?tab=ai` 入口已移除，Provider、模型与 MCP 工具统一在内置 T3 Code 设置中管理；旧 `ai`、`advanced` 或未知值回落到 `appearance`，不会落到空页。
 
 即使最终文案把 `appearance` 显示成 `General`，也不要求立刻改 query value。
 

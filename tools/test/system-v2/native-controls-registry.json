@@ -168,12 +168,6 @@
       "reason": "Event rows are the click target for opening a planner event."
     },
     {
-      "path": "packages/setting-ui/src/components/AIPermissionSettings.vue",
-      "native": ["button"],
-      "category": "custom-control",
-      "reason": "Permission preset cards are selectable tiles for the permission profile."
-    },
-    {
       "path": "packages/app-vue/src/shared/components/AppearanceSettings.vue",
       "native": ["button", "input"],
       "category": "custom-control",

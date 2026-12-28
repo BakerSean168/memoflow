@@ -289,7 +289,7 @@
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "535f2a327b6a62c1dd49ccb7c4429630566fce95278eeefa583716b991f81db2",
+      "sourceSha256": "f8eaf1f1871698132376205c849e813797cc990b51e7c52e50bc07b9664ba836",
       "resolvedFindings": [
         {
           "id": "runtime-conditional-skip",
@@ -796,20 +796,20 @@
         "testRole": "behavior"
       },
       "decision": "supplement",
-      "behavior": "已打包 Electron 真正冷启动、设置页面及 Profile/快捷键重启持久化，检查 CSS/窗口/安装包资源",
+      "behavior": "已打包 Electron 真正冷启动、设置页面及 Profile/快捷键重启持久化；旧 AI 设置深链接回落到默认设置分区",
       "assertionEvidence": [
         "MEMOFLOW_PACKAGED_EXECUTABLE",
-        "ai-agent-delete",
-        "删除该 Provider？",
-        "toBeHidden",
+        "shell-settings-dialog",
+        "appearance-theme-row",
+        "settings-tab-ai",
         "toHaveCount"
       ],
-      "reason": "Issue #1049 重新审阅：已打包应用冷启动及重启后验证五类 Provider，删除必须显式确认，并在确认层关闭后验证列表项真正消失。保留 e2e/behavior 分类；本记录仅表示源码断言审阅，实际 Electron 执行证据由 PR/CI 记录。",
+      "reason": "Issue #1951 重新审阅：外层 AI 设置分组已移除，旧 `?tab=ai` 深链接落到默认分区且不再出现 AI 入口；冷启动、账号/快捷键设置及重启持久化断言保留。保留 e2e/behavior 分类；本记录仅表示源码断言审阅，实际 Electron 执行证据由 PR/CI 记录。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "2bfd2ec2dbcba6dfa25bc8b47c4604a4bc62edaf62551fc5fcc432b64aa47b07"
+      "sourceSha256": "6813ededcafed6eaecf4b7b95b438b196b7d0f7c78bc8c5590fd3166716a2d5c"
     },
     {
       "path": "apps/web/e2e/account/account-management.spec.ts",
@@ -926,14 +926,14 @@
         "testRole": "behavior"
       },
       "decision": "retain",
-      "behavior": "Local Docker Goal/KR/Task 真实键盘操作、焦点归还、嵌套弹层和 axe A11y",
-      "assertionEvidence": ["expectNoSeriousAxeViolations"],
+      "behavior": "Local Docker 设置外观分区 axe A11y（Issue #1951 后不再进入已移除的 AI 设置分组）",
+      "assertionEvidence": ["appearance-theme-row", "expectNoSeriousAxeViolations"],
       "reason": "提供先前 T3 组件浏览器补测的部分现有证据，重用前须区分综合 E2E 与独立组件交互；UI 注册可抽离。 仅做源码/断言阅读，未运行真实浏览器或 Electron。",
       "replacement": {
         "status": "none-verified",
         "testFiles": []
       },
-      "sourceSha256": "050af2228a1e2f54ae2c7af0b734ea42c24a1d82e98387f7579f68b093132fe9"
+      "sourceSha256": "879591f6def2982313b02e57175a1310e70bd39c113c1837181911daa5818865"
     },
     {
       "path": "apps/web/e2e/local-docker/keyboard-first.spec.ts",

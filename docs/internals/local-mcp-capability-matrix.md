@@ -200,7 +200,7 @@ Local `ai_agent_list/get` 的旧绑定（`AgentInstanceReadService` + Profile Po
 
 治理面只覆盖本 Profile 的持久客户端；provider 凭据、Hosted OAuth 客户端管理与云端审计查询仍不在本机界面内（见 §4 与 [External Agent Gateway](./external-agent-gateway.md)）。
 
-**现状（#1775 起）：** 这张表是旧 `LocalAgentToolBridge` 时期的能力记录。bridge、`LocalMcpClientRepository` 与 `LocalGatewayAuditRepository` 均已删除，`ExternalMcpClients.vue` 仍在 `AISettings.vue` 中作为「外部 MCP 客户端」子页渲染，但桌面主进程已没有 `ai:local-agent` 的 IPC handler（`git grep -n "LOCAL_AGENT" -- apps/desktop/src` 只命中工具错误码），`getMcpEndpoint` / `listMcpClients` 返回空或失败，创建/撤销没有落库对象。表中的 `supported` 不再代表当前产品能力；在重新设计本地外部客户端宿主之前，这一面应视为不可用。
+**现状（#1775 起，更新于 #1951）：** 这张表是旧 `LocalAgentToolBridge` 时期的能力记录。bridge、`LocalMcpClientRepository` 与 `LocalGatewayAuditRepository` 均已删除，桌面主进程已没有 `ai:local-agent` 的 IPC handler（`git grep -n "LOCAL_AGENT" -- apps/desktop/src` 只命中工具错误码），`getMcpEndpoint` / `listMcpClients` 返回空或失败，创建/撤销没有落库对象。表中的 `supported` 不再代表当前产品能力；在重新设计本地外部客户端宿主之前，这一面应视为不可用。外层设置页的 AI 分组及 `ExternalMcpClients.vue` 已在 #1951 删除；当前 Provider、模型与 MCP 工具统一在内置 T3 Code 设置中管理，T3 MCP 端点上的外部 OAuth 客户端见 §1。
 
 ## 4. 显式非目标（intentionally blocked）
 

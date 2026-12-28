@@ -143,10 +143,12 @@ test.describe('Local Docker core product Phase D', () => {
     });
     await expectNoSeriousAxeViolations(page, '[data-testid="business-panel"]');
 
-    await page.goto('/settings?tab=ai', { waitUntil: 'domcontentloaded' });
-    const aiSettings = page.getByTestId('ai-settings-panel');
-    await expect(aiSettings).toBeVisible({ timeout: TIMEOUT_CONFIG.NAVIGATION });
-    await expectNoSeriousAxeViolations(page, '[data-testid="ai-settings-panel"]');
+    await page.goto('/settings?tab=appearance', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByTestId('user-settings-view')).toBeVisible({
+      timeout: TIMEOUT_CONFIG.NAVIGATION,
+    });
+    await expect(page.getByTestId('appearance-theme-row')).toBeVisible();
+    await expectNoSeriousAxeViolations(page, '[data-testid="user-settings-view"]');
 
     await testInfo.attach('phase-d-forms-1280x720', {
       body: await page.screenshot(),

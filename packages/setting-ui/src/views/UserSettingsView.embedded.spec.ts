@@ -115,7 +115,7 @@ async function mountView(
     settingsNavigationOpen: true,
     setSettingsNavigationOpen: vi.fn(),
   };
-  const settingHost = createSettingUiHost(Boolean(provides[DESKTOP_STARTUP_SERVICE_KEY as symbol]));
+  const settingHost = createSettingUiHost();
   const storeSpy = vi.spyOn(settingHost, 'useAppShellStore').mockReturnValue(shellStore);
   const global = {
     plugins: [router, createTestI18n()],
@@ -153,8 +153,6 @@ describe('UserSettingsView embedded mode', () => {
       'settings-tab-appearance',
       'settings-tab-shortcuts',
       'settings-tab-notifications',
-      'settings-tab-ai',
-      'settings-tab-ai-tools',
       'settings-tab-account',
       'settings-tab-account-devices',
       'settings-tab-account-applications',
@@ -282,34 +280,42 @@ describe('UserSettingsView embedded mode', () => {
     storeSpy.mockRestore();
   });
 
-  it('opens native provider settings and resets scroll when switching to tools', async () => {
-    const { wrapper, storeSpy } = await mountView(
-      '/settings',
-      { initialTab: 'ai' },
-      {},
-      {
-        [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
-      },
-    );
-    expect(wrapper.get('nav').attributes('data-active')).toBe('ai');
+  it('resets scroll when switching sections', async () => {
+    const { wrapper, storeSpy } = await mountView('/settings', { initialTab: 'updates' });
+    expect(wrapper.get('nav').attributes('data-active')).toBe('updates');
     const scrollEl = wrapper.get('[data-testid="settings-content-scroll"]').element as HTMLElement;
     scrollEl.scrollTop = 180;
 
-    await wrapper.get('[data-testid="settings-tab-ai-tools"]').trigger('click');
-    await flushPromises();
-    expect(wrapper.get('nav').attributes('data-active')).toBe('ai-tools');
-    expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe('Tools');
-    expect(scrollEl.scrollTop).toBe(0);
-
     await wrapper.get('[data-testid="settings-tab-shortcuts"]').trigger('click');
     await flushPromises();
+    expect(wrapper.get('nav').attributes('data-active')).toBe('shortcuts');
     expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe(
       'Keyboard shortcuts',
     );
+    expect(scrollEl.scrollTop).toBe(0);
 
     wrapper.unmount();
     storeSpy.mockRestore();
   });
+
+  it.each(['ai', 'ai-tools', 'ai-mcp', 'ai-permissions', 'ai-activity'])(
+    'lands the retired %s deep link on the default section instead of a blank surface',
+    async (legacyTab) => {
+      const { wrapper, storeSpy } = await mountView(`/settings?tab=${legacyTab}`, {
+        initialTab: legacyTab,
+      });
+
+      expect(wrapper.get('nav').attributes('data-active')).toBe('appearance');
+      expect(wrapper.get('[data-testid="settings-breadcrumb-current"]').text()).toBe(
+        'Appearance & Language',
+      );
+      expect(wrapper.find('[data-testid="settings-tab-ai"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="settings-tab-ai-tools"]').exists()).toBe(false);
+
+      wrapper.unmount();
+      storeSpy.mockRestore();
+    },
+  );
 
   it('restores only the active section, and only after the confirmation', async () => {
     const resetAction = vi.fn(async () => undefined);
