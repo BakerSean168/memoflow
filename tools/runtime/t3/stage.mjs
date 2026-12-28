@@ -3,6 +3,8 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { selectCliRuntimeExternalDependencies } from '../../../vendor/t3code/scripts/lib/cli-external-packages.ts';
 
+import { includeDependency, isRuntimeFile } from './package-files.cjs';
+
 const manifest = (dir) => JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
 
 // Resolve the installed pnpm graph, including platform binaries. Never re-resolve semver
@@ -37,6 +39,7 @@ export function stageServer(checkout, destination) {
       recursive: true,
       filter: (file) => {
         if (path.basename(file) === 'node_modules') return false;
+        if (!includeDependency(path.join(name, path.relative(real, file)))) return false;
         if (name !== 'onnxruntime-node') return true;
         const [system, arch] = path.relative(path.join(real, 'bin/napi-v6'), file).split(path.sep);
         return (
@@ -62,7 +65,7 @@ export function stageServer(checkout, destination) {
   if (!existsSync(clientIndex)) throw new Error('T3 web client build missing: ' + clientIndex);
   cpSync(path.join(server, 'dist'), path.join(destination, 'server'), {
     recursive: true,
-    filter: (file) => !file.endsWith('.map'),
+    filter: isRuntimeFile,
   });
   cpSync(
     process.execPath,
