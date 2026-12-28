@@ -1319,7 +1319,7 @@ test('Stable promotion has repository context without a checkout or a signing en
   assert.equal(jobs['mobile-android'].if, "needs.resolve.outputs.channel == 'nightly'");
 });
 
-test('desktop packages runtime externals and only target Windows prebuilds', async () => {
+test('desktop packages runtime externals and only target native prebuilds', async () => {
   const { getStaticJSONValue, parseJSON } = await import('jsonc-eslint-parser');
   const { getNodeModuleFileMatcher, getMainFileMatchers } =
     await import('app-builder-lib/out/fileMatcher.js');
@@ -1362,6 +1362,14 @@ test('desktop packages runtime externals and only target Windows prebuilds', asy
     'argon2/build/Release/argon2.node',
     '@prisma/client/runtime/query_compiler_fast_bg.postgresql.wasm-base64.js',
     '@powersync/node/LICENSE',
+    'better-sqlite3/deps/sqlite3/LICENSE',
+    'better-sqlite3/lib/binding.js',
+    'better-sqlite3/build/Release/better_sqlite3.node',
+    'argon2/prebuilds/linux-x64/THIRD-PARTY-NOTICES.txt',
+    'cytoscape-fcose/src/index.ts',
+    'other/demo/map.png',
+    'maplibre-gl/dist/maplibre-gl.js',
+    'other/compiler.wasm',
   ])
     assert.ok(ships(file), file);
   for (const file of [
@@ -1372,8 +1380,41 @@ test('desktop packages runtime externals and only target Windows prebuilds', asy
     '@memoflow/database/src/generated/prisma/index.js',
     'date-fns/index.js.map',
     'date-fns/index.d.cts',
+    'date-fns/index.d.ts',
+    'date-fns/index.d.mts',
+    'nested/node_modules/cytoscape-fcose/demo/layout.gif',
+    'better-sqlite3/build/Release/better_sqlite3.pdb',
+    'nested/node_modules/better-sqlite3/prebuilds/win32-arm64.node',
   ])
     assert.ok(!ships(file), file);
+  for (const [options, system] of [
+    [config.mac, 'darwin'],
+    [config.linux, 'linux'],
+  ]) {
+    const filter = getNodeModuleFileMatcher(app, out, expand, options, info).createFilter();
+    for (const target of [
+      'win32-x64',
+      'linux-x64',
+      'linuxmusl-x64',
+      'darwin-x64',
+      'darwin-arm64',
+      'linux-arm64',
+    ]) {
+      for (const file of [
+        `better-sqlite3/prebuilds/${target}.node`,
+        `argon2/prebuilds/${target}/argon2.node`,
+      ]) {
+        const expected =
+          target === system + '-x64' ||
+          (system === 'linux' && target === 'linuxmusl-x64' && file.startsWith('better-sqlite3'));
+        assert.equal(
+          filter(file, { moduleFullFilePath: 'node_modules/' + file, isDirectory: () => false }),
+          expected,
+          file,
+        );
+      }
+    }
+  }
 });
 
 test('T3 staging selects terminal helpers for the target, not the build host', async (context) => {
@@ -1386,11 +1427,51 @@ test('T3 staging selects terminal helpers for the target, not the build host', a
   const [source, , { filter }] = copy.mock.calls[0].arguments;
   const prebuilds = path.join(source, 'node-pty/prebuilds');
   assert.ok(filter(path.join(prebuilds, 'win32-arm64')));
-  assert.ok(!filter(path.join(prebuilds, 'win32-x64')));
-  assert.ok(!filter(path.join(prebuilds, 'darwin-arm64')));
+  assert.ok(!filter(path.join(prebuilds, 'win32-x64/conpty/OpenConsole.exe')));
+  assert.ok(!filter(path.join(prebuilds, 'darwin-arm64/pty.node')));
+  assert.ok(filter(path.join(prebuilds, 'win32-x64/conpty/LICENSE.txt')));
+  assert.ok(
+    !filter(path.join(source, 'nested/node_modules/node-pty/prebuilds/linux-x64/spawn-helper')),
+  );
+  assert.ok(!filter(path.join(source, 'nested/index.d.mts')));
+  assert.ok(!filter(path.join(source, 'nested/index.js.map')));
   for (const file of ['conpty.node', 'conpty/conpty.dll', 'conpty/OpenConsole.exe']) {
     assert.ok(filter(path.join(prebuilds, 'win32-arm64', file)));
   }
   assert.ok(!filter(path.join(prebuilds, 'win32-arm64/conpty.pdb')));
   assert.ok(filter(path.join(source, 'node-pty/LICENSE')));
+});
+
+test('T3 dependency preparation retains runtime assets until target selection', async () => {
+  const { includeDependency } = await import('../../runtime/t3/package-files.cjs');
+  for (const file of [
+    'index.js.map',
+    'types.d.ts',
+    'types.d.cts',
+    'types.d.mts',
+    'debug.pdb',
+    'cytoscape-fcose/demo/layout.gif',
+  ]) {
+    assert.ok(!includeDependency(path.normalize(file)), file);
+  }
+  for (const file of [
+    'node-pty/lib/utils.js',
+    'node-pty/prebuilds/linux-x64/pty.node',
+    'node-pty/prebuilds/win32-arm64/conpty/conpty.dll',
+    'pkg/src/map.ts',
+    'pkg/map.wasm',
+    'pkg/NOTICE',
+    'pkg/third-party-licenses/LICENSE.txt',
+  ]) {
+    assert.ok(includeDependency(path.normalize(file)), file);
+  }
+  for (const cpu of ['x64', 'arm64']) {
+    assert.ok(
+      includeDependency(
+        path.join('node-pty/prebuilds', 'darwin-' + cpu, 'spawn-helper'),
+        'darwin',
+        'universal',
+      ),
+    );
+  }
 });
