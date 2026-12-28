@@ -393,8 +393,17 @@ describe('Windows main-window close lifecycle', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(sink('error'));
     main.webContents.emit('unresponsive');
     main.webContents.emit('responsive');
-    expect(output.join('\n')).toContain('Renderer process unresponsive');
-    expect(output.join('\n')).toContain('Renderer process responsive again');
+    main.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 133 });
+    const text = output.join('\n');
+    expect(text).toContain('Renderer process unresponsive');
+    expect(text).toContain('Renderer process responsive again');
+    expect(text).toContain('Renderer process exited unexpectedly');
+    // The shell renderer is distinguished from native T3 views in the log.
+    expect(text).toContain('"renderer":"shell"');
+    expect(text).toContain('"windowType":"main"');
+    expect(text).toContain('"reason":"crashed"');
+    expect(text).toContain('"exitCode":133');
+    expect(text).not.toContain('"renderer":"t3-view"');
     log.mockRestore();
     info.mockRestore();
     warn.mockRestore();

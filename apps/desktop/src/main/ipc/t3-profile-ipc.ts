@@ -17,6 +17,7 @@ import type { DesktopProfileRuntimeManager } from '../profile/desktop-profile-ru
 import type { T3ProfileConnection } from '../runtime/t3-profile';
 import type { DesktopPerformanceSettings } from '../lifecycle/desktop-performance-settings';
 import { registerMemoryWebContents } from '../utils/memory-process-registry';
+import { attachRendererHealthDiagnostics } from '../utils/renderer-diagnostics';
 import type { MemoryProcessCategory } from '@memoflow/desktop-contracts';
 
 const layout = z.strictObject({
@@ -402,6 +403,10 @@ export function createViews(
     closePage(surface, state.view);
   }
   function hidePageState(surface: Surface, state: PageState, transient: boolean) {
+    if (state.web.isDestroyed()) {
+      closePage(surface, state.view);
+      return;
+    }
     state.view.setVisible(false);
     state.shown = false;
     if (transient) {
@@ -426,10 +431,18 @@ export function createViews(
       cancelPopup?.();
       cancelPopup = undefined;
     }
-    if (!owner.isDestroyed()) owner.contentView.removeChildView(page);
+    try {
+      if (!owner.isDestroyed()) owner.contentView.removeChildView(page);
+    } catch {
+      /* Owner or child view may already be gone during a crash teardown. */
+    }
     if (!page.webContents.isDestroyed()) {
-      page.webContents.removeAllListeners?.();
-      page.webContents.close();
+      try {
+        page.webContents.removeAllListeners?.();
+        page.webContents.close();
+      } catch {
+        /* The renderer can finish tearing down while its crash is reported. */
+      }
     }
   }
   function onRequestCompleted(details: Electron.OnCompletedListenerDetails) {
@@ -548,20 +561,15 @@ export function createViews(
   // The native pages are separate renderers: without these listeners a wedged
   // or crashed T3 document only shows up as a surface that never appears. The
   // packaged smoke attaches the main-process log, so report it there.
-  function watchPageHealth(surface: Layout['surface'], web: Electron.WebContents) {
-    web.on('render-process-gone', (_event, details) => {
-      console.warn('[t3-profile] T3 renderer exited', {
-        surface,
-        reason: details.reason,
-        exitCode: details.exitCode,
-      });
+  function watchPageHealth(surface: Layout['surface'], state: PageState) {
+    const web = state.web;
+    attachRendererHealthDiagnostics(web, { role: 't3-view', surface });
+    web.on('render-process-gone', () => {
+      // A crashed renderer cannot be reused. Drop its view so the next show
+      // builds a fresh page instead of trying to display a dead WebContents.
+      // closePage is idempotent, so late or duplicate crash events are safe.
+      closePage(surface, state.view);
     });
-    web.on('unresponsive', () =>
-      console.warn('[t3-profile] T3 renderer unresponsive', { surface }),
-    );
-    web.on('responsive', () =>
-      console.warn('[t3-profile] T3 renderer responsive again', { surface }),
-    );
   }
   async function captureChat() {
     const web = states.get('chat')?.web;
@@ -618,6 +626,10 @@ export function createViews(
   ) {
     if (disposed || !isCurrentProfile()) return;
     let state = states.get(surface);
+    if (state?.web.isDestroyed()) {
+      closePage(surface, state.view);
+      state = undefined;
+    }
     let page = state?.view;
     if (page && state) {
       clearReclaimTimer(state);
@@ -659,7 +671,7 @@ export function createViews(
       };
       states.set(surface, state);
       pageIds.add(web.id);
-      watchPageHealth(surface, web);
+      watchPageHealth(surface, state);
       bindT3Web(
         web,
         owner,
@@ -757,6 +769,7 @@ export function createViews(
       // view is sized the way `show()` will size it. A view that never received
       // bounds has a 0×0 document, where every box would measure zero.
       page.setBounds(bounds);
+      const stillCurrent = () => !disposed && states.get(surface) === state && !web.isDestroyed();
       try {
         authenticated ??= connection.authenticate(web.session).catch((error) => {
           authenticated = undefined;
@@ -764,15 +777,19 @@ export function createViews(
         });
         await authenticated;
         if (disposed || !isCurrentProfile()) return destroy();
+        if (!stillCurrent()) throw new Error('T3 view closed during startup');
         await web.loadURL(
           connection.httpBaseUrl + (surface === 'chat' ? '/' : '/settings/' + surface),
         );
         if (disposed || !isCurrentProfile()) return destroy();
+        if (!stillCurrent()) throw new Error('T3 view closed during startup');
         // Settings pages keep T3's own chrome: only chat mounts MemoFlow controls.
         if (surface === 'chat') await web.insertCSS(chatCss);
         if (disposed || !isCurrentProfile()) return destroy();
+        if (!stillCurrent()) throw new Error('T3 view closed during startup');
         await syncLanguage(web, language);
         if (disposed || !isCurrentProfile()) return destroy();
+        if (!stillCurrent()) throw new Error('T3 view closed during startup');
         // loadURL resolves while the upstream splash can still be the only content.
         // Keep the native view hidden until React mounts the requested workspace.
         const selector =
@@ -782,6 +799,7 @@ export function createViews(
         const outcome = (await web.executeJavaScript(
           workspaceReadinessScript(selector, surface === 'chat' ? installChatControls : ''),
         )) as { ready?: boolean; state?: string; samples?: number } | undefined;
+        if (!stillCurrent()) throw new Error('T3 view closed during startup');
         if (!outcome?.ready)
           throw new Error(
             'AI workspace readiness timed out (' +
@@ -812,9 +830,16 @@ export function createViews(
       }
     }
     if (disposed || !isCurrentProfile()) return destroy();
+    if (states.get(surface) !== state || page.webContents.isDestroyed()) {
+      if (!disposed) closePage(surface, page);
+      throw new Error('T3 view closed during startup');
+    }
     state.loading = true;
     try {
       await syncLanguage(page.webContents, language);
+    } catch (error) {
+      if (!disposed) closePage(surface, page);
+      throw error;
     } finally {
       const currentState = states.get(surface);
       if (currentState === state) {
@@ -828,11 +853,23 @@ export function createViews(
         }
       }
     }
+    if (!disposed && (states.get(surface) !== state || page.webContents.isDestroyed())) {
+      if (!disposed) closePage(surface, page);
+      throw new Error('T3 view closed during startup');
+    }
     return page;
   }
-  function show(surface: Layout['surface'], bounds: Electron.Rectangle, current: () => boolean) {
+  function show(
+    surface: Layout['surface'],
+    bounds: Electron.Rectangle,
+    current: () => boolean,
+  ): boolean {
     const state = states.get(surface);
-    if (!state || disposed || !current()) return;
+    if (!state || disposed || !current()) return false;
+    if (state.web.isDestroyed()) {
+      closePage(surface, state.view);
+      return false;
+    }
     if (active !== state.web) hide();
     clearReclaimTimer(state);
     state.shown = true;
@@ -841,6 +878,7 @@ export function createViews(
     active = state.web;
     state.view.setBounds(bounds);
     state.view.setVisible(true);
+    return true;
   }
   unsubscribePerformance = options.performance?.subscribe(() => {
     if (disposed) return;
@@ -912,7 +950,7 @@ export function registerT3ProfileIpc(
   let views: ReturnType<typeof createViews> | undefined;
   let requested: Layout['surface'] | undefined;
   let revision = 0;
-  let loading = Promise.resolve();
+  let loading: Promise<unknown> = Promise.resolve();
   ipcMain.handle(AIChannels.T3_VIEW, async (event, raw: unknown) => {
     const input = layout.safeParse(raw);
     if (!input.success) return fail({ code: 'VALIDATION_ERROR', message: '无效的页面请求' });
@@ -978,21 +1016,23 @@ export function registerT3ProfileIpc(
         loading = Promise.resolve();
       }
       const target = views;
-      const display = loading.then(async () => {
-        if (!current() || target.disposed) return;
+      const display = loading.then(async (): Promise<'shown' | 'hidden' | 'failed'> => {
+        if (!current() || target.disposed) return 'failed';
         const clipped = clipBounds(
           bounds,
           owner.webContents.getZoomFactor(),
           owner.getContentBounds(),
         );
-        if (!clipped) target.hide();
-        else {
-          await target.prepare(surface, input.data.language, clipped);
-          target.show(surface, clipped, current);
+        if (!clipped) {
+          target.hide();
+          return 'hidden';
         }
+        const page = await target.prepare(surface, input.data.language, clipped);
+        if (!page) return 'failed';
+        return target.show(surface, clipped, current) ? 'shown' : 'failed';
       });
       loading = display.catch(() => {});
-      await display;
+      const outcome = await display;
       // A dead T3 session cannot recover by itself: surface the existing
       // failure shape so the user sees the retry control instead of a view
       // that would otherwise sit on 401 forever.
@@ -1004,7 +1044,11 @@ export function registerT3ProfileIpc(
           stage: 'auth',
         });
       }
-      return current() && !target.disposed ? ok(null) : denied();
+      if (!current() || target.disposed) return denied();
+      if (outcome === 'failed') {
+        return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面', stage });
+      }
+      return ok(null);
     } catch {
       return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面', stage });
     }
