@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted } from 'vue';
 import { Laptop, Folder, Pencil, RefreshCw, Search, ShieldCheck } from '@lucide/vue';
+import { Button } from '@memoflow/ui-vue-shadcn/components/ui/button';
+import { Input } from '@memoflow/ui-vue-shadcn/components/ui/input';
 import { useLocalProfile, loopbackTransport } from './client';
 import { device, faults, profile } from './protocol';
 
@@ -71,19 +73,19 @@ onUnmounted(() => {
             分钟。云端登录不会授予本机权限。
           </p>
           <div class="actions">
-            <button class="primary" :disabled="busy" @click="confirm">
+            <Button class="primary" :disabled="busy" @click="confirm">
               {{ busy ? '正在连接…' : state === 'idle' ? '确认目标并授权连接' : '重试并重新授权' }}
-            </button>
-            <button v-if="state !== 'idle' || busy" @click="disconnect">断开连接</button>
+            </Button>
+            <Button v-if="state !== 'idle' || busy" @click="disconnect">断开连接</Button>
           </div>
         </template>
         <template v-else>
           <div class="row">
             <h2>示例任务</h2>
-            <button :disabled="busy" @click="refresh"><RefreshCw :size="15" />刷新</button>
+            <Button :disabled="busy" @click="refresh"><RefreshCw :size="15" />刷新</Button>
           </div>
           <label
-            ><Search :size="17" /><input
+            ><Search :size="17" /><Input
               v-model="query"
               type="search"
               placeholder="查找任务"
@@ -92,13 +94,13 @@ onUnmounted(() => {
           <p v-if="!matches.length">没有匹配的任务。</p>
           <div v-for="task in matches" :key="task.id" class="row task">
             <span>{{ task.name }}</span>
-            <button v-if="!draft" :disabled="busy" @click="edit(task)">
+            <Button v-if="!draft" :disabled="busy" @click="edit(task)">
               <Pencil :size="14" />编辑
-            </button>
+            </Button>
           </div>
           <form v-if="draft" @submit.prevent="save">
             <label
-              >任务名称<input
+              >任务名称<Input
                 v-model="draft.name"
                 aria-label="任务名称"
                 maxlength="100"
@@ -106,8 +108,10 @@ onUnmounted(() => {
                 required
             /></label>
             <div class="actions">
-              <button class="primary" :disabled="busy || !draft.name.trim()">保存</button>
-              <button
+              <Button type="submit" class="primary" :disabled="busy || !draft.name.trim()"
+                >保存</Button
+              >
+              <Button
                 type="button"
                 :disabled="busy"
                 @click="
@@ -116,23 +120,23 @@ onUnmounted(() => {
                 "
               >
                 取消编辑
-              </button>
+              </Button>
             </div>
           </form>
           <p role="status">{{ notice }}</p>
-          <button @click="disconnect">{{ draft ? '放弃草稿并断开' : '断开连接' }}</button>
+          <Button @click="disconnect">{{ draft ? '放弃草稿并断开' : '断开连接' }}</Button>
           <details>
             <summary>模拟连接故障</summary>
             <p>锁定与撤权将使所有演示标签失效，清除未保存编辑。</p>
             <div class="actions">
-              <button
+              <Button
                 v-for="(fault, code) in faults"
                 :key="code"
                 :disabled="busy"
                 @click="simulate(code)"
               >
                 {{ fault[0] }}
-              </button>
+              </Button>
             </div>
           </details>
         </template>

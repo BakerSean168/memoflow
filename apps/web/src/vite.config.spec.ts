@@ -1,7 +1,9 @@
 import { request as httpRequest } from 'node:http';
 import { createServer } from 'vite';
 import { createFixture, localFixturePlugin } from '../local-fixture';
-import { useLocalProfile, loopbackTransport } from './local/client';
+import { flushPromises, mount } from '@vue/test-utils';
+import LocalProfile from './local/LocalProfile.vue';
+import { useLocalProfile } from './local/client';
 import { endpoint, failure, profile, type Request, type Reply } from './local/protocol';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import viteConfig from '../vite.config';
@@ -550,19 +552,32 @@ describe('opt-in local Web fixture', () => {
       });
       return Response.json(dispatch(JSON.parse(String(options?.body))));
     });
+    const page = mount(LocalProfile, { attachTo: document.body });
     try {
-      const view = useLocalProfile(loopbackTransport);
-      await view.confirm();
-      expect(view.state.value).toBe('connected');
+      expect(post).not.toHaveBeenCalled();
+      await page.get('button.primary').trigger('click');
+      await flushPromises();
+      expect(page.get('strong[role="status"]').text()).toBe('已连接');
       expect(post).toHaveBeenCalledTimes(3);
       expect(JSON.parse(String(post.mock.calls[1][1]?.body))).toMatchObject({
         method: 'exchange',
         ticket: expect.any(String),
       });
+      await page.get('input[type="search"]').setValue('徒步');
+      await flushPromises();
+      expect(page.findAll('.task')).toHaveLength(1);
+      await page.get('.task button').trigger('click');
+      await page.get('input[aria-label="任务名称"]').setValue('周末徒步');
+      await flushPromises();
+      await page.get('button[type="submit"]').trigger('click');
+      await flushPromises();
+      expect(page.text()).toContain('已确认保存');
+      expect(page.text()).toContain('周末徒步');
       expect(location.href).toBe(href);
       expect(history.length).toBe(historyLength);
       expect(localStorage.length + sessionStorage.length).toBe(0);
     } finally {
+      page.unmount();
       post.mockRestore();
     }
   });
