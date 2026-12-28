@@ -24,6 +24,7 @@ let revision = 0;
 let covering = false;
 let hideEpoch = 0;
 let active: { profileId: string; surface: string } | undefined;
+let transientActive: { profileId: string; surface: string } | undefined;
 const profile = computed(() =>
   access?.value?.unlockState === 'UNLOCKED' ? access.value.profile?.profileId : undefined,
 );
@@ -73,6 +74,7 @@ function publish() {
   if (rect.width <= 0 || rect.height <= 0) return hide();
   const covered = coverage(el, rect);
   if (covered === 'overlap' && props.surface === 'chat' && ready.value) return coverChat();
+  if (covered === 'overlap') return hide(false, true);
   if (covered) return hide();
   if (covering) {
     // The popover closed before the native view had to yield.
@@ -99,6 +101,7 @@ function publish() {
   clearTimeout(retryTimer);
   last = key;
   active = { profileId, surface: props.surface };
+  transientActive = undefined;
   const current = ++revision;
   const epoch = hideEpoch;
   void bridge
@@ -208,7 +211,7 @@ function onFrameLoaded() {
     }),
   );
 }
-function hide(keepFrame = false) {
+function hide(keepFrame = false, transient = keepFrame) {
   covering = false;
   if (!keepFrame) {
     ready.value = false;
@@ -224,7 +227,23 @@ function hide(keepFrame = false) {
   if (frame) cancelAnimationFrame(frame);
   frame = 0;
   settling = true;
-  if (active) void bridge?.invoke(AIChannels.T3_VIEW, { ...active, bounds: null }).catch(() => {});
+  if (active) {
+    void bridge
+      ?.invoke(AIChannels.T3_VIEW, {
+        ...active,
+        bounds: null,
+        ...(transient ? { transient: true } : {}),
+      })
+      .catch(() => {});
+    transientActive = transient ? active : undefined;
+  } else if (transientActive && !transient) {
+    // The surface was covered transiently (menu/popover) and is now really
+    // leaving (collapse/unmount): clear the transient state in the main process.
+    void bridge?.invoke(AIChannels.T3_VIEW, { ...transientActive, bounds: null }).catch(() => {});
+    transientActive = undefined;
+  } else if (!transient) {
+    transientActive = undefined;
+  }
   active = undefined;
   last = '';
 }

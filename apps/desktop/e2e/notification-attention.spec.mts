@@ -230,7 +230,10 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
       (await invoke<NotificationClientDTO>(main, NotificationChannels.GET, first.id)).isRead,
     ).toBe(true);
     expect(await attention(main)).toBe(1);
-    await expect(main.getByTestId('capsule-badge-notification')).toHaveText('1');
+    await expect(main.getByTestId('capsule-badge-notification')).toHaveAttribute(
+      'aria-label',
+      /, 1 /,
+    );
     await expect(main.locator('[data-notification-id="' + first.id + '"]')).toHaveAttribute(
       'data-read-state',
       'read',
@@ -272,7 +275,10 @@ test('ordinary timeout and persistent Routine attention share canonical actions 
     notice = await popup(app, 'Attention acceptance break', 90_000);
     await expect.poll(() => attention(main)).toBe(1);
     await expect(main.getByTestId('notification-item')).toHaveCount(1);
-    await expect(main.getByTestId('capsule-badge-notification')).toHaveText('1');
+    await expect(main.getByTestId('capsule-badge-notification')).toHaveAttribute(
+      'aria-label',
+      /, 1 /,
+    );
     const resumed = await pending(main);
     expect(resumed).toHaveLength(1);
     await expectCustomPresented(storageRoot, resumed[0]!.id);

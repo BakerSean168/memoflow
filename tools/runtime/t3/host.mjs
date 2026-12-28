@@ -186,6 +186,7 @@ export async function openProfile({
       });
       return {
         httpBaseUrl,
+        processId: child.pid,
         // C-a-3c-1: phones connect directly to the built-in full T3 Server; no
         // relay listener is started in native remote access mode.
         relayBaseUrl: undefined,
@@ -227,6 +228,7 @@ export async function openProfile({
     return {
       ...connection,
       httpBaseUrl,
+      processId: child.pid,
       closed,
       close: async () => {
         controller.abort();

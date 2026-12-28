@@ -35,6 +35,8 @@ import { WindowStateManager } from '../modules/window';
 import { getSharedPathResolver } from '../runtime-init';
 import type { DesktopProfileRuntimeManager } from '../profile';
 import type { DesktopLifecyclePreference } from './desktop-lifecycle-preference';
+import type { DesktopPerformanceSettings } from './desktop-performance-settings';
+import { registerMemoryWebContents } from '../utils/memory-process-registry';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -97,6 +99,14 @@ export class WindowManager {
   private allowProcessExit = () => false;
   private cleaningUp = false;
   private lifecyclePreference: DesktopLifecyclePreference | null = null;
+  private performance: DesktopPerformanceSettings | null = null;
+  private disposePerformance: (() => void) | undefined;
+  private traySleepTimer: ReturnType<typeof setTimeout> | undefined;
+  private hibernatedMain: { profileId: string; stateFilePath: string } | null = null;
+  private hibernatingProfileId: string | null = null;
+  private mainWindowStatePath: string | null = null;
+  private sleepReadiness = new WeakMap<BrowserWindow, boolean>();
+  private sleepGuard: (() => Promise<boolean>) | null = null;
   /** Stops the heartbeat that nudges the shell behind a native T3 view. */
   private stopT3LayoutWake: (() => void) | null = null;
   /** Polls the main window's content view for attached child views. */
@@ -133,6 +143,117 @@ export class WindowManager {
 
   setDesktopFeaturesRuntime(runtime: DesktopFeaturesRuntime | null): void {
     this.desktopFeaturesRuntime = runtime;
+  }
+
+  configurePerformance(settings: DesktopPerformanceSettings): void {
+    this.disposePerformance?.();
+    this.performance = settings;
+    this.disposePerformance = settings.subscribe(() => this.rescheduleTraySleep());
+    this.rescheduleTraySleep();
+  }
+
+  /** Optional guard that confirms native T3 pages hold no draft/approval/upload. */
+  setSleepGuard(guard: () => Promise<boolean>): void {
+    this.sleepGuard = guard;
+  }
+
+  hasHibernatedMainWindow(): boolean {
+    return this.hibernatedMain !== null;
+  }
+
+  private cancelTraySleep(): void {
+    if (this.traySleepTimer) clearTimeout(this.traySleepTimer);
+    this.traySleepTimer = undefined;
+  }
+
+  private scheduleTraySleep(): void {
+    this.cancelTraySleep();
+    const timings = this.performance?.snapshot.timings;
+    if (!timings || timings.traySleepMs <= 0) return;
+    if (this.cleaningUp || this.isTransitioning || this.allowProcessExit()) return;
+    const window = this.mainWindow;
+    if (!window || window.isDestroyed() || window.isVisible()) return;
+    if (!this.mainWindowStatePath || !this.activeMainProfileId) return;
+    this.traySleepTimer = setTimeout(() => {
+      this.traySleepTimer = undefined;
+      void this.tryHibernateMainWindow();
+    }, timings.traySleepMs);
+    this.traySleepTimer.unref?.();
+  }
+
+  private rescheduleTraySleep(): void {
+    if (this.traySleepTimer) {
+      this.scheduleTraySleep();
+      return;
+    }
+    const window = this.mainWindow;
+    if (window && !window.isDestroyed() && !window.isVisible()) this.scheduleTraySleep();
+  }
+
+  private async tryHibernateMainWindow(): Promise<void> {
+    if (this.cleaningUp || this.isTransitioning || this.allowProcessExit()) return;
+    const window = this.mainWindow;
+    const profileId = this.activeMainProfileId;
+    const stateFilePath = this.mainWindowStatePath;
+    if (!window || window.isDestroyed() || !profileId || !stateFilePath) return;
+    if (window.isVisible()) return;
+    if (this.runtimeManager?.getActiveProfileId() !== profileId) return;
+    if (this.profileAccessWindow && !this.profileAccessWindow.isDestroyed()) return;
+    // Absent an explicit clean report from the renderer, keep the window.
+    if (this.sleepReadiness.get(window) !== true) return;
+    if (this.sleepGuard) {
+      let safe = false;
+      try {
+        safe = (await this.sleepGuard()) === true;
+      } catch {
+        safe = false;
+      }
+      if (!safe) return;
+    }
+    if (
+      this.cleaningUp ||
+      this.isTransitioning ||
+      this.allowProcessExit() ||
+      this.mainWindow !== window ||
+      window.isDestroyed() ||
+      window.isVisible() ||
+      this.activeMainProfileId !== profileId ||
+      this.runtimeManager?.getActiveProfileId() !== profileId
+    ) {
+      return;
+    }
+    this.cancelTraySleep();
+    this.hibernatedMain = { profileId, stateFilePath };
+    this.hibernatingProfileId = profileId;
+    logger.info('Releasing idle main window to tray sleep', { profileId });
+    window.destroy();
+  }
+
+  private restoreHibernatedMainWindow(): boolean {
+    const hibernated = this.hibernatedMain;
+    if (!hibernated) return false;
+    if (this.runtimeManager?.getActiveProfileId() !== hibernated.profileId) {
+      this.hibernatedMain = null;
+      return false;
+    }
+    this.hibernatedMain = null;
+    this.startupHidden = false;
+    const window = this.createMainWindow(hibernated.profileId, hibernated.stateFilePath);
+    this.desktopFeaturesRuntime?.bindWindow(window);
+    const reveal = () => {
+      if (
+        window.isDestroyed() ||
+        this.mainWindow !== window ||
+        this.runtimeManager?.getActiveProfileId() !== hibernated.profileId
+      )
+        return;
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+    };
+    if (this.readyWindows.has(window)) reveal();
+    else window.once('ready-to-show', reveal);
+    return true;
   }
 
   configureCloseBehavior(
@@ -177,12 +298,18 @@ export class WindowManager {
   /** Restore only the current gate/window; never a renderer from an outgoing Profile. */
   focusActiveWindow(): boolean {
     if (this.isTransitioning) return false;
+    if (!this.mainWindow && this.hibernatedMain) {
+      if (!this.restoreHibernatedMainWindow()) return false;
+      this.cancelTraySleep();
+      return true;
+    }
     const window = this.getActiveWindow();
     if (!window || window.isDestroyed()) return false;
     if (this.mainWindow && this.runtimeManager?.getActiveProfileId() !== this.activeMainProfileId)
       return false;
     // An explicit restore ends hidden startup; later transitions show normally.
     this.startupHidden = false;
+    this.cancelTraySleep();
     if (window.isMinimized()) window.restore();
     window.show();
     window.focus();
@@ -247,6 +374,13 @@ export class WindowManager {
     this.profileAccessWindow.setMenuBarVisibility(false);
     this.profileAccessWindow.removeMenu();
 
+    const releaseProfileAccessMemory = registerMemoryWebContents(
+      this.profileAccessWindow.webContents as unknown as Parameters<
+        typeof registerMemoryWebContents
+      >[0],
+      'business-ui',
+      'profile-access',
+    );
     this.attachWindowDiagnostics(this.profileAccessWindow, 'profile-access');
     this.attachWindowControlStateSync(this.profileAccessWindow);
     this.profileAccessWindowStateManager.manage(this.profileAccessWindow);
@@ -279,6 +413,7 @@ export class WindowManager {
 
     // 窗口关闭事件
     this.profileAccessWindow.on('closed', () => {
+      releaseProfileAccessMemory();
       this.profileAccessWindowStateManager?.unmanage();
       this.profileAccessWindowStateManager = null;
       this.profileAccessWindow = null;
@@ -323,6 +458,9 @@ export class WindowManager {
 
     logger.info('Creating main window');
     this.activeMainProfileId = profileId;
+    this.mainWindowStatePath = stateFilePath;
+    this.hibernatedMain = null;
+    this.hibernatingProfileId = null;
     this.mainWindowStateManager = new WindowStateManager('main', {
       defaultWidth: 1200,
       defaultHeight: 800,
@@ -352,6 +490,12 @@ export class WindowManager {
     this.mainWindow.setMenuBarVisibility(false);
     this.mainWindow.removeMenu();
 
+    const releaseMainMemory = registerMemoryWebContents(
+      this.mainWindow.webContents as unknown as Parameters<typeof registerMemoryWebContents>[0],
+      'business-ui',
+      'main',
+    );
+    this.sleepReadiness.set(this.mainWindow, false);
     this.attachWindowDiagnostics(this.mainWindow, 'main');
     // A child view is attached by the IPC handler (ContentView has no add
     // event), so poll the main window's children on the same cadence the
@@ -387,6 +531,11 @@ export class WindowManager {
       logger.info('Main window shown');
     });
 
+    // Short hide restores immediately; timer is cancelled as soon as the window returns.
+    createdMainWindow.on('show', () => this.cancelTraySleep());
+    createdMainWindow.on('focus', () => this.cancelTraySleep());
+    createdMainWindow.on('hide', () => this.scheduleTraySleep());
+
     // 加载主页面
     this.loadWindowContent(this.mainWindow, '/');
 
@@ -417,6 +566,7 @@ export class WindowManager {
         this.desktopFeaturesRuntime?.tray
       ) {
         this.mainWindow?.hide();
+        this.scheduleTraySleep();
       } else {
         // Quit through the shared cleanup owner even when auxiliary windows remain open.
         app.quit();
@@ -429,13 +579,20 @@ export class WindowManager {
 
     // 窗口关闭事件
     this.mainWindow.on('closed', () => {
+      releaseMainMemory();
       this.stopT3LayoutWake?.();
       this.stopT3LayoutWake = null;
       clearInterval(this.childrenWatch);
       this.childrenWatch = undefined;
+      this.cancelTraySleep();
+      const wasHibernating =
+        this.activeMainProfileId !== null && this.hibernatingProfileId === this.activeMainProfileId;
+      if (wasHibernating) this.hibernatingProfileId = null;
+      else this.hibernatedMain = null;
       this.mainWindowStateManager?.unmanage();
       this.mainWindowStateManager = null;
       this.mainWindow = null;
+      this.mainWindowStatePath = null;
       this.activeMainProfileId = null;
     });
 
@@ -485,6 +642,7 @@ export class WindowManager {
         }
         this.returnToActiveSessionOnGateClose = false;
       }
+      this.hibernatedMain = null;
 
       // 1. 创建主窗口（先不显示）
       const mainWin = this.createMainWindow(profileId, stateFilePath);
@@ -558,6 +716,8 @@ export class WindowManager {
 
     try {
       if (!preserveActiveSession) {
+        this.cancelTraySleep();
+        this.hibernatedMain = null;
         if (!this.runtimeManager) {
           if (this.mainWindow && !this.mainWindow.isDestroyed()) {
             logger.warn('Cannot retire the active Profile without a runtime manager');
@@ -733,6 +893,9 @@ export class WindowManager {
    */
   recoverIdentityEntry(): BrowserWindow | null {
     if (this.isTransitioning) return this.profileAccessWindow;
+    if (this.hibernatedMain && !this.hasActiveSessionProfile(this.hibernatedMain.profileId)) {
+      this.hibernatedMain = null;
+    }
     if (this.mainWindow && !this.hasActiveSession()) this.destroyMainWindow();
     // Recovery is user-initiated (tray/activate/second instance): it ends
     // hidden startup, before a fresh gate captures its show-on-ready intent.
@@ -749,10 +912,16 @@ export class WindowManager {
   }
 
   focusMainWindow(): boolean {
+    if (!this.mainWindow && this.hibernatedMain) {
+      if (!this.restoreHibernatedMainWindow()) return false;
+      this.cancelTraySleep();
+      return true;
+    }
     if (!this.canNavigateToMainWindow() || !this.mainWindow) {
       return false;
     }
     this.startupHidden = false;
+    this.cancelTraySleep();
 
     if (this.mainWindow.isMinimized()) {
       this.mainWindow.restore();
@@ -764,6 +933,10 @@ export class WindowManager {
   }
 
   // ============ Private Methods ============
+
+  private hasActiveSessionProfile(profileId: string): boolean {
+    return Boolean(profileId && this.runtimeManager?.getActiveProfileId() === profileId);
+  }
 
   /** A live Profile session owns the main window and is still the active runtime. */
   private hasActiveSession(): boolean {
@@ -1022,6 +1195,17 @@ export class WindowManager {
 
     ipcMain.handle(WindowChannels.FOCUS_MAIN_WINDOW, async () => ok(this.focusMainWindow()));
 
+    ipcMain.handle(WindowChannels.SHELL_SLEEP_READINESS, (event, ready: unknown) => {
+      if (typeof ready !== 'boolean')
+        return fail({ code: 'INVALID_REQUEST', message: 'Invalid sleep readiness' });
+      const window = BrowserWindow.fromWebContents(event.sender);
+      if (!window || window.isDestroyed() || window !== this.mainWindow) return ok(null);
+      this.sleepReadiness.set(window, ready);
+      if (ready && !window.isVisible()) this.scheduleTraySleep();
+      else if (!ready) this.cancelTraySleep();
+      return ok(null);
+    });
+
     ipcMain.handle(WindowChannels.SYNC_CHROME_THEME, (event, theme: DesktopChromeTheme) => {
       if (theme !== 'light' && theme !== 'dark') {
         throw new Error(`Invalid chrome theme: ${String(theme)}`);
@@ -1097,6 +1281,13 @@ export class WindowManager {
   cleanup(): void {
     logger.info('Cleaning up WindowManager');
     this.cleaningUp = true;
+    this.cancelTraySleep();
+    this.hibernatedMain = null;
+    this.hibernatingProfileId = null;
+    this.mainWindowStatePath = null;
+    this.disposePerformance?.();
+    this.disposePerformance = undefined;
+    this.performance = null;
     this.stopT3LayoutWake?.();
     this.stopT3LayoutWake = null;
     clearInterval(this.childrenWatch);

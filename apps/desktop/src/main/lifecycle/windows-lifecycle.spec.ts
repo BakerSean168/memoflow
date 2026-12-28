@@ -48,6 +48,7 @@ describe('Windows shell lifecycle', () => {
     // The wake path folds a mid-transition wake into a post-transition focus.
     restoreActiveWindow: vi.fn(() => manager.focusActiveWindow()),
     recoverIdentityEntry: vi.fn(() => window),
+    hasHibernatedMainWindow: vi.fn(() => false),
   };
   const runtime = {
     profileRuntimeManager: {
@@ -66,6 +67,7 @@ describe('Windows shell lifecycle', () => {
     state.tray = {};
     manager.focusActiveWindow.mockReturnValue(true);
     manager.restoreActiveWindow.mockImplementation(() => manager.focusActiveWindow());
+    manager.hasHibernatedMainWindow.mockReturnValue(false);
     runtime.profileRuntimeManager.getStartupProfile.mockResolvedValue({
       profileId: 'a',
       profileKind: 'registered',
@@ -300,6 +302,13 @@ describe('Windows shell lifecycle', () => {
     await register();
     app.emit('window-all-closed');
     expect(app.quit).toHaveBeenCalled();
+  });
+
+  it('keeps the process alive while the main window is hibernated in the tray', async () => {
+    await register();
+    manager.hasHibernatedMainWindow.mockReturnValue(true);
+    app.emit('window-all-closed');
+    expect(app.quit).not.toHaveBeenCalled();
   });
 
   it('does not re-enter app.quit when windows close during authorized terminal exit', async () => {

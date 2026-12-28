@@ -4,14 +4,18 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DesktopFeatureChannels,
+  DesktopPerformanceChannels,
   DesktopStartupChannels,
   SystemChannels,
+  type DesktopPerformanceSnapshot,
 } from '@memoflow/desktop-contracts';
+import { DesktopPerformanceSettings } from '../../lifecycle/desktop-performance-settings';
 
 const mocks = vi.hoisted(() => ({
   ipcHandle: vi.fn(),
   appGetPath: vi.fn(),
   appGetVersion: vi.fn(() => '1.0.0'),
+  appGetAppMetrics: vi.fn(() => []),
   dialogShowOpenDialog: vi.fn(),
   dialogShowSaveDialog: vi.fn(),
   shellOpenPath: vi.fn(),
@@ -29,6 +33,7 @@ vi.mock('electron', () => ({
   app: {
     getVersion: mocks.appGetVersion,
     getPath: mocks.appGetPath,
+    getAppMetrics: mocks.appGetAppMetrics,
   },
   dialog: {
     showOpenDialog: mocks.dialogShowOpenDialog,
@@ -209,6 +214,8 @@ describe('registerSystemIpcHandlers', () => {
         ...Object.values(DesktopFeatureChannels),
         DesktopStartupChannels.GET,
         DesktopStartupChannels.UPDATE,
+        DesktopPerformanceChannels.GET,
+        DesktopPerformanceChannels.UPDATE,
       ]),
     );
   });
@@ -220,7 +227,7 @@ describe('registerSystemIpcHandlers', () => {
     registerSystemIpcHandlers(null, null, null);
 
     expect(mocks.ipcHandle).toHaveBeenCalledTimes(
-      Object.keys(SystemChannels).length - 1 + Object.keys(DesktopFeatureChannels).length + 2,
+      Object.keys(SystemChannels).length - 1 + Object.keys(DesktopFeatureChannels).length + 2 + 2,
     );
   });
 
@@ -250,5 +257,106 @@ describe('registerSystemIpcHandlers', () => {
         message: expect.stringContaining('HTTP(S)'),
       }),
     });
+  });
+
+  it('persists the memory policy and validates updates', async () => {
+    const { registerSystemIpcHandlers } = await import('../system-handlers');
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'system-performance-'));
+    try {
+      const file = path.join(root, 'desktop-performance.json');
+      const performance = new DesktopPerformanceSettings(file);
+      registerSystemIpcHandlers(null, null, null, undefined, { performance });
+      const get = getRegisteredHandler(DesktopPerformanceChannels.GET);
+      const update = getRegisteredHandler(DesktopPerformanceChannels.UPDATE);
+      const initial = (await get({})) as {
+        ok: true;
+        data: DesktopPerformanceSnapshot;
+      };
+      expect(initial.data.memoryPolicy).toBe('balanced');
+      expect(initial.data.timings.reclaimChatMs).toBe(15 * 60_000);
+      for (const patch of [{}, { memoryPolicy: 'turbo' }, { surprise: true }, null]) {
+        expect(await update({}, patch)).toMatchObject({
+          ok: false,
+          error: { code: 'VALIDATION_ERROR' },
+        });
+      }
+      expect(await update({}, { memoryPolicy: 'memory-saver' })).toMatchObject({
+        ok: true,
+        data: {
+          success: true,
+          snapshot: { memoryPolicy: 'memory-saver' },
+        },
+      });
+      expect(new DesktopPerformanceSettings(file).snapshot.memoryPolicy).toBe('memory-saver');
+      // A fresh process reads the persisted choice; malformed files fall back.
+      await fs.writeFile(file, JSON.stringify({ version: 1, memoryPolicy: 'invalid' }), 'utf8');
+      expect(new DesktopPerformanceSettings(file).snapshot.memoryPolicy).toBe('balanced');
+    } finally {
+      await fs.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it('reports unavailable performance settings without a service', async () => {
+    const { registerSystemIpcHandlers } = await import('../system-handlers');
+    registerSystemIpcHandlers(null, null, null);
+    expect(await getRegisteredHandler(DesktopPerformanceChannels.GET)({})).toMatchObject({
+      ok: false,
+      error: { code: 'SERVICE_UNAVAILABLE' },
+    });
+    expect(
+      await getRegisteredHandler(DesktopPerformanceChannels.UPDATE)(
+        {},
+        { memoryPolicy: 'balanced' },
+      ),
+    ).toMatchObject({ ok: false, error: { code: 'SERVICE_UNAVAILABLE' } });
+  });
+
+  it('keeps legacy memory fields and adds per-process breakdown', async () => {
+    const { registerSystemIpcHandlers } = await import('../system-handlers');
+    mocks.appGetAppMetrics.mockReturnValue([
+      { pid: 100, type: 'Browser', memory: { workingSetSize: 2048, privateBytes: 1024 } },
+      { pid: 101, type: 'GPU', memory: { workingSetSize: 4096 } },
+      {
+        pid: 102,
+        type: 'Utility',
+        serviceName: 'network.mojom.NetworkService',
+        memory: { workingSetSize: 512 },
+      },
+      { pid: 103, type: 'Renderer', memory: { workingSetSize: 8192 } },
+    ]);
+    registerSystemIpcHandlers(null, null, null, undefined, {
+      getManagedProcesses: () => [],
+    });
+    const reply = (await getRegisteredHandler(SystemChannels.GET_MEMORY_USAGE)({})) as {
+      ok: true;
+      data: {
+        heapUsed: number;
+        heapTotal: number;
+        external: number;
+        rss: number;
+        processes: {
+          items: Array<{ pid: number; category: string; role: string; workingSetBytes: number }>;
+          groups: Array<{ category: string; count: number }>;
+          unclassifiedPids: number[];
+        };
+      };
+    };
+    expect(reply.ok).toBe(true);
+    expect(reply.data).toMatchObject({
+      heapUsed: expect.any(Number),
+      heapTotal: expect.any(Number),
+      external: expect.any(Number),
+      rss: expect.any(Number),
+    });
+    expect(reply.data.processes.items.find((item) => item.pid === 100)).toMatchObject({
+      category: 'main',
+      workingSetBytes: 2048 * 1024,
+    });
+    expect(reply.data.processes.items.find((item) => item.pid === 101)?.category).toBe('gpu');
+    expect(reply.data.processes.items.find((item) => item.pid === 102)).toMatchObject({
+      category: 'services',
+      role: 'Utility:network.mojom.NetworkService',
+    });
+    expect(reply.data.processes.unclassifiedPids).toEqual([103]);
   });
 });

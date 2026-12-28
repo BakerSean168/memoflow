@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { WindowManager } from './window-manager';
 import { DesktopLifecyclePreference } from './desktop-lifecycle-preference';
+import { DesktopPerformanceSettings } from './desktop-performance-settings';
 import type { DesktopFeaturesRuntime } from '../desktop-features';
 import type { DesktopProfileRuntimeManager } from '../profile';
 import { DesktopShutdownCoordinator } from './desktop-shutdown-coordinator';
@@ -464,5 +465,134 @@ describe('Windows main-window close lifecycle', () => {
     main.emit('query-session-end', event);
     expect(event.preventDefault).toHaveBeenCalled();
     expect(app.quit).toHaveBeenCalled();
+  });
+
+  function reportSleepReadiness(window: BrowserWindow, ready: boolean) {
+    const handler = vi
+      .mocked(ipcMain.handle)
+      .mock.calls.filter(([channel]) => channel === WindowChannels.SHELL_SLEEP_READINESS)
+      .at(-1)?.[1] as
+      | ((event: { sender: Electron.WebContents }, value: unknown) => Promise<unknown>)
+      | undefined;
+    expect(handler).toBeDefined();
+    return handler!({ sender: window.webContents }, ready);
+  }
+
+  it('keeps a short tray hide fast and cancels the sleep timer on restore', async () => {
+    vi.useFakeTimers();
+    try {
+      manager.configurePerformance(new DesktopPerformanceSettings(path.join(root, 'perf.json')));
+      const main = await open();
+      await reportSleepReadiness(main, true);
+      main.close();
+      expect(main.isDestroyed()).toBe(false);
+      expect(manager.hasHibernatedMainWindow()).toBe(false);
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(manager.restoreActiveWindow()).toBe(true);
+      expect(main.isVisible()).toBe(true);
+      expect(main.isDestroyed()).toBe(false);
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(main.isDestroyed()).toBe(false);
+      expect(manager.hasHibernatedMainWindow()).toBe(false);
+      expect(deactivateProfile).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('releases the idle main window while keeping the unlocked Profile, then restores it', async () => {
+    vi.useFakeTimers();
+    try {
+      manager.configurePerformance(new DesktopPerformanceSettings(path.join(root, 'perf.json')));
+      const main = await open();
+      await reportSleepReadiness(main, true);
+      main.close();
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(main.isDestroyed()).toBe(true);
+      expect(manager.getMainWindow()).toBeNull();
+      expect(manager.hasHibernatedMainWindow()).toBe(true);
+      expect(deactivateProfile).not.toHaveBeenCalled();
+      expect(app.quit).not.toHaveBeenCalled();
+
+      expect(manager.restoreActiveWindow()).toBe(true);
+      const restored = manager.getMainWindow()!;
+      expect(restored).not.toBe(main);
+      restored.emit('ready-to-show');
+      expect(restored.isVisible()).toBe(true);
+      expect(restored.loadFile).toHaveBeenCalledWith(expect.any(String));
+      expect(manager.hasHibernatedMainWindow()).toBe(false);
+      expect(deactivateProfile).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the window when the shell is dirty/busy or the T3 guard rejects sleep', async () => {
+    vi.useFakeTimers();
+    try {
+      manager.configurePerformance(new DesktopPerformanceSettings(path.join(root, 'perf.json')));
+      const main = await open();
+      await reportSleepReadiness(main, false);
+      main.close();
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(main.isDestroyed()).toBe(false);
+      expect(manager.hasHibernatedMainWindow()).toBe(false);
+
+      manager.setSleepGuard(async () => false);
+      await reportSleepReadiness(main, true);
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(main.isDestroyed()).toBe(false);
+
+      manager.setSleepGuard(async () => true);
+      await reportSleepReadiness(main, true);
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(main.isDestroyed()).toBe(true);
+      expect(manager.hasHibernatedMainWindow()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reschedules tray sleep when the memory policy changes and clears on lock', async () => {
+    vi.useFakeTimers();
+    try {
+      const performance = new DesktopPerformanceSettings(path.join(root, 'perf.json'));
+      manager.configurePerformance(performance);
+      const main = await open();
+      await reportSleepReadiness(main, true);
+      main.close();
+      performance.update({ memoryPolicy: 'performance' });
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(main.isDestroyed()).toBe(false);
+
+      performance.update({ memoryPolicy: 'memory-saver' });
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(main.isDestroyed()).toBe(true);
+      expect(manager.hasHibernatedMainWindow()).toBe(true);
+
+      activeProfileId = null;
+      expect(manager.restoreActiveWindow()).toBe(false);
+      expect(manager.hasHibernatedMainWindow()).toBe(false);
+      expect(manager.recoverIdentityEntry()).not.toBeNull();
+      expect(deactivateProfile).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the tray sleep timer on explicit cleanup', async () => {
+    vi.useFakeTimers();
+    try {
+      manager.configurePerformance(new DesktopPerformanceSettings(path.join(root, 'perf.json')));
+      const main = await open();
+      await reportSleepReadiness(main, true);
+      main.close();
+      manager.cleanup();
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(manager.hasHibernatedMainWindow()).toBe(false);
+      expect(manager.getMainWindow()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

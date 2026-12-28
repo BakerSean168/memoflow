@@ -22,15 +22,21 @@ import {
 } from '../paths/native-file-dialogs';
 import { DesktopFeatureChannels, SystemChannels } from '@memoflow/desktop-contracts';
 import { DesktopStartupChannels, DesktopStartupPatchSchema } from '@memoflow/desktop-contracts';
+import {
+  DesktopPerformanceChannels,
+  DesktopPerformancePatchSchema,
+} from '@memoflow/desktop-contracts';
 import type { DesktopStartupSettingsService } from '../lifecycle/desktop-startup-settings-service';
+import type { DesktopPerformanceSettings } from '../lifecycle/desktop-performance-settings';
 import { fail, ok } from '@memoflow/transport-contracts/result';
+import { collectProcessMemory, type ManagedProcessDescriptor } from '../utils/process-memory';
 
 /**
  * @function registerSystemHandlers
  * @description Registers system-level utility IPC handlers.
  * Channels: SystemChannels.GET_APP_VERSION, SystemChannels.GET_MEMORY_USAGE, SystemChannels.GET_IPC_CACHE_STATS
  */
-function registerSystemHandlers(): void {
+function registerSystemHandlers(getManagedProcesses?: () => ManagedProcessDescriptor[]): void {
   /**
    * @description 获取应用版本
    * Channel Name: system:getAppVersion
@@ -51,11 +57,13 @@ function registerSystemHandlers(): void {
    */
   ipcMain.handle(SystemChannels.GET_MEMORY_USAGE, async () => {
     const usage = process.memoryUsage();
+    const processes = await collectProcessMemory({ getManagedProcesses });
     return ok({
       heapUsed: Math.round(usage.heapUsed / 1024 / 1024),
       heapTotal: Math.round(usage.heapTotal / 1024 / 1024),
       external: Math.round(usage.external / 1024 / 1024),
       rss: Math.round(usage.rss / 1024 / 1024),
+      processes,
     });
   });
 
@@ -132,6 +140,7 @@ function registerDesktopFeaturesHandlers(
   shortcutPort: ShortcutPort | null,
   autoLaunchPort: AutoLaunchPort | null,
   startup?: DesktopStartupSettingsService,
+  performance?: DesktopPerformanceSettings,
 ): void {
   ipcMain.handle(DesktopStartupChannels.GET, async () =>
     startup
@@ -141,6 +150,28 @@ function registerDesktopFeaturesHandlers(
           message: 'Desktop startup settings unavailable',
         }),
   );
+  ipcMain.handle(DesktopPerformanceChannels.GET, async () =>
+    performance
+      ? ok(performance.snapshot)
+      : fail({
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'Desktop performance settings unavailable',
+        }),
+  );
+  ipcMain.handle(DesktopPerformanceChannels.UPDATE, async (_, patch: unknown) => {
+    const parsed = DesktopPerformancePatchSchema.safeParse(patch);
+    if (!parsed.success)
+      return fail({
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid desktop performance patch',
+      });
+    if (!performance)
+      return fail({
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Desktop performance settings unavailable',
+      });
+    return ok(performance.update(parsed.data));
+  });
   ipcMain.handle(DesktopStartupChannels.UPDATE, async (_, patch: unknown) => {
     const parsed = DesktopStartupPatchSchema.safeParse(patch);
     if (!parsed.success)
@@ -273,11 +304,17 @@ let systemHandlersRegistered = false;
  * @param {ShortcutPort | null} shortcutPort - The shortcut capability port (null when degraded).
  * @param {AutoLaunchPort | null} autoLaunchPort - The auto-launch capability port (null when degraded).
  */
+export interface SystemIpcOptions {
+  performance?: DesktopPerformanceSettings;
+  getManagedProcesses?: () => ManagedProcessDescriptor[];
+}
+
 export function registerSystemIpcHandlers(
   trayPort: TrayPort | null,
   shortcutPort: ShortcutPort | null,
   autoLaunchPort: AutoLaunchPort | null,
   startup?: DesktopStartupSettingsService,
+  options?: SystemIpcOptions,
 ): void {
   // Prevent duplicate registration
   if (systemHandlersRegistered) {
@@ -287,8 +324,14 @@ export function registerSystemIpcHandlers(
   systemHandlersRegistered = true;
 
   // ========== System Channels ==========
-  registerSystemHandlers();
+  registerSystemHandlers(options?.getManagedProcesses);
 
   // ========== Desktop Features Channels ==========
-  registerDesktopFeaturesHandlers(trayPort, shortcutPort, autoLaunchPort, startup);
+  registerDesktopFeaturesHandlers(
+    trayPort,
+    shortcutPort,
+    autoLaunchPort,
+    startup,
+    options?.performance,
+  );
 }

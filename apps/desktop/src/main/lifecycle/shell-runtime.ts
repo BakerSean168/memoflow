@@ -55,6 +55,7 @@ import { createSystemClock } from '@memoflow/time';
 import { getSharedPathResolver } from '../runtime-init';
 import type { WindowManager } from './window-manager';
 import type { DesktopShutdownCoordinator } from './desktop-shutdown-coordinator';
+import type { DesktopPerformanceSettings } from './desktop-performance-settings';
 import { createLogger } from '@memoflow/utils/logger';
 import type { PowerSyncDatabase } from '@powersync/node';
 import type {
@@ -99,6 +100,7 @@ export function createShellRuntimeState(
 export interface InitializeShellRuntimeDependencies extends ShellRuntimeState {
   /** Writes the process-level runtime slot owned by main.ts. */
   readonly setMainRuntime: (runtime: DesktopMainRuntime | null) => void;
+  readonly performanceSettings?: DesktopPerformanceSettings;
   /** The Profile-level business module registration (lives in main.ts). */
   readonly registerBusinessModules: (deps: ProfileBusinessCompositionDependencies) => Promise<void>;
 }
@@ -297,9 +299,12 @@ export async function initializeShellRuntime(
     githubSignInCoordinator,
     windowManager,
   );
-  registerT3ProfileIpc(profileRuntimeManager, () =>
-    windowManager.canNavigateToMainWindow() ? windowManager.getMainWindow() : null,
+  const t3ProfileIpc = registerT3ProfileIpc(
+    profileRuntimeManager,
+    () => (windowManager.canNavigateToMainWindow() ? windowManager.getMainWindow() : null),
+    { performance: deps.performanceSettings },
   );
+  windowManager.setSleepGuard(() => t3ProfileIpc.canHibernate());
   registerMobilePairingIpc(profileRuntimeManager, () =>
     windowManager.canNavigateToMainWindow() ? windowManager.getMainWindow() : null,
   );

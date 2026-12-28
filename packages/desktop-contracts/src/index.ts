@@ -175,3 +175,5 @@ export * from './profile-auto-enter';
 export * from './mobile-pairing';
 
 export * from './desktop-startup';
+export * from './desktop-performance';
+export * from './system-memory';

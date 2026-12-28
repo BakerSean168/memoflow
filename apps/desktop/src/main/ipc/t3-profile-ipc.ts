@@ -6,15 +6,24 @@ import { resolvePreloadPath } from '../utils/resolve-preload-path';
 import { bindReferences } from './t3-references';
 import { chatCss, installChatControls } from './t3-chat-chrome';
 import { ipcMain, shell, WebContentsView, type BrowserWindow } from 'electron';
-import { AIChannels, ProfileIdSchema } from '@memoflow/desktop-contracts';
+import {
+  AIChannels,
+  ProfileIdSchema,
+  resolveMemoryPolicyTimings,
+} from '@memoflow/desktop-contracts';
 import { fail, ok } from '@memoflow/transport-contracts/result';
 import { z } from 'zod';
 import type { DesktopProfileRuntimeManager } from '../profile/desktop-profile-runtime-manager';
 import type { T3ProfileConnection } from '../runtime/t3-profile';
+import type { DesktopPerformanceSettings } from '../lifecycle/desktop-performance-settings';
+import { registerMemoryWebContents } from '../utils/memory-process-registry';
+import type { MemoryProcessCategory } from '@memoflow/desktop-contracts';
 
 const layout = z.strictObject({
   profileId: ProfileIdSchema,
   captureOnly: z.literal(true).optional(),
+  /** Transient occlusion (menu/popover over the surface), not a real departure. */
+  transient: z.literal(true).optional(),
   surface: z.enum(['chat', 'providers', 'tools']),
   language: z.enum(['en', 'zh']).optional(),
   bounds: z
@@ -175,21 +184,94 @@ return readiness;
 })()`;
 }
 
+/**
+ * Conservative page-side safety probe evaluated before an idle page is released.
+ *
+ * Any unrecognized/unsafe state keeps the page: an open dialog/approval, a busy
+ * indicator, an upload input with files, or non-empty draft text in the chat
+ * composer or focused form field. If the probe throws, the caller keeps the page.
+ */
+export const RECLAIM_SAFETY_PROBE = `(() => {
+  try {
+    const dialogs = document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"], [role="alertdialog"]');
+    if (dialogs.length > 0) return { safe: false, reason: 'dialog' };
+    if (document.querySelector('[aria-busy="true"], [data-approval-pending], [data-pending-approval]'))
+      return { safe: false, reason: 'busy' };
+    const fileInputs = document.querySelectorAll('input[type="file"]');
+    for (const input of fileInputs) {
+      if (input && input.files && input.files.length > 0) return { safe: false, reason: 'upload' };
+    }
+    const composer = document.querySelector('[data-workspace-area="composer"] [contenteditable="true"], [contenteditable="true"]');
+    if (composer && ((composer.innerText || composer.textContent || '').trim().length > 0))
+      return { safe: false, reason: 'draft' };
+    const active = document.activeElement;
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) {
+      const value = typeof active.value === 'string' ? active.value.trim() : '';
+      if (value.length > 0) return { safe: false, reason: 'draft' };
+    }
+    return { safe: true };
+  } catch {
+    return { safe: false, reason: 'probe-error' };
+  }
+})()`;
+
+/** How often an available OS memory signal is checked for early reclamation. */
+const MEMORY_PRESSURE_POLL_MS = 10_000;
+const PRESSURE_FREE_RATIO = 0.1;
+
+type Surface = Layout['surface'];
+type MemoryTimings = ReturnType<typeof resolveMemoryPolicyTimings>;
+type SystemMemoryInfoLike = { total?: number; free?: number; available?: number };
+
+function defaultMemoryPressure(): boolean {
+  try {
+    const processWithMemory = process as NodeJS.Process & {
+      getSystemMemoryInfo?: () => SystemMemoryInfoLike;
+    };
+    const info = processWithMemory.getSystemMemoryInfo?.();
+    if (!info || typeof info.total !== 'number' || info.total <= 0) return false;
+    const free = typeof info.available === 'number' ? info.available : info.free;
+    return typeof free === 'number' && free / info.total < PRESSURE_FREE_RATIO;
+  } catch {
+    return false;
+  }
+}
+
+export interface CreateViewsOptions {
+  performance?: DesktopPerformanceSettings;
+  /** Optional OS pressure signal; absent platforms rely on time only. */
+  isUnderMemoryPressure?: () => boolean;
+}
+
+interface PageState {
+  view: WebContentsView;
+  web: Electron.WebContents;
+  loading: boolean;
+  shown: boolean;
+  transient: boolean;
+  hiddenSince: number | undefined;
+  reclaimTimer?: ReturnType<typeof setTimeout>;
+  reclaimToken: number;
+  releaseMemory: () => void;
+}
+
 export function createViews(
   owner: BrowserWindow,
   connection: T3ProfileConnection,
   profileId: string,
   isCurrentProfile: () => boolean = () => true,
   currentIdentity: () => string | null = () => null,
+  options: CreateViewsOptions = {},
 ) {
   // The partition is the Profile's persistent one, so settings and the remote
   // environment list survive a restart; every page of one view shares it.
   const partition = t3ProfilePartition(profileId);
-  const pages = new Map<Layout['surface'], WebContentsView>();
+  const states = new Map<Surface, PageState>();
   const pageIds = new Set<number>();
   const webRequestSessions = new Set<Electron.Session>();
   let authenticated: Promise<void> | undefined;
   let disposed = false;
+  let unsubscribePerformance: (() => void) | undefined;
   let active: Electron.WebContents | undefined;
   let cancelPopup: (() => void) | undefined;
   let authFailure: Layout['surface'] | undefined;
@@ -220,11 +302,135 @@ export function createViews(
     !web.isDestroyed() &&
     isCurrentProfile() &&
     isLocal(web.getURL());
-  function closePage(surface: Layout['surface'], page: WebContentsView) {
-    pages.delete(surface);
+  let pressureWatcher: ReturnType<typeof setInterval> | undefined;
+  const defaultTimings = resolveMemoryPolicyTimings('balanced');
+  const timings = (): MemoryTimings => options.performance?.snapshot.timings ?? defaultTimings;
+  const pressureProvider = options.isUnderMemoryPressure ?? defaultMemoryPressure;
+  const pressureAvailable = () =>
+    options.isUnderMemoryPressure !== undefined ||
+    typeof (process as NodeJS.Process & { getSystemMemoryInfo?: unknown }).getSystemMemoryInfo ===
+      'function';
+
+  function clearReclaimTimer(state: PageState) {
+    if (state.reclaimTimer) clearTimeout(state.reclaimTimer);
+    state.reclaimTimer = undefined;
+    state.reclaimToken++;
+  }
+  function reclaimDelay(surface: Surface): number {
+    const current = timings();
+    return surface === 'chat' ? current.reclaimChatMs : current.reclaimSettingsMs;
+  }
+  function stopPressureWatcher() {
+    if (!pressureWatcher) return;
+    clearInterval(pressureWatcher);
+    pressureWatcher = undefined;
+  }
+  function ensurePressureWatcher() {
+    if (pressureWatcher || !pressureAvailable() || disposed) return;
+    pressureWatcher = setInterval(() => {
+      if (disposed) return stopPressureWatcher();
+      let pressure = false;
+      try {
+        pressure = pressureProvider() === true;
+      } catch {
+        pressure = false;
+      }
+      if (!pressure) return;
+      // System pressure advances eligible idle pages immediately, still behind
+      // the same safety probe and current-page/generation checks.
+      for (const [surface, state] of states) {
+        if (state.loading || state.shown || state.transient || state.hiddenSince === undefined)
+          continue;
+        if (reclaimDelay(surface) <= 0) continue;
+        clearReclaimTimer(state);
+        const token = state.reclaimToken;
+        void attemptReclaim(surface, state, token);
+      }
+    }, MEMORY_PRESSURE_POLL_MS);
+    pressureWatcher.unref?.();
+  }
+  function scheduleReclaim(surface: Surface, state: PageState) {
+    clearReclaimTimer(state);
+    if (disposed || states.get(surface) !== state) return;
+    if (state.loading || state.shown || state.transient || state.hiddenSince === undefined) return;
+    const delaySetting = reclaimDelay(surface);
+    if (delaySetting <= 0) return;
+    const elapsed = Math.max(0, Date.now() - state.hiddenSince);
+    const remaining = Math.max(0, delaySetting - elapsed);
+    const token = state.reclaimToken;
+    state.reclaimTimer = setTimeout(() => {
+      state.reclaimTimer = undefined;
+      void attemptReclaim(surface, state, token);
+    }, remaining);
+    state.reclaimTimer.unref?.();
+    ensurePressureWatcher();
+  }
+  async function attemptReclaim(surface: Surface, state: PageState, token: number) {
+    if (disposed || states.get(surface) !== state || state.reclaimToken !== token) return;
+    if (state.loading || state.shown || state.transient || state.hiddenSince === undefined) return;
+    if (reclaimDelay(surface) <= 0) return;
+    state.reclaimTimer = undefined;
+    const web = state.web;
+    if (web.isDestroyed()) {
+      closePage(surface, state.view);
+      return;
+    }
+    if (typeof (web as { isLoading?: () => boolean }).isLoading === 'function' && web.isLoading()) {
+      state.hiddenSince = Date.now();
+      scheduleReclaim(surface, state);
+      return;
+    }
+    let safe = false;
+    try {
+      const result = (await web.executeJavaScript(RECLAIM_SAFETY_PROBE)) as
+        | { safe?: unknown }
+        | undefined;
+      safe = result?.safe === true;
+    } catch {
+      safe = false;
+    }
+    // Re-check every guard after the async probe: a show/recreate/policy change
+    // during the probe must win over the stale timer.
+    if (disposed || states.get(surface) !== state || state.reclaimToken !== token) return;
+    if (state.loading || state.shown || state.transient || state.hiddenSince === undefined) return;
+    if (reclaimDelay(surface) <= 0) return;
+    if (!safe) {
+      state.hiddenSince = Date.now();
+      scheduleReclaim(surface, state);
+      return;
+    }
+    closePage(surface, state.view);
+  }
+  function hidePageState(surface: Surface, state: PageState, transient: boolean) {
+    state.view.setVisible(false);
+    state.shown = false;
+    if (transient) {
+      state.transient = true;
+      clearReclaimTimer(state);
+      return;
+    }
+    state.transient = false;
+    state.hiddenSince ??= Date.now();
+    if (!state.loading) scheduleReclaim(surface, state);
+  }
+  function closePage(surface: Surface, page: WebContentsView) {
+    const state = states.get(surface);
+    if (!state || state.view !== page) return;
+    clearReclaimTimer(state);
+    states.delete(surface);
     pageIds.delete(page.webContents.id);
+    state.releaseMemory();
+    if (surface === 'chat') workspaceWindows.delete(connection);
+    if (active === page.webContents) {
+      active = undefined;
+      cancelPopup?.();
+      cancelPopup = undefined;
+    }
     if (!owner.isDestroyed()) owner.contentView.removeChildView(page);
-    if (!page.webContents.isDestroyed()) page.webContents.close();
+    if (!page.webContents.isDestroyed()) {
+      page.webContents.removeAllListeners?.();
+      page.webContents.close();
+    }
   }
   function onRequestCompleted(details: Electron.OnCompletedListenerDetails) {
     if (disposed || connection.signal.aborted || !isCurrentProfile()) return;
@@ -239,7 +445,7 @@ export function createViews(
     )
       return;
     const surface =
-      [...pages].find(([, page]) => page.webContents.id === details.webContentsId)?.[0] ?? 'chat';
+      [...states].find(([, state]) => state.web.id === details.webContentsId)?.[0] ?? 'chat';
     void reauthenticate(surface, details).catch(() => undefined);
   }
   function scheduleReauth(surface: Layout['surface']) {
@@ -266,7 +472,7 @@ export function createViews(
     // User-visible failure is cleared once another attempt starts; a still
     // broken session sets it again when this attempt fails.
     authFailure = undefined;
-    const session = trigger?.webContents?.session ?? pages.get(surface)?.webContents.session;
+    const session = trigger?.webContents?.session ?? states.get(surface)?.web.session;
     if (!session) return Promise.resolve();
     const pending = connection.authenticate(session);
     const flight = deferred<void>();
@@ -298,6 +504,13 @@ export function createViews(
   function destroy() {
     if (disposed) return;
     disposed = true;
+    unsubscribePerformance?.();
+    unsubscribePerformance = undefined;
+    stopPressureWatcher();
+    for (const state of states.values()) {
+      clearReclaimTimer(state);
+      state.releaseMemory();
+    }
     for (const session of webRequestSessions) {
       if (requestOwners.get(session) !== destroy) continue;
       session.webRequest.onCompleted(null);
@@ -306,18 +519,24 @@ export function createViews(
     webRequestSessions.clear();
     workspaceWindows.delete(connection);
     cancelPopup?.();
+    cancelPopup = undefined;
     clearTimeout(reauthTimer);
     reauthTimer = undefined;
     authFailure = undefined;
     connection.signal.removeEventListener('abort', destroy);
     owner.removeListener('closed', destroy);
     if (!owner.isDestroyed()) owner.webContents.removeListener('did-start-navigation', onNavigate);
-    for (const page of pages.values()) {
+    for (const state of states.values()) {
+      const page = state.view;
       if (!owner.isDestroyed()) owner.contentView.removeChildView(page);
-      if (!page.webContents.isDestroyed()) page.webContents.close();
+      if (!page.webContents.isDestroyed()) {
+        page.webContents.removeAllListeners?.();
+        page.webContents.close();
+      }
     }
-    pages.clear();
+    states.clear();
     pageIds.clear();
+    active = undefined;
   }
   function onNavigate(_event: Electron.Event, _url: string, inPlace: boolean, main: boolean) {
     if (main && !inPlace) destroy();
@@ -345,7 +564,7 @@ export function createViews(
     );
   }
   async function captureChat() {
-    const web = pages.get('chat')?.webContents;
+    const web = states.get('chat')?.web;
     if (!web || !isActive(web)) return null;
     const frame = await web.capturePage(undefined, { stayHidden: true });
     return frame.isEmpty() ? null : frame.toDataURL();
@@ -353,7 +572,17 @@ export function createViews(
   function hide() {
     active = undefined;
     cancelPopup?.();
-    for (const page of pages.values()) page.setVisible(false);
+    for (const [surface, state] of states) hidePageState(surface, state, false);
+  }
+  function hideTransient(surface: Surface) {
+    const state = states.get(surface);
+    if (!state) return;
+    if (active === state.web) {
+      active = undefined;
+      cancelPopup?.();
+      cancelPopup = undefined;
+    }
+    hidePageState(surface, state, true);
   }
   async function syncLanguage(web: Electron.WebContents, language: Layout['language']) {
     if (!language) return;
@@ -388,8 +617,13 @@ export function createViews(
     bounds: Electron.Rectangle,
   ) {
     if (disposed || !isCurrentProfile()) return;
-    let page = pages.get(surface);
-    if (!page) {
+    let state = states.get(surface);
+    let page = state?.view;
+    if (page && state) {
+      clearReclaimTimer(state);
+      state.loading = true;
+    }
+    if (!page || !state) {
       page = new WebContentsView({
         webPreferences: {
           partition,
@@ -405,16 +639,32 @@ export function createViews(
         },
       });
       page.setVisible(false);
-      pages.set(surface, page);
       owner.contentView.addChildView(page);
       const web = page.webContents;
+      const category: MemoryProcessCategory =
+        surface === 'chat' ? 't3-chat' : surface === 'providers' ? 't3-providers' : 't3-tools';
+      state = {
+        view: page,
+        web,
+        loading: true,
+        shown: false,
+        transient: false,
+        hiddenSince: undefined,
+        reclaimToken: 0,
+        releaseMemory: registerMemoryWebContents(
+          web as unknown as Parameters<typeof registerMemoryWebContents>[0],
+          category,
+          `t3-${surface}`,
+        ),
+      };
+      states.set(surface, state);
       pageIds.add(web.id);
       watchPageHealth(surface, web);
       bindT3Web(
         web,
         owner,
         connection,
-        () => !disposed && pages.get(surface)?.webContents === web && isCurrentProfile(),
+        () => !disposed && states.get(surface)?.web === web && isCurrentProfile(),
         () => isActive(web),
         () => reauthenticate(surface),
       );
@@ -547,28 +797,90 @@ export function createViews(
       } catch (error) {
         if (!disposed) closePage(surface, page);
         throw error;
+      } finally {
+        const currentState = states.get(surface);
+        if (currentState === state) {
+          currentState.loading = false;
+          if (
+            !currentState.shown &&
+            !currentState.transient &&
+            currentState.hiddenSince !== undefined
+          ) {
+            scheduleReclaim(surface, currentState);
+          }
+        }
       }
     }
     if (disposed || !isCurrentProfile()) return destroy();
-    await syncLanguage(page.webContents, language);
+    state.loading = true;
+    try {
+      await syncLanguage(page.webContents, language);
+    } finally {
+      const currentState = states.get(surface);
+      if (currentState === state) {
+        currentState.loading = false;
+        if (
+          !currentState.shown &&
+          !currentState.transient &&
+          currentState.hiddenSince !== undefined
+        ) {
+          scheduleReclaim(surface, currentState);
+        }
+      }
+    }
     return page;
   }
   function show(surface: Layout['surface'], bounds: Electron.Rectangle, current: () => boolean) {
-    const page = pages.get(surface);
-    if (!page || disposed || !current()) return;
-    if (active !== page.webContents) hide();
-    active = page.webContents;
-    page.setBounds(bounds);
-    page.setVisible(true);
+    const state = states.get(surface);
+    if (!state || disposed || !current()) return;
+    if (active !== state.web) hide();
+    clearReclaimTimer(state);
+    state.shown = true;
+    state.transient = false;
+    state.hiddenSince = undefined;
+    active = state.web;
+    state.view.setBounds(bounds);
+    state.view.setVisible(true);
+  }
+  unsubscribePerformance = options.performance?.subscribe(() => {
+    if (disposed) return;
+    for (const [surface, state] of states) {
+      clearReclaimTimer(state);
+      if (!state.loading && !state.shown && !state.transient && state.hiddenSince !== undefined) {
+        scheduleReclaim(surface, state);
+      }
+    }
+  });
+  async function canReclaimAll(): Promise<boolean> {
+    if (disposed) return true;
+    for (const state of states.values()) {
+      if (state.loading) return false;
+      const web = state.web;
+      if (web.isDestroyed()) continue;
+      if (typeof (web as { isLoading?: () => boolean }).isLoading === 'function' && web.isLoading())
+        return false;
+      try {
+        const result = (await web.executeJavaScript(RECLAIM_SAFETY_PROBE)) as
+          | { safe?: unknown }
+          | undefined;
+        if (result?.safe !== true) return false;
+      } catch {
+        return false;
+      }
+      if (disposed) return true;
+    }
+    return true;
   }
   return {
     owner,
     connection,
     hide,
+    hideTransient,
     captureChat,
     prepare,
     show,
     destroy,
+    canReclaimAll,
     /** Rejects only while a re-authentication is backing off or exhausted. */
     get authFailure() {
       return authFailure !== undefined && reauthExhausted() ? authFailure : undefined;
@@ -579,13 +891,24 @@ export function createViews(
   };
 }
 
+export interface T3ProfileIpcOptions {
+  performance?: DesktopPerformanceSettings;
+  isUnderMemoryPressure?: () => boolean;
+}
+
+export interface T3ProfileIpcController {
+  /** True when all loaded T3 pages can be released without losing draft/approval/upload state. */
+  canHibernate(): Promise<boolean>;
+}
+
 export function registerT3ProfileIpc(
   profiles: Pick<
     DesktopProfileRuntimeManager,
     'getCurrentIdentityId' | 'getActiveProfileId' | 'getProfileGeneration' | 'openT3Session'
   >,
   mainWindow: () => BrowserWindow | null,
-) {
+  options: T3ProfileIpcOptions = {},
+): T3ProfileIpcController {
   let views: ReturnType<typeof createViews> | undefined;
   let requested: Layout['surface'] | undefined;
   let revision = 0;
@@ -609,8 +932,15 @@ export function registerT3ProfileIpc(
     const denied = () => fail({ code: 'PROFILE_CHANGED', message: '当前账户不可用' });
     if (!owner) return fail({ code: 'T3_WINDOW_PENDING', message: '主窗口尚未就绪' });
     if (!allowed()) return denied();
-    const { captureOnly } = input.data;
-    if (captureOnly && (bounds || surface !== 'chat')) return denied();
+    const { captureOnly, transient } = input.data;
+    if (captureOnly && (bounds || transient || surface !== 'chat')) return denied();
+    if (transient && bounds) return denied();
+    if (!bounds && transient) {
+      if (requested !== surface) return ok(null);
+      revision++;
+      views?.hideTransient(surface);
+      return ok(null);
+    }
     if (!bounds && requested !== surface) return ok(null);
     if (captureOnly) {
       const request = revision;
@@ -634,8 +964,16 @@ export function registerT3ProfileIpc(
       stage = 'view';
       if (!views || views.disposed || views.owner !== owner || views.connection !== connection) {
         views?.destroy();
-        views = createViews(owner, connection, profileId, allowed, () =>
-          profiles.getCurrentIdentityId(),
+        views = createViews(
+          owner,
+          connection,
+          profileId,
+          allowed,
+          () => profiles.getCurrentIdentityId(),
+          {
+            performance: options.performance,
+            isUnderMemoryPressure: options.isUnderMemoryPressure,
+          },
         );
         loading = Promise.resolve();
       }
@@ -671,4 +1009,10 @@ export function registerT3ProfileIpc(
       return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面', stage });
     }
   });
+  return {
+    async canHibernate() {
+      if (!views || views.disposed) return true;
+      return views.canReclaimAll();
+    },
+  };
 }
