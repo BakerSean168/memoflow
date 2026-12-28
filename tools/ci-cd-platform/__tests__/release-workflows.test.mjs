@@ -1440,10 +1440,23 @@ test('T3 staging selects terminal helpers for the target, not the build host', a
   }
   assert.ok(!filter(path.join(prebuilds, 'win32-arm64/conpty.pdb')));
   assert.ok(filter(path.join(source, 'node-pty/LICENSE')));
+  stage({
+    appOutDir: 'out',
+    electronPlatformName: 'darwin',
+    arch: Arch.universal,
+    packager: { appInfo: { productFilename: 'MemoFlow' } },
+  });
+  const universal = copy.mock.calls[1].arguments[2].filter;
+  for (const cpu of ['x64', 'arm64']) {
+    assert.ok(universal(path.join(prebuilds, 'darwin-' + cpu, 'spawn-helper')));
+  }
+  assert.ok(!universal(path.join(prebuilds, 'linux-x64', 'spawn-helper')));
 });
 
 test('T3 dependency preparation retains runtime assets until target selection', async () => {
-  const { includeDependency } = await import('../../runtime/t3/package-files.cjs');
+  const { includeDependency } = await import(
+    new URL('../../runtime/t3/package-files.cjs', import.meta.url)
+  );
   for (const file of [
     'index.js.map',
     'types.d.ts',
@@ -1464,14 +1477,5 @@ test('T3 dependency preparation retains runtime assets until target selection', 
     'pkg/third-party-licenses/LICENSE.txt',
   ]) {
     assert.ok(includeDependency(path.normalize(file)), file);
-  }
-  for (const cpu of ['x64', 'arm64']) {
-    assert.ok(
-      includeDependency(
-        path.join('node-pty/prebuilds', 'darwin-' + cpu, 'spawn-helper'),
-        'darwin',
-        'universal',
-      ),
-    );
   }
 });
