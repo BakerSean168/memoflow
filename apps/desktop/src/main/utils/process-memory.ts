@@ -171,10 +171,7 @@ export async function collectProcessMemory(
     (getManaged().length > 0 ? readOsProcesses : async () => [] as OsProcess[]);
   const now = options.now ?? (() => new Date());
 
-  const registeredByPid = new Map<
-    number,
-    { category: MemoryProcessCategory; role: string }
-  >();
+  const registeredByPid = new Map<number, { category: MemoryProcessCategory; role: string }>();
   for (const entry of getRegistered()) {
     if (!registeredByPid.has(entry.pid)) registeredByPid.set(entry.pid, entry);
   }
@@ -251,9 +248,7 @@ export async function collectProcessMemory(
     }
   }
 
-  const sortedItems = [...items.values()].sort(
-    (left, right) => left.pid - right.pid,
-  );
+  const sortedItems = [...items.values()].sort((left, right) => left.pid - right.pid);
   const groupMap = new Map<
     MemoryProcessCategory,
     { count: number; workingSetBytes: number; privateBytes?: number }
