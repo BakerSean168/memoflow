@@ -40,17 +40,7 @@ async function decryptAsyncEnvelope(encrypted: Buffer): Promise<SafeStorageDecod
   return { value: decoded.result, shouldReEncrypt: decoded.shouldReEncrypt };
 }
 
-function canUseSynchronousSafeStorage(): boolean {
-  return safeStorage.isEncryptionAvailable() && isSecureLinuxBackend();
-}
-
 export async function encryptSafeStorageString(value: string): Promise<Buffer> {
-  if (canUseSynchronousSafeStorage()) {
-    const encrypted = safeStorage.encryptString(value);
-    assertNotBasicTextCiphertext(encrypted);
-    return encrypted;
-  }
-
   if (windowsUserDpapiProvider.isAvailable()) {
     const encrypted = await windowsUserDpapiProvider.protect(Buffer.from(value, 'utf8'));
     return Buffer.concat([WSL_DPAPI_ENVELOPE_PREFIX, encrypted]);
@@ -84,26 +74,6 @@ export async function decryptSafeStorageString(
     return decryptAsyncEnvelope(encrypted.subarray(ASYNC_ENVELOPE_PREFIX.length));
   }
 
-  assertNotBasicTextCiphertext(encrypted);
-  let syncError: unknown = null;
-  if (canUseSynchronousSafeStorage()) {
-    try {
-      return { value: safeStorage.decryptString(encrypted), shouldReEncrypt: false };
-    } catch (error) {
-      syncError = error;
-    }
-  }
-
-  try {
-    return await decryptAsyncEnvelope(encrypted);
-  } catch (asyncError) {
-    if (syncError) {
-      const syncMessage = syncError instanceof Error ? syncError.message : String(syncError);
-      const asyncMessage = asyncError instanceof Error ? asyncError.message : String(asyncError);
-      throw new Error(
-        `Electron safeStorage decryption failed: sync=${syncMessage}; async=${asyncMessage}`,
-      );
-    }
-    throw asyncError;
-  }
+  // Electron's async decoder also accepts untagged ciphertext from the legacy API.
+  return decryptAsyncEnvelope(encrypted);
 }

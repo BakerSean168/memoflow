@@ -5,9 +5,9 @@ import { app, dialog, nativeImage, powerMonitor, safeStorage, shell } from 'elec
 import { z } from 'zod';
 import type { T3ProfileConnection } from '../runtime/t3-profile';
 
-export function hasSecureCatalog() {
+export async function hasSecureCatalog() {
   return (
-    safeStorage.isEncryptionAvailable() &&
+    (await safeStorage.isAsyncEncryptionAvailable().catch(() => false)) &&
     (process.platform !== 'linux' ||
       !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend()))
   );
@@ -28,7 +28,9 @@ async function readDocument(file: string, secure: boolean) {
     const info = await lstat(file);
     if (!info.isFile() || info.size > maxBytes * 2) throw new Error('Invalid document');
     const data = await readFile(file);
-    const raw = secure ? safeStorage.decryptString(data) : data.toString('utf8');
+    const raw = secure
+      ? (await safeStorage.decryptStringAsync(data)).result
+      : data.toString('utf8');
     return secure ? raw : JSON.parse(raw);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
@@ -43,7 +45,7 @@ async function writeDocument(file: string, secure: boolean, value: unknown, vali
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
   const temp = file + '.' + randomUUID();
   try {
-    await writeFile(temp, secure ? safeStorage.encryptString(raw) : raw, {
+    await writeFile(temp, secure ? await safeStorage.encryptStringAsync(raw) : raw, {
       flag: 'wx',
       mode: 0o600,
     });
@@ -148,7 +150,9 @@ export function bindT3Web(
     const secure = action === 'getConnectionCatalog' || action === 'setConnectionCatalog';
     if (secure || action === 'getClientSettings' || action === 'setClientSettings') {
       const root = web.session.storagePath;
-      if (!root || (secure && !hasSecureCatalog())) throw new Error('T3 storage unavailable');
+      if (!root || (secure && !(await hasSecureCatalog())))
+        throw new Error('T3 storage unavailable');
+      if (!valid()) return null;
       const file = path.join(root, secure ? 't3-catalog.enc' : 't3-client-settings.json');
       if (action === 'getConnectionCatalog' || action === 'getClientSettings') {
         const result = await readDocument(file, secure);

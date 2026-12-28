@@ -50,8 +50,8 @@ async function launchDesktop(
   });
 
   if (process.platform === 'linux') {
-    const storage = await electronApp.evaluate(({ app, safeStorage }) => ({
-      encryptionAvailable: safeStorage.isEncryptionAvailable(),
+    const storage = await electronApp.evaluate(async ({ app, safeStorage }) => ({
+      encryptionAvailable: await safeStorage.isAsyncEncryptionAvailable(),
       backend: safeStorage.getSelectedStorageBackend(),
       passwordStore: app.commandLine.getSwitchValue('password-store'),
       hasDbusSession: Boolean(process.env.DBUS_SESSION_BUS_ADDRESS),
