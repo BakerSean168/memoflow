@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { dialog, powerMonitor, shell } from 'electron';
+import { dialog, powerMonitor, safeStorage, shell } from 'electron';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bindT3Web } from './t3-web-bridge';
 
@@ -13,10 +13,13 @@ vi.mock('electron', async () => {
     shell: { openExternal: vi.fn() },
     dialog: { showOpenDialog: vi.fn() },
     safeStorage: {
-      isEncryptionAvailable: () => true,
+      isAsyncEncryptionAvailable: vi.fn(async () => true),
       getSelectedStorageBackend: () => 'gnome_libsecret',
-      encryptString: (raw: string) => Buffer.from(raw).reverse(),
-      decryptString: (raw: Buffer) => raw.reverse().toString(),
+      encryptStringAsync: async (raw: string) => Buffer.from(raw).reverse(),
+      decryptStringAsync: async (raw: Buffer) => ({
+        result: raw.reverse().toString(),
+        shouldReEncrypt: false,
+      }),
     },
   };
 });
@@ -84,6 +87,15 @@ describe('T3 Web capabilities', () => {
     controller.abort();
     expect(await invoke('refreshSession')).toBeNull();
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+  it('denies catalog access when the async provider is unavailable but keeps settings usable', async () => {
+    const { invoke } = await fixture();
+    vi.mocked(safeStorage.isAsyncEncryptionAvailable)
+      .mockResolvedValueOnce(false)
+      .mockRejectedValueOnce(new Error('provider failed'));
+    await expect(invoke('setConnectionCatalog', '{}')).rejects.toThrow('T3 storage unavailable');
+    await expect(invoke('getConnectionCatalog')).rejects.toThrow('T3 storage unavailable');
+    expect(await invoke('setClientSettings', { language: 'zh' })).toBe(true);
   });
   it('keeps settings and protected catalogs in the owning partition across view recreation', async () => {
     const first = await fixture();

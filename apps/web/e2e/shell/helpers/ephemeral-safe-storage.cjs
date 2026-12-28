@@ -14,13 +14,13 @@ if (
   path.resolve(profilePath).startsWith(`${path.resolve(os.tmpdir())}${path.sep}`)
 ) {
   const prefix = 'memoflow-shell-e2e:';
-  safeStorage.isEncryptionAvailable = () => true;
+  safeStorage.isAsyncEncryptionAvailable = async () => true;
   safeStorage.getSelectedStorageBackend = () => 'gnome_libsecret';
-  safeStorage.encryptString = (value) => Buffer.from(`${prefix}${value}`, 'utf8');
-  safeStorage.decryptString = (value) => {
+  safeStorage.encryptStringAsync = async (value) => Buffer.from(`${prefix}${value}`, 'utf8');
+  safeStorage.decryptStringAsync = async (value) => {
     const plaintext = value.toString('utf8');
     if (!plaintext.startsWith(prefix)) throw new Error('Unexpected shell E2E safe-storage payload');
-    return plaintext.slice(prefix.length);
+    return { result: plaintext.slice(prefix.length), shouldReEncrypt: false };
   };
 }
 
