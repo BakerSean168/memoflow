@@ -158,10 +158,10 @@ export function useWebPanelHost() {
     if (!bridge) return { ok: false, error: { code: 'UNAVAILABLE' } };
     try {
       return (await bridge.invoke(channel, payload)) as IpcResult<T>;
-    } catch (error) {
+    } catch {
       return {
         ok: false,
-        error: { code: 'IPC_FAILED', message: error instanceof Error ? error.message : '' },
+        error: { code: 'IPC_FAILED' },
       };
     }
   }
@@ -447,6 +447,7 @@ export function useWebPanelHost() {
     if (!draft || savingQuote.value) return;
     savingQuote.value = true;
     saveResult.value = null;
+    let failureKey = 'shell.webPanel.quote.saveFailed';
     try {
       const quote = formatWebPanelQuote({
         selection: draft.selection,
@@ -457,14 +458,15 @@ export function useWebPanelHost() {
       if (target.kind === 'task') {
         if (!tasks) throw new Error(t('shell.webPanel.quote.saveFailed'));
         const plan = await tasks.getPlan(target.id);
-        if (!plan.ok) throw new Error(plan.error.message || t('shell.webPanel.quote.saveFailed'));
+        if (!plan.ok) throw new Error(t('shell.webPanel.quote.saveFailed'));
         const description = appendQuoteToTaskDescription(plan.data.description, quote);
         if (description === null) {
-          throw new Error(t('shell.webPanel.quote.tooLong'));
+          failureKey = 'shell.webPanel.quote.tooLong';
+          throw new Error(t(failureKey));
         }
         const updated = await tasks.updatePlan(target.id, { description });
         if (!updated.ok) {
-          throw new Error(updated.error.message || t('shell.webPanel.quote.saveFailed'));
+          throw new Error(t('shell.webPanel.quote.saveFailed'));
         }
         const message = t('shell.webPanel.quote.savedTask', { title: plan.data.name });
         saveResult.value = { kind: 'success', message };
@@ -474,10 +476,11 @@ export function useWebPanelHost() {
       if (!repository) throw new Error(t('shell.webPanel.quote.saveFailed'));
       const binding = await repository.getLocalVaultBinding();
       if (!binding.ok || !binding.data || binding.data.health.state !== 'Available') {
-        throw new Error(t('shell.webPanel.quote.noWritableNote'));
+        failureKey = 'shell.webPanel.quote.noWritableNote';
+        throw new Error(t(failureKey));
       }
       const note = await repository.readLocalVaultNote({ relativePath: target.relativePath });
-      if (!note.ok) throw new Error(note.error.message || t('shell.webPanel.quote.saveFailed'));
+      if (!note.ok) throw new Error(t('shell.webPanel.quote.saveFailed'));
       const contentMarkdown = appendQuoteToMarkdown(note.data.contentMarkdown, quote);
       const requestId =
         typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -493,18 +496,15 @@ export function useWebPanelHost() {
         expectedDocumentId: note.data.knowledgeDocumentId,
       });
       if (!written.ok) {
-        throw new Error(written.error.message || t('shell.webPanel.quote.saveFailed'));
+        throw new Error(t('shell.webPanel.quote.saveFailed'));
       }
       const message = t('shell.webPanel.quote.savedNote', {
         title: target.title || note.data.title,
       });
       saveResult.value = { kind: 'success', message };
       toast.success(message);
-    } catch (error) {
-      const message =
-        error instanceof Error && error.message
-          ? error.message
-          : t('shell.webPanel.quote.saveFailed');
+    } catch {
+      const message = t(failureKey);
       saveResult.value = { kind: 'error', message };
       toast.error(message);
     } finally {

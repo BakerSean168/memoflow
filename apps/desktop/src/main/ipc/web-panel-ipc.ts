@@ -686,7 +686,7 @@ export function registerWebPanelIpc(
     const generation = profileGeneration(owner, parsed.data.profileId);
     if (generation === null) return fail({ code: 'PROFILE_CHANGED', message: '当前账户不可用' });
     const { action } = parsed.data;
-    let panel = active;
+    const panel = active;
     if (!panel || panel.profileId !== parsed.data.profileId) {
       if (action === 'reload' && retryTarget && retryTarget.profileId === parsed.data.profileId) {
         const target = retryTarget;

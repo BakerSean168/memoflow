@@ -4,8 +4,8 @@ import { WebPanelChannels } from '@memoflow/desktop-contracts';
 
 import { ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 
-let sessions: MockSessionLike[] = [];
-let views: MockViewLike[] = [];
+const sessions: MockSessionLike[] = [];
+const views: MockViewLike[] = [];
 
 vi.mock('electron', async () => {
   const { EventEmitter: MockEventEmitter } = await import('node:events');
