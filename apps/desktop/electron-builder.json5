@@ -30,7 +30,11 @@
     'dist-electron/**/*',
     'package.json',
     '!node_modules/**/*.{map,d.ts,d.mts,d.cts}',
-    '!node_modules/better-sqlite3/{deps,src}/**/*',
+    '!node_modules/**/cytoscape-fcose/demo/**/*',
+    // Collection runs after native rebuild. Keep loaders, bindings and notices.
+    '!node_modules/**/better-sqlite3/{deps,src}/**/*.{c,h,cpp,hpp,gyp,gypi,patch}',
+    '!node_modules/**/better-sqlite3/deps/{copy.js,download.sh}',
+    '!node_modules/**/{better-sqlite3,argon2}/**/*.pdb',
     // The generated PostgreSQL client loads its compiler from its own dist tree.
     '!node_modules/@prisma/client/runtime/query_compiler_*.{cockroachdb,mysql,sqlserver,sqlite}.*',
     // Stage the database exactly once through the explicit mapping below.
@@ -62,10 +66,12 @@
     {
       from: '../../node_modules/bindings',
       to: 'node_modules/bindings',
+      filter: ['**/*', '!**/*.{map,d.ts,d.mts,d.cts}'],
     },
     {
       from: '../../node_modules/file-uri-to-path',
       to: 'node_modules/file-uri-to-path',
+      filter: ['**/*', '!**/*.{map,d.ts,d.mts,d.cts}'],
     },
     {
       // Tray and window icons must exist as real files in the packaged app.
@@ -86,6 +92,12 @@
     },
   ],
   mac: {
+    // A positive include prevents an implicit **/* project walk.
+    files: [
+      'package.json',
+      '!node_modules/**/better-sqlite3/prebuilds/!(darwin-${arch}).node',
+      '!node_modules/**/argon2/prebuilds/!(darwin-${arch})/**/*.node',
+    ],
     icon: '../../packages/assets/dist/images/logos/MemoFlow.icns',
     target: [
       'dmg',
@@ -95,12 +107,11 @@
     category: 'public.app-category.productivity', // 添加应用类别
   },
   win: {
-    // Keep a positive include here. Exclusions alone make electron-builder
-    // implicitly include **/* from the project, including previous builds.
+    // A positive include prevents an implicit **/* project walk.
     files: [
       'package.json',
-      '!node_modules/better-sqlite3/prebuilds/!(win32-${arch}.node)',
-      '!node_modules/argon2/prebuilds/!(win32-${arch})/**/*',
+      '!node_modules/**/better-sqlite3/prebuilds/!(win32-${arch}).node',
+      '!node_modules/**/argon2/prebuilds/!(win32-${arch})/**/*.node',
     ],
     icon: '../../packages/assets/dist/images/logos/MemoFlow.ico',
     target: [
@@ -133,6 +144,12 @@
     ],
   },
   linux: {
+    // A positive include prevents an implicit **/* project walk.
+    files: [
+      'package.json',
+      '!node_modules/**/better-sqlite3/prebuilds/!(linux-${arch}|linuxmusl-${arch}).node',
+      '!node_modules/**/argon2/prebuilds/!(linux-${arch})/**/*.node',
+    ],
     icon: '../../packages/assets/dist/images/logos/MemoFlow-512.png',
     syncDesktopName: true,
     target: [
