@@ -1,4 +1,3 @@
-import { expectT3Surface } from '../support/t3-surface';
 import { registerLocalProfile, unlockLocalProfile } from '../support/profile-access';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -222,10 +221,19 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
       'Desktop account/privacy settings must not mount Web-only password auth without the capability',
     ).toEqual([]);
 
+    // Issue #1951: provider and MCP management lives in the built-in T3 Code
+    // settings; the outer settings hub no longer offers an AI section, and a
+    // stale `?tab=ai` deep link must land on the default section instead of a
+    // blank surface.
     await mainWindow.evaluate(() => {
       window.location.hash = '#/settings?tab=ai';
     });
-    await expectT3Surface(electronApp, mainWindow, 'providers');
+    await expect(mainWindow.getByTestId('user-settings-view')).toBeVisible({
+      timeout: ROUTE_READY_TIMEOUT_MS,
+    });
+    await expect(mainWindow.getByTestId('appearance-theme-row')).toBeVisible();
+    await expect(mainWindow.getByTestId('settings-tab-ai')).toHaveCount(0);
+    await expect(mainWindow.getByTestId('settings-tab-ai-tools')).toHaveCount(0);
     await mainWindow.evaluate(() => {
       window.location.hash = '#/settings?tab=shortcuts';
     });
@@ -256,9 +264,12 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
     );
     await expect(restartedWindow.getByTestId('app-shell')).toBeVisible({ timeout: 45_000 });
     await restartedWindow.evaluate(() => {
-      window.location.hash = '#/settings?tab=ai';
+      window.location.hash = '#/settings?tab=appearance';
     });
-    await expectT3Surface(electronApp, restartedWindow, 'providers');
+    await expect(restartedWindow.getByTestId('user-settings-view')).toBeVisible({
+      timeout: ROUTE_READY_TIMEOUT_MS,
+    });
+    await expect(restartedWindow.getByTestId('appearance-theme-row')).toBeVisible();
     await restartedWindow.evaluate(() => {
       window.location.hash = '#/settings?tab=shortcuts';
     });

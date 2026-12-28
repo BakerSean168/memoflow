@@ -76,8 +76,6 @@ const meta = {
       options: [
         'shortcuts',
         'appearance',
-        'ai',
-        'ai-permissions',
         'notifications',
         'account',
         'data',

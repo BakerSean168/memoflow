@@ -1,9 +1,6 @@
-import { defineComponent, h } from 'vue';
-import T3Surface from '../layouts/shell/T3Surface.vue';
 import {
   AppWindow,
   Bell,
-  Bot,
   BookOpen,
   Database,
   Download,
@@ -15,7 +12,6 @@ import {
   Puzzle,
   Smartphone,
   User,
-  Wrench,
 } from '@lucide/vue';
 import { KnowledgeSettingsSection } from '@memoflow/repository-ui';
 /**
@@ -77,9 +73,6 @@ import {
 } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
 
-function nativeSettings(surface: 'providers' | 'tools') {
-  return defineComponent({ inheritAttrs: false, setup: () => () => h(T3Surface, { surface }) });
-}
 const DataSettingsSection = lazySection(
   'DataSettingsSection',
   () => import('../shared/components/DataSettingsSection.vue'),
@@ -106,7 +99,7 @@ const MobilePairingSettingsSection = lazySection(
 );
 
 /** Build the Settings renderer host from the composition-root capabilities. */
-export function createSettingUiHost(useT3 = false): SettingUiHost {
+export function createSettingUiHost(): SettingUiHost {
   // Assemble the Settings Section registry once per install: the renderer owns
   // the host-native sections, and each business domain contributes its own
   // (Knowledge here). The view renders whatever this registry lists, so no
@@ -141,30 +134,6 @@ export function createSettingUiHost(useT3 = false): SettingUiHost {
       // The Notifications section is owned by `@memoflow/notification-ui`.
       component: NotificationSettings,
     } satisfies SettingsSectionDescriptor,
-    ...(useT3
-      ? ([
-          {
-            id: 'ai',
-            labelKey: 'setting.groups.aiProviders',
-            order: 40,
-            group: 'agents',
-            groupLabelKey: 'setting.categories.agents',
-            icon: Bot,
-            wide: true,
-            component: nativeSettings('providers'),
-          },
-          {
-            id: 'ai-tools',
-            labelKey: 'setting.groups.aiTools',
-            order: 50,
-            group: 'agents',
-            groupLabelKey: 'setting.categories.agents',
-            icon: Wrench,
-            wide: true,
-            component: nativeSettings('tools'),
-          },
-        ] satisfies SettingsSectionDescriptor[])
-      : []),
     {
       id: 'knowledge',
       labelKey: 'repository.hub.title',
@@ -302,8 +271,8 @@ export function createSettingUiHost(useT3 = false): SettingUiHost {
  * 决策 2). Returns the created host so callers/tests can provide the same
  * instance without re-installing a module-level singleton.
  */
-export function installSettingUiHost(app: App, useT3 = false): SettingUiHost {
-  const host = createSettingUiHost(useT3);
+export function installSettingUiHost(app: App): SettingUiHost {
+  const host = createSettingUiHost();
   app.provide(SETTING_UI_HOST_KEY, host);
   return host;
 }

@@ -11,7 +11,7 @@ import enSetting from '@setting-ui-test-host/locales/en-US/setting';
 const items = [
   { value: 'shortcuts', label: 'Keyboard shortcuts' },
   { value: 'appearance', label: 'Appearance & Language' },
-  { value: 'ai', label: 'AI' },
+  { value: 'notifications', label: 'Notifications & Reminders' },
 ];
 
 function mountNavigation() {
@@ -37,9 +37,9 @@ describe('SettingsNavigation', () => {
     expect(wrapper.get('[data-testid="settings-tab-appearance"]').attributes('aria-current')).toBe(
       'page',
     );
-    expect(wrapper.find('[data-testid="settings-tab-ai"]').attributes('aria-current')).toBe(
-      undefined,
-    );
+    expect(
+      wrapper.find('[data-testid="settings-tab-notifications"]').attributes('aria-current'),
+    ).toBe(undefined);
   });
 
   it('filters sections by name, case-insensitively, and reports no matches', async () => {
@@ -63,7 +63,7 @@ describe('SettingsNavigation', () => {
     const wrapper = mountNavigation();
     const search = wrapper.get('[data-testid="settings-nav-search"]');
 
-    await search.setValue('ai');
+    await search.setValue('appearance');
     await wrapper.get('[data-testid="settings-nav-search-clear"]').trigger('click');
     expect((search.element as HTMLInputElement).value).toBe('');
     expect(wrapper.findAll('[data-testid^="settings-tab-"]')).toHaveLength(items.length);
@@ -79,11 +79,11 @@ describe('SettingsNavigation', () => {
     expect((search.element as HTMLInputElement).value).toBe('');
     expect(wrapper.findAll('[data-testid^="settings-tab-"]')).toHaveLength(items.length);
 
-    // Top-level AI entry remains directly searchable and selectable.
-    await search.setValue('ai');
+    // A remaining top-level entry stays directly searchable and selectable.
+    await search.setValue('notifications');
     expect(wrapper.findAll('[data-testid^="settings-tab-"]')).toHaveLength(1);
-    await wrapper.get('[data-testid="settings-tab-ai"]').trigger('click');
-    expect(wrapper.emitted('select')?.[1]).toEqual(['ai']);
+    await wrapper.get('[data-testid="settings-tab-notifications"]').trigger('click');
+    expect(wrapper.emitted('select')?.[1]).toEqual(['notifications']);
   });
 
   it('renders grouped sections and hides empty groups when filtering', async () => {
@@ -91,10 +91,10 @@ describe('SettingsNavigation', () => {
       props: {
         items: [
           { value: 'appearance', label: 'Appearance', group: 'general', groupLabel: 'General' },
-          { value: 'ai', label: 'Providers', group: 'agents', groupLabel: 'Agents' },
-          { value: 'ai-tools', label: 'Tools', group: 'agents', groupLabel: 'Agents' },
+          { value: 'account', label: 'Account', group: 'account', groupLabel: 'Account' },
+          { value: 'account-devices', label: 'Devices', group: 'account', groupLabel: 'Account' },
         ],
-        active: 'ai',
+        active: 'account',
       },
       global: {
         plugins: [
@@ -108,13 +108,13 @@ describe('SettingsNavigation', () => {
     });
 
     expect(wrapper.find('[data-testid="settings-nav-group-general"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="settings-nav-group-agents"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="settings-nav-group-account"]').exists()).toBe(true);
     expect(wrapper.text()).toContain('General');
-    expect(wrapper.text()).toContain('Agents');
+    expect(wrapper.text()).toContain('Account');
 
-    await wrapper.get('[data-testid="settings-nav-search"]').setValue('tools');
+    await wrapper.get('[data-testid="settings-nav-search"]').setValue('devices');
     expect(wrapper.find('[data-testid="settings-nav-group-general"]').exists()).toBe(false);
-    expect(wrapper.find('[data-testid="settings-nav-group-agents"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="settings-nav-group-account"]').exists()).toBe(true);
     expect(wrapper.findAll('[data-testid^="settings-tab-"]')).toHaveLength(1);
   });
 });

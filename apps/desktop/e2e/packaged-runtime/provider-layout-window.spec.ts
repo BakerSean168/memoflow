@@ -158,10 +158,47 @@ test('T3 chat and settings follow the desktop layout and preserve the draft', as
       )
       .toBe('chat');
     expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
-    // MemoFlow's own settings entry still opens the shell dialog, which hosts the
-    // upstream providers surface; that surface must track every window width.
+    // T3 owns MCP tool settings too, and reaching them natively must not pull up
+    // MemoFlow's own settings shell either (#1951).
+    await app.evaluate(
+      ({ webContents }, id) =>
+        webContents
+          .fromId(id)!
+          .executeJavaScript("history.pushState(null, '', '/settings/tools')", true),
+      chat,
+    );
+    await expect
+      .poll(
+        async () => {
+          const state = await t3ViewState();
+          if (!state) return 'chat view missing';
+          if (!state.shown) return 'chat view hidden';
+          if (state.pathname !== '/settings/tools') return state.pathname;
+          return state.settings ? 'native tools settings' : 'tools settings not mounted';
+        },
+        { timeout: 30_000 },
+      )
+      .toBe('native tools settings');
+    await expect(page.getByTestId('shell-settings-dialog')).toHaveCount(0);
+    await app.evaluate(
+      ({ webContents }, id) => webContents.fromId(id)!.executeJavaScript('history.back()', true),
+      chat,
+    );
+    await expect
+      .poll(
+        async () => {
+          const state = await t3ViewState();
+          if (!state?.shown) return 'chat view missing';
+          return state.pathname.startsWith('/draft/') ? 'chat' : state.pathname;
+        },
+        { timeout: 30_000 },
+      )
+      .toBe('chat');
+    expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
+    // MemoFlow's own settings entry still opens its ordinary settings dialog, but
+    // it no longer hosts the retired AI group at any window width.
     await page.evaluate(() => {
-      location.hash = '#/settings?tab=ai';
+      location.hash = '#/settings?tab=appearance';
     });
     await expect(page.getByTestId('shell-settings-dialog')).toBeVisible();
     for (const width of [840, 1280, 1600]) {
@@ -170,10 +207,11 @@ test('T3 chat and settings follow the desktop layout and preserve the draft', as
         win.unmaximize();
         win.setContentSize(width, 900);
       }, width);
-      await expectT3Surface(app, page, 'providers');
+      await expect(page.getByTestId('user-settings-view')).toBeVisible();
+      await expect(page.getByTestId('appearance-theme-row')).toBeVisible();
+      await expect(page.getByTestId('settings-tab-ai')).toHaveCount(0);
+      await expect(page.getByTestId('settings-tab-ai-tools')).toHaveCount(0);
     }
-    await page.getByTestId('settings-tab-ai-tools').click();
-    await expectT3Surface(app, page, 'tools');
     await page.getByTestId('settings-close').click();
     expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
     expect(

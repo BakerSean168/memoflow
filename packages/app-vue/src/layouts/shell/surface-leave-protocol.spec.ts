@@ -191,7 +191,11 @@ describe('createSettingsSceneGuard (Phase 0 settings scene guard)', () => {
     const store = setupStore();
     withBusinessTab(store);
     store.setSurfaceStatus('dirty');
-    const fromSettings = { path: '/settings', fullPath: '/settings?tab=ai', meta: {} } as never;
+    const fromSettings = {
+      path: '/settings',
+      fullPath: '/settings?tab=appearance',
+      meta: {},
+    } as never;
 
     expect(await guard(toSettings, fromSettings)).toBe(true);
     expect(confirmState.calls).toHaveLength(0);

@@ -7,7 +7,7 @@ const password = 'Test123456!';
 test('[P0] Web AI deep links open ordinary settings without provider controls', async ({
   page,
 }) => {
-  for (const tab of ['ai', 'ai-tools', 'ai-permissions']) {
+  for (const tab of ['ai', 'ai-tools', 'ai-mcp', 'ai-permissions', 'ai-activity']) {
     await page.goto('/settings?tab=' + tab, { waitUntil: 'domcontentloaded' });
     await expect(page.getByTestId('user-settings-view')).toBeVisible({
       timeout: TIMEOUT_CONFIG.NAVIGATION,
