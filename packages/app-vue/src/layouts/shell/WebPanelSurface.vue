@@ -437,12 +437,12 @@ onBeforeUnmount(() => {
               class="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-muted/40"
             >
               <RadioGroupItem value="task" />
-              <span>{{ t(shell.webPanel.quote.targetTask, { title: taskTarget.title }) }}</span>
+              <span>{{ t('shell.webPanel.quote.targetTask', { title: taskTarget.title }) }}</span>
             </label>
             <div class="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs">
               <label class="flex shrink-0 items-center gap-2">
                 <RadioGroupItem value="note" :disabled="!noteTargets.length && !loadingTargets" />
-                <span>{{ t(shell.webPanel.quote.targetNote) }}</span>
+                <span>{{ t('shell.webPanel.quote.targetNote') }}</span>
               </label>
               <Select
                 :model-value="selectedNotePath || undefined"
@@ -462,8 +462,8 @@ onBeforeUnmount(() => {
                   <SelectValue
                     :placeholder="
                       loadingTargets
-                        ? t(shell.webPanel.quote.loadingTargets)
-                        : t(shell.webPanel.quote.noWritableNote)
+                        ? t('shell.webPanel.quote.loadingTargets')
+                        : t('shell.webPanel.quote.noWritableNote')
                     "
                   />
                 </SelectTrigger>
