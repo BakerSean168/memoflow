@@ -636,6 +636,8 @@ export function createViews(
       state.loading = true;
     }
     if (!page || !state) {
+      const secureCatalog = await hasSecureCatalog();
+      if (disposed || connection.signal.aborted || !isCurrentProfile()) return;
       page = new WebContentsView({
         webPreferences: {
           partition,
@@ -643,7 +645,7 @@ export function createViews(
           additionalArguments: [
             '--memoflow-t3-origin=' + connection.httpBaseUrl,
             ...(surface === 'chat' ? ['--memoflow-t3-chat'] : []),
-            ...(hasSecureCatalog() ? ['--memoflow-t3-secure-catalog'] : []),
+            ...(secureCatalog ? ['--memoflow-t3-secure-catalog'] : []),
           ],
           sandbox: true,
           contextIsolation: true,

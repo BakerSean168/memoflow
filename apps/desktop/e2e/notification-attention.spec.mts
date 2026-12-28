@@ -51,8 +51,8 @@ async function launch(storageRoot: string): Promise<ElectronApplication> {
   app.process().stderr?.on('data', (chunk) => console.log('[desktop-stderr]', String(chunk)));
   await app.firstWindow({ timeout: 45_000 });
   if (process.platform === 'linux') {
-    const backend = await app.evaluate(({ safeStorage }) => ({
-      available: safeStorage.isEncryptionAvailable(),
+    const backend = await app.evaluate(async ({ safeStorage }) => ({
+      available: await safeStorage.isAsyncEncryptionAvailable(),
       name: safeStorage.getSelectedStorageBackend(),
     }));
     expect(backend.available).toBe(true);

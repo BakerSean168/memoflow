@@ -7,14 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudSessionStore } from './cloud-session-store';
 
 describe('CloudSessionStore', () => {
-  const isEncryptionAvailable = vi.mocked(safeStorage.isEncryptionAvailable);
+  const isAsyncEncryptionAvailable = vi.mocked(safeStorage.isAsyncEncryptionAvailable);
   const getSelectedStorageBackend = vi.mocked(safeStorage.getSelectedStorageBackend);
   let rootDir: string;
 
   beforeEach(async () => {
     vi.clearAllMocks();
     vi.spyOn(WindowsUserDpapiProvider.prototype, 'isAvailable').mockReturnValue(false);
-    isEncryptionAvailable.mockReturnValue(true);
+    isAsyncEncryptionAvailable.mockResolvedValue(true);
     getSelectedStorageBackend.mockReturnValue('gnome_libsecret');
     rootDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'cloud-session-store-'));
   });
@@ -44,8 +44,7 @@ describe('CloudSessionStore', () => {
     await expect(store.getValidToken('profile-1')).resolves.toBe('token-1');
   });
 
-  it('persists sessions through async safeStorage when synchronous encryption is unavailable', async () => {
-    isEncryptionAvailable.mockReturnValue(false);
+  it('persists sessions through async safeStorage', async () => {
     const store = new CloudSessionStore(rootDir);
     await store.save(
       'profile-1',

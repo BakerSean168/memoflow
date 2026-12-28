@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { workspaceWindows } from '../runtime/t3-workspace-tabs';
 import { EventEmitter } from 'node:events';
-import { ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, safeStorage, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AIChannels } from '@memoflow/desktop-contracts';
 import {
@@ -18,11 +18,14 @@ import {
 } from './t3-profile-ipc';
 import { DesktopPerformanceSettings } from '../lifecycle/desktop-performance-settings';
 
-let viewConfigs: Array<{ partition?: string }> = [];
+let viewConfigs: Array<{ partition?: string; additionalArguments?: string[] }> = [];
 let pageWebContentsHook: ((web: ReturnType<typeof createPageWebContents>) => void) | undefined;
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
-  safeStorage: { isEncryptionAvailable: () => false },
+  safeStorage: {
+    isAsyncEncryptionAvailable: vi.fn(async () => false),
+    getSelectedStorageBackend: () => 'gnome_libsecret',
+  },
   powerMonitor: { on: vi.fn(), removeListener: vi.fn() },
   shell: { openExternal: vi.fn(async () => {}) },
   WebContentsView: class {
@@ -431,6 +434,26 @@ describe('T3 native view', () => {
     );
     expect(sender.send).not.toHaveBeenCalledWith('ai:t3:settings', expect.anything());
   });
+  it('does not create a view if the session ends during the storage probe', async () => {
+    const { send, controller, pages } = fixture();
+    vi.mocked(safeStorage.isAsyncEncryptionAvailable).mockImplementationOnce(async () => {
+      controller.abort();
+      return true;
+    });
+    await send();
+    expect(pages).toHaveLength(0);
+    expect(viewConfigs).toHaveLength(0);
+  });
+
+  it('only advertises native catalogs after a successful async storage probe', async () => {
+    const first = fixture();
+    vi.mocked(safeStorage.isAsyncEncryptionAvailable).mockResolvedValueOnce(true);
+    await first.send();
+    await first.send({ surface: 'providers' });
+    expect(viewConfigs[0]?.additionalArguments).toContain('--memoflow-t3-secure-catalog');
+    expect(viewConfigs[1]?.additionalArguments).not.toContain('--memoflow-t3-secure-catalog');
+  });
+
   it('persists the T3 session partition per Profile across views and restarts', async () => {
     expect(t3ProfilePartition('p_A')).toBe('persist:t3-profile-p_A');
     expect(t3ProfilePartition('p_A')).not.toBe(t3ProfilePartition('p_B'));

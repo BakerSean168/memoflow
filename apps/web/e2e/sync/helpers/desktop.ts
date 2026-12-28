@@ -101,8 +101,8 @@ export class DesktopAppController {
     this.electronApp.on('console', onConsole);
     try {
       if (process.platform === 'linux') {
-        const storage = await this.electronApp.evaluate(({ safeStorage }) => ({
-          encryptionAvailable: safeStorage.isEncryptionAvailable(),
+        const storage = await this.electronApp.evaluate(async ({ safeStorage }) => ({
+          encryptionAvailable: await safeStorage.isAsyncEncryptionAvailable(),
           backend: safeStorage.getSelectedStorageBackend(),
         }));
         if (
