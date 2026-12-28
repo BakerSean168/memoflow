@@ -11,7 +11,16 @@ import {
   RefreshCw,
   X,
 } from '@lucide/vue';
-import { Button } from '@memoflow/ui-vue-shadcn';
+import {
+  Button,
+  RadioGroup,
+  RadioGroupItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@memoflow/ui-vue-shadcn';
 import { WEB_PANEL_HOST_KEY, type WebPanelQuoteTarget } from './useWebPanelHost';
 
 const injectedHost = inject(WEB_PANEL_HOST_KEY, null);
@@ -422,44 +431,54 @@ onBeforeUnmount(() => {
           <p class="text-xs font-medium text-muted-foreground">
             {{ t('shell.webPanel.quote.target') }}
           </p>
-          <label
-            v-if="taskTarget"
-            class="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-muted/40"
-          >
-            <input v-model="quoteTargetKind" type="radio" value="task" />
-            <span>{{ t('shell.webPanel.quote.targetTask', { title: taskTarget.title }) }}</span>
-          </label>
-          <div class="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs">
-            <input
-              v-model="quoteTargetKind"
-              type="radio"
-              value="note"
-              :disabled="!noteTargets.length && !loadingTargets"
-            />
-            <span class="shrink-0">{{ t('shell.webPanel.quote.targetNote') }}</span>
-            <select
-              v-model="selectedNotePath"
-              class="min-w-0 flex-1 rounded-md border border-[hsl(var(--border-subtle))] bg-background px-2 py-1 text-xs"
-              :disabled="!noteTargets.length || loadingTargets"
-              data-testid="web-panel-quote-note-select"
-              @focus="quoteTargetKind = 'note'"
+          <RadioGroup v-model="quoteTargetKind" class="gap-1">
+            <label
+              v-if="taskTarget"
+              class="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-muted/40"
             >
-              <option v-if="!noteTargets.length" value="">
-                {{
-                  loadingTargets
-                    ? t('shell.webPanel.quote.loadingTargets')
-                    : t('shell.webPanel.quote.noWritableNote')
-                }}
-              </option>
-              <option
-                v-for="note in noteTargets"
-                :key="note.relativePath"
-                :value="note.relativePath"
+              <RadioGroupItem value="task" />
+              <span>{{ t(shell.webPanel.quote.targetTask, { title: taskTarget.title }) }}</span>
+            </label>
+            <div class="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs">
+              <label class="flex shrink-0 items-center gap-2">
+                <RadioGroupItem value="note" :disabled="!noteTargets.length && !loadingTargets" />
+                <span>{{ t(shell.webPanel.quote.targetNote) }}</span>
+              </label>
+              <Select
+                :model-value="selectedNotePath || undefined"
+                :disabled="!noteTargets.length || loadingTargets"
+                @update:model-value="
+                  (value) => {
+                    selectedNotePath = String(value);
+                    quoteTargetKind = 'note';
+                  }
+                "
               >
-                {{ note.title }} · {{ note.relativePath }}
-              </option>
-            </select>
-          </div>
+                <SelectTrigger
+                  class="min-w-0 flex-1 text-xs"
+                  data-testid="web-panel-quote-note-select"
+                  @focus="quoteTargetKind = 'note'"
+                >
+                  <SelectValue
+                    :placeholder="
+                      loadingTargets
+                        ? t(shell.webPanel.quote.loadingTargets)
+                        : t(shell.webPanel.quote.noWritableNote)
+                    "
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="note in noteTargets"
+                    :key="note.relativePath"
+                    :value="note.relativePath"
+                  >
+                    {{ note.title }} · {{ note.relativePath }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </RadioGroup>
         </div>
         <p
           v-if="saveResult"
