@@ -415,6 +415,17 @@ describe('T3 native view', () => {
     );
     expect(sender.send).not.toHaveBeenCalledWith('ai:t3:settings', expect.anything());
   });
+  it('does not create a view if the session ends during the storage probe', async () => {
+    const { send, controller, pages } = fixture();
+    vi.mocked(safeStorage.isAsyncEncryptionAvailable).mockImplementationOnce(async () => {
+      controller.abort();
+      return true;
+    });
+    await send();
+    expect(pages).toHaveLength(0);
+    expect(viewConfigs).toHaveLength(0);
+  });
+
   it('only advertises native catalogs after a successful async storage probe', async () => {
     const first = fixture();
     vi.mocked(safeStorage.isAsyncEncryptionAvailable).mockResolvedValueOnce(true);
