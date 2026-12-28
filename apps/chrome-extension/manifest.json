@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "知行 MemoFlow 捕获（隔离 fixture 原型）",
+  "version": "0.0.1",
+  "description": "显式捕获当前选区、页面或标签组，经本机受限回环适配器预览并保存。仅隔离 fixture，不连接真实 Profile。",
+  "incognito": "not_allowed",
+  "permissions": ["activeTab", "contextMenus", "scripting", "storage"],
+  "optional_permissions": ["tabs", "tabGroups"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "用 MemoFlow 捕获选中内容"
+  }
+}

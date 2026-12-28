@@ -382,6 +382,11 @@ export const boundaryDisabledFiles = [
   '**/tsup.config.{js,mjs,cjs,ts,mts,cts}',
   '**/vite.config.{js,mjs,cjs,ts,mts,cts}',
   '**/vitest*.config.{js,mjs,cjs,ts,mts,cts}',
+  // #1944: the isolated MV3 extension prototype is not an Nx project and its
+  // fixture intentionally reuses the #1943 local fixture protocol; keep its
+  // test-only cross-app imports out of the workspace dependency graph.
+  'apps/chrome-extension/**',
+  'apps/web/src/vite.config.spec.ts',
 ];
 
 /**
