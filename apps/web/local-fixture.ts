@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Plugin } from 'vite';
-import { endpoint, failure, requestSchema, type Reply, type Task } from './src/local/protocol';
+import { endpoint, failure, requestSchema, type Reply, type Task } from './src/local/protocol.ts';
 
 type Grant = { client: string; expires: number };
 

@@ -33,6 +33,13 @@ async function startMockWorkerIfEnabled() {
 }
 
 async function startApp() {
+  // A stale local shortcut must never bootstrap the cloud SPA.
+  if (location.pathname === '/local' || location.pathname.startsWith('/local/')) {
+    const root = document.getElementById('app');
+    if (root) root.textContent = '本机演示不可用。请从本机启动入口核对地址后重试。';
+    return;
+  }
+
   applyDocumentIcons({
     faviconHref: logoIco,
     appleTouchIconHref: logo128,

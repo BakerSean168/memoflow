@@ -1,7 +1,7 @@
 /// <reference types="vitest" />
 import { defineConfig, type HotUpdateOptions, type Plugin, type ProxyOptions } from 'vite';
 import { loadClientEnv } from '../../tools/runtime/vite-env.ts';
-import { localFixturePlugin } from './local-fixture';
+import { localFixturePlugin } from './local-fixture.ts';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import { existsSync, mkdirSync, readFileSync, copyFileSync } from 'node:fs';
