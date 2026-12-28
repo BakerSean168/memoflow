@@ -1,16 +1,22 @@
 import { runInNewContext } from 'node:vm';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { workspaceWindows } from '../runtime/t3-workspace-tabs';
 import { EventEmitter } from 'node:events';
 import { ipcMain, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { AIChannels } from '@memoflow/desktop-contracts';
 import {
   clipBounds,
   READINESS_STABLE_MS,
+  RECLAIM_SAFETY_PROBE,
   registerT3ProfileIpc,
   t3ProfilePartition,
   workspaceReadinessScript,
+  type T3ProfileIpcOptions,
 } from './t3-profile-ipc';
+import { DesktopPerformanceSettings } from '../lifecycle/desktop-performance-settings';
 
 let viewConfigs: Array<{ partition?: string }> = [];
 vi.mock('electron', () => ({
@@ -74,7 +80,24 @@ function createSession() {
     listenerCount: () => listeners.length,
   };
 }
-function fixture(ready = true) {
+function performanceSettings() {
+  const root = mkdtempSync(path.join(tmpdir(), 'mf-t3-performance-'));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+  return new DesktopPerformanceSettings(path.join(root, 'desktop-performance.json'));
+}
+
+function setProbe(web: { executeJavaScript: unknown }, result: unknown | (() => Promise<unknown>)) {
+  const execute = vi.mocked(web.executeJavaScript as (code: string) => Promise<unknown>);
+  execute.mockImplementation(async (code: string) =>
+    code === RECLAIM_SAFETY_PROBE
+      ? typeof result === 'function'
+        ? await (result as () => Promise<unknown>)()
+        : result
+      : { ready: true, state: 'laid-out', samples: 8 },
+  );
+}
+
+function fixture(ready = true, options: T3ProfileIpcOptions = {}) {
   const mainFrame = {};
   const sender = Object.assign(new EventEmitter(), {
     mainFrame,
@@ -108,7 +131,11 @@ function fixture(ready = true) {
   vi.mocked(ipcMain.handle).mockClear();
   vi.mocked(shell.openExternal).mockClear();
   viewConfigs = [];
-  registerT3ProfileIpc(profiles, () => (ready ? (owner as unknown as BrowserWindow) : null));
+  const t3Controller = registerT3ProfileIpc(
+    profiles,
+    () => (ready ? (owner as unknown as BrowserWindow) : null),
+    options,
+  );
   const [channel, handle] = vi.mocked(ipcMain.handle).mock.calls[0]!;
   expect(channel).toBe(AIChannels.T3_VIEW);
   const layout = {
@@ -127,6 +154,8 @@ function fixture(ready = true) {
     session,
     owner,
     mainFrame,
+    controller,
+    ipcController: t3Controller,
     pages: owner.contentView.addChildView.mock.calls,
   };
 }
@@ -737,6 +766,177 @@ describe('T3 native view', () => {
     ]);
     expect(warn.mock.calls[1]![1]).toMatchObject({ surface: 'providers', reason: 'crashed' });
     warn.mockRestore();
+  });
+
+  it('reclaims idle providers/tools before chat without stopping the T3 service', async () => {
+    vi.useFakeTimers();
+    try {
+      const performance = performanceSettings();
+      const { send, pages, connection } = fixture(true, { performance });
+      await send({ surface: 'providers' });
+      await send({ surface: 'tools' });
+      await send({ surface: 'chat' });
+      const providers = pages[0]![0];
+      const tools = pages[1]![0];
+      const chat = pages[2]![0];
+      for (const page of [providers, tools, chat]) setProbe(page.webContents, { safe: true });
+      await send({ bounds: null });
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(providers.webContents.close).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(providers.webContents.close).toHaveBeenCalledOnce();
+      expect(tools.webContents.close).toHaveBeenCalledOnce();
+      expect(chat.webContents.close).not.toHaveBeenCalled();
+      expect(connection.close).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(chat.webContents.close).toHaveBeenCalledOnce();
+      expect(connection.close).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('treats menu occlusion as transient and reclaims only after a real departure', async () => {
+    vi.useFakeTimers();
+    try {
+      const performance = performanceSettings();
+      const { send, pages } = fixture(true, { performance });
+      await send();
+      const chat = pages[0]![0];
+      setProbe(chat.webContents, { safe: true });
+      expect(await send({ bounds: null, transient: true })).toEqual({ ok: true, data: null });
+      expect(chat.setVisible).toHaveBeenLastCalledWith(false);
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(chat.webContents.close).not.toHaveBeenCalled();
+      await send({ bounds: null });
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(chat.webContents.close).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels idle timers on reactivation and ignores stale probes from the old timer', async () => {
+    vi.useFakeTimers();
+    try {
+      const performance = performanceSettings();
+      const { send, pages } = fixture(true, { performance });
+      await send();
+      const chat = pages[0]![0];
+      setProbe(chat.webContents, { safe: true });
+      await send({ bounds: null });
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      await send();
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(chat.webContents.close).not.toHaveBeenCalled();
+
+      let release!: (value: { safe: boolean }) => void;
+      const pending = new Promise<{ safe: boolean }>((resolve) => {
+        release = resolve;
+      });
+      setProbe(chat.webContents, () => pending);
+      await send({ bounds: null });
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await send();
+      await send({ bounds: null });
+      release({ safe: true });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(chat.webContents.close).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps pages with drafts or pending state and skips reclamation while loading', async () => {
+    vi.useFakeTimers();
+    try {
+      const performance = performanceSettings();
+      const { send, pages, ipcController } = fixture(true, { performance });
+      await send();
+      const chat = pages[0]![0];
+      setProbe(chat.webContents, { safe: false });
+      expect(await ipcController.canHibernate()).toBe(false);
+      await send({ bounds: null });
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(chat.webContents.close).not.toHaveBeenCalled();
+
+      setProbe(chat.webContents, () => Promise.reject(new Error('probe failed')));
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(chat.webContents.close).not.toHaveBeenCalled();
+
+      (chat.webContents as unknown as { isLoading: () => boolean }).isLoading = () => true;
+      setProbe(chat.webContents, { safe: true });
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await Promise.resolve();
+      expect(chat.webContents.close).not.toHaveBeenCalled();
+      (chat.webContents as unknown as { isLoading: () => boolean }).isLoading = () => false;
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(chat.webContents.close).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reschedules or cancels timers on policy changes and honors memory pressure', async () => {
+    vi.useFakeTimers();
+    try {
+      const performance = performanceSettings();
+      let pressure = false;
+      const { send, pages } = fixture(true, {
+        performance,
+        isUnderMemoryPressure: () => pressure,
+      });
+      await send({ surface: 'providers' });
+      const providers = pages[0]![0];
+      setProbe(providers.webContents, { safe: true });
+      await send({ surface: 'providers', bounds: null });
+
+      pressure = true;
+      await vi.advanceTimersByTimeAsync(10_000);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(providers.webContents.close).toHaveBeenCalledOnce();
+
+      await send({ surface: 'tools' });
+      const tools = pages[1]![0];
+      setProbe(tools.webContents, { safe: true });
+      await send({ surface: 'tools', bounds: null });
+      performance.update({ memoryPolicy: 'performance' });
+      pressure = false;
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(tools.webContents.close).not.toHaveBeenCalled();
+      performance.update({ memoryPolicy: 'memory-saver' });
+      await vi.advanceTimersByTimeAsync(1);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(tools.webContents.close).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('allows main-window sleep only when every loaded T3 page is safe', async () => {
+    const { send, pages, ipcController } = fixture();
+    expect(await ipcController.canHibernate()).toBe(true);
+    await send();
+    const chat = pages[0]![0];
+    setProbe(chat.webContents, { safe: false });
+    expect(await ipcController.canHibernate()).toBe(false);
+    setProbe(chat.webContents, { safe: true });
+    expect(await ipcController.canHibernate()).toBe(true);
   });
 });
 

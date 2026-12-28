@@ -349,11 +349,20 @@ export class CustomNotificationManager {
       if (!notification) return ok(null);
       const data = notification.data;
 
-      const mainWin = this.windowManager.getMainWindow();
-
-      if (mainWin && this.windowManager.focusMainWindow()) {
-        if (data) {
-          mainWin.webContents.send(RendererEventChannels.NOTIFICATION_CLICKED, data);
+      if (this.windowManager.focusMainWindow()) {
+        const mainWin = this.windowManager.getMainWindow();
+        if (data && mainWin) {
+          // A hibernated window is recreated asynchronously; deliver the click
+          // only once its renderer is ready so the navigation is not lost.
+          if (mainWin.isVisible()) {
+            mainWin.webContents.send(RendererEventChannels.NOTIFICATION_CLICKED, data);
+          } else {
+            mainWin.once('ready-to-show', () => {
+              if (!mainWin.isDestroyed()) {
+                mainWin.webContents.send(RendererEventChannels.NOTIFICATION_CLICKED, data);
+              }
+            });
+          }
         }
       }
       return ok(null);

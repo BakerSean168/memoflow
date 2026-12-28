@@ -18,8 +18,10 @@
  * process-level singletons, wires both phases together and registers the
  * lifecycle hooks.
  */
-import './runtime-init';
+import path from 'node:path';
+import { getSharedPathResolver } from './runtime-init';
 import { registerAppLifecycleHandlers } from './lifecycle';
+import { DesktopPerformanceSettings } from './lifecycle/desktop-performance-settings';
 import { DesktopShutdownCoordinator } from './lifecycle/desktop-shutdown-coordinator';
 import { WindowManager } from './lifecycle/window-manager';
 import { createShellRuntimeState, initializeShellRuntime } from './lifecycle/shell-runtime';
@@ -48,6 +50,9 @@ const desktopShutdownCoordinator = new DesktopShutdownCoordinator({
   },
 });
 const windowManager = new WindowManager();
+const performanceSettings = new DesktopPerformanceSettings(
+  path.join(getSharedPathResolver().configDir, 'desktop-performance.json'),
+);
 const maintenanceChecks = new WeakMap<PowerSyncDatabase, () => boolean>();
 const active = createActiveProfileRuntimeSlot();
 
@@ -72,8 +77,10 @@ registerAppLifecycleHandlers(
         active,
       }),
       registerBusinessModules,
+      performanceSettings,
     }),
   () => mainRuntime,
   windowManager,
   desktopShutdownCoordinator,
+  performanceSettings,
 );

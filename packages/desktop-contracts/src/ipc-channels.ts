@@ -393,6 +393,8 @@ export const WindowChannels = {
   CLOSE: 'window:close',
   GET_CONTROLS_STATE: 'window:get-controls-state',
   FOCUS_MAIN_WINDOW: 'window:focus-main-window',
+  /** Renderer → Main: shell business surface is clean and safe to release on tray sleep. */
+  SHELL_SLEEP_READINESS: 'window:shell-sleep-readiness',
 } as const;
 
 /** Routine-owned dedicated-window IPC. */

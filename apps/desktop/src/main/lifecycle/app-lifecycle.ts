@@ -21,6 +21,7 @@ import { app, dialog } from 'electron';
 import path from 'node:path';
 import { getSharedPathResolver } from '../runtime-init';
 import { DesktopLifecyclePreference } from './desktop-lifecycle-preference';
+import { DesktopPerformanceSettings } from './desktop-performance-settings';
 import { claimWindowsInstance } from './windows-instance';
 import { SystemNoticeBridge } from './system-notice-bridge';
 import { initializeDesktopFeatures } from '../desktop-features';
@@ -51,6 +52,7 @@ async function handleAppReady(
   windowManager: WindowManager,
   lifecyclePreference: DesktopLifecyclePreference,
   systemNotices: SystemNoticeBridge,
+  performance: DesktopPerformanceSettings,
 ): Promise<void> {
   // Application core initialization
   await initializeApp();
@@ -120,6 +122,10 @@ async function handleAppReady(
       desktopFeaturesRuntime.shortcut,
       desktopFeaturesRuntime.autolaunch,
       desktopFeaturesRuntime.startup,
+      {
+        performance,
+        getManagedProcesses: () => runtimeManager.getManagedT3Processes(),
+      },
     );
     console.log('[Lifecycle] System IPC handlers registered');
 
@@ -171,9 +177,13 @@ async function handleAppReady(
  * On macOS, the application stays active until explicitly quit.
  * On other platforms, the application quits.
  */
-function handleWindowAllClosed(shouldAllowProcessExit: () => boolean): void {
-  // macOS: Keep application active until explicitly quit
-  if (process.platform !== 'darwin' && !shouldAllowProcessExit()) {
+function handleWindowAllClosed(
+  shouldAllowProcessExit: () => boolean,
+  shouldKeepAlive: () => boolean = () => false,
+): void {
+  // macOS: Keep application active until explicitly quit. A hibernated tray
+  // window keeps the unlocked Profile's services alive on every platform.
+  if (process.platform !== 'darwin' && !shouldAllowProcessExit() && !shouldKeepAlive()) {
     app.quit();
   }
 }
@@ -228,6 +238,7 @@ export function registerAppLifecycleHandlers(
   getMainRuntime: () => DesktopMainRuntime | null,
   windowManager: WindowManager,
   shutdownCoordinator: DesktopShutdownCoordinator,
+  performanceOverride?: DesktopPerformanceSettings,
 ): void {
   let startupComplete = false;
   let activationPending = false;
@@ -247,6 +258,13 @@ export function registerAppLifecycleHandlers(
   const preference = new DesktopLifecyclePreference(
     path.join(getSharedPathResolver().configDir, 'desktop-lifecycle.json'),
   );
+  const performance =
+    performanceOverride ??
+    new DesktopPerformanceSettings(
+      path.join(getSharedPathResolver().configDir, 'desktop-performance.json'),
+    );
+  if (typeof windowManager.configurePerformance === 'function')
+    windowManager.configurePerformance(performance);
   windowManager.configureCloseBehavior(
     preference,
     () => shutdownCoordinator.shouldAllowProcessExit,
@@ -265,6 +283,7 @@ export function registerAppLifecycleHandlers(
         windowManager,
         preference,
         systemNotices,
+        performance,
       ),
     )
     .then(() => {
@@ -278,7 +297,12 @@ export function registerAppLifecycleHandlers(
 
   // Handle all windows closed
   app.on('window-all-closed', () =>
-    handleWindowAllClosed(() => shutdownCoordinator.shouldAllowProcessExit),
+    handleWindowAllClosed(
+      () => shutdownCoordinator.shouldAllowProcessExit,
+      () =>
+        typeof windowManager.hasHibernatedMainWindow === 'function' &&
+        windowManager.hasHibernatedMainWindow(),
+    ),
   );
 
   // Cleanup before quit. DesktopShutdownCoordinator owns destructive cleanup;

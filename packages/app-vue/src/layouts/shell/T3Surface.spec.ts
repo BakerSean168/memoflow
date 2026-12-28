@@ -136,6 +136,7 @@ describe('T3 native surface layout', () => {
       surface: 'chat',
       profileId: 'p_A',
       bounds: null,
+      transient: true,
     });
     menu.remove();
     window.dispatchEvent(new Event('resize'));
@@ -236,6 +237,7 @@ describe('T3 native surface layout', () => {
       surface: 'chat',
       profileId: 'p_A',
       bounds: null,
+      transient: true,
     });
     preview.remove();
     window.dispatchEvent(new Event('resize'));

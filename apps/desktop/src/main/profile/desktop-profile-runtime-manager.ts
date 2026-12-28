@@ -221,6 +221,12 @@ export class DesktopProfileRuntimeManager {
     return this.sharedResolver;
   }
 
+  /** Managed T3 server child PIDs for on-demand memory attribution. */
+  getManagedT3Processes(): { pid: number; role: string }[] {
+    const pid = this.t3?.connection?.processId;
+    return typeof pid === 'number' && pid > 0 ? [{ pid, role: 't3-server' }] : [];
+  }
+
   /** Only an unlocked, still-current Profile can obtain a T3 session. */
   async openT3Session(expectedProfileId: string): Promise<T3ProfileConnection> {
     const active = this.activeRuntime;

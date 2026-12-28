@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useT3References } from './useT3References';
 import T3Surface from './T3Surface.vue';
-import { DesktopProfileImportChannels } from '@memoflow/desktop-contracts';
+import { DesktopProfileImportChannels, WindowChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_SYNC_STATUS_SERVICE_KEY } from '../../di/keys';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 
@@ -139,6 +139,18 @@ const {
 /** 壳内 provide：侧栏账户菜单与后续个人资料对话框都读这一份 intent。 */
 provide(PROFILE_EDITOR_INTENT_KEY, profileEditorIntent);
 const desktopBridge = inject(DESKTOP_BRIDGE_KEY, null);
+// Main may release the hidden main window only after the shell reports a clean
+// business surface; dirty/busy forms keep the renderer alive.
+watch(
+  () => store.surfaceStatus,
+  (status) => {
+    if (!isDesktop || !desktopBridge) return;
+    void desktopBridge
+      .invoke(WindowChannels.SHELL_SLEEP_READINESS, status === 'clean')
+      .catch(() => {});
+  },
+  { immediate: true },
+);
 
 const profileImportOpen = ref(false);
 const profileImportSource = ref<string>();

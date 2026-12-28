@@ -12,6 +12,8 @@ import { pathToFileURL } from 'node:url';
 /** The native page owns the T3 client. Credentials never cross renderer IPC. */
 export interface T3ProfileConnection {
   readonly environmentId: string;
+  /** OS PID of the managed T3 Node server child process, when exposed. */
+  readonly processId?: number;
   /** Loopback T3 origin (desktop side only). */
   readonly httpBaseUrl: string;
   /** LAN relay origin when remote pairing is enabled; upstream stays on loopback. */
