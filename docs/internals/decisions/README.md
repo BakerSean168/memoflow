@@ -154,3 +154,4 @@ updated: 2026-10-07T00:00:00Z
 
 | [ADR-127](./ADR-127-byoa-only-runtime-authority.md) | BYOA-only Runtime Authority | 已采纳 | 2026-12-03 |
 | [ADR-128](./ADR-128-local-first-fact-based-sync-and-deterministic-projection.md) | Local-first Fact-based Sync and Deterministic Projection | 已采纳 | 2026-12-13 |
+| [ADR-129](./ADR-129-local-server-evaluation.md) | 独立 Local Server 评估 | 提案 | 2026-12-29 |
