@@ -107,12 +107,15 @@ function publish() {
   void bridge
     .invoke(AIChannels.T3_VIEW, data)
     .then((result) => {
+      // A reply from a superseded request must not touch the lifecycle of the
+      // newer one: the explicit hide/switch that superseded it already sent its
+      // own request, so only the latest request may drive visibility/readiness.
+      if (current !== revision) return;
       // An explicit hide landed while the main process was still loading the
       // view: undo the now-stale show instead of leaving it over the next
       // screen (Nightly run 52027019113: macOS hung on a providers view shown
       // over shortcuts).
       if (props.hidden || epoch !== hideEpoch) return hide();
-      if (current !== revision) return;
       const reply = result as {
         ok?: boolean;
         error?: { code?: string; stage?: string };

@@ -1,14 +1,109 @@
 import { registerLocalProfile, unlockLocalProfile } from '../support/profile-access';
+import { expectT3NativeSettings, expectT3Surface } from '../support/t3-surface';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, test } from '@playwright/test';
-import { _electron as electron, type ElectronApplication } from 'playwright';
+import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import { createIsolatedNativeAgentEnvironment } from './isolated-native-env';
 
 function appendLog(logs: string[], source: string, value: unknown): void {
   logs.push(`[${source}] ${typeof value === 'string' ? value : String(value)}`);
+}
+
+async function collectProcessState(app: ElectronApplication): Promise<unknown> {
+  try {
+    return await app.evaluate(async ({ app, BrowserWindow, WebContentsView }) => {
+      const webInfo = (web: Electron.WebContents) => {
+        let pid: number | undefined;
+        try {
+          const value = typeof web.getOSProcessId === 'function' ? web.getOSProcessId() : 0;
+          if (value > 0) pid = value;
+        } catch {
+          /* Renderer already gone. */
+        }
+        let url: string | undefined;
+        try {
+          url = web.getURL();
+        } catch {
+          /* Renderer already gone. */
+        }
+        return { id: web.id, pid, url, destroyed: web.isDestroyed() };
+      };
+      const windows = BrowserWindow.getAllWindows().map((win) => ({
+        id: win.id,
+        visible: win.isVisible(),
+        minimized: win.isMinimized(),
+        bounds: win.getBounds(),
+        webContents: webInfo(win.webContents),
+        children: win.contentView.children.map((child) => {
+          if (child instanceof WebContentsView) {
+            const web = child.webContents;
+            let loading = false;
+            try {
+              loading = web.isLoadingMainFrame();
+            } catch {
+              /* Renderer already gone. */
+            }
+            return {
+              kind: 'webContentsView',
+              visible: child.getVisible(),
+              bounds: child.getBounds(),
+              loading,
+              webContents: webInfo(web),
+            };
+          }
+          return { kind: 'other' };
+        }),
+      }));
+      const metrics = app.getAppMetrics().map((metric) => ({
+        pid: metric.pid,
+        type: metric.type,
+        cpu: metric.cpu,
+        memory: metric.memory,
+      }));
+      return { capturedAt: new Date().toISOString(), windows, metrics };
+    });
+  } catch (error) {
+    return { error: error instanceof Error ? (error.stack ?? error.message) : String(error) };
+  }
+}
+
+async function checkNativeProviderSettings(app: ElectronApplication, page: Page): Promise<void> {
+  const chat = await expectT3Surface(app, page, 'chat');
+  await app.evaluate(
+    ({ webContents }, id) =>
+      webContents
+        .fromId(id)!
+        .executeJavaScript("history.pushState(null, '', '/settings/providers')", true),
+    chat,
+  );
+  expect(await expectT3NativeSettings(app, page, 'providers')).toBe(chat);
+  await expect(page.getByTestId('shell-settings-dialog')).toHaveCount(0);
+  await app.evaluate(
+    ({ webContents }, id) => webContents.fromId(id)!.executeJavaScript('history.back()', true),
+    chat,
+  );
+  expect(await expectT3Surface(app, page, 'chat')).toBe(chat);
+}
+
+function watchElectronApp(app: ElectronApplication, logs: string[]): void {
+  app.on('console', (message) => appendLog(logs, `main:${message.type()}`, message.text()));
+  const child = app.process();
+  child.stdout?.on('data', (chunk) => appendLog(logs, 'stdout', chunk.toString()));
+  child.stderr?.on('data', (chunk) => appendLog(logs, 'stderr', chunk.toString()));
+  child.on('exit', (code, signal) =>
+    appendLog(logs, 'process-exit', `code=${code} signal=${signal}`),
+  );
+}
+
+function watchShellWindow(page: Page, label: string, logs: string[]): void {
+  page.on('console', (message) => appendLog(logs, `${label}:${message.type()}`, message.text()));
+  page.on('pageerror', (error) =>
+    appendLog(logs, `${label}:pageerror`, error.stack ?? error.message),
+  );
+  page.on('crash', () => appendLog(logs, `${label}:crash`, 'renderer page crashed'));
 }
 
 function readRuntimeLogs(userDataPath: string): string[] {
@@ -113,27 +208,14 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
       },
     };
     electronApp = await electron.launch(launchOptions);
-    electronApp.on('console', (message) =>
-      appendLog(logs, `main:${message.type()}`, message.text()),
-    );
-    electronApp
-      .process()
-      .stdout?.on('data', (chunk) => appendLog(logs, 'stdout', chunk.toString()));
-    electronApp
-      .process()
-      .stderr?.on('data', (chunk) => appendLog(logs, 'stderr', chunk.toString()));
+    watchElectronApp(electronApp, logs);
 
     const mainWindow = await registerLocalProfile(
       electronApp,
       await electronApp.firstWindow({ timeout: 45_000 }),
     );
-    mainWindow.on('console', (message) =>
-      appendLog(logs, `renderer:${message.type()}`, message.text()),
-    );
-    mainWindow.on('pageerror', (error) => {
-      rendererPageErrors.push(error.message);
-      appendLog(logs, 'renderer:pageerror', error.stack ?? error.message);
-    });
+    watchShellWindow(mainWindow, 'renderer', logs);
+    mainWindow.on('pageerror', (error) => rendererPageErrors.push(error.message));
 
     await expect(mainWindow.getByTestId('app-shell')).toBeVisible({ timeout: 45_000 });
 
@@ -188,6 +270,13 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
     ).toBe(false);
     await expect(mainWindow.getByTestId('app-shell')).toBeVisible();
     await expect(mainWindow.getByText('Desktop renderer failed')).toHaveCount(0);
+
+    // Issue #1951: provider and MCP management lives in the built-in T3 Code
+    // settings inside the native chat view. Prove that reachable path still
+    // mounts the providers workspace and tracks the shell slot bounds on every
+    // platform, including macOS where the retired settings-hub entry failed
+    // (#1929).
+    await checkNativeProviderSettings(electronApp, mainWindow);
 
     // Shared account settings must only mount password management when the host
     // provides the full CloudAuthClientPort (AUTH_SERVICE_KEY). Desktop exposes
@@ -258,11 +347,14 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
     if (restartCloseFailure) throw restartCloseFailure;
     electronApp = null;
     electronApp = await electron.launch(launchOptions);
+    watchElectronApp(electronApp, logs);
     const restartedWindow = await unlockLocalProfile(
       electronApp,
       await electronApp.firstWindow({ timeout: 45_000 }),
     );
+    watchShellWindow(restartedWindow, 'restarted-renderer', logs);
     await expect(restartedWindow.getByTestId('app-shell')).toBeVisible({ timeout: 45_000 });
+    await checkNativeProviderSettings(electronApp, restartedWindow);
     await restartedWindow.evaluate(() => {
       window.location.hash = '#/settings?tab=appearance';
     });
@@ -294,6 +386,7 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
     throw error;
   } finally {
     logs.push(...readRuntimeLogs(userDataPath));
+    const processState = testFailure && electronApp ? await collectProcessState(electronApp) : null;
     if (electronApp) {
       closeFailure = await closeElectronApp(electronApp, logs);
       if (closeFailure) {
@@ -310,6 +403,19 @@ test('packaged MemoFlow boots through renderer readiness', async ({}, testInfo) 
       body: Buffer.from(`${logs.join('\n')}\n`, 'utf8'),
       contentType: 'text/plain',
     });
+    if (testFailure) {
+      await testInfo.attach('packaged-runtime-process-state.json', {
+        body: Buffer.from(
+          JSON.stringify(
+            processState ?? { error: 'Electron application was not running at failure time' },
+            null,
+            2,
+          ),
+          'utf8',
+        ),
+        contentType: 'application/json',
+      });
+    }
     fs.rmSync(runtimeRoot, { recursive: true, force: true });
   }
 

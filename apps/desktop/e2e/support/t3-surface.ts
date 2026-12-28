@@ -89,12 +89,18 @@ async function readSlot(
  * window, that view shows the matching settings/chat route with its workspace
  * mounted, and the native bounds track the slot box.
  */
-export async function expectT3Surface(
+type Surface = 'chat' | 'providers' | 'tools';
+
+async function expectNativeSurface(
   app: ElectronApplication,
   page: Page,
-  surface: 'chat' | 'providers' | 'tools',
-) {
-  const selector = '[data-t3-surface="' + surface + '"]';
+  options: {
+    slotSurface: Surface;
+    matchesPath: (path: string) => boolean;
+    workspaceSelector: string;
+  },
+): Promise<number> {
+  const selector = '[data-t3-surface="' + options.slotSurface + '"]';
   const owner = await app.browserWindow(page);
   const shellId = await app.evaluate(({ BrowserWindow }, url) => {
     const match = BrowserWindow.getAllWindows()
@@ -111,7 +117,7 @@ export async function expectT3Surface(
         if (!box) return 'missing slot';
         if (box.width <= 0 || box.height <= 0) return { collapsed: box };
         const state = await app.evaluate(
-          async ({ BrowserWindow, WebContentsView }): Promise<NativeState> => {
+          async ({ BrowserWindow, WebContentsView }, workspaceSelector): Promise<NativeState> => {
             const visible = BrowserWindow.getAllWindows()
               .flatMap((win) => win.contentView.children)
               .filter(
@@ -137,9 +143,7 @@ export async function expectT3Surface(
             if (url?.hostname !== '127.0.0.1') return missing('origin ' + (url?.origin ?? 'none'));
             if (web.isLoadingMainFrame()) return missing('loading ' + url.pathname);
             const ready = await web
-              .executeJavaScript(
-                `!!document.querySelector('[data-workspace-area="settings"], [contenteditable="true"]')`,
-              )
+              .executeJavaScript(`!!document.querySelector(${JSON.stringify(workspaceSelector)})`)
               .catch(() => false);
             return {
               ready,
@@ -149,16 +153,12 @@ export async function expectT3Surface(
               bounds: view.getBounds(),
             };
           },
+          options.workspaceSelector,
         );
         if (!state.ready) return 'loading (' + state.reason + ')';
         if (!state.bounds) return 'loading (no native bounds)';
         id = state.id;
-        if (
-          surface === 'chat'
-            ? !state.path.startsWith('/draft/')
-            : state.path !== '/settings/' + surface
-        )
-          return state.path;
+        if (!options.matchesPath(state.path)) return state.path;
         const zoom = await owner.evaluate((win) => win.webContents.getZoomFactor());
         for (const key of ['x', 'y', 'width', 'height'] as const)
           if (Math.abs(state.bounds[key] - box[key] * zoom) > 2)
@@ -169,4 +169,47 @@ export async function expectT3Surface(
     )
     .toBe('ready');
   return id;
+}
+
+/**
+ * Proves the native T3 surface for `surface` is on screen: its slot exists with
+ * a non-zero box in the shell, exactly one native view is visible over the
+ * window, that view shows the matching settings/chat route with its workspace
+ * mounted, and the native bounds track the slot box.
+ */
+export async function expectT3Surface(
+  app: ElectronApplication,
+  page: Page,
+  surface: Surface,
+): Promise<number> {
+  return expectNativeSurface(app, page, {
+    slotSurface: surface,
+    matchesPath:
+      surface === 'chat'
+        ? (path) => path.startsWith('/draft/')
+        : (path) => path === '/settings/' + surface,
+    workspaceSelector:
+      surface === 'chat'
+        ? '[data-workspace-area="settings"], [contenteditable="true"]'
+        : '[data-workspace-area="settings"]',
+  });
+}
+
+/**
+ * Proves provider or MCP tool settings are mounted in the built-in T3 Code
+ * settings. After #1951 these pages have no MemoFlow settings-hub slot and are
+ * only reachable inside the native chat view, so the chat slot bounds and the
+ * single visible native view are still asserted with the same contract as
+ * {@link expectT3Surface}.
+ */
+export async function expectT3NativeSettings(
+  app: ElectronApplication,
+  page: Page,
+  surface: 'providers' | 'tools',
+): Promise<number> {
+  return expectNativeSurface(app, page, {
+    slotSurface: 'chat',
+    matchesPath: (path) => path === '/settings/' + surface,
+    workspaceSelector: '[data-workspace-area="settings"]',
+  });
 }
