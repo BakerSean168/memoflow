@@ -21,6 +21,16 @@
       "@memoflow/source": "./src/audio/index.ts",
       "types": "./dist/audio/index.d.ts",
       "import": "./dist/audio/index.js"
+    },
+    "./brand": {
+      "@memoflow/source": "./src/brand.ts",
+      "types": "./dist/brand.d.ts",
+      "import": "./dist/brand.js"
+    },
+    "./manifest": {
+      "@memoflow/source": "./src/manifest.ts",
+      "types": "./dist/manifest.d.ts",
+      "import": "./dist/manifest.js"
     }
   },
   "files": [

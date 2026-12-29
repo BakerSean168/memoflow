@@ -71,6 +71,8 @@ export default defineConfig({
         index: resolve(configDir, 'src/index.ts'),
         'images/index': resolve(configDir, 'src/images/index.ts'),
         'audio/index': resolve(configDir, 'src/audio/index.ts'),
+        brand: resolve(configDir, 'src/brand.ts'),
+        manifest: resolve(configDir, 'src/manifest.ts'),
       },
       formats: ['es'],
       fileName: (format, entryName) => `${entryName}.js`,

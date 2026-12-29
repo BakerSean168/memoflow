@@ -90,6 +90,18 @@
         'MemoFlow-512.png',
       ],
     },
+    {
+      // Main-process path resolution also serves the default avatar and
+      // notification sounds from the same unpacked resources/assets root.
+      from: '../../packages/assets/src/images/avatars',
+      to: 'assets/images/avatars',
+      filter: ['profile1.png'],
+    },
+    {
+      from: '../../packages/assets/src/audio/notifications',
+      to: 'assets/audio/notifications',
+      filter: ['*.wav'],
+    },
   ],
   mac: {
     // A positive include prevents an implicit **/* project walk.

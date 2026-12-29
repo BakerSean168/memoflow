@@ -1,6 +1,6 @@
 import { app, nativeImage, type NativeImage } from 'electron';
 import { existsSync } from 'node:fs';
-import { assetManifest } from '@memoflow/assets';
+import { assetManifest } from '@memoflow/assets/manifest';
 import { resolveAssetPath, resolveAssetPathFromKey } from './asset-path';
 
 export const DESKTOP_APP_USER_MODEL_ID = 'com.memoflow.app';

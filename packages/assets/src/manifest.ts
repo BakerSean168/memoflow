@@ -1,5 +1,5 @@
-import { audioAssetPaths } from './audio';
-import { imageAssetPaths } from './images';
+import { audioAssetPaths } from './audio/paths';
+import { imageAssetPaths } from './images/paths';
 
 export const assetManifest = {
   images: imageAssetPaths,

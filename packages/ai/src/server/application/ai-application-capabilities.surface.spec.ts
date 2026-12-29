@@ -57,13 +57,20 @@ describe('AI application capability boundaries', () => {
     const moduleSource = read('packages/ai/src/server/infrastructure/ai.module.ts');
     const apiComposition = read('apps/api/src/server.ts');
     const desktopComposition = read('apps/desktop/src/main/runtime/compose-ai.ts');
+    const desktopServiceComposition = read('apps/desktop/src/main/runtime/compose-ai-service.ts');
 
     for (const capability of Object.keys(CAPABILITY_METHODS)) {
       expect(moduleSource).toContain(`readonly ${capability}:`);
     }
     expect(JSON.parse(read('packages/ai/package.json')).exports).not.toHaveProperty(['./api']);
     expect(apiComposition).not.toMatch(/createAIModule|createAIApiModule|composeAI/);
-    expect(desktopComposition).toContain('const instance = createAIBusinessModule({');
+    // #1969 lazy init: the eager composition defers the business module behind a
+    // lazy resource that dynamically imports the service composer; the business
+    // module construction itself moved to compose-ai-service.ts. Desktop still
+    // owns the business composition separately from the API and business IPC.
+    expect(desktopComposition).toContain('createLazyResource<LoadedAIService>');
+    expect(desktopComposition).toContain("await import('./compose-ai-service')");
+    expect(desktopServiceComposition).toContain('const instance = createAIBusinessModule({');
     expect(desktopComposition).toContain('const module = createAIElectronModule({');
   });
 
