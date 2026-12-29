@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.28.1](https://github.com/BakerSean168/memoflow/compare/v0.28.0...v0.28.1) (2026-12-29)
+
+### Bug Fixes
+
+- **vue:** scope nested routes to cached tabs and suspend hidden display work ([#1971](https://github.com/BakerSean168/memoflow/issues/1971)).
+
+### Performance Improvements
+
+- **desktop:** split static asset entry points and remove embedded assets from the main process ([#1967](https://github.com/BakerSean168/memoflow/issues/1967)).
+- **desktop:** defer AI and T3 initialization and add startup memory diagnostics ([#1969](https://github.com/BakerSean168/memoflow/issues/1969)).
+
 ## [0.28.0](https://github.com/BakerSean168/memoflow/compare/v0.27.0...v0.28.0) (2026-12-26)
 
 ### Features
