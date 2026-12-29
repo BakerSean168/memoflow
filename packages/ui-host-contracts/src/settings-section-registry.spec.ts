@@ -15,7 +15,7 @@ function section(
   return { id, labelKey: `setting.groups.${id}`, order, component: anyComponent, ...extra };
 }
 
-const alwaysAvailable = { desktopStartup: true, desktopUpdate: true };
+const alwaysAvailable = { desktopStartup: true, desktopPerformance: true, desktopUpdate: true };
 
 describe('createSettingsSectionRegistry', () => {
   it('returns available sections sorted by order regardless of registration order', () => {
@@ -48,13 +48,16 @@ describe('createSettingsSectionRegistry', () => {
       section('updates', 100, { isAvailable: (a) => a.desktopUpdate }),
     ]);
 
-    expect(registry.list({ desktopStartup: false, desktopUpdate: false }).map((s) => s.id)).toEqual(
-      ['shortcuts'],
-    );
-    expect(registry.list({ desktopStartup: true, desktopUpdate: false }).map((s) => s.id)).toEqual([
-      'shortcuts',
-      'startup',
-    ]);
+    expect(
+      registry
+        .list({ desktopStartup: false, desktopPerformance: false, desktopUpdate: false })
+        .map((s) => s.id),
+    ).toEqual(['shortcuts']);
+    expect(
+      registry
+        .list({ desktopStartup: true, desktopPerformance: false, desktopUpdate: false })
+        .map((s) => s.id),
+    ).toEqual(['shortcuts', 'startup']);
   });
 
   it('keeps the desktop component variant with the descriptor', () => {

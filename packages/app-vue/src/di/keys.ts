@@ -37,6 +37,7 @@ import type {
   DesktopUpdateService,
   DesktopSyncStatusService,
   DesktopStartupService,
+  DesktopPerformanceService,
   MobilePairingService,
   ModuleCapsule,
   PluginNavEntry,
@@ -537,6 +538,10 @@ export const MOBILE_T3_CHANNEL_KEY: InjectionKey<MobileT3ChannelView> = Symbol('
 
 export const DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<DesktopStartupService> =
   Symbol('DesktopStartupService');
+
+export const DESKTOP_PERFORMANCE_SERVICE_KEY: InjectionKey<DesktopPerformanceService> = Symbol(
+  'DesktopPerformanceService',
+);
 
 /** Optional host-neutral LAN mobile-pairing capability. Web hosts omit it; Desktop provides it. */
 export const MOBILE_PAIRING_SERVICE_KEY: InjectionKey<MobilePairingService> =
