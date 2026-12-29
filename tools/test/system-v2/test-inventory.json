@@ -2276,6 +2276,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/renderer/platform/desktop-performance-service.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/renderer/platform/desktop-startup-service.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -5301,6 +5309,16 @@
     },
     {
       "path": "packages/app-vue/src/shared/components/DataSettingsSection.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/app-vue/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/app-vue/vitest.store-coverage.config.ts"
+      ]
+    },
+    {
+      "path": "packages/app-vue/src/shared/components/DesktopPerformanceSettingsSection.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "packages/app-vue/vitest.config.ts"
@@ -13167,7 +13185,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 115
+      "fileCount": 116
     },
     {
       "id": "packages/data-portability/vitest.config.ts",
@@ -13603,7 +13621,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 127
+      "fileCount": 128
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -13680,7 +13698,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 115
+      "fileCount": 116
     },
     {
       "id": "packages/assets/vitest.config.ts",
@@ -14323,6 +14341,7 @@
       "packages/app-vue/src/router/index.spec.ts",
       "packages/app-vue/src/shared/components/CapsulePreviewShell.spec.ts",
       "packages/app-vue/src/shared/components/DataSettingsSection.spec.ts",
+      "packages/app-vue/src/shared/components/DesktopPerformanceSettingsSection.spec.ts",
       "packages/app-vue/src/shared/components/DesktopProfileList.spec.ts",
       "packages/app-vue/src/shared/components/DesktopStartupSettingsSection.spec.ts",
       "packages/app-vue/src/shared/components/DesktopUpdateSettingsSection.spec.ts",
@@ -14716,7 +14735,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1218,
+    "unit": 1220,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 13,

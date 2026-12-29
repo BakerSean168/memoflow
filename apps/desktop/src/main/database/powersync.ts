@@ -42,6 +42,7 @@ import { ResultErrorException } from '@memoflow/transport-contracts/result';
 import type { IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
 import { profileImportSyncReadbackKey } from './profile-import-staging';
 import { createLogger } from '@memoflow/utils/logger';
+import { startupDiagnostics } from '../utils/startup-diagnostics';
 import { getApiBaseUrl } from '../utils/api-config';
 import {
   UPLOAD_BATCH_MAX_OPS,
@@ -576,6 +577,7 @@ export async function openPowerSyncLocalOnly(dbPath: string): Promise<PowerSyncD
       startSyncStatusLogging(instance.db);
       instance.phase = 'open';
       console.log('[PowerSync] Local-only Profile database ready');
+      startupDiagnostics.mark('database-ready');
     }
     return instance.db;
   } catch (error) {
@@ -728,6 +730,7 @@ export async function ensurePowerSyncSyncMode(
       notifySyncHealth(health);
     }
     console.log('[PowerSync] Promoted to sync mode');
+    startupDiagnostics.mark('sync-ready');
     return instance.db;
   });
 }

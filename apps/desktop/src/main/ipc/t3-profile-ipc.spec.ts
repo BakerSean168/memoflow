@@ -975,10 +975,11 @@ describe('T3 native view', () => {
     vi.useFakeTimers();
     try {
       const performance = performanceSettings();
-      const { send, pages, connection } = fixture(true, { performance });
+      const { send, pages, connection, ipcController } = fixture(true, { performance });
       await send({ surface: 'providers' });
       await send({ surface: 'tools' });
       await send({ surface: 'chat' });
+      expect(ipcController.hasActiveViews()).toBe(true);
       const providers = pages[0]![0];
       const tools = pages[1]![0];
       const chat = pages[2]![0];
@@ -998,6 +999,7 @@ describe('T3 native view', () => {
       await Promise.resolve();
       expect(chat.webContents.close).toHaveBeenCalledOnce();
       expect(connection.close).not.toHaveBeenCalled();
+      expect(ipcController.hasActiveViews()).toBe(false);
     } finally {
       vi.useRealTimers();
     }

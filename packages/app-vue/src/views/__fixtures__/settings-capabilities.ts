@@ -1,10 +1,13 @@
 import { provide } from 'vue';
 import { ok } from '@memoflow/transport-contracts/result';
 import type { PermissionCommand, PermissionSnapshot } from '@memoflow/ai-contracts';
-import type {
-  DesktopStartupPatch,
-  DesktopStartupSnapshot,
-  DesktopUpdateSnapshotDTO,
+import {
+  resolveMemoryPolicyTimings,
+  type DesktopPerformanceSnapshot,
+  type DesktopStartupPatch,
+  type DesktopStartupSnapshot,
+  type DesktopUpdateSnapshotDTO,
+  type MemoryPolicy,
 } from '@memoflow/desktop-contracts';
 import { useSettingUiHost } from '@memoflow/setting-ui/host';
 import { DATA_PORTABILITY_SERVICE_KEY, MOBILE_PAIRING_SERVICE_KEY } from '../../di/keys';
@@ -29,6 +32,19 @@ export function provideSettingsCapabilities(): void {
         },
       };
       return ok({ success: true, snapshot: structuredClone(startup) });
+    },
+    subscribe: () => () => undefined,
+  });
+  let performance: DesktopPerformanceSnapshot = {
+    memoryPolicy: 'balanced',
+    timings: resolveMemoryPolicyTimings('balanced'),
+  };
+  provide(settingHost.DESKTOP_PERFORMANCE_SERVICE_KEY, {
+    get: async () => ok(structuredClone(performance)),
+    update: async (patch: { memoryPolicy?: MemoryPolicy }) => {
+      const memoryPolicy = patch.memoryPolicy ?? performance.memoryPolicy;
+      performance = { memoryPolicy, timings: resolveMemoryPolicyTimings(memoryPolicy) };
+      return ok({ success: true, snapshot: structuredClone(performance) });
     },
     subscribe: () => () => undefined,
   });

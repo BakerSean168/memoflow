@@ -1,4 +1,4 @@
-import { createT3BusinessTools } from './t3-business-tools';
+import type { T3BusinessCaller, T3BusinessTools } from './t3-business-tools';
 import { profileBusinessTools } from './t3-profile';
 /**
  * Profile business-module composition.
@@ -99,6 +99,9 @@ import { composeSetting } from './compose-setting';
 import { composeDataPortability } from './compose-data-portability';
 import { composeAI } from './compose-ai';
 import { composePlugins } from './compose-plugins';
+import { createLazyResource } from './lazy-resource';
+import { startupDiagnostics } from '../utils/startup-diagnostics';
+import type { IElectronModule } from '@memoflow/desktop-contracts';
 import { getProfilePartition } from '../profile/profile-partition';
 import { createElectronPluginUiHost } from '../plugins/plugin-ui-electron';
 import { PluginRegistry } from '../plugins/plugin-registry';
@@ -830,61 +833,83 @@ export async function registerBusinessModules(
     db,
     contextRoot: path.join(profilePaths.storageDir, 'context'),
     analyticsReadPort: analyticsReadAdapter,
+    onFirstUse: ({ name, durationMs }) =>
+      startupDiagnostics.mark('feature-first-open', { feature: name, durationMs }),
   });
-  const business = createT3BusinessTools({
-    db,
-    knowledge,
-    identityId: profileIdentityId,
-    isActive: () => {
-      const runtime = mainRuntime()?.profileRuntimeManager;
-      return (
-        runtime?.getActiveProfileId() === profilePaths.profileId &&
-        runtime.getCurrentIdentityId() === profileIdentityId
-      );
+  // T3 business tools are only consumed when the T3 host opens (chat/settings/
+  // mobile pairing). Keep the definitions and heavy schema imports off the
+  // Profile activation path; first open initializes once and retries on failure.
+  const businessToolsResource = createLazyResource<T3BusinessTools>({
+    name: 't3-business-tools',
+    create: async () => {
+      const { createT3BusinessTools } = await import('./t3-business-tools');
+      return createT3BusinessTools({
+        db,
+        knowledge,
+        identityId: profileIdentityId,
+        isActive: () => {
+          const runtime = mainRuntime()?.profileRuntimeManager;
+          return (
+            runtime?.getActiveProfileId() === profilePaths.profileId &&
+            runtime.getCurrentIdentityId() === profileIdentityId
+          );
+        },
+        time: settingElectronModule.userTimeContextPort,
+        schedules: scheduleComposed.eventApi,
+        knowledgeNoteWrites: knowledgeNoteAdapter,
+        bindKnowledgeNote: bindGoalKnowledgeNoteService,
+        // Routine and Notification tools read and write through the very same
+        // per-Profile owners this composition already owns: the live Routine query
+        // projection (shared with the local Routine runtime) and the Notification
+        // inbox (shared with the durable notification runtime and the renderer).
+        // The owner identity still comes only from the caller binding.
+        routineQuery: routineComposed.routineQueryPort,
+        notifications: notificationComposed.inbox,
+        // Labels are read through the same LabelService the Settings surface owns.
+        labels: bindLocalLabelReadPort(labelService),
+        // Cross-domain relation owner: the same service and Local Vault document
+        // resolver back the hosted MCP `relation_neighbors` read, so a T3 call can
+        // list a Goal/Task's linked notes only when both ends are owner-readable.
+        relations: {
+          service: relationService,
+          knowledge: localVaultKnowledgeRefResolver,
+        },
+        // Whole-plan delete goes through the same Task owner the reads use. The
+        // host fixes hard mode and forwards the read-time version so the owner
+        // transaction rechecks it before deleting the plan and its occurrences.
+        taskPlanDelete: (planId, identityId, expectedVersion) =>
+          taskComposed.applicationPort.deleteTaskPlan(planId, identityId, false, expectedVersion),
+        // Archived-Goal permanent delete keeps the same read-time version contract;
+        // the owner rejects a Goal that is not archived and rechecks the version.
+        goalDelete: (goalId, identityId, expectedVersion) =>
+          goalComposed.applicationPort.permanentlyDeleteGoal(goalId, identityId, expectedVersion),
+      });
     },
-    time: settingElectronModule.userTimeContextPort,
-    schedules: scheduleComposed.eventApi,
-    knowledgeNoteWrites: knowledgeNoteAdapter,
-    bindKnowledgeNote: bindGoalKnowledgeNoteService,
-    // Routine and Notification tools read and write through the very same
-    // per-Profile owners this composition already owns: the live Routine query
-    // projection (shared with the local Routine runtime) and the Notification
-    // inbox (shared with the durable notification runtime and the renderer).
-    // The owner identity still comes only from the caller binding.
-    routineQuery: routineComposed.routineQueryPort,
-    notifications: notificationComposed.inbox,
-    // Labels are read through the same LabelService the Settings surface owns.
-    labels: bindLocalLabelReadPort(labelService),
-    // Cross-domain relation owner: the same service and Local Vault document
-    // resolver back the hosted MCP `relation_neighbors` read, so a T3 call can
-    // list a Goal/Task's linked notes only when both ends are owner-readable.
-    relations: {
-      service: relationService,
-      knowledge: localVaultKnowledgeRefResolver,
-    },
-    // Whole-plan delete goes through the same Task owner the reads use. The
-    // host fixes hard mode and forwards the read-time version so the owner
-    // transaction rechecks it before deleting the plan and its occurrences.
-    taskPlanDelete: (planId, identityId, expectedVersion) =>
-      taskComposed.applicationPort.deleteTaskPlan(planId, identityId, false, expectedVersion),
-    // Archived-Goal permanent delete keeps the same read-time version contract;
-    // the owner rejects a Goal that is not archived and rechecks the version.
-    goalDelete: (goalId, identityId, expectedVersion) =>
-      goalComposed.applicationPort.permanentlyDeleteGoal(goalId, identityId, expectedVersion),
+    onFirstUse: ({ name, durationMs }) =>
+      startupDiagnostics.mark('feature-first-open', { feature: name, durationMs }),
   });
   let inFlight = 0;
   profileBusinessTools.set(db, {
-    definitions: business.definitions,
-    async invoke(...args) {
+    ensure: () => businessToolsResource.ensure(),
+    async invoke(name: string, input: unknown, caller: T3BusinessCaller) {
       inFlight++;
       try {
-        return await business.invoke(...args);
+        const business = await businessToolsResource.ensure();
+        return await business.invoke(name, input, caller);
       } finally {
         inFlight--;
       }
     },
   });
   maintenanceChecks.set(db, () => inFlight === 0);
+  const businessToolsModule: IElectronModule = {
+    name: 'T3BusinessTools',
+    register() {},
+    async destroy() {
+      profileBusinessTools.delete(db);
+      await businessToolsResource.dispose();
+    },
+  };
 
   const pluginComposed = composePlugins({
     db,
@@ -987,9 +1012,13 @@ export async function registerBusinessModules(
     .register(interventionWindowElectronModule)
     .register(focusWindowElectronModule)
     .register(aiComposed.module)
+    .register(businessToolsModule)
     .register(pluginComposed.module)
     .register(repositoryElectronModule);
 
   const initTime = performance.now() - startTime;
   logger.info(`Business modules registered in ${initTime.toFixed(2)}ms`);
+  startupDiagnostics.mark('business-services-registered', {
+    durationMs: Math.round(initTime * 10) / 10,
+  });
 }

@@ -16,6 +16,7 @@ import {
   resolveDesktopT3Network,
   validateRestrictedPairingScopes,
 } from './pairing-adapter.mjs';
+import { evaluateServiceActivity } from './service-activity.mjs';
 
 function createFakeGrantStore({ now = () => 1_700_000_000_000, ttlMs = 5 * 60 * 1000 } = {}) {
   let sequence = 0;
@@ -904,6 +905,283 @@ test('C-a-3c-1 locked upstream transport lists access snapshot client sessions a
     assert.equal(revokeCalls.length, 2);
     assert.equal(revokeCalls[0].authorization, 'Bearer admin-bearer-token');
     assert.deepEqual(JSON.parse(revokeCalls[0].body), { sessionId: 'phone-session-1' });
+  } finally {
+    await transport.close();
+    server.close();
+    await once(server, 'close');
+  }
+});
+
+test('detach closes the local transport without revoking persistent pairing grants', async () => {
+  let revoked = 0;
+  let closed = 0;
+  const adapter = createPairingAdapter({
+    binding: { profileId: 'p_A', identityId: 'owner', environmentId: 'environment-a' },
+    upstream: {
+      async issueOneTimeToken() {
+        return {
+          id: 'grant-1',
+          credential: 'ONE_TIME_SECRET',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+        };
+      },
+      async listActive() {
+        return [{ id: 'grant-1', scopes: MOBILE_PAIRING_SCOPES, subject: 'one-time-token' }];
+      },
+      async revoke() {
+        revoked += 1;
+        return true;
+      },
+      async close() {
+        closed += 1;
+      },
+    },
+  });
+  assert.deepEqual(await adapter.detach(), { revoked: 0, failed: 0 });
+  assert.equal(revoked, 0);
+  assert.equal(closed, 1);
+  assert.deepEqual(await adapter.dispose(), { revoked: 0, failed: 0 });
+  assert.equal(revoked, 0);
+  assert.equal(closed, 1);
+});
+
+function idleActivity(overrides = {}) {
+  return {
+    auth: { pairingLinks: [], clientSessions: [], connectDevices: [] },
+    terminals: [],
+    threads: [],
+    inFlightBusinessCalls: 0,
+    ...overrides,
+  };
+}
+
+test('service activity requires every surface to be present and idle', () => {
+  const now = Date.parse('2026-12-29T12:00:00.000Z');
+  assert.deepEqual(evaluateServiceActivity(idleActivity(), { now }), {
+    safe: true,
+    reasons: [],
+    details: {
+      remoteAccessEnabled: false,
+      connectedClients: 0,
+      pairingLinks: 0,
+      connectDevices: 0,
+      terminals: 0,
+      activeTerminals: 0,
+      threads: 0,
+      activeThreads: 0,
+      inFlightBusinessCalls: 0,
+    },
+  });
+  assert.equal(
+    evaluateServiceActivity(idleActivity(), { now, remoteAccessEnabled: true }).safe,
+    false,
+  );
+  assert.ok(
+    evaluateServiceActivity(idleActivity(), { now, remoteAccessEnabled: true }).reasons.includes(
+      'remote-access',
+    ),
+  );
+  for (const snapshot of [
+    { ...idleActivity(), auth: undefined },
+    { ...idleActivity(), terminals: undefined },
+    { ...idleActivity(), threads: undefined },
+    { ...idleActivity(), inFlightBusinessCalls: undefined },
+    { ...idleActivity(), inFlightBusinessCalls: 1 },
+  ]) {
+    assert.equal(evaluateServiceActivity(snapshot, { now }).safe, false);
+  }
+});
+
+test('service activity protects external clients, pairing, terminals and background work', () => {
+  const now = Date.parse('2026-12-29T12:00:00.000Z');
+  const cases = [
+    [
+      idleActivity({
+        auth: {
+          pairingLinks: [],
+          connectDevices: [],
+          clientSessions: [
+            {
+              sessionId: 'probe',
+              subject: DESKTOP_BOOTSTRAP_SUBJECT,
+              method: BROWSER_SESSION_METHOD,
+              connected: true,
+              current: true,
+              expiresAt: '2099-01-01T00:00:00.000Z',
+            },
+            {
+              sessionId: 'external',
+              subject: PAIRING_LINK_SUBJECT,
+              method: BROWSER_SESSION_METHOD,
+              connected: true,
+              current: false,
+              expiresAt: '2099-01-01T00:00:00.000Z',
+            },
+          ],
+        },
+      }),
+      'connected-client',
+    ],
+    [
+      idleActivity({
+        auth: {
+          pairingLinks: [
+            {
+              id: 'pair-1',
+              subject: 'one-time-token',
+              expiresAt: '2099-01-01T00:00:00.000Z',
+            },
+          ],
+          clientSessions: [],
+          connectDevices: [],
+        },
+      }),
+      'pairing-link',
+    ],
+    [
+      idleActivity({
+        auth: {
+          pairingLinks: [
+            {
+              id: 'pair-2',
+              subject: 'one-time-token',
+              connectDeviceRequest: { verificationCode: '1234' },
+              expiresAt: '2099-01-01T00:00:00.000Z',
+            },
+          ],
+          clientSessions: [],
+          connectDevices: [],
+        },
+      }),
+      'pairing-approval',
+    ],
+    [
+      idleActivity({
+        auth: {
+          pairingLinks: [],
+          clientSessions: [],
+          connectDevices: [{ proofKeyThumbprint: 'thumb', verificationCode: '1234' }],
+        },
+      }),
+      'connect-device',
+    ],
+    [
+      idleActivity({
+        auth: {
+          pairingLinks: [],
+          connectDevices: [],
+          clientSessions: [
+            {
+              sessionId: 'mcp',
+              subject: 'mcp-client',
+              method: 'bearer-access-token',
+              connected: false,
+              current: false,
+              expiresAt: '2099-01-01T00:00:00.000Z',
+            },
+          ],
+        },
+      }),
+      'mcp-client-session',
+    ],
+    [
+      idleActivity({ terminals: [{ status: 'running', hasRunningSubprocess: false }] }),
+      'terminal-active',
+    ],
+    [
+      idleActivity({ terminals: [{ status: 'exited', hasRunningSubprocess: true }] }),
+      'terminal-active',
+    ],
+    [idleActivity({ threads: [{ id: 't', activeRunId: 'run-1' }] }), 'active-run'],
+    [idleActivity({ threads: [{ id: 't', activityRunStatus: 'waiting' }] }), 'active-run'],
+    [
+      idleActivity({
+        threads: [{ id: 't', pendingRuntimeRequest: { id: 'req-1', kind: 'approval' } }],
+      }),
+      'pending-approval',
+    ],
+    [
+      idleActivity({
+        threads: [{ id: 't', pendingBackgroundTasks: [{ taskId: 'task-1', kind: 'command' }] }],
+      }),
+      'background-task',
+    ],
+    [idleActivity({ threads: [{ id: 't', runningSubagentCount: 1 }] }), 'running-subagent'],
+    [idleActivity({ threads: [{ id: 't', blockedOnThreadWait: true }] }), 'blocked-thread'],
+    [idleActivity({ threads: [{ id: 't', handoffBlocked: true }] }), 'handoff-blocked'],
+    [
+      idleActivity({ threads: [{ id: 't', titleRegeneration: { requestId: 'r-1' } }] }),
+      'background-write',
+    ],
+    [
+      idleActivity({
+        threads: [
+          {
+            id: 't',
+            pullRequests: [{ source: 'manual', watch: { passed: false } }],
+          },
+        ],
+      }),
+      'pull-request-watch',
+    ],
+    [idleActivity({ inFlightBusinessCalls: 1 }), 'mcp-request'],
+  ];
+  for (const [snapshot, reason] of cases) {
+    const result = evaluateServiceActivity(snapshot, { now });
+    assert.equal(result.safe, false, reason);
+    assert.ok(result.reasons.includes(reason), `${reason}: ${result.reasons.join(',')}`);
+  }
+  // An exited terminal with no running subprocess and a deleted active-looking thread are idle.
+  const idle = evaluateServiceActivity(
+    idleActivity({
+      terminals: [{ status: 'exited', hasRunningSubprocess: false }],
+      threads: [{ id: 't', activeRunId: 'stale', deletedAt: '2026-12-29T11:00:00.000Z' }],
+    }),
+    { now },
+  );
+  assert.equal(idle.safe, true);
+  assert.deepEqual(idle.reasons, []);
+});
+
+test('locked upstream transport reads service activity through the locked bearer', async () => {
+  const requests = [];
+  const server = createServer(async (request, response) => {
+    const body = await readBody(request);
+    requests.push({ url: request.url, authorization: request.headers.authorization, body });
+    response.setHeader('content-type', 'application/json');
+    if (request.url === '/oauth/token') {
+      response.end(
+        JSON.stringify({
+          access_token: 'admin-bearer-token',
+          issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
+          token_type: 'Bearer',
+          expires_in: 3600,
+        }),
+      );
+      return;
+    }
+    response.statusCode = 404;
+    response.end(JSON.stringify({ error: 'not_found' }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  const transport = createLockedUpstreamPairingTransport({
+    httpBaseUrl: `http://127.0.0.1:${port}`,
+    credential: 'desktop-bootstrap-secret',
+    expectedEnvironmentId: 'environment-a',
+    activitySnapshotImpl: async ({ bearerToken, expectedEnvironmentId, httpBaseUrl }) => {
+      assert.equal(bearerToken, 'admin-bearer-token');
+      assert.equal(expectedEnvironmentId, 'environment-a');
+      assert.equal(httpBaseUrl, `http://127.0.0.1:${port}`);
+      return idleActivity();
+    },
+  });
+  try {
+    const snapshot = await transport.inspectServiceActivity();
+    assert.equal(snapshot.inFlightBusinessCalls, 0);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, '/oauth/token');
   } finally {
     await transport.close();
     server.close();

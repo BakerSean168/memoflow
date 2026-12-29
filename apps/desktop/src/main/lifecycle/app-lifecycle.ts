@@ -31,6 +31,7 @@ import type { DesktopMainRuntime } from '../desktop-main-runtime';
 import type { WindowManager } from './window-manager';
 import type { DesktopShutdownCoordinator } from './desktop-shutdown-coordinator';
 import { createBeforeQuitHandler } from './before-quit-handler';
+import { startupDiagnostics } from '../utils/startup-diagnostics';
 import { createLogger } from '@memoflow/utils/logger';
 import {
   resolveDesktopUpdateE2EConfig,
@@ -89,6 +90,7 @@ async function handleAppReady(
       mainWindow: win,
       windowManager,
       lifecyclePreference,
+      performance,
     });
     mainRuntime.setDesktopFeaturesRuntime(desktopFeaturesRuntime);
 
@@ -276,16 +278,17 @@ export function registerAppLifecycleHandlers(
   // Create window when application is ready
   app
     .whenReady()
-    .then(() =>
-      handleAppReady(
+    .then(() => {
+      startupDiagnostics.mark('electron-ready');
+      return handleAppReady(
         initializeApp,
         getMainRuntime as () => DesktopMainRuntime,
         windowManager,
         preference,
         systemNotices,
         performance,
-      ),
-    )
+      );
+    })
     .then(() => {
       startupComplete = true;
       if (activationPending) restore();

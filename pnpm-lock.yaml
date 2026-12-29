@@ -2180,6 +2180,9 @@ importers:
 
   packages/database:
     dependencies:
+      '@memoflow/utils':
+        specifier: workspace:*
+        version: link:../utils
       '@prisma/adapter-pg':
         specifier: 7.10.1
         version: 7.10.1

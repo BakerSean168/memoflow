@@ -166,6 +166,8 @@ export async function initializeShellRuntime(
     autoEnterPreference,
     mobilePairingPreference,
   );
+  if (deps.performanceSettings)
+    profileRuntimeManager.configurePerformance(deps.performanceSettings);
   registerManagedProviderCli(
     sharedResolver.roots.stateRoot,
     () => windowManager.getMainWindow(),
@@ -305,6 +307,7 @@ export async function initializeShellRuntime(
     () => (windowManager.canNavigateToMainWindow() ? windowManager.getMainWindow() : null),
     { performance: deps.performanceSettings },
   );
+  profileRuntimeManager.setT3ViewPresence(() => t3ProfileIpc.hasActiveViews());
   const webPanelIpc = registerWebPanelIpc(profileRuntimeManager, () =>
     windowManager.canNavigateToMainWindow() ? windowManager.getMainWindow() : null,
   );

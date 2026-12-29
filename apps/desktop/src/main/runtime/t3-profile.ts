@@ -9,6 +9,12 @@ import { app } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+export interface T3ServiceActivityReport {
+  readonly safe: boolean;
+  readonly reasons: readonly string[];
+  readonly details?: Readonly<Record<string, unknown>>;
+}
+
 /** The native page owns the T3 client. Credentials never cross renderer IPC. */
 export interface T3ProfileConnection {
   readonly environmentId: string;
@@ -22,10 +28,20 @@ export interface T3ProfileConnection {
   readonly closed: Promise<void>;
   authenticate(session: Electron.Session): Promise<void>;
   close(): Promise<void>;
+  /** Idle sleep stops the service without revoking persistent pairing auth or history. */
+  suspend?(): Promise<void>;
+  /** Conservative activity snapshot; absent means the service must stay resident. */
+  probeActivity?(): Promise<T3ServiceActivityReport>;
   pairing?: T3MobilePairingCapability;
 }
 
-export const profileBusinessTools = new WeakMap<object, T3BusinessTools>();
+/** Lazy handle stored per Profile database; the T3 host awaits it on open. */
+export interface ProfileBusinessToolsHandle {
+  ensure(): Promise<T3BusinessTools>;
+  invoke: T3BusinessTools['invoke'];
+}
+
+export const profileBusinessTools = new WeakMap<object, ProfileBusinessToolsHandle>();
 interface T3Host {
   openProfile(options: {
     profileDir: string;
@@ -60,8 +76,9 @@ export async function openDesktopT3(
   db: object,
   mobilePairing?: T3MobilePairingOptions,
 ) {
-  const businessTools = profileBusinessTools.get(db);
-  if (!businessTools) throw new Error('T3 business tools unavailable');
+  const handle = profileBusinessTools.get(db);
+  if (!handle) throw new Error('T3 business tools unavailable');
+  const businessTools = await handle.ensure();
   const pairingBinding = mobilePairing ? createT3MobilePairingBinding(mobilePairing) : undefined;
   const root = app.isPackaged
     ? path.join(process.resourcesPath, 't3')
@@ -75,7 +92,7 @@ export async function openDesktopT3(
     businessTools: {
       definitions: businessTools.definitions,
       invoke(name, input, caller) {
-        return businessTools.invoke(name, input, {
+        return handle.invoke(name, input, {
           ...caller,
           workspace: workspaceWindows.get(connection),
         });

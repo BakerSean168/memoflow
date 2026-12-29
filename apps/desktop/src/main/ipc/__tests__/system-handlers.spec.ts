@@ -274,6 +274,7 @@ describe('registerSystemIpcHandlers', () => {
       };
       expect(initial.data.memoryPolicy).toBe('balanced');
       expect(initial.data.timings.reclaimChatMs).toBe(15 * 60_000);
+      expect(initial.data.timings.t3ServiceSleepMs).toBe(0);
       for (const patch of [{}, { memoryPolicy: 'turbo' }, { surprise: true }, null]) {
         expect(await update({}, patch)).toMatchObject({
           ok: false,
@@ -284,7 +285,7 @@ describe('registerSystemIpcHandlers', () => {
         ok: true,
         data: {
           success: true,
-          snapshot: { memoryPolicy: 'memory-saver' },
+          snapshot: { memoryPolicy: 'memory-saver', timings: { t3ServiceSleepMs: 15 * 60_000 } },
         },
       });
       expect(new DesktopPerformanceSettings(file).snapshot.memoryPolicy).toBe('memory-saver');
@@ -333,6 +334,7 @@ describe('registerSystemIpcHandlers', () => {
         heapUsed: number;
         heapTotal: number;
         external: number;
+        arrayBuffers: number;
         rss: number;
         processes: {
           items: Array<{ pid: number; category: string; role: string; workingSetBytes: number }>;
@@ -346,11 +348,13 @@ describe('registerSystemIpcHandlers', () => {
       heapUsed: expect.any(Number),
       heapTotal: expect.any(Number),
       external: expect.any(Number),
+      arrayBuffers: expect.any(Number),
       rss: expect.any(Number),
     });
     expect(reply.data.processes.items.find((item) => item.pid === 100)).toMatchObject({
       category: 'main',
       workingSetBytes: 2048 * 1024,
+      privateBytes: 1024 * 1024,
     });
     expect(reply.data.processes.items.find((item) => item.pid === 101)?.category).toBe('gpu');
     expect(reply.data.processes.items.find((item) => item.pid === 102)).toMatchObject({

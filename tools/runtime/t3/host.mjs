@@ -1,4 +1,5 @@
 import { bindBusinessHost } from './business-host.mjs';
+import { evaluateServiceActivity } from './service-activity.mjs';
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -112,12 +113,19 @@ export async function openProfile({
   const lifetime = AbortSignal.any([signal, controller.signal]);
   const drainBusiness = bindBusinessHost(child, businessTools, lifetime);
   let pairingAdapter;
+  let upstreamTransport;
   let stopping;
-  const stop = () => (stopping ??= Promise.resolve().then(terminate));
-  async function terminate() {
+  const stop = () => (stopping ??= Promise.resolve().then(() => terminate(false)));
+  const suspend = () => (stopping ??= Promise.resolve().then(() => terminate(true)));
+  async function terminate(preservePairing = false) {
     if (pairingAdapter) {
-      await pairingAdapter.dispose().catch(() => undefined);
+      if (preservePairing) await pairingAdapter.detach?.().catch(() => undefined);
+      else await pairingAdapter.dispose().catch(() => undefined);
       pairingAdapter = undefined;
+    }
+    if (upstreamTransport) {
+      await upstreamTransport.close().catch(() => undefined);
+      upstreamTransport = undefined;
     }
     controller.abort();
     if (child.pid && child.exitCode === null && !child.signalCode) {
@@ -166,6 +174,11 @@ export async function openProfile({
     if (!testClient) {
       const environmentId = await connect(httpBaseUrl, desktopBootstrapToken, startup);
       startup.throwIfAborted();
+      upstreamTransport = createLockedUpstreamPairingTransport({
+        httpBaseUrl,
+        credential: () => bootstrapToken(desktopBootstrapSecret),
+        expectedEnvironmentId: environmentId,
+      });
       if (pairing) {
         pairingAdapter = createPairingAdapter({
           binding: {
@@ -173,13 +186,22 @@ export async function openProfile({
             identityId: pairing.identityId,
             environmentId,
           },
-          upstream: createLockedUpstreamPairingTransport({
-            httpBaseUrl,
-            credential: () => bootstrapToken(desktopBootstrapSecret),
-            expectedEnvironmentId: environmentId,
-          }),
+          upstream: upstreamTransport,
         });
       }
+      const probeActivity = async () => {
+        if (lifetime.aborted) throw new Error('T3 server stopped');
+        if (!upstreamTransport) throw new Error('T3 activity probe unavailable');
+        const before = drainBusiness.activeCount?.() ?? 0;
+        const snapshot = await upstreamTransport.inspectServiceActivity({
+          signal: AbortSignal.any([lifetime, AbortSignal.timeout(10_000)]),
+        });
+        const after = drainBusiness.activeCount?.() ?? 0;
+        return evaluateServiceActivity(
+          { ...snapshot, inFlightBusinessCalls: Math.max(before, after) },
+          { remoteAccessEnabled: remoteAccessEnabled === true },
+        );
+      };
       const pairingConnection = pairingAdapter;
       const closed = new Promise((resolve) => {
         lifetime.addEventListener('abort', () => resolve(stop()), { once: true });
@@ -196,6 +218,8 @@ export async function openProfile({
         signal: lifetime,
         closed,
         close: stop,
+        suspend,
+        probeActivity,
         ...(pairingConnection ? { pairing: pairingConnection } : {}),
         async authenticate(browserSession) {
           lifetime.throwIfAborted();

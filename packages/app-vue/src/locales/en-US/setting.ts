@@ -7,6 +7,49 @@ export default {
     failure: 'Could not save startup settings. The actual state has been restored.',
     unavailable: 'Auto-launch is unavailable on this device.',
   },
+  memoryPolicy: {
+    title: 'Memory policy',
+    description:
+      'Control when MemoFlow releases idle Settings pages, Chat pages, and the hidden main window on this device.',
+    policyLabel: 'Release policy',
+    deviceLevel:
+      'Device-level setting. It applies to every account on this computer and stays unchanged when you switch accounts or lock MemoFlow.',
+    restoreDelay:
+      'Restore delay: released pages and the tray window reload when you return, so reopening them may take a moment. Reminders, sync, and running T3 tasks keep working in the background.',
+    conditions:
+      'Applies only when a page or window is idle and has no draft, pending approval, upload, or active loading. Current work and unsaved edits keep it open.',
+    failureTitle: 'Could not save the memory policy.',
+    failureDescription: 'The actual policy was kept or restored; choose again to retry.',
+    loadFailure: 'Could not load the memory policy.',
+    duration: {
+      off: 'Off',
+      seconds: '{n} sec',
+      minutes: '{n} min',
+      ms: '{ms} ms',
+    },
+    policies: {
+      performance: {
+        label: 'Performance first',
+        description:
+          'Turn off scheduled idle release. Pages and the tray window stay loaded, using more memory.',
+      },
+      balanced: {
+        label: 'Balanced (default)',
+        description:
+          'Default policy. Release idle Settings pages after 1 minute, and Chat pages and the tray window after 15 minutes.',
+      },
+      'memory-saver': {
+        label: 'Memory saver',
+        description:
+          'Release idle Settings pages after 30 seconds, and Chat pages and the tray window after 5 minutes to lower memory use.',
+      },
+    },
+    timings: {
+      settings: 'Settings pages',
+      chat: 'Chat',
+      tray: 'Tray window',
+    },
+  },
   mobilePairing: {
     title: 'Phone pairing',
     description:
@@ -109,6 +152,7 @@ export default {
   },
   groups: {
     startup: 'Startup & window',
+    performance: 'Memory & performance',
     mobilePairing: 'Phone pairing',
     shortcuts: 'Keyboard shortcuts',
     appearance: 'Appearance & Language',

@@ -143,7 +143,7 @@ API 使用 PostgreSQL-backed Mastra storage；Desktop 使用 profile-local LibSQ
 
 ## 6. 反回退锁
 
-> **现状（2026-12）：** 本节列出的 `ai-vnext-no-legacy.surface.spec.ts` 已不在仓库；`AI_BYOA_RUNTIME_AUTHORITY` 仍在 `tools/governance/architecture-surface-manifest.json`，但锁定的文件已改为 `apps/desktop/src/main/profile/desktop-profile-runtime-manager.ts`（`openT3Session`/`deactivateProfileNow`）、`compose-ai.ts`、`t3-profile.ts`（`adapter.openProfile({`、`profileBusinessTools.get(db)`），并禁止 `compose-ai.ts` 出现 `LocalAgentRuntime`/`createAIModule(`。以下条目保留为当时记录。
+> **现状（2026-12）：** 本节列出的 `ai-vnext-no-legacy.surface.spec.ts` 已不在仓库；`AI_BYOA_RUNTIME_AUTHORITY` 仍在 `tools/governance/architecture-surface-manifest.json`，但锁定的文件已改为 `apps/desktop/src/main/profile/desktop-profile-runtime-manager.ts`（`openT3Session`/`deactivateProfileNow`）、`compose-ai.ts`、`compose-ai-service.ts`、`t3-profile.ts`（`adapter.openProfile({`、`profileBusinessTools.get(db)`），并禁止 `compose-ai.ts` 与 `compose-ai-service.ts` 出现 `LocalAgentRuntime`/`createAIModule(`。以下条目保留为当时记录。
 
 - `ai-vnext-no-legacy.surface.spec.ts`：旧 Python/AgentHost/重复 checkpoint 文件、transport token、AgentAction DAG、deploy env 不得回归；已采纳的本地会话 adapter 不属于历史双写引擎。
 - `architecture-surface-audit.mjs` 的 `AI_BYOA_RUNTIME_AUTHORITY`：锁 `LocalAgentRuntime`、API/Desktop composition root 与 retired files。

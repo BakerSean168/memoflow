@@ -35,6 +35,7 @@ export type SettingsSectionId =
   | 'data'
   | 'plugins'
   | 'startup'
+  | 'performance'
   | 'mobile-pairing'
   | 'updates';
 
@@ -42,6 +43,8 @@ export type SettingsSectionId =
 export interface SettingsSectionAvailability {
   /** True when the renderer exposes the desktop startup/window capability. */
   readonly desktopStartup: boolean;
+  /** True when the renderer exposes the desktop memory-policy capability. */
+  readonly desktopPerformance: boolean;
   /** True when the renderer exposes the desktop update capability. */
   readonly desktopUpdate: boolean;
   /** True when the host exposes the external-agent port. */

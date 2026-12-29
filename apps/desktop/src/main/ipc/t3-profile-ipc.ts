@@ -16,9 +16,12 @@ import { z } from 'zod';
 import type { DesktopProfileRuntimeManager } from '../profile/desktop-profile-runtime-manager';
 import type { T3ProfileConnection } from '../runtime/t3-profile';
 import type { DesktopPerformanceSettings } from '../lifecycle/desktop-performance-settings';
+import { createLogger } from '@memoflow/utils/logger';
 import { registerMemoryWebContents } from '../utils/memory-process-registry';
 import { attachRendererHealthDiagnostics } from '../utils/renderer-diagnostics';
 import type { MemoryProcessCategory } from '@memoflow/desktop-contracts';
+
+const logger = createLogger('T3ProfileIpc');
 
 const layout = z.strictObject({
   profileId: ProfileIdSchema,
@@ -359,6 +362,14 @@ export function createViews(
     const elapsed = Math.max(0, Date.now() - state.hiddenSince);
     const remaining = Math.max(0, delaySetting - elapsed);
     const token = state.reclaimToken;
+    logger.info('T3 page reclaim scheduled', {
+      surface,
+      profileId,
+      policy: options.performance?.policy,
+      delayMs: delaySetting,
+      remainingMs: remaining,
+      hiddenMs: elapsed,
+    });
     state.reclaimTimer = setTimeout(() => {
       state.reclaimTimer = undefined;
       void attemptReclaim(surface, state, token);
@@ -369,7 +380,17 @@ export function createViews(
   async function attemptReclaim(surface: Surface, state: PageState, token: number) {
     if (disposed || states.get(surface) !== state || state.reclaimToken !== token) return;
     if (state.loading || state.shown || state.transient || state.hiddenSince === undefined) return;
-    if (reclaimDelay(surface) <= 0) return;
+    const delayMs = reclaimDelay(surface);
+    if (delayMs <= 0) {
+      logger.info('T3 page reclaim skipped', {
+        surface,
+        profileId,
+        reason: 'policy-disabled',
+        delayMs,
+        hiddenMs: Math.max(0, Date.now() - state.hiddenSince),
+      });
+      return;
+    }
     state.reclaimTimer = undefined;
     const web = state.web;
     if (web.isDestroyed()) {
@@ -377,16 +398,25 @@ export function createViews(
       return;
     }
     if (typeof (web as { isLoading?: () => boolean }).isLoading === 'function' && web.isLoading()) {
+      logger.info('T3 page reclaim skipped', {
+        surface,
+        profileId,
+        reason: 'loading',
+        delayMs,
+        hiddenMs: Math.max(0, Date.now() - state.hiddenSince),
+      });
       state.hiddenSince = Date.now();
       scheduleReclaim(surface, state);
       return;
     }
     let safe = false;
+    let probeReason = 'probe-error';
     try {
       const result = (await web.executeJavaScript(RECLAIM_SAFETY_PROBE)) as
-        | { safe?: unknown }
+        | { safe?: unknown; reason?: unknown }
         | undefined;
       safe = result?.safe === true;
+      if (!safe && typeof result?.reason === 'string') probeReason = result.reason;
     } catch {
       safe = false;
     }
@@ -395,11 +425,26 @@ export function createViews(
     if (disposed || states.get(surface) !== state || state.reclaimToken !== token) return;
     if (state.loading || state.shown || state.transient || state.hiddenSince === undefined) return;
     if (reclaimDelay(surface) <= 0) return;
+    const hiddenMs = Math.max(0, Date.now() - state.hiddenSince);
     if (!safe) {
+      logger.info('T3 page reclaim skipped', {
+        surface,
+        profileId,
+        reason: probeReason,
+        delayMs,
+        hiddenMs,
+      });
       state.hiddenSince = Date.now();
       scheduleReclaim(surface, state);
       return;
     }
+    logger.info('T3 page released', {
+      surface,
+      profileId,
+      policy: options.performance?.policy,
+      delayMs,
+      hiddenMs,
+    });
     closePage(surface, state.view);
   }
   function hidePageState(surface: Surface, state: PageState, transient: boolean) {
@@ -921,6 +966,8 @@ export function createViews(
     show,
     destroy,
     canReclaimAll,
+    /** True while any native T3 page still exists (shown, hidden or loading). */
+    hasPages: () => !disposed && states.size > 0,
     /** Rejects only while a re-authentication is backing off or exhausted. */
     get authFailure() {
       return authFailure !== undefined && reauthExhausted() ? authFailure : undefined;
@@ -939,6 +986,8 @@ export interface T3ProfileIpcOptions {
 export interface T3ProfileIpcController {
   /** True when all loaded T3 pages can be released without losing draft/approval/upload state. */
   canHibernate(): Promise<boolean>;
+  /** True while a T3 page view is attached or loading; an active service user. */
+  hasActiveViews(): boolean;
 }
 
 export function registerT3ProfileIpc(
@@ -1059,6 +1108,9 @@ export function registerT3ProfileIpc(
     async canHibernate() {
       if (!views || views.disposed) return true;
       return views.canReclaimAll();
+    },
+    hasActiveViews() {
+      return !!views && views.hasPages();
     },
   };
 }
