@@ -60,6 +60,7 @@ import {
 } from '../database/powersync';
 import { countPendingSyncChanges } from '../database/powersync-crud';
 import { readProfileSqliteSnapshot } from './profile-sqlite-snapshot';
+import { startupDiagnostics } from '../utils/startup-diagnostics';
 
 const logger = createLogger('DesktopProfileRuntimeManager');
 
@@ -931,6 +932,9 @@ export class DesktopProfileRuntimeManager {
     // Keep the verified target key outside old runtime teardown, and never open
     // its DB before password verification.
     try {
+      startupDiagnostics.mark('profile-unlocked', {
+        profileKind: descriptor.profileKind,
+      });
       await this.deactivateProfileNow();
       options?.signal?.throwIfAborted();
       await this.disposePreparedRuntime();
@@ -1242,6 +1246,7 @@ export class DesktopProfileRuntimeManager {
       }
     }
     logger.info('Local profile deactivated', { profileId });
+    startupDiagnostics.mark('profile-exited');
   }
 
   removeProfile(

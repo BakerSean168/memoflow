@@ -50,14 +50,18 @@ export const ProcessMemorySnapshotSchema = z.object({
 export type ProcessMemorySnapshot = z.infer<typeof ProcessMemorySnapshotSchema>;
 
 /**
- * `heapUsed`/`heapTotal`/`external`/`rss` keep their historical rounded-MB
- * semantics for the Electron main process. `processes` adds the on-demand
- * per-PID breakdown.
+ * `heapUsed`/`heapTotal`/`external`/`arrayBuffers`/`rss` keep their historical
+ * rounded-MB semantics for the Electron main process. `processes` adds the
+ * on-demand per-PID breakdown, including the main process OS working set and
+ * private bytes when Electron exposes them. These metrics overlap (ArrayBuffer
+ * memory is part of external, heap/external are part of RSS) and must not be
+ * summed together.
  */
 export const MemoryUsageSchema = z.object({
   heapUsed: z.number(),
   heapTotal: z.number(),
   external: z.number(),
+  arrayBuffers: z.number(),
   rss: z.number(),
   processes: ProcessMemorySnapshotSchema,
 });

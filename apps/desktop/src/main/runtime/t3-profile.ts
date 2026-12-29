@@ -35,7 +35,13 @@ export interface T3ProfileConnection {
   pairing?: T3MobilePairingCapability;
 }
 
-export const profileBusinessTools = new WeakMap<object, T3BusinessTools>();
+/** Lazy handle stored per Profile database; the T3 host awaits it on open. */
+export interface ProfileBusinessToolsHandle {
+  ensure(): Promise<T3BusinessTools>;
+  invoke: T3BusinessTools['invoke'];
+}
+
+export const profileBusinessTools = new WeakMap<object, ProfileBusinessToolsHandle>();
 interface T3Host {
   openProfile(options: {
     profileDir: string;
@@ -70,8 +76,9 @@ export async function openDesktopT3(
   db: object,
   mobilePairing?: T3MobilePairingOptions,
 ) {
-  const businessTools = profileBusinessTools.get(db);
-  if (!businessTools) throw new Error('T3 business tools unavailable');
+  const handle = profileBusinessTools.get(db);
+  if (!handle) throw new Error('T3 business tools unavailable');
+  const businessTools = await handle.ensure();
   const pairingBinding = mobilePairing ? createT3MobilePairingBinding(mobilePairing) : undefined;
   const root = app.isPackaged
     ? path.join(process.resourcesPath, 't3')
@@ -85,7 +92,7 @@ export async function openDesktopT3(
     businessTools: {
       definitions: businessTools.definitions,
       invoke(name, input, caller) {
-        return businessTools.invoke(name, input, {
+        return handle.invoke(name, input, {
           ...caller,
           workspace: workspaceWindows.get(connection),
         });

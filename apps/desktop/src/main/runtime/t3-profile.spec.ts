@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { resolveT3ProfileDir } from './t3-profile';
+import { openDesktopT3, profileBusinessTools, resolveT3ProfileDir } from './t3-profile';
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
 
@@ -19,5 +19,21 @@ describe('T3 development storage', () => {
   it('keeps isolated test and external profiles in their own directories', () => {
     const isolated = path.resolve('temporary/data/profiles/p_A');
     expect(resolveT3ProfileDir(isolated, repo)).toBe(isolated);
+  });
+
+  it('awaits the profile lazy business tools handle before opening T3', async () => {
+    const db = {};
+    const ensure = vi.fn(async () => {
+      throw new Error('t3 tools init failed');
+    });
+    profileBusinessTools.set(db, { ensure, invoke: vi.fn() });
+    try {
+      await expect(openDesktopT3('/tmp/profile', new AbortController().signal, db)).rejects.toThrow(
+        't3 tools init failed',
+      );
+      expect(ensure).toHaveBeenCalledOnce();
+    } finally {
+      profileBusinessTools.delete(db);
+    }
   });
 });

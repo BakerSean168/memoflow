@@ -62,6 +62,7 @@ function registerSystemHandlers(getManagedProcesses?: () => ManagedProcessDescri
       heapUsed: Math.round(usage.heapUsed / 1024 / 1024),
       heapTotal: Math.round(usage.heapTotal / 1024 / 1024),
       external: Math.round(usage.external / 1024 / 1024),
+      arrayBuffers: Math.round(usage.arrayBuffers / 1024 / 1024),
       rss: Math.round(usage.rss / 1024 / 1024),
       processes,
     });

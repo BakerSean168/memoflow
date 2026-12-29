@@ -215,10 +215,17 @@ describe('single MCP context aggregation', () => {
       'utf8',
     );
     const compose = readFileSync(new URL('../runtime/compose-ai.ts', import.meta.url), 'utf8');
+    const composeService = readFileSync(
+      new URL('../runtime/compose-ai-service.ts', import.meta.url),
+      'utf8',
+    );
     expect(profile).toContain('tools: pluginTools');
     expect(profile).toContain('context: aiComposed.contextService');
     expect(profile).toContain('profileBusinessTools.set(db,');
-    expect(compose).toContain('new MarkdownContextService(');
+    expect(profile).toContain("await import('./t3-business-tools')");
+    expect(compose).toContain("await import('./compose-ai-service')");
+    expect(composeService).toContain('new MarkdownContextService(');
     expect(compose).not.toContain('LocalAgentRuntime');
+    expect(composeService).not.toContain('LocalAgentRuntime');
   });
 });

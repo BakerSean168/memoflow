@@ -1,4 +1,3 @@
-import { ContextServiceError } from '@memoflow/ai';
 import type {
   ContextDocument,
   ContextFilter,
@@ -35,6 +34,12 @@ export interface ContextWriteOwnInput {
   observedAt: string;
   layer: ContextLayer;
   summary: string;
+}
+
+function contextServiceErrorCode(error: unknown): 'CONFLICT' | 'INVALID_PATH' | null {
+  if (!(error instanceof Error) || error.name !== 'ContextServiceError') return null;
+  const code = (error as { code?: unknown }).code;
+  return code === 'CONFLICT' || code === 'INVALID_PATH' ? code : null;
 }
 
 const WRITABLE_OBJECT_TYPES = new Set(['assessment', 'training_plan']);
@@ -111,12 +116,10 @@ export function createContextCapabilityFacade(
           expectedRevision: input.revision,
         });
       } catch (error) {
-        if (error instanceof ContextServiceError) {
-          if (error.code === 'CONFLICT')
-            throw new BusinessCapabilityError('CONFLICT', 'Context revision is stale');
-          if (error.code === 'INVALID_PATH')
-            throw new BusinessCapabilityError('INVALID_INPUT', 'Context path is invalid');
-        }
+        if (contextServiceErrorCode(error) === 'CONFLICT')
+          throw new BusinessCapabilityError('CONFLICT', 'Context revision is stale');
+        if (contextServiceErrorCode(error) === 'INVALID_PATH')
+          throw new BusinessCapabilityError('INVALID_INPUT', 'Context path is invalid');
         throw new BusinessCapabilityError('INTERNAL', 'Context write failed');
       }
     },

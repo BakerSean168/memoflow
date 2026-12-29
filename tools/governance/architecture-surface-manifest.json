@@ -113,7 +113,17 @@
     "compositions": [
       {
         "file": "apps/desktop/src/main/runtime/compose-ai.ts",
-        "requiredRefs": ["createAIBusinessModule({", "createAIElectronModule({"],
+        "requiredRefs": ["createAIElectronModule({"],
+        "forbiddenRefs": [
+          "LocalAgentRuntime",
+          "localAgentRuntime",
+          "conversationTitleGenerator",
+          "createAIModule("
+        ]
+      },
+      {
+        "file": "apps/desktop/src/main/runtime/compose-ai-service.ts",
+        "requiredRefs": ["createAIBusinessModule({"],
         "forbiddenRefs": [
           "LocalAgentRuntime",
           "localAgentRuntime",

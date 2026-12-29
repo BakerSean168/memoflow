@@ -1,9 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { collectProcessMemory, readOsProcesses, type OsProcess } from './process-memory';
 import {
   clearRegisteredMemoryProcesses,
   registerMemoryWebContents,
 } from './memory-process-registry';
+import {
+  createStartupDiagnostics,
+  isStartupDiagnosticsEnabled,
+  sampleDesktopMainMemory,
+  type DesktopMainMemorySample,
+} from './startup-diagnostics';
 
 describe('collectProcessMemory', () => {
   it('attributes Electron processes, managed T3 service and external agents, deduped by PID', async () => {
@@ -100,6 +106,91 @@ describe('collectProcessMemory', () => {
     });
     expect(JSON.stringify(snapshot)).not.toContain('secret');
     expect(JSON.stringify(snapshot)).not.toContain('private');
+  });
+});
+
+describe('startup diagnostics', () => {
+  it('is opt-in via the environment or CLI flag', () => {
+    expect(isStartupDiagnosticsEnabled({}, [])).toBe(false);
+    expect(isStartupDiagnosticsEnabled({ MEMOFLOW_DESKTOP_DIAGNOSTICS: '1' }, [])).toBe(true);
+    expect(isStartupDiagnosticsEnabled({ MEMOFLOW_DESKTOP_DIAGNOSTICS: 'true' }, [])).toBe(true);
+    expect(isStartupDiagnosticsEnabled({}, ['--desktop-diagnostics'])).toBe(true);
+  });
+
+  it('keeps JS heap, external, ArrayBuffer, RSS and OS private working set separate', () => {
+    const sample = sampleDesktopMainMemory(
+      () =>
+        [
+          {
+            pid: 999,
+            type: 'Browser',
+            memory: { workingSetSize: 4096, privateBytes: 2048 },
+          },
+          {
+            pid: process.pid,
+            type: 'Browser',
+            memory: { workingSetSize: 8192, privateBytes: 3072 },
+          },
+        ] as unknown as Electron.ProcessMetric[],
+    );
+    expect(sample).toMatchObject({
+      jsHeapUsedBytes: expect.any(Number),
+      jsHeapTotalBytes: expect.any(Number),
+      externalBytes: expect.any(Number),
+      arrayBufferBytes: expect.any(Number),
+      rssBytes: expect.any(Number),
+      osPrivateWorkingSetBytes: 3072 * 1024,
+      osWorkingSetBytes: 8192 * 1024,
+    });
+  });
+
+  it('does nothing when disabled and records ordered stages when enabled', () => {
+    const sampleMemory = vi.fn((): DesktopMainMemorySample => ({
+      jsHeapUsedBytes: 1,
+      jsHeapTotalBytes: 2,
+      externalBytes: 3,
+      arrayBufferBytes: 4,
+      rssBytes: 5,
+      osPrivateWorkingSetBytes: 6,
+    }));
+    const write = vi.fn();
+    const disabled = createStartupDiagnostics({ enabled: false, sampleMemory, write });
+    expect(disabled.mark('electron-ready')).toBeNull();
+    expect(sampleMemory).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+
+    let now = 100;
+    const enabled = createStartupDiagnostics({
+      enabled: true,
+      now: () => now,
+      wallClock: () => new Date('2026-12-29T00:00:00.000Z'),
+      sampleMemory,
+      write,
+    });
+    const ready = enabled.mark('electron-ready');
+    now = 125.5;
+    const unlocked = enabled.mark('profile-unlocked', { profileKind: 'local' });
+    expect(ready).toMatchObject({ sequence: 1, stage: 'electron-ready', atMs: 100 });
+    expect(unlocked).toMatchObject({
+      sequence: 2,
+      stage: 'profile-unlocked',
+      atMs: 125.5,
+      sincePreviousMs: 25.5,
+      detail: { profileKind: 'local' },
+    });
+    expect(unlocked?.memory).toEqual({
+      jsHeapUsedBytes: 1,
+      jsHeapTotalBytes: 2,
+      externalBytes: 3,
+      arrayBufferBytes: 4,
+      rssBytes: 5,
+      osPrivateWorkingSetBytes: 6,
+    });
+    expect(enabled.getRecords().map((record) => record.stage)).toEqual([
+      'electron-ready',
+      'profile-unlocked',
+    ]);
+    expect(write).toHaveBeenCalledTimes(2);
   });
 });
 
