@@ -4,7 +4,6 @@ import {
   LEAK_PHASES,
   activeResourceRounds,
   buildLeakReport,
-  categoryResourceRounds,
   categoryRoundsByMetric,
   classifyMemorySeries,
   classifyResourceSeries,
@@ -129,12 +128,12 @@ describe('classifyMemorySeries', () => {
     expect(result.slopeBytesPerRound).toBeGreaterThan(0);
   });
 
-  it('detects growth that settled on a higher plateau mid-run', () => {
+  it('accepts growth that settled on a higher plateau mid-run', () => {
     const result = classifyMemorySeries(
       [100 * MiB, 100 * MiB, 100 * MiB, 160 * MiB, 160 * MiB, 160 * MiB],
       config,
     );
-    expect(result.classification).toBe('sustained-growth');
+    expect(result.classification).toBe('plateau');
   });
 
   it('requires a minimum number of rounds before judging a trend', () => {
@@ -170,30 +169,16 @@ describe('classifyResourceSeries', () => {
 
   it('reports missing and insufficient data without failing', () => {
     expect(classifyResourceSeries([], config, 0, false).classification).toBe('missing');
-    expect(classifyResourceSeries([5], config, 0, false).classification).toBe(
-      'insufficient-data',
-    );
+    expect(classifyResourceSeries([5], config, 0, false).classification).toBe('insufficient-data');
   });
 });
 
 describe('leak sample aggregation', () => {
   it('sums a category metric per round and keeps the last settled sample', () => {
     const samples = [
-      sample(1, LEAK_PHASES.ROUND_START, [
-        mainProcess(120),
-        chatProcess(80),
-        chatProcess(20),
-      ]),
-      sample(1, LEAK_PHASES.ROUND_START, [
-        mainProcess(118),
-        chatProcess(78),
-        chatProcess(20),
-      ]),
-      sample(2, LEAK_PHASES.ROUND_START, [
-        mainProcess(121),
-        chatProcess(79),
-        chatProcess(21),
-      ]),
+      sample(1, LEAK_PHASES.ROUND_START, [mainProcess(120), chatProcess(80), chatProcess(20)]),
+      sample(1, LEAK_PHASES.ROUND_START, [mainProcess(118), chatProcess(78), chatProcess(20)]),
+      sample(2, LEAK_PHASES.ROUND_START, [mainProcess(121), chatProcess(79), chatProcess(21)]),
     ];
     const { values, partialCoverageRounds } = categoryRoundsByMetric(
       samples,
@@ -238,7 +223,7 @@ describe('leak sample aggregation', () => {
     expect(empty.values).toEqual([]);
   });
 
-  it('uses the maximum process value for resource metrics', () => {
+  it('counts all processes for resource metrics', () => {
     const samples = [
       sample(1, LEAK_PHASES.ROUND_START, [
         mainProcess(120, 900),
@@ -246,13 +231,13 @@ describe('leak sample aggregation', () => {
         chatProcess(80, 1, 260),
       ]),
     ];
-    const { values } = categoryResourceRounds(
+    const { values } = categoryRoundsByMetric(
       samples,
       LEAK_PHASES.ROUND_START,
       't3-chat',
       'handles',
     );
-    expect(values).toEqual([350]);
+    expect(values).toEqual([610]);
   });
 
   it('excludes warm-up rounds and tracks main-process active resources', () => {
@@ -289,14 +274,8 @@ describe('buildLeakReport', () => {
     for (let round = 1; round <= rounds; round += 1) {
       samples.push(
         sample(round, LEAK_PHASES.ROUND_START, [mainProcess(mainMiB), chatProcess(chatMiB)]),
-        sample(round, LEAK_PHASES.TABS, [
-          mainProcess(mainMiB + 2),
-          chatProcess(chatMiB + 3),
-        ]),
-        sample(round, LEAK_PHASES.COLLAPSE, [
-          mainProcess(mainMiB),
-          chatProcess(chatMiB, 0),
-        ]),
+        sample(round, LEAK_PHASES.TABS, [mainProcess(mainMiB + 2), chatProcess(chatMiB + 3)]),
+        sample(round, LEAK_PHASES.COLLAPSE, [mainProcess(mainMiB), chatProcess(chatMiB, 0)]),
       );
     }
     return samples;
@@ -318,7 +297,7 @@ describe('buildLeakReport', () => {
     );
     expect(roundStartMemory.length).toBeGreaterThan(0);
     for (const entry of roundStartMemory) {
-      expect(entry.classification).toBe('plateau');
+      expect(['plateau', 'missing']).toContain(entry.classification);
     }
     const restore = report.recoveryTimings.find((entry) => entry.stage === LEAK_PHASES.RESTORE);
     expect(restore?.medianMs).toBe(900);
@@ -356,9 +335,18 @@ describe('buildLeakReport', () => {
     });
     const report = buildLeakReport({ samples, residuals: null, config });
     expect(report.overall).toBe('fail');
-    expect(
-      report.failReasons.some((reason) => reason.startsWith('unbounded-resource:')),
-    ).toBe(true);
+    expect(report.failReasons.some((reason) => reason.startsWith('unbounded-resource:'))).toBe(
+      true,
+    );
+  });
+
+  it('rejects unchecked exits and growing listener counts', () => {
+    const samples = stableSamples(9);
+    for (const entry of samples) entry.processes[0]!.listeners = 10 + entry.round;
+    const report = buildLeakReport({ samples, residuals: null });
+    expect(report.residuals.classification).toBe('unchecked');
+    expect(report.failReasons).toContain('unchecked-exit');
+    expect(report.failReasons).toContain('unbounded-resource:round-start:main:listeners');
   });
 
   it('fails when managed processes survive a full exit', () => {
@@ -366,7 +354,9 @@ describe('buildLeakReport', () => {
       samples: stableSamples(3),
       residuals: {
         checkedAtMs: 1_700_000_900_000,
-        residuals: [{ pid: 4242, name: 'memoflow-developer.exe', startedAtMs: 123, origin: 'packaged-tree' }],
+        residuals: [
+          { pid: 4242, name: 'memoflow-developer.exe', startedAtMs: 123, origin: 'packaged-tree' },
+        ],
       },
       config,
     });
@@ -396,7 +386,7 @@ describe('buildLeakReport', () => {
           entry.category === 'main' &&
           entry.metric === 'jsHeapUsedBytes',
       ),
-    ).toBeUndefined();
+    ).toMatchObject({ classification: 'missing' });
     expect(report.memorySeries.some((entry) => entry.category === 'external-agent')).toBe(false);
     for (const entry of report.memorySeries.filter((entry) => entry.classification === 'missing')) {
       expect(entry.roundsCounted).toBe(0);

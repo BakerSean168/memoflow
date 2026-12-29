@@ -2156,6 +2156,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/utils/leak-analysis.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/utils/process-memory.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13621,7 +13629,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 128
+      "fileCount": 129
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14735,7 +14743,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1220,
+    "unit": 1221,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 13,

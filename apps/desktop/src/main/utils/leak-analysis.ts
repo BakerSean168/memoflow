@@ -39,8 +39,15 @@ export const LEAK_SUMMED_METRICS = [
 ] as const;
 export type LeakSummedMetric = (typeof LEAK_SUMMED_METRICS)[number];
 
-/** Metrics that are compared per role without summing semantics. */
-export const LEAK_RESOURCE_METRICS = ['handles', 'threads', 'views'] as const;
+/** Metrics that are summed per category to catch accumulating processes. */
+export const LEAK_RESOURCE_METRICS = [
+  'handles',
+  'threads',
+  'views',
+  'windows',
+  'listeners',
+  'contents',
+] as const;
 export type LeakResourceMetric = (typeof LEAK_RESOURCE_METRICS)[number];
 
 export type LeakMetricName = LeakSummedMetric | LeakResourceMetric;
@@ -69,6 +76,9 @@ export interface LeakProcessMetric {
   threads?: number;
   /** WebContentsView count attributed to this process. */
   views?: number;
+  windows?: number;
+  listeners?: number;
+  contents?: number;
   /** Grouped `process.getActiveResourcesInfo()` counts (main process only). */
   activeResources?: Record<string, number>;
   missing?: LeakMissingMetric[];
@@ -205,7 +215,7 @@ export interface LeakReport {
   residuals: {
     checkedAtMs: number | null;
     count: number;
-    classification: 'clean' | 'residual-processes';
+    classification: 'unchecked' | 'clean' | 'residual-processes';
     processes: LeakResidualProcess[];
     fail: boolean;
   };
@@ -251,89 +261,27 @@ function thirdsMedian(values: number[], which: 'first' | 'last'): number | null 
 
 // ============ Sample aggregation ============
 
-/**
- * Settled category value per round for one phase and summed metric. A value
- * contributes only when at least one process of the category reports it;
- * missing measurements never count as zero. When a round carries several
- * samples for the phase, the last (most settled) one wins.
- */
+/** Compare complete totals only. Missing PIDs would cause false drops. */
 export function categoryRoundsByMetric(
   samples: LeakSample[],
   phase: string,
   category: MemoryProcessCategory,
-  metric: LeakSummedMetric,
-): { values: number[]; partialCoverageRounds: number } {
-  const rounds = new Map<number, { value: number; partial: boolean }>();
+  metric: LeakMetricName,
+) {
+  const rounds = new Map<number, LeakSample>();
   for (const sample of samples) {
-    if (sample.round < 1 || sample.phase !== phase) continue;
-    let sum = 0;
-    let covered = 0;
-    let processes = 0;
-    for (const process of sample.processes) {
-      if (process.category !== category) continue;
-      processes += 1;
-      const value = process[metric];
-      if (typeof value === 'number') {
-        sum += value;
-        covered += 1;
-      }
-    }
-    if (processes === 0) continue;
-    if (covered === 0) {
-      rounds.set(sample.round, { value: rounds.get(sample.round)?.value ?? NaN, partial: true });
-      continue;
-    }
-    rounds.set(sample.round, { value: sum, partial: covered < processes });
+    if (sample.round > 0 && sample.phase === phase) rounds.set(sample.round, sample);
   }
   const values: number[] = [];
   let partialCoverageRounds = 0;
-  for (const [round, entry] of [...rounds.entries()].sort((left, right) => left[0] - right[0])) {
-    if (Number.isNaN(entry.value)) continue;
-    values.push(entry.value);
-    if (entry.partial) partialCoverageRounds += 1;
-  }
-  return { values, partialCoverageRounds };
-}
-
-/**
- * Bounded-resource series: the category value per round is the maximum over
- * its processes (a single runaway process is the leak signature), still taken
- * from the last settled sample of the phase in each round.
- */
-export function categoryResourceRounds(
-  samples: LeakSample[],
-  phase: string,
-  category: MemoryProcessCategory,
-  metric: LeakResourceMetric,
-): { values: number[]; partialCoverageRounds: number } {
-  const rounds = new Map<number, { value: number; partial: boolean }>();
-  for (const sample of samples) {
-    if (sample.round < 1 || sample.phase !== phase) continue;
-    let covered = 0;
-    let processes = 0;
-    let max = 0;
-    for (const process of sample.processes) {
-      if (process.category !== category) continue;
-      processes += 1;
-      const value = process[metric];
-      if (typeof value === 'number') {
-        covered += 1;
-        max = Math.max(max, value);
-      }
-    }
-    if (processes === 0) continue;
-    if (covered === 0) {
-      rounds.set(sample.round, { value: rounds.get(sample.round)?.value ?? NaN, partial: true });
+  for (const sample of [...rounds.values()].sort((a, b) => a.round - b.round)) {
+    const group = sample.processes.filter((process) => process.category === category);
+    if (!group.length) continue;
+    if (group.some((process) => !Number.isFinite(process[metric]))) {
+      partialCoverageRounds++;
       continue;
     }
-    rounds.set(sample.round, { value: max, partial: covered < processes });
-  }
-  const values: number[] = [];
-  let partialCoverageRounds = 0;
-  for (const [round, entry] of [...rounds.entries()].sort((left, right) => left[0] - right[0])) {
-    if (Number.isNaN(entry.value)) continue;
-    values.push(entry.value);
-    if (entry.partial) partialCoverageRounds += 1;
+    values.push(group.reduce((sum, process) => sum + process[metric]!, 0));
   }
   return { values, partialCoverageRounds };
 }
@@ -391,7 +339,10 @@ export function observedComparablePhases(samples: LeakSample[]): string[] {
 
 // ============ Classification ============
 
-export function classifyMemorySeries(values: number[], config: LeakAnalysisConfig): {
+export function classifyMemorySeries(
+  values: number[],
+  config: LeakAnalysisConfig,
+): {
   noiseRangeBytes: number;
   alertThresholdBytes: number;
   firstThirdMedianBytes: number | null;
@@ -415,17 +366,23 @@ export function classifyMemorySeries(values: number[], config: LeakAnalysisConfi
   const amplitudeBytes = values.length > 0 ? Math.max(...values) - Math.min(...values) : 0;
 
   let classification: LeakTrendClassification;
-  const noisy =
-    noiseRangeBytes >= config.growthFloorBytes || amplitudeBytes > 2 * noiseRangeBytes;
+  // A one-time cache fill can shift both the median and the global slope.
+  const tail = values.slice(-Math.max(3, Math.ceil(values.length / 2)));
+  const noisy = noiseRangeBytes >= config.growthFloorBytes || amplitudeBytes > 2 * noiseRangeBytes;
   if (values.length < config.minRoundsForTrend) {
     classification = 'insufficient-data';
   } else if (
     medianDeltaBytes !== null &&
     medianDeltaBytes >= alertThresholdBytes &&
-    slopeBytesPerRound >= config.sustainedSlopeBytesPerRound
+    slopeBytesPerRound >= config.sustainedSlopeBytesPerRound &&
+    linearRegressionSlope(tail) > 0
   ) {
     classification = 'sustained-growth';
-  } else if (medianDeltaBytes !== null && Math.abs(medianDeltaBytes) < alertThresholdBytes && noisy) {
+  } else if (
+    medianDeltaBytes !== null &&
+    Math.abs(medianDeltaBytes) < alertThresholdBytes &&
+    noisy
+  ) {
     // Swings at or beyond the baseline noise without a persistent offset:
     // GC fluctuation, not a leak.
     classification = 'gc-fluctuation';
@@ -472,7 +429,9 @@ export function classifyResourceSeries(
   const firstThirdMedian = thirdsMedian(values, 'first');
   const lastThirdMedian = thirdsMedian(values, 'last');
   const medianDelta =
-    firstThirdMedian !== null && lastThirdMedian !== null ? lastThirdMedian - firstThirdMedian : null;
+    firstThirdMedian !== null && lastThirdMedian !== null
+      ? lastThirdMedian - firstThirdMedian
+      : null;
   const baseline = values.slice(0, Math.max(1, Math.min(config.baselineRounds, values.length)));
   const noiseRange = Math.max(...baseline) - Math.min(...baseline);
   if (values.length < config.minRoundsForTrend) {
@@ -529,7 +488,7 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
           metric,
         );
         if (values.length === 0) {
-          if (partialCoverageRounds > 0 || categoryHasMetric(samples, phase, category, metric)) {
+          if (partialCoverageRounds > 0) {
             memorySeries.push({
               phase,
               category,
@@ -566,7 +525,7 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
       }
 
       for (const metric of LEAK_RESOURCE_METRICS) {
-        const { values, partialCoverageRounds } = categoryResourceRounds(
+        const { values, partialCoverageRounds } = categoryRoundsByMetric(
           samples,
           phase,
           category,
@@ -576,8 +535,8 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
         const classified = classifyResourceSeries(
           values,
           config,
-          metric === 'handles' ? config.handleGrowthFloor : config.handleGrowthFloor,
-          metric === 'views',
+          metric === 'handles' ? config.handleGrowthFloor : config.activeResourceGrowthFloor,
+          metric !== 'handles' && metric !== 'threads',
         );
         resourceSeries.push({
           phase,
@@ -603,7 +562,13 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
         config.activeResourceGrowthFloor,
         false,
       );
-      activeResourceSeries.push({ resource, phase, values, roundsCounted: values.length, ...classified });
+      activeResourceSeries.push({
+        resource,
+        phase,
+        values,
+        roundsCounted: values.length,
+        ...classified,
+      });
       if (classified.fail) {
         failReasons.push(`unbounded-active-resource:${phase}:${resource}`);
       }
@@ -611,8 +576,18 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
   }
 
   const residualList = input.residuals?.residuals ?? [];
-  const residualFail = residualList.length > 0;
-  if (residualFail) {
+  const residualFail = !input.residuals || residualList.length > 0;
+  if (!input.residuals) failReasons.push('unchecked-exit');
+  if (
+    !memorySeries.some(
+      (series) =>
+        series.category === 'main' &&
+        series.metric === 'privateWorkingSetBytes' &&
+        series.roundsCounted >= config.minRoundsForTrend,
+    )
+  )
+    failReasons.push('insufficient-main-samples');
+  if (residualList.length) {
     failReasons.push(
       `residual-processes:${residualList.map((entry) => `${entry.pid}:${entry.origin}`).join(',')}`,
     );
@@ -622,7 +597,7 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
   for (const stage of input.recoveryStageSamples ?? []) {
     if (stage.durationsMs.length === 0) continue;
     recoveryTimings.push({
-      stage,
+      stage: stage.stage,
       rounds: stage.durationsMs.length,
       medianMs: median(stage.durationsMs),
       maxMs: Math.max(...stage.durationsMs),
@@ -638,7 +613,11 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
     residuals: {
       checkedAtMs: input.residuals?.checkedAtMs ?? null,
       count: residualList.length,
-      classification: residualFail ? 'residual-processes' : 'clean',
+      classification: !input.residuals
+        ? 'unchecked'
+        : residualFail
+          ? 'residual-processes'
+          : 'clean',
       processes: residualList,
       fail: residualFail,
     },
@@ -646,22 +625,6 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
     overall: failReasons.length > 0 ? 'fail' : 'pass',
     failReasons,
   };
-}
-
-function categoryHasMetric(
-  samples: LeakSample[],
-  phase: string,
-  category: MemoryProcessCategory,
-  metric: LeakSummedMetric,
-): boolean {
-  return samples.some(
-    (sample) =>
-      sample.round >= 1 &&
-      sample.phase === phase &&
-      sample.processes.some(
-        (process) => process.category === category && typeof process[metric] === 'number',
-      ),
-  );
 }
 
 // ============ Rendering ============
@@ -689,7 +652,12 @@ export function renderTrendSvg(series: TrendSeriesInput[], options: RenderTrendO
   const scale = options.scale ?? 1;
   const width = options.width ?? 960;
   const height = options.height ?? 420;
-  const padding = { top: 36, right: 24, bottom: 44, left: 76 };
+  const padding = {
+    top: 36,
+    right: 24,
+    bottom: 44 + 16 * Math.floor(Math.max(0, series.length - 1) / 4),
+    left: 76,
+  };
   const plotWidth = width - padding.left - padding.right;
   const plotHeight = height - padding.top - padding.bottom;
   const points = series.flatMap((entry) => entry.values.map((value) => value / scale));
@@ -698,11 +666,19 @@ export function renderTrendSvg(series: TrendSeriesInput[], options: RenderTrendO
   const minY = points.length > 0 ? Math.min(...points) : 0;
   const maxY = points.length > 0 ? Math.max(...points) : 1;
   const spanY = maxY === minY ? 1 : maxY - minY;
-  const x = (index: number) =>
-    padding.left + (maxX === minX ? 0 : (index / maxX) * plotWidth);
+  const x = (index: number) => padding.left + (maxX === minX ? 0 : (index / maxX) * plotWidth);
   const y = (value: number) => padding.top + plotHeight - ((value - minY) / spanY) * plotHeight;
 
-  const palette = ['#2563eb', '#dc2626', '#16a34a', '#9333ea', '#ea580c', '#0891b2', '#65a30d', '#be185d'];
+  const palette = [
+    '#2563eb',
+    '#dc2626',
+    '#16a34a',
+    '#9333ea',
+    '#ea580c',
+    '#0891b2',
+    '#65a30d',
+    '#be185d',
+  ];
   const body = series
     .map((entry, seriesIndex) => {
       const color = palette[seriesIndex % palette.length]!;
@@ -711,7 +687,7 @@ export function renderTrendSvg(series: TrendSeriesInput[], options: RenderTrendO
         .join(' ');
       const label = escapeXml(entry.label);
       const labelX = padding.left + (seriesIndex % 4) * ((plotWidth - 8) / 4);
-      const labelY = height - padding.bottom + 26;
+      const labelY = height - padding.bottom + 26 + 16 * Math.floor(seriesIndex / 4);
       return `<path d="${path}" fill="none" stroke="${color}" stroke-width="2"/><text x="${labelX}" y="${labelY}" font-size="11" fill="${color}">${label}</text>`;
     })
     .join('');
@@ -829,7 +805,10 @@ export function formatLeakReportMarkdown(report: LeakReport): string {
   if (report.activeResourceSeries.length === 0) {
     lines.push('_No main-process active resource counts were recorded._', '');
   } else {
-    lines.push('| phase | resource | rounds | noise | delta | classification |', '| --- | --- | --- | --- | --- | --- |');
+    lines.push(
+      '| phase | resource | rounds | noise | delta | classification |',
+      '| --- | --- | --- | --- | --- | --- |',
+    );
     for (const entry of report.activeResourceSeries) {
       lines.push(
         `| ${entry.phase} | ${entry.resource} | ${entry.roundsCounted} | ${formatNumber(entry.noiseRange)} | ${formatNumber(entry.medianDelta)} | ${entry.classification} |`,
@@ -852,7 +831,9 @@ export function formatLeakReportMarkdown(report: LeakReport): string {
   } else {
     lines.push('| stage | rounds | median | max |', '| --- | --- | --- | --- |');
     for (const timing of report.recoveryTimings) {
-      lines.push(`| ${timing.stage} | ${timing.rounds} | ${timing.medianMs} ms | ${timing.maxMs} ms |`);
+      lines.push(
+        `| ${timing.stage} | ${timing.rounds} | ${timing.medianMs} ms | ${timing.maxMs} ms |`,
+      );
     }
     lines.push('');
   }
