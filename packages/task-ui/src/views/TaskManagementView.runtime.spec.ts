@@ -3,6 +3,8 @@ import {
   computed,
   defineComponent,
   h,
+  KeepAlive,
+  nextTick,
   reactive,
   ref,
   toValue,
@@ -206,7 +208,11 @@ function render(
       .mockResolvedValue(ok({ keyResults: [{ id: 'kr-id', title: 'Readable KR' }] })),
   };
   const runtime = createTestServerStateRuntime();
-  const wrapper = mount(TaskManagementView, {
+  const visible = ref(true);
+  const cachedHost = {
+    render: () => h(KeepAlive, () => (visible.value ? h(TaskManagementView) : null)),
+  };
+  const wrapper = mount(cachedHost, {
     global: {
       plugins: [
         pinia,
@@ -249,10 +255,50 @@ function render(
     },
   });
   wrappers.push(wrapper);
-  return { wrapper, getPlan, goalService, store };
+  return { wrapper, getPlan, goalService, store, visible, runtime };
 }
 
 describe('Task Management quick create', () => {
+  it('stops the hidden Today clock and handles each invalidation once after repeated returns', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const { visible, runtime, wrapper } = render();
+      const invalidate = () =>
+        runtime.dispatcher.invalidate({
+          target: 'task-occurrence',
+          identityScope: 'owner',
+          source: 'powersync',
+        });
+      await flushPromises();
+      const timers = vi.getTimerCount();
+      expect(timers).toBeGreaterThan(0);
+      for (let round = 0; round < 3; round++) {
+        visible.value = false;
+        await nextTick();
+        expect(vi.getTimerCount()).toBe(timers - 1);
+        mocks.range.mockClear();
+        await invalidate();
+        await invalidate();
+        expect(mocks.range).not.toHaveBeenCalled();
+        visible.value = true;
+        await flushPromises();
+        expect(vi.getTimerCount()).toBe(timers);
+        expect(mocks.range).toHaveBeenCalledTimes(1);
+        await invalidate();
+        await flushPromises();
+        expect(mocks.range).toHaveBeenCalledTimes(2);
+      }
+      wrapper.unmount();
+      wrappers.pop();
+      await invalidate();
+      expect(mocks.range).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+      runtime.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('opens the title-only dialog on direct load and refresh without opening the full editor', async () => {
     mocks.route.query = { dialog: 'quick-task', source: 'today' };
     for (let load = 0; load < 2; load++) {

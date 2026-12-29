@@ -5,7 +5,7 @@
  * 统一转换为内部 CalendarEventItem 类型后提供给日历组件渲染。
  */
 
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onScopeDispose, ref, watch } from 'vue';
 import { useSchedule } from './useSchedule';
 import type { GoalClientDTO } from '@memoflow/goal-contracts';
 import type {
@@ -402,6 +402,8 @@ export function useCalendarView() {
   let ownerReadGeneration = 0;
   let ownerReadPending = 0;
   let readGeneration = 0;
+  let active = true;
+  let pendingRange: { start: number; end: number } | null = null;
 
   /**
    * Reactive identity scope. Fails closed while empty and lets the surface clear
@@ -718,6 +720,7 @@ export function useCalendarView() {
   }
 
   function resetScopeState(): void {
+    pendingRange = null;
     readGeneration += 1;
     ownerReadGeneration += 1;
     ownerReadPending = 0;
@@ -741,6 +744,10 @@ export function useCalendarView() {
     endTime: number,
     options: { force?: boolean } = {},
   ) {
+    if (!active) {
+      pendingRange = { start: startTime, end: endTime };
+      return;
+    }
     const generation = ++readGeneration;
     const scopeAtRead = identityScope.value;
     windowStart.value = startTime;
@@ -830,6 +837,17 @@ export function useCalendarView() {
     return resolveScheduleCapsule(capsuleEvents.value, nowMs, scheduleHost);
   }
 
+  onDeactivated(() => {
+    active = false;
+  });
+  onActivated(() => {
+    active = true;
+    if (!pendingRange) return;
+    const { start, end } = pendingRange;
+    pendingRange = null;
+    void fetchForRange(start, end);
+  });
+
   // Mounted Planner/capsule consumers re-read the current range through the same authority
   // that invalidated it; identity-scoped events for other accounts are ignored.
   const stopOwnerInvalidation = runtime.dispatcher.subscribe((event) => {
@@ -837,6 +855,17 @@ export function useCalendarView() {
     const start = windowStart.value;
     const end = windowEnd.value;
     if (end <= start) return;
+    if (!active) {
+      // The dispatcher invalidates shared queries even while this view is cached.
+      if (
+        ['schedule-calendar', 'task-occurrence', 'routine-upcoming', 'goal-home'].includes(
+          event.target,
+        )
+      ) {
+        pendingRange ??= { start, end };
+      }
+      return;
+    }
     // A clock tick is not an invalidation: keep the displayed day/week and
     // re-read only the stale owner. Plan lists already have an active observer.
     if (event.target === 'schedule-calendar') void schedule.fetchCalendarEntries(start, end);
@@ -844,7 +873,12 @@ export function useCalendarView() {
     else if (event.target === 'routine-upcoming') void refreshPlannerRoutineMarkers();
     else if (event.target === 'goal-home') void refreshPlannerGoalMarkers();
   });
-  onScopeDispose(stopOwnerInvalidation);
+  onScopeDispose(() => {
+    active = false;
+    stopOwnerInvalidation();
+    ++readGeneration;
+    ++ownerReadGeneration;
+  });
 
   // Identity switch: drop copied owner facts immediately; a late response from the
   // previous identity cannot pass the scope guard in `fetchForRange`.

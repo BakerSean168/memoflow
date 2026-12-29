@@ -20,7 +20,7 @@
 
           <div
             v-else-if="goals.length > 0"
-            v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
+            ref="list"
             v-keyboard-list="{ selectable: true }"
             data-testid="goal-list"
           >
@@ -116,7 +116,7 @@ const goalHost = useGoalUiHost();
 const { vKeyboardList } = goalHost;
 const { AppEmptyState } = goalHost.components;
 
-import { computed } from 'vue';
+import { computed, onActivated, onDeactivated, ref, watchEffect, type Ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Target } from '@lucide/vue';
@@ -128,11 +128,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
-  DEFAULT_LIST_AUTO_ANIMATE_OPTIONS,
   ScrollArea,
   Skeleton,
   useConfirm,
-  vAutoAnimate,
+  useListAutoAnimate,
 } from '@memoflow/ui-vue-shadcn';
 import GoalProgressRow from '../components/GoalProgressRow.vue';
 import GoalCompletionPrompt from '../components/GoalCompletionPrompt.vue';
@@ -143,6 +142,19 @@ import type { GoalClientDTO } from '@memoflow/goal-contracts';
 const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
+// AutoAnimate polls each row. Detach its controller while the DOM is cached.
+const list = ref<HTMLElement | null>(null);
+const active = ref(true);
+const [animatedList]: [Ref<HTMLElement | null>, (enabled: boolean) => void] = useListAutoAnimate();
+watchEffect(() => {
+  animatedList.value = active.value ? list.value : null;
+});
+onDeactivated(() => {
+  active.value = false;
+});
+onActivated(() => {
+  active.value = true;
+});
 const {
   goals,
   isLoading,

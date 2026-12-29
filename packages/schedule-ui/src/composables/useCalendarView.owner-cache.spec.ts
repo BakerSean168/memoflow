@@ -1,5 +1,5 @@
 /** @vitest-environment happy-dom */
-import { defineComponent, h, ref } from 'vue';
+import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ok } from '@memoflow/transport-contracts/result';
@@ -47,7 +47,9 @@ function mountCalendar(
       return () => h('div');
     },
   });
-  const wrapper = mount(Host, {
+  const visible = ref(true);
+  const cachedHost = { render: () => h(KeepAlive, () => (visible.value ? h(Host) : null)) };
+  const wrapper = mount(cachedHost, {
     global: {
       provide: {
         [SCHEDULE_UI_HOST_KEY as symbol]: scheduleHost,
@@ -58,7 +60,7 @@ function mountCalendar(
       },
     },
   });
-  return { wrapper, api };
+  return { wrapper, api, visible };
 }
 
 function routineOccurrence(occurrenceAt: number, revision = 1) {
@@ -97,6 +99,41 @@ describe('useCalendarView Planner owner cache', () => {
           fetchTemplates,
         }) as never,
     });
+  });
+
+  it('coalesces hidden invalidations in the selected week and releases the subscription on close', async () => {
+    const runtime = createTestServerStateRuntime();
+    const subscribe = vi.spyOn(runtime.dispatcher, 'subscribe');
+    const { api, wrapper, visible } = mountCalendar(
+      runtime,
+      { listGoals: vi.fn().mockResolvedValue(ok({ goals: [], pagination: { hasMore: false } })) },
+      { getUpcomingOccurrences: vi.fn().mockResolvedValue(ok({ occurrences: [] })) },
+    );
+    const start = Date.UTC(2026, 8, 28);
+    const end = start + 7 * 86400000;
+    const invalidate = () =>
+      runtime.dispatcher.invalidate({
+        target: 'schedule-calendar',
+        identityScope: 'identity-1',
+        source: 'powersync',
+      });
+    await api.fetchForRange(start, end);
+    for (let round = 1; round <= 3; round++) {
+      visible.value = false;
+      await nextTick();
+      await invalidate();
+      await invalidate();
+      expect(fetchCalendarEntries).toHaveBeenCalledTimes(round);
+      visible.value = true;
+      await flushPromises();
+      expect(fetchCalendarEntries).toHaveBeenCalledTimes(round + 1);
+      expect(fetchCalendarEntries).toHaveBeenLastCalledWith(start, end, {});
+    }
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+    await invalidate();
+    expect(fetchCalendarEntries).toHaveBeenCalledTimes(4);
+    runtime.dispose();
   });
 
   it('does not re-request Goal/Routine owner reads when the shell consumer remounts', async () => {
