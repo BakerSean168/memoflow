@@ -52,6 +52,7 @@ import {
   DESKTOP_UPDATE_SERVICE_KEY,
   DESKTOP_SYNC_STATUS_SERVICE_KEY,
   DESKTOP_STARTUP_SERVICE_KEY,
+  DESKTOP_PERFORMANCE_SERVICE_KEY,
   MOBILE_PAIRING_SERVICE_KEY,
   MODULE_CAPSULES_KEY,
   LOGOUT_HANDLER_KEY,
@@ -66,6 +67,7 @@ import { readDesktopAccessSnapshot } from '@memoflow/app-vue/desktop';
 import { requireElectronBridge } from './electron-bridge';
 import { clearDesktopServerStateIdentity } from './server-state';
 import { createDesktopStartupService } from './desktop-startup-service';
+import { createDesktopPerformanceService } from './desktop-performance-service';
 import { createDesktopUpdateService } from './desktop-update-service';
 import { createDesktopSyncStatusService } from './desktop-sync-status-service';
 import { createMobilePairingService } from './mobile-pairing-service';
@@ -159,6 +161,10 @@ export function installDesktopAppServices(
   app.provide(DESKTOP_AUTH_API_KEY, bridge);
   app.provide(DESKTOP_BRIDGE_KEY, bridge);
   app.provide(DESKTOP_STARTUP_SERVICE_KEY, createDesktopStartupService(resultIpcClient, bridge));
+  app.provide(
+    DESKTOP_PERFORMANCE_SERVICE_KEY,
+    createDesktopPerformanceService(resultIpcClient, bridge),
+  );
   app.provide(MOBILE_PAIRING_SERVICE_KEY, createMobilePairingService(resultIpcClient, bridge));
   app.provide(DESKTOP_UPDATE_SERVICE_KEY, createDesktopUpdateService(resultIpcClient, bridge));
   app.provide(

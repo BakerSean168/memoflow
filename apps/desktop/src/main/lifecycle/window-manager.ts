@@ -44,6 +44,9 @@ const __dirname = path.dirname(__filename);
 
 const logger = createLogger('WindowManager');
 
+/** Retry delay after a transient sleep-guard rejection while the window stays hidden. */
+export const TRAY_SLEEP_RETRY_MS = 60_000;
+
 // ============ Types ============
 
 export interface WindowManagerConfig {
@@ -103,6 +106,9 @@ export class WindowManager {
   private performance: DesktopPerformanceSettings | null = null;
   private disposePerformance: (() => void) | undefined;
   private traySleepTimer: ReturnType<typeof setTimeout> | undefined;
+  private traySleepGeneration = 0;
+  private traySleepCheck: Promise<void> | undefined;
+  private traySleepHiddenSince: number | null = null;
   private hibernatedMain: { profileId: string; stateFilePath: string } | null = null;
   private hibernatingProfileId: string | null = null;
   private mainWindowStatePath: string | null = null;
@@ -162,71 +168,175 @@ export class WindowManager {
     return this.hibernatedMain !== null;
   }
 
-  private cancelTraySleep(): void {
+  private clearTraySleepTimer(): void {
     if (this.traySleepTimer) clearTimeout(this.traySleepTimer);
     this.traySleepTimer = undefined;
   }
 
-  private scheduleTraySleep(): void {
-    this.cancelTraySleep();
+  private cancelTraySleep(): void {
+    this.traySleepGeneration += 1;
+    this.clearTraySleepTimer();
+    this.traySleepHiddenSince = null;
+  }
+
+  private traySleepHiddenMs(): number | undefined {
+    if (this.traySleepHiddenSince === null) return undefined;
+    return Math.max(0, Date.now() - this.traySleepHiddenSince);
+  }
+
+  private logTraySleepSkip(reason: string, extra: Record<string, unknown> = {}): void {
+    logger.info('Tray sleep skipped', {
+      reason,
+      profileId: this.activeMainProfileId,
+      policy: this.performance?.policy,
+      hiddenMs: this.traySleepHiddenMs(),
+      ...extra,
+    });
+  }
+
+  private traySleepBlockReason(target: {
+    window: BrowserWindow;
+    profileId: string;
+    stateFilePath: string;
+  }): string | null {
+    if (this.cleaningUp) return 'cleaning-up';
+    if (this.isTransitioning) return 'transitioning';
+    if (this.allowProcessExit()) return 'exiting';
     const timings = this.performance?.snapshot.timings;
-    if (!timings || timings.traySleepMs <= 0) return;
-    if (this.cleaningUp || this.isTransitioning || this.allowProcessExit()) return;
+    if (!timings) return 'policy-unavailable';
+    if (timings.traySleepMs <= 0) return 'policy-disabled';
+    if (this.mainWindow !== target.window || target.window.isDestroyed()) return 'window-changed';
+    if (target.window.isVisible()) return 'visible';
+    if (
+      this.activeMainProfileId !== target.profileId ||
+      this.mainWindowStatePath !== target.stateFilePath ||
+      this.runtimeManager?.getActiveProfileId() !== target.profileId
+    ) {
+      return 'profile-changed';
+    }
+    if (this.profileAccessWindow && !this.profileAccessWindow.isDestroyed()) {
+      return 'identity-gate-open';
+    }
+    if (this.sleepReadiness.get(target.window) !== true) return 'shell-dirty';
+    return null;
+  }
+
+  private scheduleTraySleep(options: { retry?: boolean } = {}): void {
+    this.traySleepGeneration += 1;
+    this.clearTraySleepTimer();
+    const timings = this.performance?.snapshot.timings;
+    if (!timings || timings.traySleepMs <= 0) {
+      this.logTraySleepSkip(timings ? 'policy-disabled' : 'policy-unavailable');
+      return;
+    }
+    if (this.cleaningUp) return this.logTraySleepSkip('cleaning-up');
+    if (this.isTransitioning) return this.logTraySleepSkip('transitioning');
+    if (this.allowProcessExit()) return this.logTraySleepSkip('exiting');
     const window = this.mainWindow;
-    if (!window || window.isDestroyed() || window.isVisible()) return;
-    if (!this.mainWindowStatePath || !this.activeMainProfileId) return;
+    if (!window || window.isDestroyed()) return this.logTraySleepSkip('no-window');
+    if (window.isVisible()) return this.logTraySleepSkip('visible');
+    const profileId = this.activeMainProfileId;
+    const stateFilePath = this.mainWindowStatePath;
+    if (!profileId || !stateFilePath) return this.logTraySleepSkip('no-profile');
+    if (this.runtimeManager?.getActiveProfileId() !== profileId) {
+      return this.logTraySleepSkip('profile-changed');
+    }
+    if (this.profileAccessWindow && !this.profileAccessWindow.isDestroyed()) {
+      return this.logTraySleepSkip('identity-gate-open');
+    }
+    if (this.sleepReadiness.get(window) !== true) return this.logTraySleepSkip('shell-dirty');
+    if (this.traySleepHiddenSince === null) this.traySleepHiddenSince = Date.now();
+    const delayMs = options.retry
+      ? Math.min(timings.traySleepMs, TRAY_SLEEP_RETRY_MS)
+      : timings.traySleepMs;
+    logger.info('Tray sleep scheduled', {
+      profileId,
+      policy: this.performance?.policy,
+      delayMs,
+      retry: options.retry === true,
+      hiddenMs: this.traySleepHiddenMs(),
+    });
     this.traySleepTimer = setTimeout(() => {
       this.traySleepTimer = undefined;
       void this.tryHibernateMainWindow();
-    }, timings.traySleepMs);
+    }, delayMs);
     this.traySleepTimer.unref?.();
   }
 
   private rescheduleTraySleep(): void {
-    if (this.traySleepTimer) {
-      this.scheduleTraySleep();
+    const timings = this.performance?.snapshot.timings;
+    const hiddenMs = this.traySleepHiddenMs();
+    if (!timings || timings.traySleepMs <= 0) {
+      this.cancelTraySleep();
+      this.logTraySleepSkip(timings ? 'policy-disabled' : 'policy-unavailable', { hiddenMs });
       return;
     }
     const window = this.mainWindow;
     if (window && !window.isDestroyed() && !window.isVisible()) this.scheduleTraySleep();
+    else this.cancelTraySleep();
   }
 
   private async tryHibernateMainWindow(): Promise<void> {
-    if (this.cleaningUp || this.isTransitioning || this.allowProcessExit()) return;
+    if (this.traySleepCheck) {
+      this.logTraySleepSkip('check-in-flight');
+      return;
+    }
+    const check = this.runTraySleepCheck();
+    this.traySleepCheck = check;
+    try {
+      await check;
+    } finally {
+      if (this.traySleepCheck === check) this.traySleepCheck = undefined;
+    }
+  }
+
+  private async runTraySleepCheck(): Promise<void> {
+    const generation = this.traySleepGeneration;
     const window = this.mainWindow;
     const profileId = this.activeMainProfileId;
     const stateFilePath = this.mainWindowStatePath;
-    if (!window || window.isDestroyed() || !profileId || !stateFilePath) return;
-    if (window.isVisible()) return;
-    if (this.runtimeManager?.getActiveProfileId() !== profileId) return;
-    if (this.profileAccessWindow && !this.profileAccessWindow.isDestroyed()) return;
-    // Absent an explicit clean report from the renderer, keep the window.
-    if (this.sleepReadiness.get(window) !== true) return;
-    if (this.sleepGuard) {
+    if (!window || window.isDestroyed()) return this.logTraySleepSkip('no-window');
+    if (!profileId || !stateFilePath) return this.logTraySleepSkip('no-profile');
+    const target = { window, profileId, stateFilePath };
+    const blockedBefore = this.traySleepBlockReason(target);
+    if (blockedBefore) return this.logTraySleepSkip(blockedBefore);
+    const guard = this.sleepGuard;
+    if (guard) {
       let safe = false;
+      let failed = false;
       try {
-        safe = (await this.sleepGuard()) === true;
+        safe = (await guard()) === true;
       } catch {
         safe = false;
+        failed = true;
       }
-      if (!safe) return;
+      if (generation !== this.traySleepGeneration) return this.logTraySleepSkip('cancelled');
+      if (!safe) {
+        const reason = failed ? 'guard-error' : 'guard-rejected';
+        const blockedAfter = this.traySleepBlockReason(target);
+        if (blockedAfter) return this.logTraySleepSkip(reason, { blockedBy: blockedAfter });
+        const timings = this.performance?.snapshot.timings;
+        const retryInMs = timings ? Math.min(timings.traySleepMs, TRAY_SLEEP_RETRY_MS) : 0;
+        this.logTraySleepSkip(reason, { retryInMs });
+        this.scheduleTraySleep({ retry: true });
+        return;
+      }
     }
-    if (
-      this.cleaningUp ||
-      this.isTransitioning ||
-      this.allowProcessExit() ||
-      this.mainWindow !== window ||
-      window.isDestroyed() ||
-      window.isVisible() ||
-      this.activeMainProfileId !== profileId ||
-      this.runtimeManager?.getActiveProfileId() !== profileId
-    ) {
-      return;
-    }
+    if (generation !== this.traySleepGeneration) return this.logTraySleepSkip('cancelled');
+    const blockedAfter = this.traySleepBlockReason(target);
+    if (blockedAfter) return this.logTraySleepSkip(blockedAfter);
+    const hiddenMs = this.traySleepHiddenMs();
+    const policy = this.performance?.policy;
+    const delayMs = this.performance?.snapshot.timings.traySleepMs;
     this.cancelTraySleep();
     this.hibernatedMain = { profileId, stateFilePath };
     this.hibernatingProfileId = profileId;
-    logger.info('Releasing idle main window to tray sleep', { profileId });
+    logger.info('Releasing idle main window to tray sleep', {
+      profileId,
+      policy,
+      delayMs,
+      hiddenMs,
+    });
     window.destroy();
   }
 
@@ -631,6 +741,7 @@ export class WindowManager {
     }
 
     this.isTransitioning = true;
+    this.cancelTraySleep();
     logger.info('Transitioning from Profile Access to main window');
 
     try {
@@ -716,8 +827,8 @@ export class WindowManager {
     const preserveActiveSession = view === 'login' && !targetProfileId && this.hasActiveSession();
 
     try {
+      this.cancelTraySleep();
       if (!preserveActiveSession) {
-        this.cancelTraySleep();
         this.hibernatedMain = null;
         if (!this.runtimeManager) {
           if (this.mainWindow && !this.mainWindow.isDestroyed()) {

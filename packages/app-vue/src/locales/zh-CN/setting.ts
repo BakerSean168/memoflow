@@ -7,6 +7,44 @@ export default {
     failure: '无法保存启动设置，已恢复为实际状态。',
     unavailable: '此设备暂不支持开机自启。',
   },
+  memoryPolicy: {
+    title: '内存策略',
+    description: '控制本机何时释放闲置的设置页、聊天页与隐藏到托盘的主窗口。',
+    policyLabel: '释放策略',
+    deviceLevel: '设备级设置：对本机所有账户生效，切换账户或锁定时不会改变。',
+    restoreDelay:
+      '恢复延迟：已释放的页面或托盘窗口在再次打开时需要重新加载，恢复可能有短暂延迟。提醒、同步和运行中的 T3 任务会继续工作。',
+    conditions:
+      '适用条件：仅在页面或窗口闲置，且没有草稿、待审批、上传或加载中状态时释放；有未保存内容时会保持打开。',
+    failureTitle: '无法保存内存策略。',
+    failureDescription: '已保留或恢复实际策略，可重新选择再试。',
+    loadFailure: '无法读取内存策略。',
+    duration: {
+      off: '关闭',
+      seconds: '{n} 秒',
+      minutes: '{n} 分钟',
+      ms: '{ms} 毫秒',
+    },
+    policies: {
+      performance: {
+        label: '性能优先',
+        description: '关闭定时回收，页面与托盘窗口保持加载，内存占用相对较高。',
+      },
+      balanced: {
+        label: '均衡（默认）',
+        description: '默认策略。闲置 1 分钟后释放设置页，15 分钟后释放聊天页与托盘窗口。',
+      },
+      'memory-saver': {
+        label: '节省内存',
+        description: '闲置 30 秒后释放设置页，5 分钟后释放聊天页与托盘窗口，进一步降低内存占用。',
+      },
+    },
+    timings: {
+      settings: '设置页',
+      chat: '聊天',
+      tray: '托盘窗口',
+    },
+  },
   mobilePairing: {
     title: '手机配对',
     description: '开启后，同一局域网内的手机可凭一次性配对码连接本机。默认关闭。',
@@ -101,6 +139,7 @@ export default {
   },
   groups: {
     startup: '启动与窗口',
+    performance: '内存与性能',
     mobilePairing: '手机配对',
     shortcuts: '快捷键',
     appearance: '外观与语言',

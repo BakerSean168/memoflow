@@ -4,6 +4,7 @@ import {
   BookOpen,
   Database,
   Download,
+  Gauge,
   Keyboard,
   KeyRound,
   Laptop,
@@ -68,6 +69,7 @@ import {
   DESKTOP_BRIDGE_KEY,
   DESKTOP_UPDATE_SERVICE_KEY,
   DESKTOP_STARTUP_SERVICE_KEY,
+  DESKTOP_PERFORMANCE_SERVICE_KEY,
   EXTERNAL_AGENT_SERVICE_KEY,
   SETTING_SERVICE_KEY,
 } from './keys';
@@ -80,6 +82,10 @@ const DataSettingsSection = lazySection(
 const DesktopStartupSettingsSection = lazySection(
   'DesktopStartupSettingsSection',
   () => import('../shared/components/DesktopStartupSettingsSection.vue'),
+);
+const DesktopPerformanceSettingsSection = lazySection(
+  'DesktopPerformanceSettingsSection',
+  () => import('../shared/components/DesktopPerformanceSettingsSection.vue'),
 );
 const DesktopUpdateSettingsSection = lazySection(
   'DesktopUpdateSettingsSection',
@@ -216,6 +222,16 @@ export function createSettingUiHost(): SettingUiHost {
       isAvailable: (availability) => availability.desktopStartup,
     } satisfies SettingsSectionDescriptor,
     {
+      id: 'performance',
+      labelKey: 'setting.groups.performance',
+      order: 155,
+      group: 'desktop',
+      groupLabelKey: 'setting.categories.desktop',
+      icon: Gauge,
+      component: DesktopPerformanceSettingsSection,
+      isAvailable: (availability) => availability.desktopPerformance,
+    } satisfies SettingsSectionDescriptor,
+    {
       id: 'mobile-pairing',
       labelKey: 'setting.groups.mobilePairing',
       order: 165,
@@ -246,6 +262,7 @@ export function createSettingUiHost(): SettingUiHost {
 
     DESKTOP_UPDATE_SERVICE_KEY,
     DESKTOP_STARTUP_SERVICE_KEY,
+    DESKTOP_PERFORMANCE_SERVICE_KEY,
     AI_LOCAL_AGENT_KEY,
     EXTERNAL_AGENT_SERVICE_KEY,
     readDesktopAccessSnapshot,

@@ -30,8 +30,9 @@ import type {
   TrayPort,
 } from '../capabilities/ports';
 import { DesktopStartupSettingsService } from '../lifecycle/desktop-startup-settings-service';
-import { DesktopStartupChannels } from '@memoflow/desktop-contracts';
+import { DesktopPerformanceChannels, DesktopStartupChannels } from '@memoflow/desktop-contracts';
 import type { DesktopLifecyclePreference } from '../lifecycle/desktop-lifecycle-preference';
+import type { DesktopPerformanceSettings } from '../lifecycle/desktop-performance-settings';
 import type { WindowManager } from '../lifecycle/window-manager';
 
 /** Runtime options accepted by {@link initializeDesktopFeatures}. */
@@ -43,6 +44,8 @@ export interface DesktopFeaturesOptions {
   /** Auto-launch provider configuration. */
   autoLaunch?: AutoLaunchPortOptions;
   lifecyclePreference?: DesktopLifecyclePreference;
+  /** Device-local memory policy settings for renderer CHANGED events. */
+  performance?: DesktopPerformanceSettings;
 }
 
 /**
@@ -115,6 +118,13 @@ export async function initializeDesktopFeatures(
   startup?.subscribe((snapshot) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) window.webContents.send(DesktopStartupChannels.CHANGED, snapshot);
+    }
+  });
+  options.performance?.subscribe((snapshot) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send(DesktopPerformanceChannels.CHANGED, snapshot);
+      }
     }
   });
   const restoreWindow = () => {

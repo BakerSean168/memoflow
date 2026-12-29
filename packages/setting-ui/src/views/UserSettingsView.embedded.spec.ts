@@ -8,6 +8,7 @@ import { createSettingUiHost } from '@setting-ui-test-host/di/setting-ui-host';
 import { createAccountUiHost, ACCOUNT_UI_HOST_KEY } from '@setting-ui-test-host/di/account-ui-host';
 import {
   DESKTOP_STARTUP_SERVICE_KEY,
+  DESKTOP_PERFORMANCE_SERVICE_KEY,
   DESKTOP_UPDATE_SERVICE_KEY,
   EXTERNAL_AGENT_SERVICE_KEY,
 } from '@setting-ui-test-host/di/keys';
@@ -93,6 +94,7 @@ async function mountView(
   stubs: Record<string, Component> = {},
   provides: Record<symbol, unknown> = {
     [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+    [DESKTOP_PERFORMANCE_SERVICE_KEY as symbol]: {},
     [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
   },
   deep = false,
@@ -142,6 +144,7 @@ describe('UserSettingsView embedded mode', () => {
       {},
       {
         [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+        [DESKTOP_PERFORMANCE_SERVICE_KEY as symbol]: {},
         [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
         [EXTERNAL_AGENT_SERVICE_KEY as symbol]: {},
       },
@@ -160,6 +163,7 @@ describe('UserSettingsView embedded mode', () => {
       'settings-tab-knowledge',
       'settings-tab-data',
       'settings-tab-plugins',
+      'settings-tab-performance',
       'settings-tab-startup',
       'settings-tab-mobile-pairing',
       'settings-tab-updates',
@@ -195,6 +199,7 @@ describe('UserSettingsView embedded mode', () => {
       { AccountSettingsComposition: AccountCompositionStub },
       {
         [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+        [DESKTOP_PERFORMANCE_SERVICE_KEY as symbol]: {},
         [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
         [ACCOUNT_UI_HOST_KEY as symbol]: createAccountUiHost(),
       },

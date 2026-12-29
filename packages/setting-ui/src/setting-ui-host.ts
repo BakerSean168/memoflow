@@ -69,6 +69,7 @@ export interface SettingUiHost extends PlatformRendererHost {
   DESKTOP_BRIDGE_KEY: InjectionKey<SettingDesktopBridge>;
   DESKTOP_ACCESS_SNAPSHOT_KEY: InjectionKey<Ref<DesktopAccessSnapshot | null>>;
   DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<unknown>;
+  DESKTOP_PERFORMANCE_SERVICE_KEY: InjectionKey<unknown>;
   DESKTOP_UPDATE_SERVICE_KEY: InjectionKey<unknown>;
   AI_LOCAL_AGENT_KEY: InjectionKey<SettingLocalAgentPort>;
   /**

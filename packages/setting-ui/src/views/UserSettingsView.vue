@@ -55,11 +55,13 @@ const emit = defineEmits<{ close: [] }>();
 
 const shellStore = settingHost.useAppShellStore();
 const desktopStartupService = inject(settingHost.DESKTOP_STARTUP_SERVICE_KEY, null);
+const desktopPerformanceService = inject(settingHost.DESKTOP_PERFORMANCE_SERVICE_KEY, null);
 const desktopUpdateService = inject(settingHost.DESKTOP_UPDATE_SERVICE_KEY, null);
 const externalAgents = inject(settingHost.EXTERNAL_AGENT_SERVICE_KEY, null);
 
 const availability = computed(() => ({
   desktopStartup: desktopStartupService !== null,
+  desktopPerformance: desktopPerformanceService !== null,
   desktopUpdate: desktopUpdateService !== null,
   externalAgents: externalAgents !== null,
 }));

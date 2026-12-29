@@ -30,6 +30,9 @@ import type { SettingClientPort } from '@memoflow/setting-client';
 import type { TaskClientPort } from '@memoflow/task-client';
 import type { DataPortabilityClientPort } from '@memoflow/data-portability-contracts';
 import type {
+  DesktopPerformancePatch,
+  DesktopPerformanceSnapshot,
+  DesktopPerformanceUpdate,
   DesktopStartupPatch,
   DesktopStartupSnapshot,
   DesktopStartupUpdate,
@@ -145,6 +148,13 @@ export interface DesktopStartupService {
   get(): Promise<Result<DesktopStartupSnapshot>>;
   update(patch: DesktopStartupPatch): Promise<Result<DesktopStartupUpdate>>;
   subscribe(listener: (snapshot: DesktopStartupSnapshot) => void): () => void;
+}
+
+/** Device-local memory policy capability. */
+export interface DesktopPerformanceService {
+  get(): Promise<Result<DesktopPerformanceSnapshot>>;
+  update(patch: DesktopPerformancePatch): Promise<Result<DesktopPerformanceUpdate>>;
+  subscribe(listener: (snapshot: DesktopPerformanceSnapshot) => void): () => void;
 }
 
 /** Desktop LAN mobile-pairing control capability (#1690 B2-a2). */
