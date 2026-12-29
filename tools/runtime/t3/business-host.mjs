@@ -59,7 +59,7 @@ export function bindBusinessHost(child, tools, lifetime) {
       call.done?.();
     }
   });
-  return () =>
+  const drain = () =>
     Promise.all(
       Array.from(
         calls.values(),
@@ -69,4 +69,6 @@ export function bindBusinessHost(child, tools, lifetime) {
           }),
       ),
     );
+  drain.activeCount = () => calls.size;
+  return drain;
 }

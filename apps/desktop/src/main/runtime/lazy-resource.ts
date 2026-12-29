@@ -52,9 +52,7 @@ interface PendingInitialization<T> {
  * failures and generation-safe disposal.
  * 创建延迟资源：单飞初始化、失败可重试、释放时按代际作废旧初始化。
  */
-export function createLazyResource<T>(
-  options: CreateLazyResourceOptions<T>,
-): LazyResource<T> {
+export function createLazyResource<T>(options: CreateLazyResourceOptions<T>): LazyResource<T> {
   const { name, create, dispose, onFirstUse } = options;
   let state: 'idle' | 'loading' | 'ready' | 'disposed' = 'idle';
   let generation = 0;
@@ -105,7 +103,10 @@ export function createLazyResource<T>(
           value = created;
           resolveOuter(created);
           try {
-            onFirstUse?.({ name, durationMs: Math.round((performance.now() - startedAt) * 10) / 10 });
+            onFirstUse?.({
+              name,
+              durationMs: Math.round((performance.now() - startedAt) * 10) / 10,
+            });
           } catch (error) {
             logger.warn(`Lazy resource ${name} first-use observer failed`, { error });
           }

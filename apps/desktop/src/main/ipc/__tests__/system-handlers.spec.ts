@@ -274,6 +274,7 @@ describe('registerSystemIpcHandlers', () => {
       };
       expect(initial.data.memoryPolicy).toBe('balanced');
       expect(initial.data.timings.reclaimChatMs).toBe(15 * 60_000);
+      expect(initial.data.timings.t3ServiceSleepMs).toBe(0);
       for (const patch of [{}, { memoryPolicy: 'turbo' }, { surprise: true }, null]) {
         expect(await update({}, patch)).toMatchObject({
           ok: false,
@@ -284,7 +285,7 @@ describe('registerSystemIpcHandlers', () => {
         ok: true,
         data: {
           success: true,
-          snapshot: { memoryPolicy: 'memory-saver' },
+          snapshot: { memoryPolicy: 'memory-saver', timings: { t3ServiceSleepMs: 15 * 60_000 } },
         },
       });
       expect(new DesktopPerformanceSettings(file).snapshot.memoryPolicy).toBe('memory-saver');

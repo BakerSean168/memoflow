@@ -1,4 +1,9 @@
-import { openDesktopT3, type T3ProfileConnection } from '../runtime/t3-profile';
+import {
+  openDesktopT3,
+  type T3ProfileConnection,
+  type T3ServiceActivityReport,
+} from '../runtime/t3-profile';
+import type { DesktopPerformanceSettings } from '../lifecycle/desktop-performance-settings';
 import { session } from 'electron';
 import { networkInterfaces } from 'node:os';
 import {
@@ -145,15 +150,31 @@ type ProfileDeactivationHook = (profileId: string) => {
   commit(): Promise<void>;
 };
 
+interface T3SessionOwner {
+  abort: AbortController;
+  pending: Promise<T3ProfileConnection>;
+  connection?: T3ProfileConnection;
+  profileId: string;
+  profileGeneration: number;
+  state: 'starting' | 'ready' | 'stopping';
+  activityEpoch: number;
+  startedAt: number;
+  lastActivityAt: number;
+}
+
 /** Owns local Profile lifecycle. Cloud authentication is deliberately absent. */
 export class DesktopProfileRuntimeManager {
   private readonly profileSnapshotService = new ProfileSnapshotService();
   private profileGeneration = 0;
-  private t3?: {
-    abort: AbortController;
-    pending: Promise<T3ProfileConnection>;
-    connection?: T3ProfileConnection;
-  };
+  private t3?: T3SessionOwner;
+  private t3Stopping?: Promise<void>;
+  private t3IdleTimer?: ReturnType<typeof setTimeout>;
+  private t3IdleGeneration = 0;
+  private t3ServiceSlept = false;
+  private t3ServiceOperations = 0;
+  private t3ViewPresence: () => boolean = () => false;
+  private performance: DesktopPerformanceSettings | null = null;
+  private disposePerformance: (() => void) | undefined;
   private activeRuntime: ActiveProfileRuntime | null = null;
   private preparedRuntime: PreparedProfileRuntime | null = null;
   private lifecycleTail: Promise<void> = Promise.resolve();
@@ -218,6 +239,198 @@ export class DesktopProfileRuntimeManager {
     this.scheduleRuntimeController = controller;
   }
 
+  /** Device-local memory policy; a change invalidates and reschedules T3 idle sleep. */
+  configurePerformance(settings: DesktopPerformanceSettings): void {
+    this.disposePerformance?.();
+    this.performance = settings;
+    this.disposePerformance = settings.subscribe(() => {
+      this.noteT3Activity();
+    });
+    this.noteT3Activity();
+  }
+
+  /** Reports whether any native T3 page currently uses this Profile's service. */
+  setT3ViewPresence(probe: () => boolean): void {
+    this.t3ViewPresence = probe;
+  }
+
+  private clearT3IdleTimer(): void {
+    this.t3IdleGeneration += 1;
+    if (this.t3IdleTimer) clearTimeout(this.t3IdleTimer);
+    this.t3IdleTimer = undefined;
+  }
+
+  private t3ServiceSleepDelayMs(): number {
+    return this.performance?.snapshot.timings.t3ServiceSleepMs ?? 0;
+  }
+
+  private noteT3Activity(): void {
+    const owner = this.t3;
+    if (owner) {
+      owner.activityEpoch += 1;
+      owner.lastActivityAt = Date.now();
+    }
+    this.clearT3IdleTimer();
+    if (owner && owner.state === 'ready') this.scheduleT3IdleCheck(owner);
+  }
+
+  private scheduleT3IdleCheck(owner: T3SessionOwner): void {
+    this.clearT3IdleTimer();
+    if (this.t3 !== owner || owner.state !== 'ready') return;
+    const delayMs = this.t3ServiceSleepDelayMs();
+    if (delayMs <= 0) return;
+    const generation = this.t3IdleGeneration;
+    this.t3IdleTimer = setTimeout(() => {
+      this.t3IdleTimer = undefined;
+      void this.trySleepT3Service(owner, generation);
+    }, delayMs);
+    this.t3IdleTimer.unref?.();
+    logger.debug('T3 service sleep scheduled', {
+      profileId: owner.profileId,
+      policy: this.performance?.policy,
+      delayMs,
+    });
+  }
+
+  private t3ServiceBlockReason(owner: T3SessionOwner): string | null {
+    if (this.t3 !== owner) return 'owner-changed';
+    if (owner.state !== 'ready') return `owner-${owner.state}`;
+    const active = this.activeRuntime;
+    if (
+      !active ||
+      active.descriptor.profileId !== owner.profileId ||
+      this.profileGeneration !== owner.profileGeneration
+    ) {
+      return 'profile-changed';
+    }
+    if (this.signingOut) return 'signing-out';
+    if (this.t3ServiceOperations > 0) return 'operation-in-flight';
+    if (owner.connection?.signal.aborted) return 'connection-aborted';
+    if (this.t3ViewPresence()) return 'views-active';
+    if (typeof owner.connection?.probeActivity !== 'function') return 'probe-unavailable';
+    if (typeof owner.connection?.suspend !== 'function') return 'suspend-unavailable';
+    return null;
+  }
+
+  private deferT3Idle(
+    owner: T3SessionOwner,
+    reason: string,
+    extra: Record<string, unknown> = {},
+  ): void {
+    logger.info('T3 service sleep skipped', {
+      profileId: owner.profileId,
+      policy: this.performance?.policy,
+      reason,
+      ...extra,
+    });
+    if (this.t3 === owner && owner.state === 'ready' && this.t3ServiceSleepDelayMs() > 0) {
+      this.scheduleT3IdleCheck(owner);
+    }
+  }
+
+  private async trySleepT3Service(owner: T3SessionOwner, generation: number): Promise<void> {
+    const current = () =>
+      this.t3 === owner && owner.state === 'ready' && this.t3IdleGeneration === generation;
+    if (!current()) return;
+    if (this.t3ServiceSleepDelayMs() <= 0) {
+      logger.info('T3 service sleep skipped', {
+        profileId: owner.profileId,
+        policy: this.performance?.policy,
+        reason: 'policy-disabled',
+      });
+      return;
+    }
+    const blockedBefore = this.t3ServiceBlockReason(owner);
+    if (blockedBefore) {
+      this.deferT3Idle(owner, blockedBefore);
+      return;
+    }
+    const connection = owner.connection!;
+    const epoch = owner.activityEpoch;
+    let report: T3ServiceActivityReport;
+    try {
+      report = await connection.probeActivity!();
+    } catch (error) {
+      if (!current()) return;
+      this.deferT3Idle(owner, 'probe-error', {
+        error: error instanceof Error ? error.message : 'unknown',
+      });
+      return;
+    }
+    if (!current()) return;
+    const blockedAfter = this.t3ServiceBlockReason(owner);
+    if (blockedAfter) {
+      this.deferT3Idle(owner, blockedAfter);
+      return;
+    }
+    if (owner.activityEpoch !== epoch) {
+      this.deferT3Idle(owner, 'activity-during-check');
+      return;
+    }
+    if (!report || report.safe !== true) {
+      const reasons = report?.reasons?.length ? report.reasons : ['unsafe'];
+      this.deferT3Idle(
+        owner,
+        reasons.join(','),
+        report?.details ? { details: report.details } : {},
+      );
+      return;
+    }
+    // Final synchronous check: every guard above is still valid and no request
+    // can interleave between this point and detaching the owner.
+    const processId = connection.processId;
+    const idleMs = Math.max(0, Date.now() - owner.lastActivityAt);
+    owner.state = 'stopping';
+    this.clearT3IdleTimer();
+    if (this.t3 === owner) this.t3 = undefined;
+    logger.info('T3 service sleeping', {
+      profileId: owner.profileId,
+      policy: this.performance?.policy,
+      pid: processId,
+      idleMs,
+    });
+    const startedAt = Date.now();
+    const stopPromise = Promise.resolve()
+      .then(() => connection.suspend!())
+      .then(
+        () => {
+          if (
+            this.profileGeneration === owner.profileGeneration &&
+            this.activeRuntime?.descriptor.profileId === owner.profileId
+          ) {
+            this.t3ServiceSlept = true;
+          }
+          logger.info('T3 service slept', {
+            profileId: owner.profileId,
+            pid: processId,
+            stopMs: Math.max(0, Date.now() - startedAt),
+          });
+        },
+        (error: unknown) => {
+          logger.error('Failed to stop idle T3 service', {
+            profileId: owner.profileId,
+            error,
+          });
+        },
+      )
+      .finally(() => {
+        if (this.t3Stopping === stopPromise) this.t3Stopping = undefined;
+      });
+    this.t3Stopping = stopPromise;
+    await stopPromise;
+  }
+
+  private async withT3Operation<T>(operation: () => Promise<T>): Promise<T> {
+    this.t3ServiceOperations += 1;
+    this.noteT3Activity();
+    try {
+      return await operation();
+    } finally {
+      this.t3ServiceOperations -= 1;
+      this.noteT3Activity();
+    }
+  }
+
   getSharedResolver(): SharedPathResolver {
     return this.sharedResolver;
   }
@@ -234,20 +447,30 @@ export class DesktopProfileRuntimeManager {
     if (!active || this.signingOut || active.descriptor.profileId !== expectedProfileId) {
       throw new Error('Profile 已切换或未解锁');
     }
-    return this.ensureT3Session(active);
+    return this.withT3Operation(() => this.ensureT3Session(active));
   }
 
   private async ensureT3Session(active: ActiveProfileRuntime): Promise<T3ProfileConnection> {
+    // A stop in progress owns the dying child. Wait for its handles to close,
+    // then every concurrent caller shares one fresh single-flight startup.
+    while (this.t3Stopping) {
+      await this.t3Stopping;
+      if (this.activeRuntime !== active || this.signingOut) throw new Error('Profile 已切换');
+    }
     if (!this.t3) {
       const abort = new AbortController();
       const generation = this.profileGeneration;
-      const owner = {
+      const now = Date.now();
+      const owner: T3SessionOwner = {
         abort,
-        connection: undefined as T3ProfileConnection | undefined,
-      } as {
-        abort: AbortController;
-        pending: Promise<T3ProfileConnection>;
-        connection?: T3ProfileConnection;
+        pending: Promise.resolve() as unknown as Promise<T3ProfileConnection>,
+        connection: undefined,
+        profileId: active.descriptor.profileId,
+        profileGeneration: generation,
+        state: 'starting',
+        activityEpoch: 0,
+        startedAt: now,
+        lastActivityAt: now,
       };
       const pending = openDesktopT3(active.profileResolver.profileDir, abort.signal, active.db, {
         profileId: active.descriptor.profileId,
@@ -260,16 +483,38 @@ export class DesktopProfileRuntimeManager {
           !abort.signal.aborted,
       }).then((connection) => {
         owner.connection = connection;
+        if (owner.state === 'starting') {
+          owner.state = 'ready';
+          owner.lastActivityAt = Date.now();
+          owner.activityEpoch += 1;
+          if (this.t3 === owner) {
+            const resumedFromSleep = this.t3ServiceSlept;
+            logger.info(resumedFromSleep ? 'T3 service woke' : 'T3 service started', {
+              profileId: owner.profileId,
+              pid: connection.processId,
+              startupMs: Math.max(0, Date.now() - owner.startedAt),
+              policy: this.performance?.policy,
+              resumedFromSleep,
+            });
+            if (resumedFromSleep) this.t3ServiceSlept = false;
+            this.scheduleT3IdleCheck(owner);
+          }
+        }
         return connection;
       });
       owner.pending = pending;
       this.t3 = owner;
       const clear = () => {
-        if (this.t3 === owner) this.t3 = undefined;
+        if (this.t3 === owner) {
+          this.t3 = undefined;
+          this.clearT3IdleTimer();
+          if (owner.state !== 'stopping') owner.state = 'stopping';
+        }
       };
       void pending.then((connection) => connection.closed).then(clear, clear);
     }
-    const session = await this.t3.pending;
+    const owner = this.t3;
+    const session = await owner.pending;
     if (this.activeRuntime !== active || this.signingOut) throw new Error('Profile 已切换');
     return session;
   }
@@ -314,11 +559,7 @@ export class DesktopProfileRuntimeManager {
     };
   }
 
-  private async releaseT3Owner(owner: {
-    abort: AbortController;
-    pending: Promise<T3ProfileConnection>;
-    connection?: T3ProfileConnection;
-  }): Promise<void> {
+  private async releaseT3Owner(owner: T3SessionOwner): Promise<void> {
     const releasePairing = async (connection: T3ProfileConnection | null) => {
       if (!connection?.pairing) return;
       try {
@@ -362,23 +603,28 @@ export class DesktopProfileRuntimeManager {
     expectedGeneration: number,
     enabled: boolean,
   ): Promise<MobilePairingStatusDTO> {
-    return this.runExclusive(async () => {
-      const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
-      const current = this.mobilePairingPreference.get(expectedProfileId);
-      if (current === enabled) return this.buildMobilePairingStatus(active, enabled);
-      const existing = this.t3;
-      if (existing) {
-        this.t3 = undefined;
-        await this.releaseT3Owner(existing);
-      }
-      this.requireActiveProfile(expectedProfileId, expectedGeneration);
-      this.mobilePairingPreference.set(expectedProfileId, enabled);
-      if (existing) {
-        await this.ensureT3Session(active);
+    return this.runExclusive(() =>
+      this.withT3Operation(async () => {
+        if (this.t3Stopping) await this.t3Stopping;
+        const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
+        const current = this.mobilePairingPreference.get(expectedProfileId);
+        if (current === enabled) return this.buildMobilePairingStatus(active, enabled);
+        const existing = this.t3;
+        if (existing) {
+          this.t3 = undefined;
+          this.clearT3IdleTimer();
+          this.t3ServiceSlept = false;
+          await this.releaseT3Owner(existing);
+        }
         this.requireActiveProfile(expectedProfileId, expectedGeneration);
-      }
-      return this.buildMobilePairingStatus(active, enabled);
-    });
+        this.mobilePairingPreference.set(expectedProfileId, enabled);
+        if (existing) {
+          await this.ensureT3Session(active);
+          this.requireActiveProfile(expectedProfileId, expectedGeneration);
+        }
+        return this.buildMobilePairingStatus(active, enabled);
+      }),
+    );
   }
 
   createMobilePairingInvite(
@@ -386,78 +632,82 @@ export class DesktopProfileRuntimeManager {
     expectedGeneration: number,
     options: { label?: string } = {},
   ): Promise<MobilePairingInviteDTO> {
-    return this.runExclusive(async () => {
-      const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
-      if (!this.mobilePairingPreference.get(expectedProfileId)) {
-        throw new ResultErrorException('请先开启局域网远程访问', 'REMOTE_ACCESS_DISABLED');
-      }
-      const connection = await this.ensureT3Session(active);
-      this.requireActiveProfile(expectedProfileId, expectedGeneration);
-      const pairing = connection.pairing;
-      if (!pairing) {
-        throw new ResultErrorException('当前 T3 会话未提供配对能力', 'PAIRING_UNAVAILABLE');
-      }
-      const baseUrls = this.lanBaseUrlsForConnection(connection);
-      if (baseUrls.length === 0) {
-        throw new ResultErrorException('未找到可用的局域网地址', 'LAN_ADDRESS_UNAVAILABLE');
-      }
-      const label = options.label?.trim();
-      const grant = await pairing.createGrant({
-        scopes: [...MOBILE_PAIRING_RESTRICTED_SCOPES],
-        ...(label ? { label } : {}),
-      });
-      // Exact-set assertion on the desktop signing entry: an adapter that
-      // widens or narrows the set must not silently produce an invite.
-      if (!hasExactMobilePairingScopes(grant.scopes)) {
-        await pairing.revokeGrant(grant.id).catch(() => undefined);
-        throw new ResultErrorException('配对权限超出限制', 'PAIRING_SCOPE_REJECTED');
-      }
-      const baseUrl = baseUrls[0]!;
-      const payload: MobilePairingInvitePayload = {
-        version: 1,
-        baseUrl,
-        environmentId: connection.environmentId || grant.environmentId,
-        identityId: grant.identityId,
-        profileId: grant.profileId,
-        grantId: grant.id,
-        credential: grant.credential,
-        ...(label ? { label } : {}),
-        expiresAt: grant.expiresAt,
-      };
-      const code = encodeMobilePairingInvite(payload);
-      return {
-        code,
-        qrUri: createMobilePairingQrUri(code),
-        baseUrl,
-        expiresAt: grant.expiresAt,
-        ...(label ? { label } : {}),
-      };
-    });
+    return this.runExclusive(() =>
+      this.withT3Operation(async () => {
+        const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
+        if (!this.mobilePairingPreference.get(expectedProfileId)) {
+          throw new ResultErrorException('请先开启局域网远程访问', 'REMOTE_ACCESS_DISABLED');
+        }
+        const connection = await this.ensureT3Session(active);
+        this.requireActiveProfile(expectedProfileId, expectedGeneration);
+        const pairing = connection.pairing;
+        if (!pairing) {
+          throw new ResultErrorException('当前 T3 会话未提供配对能力', 'PAIRING_UNAVAILABLE');
+        }
+        const baseUrls = this.lanBaseUrlsForConnection(connection);
+        if (baseUrls.length === 0) {
+          throw new ResultErrorException('未找到可用的局域网地址', 'LAN_ADDRESS_UNAVAILABLE');
+        }
+        const label = options.label?.trim();
+        const grant = await pairing.createGrant({
+          scopes: [...MOBILE_PAIRING_RESTRICTED_SCOPES],
+          ...(label ? { label } : {}),
+        });
+        // Exact-set assertion on the desktop signing entry: an adapter that
+        // widens or narrows the set must not silently produce an invite.
+        if (!hasExactMobilePairingScopes(grant.scopes)) {
+          await pairing.revokeGrant(grant.id).catch(() => undefined);
+          throw new ResultErrorException('配对权限超出限制', 'PAIRING_SCOPE_REJECTED');
+        }
+        const baseUrl = baseUrls[0]!;
+        const payload: MobilePairingInvitePayload = {
+          version: 1,
+          baseUrl,
+          environmentId: connection.environmentId || grant.environmentId,
+          identityId: grant.identityId,
+          profileId: grant.profileId,
+          grantId: grant.id,
+          credential: grant.credential,
+          ...(label ? { label } : {}),
+          expiresAt: grant.expiresAt,
+        };
+        const code = encodeMobilePairingInvite(payload);
+        return {
+          code,
+          qrUri: createMobilePairingQrUri(code),
+          baseUrl,
+          expiresAt: grant.expiresAt,
+          ...(label ? { label } : {}),
+        };
+      }),
+    );
   }
 
   listMobilePairingGrants(
     expectedProfileId: string,
     expectedGeneration: number,
   ): Promise<MobilePairingGrantDTO[]> {
-    return this.runExclusive(async () => {
-      const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
-      if (!this.t3) return [];
-      const connection = await this.ensureT3Session(active);
-      this.requireActiveProfile(expectedProfileId, expectedGeneration);
-      if (!connection.pairing) return [];
-      const rows = await connection.pairing.listGrants();
-      return rows.map((row) => ({
-        id: row.id,
-        scopes: [...row.scopes],
-        ...(row.label ? { label: row.label } : {}),
-        ...(row.subject ? { subject: row.subject } : {}),
-        createdAt: row.createdAt,
-        expiresAt: row.expiresAt,
-        profileId: row.profileId,
-        identityId: row.identityId,
-        environmentId: row.environmentId,
-      }));
-    });
+    return this.runExclusive(() =>
+      this.withT3Operation(async () => {
+        const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
+        if (!this.t3) return [];
+        const connection = await this.ensureT3Session(active);
+        this.requireActiveProfile(expectedProfileId, expectedGeneration);
+        if (!connection.pairing) return [];
+        const rows = await connection.pairing.listGrants();
+        return rows.map((row) => ({
+          id: row.id,
+          scopes: [...row.scopes],
+          ...(row.label ? { label: row.label } : {}),
+          ...(row.subject ? { subject: row.subject } : {}),
+          createdAt: row.createdAt,
+          expiresAt: row.expiresAt,
+          profileId: row.profileId,
+          identityId: row.identityId,
+          environmentId: row.environmentId,
+        }));
+      }),
+    );
   }
 
   revokeMobilePairingGrant(
@@ -465,39 +715,43 @@ export class DesktopProfileRuntimeManager {
     expectedGeneration: number,
     grantId: string,
   ): Promise<boolean> {
-    return this.runExclusive(async () => {
-      const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
-      if (!this.t3) return false;
-      const connection = await this.ensureT3Session(active);
-      if (!connection.pairing) {
-        throw new ResultErrorException('当前 T3 会话未提供配对能力', 'PAIRING_UNAVAILABLE');
-      }
-      return connection.pairing.revokeGrant(grantId);
-    });
+    return this.runExclusive(() =>
+      this.withT3Operation(async () => {
+        const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
+        if (!this.t3) return false;
+        const connection = await this.ensureT3Session(active);
+        if (!connection.pairing) {
+          throw new ResultErrorException('当前 T3 会话未提供配对能力', 'PAIRING_UNAVAILABLE');
+        }
+        return connection.pairing.revokeGrant(grantId);
+      }),
+    );
   }
 
   revokeAllMobilePairingGrants(
     expectedProfileId: string,
     expectedGeneration: number,
   ): Promise<MobilePairingRevokeAllResultDTO> {
-    return this.runExclusive(async () => {
-      const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
-      if (!this.t3) return { revoked: 0, failed: 0 };
-      const connection = await this.ensureT3Session(active);
-      if (!connection.pairing) return { revoked: 0, failed: 0 };
-      const rows = await connection.pairing.listGrants();
-      let revoked = 0;
-      let failed = 0;
-      for (const row of rows) {
-        try {
-          if (await connection.pairing.revokeGrant(row.id)) revoked += 1;
-          else failed += 1;
-        } catch {
-          failed += 1;
+    return this.runExclusive(() =>
+      this.withT3Operation(async () => {
+        const active = this.requireActiveProfile(expectedProfileId, expectedGeneration);
+        if (!this.t3) return { revoked: 0, failed: 0 };
+        const connection = await this.ensureT3Session(active);
+        if (!connection.pairing) return { revoked: 0, failed: 0 };
+        const rows = await connection.pairing.listGrants();
+        let revoked = 0;
+        let failed = 0;
+        for (const row of rows) {
+          try {
+            if (await connection.pairing.revokeGrant(row.id)) revoked += 1;
+            else failed += 1;
+          } catch {
+            failed += 1;
+          }
         }
-      }
-      return { revoked, failed };
-    });
+        return { revoked, failed };
+      }),
+    );
   }
 
   getActiveProfileResolver(): ProfilePathResolver | null {
@@ -956,9 +1210,12 @@ export class DesktopProfileRuntimeManager {
     this.profileGeneration += 1;
     // No IPC may resolve the runtime while its modules are being destroyed.
     this.activeRuntime = null;
+    this.clearT3IdleTimer();
+    this.t3ServiceSlept = false;
     const t3 = this.t3;
     this.t3 = undefined;
     if (t3) await this.releaseT3Owner(t3);
+    if (this.t3Stopping) await this.t3Stopping;
     this.signingOut = false;
 
     if (signOutGate) this.scheduleRuntimeController = null;

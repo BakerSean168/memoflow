@@ -13,13 +13,26 @@ export interface MemoryPolicyTimings {
   reclaimChatMs: number;
   /** Hidden-to-tray delay before the main window is released. 0 disables. */
   traySleepMs: number;
+  /** Idle delay before this Profile's built-in T3 service sleeps. 0 keeps it resident. */
+  t3ServiceSleepMs: number;
 }
 
 /** Experimental starting points; tune with packaged measurements. */
 export const MEMORY_POLICY_TIMINGS: Record<MemoryPolicy, MemoryPolicyTimings> = {
-  performance: { reclaimSettingsMs: 0, reclaimChatMs: 0, traySleepMs: 0 },
-  balanced: { reclaimSettingsMs: 60_000, reclaimChatMs: 15 * 60_000, traySleepMs: 15 * 60_000 },
-  'memory-saver': { reclaimSettingsMs: 30_000, reclaimChatMs: 5 * 60_000, traySleepMs: 5 * 60_000 },
+  performance: { reclaimSettingsMs: 0, reclaimChatMs: 0, traySleepMs: 0, t3ServiceSleepMs: 0 },
+  balanced: {
+    reclaimSettingsMs: 60_000,
+    reclaimChatMs: 15 * 60_000,
+    traySleepMs: 15 * 60_000,
+    t3ServiceSleepMs: 0,
+  },
+  'memory-saver': {
+    reclaimSettingsMs: 30_000,
+    reclaimChatMs: 5 * 60_000,
+    traySleepMs: 5 * 60_000,
+    // Experimental: validate with packaged measurements before enabling by default.
+    t3ServiceSleepMs: 15 * 60_000,
+  },
 };
 
 export function resolveMemoryPolicyTimings(policy: MemoryPolicy): MemoryPolicyTimings {
@@ -32,6 +45,7 @@ export const DesktopPerformanceSnapshotSchema = z.object({
     reclaimSettingsMs: z.number().int().nonnegative(),
     reclaimChatMs: z.number().int().nonnegative(),
     traySleepMs: z.number().int().nonnegative(),
+    t3ServiceSleepMs: z.number().int().nonnegative(),
   }),
 });
 export type DesktopPerformanceSnapshot = z.infer<typeof DesktopPerformanceSnapshotSchema>;

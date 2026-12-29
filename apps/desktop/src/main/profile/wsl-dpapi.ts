@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import {
+  resolveWslWindowsPowerShellExecutable,
+  type WindowsPowerShellLookupOptions,
+} from '../utils/powershell-executable';
 
-const WINDOWS_POWERSHELL_CANDIDATES = [
-  '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',
-  '/mnt/c/Windows/Sysnative/WindowsPowerShell/v1.0/powershell.exe',
-] as const;
 const BRIDGE_TIMEOUT_MS = 10_000;
 const MAX_BRIDGE_OUTPUT_BYTES = 1024 * 1024;
 
@@ -34,9 +34,9 @@ function readLinuxOsRelease(): string {
 }
 
 export function findWindowsPowerShellPath(
-  existsSync: (candidate: string) => boolean = fs.existsSync,
+  options: WindowsPowerShellLookupOptions = {},
 ): string | null {
-  return WINDOWS_POWERSHELL_CANDIDATES.find((candidate) => existsSync(candidate)) ?? null;
+  return resolveWslWindowsPowerShellExecutable(options);
 }
 
 function createPowerShellEncodedCommand(mode: 'encrypt' | 'decrypt'): string {
@@ -67,7 +67,8 @@ export class WindowsUserDpapiProvider {
 
   constructor(options: WindowsUserDpapiProviderOptions = {}) {
     this.wsl = options.isWsl ?? isWslRuntime();
-    this.powershellPath = options.powershellPath ?? findWindowsPowerShellPath();
+    this.powershellPath =
+      options.powershellPath !== undefined ? options.powershellPath : findWindowsPowerShellPath();
   }
 
   isAvailable(): boolean {

@@ -141,7 +141,9 @@ export function sampleDesktopMainMemory(
   };
 }
 
-function defaultWriter(outputFile: string | undefined): (record: DesktopStartupStageRecord) => void {
+function defaultWriter(
+  outputFile: string | undefined,
+): (record: DesktopStartupStageRecord) => void {
   let writeFailed = false;
   return (record) => {
     const line = `[startup-diagnostics] ${JSON.stringify(record)}`;
