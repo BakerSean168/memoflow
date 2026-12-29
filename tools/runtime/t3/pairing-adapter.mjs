@@ -5,6 +5,8 @@
 // scope set: the standard upstream client scope set, access management scopes
 // and the desktop bootstrap credential never leave the local desktop profile.
 
+import { fetchServiceActivitySnapshot } from './service-activity.mjs';
+
 export const LOOPBACK_HOST = '127.0.0.1';
 export const REMOTE_WILDCARD_HOST = '0.0.0.0';
 export const PAIRING_LINK_SUBJECT = 'one-time-token';
@@ -606,6 +608,24 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
     return disposing;
   }
 
+  /**
+   * Idle sleep closes the local connection without signing out paired clients:
+   * persistent grants and sessions stay in the T3 profile data for the wake.
+   */
+  function detach() {
+    if (disposing) return disposing;
+    disposed = true;
+    disposing = (async () => {
+      try {
+        if (typeof upstream.close === 'function') await upstream.close();
+      } catch {
+        return { revoked: 0, failed: 1 };
+      }
+      return { revoked: 0, failed: 0 };
+    })();
+    return disposing;
+  }
+
   return {
     profileId: normalizedBinding.profileId,
     identityId: normalizedBinding.identityId,
@@ -620,6 +640,7 @@ export function createPairingAdapter({ binding, upstream, isActive = () => true 
     revokeAll,
     revokeRemoteBrowserSessions,
     dispose,
+    detach,
     registerExchangedSession,
     sessionIdForGrant,
     revokeClientSession,
@@ -645,6 +666,7 @@ export function createLockedUpstreamPairingTransport({
   listActiveImpl,
   listClientSessionsImpl,
   listAccessSnapshotImpl,
+  activitySnapshotImpl,
   now = () => Date.now(),
 } = {}) {
   requireString(httpBaseUrl, 'httpBaseUrl');
@@ -937,6 +959,29 @@ export function createLockedUpstreamPairingTransport({
     return result.revoked;
   }
 
+  async function inspectServiceActivity(options = {}) {
+    assertOpen();
+    const token = await ensureBearer();
+    const timeout = AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS);
+    const signal = options.signal
+      ? AbortSignal.any([controller.signal, options.signal, timeout])
+      : AbortSignal.any([controller.signal, timeout]);
+    const snapshot = await (activitySnapshotImpl ?? fetchServiceActivitySnapshot)({
+      httpBaseUrl: baseUrl.origin,
+      bearerToken: token,
+      expectedEnvironmentId,
+      signal,
+      fetchImpl,
+    });
+    if (!snapshot || typeof snapshot !== 'object') {
+      throw new PairingAdapterError(
+        'PAIRING_UPSTREAM_INVALID',
+        'T3 returned an invalid service activity snapshot',
+      );
+    }
+    return snapshot;
+  }
+
   async function close() {
     closed = true;
     controller.abort();
@@ -952,6 +997,7 @@ export function createLockedUpstreamPairingTransport({
     listClientSessions,
     revoke,
     revokeClientSession,
+    inspectServiceActivity,
     close,
     get environmentId() {
       return expectedEnvironmentId;

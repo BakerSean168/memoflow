@@ -9,6 +9,12 @@ import { app } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+export interface T3ServiceActivityReport {
+  readonly safe: boolean;
+  readonly reasons: readonly string[];
+  readonly details?: Readonly<Record<string, unknown>>;
+}
+
 /** The native page owns the T3 client. Credentials never cross renderer IPC. */
 export interface T3ProfileConnection {
   readonly environmentId: string;
@@ -22,6 +28,10 @@ export interface T3ProfileConnection {
   readonly closed: Promise<void>;
   authenticate(session: Electron.Session): Promise<void>;
   close(): Promise<void>;
+  /** Idle sleep stops the service without revoking persistent pairing auth or history. */
+  suspend?(): Promise<void>;
+  /** Conservative activity snapshot; absent means the service must stay resident. */
+  probeActivity?(): Promise<T3ServiceActivityReport>;
   pairing?: T3MobilePairingCapability;
 }
 

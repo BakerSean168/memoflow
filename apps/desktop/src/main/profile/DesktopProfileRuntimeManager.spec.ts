@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SharedPathResolver } from '../paths';
 import { ProfileRegistry } from './profile-registry';
 import { DesktopProfileRuntimeManager } from './desktop-profile-runtime-manager';
+import { DesktopPerformanceSettings } from '../lifecycle/desktop-performance-settings';
 import { CloudSessionStore } from './cloud-session-store';
 import { DesktopCloudConnectionManager } from './desktop-cloud-connection-manager';
 import { createFixedClock } from '@memoflow/time';
@@ -1286,6 +1287,27 @@ describe('DesktopProfileRuntimeManager', () => {
     expect(runtime.getActiveProfileId()).toBe(current.profileId);
   }, 15_000);
 
+  function memorySaverPolicy() {
+    const performance = new DesktopPerformanceSettings(
+      path.join(rootDir, 'desktop-performance.json'),
+    );
+    performance.update({ memoryPolicy: 'memory-saver' });
+    return performance;
+  }
+
+  function sleepableConnection(
+    options: {
+      probe?: () => Promise<{ safe: boolean; reasons?: string[] }>;
+      suspend?: () => Promise<void>;
+    } = {},
+  ) {
+    const base = fakeT3Connection();
+    const probeActivity = vi.fn(options.probe ?? (async () => ({ safe: true, reasons: [] })));
+    const suspend = vi.fn(options.suspend ?? (async () => {}));
+    Object.assign(base.connection, { probeActivity, suspend });
+    return { ...base, probeActivity, suspend };
+  }
+
   function fakeT3Connection(grantOverrides: { expiresAt?: string } = {}) {
     const grants = new Map<
       string,
@@ -1579,5 +1601,208 @@ describe('DesktopProfileRuntimeManager', () => {
     await runtime.deactivateProfile();
     expect(active.pairing.dispose).toHaveBeenCalledOnce();
     expect(active.grants.size).toBe(0);
+  });
+
+  it('sleeps the owned T3 service only after the memory-saver idle delay and wakes it once', async () => {
+    const performance = new DesktopPerformanceSettings(
+      path.join(rootDir, 'desktop-performance.json'),
+    );
+    runtime.configurePerformance(performance);
+    const { descriptor } = await openSeeded();
+    const id = descriptor.profileId;
+    const first = sleepableConnection();
+    const second = sleepableConnection();
+    vi.mocked(openDesktopT3)
+      .mockResolvedValueOnce(
+        first.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+      )
+      .mockResolvedValueOnce(
+        second.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+      );
+    vi.useFakeTimers();
+    try {
+      await runtime.openT3Session(id);
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(first.suspend).not.toHaveBeenCalled();
+
+      performance.update({ memoryPolicy: 'memory-saver' });
+      await vi.advanceTimersByTimeAsync(15 * 60_000 - 1);
+      expect(first.probeActivity).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await Promise.resolve();
+      expect(first.probeActivity).toHaveBeenCalledOnce();
+      expect(first.suspend).toHaveBeenCalledOnce();
+      expect(first.pairing.dispose).not.toHaveBeenCalled();
+      expect(runtime.getManagedT3Processes()).toEqual([]);
+
+      const [one, two] = await Promise.all([runtime.openT3Session(id), runtime.openT3Session(id)]);
+      expect(one).toBe(second.connection);
+      expect(two).toBe(second.connection);
+      expect(vi.mocked(openDesktopT3)).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the service resident while probes report users or active work', async () => {
+    const performance = memorySaverPolicy();
+    runtime.configurePerformance(performance);
+    const { descriptor } = await openSeeded();
+    const id = descriptor.profileId;
+    let report: { safe: boolean; reasons: string[] } = {
+      safe: false,
+      reasons: ['connected-client'],
+    };
+    const first = sleepableConnection({ probe: async () => report });
+    vi.mocked(openDesktopT3).mockResolvedValueOnce(
+      first.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+    );
+    const logs: string[] = [];
+    const spies = (['log', 'info', 'warn', 'error'] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+        logs.push(
+          args.map((arg) => (typeof arg === 'string' ? arg : JSON.stringify(arg))).join(' '),
+        );
+      }),
+    );
+    vi.useFakeTimers();
+    try {
+      await runtime.openT3Session(id);
+      for (const reason of [
+        'connected-client',
+        'active-run',
+        'terminal-active',
+        'pending-approval',
+        'background-task',
+        'mcp-request',
+      ]) {
+        report = { safe: false, reasons: [reason] };
+        await vi.advanceTimersByTimeAsync(15 * 60_000);
+        await Promise.resolve();
+        expect(first.suspend).not.toHaveBeenCalled();
+        expect(logs.some((line) => line.includes(reason))).toBe(true);
+      }
+
+      report = { safe: true, reasons: [] };
+      let viewsActive = true;
+      runtime.setT3ViewPresence(() => viewsActive);
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await Promise.resolve();
+      expect(first.suspend).not.toHaveBeenCalled();
+      expect(logs.some((line) => line.includes('views-active'))).toBe(true);
+
+      viewsActive = false;
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await Promise.resolve();
+      expect(first.suspend).toHaveBeenCalledOnce();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for a stopping service and shares one restart on concurrent wake', async () => {
+    const performance = memorySaverPolicy();
+    runtime.configurePerformance(performance);
+    const { descriptor } = await openSeeded();
+    const id = descriptor.profileId;
+    const stop = Promise.withResolvers<void>();
+    const first = sleepableConnection({ suspend: () => stop.promise });
+    const second = sleepableConnection();
+    vi.mocked(openDesktopT3)
+      .mockResolvedValueOnce(
+        first.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+      )
+      .mockResolvedValueOnce(
+        second.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+      );
+    vi.useFakeTimers();
+    try {
+      await runtime.openT3Session(id);
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await Promise.resolve();
+      expect(first.suspend).toHaveBeenCalledOnce();
+      expect(vi.mocked(openDesktopT3)).toHaveBeenCalledTimes(1);
+
+      const wakes = [runtime.openT3Session(id), runtime.openT3Session(id)];
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(vi.mocked(openDesktopT3)).toHaveBeenCalledTimes(1);
+      stop.resolve();
+      for (let index = 0; index < 8; index += 1) await Promise.resolve();
+      const [one, two] = await Promise.all(wakes);
+      expect(one).toBe(second.connection);
+      expect(two).toBe(second.connection);
+      expect(vi.mocked(openDesktopT3)).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('invalidates the idle timer on Profile switch and lock', async () => {
+    const performance = memorySaverPolicy();
+    runtime.configurePerformance(performance);
+    const firstProfile = await openSeeded('IdentityId_a');
+    const first = sleepableConnection();
+    vi.mocked(openDesktopT3).mockResolvedValueOnce(
+      first.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+    );
+    vi.useFakeTimers();
+    try {
+      await runtime.openT3Session(firstProfile.descriptor.profileId);
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+      const secondProfile = await openSeeded('IdentityId_b');
+      expect(first.pairing.dispose).toHaveBeenCalledOnce();
+      expect(first.connection.close).toHaveBeenCalledOnce();
+      const second = sleepableConnection();
+      vi.mocked(openDesktopT3).mockResolvedValueOnce(
+        second.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+      );
+      await runtime.openT3Session(secondProfile.descriptor.profileId);
+
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      await Promise.resolve();
+      expect(first.suspend).not.toHaveBeenCalled();
+      expect(second.suspend).not.toHaveBeenCalled();
+
+      await runtime.deactivateProfile();
+      expect(second.pairing.dispose).toHaveBeenCalledOnce();
+      expect(second.connection.close).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      await Promise.resolve();
+      expect(second.suspend).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('retries a failed T3 startup after idle sleep', async () => {
+    const performance = memorySaverPolicy();
+    runtime.configurePerformance(performance);
+    const { descriptor } = await openSeeded();
+    const id = descriptor.profileId;
+    const first = sleepableConnection();
+    const third = sleepableConnection();
+    vi.mocked(openDesktopT3)
+      .mockResolvedValueOnce(
+        first.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+      )
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(
+        third.connection as unknown as Awaited<ReturnType<typeof openDesktopT3>>,
+      );
+    vi.useFakeTimers();
+    try {
+      await runtime.openT3Session(id);
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      await Promise.resolve();
+      expect(first.suspend).toHaveBeenCalledOnce();
+      await expect(runtime.openT3Session(id)).rejects.toThrow('offline');
+      await expect(runtime.openT3Session(id)).resolves.toBe(third.connection);
+      expect(vi.mocked(openDesktopT3)).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
