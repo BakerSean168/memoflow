@@ -1000,6 +1000,20 @@
       }
     },
     {
+      "path": "apps/desktop/e2e/memory-leak/windows-memory-leak.spec.ts",
+      "primarySuite": "e2e",
+      "collectors": [
+        "apps/desktop/playwright.config.ts"
+      ],
+      "measurementCollectors": [],
+      "e2eOwnership": {
+        "surface": "packaged-runtime",
+        "role": "supplemental",
+        "lifecycle": "active",
+        "primaryCollector": "apps/desktop/playwright.config.ts"
+      }
+    },
+    {
       "path": "apps/desktop/e2e/notification-attention.spec.mts",
       "primarySuite": "e2e",
       "collectors": [
@@ -2149,6 +2163,14 @@
     },
     {
       "path": "apps/desktop/src/main/utils/__tests__/app-icon.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
+      "path": "apps/desktop/src/main/utils/leak-analysis.spec.ts",
       "primarySuite": "unit",
       "collectors": [
         "apps/desktop/vitest.config.ts"
@@ -13304,7 +13326,7 @@
       "type": "primary",
       "suite": "e2e",
       "runner": "playwright",
-      "fileCount": 7,
+      "fileCount": 8,
       "e2eOwnership": {
         "lane": "desktop",
         "lifecycle": "active",
@@ -13621,7 +13643,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 128
+      "fileCount": 129
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14735,12 +14757,12 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1220,
+    "unit": 1221,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 13,
     "boundary-main": 21,
-    "e2e": 35,
+    "e2e": 36,
     "perf": 2,
     "governance": 101
   },
@@ -14748,7 +14770,7 @@
     "version": 2,
     "issues": [],
     "countsByLane": {
-      "desktop": 7,
+      "desktop": 8,
       "local-validation": 6,
       "nightly": 7,
       "reference": 6,
@@ -14760,7 +14782,7 @@
       "artifact": 3,
       "canonical": 6,
       "reference": 6,
-      "supplemental": 20
+      "supplemental": 21
     },
     "automatedCollectorCount": 3,
     "automationBindingCount": 4

@@ -167,7 +167,8 @@ async function expectNativeSurface(
       },
       { timeout: 75_000 },
     )
-    .toBe('ready');
+    .toBe('ready')
+    .finally(() => owner.dispose());
   return id;
 }
 
