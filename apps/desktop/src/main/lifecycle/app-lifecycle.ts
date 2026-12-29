@@ -89,6 +89,7 @@ async function handleAppReady(
       mainWindow: win,
       windowManager,
       lifecyclePreference,
+      performance,
     });
     mainRuntime.setDesktopFeaturesRuntime(desktopFeaturesRuntime);
 

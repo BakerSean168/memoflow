@@ -4,7 +4,7 @@ import { WindowChannels } from '@memoflow/desktop-contracts';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { WindowManager } from './window-manager';
+import { TRAY_SLEEP_RETRY_MS, WindowManager } from './window-manager';
 import { DesktopLifecyclePreference } from './desktop-lifecycle-preference';
 import { DesktopPerformanceSettings } from './desktop-performance-settings';
 import type { DesktopFeaturesRuntime } from '../desktop-features';
@@ -584,6 +584,195 @@ describe('Windows main-window close lifecycle', () => {
       expect(manager.hasHibernatedMainWindow()).toBe(false);
       expect(manager.recoverIdentityEntry()).not.toBeNull();
       expect(deactivateProfile).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('retries a transient sleep-guard rejection once per interval without piling up and then releases', async () => {
+    vi.useFakeTimers();
+    try {
+      manager.configurePerformance(new DesktopPerformanceSettings(path.join(root, 'perf.json')));
+      const main = await open();
+      await reportSleepReadiness(main, true);
+      const guard = vi.fn(async () => false);
+      manager.setSleepGuard(guard);
+      main.close();
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(guard).toHaveBeenCalledTimes(1);
+      expect(main.isDestroyed()).toBe(false);
+      expect(manager.hasHibernatedMainWindow()).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(TRAY_SLEEP_RETRY_MS * 2);
+      expect(guard).toHaveBeenCalledTimes(3);
+
+      guard.mockRejectedValueOnce(new Error('probe unavailable'));
+      await vi.advanceTimersByTimeAsync(TRAY_SLEEP_RETRY_MS);
+      expect(guard).toHaveBeenCalledTimes(4);
+      expect(main.isDestroyed()).toBe(false);
+
+      let release!: (value: boolean) => void;
+      const pending = new Promise<boolean>((resolve) => {
+        release = resolve;
+      });
+      guard.mockImplementationOnce(() => pending);
+      await vi.advanceTimersByTimeAsync(TRAY_SLEEP_RETRY_MS);
+      expect(guard).toHaveBeenCalledTimes(5);
+      await vi.advanceTimersByTimeAsync(TRAY_SLEEP_RETRY_MS);
+      expect(guard).toHaveBeenCalledTimes(5);
+      release(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(main.isDestroyed()).toBe(true);
+      expect(manager.hasHibernatedMainWindow()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels an in-flight sleep check when the window is restored', async () => {
+    vi.useFakeTimers();
+    try {
+      manager.configurePerformance(new DesktopPerformanceSettings(path.join(root, 'perf.json')));
+      const main = await open();
+      await reportSleepReadiness(main, true);
+      let release!: (value: boolean) => void;
+      const pending = new Promise<boolean>((resolve) => {
+        release = resolve;
+      });
+      const guard = vi.fn(() => pending);
+      manager.setSleepGuard(guard);
+      main.close();
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(guard).toHaveBeenCalledTimes(1);
+
+      expect(manager.restoreActiveWindow()).toBe(true);
+      release(true);
+      await vi.advanceTimersByTimeAsync(TRAY_SLEEP_RETRY_MS * 2);
+      expect(main.isDestroyed()).toBe(false);
+      expect(main.isVisible()).toBe(true);
+      expect(manager.hasHibernatedMainWindow()).toBe(false);
+      expect(guard).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('discards an in-flight sleep check when the shell becomes dirty and resumes after it is clean', async () => {
+    vi.useFakeTimers();
+    try {
+      manager.configurePerformance(new DesktopPerformanceSettings(path.join(root, 'perf.json')));
+      const main = await open();
+      await reportSleepReadiness(main, true);
+      let release!: (value: boolean) => void;
+      const pending = new Promise<boolean>((resolve) => {
+        release = resolve;
+      });
+      const guard = vi.fn(() => pending);
+      manager.setSleepGuard(guard);
+      main.close();
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(guard).toHaveBeenCalledTimes(1);
+
+      await reportSleepReadiness(main, false);
+      release(true);
+      await vi.advanceTimersByTimeAsync(TRAY_SLEEP_RETRY_MS * 2);
+      expect(main.isDestroyed()).toBe(false);
+      expect(guard).toHaveBeenCalledTimes(1);
+
+      guard.mockImplementation(async () => true);
+      await reportSleepReadiness(main, true);
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(main.isDestroyed()).toBe(true);
+      expect(manager.hasHibernatedMainWindow()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels old sleep work when the policy changes during a check or is disabled', async () => {
+    vi.useFakeTimers();
+    try {
+      const performance = new DesktopPerformanceSettings(path.join(root, 'perf.json'));
+      manager.configurePerformance(performance);
+      const main = await open();
+      await reportSleepReadiness(main, true);
+      let release!: (value: boolean) => void;
+      const pending = new Promise<boolean>((resolve) => {
+        release = resolve;
+      });
+      const guard = vi.fn(() => pending);
+      manager.setSleepGuard(guard);
+      main.close();
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(guard).toHaveBeenCalledTimes(1);
+
+      performance.update({ memoryPolicy: 'performance' });
+      release(true);
+      await vi.advanceTimersByTimeAsync(30 * 60_000);
+      expect(main.isDestroyed()).toBe(false);
+      expect(manager.hasHibernatedMainWindow()).toBe(false);
+      expect(guard).toHaveBeenCalledTimes(1);
+
+      guard.mockImplementation(async () => true);
+      performance.update({ memoryPolicy: 'memory-saver' });
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(main.isDestroyed()).toBe(true);
+      expect(manager.hasHibernatedMainWindow()).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('discards an in-flight sleep check when the active identity locks', async () => {
+    vi.useFakeTimers();
+    try {
+      manager.configurePerformance(new DesktopPerformanceSettings(path.join(root, 'perf.json')));
+      const main = await open();
+      await reportSleepReadiness(main, true);
+      let release!: (value: boolean) => void;
+      const pending = new Promise<boolean>((resolve) => {
+        release = resolve;
+      });
+      const guard = vi.fn(() => pending);
+      manager.setSleepGuard(guard);
+      main.close();
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(guard).toHaveBeenCalledTimes(1);
+
+      activeProfileId = null;
+      release(true);
+      await vi.advanceTimersByTimeAsync(TRAY_SLEEP_RETRY_MS * 2);
+      expect(main.isDestroyed()).toBe(false);
+      expect(manager.hasHibernatedMainWindow()).toBe(false);
+      expect(guard).toHaveBeenCalledTimes(1);
+      expect(manager.restoreActiveWindow()).toBe(false);
+      expect(manager.recoverIdentityEntry()).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('creates only one main window across repeated restores from tray sleep', async () => {
+    vi.useFakeTimers();
+    try {
+      manager.configurePerformance(new DesktopPerformanceSettings(path.join(root, 'perf.json')));
+      const main = await open();
+      await reportSleepReadiness(main, true);
+      main.close();
+      await vi.advanceTimersByTimeAsync(15 * 60_000);
+      expect(main.isDestroyed()).toBe(true);
+      expect(manager.hasHibernatedMainWindow()).toBe(true);
+
+      expect(manager.restoreActiveWindow()).toBe(true);
+      const restored = manager.getMainWindow()!;
+      expect(restored).not.toBe(main);
+      expect(manager.restoreActiveWindow()).toBe(true);
+      expect(manager.focusActiveWindow()).toBe(true);
+      expect(manager.focusMainWindow()).toBe(true);
+      expect(manager.getMainWindow()).toBe(restored);
+      expect(BrowserWindow.getAllWindows()).toEqual([restored]);
+      restored.emit('ready-to-show');
+      expect(restored.isVisible()).toBe(true);
     } finally {
       vi.useRealTimers();
     }
