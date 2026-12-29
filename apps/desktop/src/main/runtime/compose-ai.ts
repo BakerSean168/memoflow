@@ -1,6 +1,4 @@
 /** Profile-owned analytics and plugin context. T3 owns Agent execution. */
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type {
   AIEvaluationOperationsPort,
@@ -10,6 +8,7 @@ import type {
 } from '@memoflow/ai';
 import { createAIElectronModule, type AIElectronModuleDef } from '@memoflow/ai/electron';
 import { createLazyMethodProxy, createLazyResource } from './lazy-resource';
+import type { LoadedAIService } from './compose-ai-service';
 
 export interface ComposeAIElectronDependencies {
   readonly contextRoot?: string;
@@ -24,58 +23,13 @@ export interface ComposedAIElectron {
   readonly contextService?: PlatformContextService;
 }
 
-type LoadedContextService = PlatformContextService & { close(): Promise<void> | void };
-
-type LoadedAIService = {
-  readonly instance: Pick<AIModuleInstance, 'evaluationOperations' | 'start' | 'dispose'>;
-  readonly contextService?: LoadedContextService;
-};
-
 export function composeAI(dependencies: ComposeAIElectronDependencies): ComposedAIElectron {
   const { contextRoot, db, analyticsReadPort } = dependencies;
   const lazy = createLazyResource<LoadedAIService>({
     name: 'ai-analysis',
     create: async () => {
-      const {
-        AIEvaluationReportFileAdapter,
-        MarkdownContextService,
-        createAIBusinessModule,
-        createAIBusinessRepositories,
-      } = await import('@memoflow/ai');
-      const { providerConfigRepository, providerSecretVault, executionRecordPort } =
-        createAIBusinessRepositories(db);
-      const instance = createAIBusinessModule({
-        providerConfigRepository,
-        providerSecretVault,
-        executionRecordPort,
-        evaluationReportPort: new AIEvaluationReportFileAdapter(),
-        analyticsReadPort,
-      });
-      const contextService = contextRoot
-        ? new MarkdownContextService(
-            contextRoot,
-            pathToFileURL(join(contextRoot, 'context-index.db')).href,
-          )
-        : undefined;
-      try {
-        await instance.start();
-      } catch (error) {
-        try {
-          await instance.dispose();
-        } catch {
-          /* best-effort rollback; the original start failure wins */
-        }
-        try {
-          await contextService?.close();
-        } catch {
-          /* best-effort rollback; the original start failure wins */
-        }
-        throw error;
-      }
-      return {
-        instance,
-        ...(contextService ? { contextService } : {}),
-      };
+      const { createDesktopAIService } = await import('./compose-ai-service');
+      return createDesktopAIService({ contextRoot, db, analyticsReadPort });
     },
     dispose: async ({ instance, contextService }) => {
       try {

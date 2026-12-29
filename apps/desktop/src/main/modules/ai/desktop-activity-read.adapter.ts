@@ -34,7 +34,7 @@ export class DesktopActivityAIReadAdapter implements IAIActivityReadPort {
       }),
     ]);
 
-    const { mergeAIActivityItems } = await import('@memoflow/ai');
+    const { mergeAIActivityItems } = await import('./ai-activity-merge');
     return mergeAIActivityItems([...tasks, ...goals, ...schedules], input.limit);
   }
 }
