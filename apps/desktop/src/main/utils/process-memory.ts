@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import fs from 'node:fs';
 import { promisify } from 'node:util';
 import { app } from 'electron';
 import {
@@ -8,6 +9,7 @@ import {
   type ProcessMemorySnapshot,
 } from '@memoflow/desktop-contracts';
 import { snapshotRegisteredMemoryProcesses } from './memory-process-registry';
+import { resolveWindowsPowerShellExecutable } from './powershell-executable';
 
 export interface ManagedProcessDescriptor {
   pid: number;
@@ -33,7 +35,21 @@ export interface CollectMemoryOptions {
   now?: () => Date;
 }
 
+export interface ReadOsProcessesOptions {
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
+  existsSync?: (candidate: string) => boolean;
+  readdirSync?: (directory: string) => string[];
+  runExecFile?: (
+    file: string,
+    args: string[],
+    options: { windowsHide?: boolean; timeout?: number; maxBuffer?: number },
+  ) => Promise<{ stdout: string }>;
+}
+
 const KB = 1024;
+const WINDOWS_PROCESS_COMMAND =
+  'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize | ConvertTo-Json -Compress';
 
 function bytesFromKb(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return undefined;
@@ -117,18 +133,22 @@ function parseWindowsPs(output: string): OsProcess[] {
  * T3 server process (external agents). Returns pid/ppid/RSS only; never command
  * lines. Missing tools or unsupported platforms degrade to an empty list.
  */
-export async function readOsProcesses(): Promise<OsProcess[]> {
-  const run = promisify(execFile);
+export async function readOsProcesses(options: ReadOsProcessesOptions = {}): Promise<OsProcess[]> {
+  const platform = options.platform ?? process.platform;
+  const run =
+    options.runExecFile ??
+    (promisify(execFile) as unknown as NonNullable<ReadOsProcessesOptions['runExecFile']>);
   try {
-    if (process.platform === 'win32') {
+    if (platform === 'win32') {
+      const powershell = resolveWindowsPowerShellExecutable({
+        env: options.env ?? process.env,
+        existsSync: options.existsSync ?? fs.existsSync,
+        readdirSync: options.readdirSync ?? ((directory) => fs.readdirSync(directory)),
+      });
+      if (!powershell) return [];
       const { stdout } = await run(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,WorkingSetSize | ConvertTo-Json -Compress',
-        ],
+        powershell,
+        ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_PROCESS_COMMAND],
         { windowsHide: true, timeout: 3000, maxBuffer: 4 * 1024 * 1024 },
       );
       return parseWindowsPs(stdout);
