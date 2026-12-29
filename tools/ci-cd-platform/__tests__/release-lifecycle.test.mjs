@@ -820,11 +820,12 @@ test('Nightly packaging overlay changes only package metadata and never Release 
   }
 });
 test('finalization binds native and image evidence to this run and its acceptance receipt', async () => {
-  const f = fixture(({ desktop }) => {
+  const missingMacs = fixture(({ desktop }) => {
     delete desktop.platforms['macos-x64'];
     delete desktop.platforms['macos-arm64'];
   });
-  await assert.rejects(() => verify(f), /missing native runtime proof: macos-x64/u);
+  await assert.rejects(() => verify(missingMacs), /missing native runtime proof: macos-x64/u);
+  const f = fixture();
   const root = await mkdtemp(path.join(tmpdir(), 'release-final-'));
   try {
     const main = path.join(root, 'release-manifest.json');

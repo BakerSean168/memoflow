@@ -44,8 +44,8 @@ const DESKTOP_TARGETS = [
   },
 ];
 const PLATFORMS = Object.freeze(DESKTOP_TARGETS.map((row) => row.platform));
-// Resume macOS only after packaged Providers smoke passes on both runners.
-const NIGHTLY_PLATFORMS = Object.freeze(['windows-x64', 'linux-x64']);
+// Nightly builds all four desktop platforms so Stable promotion has native runtime proof for macOS too.
+const NIGHTLY_PLATFORMS = PLATFORMS;
 
 function desktopPlatforms(tag) {
   return NIGHTLY.test(tag) ? NIGHTLY_PLATFORMS : PLATFORMS;

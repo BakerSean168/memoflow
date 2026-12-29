@@ -273,11 +273,6 @@ test('release workflow materializes and retains feed evidence after metadata clo
 test('Nightly feed is isolated from the stable pointer and retains canonical native asset hashes', async () => {
   const fixture = await createFixture({ version: '1.2.3-nightly.20261227.1' });
   try {
-    const { manifest } = fixture;
-    delete manifest.platforms['macos-arm64'];
-    delete manifest.platforms['macos-x64'];
-    manifest.assets = manifest.assets.filter((asset) => !asset.platform.startsWith('macos-'));
-    await writeFile(fixture.manifestPath, JSON.stringify(manifest));
     const outputRoot = path.join(fixture.cwd, 'nightly-feed');
     const { receipt: publication } = await materializeDesktopUpdateFeed({
       manifestPath: fixture.manifestPath,
@@ -286,8 +281,21 @@ test('Nightly feed is isolated from the stable pointer and retains canonical nat
       channel: 'nightly',
     });
     assert.equal(publication.channel, 'nightly');
-    assert.equal(publication.skippedLanes.filter((lane) => lane.platform === 'darwin').length, 2);
-    assert.ok(publication.lanes.every((lane) => lane.platform !== 'darwin'));
+    assert.deepEqual(
+      publication.lanes.map((lane) => `${lane.platform}/${lane.arch}`),
+      ['windows/x64'],
+    );
+    assert.deepEqual(
+      publication.skippedLanes.map((lane) => ({
+        coordinate: `${lane.platform}/${lane.arch}`,
+        reason: lane.reason,
+      })),
+      [
+        { coordinate: 'darwin/arm64', reason: 'Desktop update feed signing state is ineligible' },
+        { coordinate: 'darwin/x64', reason: 'Desktop update feed signing state is ineligible' },
+        { coordinate: 'linux/x64', reason: 'Desktop update feed runtime evidence is ineligible' },
+      ],
+    );
     assert.equal(publication.pointer.name, 'nightly');
     assert.ok(publication.pointer.targetPrefix.endsWith('/nightly'));
     assert.ok(
