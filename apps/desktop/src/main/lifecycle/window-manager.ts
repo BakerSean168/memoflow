@@ -38,6 +38,7 @@ import type { DesktopLifecyclePreference } from './desktop-lifecycle-preference'
 import type { DesktopPerformanceSettings } from './desktop-performance-settings';
 import { registerMemoryWebContents } from '../utils/memory-process-registry';
 import { attachRendererHealthDiagnostics } from '../utils/renderer-diagnostics';
+import { startupDiagnostics } from '../utils/startup-diagnostics';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -782,6 +783,10 @@ export class WindowManager {
         if (!mainWin.isDestroyed()) mainWin.destroy();
         return false;
       }
+
+      startupDiagnostics.mark('first-screen-usable', {
+        hiddenStartup: this.startupHidden,
+      });
 
       // 4. 显示主窗口
       if (!this.startupHidden) mainWin.show();

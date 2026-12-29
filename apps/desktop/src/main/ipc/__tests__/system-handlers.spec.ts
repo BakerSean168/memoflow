@@ -333,6 +333,7 @@ describe('registerSystemIpcHandlers', () => {
         heapUsed: number;
         heapTotal: number;
         external: number;
+        arrayBuffers: number;
         rss: number;
         processes: {
           items: Array<{ pid: number; category: string; role: string; workingSetBytes: number }>;
@@ -346,11 +347,13 @@ describe('registerSystemIpcHandlers', () => {
       heapUsed: expect.any(Number),
       heapTotal: expect.any(Number),
       external: expect.any(Number),
+      arrayBuffers: expect.any(Number),
       rss: expect.any(Number),
     });
     expect(reply.data.processes.items.find((item) => item.pid === 100)).toMatchObject({
       category: 'main',
       workingSetBytes: 2048 * 1024,
+      privateBytes: 1024 * 1024,
     });
     expect(reply.data.processes.items.find((item) => item.pid === 101)?.category).toBe('gpu');
     expect(reply.data.processes.items.find((item) => item.pid === 102)).toMatchObject({

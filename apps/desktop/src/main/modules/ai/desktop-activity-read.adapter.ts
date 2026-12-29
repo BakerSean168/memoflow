@@ -1,4 +1,3 @@
-import { mergeAIActivityItems } from '@memoflow/ai';
 import type { IAIActivityReadPort } from '@memoflow/ai/ports';
 import type { GoalActivityReadService } from '@memoflow/goal';
 import type { ScheduleActivityReadService } from '@memoflow/schedule';
@@ -35,6 +34,7 @@ export class DesktopActivityAIReadAdapter implements IAIActivityReadPort {
       }),
     ]);
 
+    const { mergeAIActivityItems } = await import('@memoflow/ai');
     return mergeAIActivityItems([...tasks, ...goals, ...schedules], input.limit);
   }
 }

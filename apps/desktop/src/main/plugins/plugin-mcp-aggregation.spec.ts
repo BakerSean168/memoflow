@@ -218,7 +218,9 @@ describe('single MCP context aggregation', () => {
     expect(profile).toContain('tools: pluginTools');
     expect(profile).toContain('context: aiComposed.contextService');
     expect(profile).toContain('profileBusinessTools.set(db,');
+    expect(profile).toContain("await import('./t3-business-tools')");
     expect(compose).toContain('new MarkdownContextService(');
+    expect(compose).toContain("await import('@memoflow/ai')");
     expect(compose).not.toContain('LocalAgentRuntime');
   });
 });
