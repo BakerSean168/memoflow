@@ -8,7 +8,7 @@
 
 import { Tray, Menu, app, dialog, type BrowserWindow, type NativeImage } from 'electron';
 import { RendererEventChannels, type DesktopStartupPatch } from '@memoflow/desktop-contracts';
-import { APP_DISPLAY_NAME } from '@memoflow/assets';
+import { APP_DISPLAY_NAME } from '@memoflow/assets/brand';
 import type { DesktopLifecyclePreference } from '../../lifecycle/desktop-lifecycle-preference';
 import type { DesktopStartupSettingsService } from '../../lifecycle/desktop-startup-settings-service';
 import { resolveTrayIcon } from '../../utils/app-icon';

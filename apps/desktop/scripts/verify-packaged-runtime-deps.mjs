@@ -66,16 +66,23 @@ function resolveLibsqlPlatformPackage() {
   return target ? `@libsql/${target}` : null;
 }
 const libsqlPlatformPackage = resolveLibsqlPlatformPackage();
-// Tray and window icons ship as unpacked extra resources next to app.asar.
-// The runtime resolves them from <resources>/assets/images/logos; without the
-// real files the Windows tray falls back to an inline SVG that reads as a dark
-// square, so a missing icon file is a packaging regression.
-const requiredIconResources = [
+// Static assets ship as unpacked extra resources next to app.asar. The runtime
+// resolves icons, the default avatar and notification sounds from
+// <resources>/assets; without the real files the Windows tray falls back to an
+// inline SVG that reads as a dark square, so missing assets are packaging
+// regressions.
+const requiredAssetResources = [
   'assets/images/logos/MemoFlow.ico',
   'assets/images/logos/MemoFlow-Tray-Windows-16.png',
   'assets/images/logos/MemoFlow-Tray-Windows-32.png',
   'assets/images/logos/MemoFlow-32.png',
   'assets/images/logos/MemoFlow-512.png',
+  'assets/images/avatars/profile1.png',
+  'assets/audio/notifications/alert.wav',
+  'assets/audio/notifications/default.wav',
+  'assets/audio/notifications/error.wav',
+  'assets/audio/notifications/reminder.wav',
+  'assets/audio/notifications/success.wav',
 ];
 
 function normalizePath(filePath) {
@@ -332,14 +339,14 @@ for (const asarPath of packagedAsars) {
     if (!fs.statSync(file).isFile() || !fs.statSync(file).size)
       throw new Error('Invalid packaged T3 resource: ' + file);
   }
-  const missingIconResources = requiredIconResources.filter(
+  const missingAssetResources = requiredAssetResources.filter(
     (relativePath) => !fs.existsSync(path.join(resourcesRoot, ...relativePath.split('/'))),
   );
-  if (missingIconResources.length > 0) {
+  if (missingAssetResources.length > 0) {
     throw new Error(
       [
-        `Packaged Desktop is missing tray/window icon resources in ${resourcesRoot}`,
-        ...missingIconResources.map((relativePath) => `- ${relativePath}`),
+        `Packaged Desktop is missing static asset resources in ${resourcesRoot}`,
+        ...missingAssetResources.map((relativePath) => `- ${relativePath}`),
       ].join('\n'),
     );
   }

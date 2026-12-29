@@ -127,7 +127,8 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
     './setup',
     './setup/*',
   ],
-  assets: ['./images', './audio'],
+  // ./brand, ./manifest: static asset entrypoints split from the root barrel (#1967).
+  assets: ['./images', './audio', './brand', './manifest'],
   'ui-core': ['./styles/globals.css', './styles/theme.css'],
   'ui-host-contracts': ['.'],
   'ui-vue-shadcn': [
