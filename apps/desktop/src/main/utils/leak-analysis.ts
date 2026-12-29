@@ -84,6 +84,43 @@ export interface LeakProcessMetric {
   missing?: LeakMissingMetric[];
 }
 
+type Identity = { pid: number; startedAtMs: number; parent: number };
+type Attribution = Pick<LeakProcessMetric, 'category' | 'role' | 'source'>;
+
+/** Retain descendants across reparenting, never transfer ownership to a reused PID. */
+export class LeakProcessTree {
+  private readonly known = new Map<number, Attribution & { startedAtMs: number }>();
+
+  observe<T extends Identity>(rows: T[], items: (Attribution & { pid: number })[]) {
+    const current = new Map(rows.map((row) => [row.pid, row]));
+    for (const { pid, category, role, source } of items) {
+      const row = current.get(pid);
+      if (row) this.known.set(pid, { startedAtMs: row.startedAtMs, category, role, source });
+    }
+    const live = rows.filter((row) => this.known.get(row.pid)?.startedAtMs === row.startedAtMs);
+    for (const parent of live) {
+      for (const child of rows) {
+        if (
+          child.parent !== parent.pid ||
+          child.startedAtMs < parent.startedAtMs ||
+          this.known.get(child.pid)?.startedAtMs === child.startedAtMs
+        )
+          continue;
+        const owner = this.known.get(parent.pid)!;
+        const agent = owner.role === 't3-server' || owner.category === 'external-agent';
+        this.known.set(child.pid, {
+          startedAtMs: child.startedAtMs,
+          category: agent ? 'external-agent' : 'unclassified',
+          role: agent ? 't3-agent' : 'descendant',
+          source: 'os',
+        });
+        live.push(child);
+      }
+    }
+    return live.map((row) => ({ ...row, ...this.known.get(row.pid)! }));
+  }
+}
+
 export interface LeakSample {
   sampledAtMs: number;
   /** 0 = warm-up/cold samples (excluded from trends); >= 1 are comparable cycles. */
@@ -146,8 +183,8 @@ export const DEFAULT_LEAK_ANALYSIS_CONFIG: LeakAnalysisConfig = {
   baselineRounds: 3,
   minRoundsForTrend: 3,
   growthFloorBytes: 16 * 1024 * 1024,
-  sustainedSlopeBytesPerRound: 1024 * 1024,
-  handleGrowthFloor: 128,
+  sustainedSlopeBytesPerRound: 0,
+  handleGrowthFloor: 8,
   activeResourceGrowthFloor: 8,
   strictResourceAllowance: 1,
 };
@@ -162,6 +199,7 @@ export type LeakTrendClassification =
 export interface LeakMemorySeriesResult {
   phase: string;
   category: MemoryProcessCategory;
+  role: string;
   metric: LeakSummedMetric;
   /** Settled value per comparable round, oldest first. */
   values: number[];
@@ -183,6 +221,7 @@ export interface LeakMemorySeriesResult {
 export interface LeakResourceSeriesResult {
   phase: string;
   category: MemoryProcessCategory;
+  role: string;
   metric: LeakResourceMetric;
   values: number[];
   roundsCounted: number;
@@ -267,6 +306,7 @@ export function categoryRoundsByMetric(
   phase: string,
   category: MemoryProcessCategory,
   metric: LeakMetricName,
+  role?: string,
 ) {
   const rounds = new Map<number, LeakSample>();
   for (const sample of samples) {
@@ -275,7 +315,9 @@ export function categoryRoundsByMetric(
   const values: number[] = [];
   let partialCoverageRounds = 0;
   for (const sample of [...rounds.values()].sort((a, b) => a.round - b.round)) {
-    const group = sample.processes.filter((process) => process.category === category);
+    const group = sample.processes.filter(
+      (process) => process.category === category && (!role || process.role === role),
+    );
     if (!group.length) continue;
     if (group.some((process) => !Number.isFinite(process[metric]))) {
       partialCoverageRounds++;
@@ -317,14 +359,14 @@ export function observedActiveResources(samples: LeakSample[], phase: string): s
   return [...names].sort();
 }
 
-/** Categories that appear in comparable samples of a phase, in stable order. */
-export function observedCategories(samples: LeakSample[], phase: string): MemoryProcessCategory[] {
-  const categories = new Set<MemoryProcessCategory>();
+function observedRoles(samples: LeakSample[], phase: string) {
+  const roles = new Map<string, Pick<LeakProcessMetric, 'category' | 'role'>>();
   for (const sample of samples) {
     if (sample.round < 1 || sample.phase !== phase) continue;
-    for (const process of sample.processes) categories.add(process.category);
+    for (const { category, role } of sample.processes)
+      roles.set(category + ':' + role, { category, role });
   }
-  return [...categories].sort();
+  return roles.values();
 }
 
 /** Phase names that carry comparable (round >= 1) samples, in first-seen order. */
@@ -374,7 +416,7 @@ export function classifyMemorySeries(
   } else if (
     medianDeltaBytes !== null &&
     medianDeltaBytes >= alertThresholdBytes &&
-    slopeBytesPerRound >= config.sustainedSlopeBytesPerRound &&
+    slopeBytesPerRound > config.sustainedSlopeBytesPerRound &&
     linearRegressionSlope(tail) > 0
   ) {
     classification = 'sustained-growth';
@@ -479,19 +521,21 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
   const activeResourceSeries: LeakActiveResourceSeriesResult[] = [];
 
   for (const phase of observedComparablePhases(samples)) {
-    for (const category of observedCategories(samples, phase)) {
+    for (const { category, role } of observedRoles(samples, phase)) {
       for (const metric of LEAK_SUMMED_METRICS) {
         const { values, partialCoverageRounds } = categoryRoundsByMetric(
           samples,
           phase,
           category,
           metric,
+          role,
         );
         if (values.length === 0) {
           if (partialCoverageRounds > 0) {
             memorySeries.push({
               phase,
               category,
+              role,
               metric,
               values: [],
               roundsCounted: 0,
@@ -513,6 +557,7 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
         memorySeries.push({
           phase,
           category,
+          role,
           metric,
           values,
           roundsCounted: values.length,
@@ -520,7 +565,7 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
           ...classified,
         });
         if (classified.fail) {
-          failReasons.push(`sustained-growth:${phase}:${category}:${metric}`);
+          failReasons.push(`sustained-growth:${phase}:${role}:${metric}`);
         }
       }
 
@@ -530,6 +575,7 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
           phase,
           category,
           metric,
+          role,
         );
         if (values.length === 0 && partialCoverageRounds === 0) continue;
         const classified = classifyResourceSeries(
@@ -541,6 +587,7 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
         resourceSeries.push({
           phase,
           category,
+          role,
           metric,
           values,
           roundsCounted: values.length,
@@ -548,7 +595,7 @@ export function buildLeakReport(input: BuildLeakReportInput): LeakReport {
           ...classified,
         });
         if (classified.fail) {
-          failReasons.push(`unbounded-resource:${phase}:${category}:${metric}`);
+          failReasons.push(`unbounded-resource:${phase}:${role}:${metric}`);
         }
       }
     }
@@ -778,7 +825,7 @@ export function formatLeakReportMarkdown(report: LeakReport): string {
     );
     for (const entry of memorySeries) {
       lines.push(
-        `| ${entry.phase} | ${entry.category} | ${entry.metric} | ${entry.roundsCounted} | ${formatBytes(entry.noiseRangeBytes)} | ${formatBytes(entry.alertThresholdBytes)} | ${formatBytes(entry.firstThirdMedianBytes)} / ${formatBytes(entry.lastThirdMedianBytes)} | ${formatBytes(entry.medianDeltaBytes)} | ${formatBytes(entry.slopeBytesPerRound)} | ${entry.classification} |`,
+        `| ${entry.phase} | ${entry.role} | ${entry.metric} | ${entry.roundsCounted} | ${formatBytes(entry.noiseRangeBytes)} | ${formatBytes(entry.alertThresholdBytes)} | ${formatBytes(entry.firstThirdMedianBytes)} / ${formatBytes(entry.lastThirdMedianBytes)} | ${formatBytes(entry.medianDeltaBytes)} | ${formatBytes(entry.slopeBytesPerRound)} | ${entry.classification} |`,
       );
     }
     lines.push('');
@@ -795,7 +842,7 @@ export function formatLeakReportMarkdown(report: LeakReport): string {
     );
     for (const entry of resourceSeries) {
       lines.push(
-        `| ${entry.phase} | ${entry.category} | ${entry.metric} | ${entry.roundsCounted} | ${formatNumber(entry.noiseRange)} | ${formatNumber(entry.firstThirdMedian)} / ${formatNumber(entry.lastThirdMedian)} | ${formatNumber(entry.medianDelta)} | ${entry.classification} |`,
+        `| ${entry.phase} | ${entry.role} | ${entry.metric} | ${entry.roundsCounted} | ${formatNumber(entry.noiseRange)} | ${formatNumber(entry.firstThirdMedian)} / ${formatNumber(entry.lastThirdMedian)} | ${formatNumber(entry.medianDelta)} | ${entry.classification} |`,
       );
     }
     lines.push('');

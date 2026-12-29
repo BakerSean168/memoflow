@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LEAK_ANALYSIS_CONFIG,
   LEAK_PHASES,
+  LeakProcessTree,
   activeResourceRounds,
   buildLeakReport,
   categoryRoundsByMetric,
@@ -174,6 +175,32 @@ describe('classifyResourceSeries', () => {
 });
 
 describe('leak sample aggregation', () => {
+  it('tracks orphaned agents without counting reused PIDs after shutdown', () => {
+    const tree = new LeakProcessTree();
+    const server = { pid: 10, parent: 1, startedAtMs: 100 };
+    const agent = { pid: 11, parent: 10, startedAtMs: 200 };
+    const rows = tree.observe(
+      [server, agent],
+      [{ pid: 10, category: 'services', role: 't3-server', source: 'managed' }],
+    );
+    expect(rows[1]?.category).toBe('external-agent');
+    expect(
+      tree.observe([{ ...server, startedAtMs: 300 }, agent], []).map((row) => row.pid),
+    ).toEqual([11]);
+    expect(tree.observe([{ ...agent, startedAtMs: 400 }], [])).toEqual([]);
+  });
+
+  it('does not hide slow growth in a service behind a shrinking sibling', () => {
+    const samples = Array.from({ length: 60 }, (_, round) =>
+      sample(round + 1, 'restore', [
+        { ...mainProcess(80 + round / 2), category: 'services', role: 't3-server' },
+        { ...mainProcess(90 - round / 2), category: 'services', role: 'utility', pid: 20 },
+      ]),
+    );
+    expect(buildLeakReport({ samples, residuals: null }).failReasons).toContain(
+      'sustained-growth:restore:t3-server:privateWorkingSetBytes',
+    );
+  });
   it('sums a category metric per round and keeps the last settled sample', () => {
     const samples = [
       sample(1, LEAK_PHASES.ROUND_START, [mainProcess(120), chatProcess(80), chatProcess(20)]),
