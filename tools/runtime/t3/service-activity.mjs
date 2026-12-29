@@ -49,8 +49,7 @@ export function evaluateServiceActivity(snapshot, context = {}) {
     );
     if (mcpSessions.length > 0) reasons.add('mcp-client-session');
     const activeLinks = pairingLinks.filter(
-      (link) =>
-        link && typeof link === 'object' && !isExpired(link.expiresAt, nowMs),
+      (link) => link && typeof link === 'object' && !isExpired(link.expiresAt, nowMs),
     );
     if (activeLinks.length > 0) reasons.add('pairing-link');
     if (activeLinks.some((link) => link.connectDeviceRequest)) reasons.add('pairing-approval');
@@ -90,7 +89,10 @@ export function evaluateServiceActivity(snapshot, context = {}) {
         reasons.add('active-run');
       }
       if (thread.pendingRuntimeRequest) reasons.add('pending-approval');
-      if (Array.isArray(thread.pendingBackgroundTasks) && thread.pendingBackgroundTasks.length > 0) {
+      if (
+        Array.isArray(thread.pendingBackgroundTasks) &&
+        thread.pendingBackgroundTasks.length > 0
+      ) {
         reasons.add('background-task');
       }
       if (Number.isFinite(thread.runningSubagentCount) && thread.runningSubagentCount > 0) {
@@ -103,10 +105,7 @@ export function evaluateServiceActivity(snapshot, context = {}) {
         Array.isArray(thread.pullRequests) &&
         thread.pullRequests.some(
           (link) =>
-            link &&
-            typeof link === 'object' &&
-            link.watch &&
-            link.source !== 'stack-dismissed',
+            link && typeof link === 'object' && link.watch && link.source !== 'stack-dismissed',
         )
       ) {
         reasons.add('pull-request-watch');
@@ -245,7 +244,9 @@ export async function fetchServiceActivitySnapshot(input) {
     if (shellHead._tag !== 'Some' || shellHead.value.kind !== 'snapshot') {
       return yield* Effect.fail(new Error('Missing T3 shell snapshot'));
     }
-    const archived = yield* session.client[ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot]({});
+    const archived = yield* session.client[ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot](
+      {},
+    );
     const activeThreads = Array.isArray(shellHead.value.snapshot.threads)
       ? shellHead.value.snapshot.threads
       : [];
