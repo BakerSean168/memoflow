@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DesktopLifecyclePreference } from '../../lifecycle/desktop-lifecycle-preference';
 import { RendererEventChannels } from '@memoflow/desktop-contracts';
-import { APP_DISPLAY_NAME } from '@memoflow/assets';
+import { APP_DISPLAY_NAME } from '@memoflow/assets/brand';
 
 // The tray icon resolver depends on packaged asset paths that are not present
 // in a headless test environment; stub it so we exercise TrayManager's own

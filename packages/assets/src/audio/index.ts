@@ -10,16 +10,9 @@ import defaultSoundUrl from './notifications/default.wav';
 import errorSoundUrl from './notifications/error.wav';
 import reminderSoundUrl from './notifications/reminder.wav';
 import successSoundUrl from './notifications/success.wav';
+import { audioAssetPaths } from './paths';
 
-export const audioAssetPaths = {
-  alertSound: './notifications/alert.wav',
-  defaultSound: './notifications/default.wav',
-  errorSound: './notifications/error.wav',
-  reminderSound: './notifications/reminder.wav',
-  successSound: './notifications/success.wav',
-} as const;
-
-export type AudioAssetKey = keyof typeof audioAssetPaths;
+export { audioAssetPaths, type AudioAssetKey } from './paths';
 
 // 通知音效
 export const alertSound = alertSoundUrl;
