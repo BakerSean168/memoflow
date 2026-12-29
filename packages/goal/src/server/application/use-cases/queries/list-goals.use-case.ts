@@ -18,8 +18,11 @@ export class ListGoalsUseCase {
   constructor(private readonly goalRepository: IGoalRepository) {}
 
   async execute(input: ListGoalsQuery): Promise<Result<QueryGoalsRes>> {
+    // List summaries always report key-result counts derived from the loaded
+    // aggregate; `includeKeyResults` only controls whether the response also
+    // exposes the full keyResults detail list.
     const goals = await this.goalRepository.findByIdentityId(input.identityId, {
-      includeChildren: input.includeKeyResults,
+      includeChildren: true,
       status: input.status?.[0],
       systemView: input.systemView,
       labelIdsAll: input.labelIdsAll,

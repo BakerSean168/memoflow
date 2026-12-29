@@ -67,6 +67,24 @@ describe('ListGoalsUseCase', () => {
     expect(result.data.pagination.totalPages).toBe(0);
   });
 
+  it('hydrates key results for summary counts even when detail list is not requested', async () => {
+    const goal1 = createGoalFixture({ id: 'goal-1', name: 'Goal One' });
+    const findByIdentityId = vi.fn().mockResolvedValue([goal1]);
+    const goalRepo = createMockRepo<IGoalRepository>({ findByIdentityId });
+    const useCase = new ListGoalsUseCase(goalRepo);
+
+    const result = await useCase.execute({ identityId: 'identity-1' });
+
+    expect(result.ok).toBe(true);
+    expect(findByIdentityId).toHaveBeenCalledWith('identity-1', {
+      includeChildren: true,
+      systemView: undefined,
+      status: undefined,
+      labelIdsAll: undefined,
+    });
+    expect(goal1.toClientDTO).toHaveBeenCalledWith(false);
+  });
+
   it('should pass filter options to repository', async () => {
     const findByIdentityId = vi.fn().mockResolvedValue([]);
     const goalRepo = createMockRepo<IGoalRepository>({

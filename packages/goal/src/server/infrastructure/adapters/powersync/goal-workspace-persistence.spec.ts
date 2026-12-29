@@ -6,8 +6,10 @@ import { PowerSyncDatabase } from '@powersync/node';
 import { PowerSyncAppSchema } from '@memoflow/powersync-schema';
 import { expect, it } from 'vitest';
 import type { ExecutionContext } from '@memoflow/transport-contracts';
+import { ListGoalFiltersSchema } from '@memoflow/goal-contracts';
 import { GoalId, GoalPolicy } from '../../../domain';
 import { CreateGoalUseCase } from '../../../application/use-cases/commands/create-goal.use-case';
+import { ListGoalsUseCase } from '../../../application/use-cases/queries/list-goals.use-case';
 import { GoalWorkspaceQueryService } from '../../../application/services/goal-workspace-query.service';
 import { createGoalPowerSyncAgentMutations } from './goal-agent-mutations';
 import { GoalPowerSyncRepository } from './goal-powersync.repository';
@@ -94,6 +96,23 @@ it.each(['ui', 'native-goal-create', 'native-panel-save'])(
           knowledgeContextReadPort: { resolveForWorkspace: unavailable },
         });
         expect((await goals.findByIdentityId(identityId)).map((goal) => goal.id)).toContain(goalId);
+        const list = await new ListGoalsUseCase(goals).execute({
+          identityId,
+          ...ListGoalFiltersSchema.parse({}),
+        });
+        expect(list).toMatchObject({
+          ok: true,
+          data: {
+            data: [
+              expect.objectContaining({
+                id: goalId,
+                totalKeyResults: 1,
+                completedKeyResults: 0,
+                keyResults: null,
+              }),
+            ],
+          },
+        });
         const result = await workspace.getWorkspace(identityId, goalId);
         expect(result).toMatchObject({
           ok: true,
