@@ -921,6 +921,8 @@ export function createViews(
     show,
     destroy,
     canReclaimAll,
+    /** True while any native T3 page still exists (shown, hidden or loading). */
+    hasPages: () => !disposed && states.size > 0,
     /** Rejects only while a re-authentication is backing off or exhausted. */
     get authFailure() {
       return authFailure !== undefined && reauthExhausted() ? authFailure : undefined;
@@ -939,6 +941,8 @@ export interface T3ProfileIpcOptions {
 export interface T3ProfileIpcController {
   /** True when all loaded T3 pages can be released without losing draft/approval/upload state. */
   canHibernate(): Promise<boolean>;
+  /** True while a T3 page view is attached or loading; an active service user. */
+  hasActiveViews(): boolean;
 }
 
 export function registerT3ProfileIpc(
@@ -1059,6 +1063,9 @@ export function registerT3ProfileIpc(
     async canHibernate() {
       if (!views || views.disposed) return true;
       return views.canReclaimAll();
+    },
+    hasActiveViews() {
+      return !!views && views.hasPages();
     },
   };
 }
