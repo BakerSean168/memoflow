@@ -46,6 +46,15 @@ const audio = new Audio(successSound);
 audio.play();
 ```
 
+### 主进程使用路径清单与品牌常量
+
+Electron 主进程只需要文件系统相对路径和品牌常量时，使用不导入二进制资源的入口，避免图片与音频被内联进主进程包：
+
+```typescript
+import { assetManifest } from '@memoflow/assets/manifest';
+import { APP_DISPLAY_NAME } from '@memoflow/assets/brand';
+```
+
 ### 初始化应用图标
 
 ```typescript

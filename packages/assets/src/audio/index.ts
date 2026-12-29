@@ -10,7 +10,6 @@ import defaultSoundUrl from './notifications/default.wav';
 import errorSoundUrl from './notifications/error.wav';
 import reminderSoundUrl from './notifications/reminder.wav';
 import successSoundUrl from './notifications/success.wav';
-import { audioAssetPaths } from './paths';
 
 export { audioAssetPaths, type AudioAssetKey } from './paths';
 

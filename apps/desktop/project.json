@@ -29,15 +29,15 @@
       "defaultConfiguration": "production",
       "dependsOn": ["^build", "assets:build"],
       "options": {
-        "command": "node ./scripts/verify-build-toolchain.mjs && vite build",
+        "command": "node ./scripts/verify-build-toolchain.mjs && vite build && node ./scripts/verify-main-bundle-assets.mjs",
         "cwd": "apps/desktop"
       },
       "configurations": {
         "development": {
-          "command": "node ./scripts/verify-build-toolchain.mjs && vite build --mode development"
+          "command": "node ./scripts/verify-build-toolchain.mjs && vite build --mode development && node ./scripts/verify-main-bundle-assets.mjs"
         },
         "production": {
-          "command": "node ./scripts/verify-build-toolchain.mjs && vite build --mode production"
+          "command": "node ./scripts/verify-build-toolchain.mjs && vite build --mode production && node ./scripts/verify-main-bundle-assets.mjs"
         }
       }
     },
