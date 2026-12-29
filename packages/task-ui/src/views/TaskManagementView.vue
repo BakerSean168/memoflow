@@ -306,21 +306,28 @@ const router = useRouter();
 const { t } = useI18n();
 const nativeSurface = taskHost.useTaskNativeSurfaceRegistration();
 let unregisterSession: (() => void) | null = null;
-let surfaceActive = true;
+const surfaceActive = ref(true);
+let goalScopeStale = false;
 function handleSessionChange(session: TaskNativeEditSession | null) {
   unregisterSession?.();
   unregisterSession =
-    session && surfaceActive ? (nativeSurface?.register(route.fullPath, session) ?? null) : null;
+    session && surfaceActive.value
+      ? (nativeSurface?.register(route.fullPath, session) ?? null)
+      : null;
 }
 onActivated(() => {
-  surfaceActive = true;
+  surfaceActive.value = true;
+  if (goalScopeStale) {
+    goalScopeStale = false;
+    void resolveGoalScopeLabel();
+  }
 });
 onDeactivated(() => {
-  surfaceActive = false;
+  surfaceActive.value = false;
   handleSessionChange(null);
 });
 onBeforeUnmount(() => {
-  surfaceActive = false;
+  surfaceActive.value = false;
   handleSessionChange(null);
 });
 const fullCreateDirty = ref(false);
@@ -396,7 +403,7 @@ const {
   refetch: refetchTemplates,
 } = useTaskPlanListQuery({
   params: taskListParams,
-  enabled: () => activeSurface.value === 'plans',
+  enabled: () => surfaceActive.value && activeSurface.value === 'plans',
 });
 const { createPlanSafe, abandonPlanSafe, deletePlanSafe, isSaving } = useTaskPlanMutations();
 taskHost.usePanelSurfaceStatus(
@@ -647,8 +654,9 @@ function goalNameForPlan(planId: string): string | undefined {
 }
 
 watch(
-  templateById,
-  (map) => {
+  [templateById, surfaceActive],
+  ([map, active]) => {
+    if (!active) return;
     const missingIds: string[] = [];
     for (const template of map.values()) {
       const goalId = template.goalBinding?.goalId;
@@ -789,7 +797,15 @@ watch(
 
 watch(resolveIdentityScope, () => {
   selectedOccurrence.value = null;
+  requestedGoalIds.clear();
+  goalNameById.value = {};
   planPage.value = 1;
+  if (!surfaceActive.value) {
+    scopedGoalName.value = null;
+    scopedKeyResultTitle.value = null;
+    goalScopeStale = true;
+    return;
+  }
   void resolveGoalScopeLabel();
   if (activeSurface.value === 'today') void loadTodayOccurrences();
 });
@@ -803,7 +819,7 @@ watch(
   async (dialog, previousDialog) => {
     // Cached Task owners must not consume another tab's dialog query or clear its draft.
     await nextTick();
-    if (!surfaceActive) return;
+    if (!surfaceActive.value) return;
     showQuickTaskDialog.value = dialog === 'quick-task';
     // Only this query's full-editor transition owns its close. A create-and-bind
     // command can open the ordinary editor while the route update is settling.

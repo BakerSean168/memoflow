@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed, onActivated, onDeactivated, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { TaskPlanClientDTO } from '@memoflow/task-contracts';
 import { unwrap } from '@memoflow/transport-contracts/result';
@@ -43,13 +43,32 @@ export function useTaskToday(isActive: () => boolean = () => true) {
 
   // Every mounted Today list must move to the new day key along with the
   // badge. Management also uses this clock to regroup rows as they fall due.
-  const tick = setInterval(() => {
+  let active = true;
+  let timeChanged = false;
+  function updateClock(resuming = false) {
     const previous = now.value;
     now.value = Date.now();
-    if (isActive() && !taskHost.isSameDayMs(previous, now.value)) void load(true);
-  }, 60_000);
+    if (!isActive()) return;
+    const force = timeChanged || !taskHost.isSameDayMs(previous, now.value);
+    timeChanged = false;
+    // Reconcile missed invalidations and patches through the warm range on return.
+    if (force || resuming) void load(force);
+  }
+  let tick = setInterval(updateClock, 60_000);
+  onDeactivated(() => {
+    active = false;
+    clearInterval(tick);
+    ++requestGeneration;
+  });
+  onActivated(() => {
+    if (active) return;
+    active = true;
+    tick = setInterval(updateClock, 60_000);
+    updateClock(true);
+  });
   watch(taskHost.productTimeRevision, () => {
-    if (isActive()) void load(true);
+    timeChanged = true;
+    if (active) updateClock();
   });
 
   watch(resolveIdentityScope, () => {
@@ -61,7 +80,13 @@ export function useTaskToday(isActive: () => boolean = () => true) {
   });
   onScopeDispose(
     runtime.dispatcher.subscribe(({ target, identityScope }) => {
-      if (target === 'task-occurrence' && identityScope === resolveIdentityScope()) void load();
+      if (
+        active &&
+        isActive() &&
+        target === 'task-occurrence' &&
+        identityScope === resolveIdentityScope()
+      )
+        void load();
     }),
   );
   onScopeDispose(() => {
@@ -103,7 +128,7 @@ export function useTaskToday(isActive: () => boolean = () => true) {
   // A Planner drag can add an occurrence without a new Today fetch. Load
   // newly referenced details through their normal cache keys for mounted lists.
   watch([instances, detailsLoading], ([rows, loading]) => {
-    if (loading || detailsError.value || !isActive()) return;
+    if (!active || loading || detailsError.value || !isActive()) return;
     if (rows.some((row) => !requestedPlans.has(String(row.planId)))) void load();
   });
 

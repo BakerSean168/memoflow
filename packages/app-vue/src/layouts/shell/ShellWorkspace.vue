@@ -5,11 +5,19 @@ import {
   defineComponent,
   inject,
   provide,
+  shallowReactive,
+  unref,
   watch,
   type Component,
   type PropType,
   type VNode,
 } from 'vue';
+import {
+  routeLocationKey,
+  routerViewLocationKey,
+  viewDepthKey,
+  type RouteLocationNormalizedLoaded,
+} from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Button, Dialog, MotionConfig } from '@memoflow/ui-vue-shadcn';
 import type { ProfileSummary, DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
@@ -19,6 +27,7 @@ import { Settings } from '@lucide/vue';
 import type { BusinessTab, ShellLayout, ShellModule } from './useAppShellStore';
 import { MAX_BUSINESS_TABS } from './useAppShellStore';
 import { isStandaloneSettingsPath } from './shell-scene';
+import { moduleForPath } from './useShellRouterSync';
 import { BUSINESS_HARD_MIN } from './panel-geometry';
 import type { WindowHeaderCapsule } from './window-header-capsule';
 import WindowHeader from './WindowHeader.vue';
@@ -138,6 +147,14 @@ defineSlots<{
 
 const { t } = useI18n();
 
+// While the limit dialog is pending, the URL has changed but the new business
+// view has no tab yet. Only independent surfaces can mount outside KeepAlive.
+function isIndependentView(route: RouteLocationNormalizedLoaded) {
+  if (isStandaloneSettingsPath(route.path)) return false;
+  if (route.meta.shellPluginTab) return false;
+  return route.meta.shellSurface === 'business' || !moduleForPath(route.path);
+}
+
 /** 每个业务 Tab 一个 KeepAlive 作用域：经 BusinessTabIdKey 提供当前 Tab id。 */
 const tabScopes = new Map<string, Component>();
 watch(
@@ -154,9 +171,25 @@ function tabScope(id: string): Component {
       props: {
         view: { type: Object as PropType<VNode>, required: true },
         viewKey: { type: String, required: true },
+        location: { type: Object as PropType<RouteLocationNormalizedLoaded>, required: true },
       },
       setup(props) {
         provide(BusinessTabIdKey, id);
+        // Both useRoute() and nested RouterViews must follow this tab. The
+        // outer RouterView skips componentless records (e.g. the Tasks parent),
+        // so its live depth can also change when another tab takes focus.
+        const location = shallowReactive({ ...props.location });
+        watch(
+          () => props.location,
+          (next) => Object.assign(location, next),
+          { flush: 'sync' },
+        );
+        provide(routeLocationKey, location);
+        provide(
+          routerViewLocationKey,
+          computed(() => props.location),
+        );
+        provide(viewDepthKey, unref(inject(viewDepthKey, 0)));
         // Cached views keep the last rendered route VNode and its key. Do not
         // close over the global route in a slot invoked by an inactive scope.
         return () => cloneVNode(props.view, { key: props.viewKey });
@@ -342,19 +375,20 @@ function tabScope(id: string): Component {
                 </template>
 
                 <PanelErrorBoundary :reset-key="activeTabId">
-                  <router-view v-slot="{ Component }">
+                  <router-view v-slot="{ Component, route }">
                     <KeepAlive :max="MAX_BUSINESS_TABS" :include="keepAliveInclude">
                       <component
                         :is="tabScope(renderedTabId)"
                         v-if="Component && renderedTabId"
                         :key="renderedTabId"
                         :view="Component"
-                        :view-key="resolvePanelRouteIdentity($route.matched, $route.fullPath)"
+                        :location="route"
+                        :view-key="resolvePanelRouteIdentity(route.matched, route.fullPath)"
                       />
                     </KeepAlive>
                     <component
                       :is="Component"
-                      v-if="Component && !renderedTabId && !isStandaloneSettingsPath($route.path)"
+                      v-if="Component && !renderedTabId && isIndependentView(route)"
                       :key="$route.fullPath"
                     />
                   </router-view>

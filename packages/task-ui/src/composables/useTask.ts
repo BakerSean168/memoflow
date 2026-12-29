@@ -8,7 +8,7 @@
  * await 收敛，保留命令式语义。
  */
 
-import { computed, ref } from 'vue';
+import { computed, onActivated, onDeactivated, ref } from 'vue';
 import { useTaskStore } from '../stores/task-store';
 import { useTaskOccurrences } from './useTaskOccurrences';
 import { useTaskPlanListQuery } from './useTaskPlanListQuery';
@@ -26,9 +26,16 @@ export function useTask() {
   // avoidable default `limit:20` fetch fires before a consumer supplies its own params.
   // P2-4：默认 list query 保持禁用，直到 `fetchTemplates` 被调用，避免提前发起默认 limit:20 请求。
   const listRequested = ref(false);
+  const active = ref(true);
+  onDeactivated(() => {
+    active.value = false;
+  });
+  onActivated(() => {
+    active.value = true;
+  });
   const templateList = useTaskPlanListQuery({
     params: listParams,
-    enabled: listRequested,
+    enabled: () => active.value && listRequested.value,
   });
   const instanceOps = useTaskOccurrences();
 

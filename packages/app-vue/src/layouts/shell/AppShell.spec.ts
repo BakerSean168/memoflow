@@ -4,8 +4,8 @@ import { createAccountUiHost } from '../../di/account-ui-host';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createI18n } from 'vue-i18n';
-import { createMemoryHistory, createRouter, useRoute } from 'vue-router';
-import { defineComponent, h, nextTick, onMounted, ref } from 'vue';
+import { createMemoryHistory, createRouter, RouterView, useRoute } from 'vue-router';
+import { defineComponent, h, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ACCOUNT_SERVICE_KEY, DESKTOP_UPDATE_SERVICE_KEY } from '../../di/keys';
 import type { DesktopUpdateService } from '../../di/types';
@@ -25,6 +25,12 @@ import { ACCOUNT_UI_HOST_KEY } from '@memoflow/account-ui/host';
 installShellTestCleanup();
 const notificationHost = createNotificationUiHost();
 const accountHost = createAccountUiHost();
+
+const confirmTabLimit = vi.hoisted(() => vi.fn());
+vi.mock('@memoflow/ui-vue-shadcn', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@memoflow/ui-vue-shadcn')>()),
+  useConfirm: confirmTabLimit,
+}));
 
 vi.mock('@memoflow/notification-ui', async (importOriginal) => {
   const { ref: vueRef } = await import('vue');
@@ -161,6 +167,7 @@ const GoalObjectProbe = defineComponent({
     const id = String(useRoute().params.id);
     const title = ref<string | null>(null);
     objectTitles.set(id, title);
+    onUnmounted(() => objectTitles.delete(id));
     useTabObjectTitle(title);
     return () => h('input', { 'data-testid': 'goal-object-draft', 'data-goal-id': id });
   },
@@ -272,6 +279,17 @@ async function mountShell(
       { path: '/goals', component: GoalRouteProbe },
       { path: '/goals/:id', component: GoalObjectProbe },
       {
+        path: '/goals/nested',
+        component: { render: () => h(RouterView) },
+        children: [{ path: ':id', component: GoalObjectProbe }],
+      },
+      {
+        path: '/tasks',
+        children: [
+          { path: '', component: { render: () => h('div', { 'data-testid': 'task-probe' }) } },
+        ],
+      },
+      {
         path: '/settings',
         // No named `settings` view: the route is only a dialog deep link now.
         component: { render: () => null },
@@ -316,6 +334,83 @@ describe('AppShell right-panel integration', () => {
     });
     goalRouteMountCount = 0;
     objectTitles.clear();
+  });
+
+  it('retains the nested leaf and its scroll position across different route depths', async () => {
+    const { wrapper, router } = await mountShell('/goals/nested/one');
+    const input = wrapper.get<HTMLInputElement>('[data-testid="goal-object-draft"]');
+    await input.setValue('unsaved');
+    input.element.scrollLeft = 24;
+    const original = objectTitles.get('one');
+    await router.push('/tasks');
+    await flushPromises();
+    expect(objectTitles.get('one')).toBe(original);
+    await router.push('/goals/nested/one');
+    await flushPromises();
+    const returned = wrapper.get<HTMLInputElement>('[data-testid="goal-object-draft"]');
+    expect(returned.element).toBe(input.element);
+    expect(returned.element.value).toBe('unsaved');
+    expect(returned.element.scrollLeft).toBe(24);
+    wrapper.unmount();
+  });
+
+  it('prunes only the confirmed eviction and gives the reopened route a fresh scope', async () => {
+    const { wrapper, router, store } = await mountShell('/goals/0');
+    const open = (route: string) =>
+      store.openTab({
+        module: 'goal',
+        route,
+        title: 'Goals',
+        intent: 'deeplink',
+      });
+    const draft = () => wrapper.get<HTMLInputElement>('[data-testid="goal-object-draft"]');
+    await draft().setValue('original');
+    for (let i = 1; i < MAX_BUSINESS_TABS; i++) {
+      const route = '/goals/' + i;
+      open(route);
+      await router.push(route);
+      await flushPromises();
+    }
+    await draft().setValue('survives');
+    const survivor = router.currentRoute.value.fullPath;
+    confirmTabLimit.mockResolvedValueOnce(false);
+    await router.push('/tasks');
+    await flushPromises();
+    expect(router.currentRoute.value.fullPath).toBe(survivor);
+    expect(draft().element.value).toBe('survives');
+    let confirm!: (accepted: boolean) => void;
+    confirmTabLimit.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        confirm = resolve;
+      }),
+    );
+    await router.push('/tasks');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="task-probe"]').exists()).toBe(false);
+    expect(objectTitles.size).toBe(MAX_BUSINESS_TABS);
+    const oldTitle = objectTitles.get('0')!;
+    confirm(true);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="task-probe"]').exists()).toBe(true);
+    expect(objectTitles.has('0')).toBe(false);
+    expect(objectTitles.size).toBe(MAX_BUSINESS_TABS - 1);
+    await router.push(survivor);
+    await flushPromises();
+    store.closeTab(store.tabs.find((tab) => tab.route === '/tasks')!.id);
+    await nextTick();
+    open('/goals/0');
+    await router.push('/goals/0');
+    await flushPromises();
+    oldTitle.value = 'late title';
+    await nextTick();
+    expect(store.activeTab?.title).not.toBe('late title');
+    expect(draft().element.value).toBe('');
+    expect(objectTitles.size).toBe(MAX_BUSINESS_TABS);
+    await router.push(survivor);
+    await flushPromises();
+    expect(draft().element.value).toBe('survives');
+    wrapper.unmount();
+    expect(objectTitles.size).toBe(0);
   });
 
   it('keeps thirteen object tabs, scopes late titles, and preserves each draft on return', async () => {
