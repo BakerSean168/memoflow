@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createI18n } from 'vue-i18n';
 import { describe, expect, it, vi } from 'vitest';
 import { fail, ok } from '@memoflow/transport-contracts/result';
-import type { DesktopPerformanceService } from '@memoflow/app-vue/di';
+import type { DesktopPerformanceService } from '../../di/types';
 import {
   resolveMemoryPolicyTimings,
   type DesktopPerformanceSnapshot,
