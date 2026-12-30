@@ -5,6 +5,10 @@ const netFetch = vi.fn();
 vi.mock('electron', () => ({
   net: { fetch: (...args: unknown[]) => netFetch(...args) },
   protocol: { registerSchemesAsPrivileged: vi.fn() },
+  safeStorage: {
+    decryptStringAsync: vi.fn(async () => ({ result: '{}', shouldReEncrypt: false })),
+  },
+  app: { getPath: vi.fn(() => '/mock/path') },
 }));
 
 import {
@@ -81,7 +85,10 @@ describe('T3 stable frontend origin (#1984)', () => {
     netFetch.mockResolvedValueOnce(
       new Response('<html></html>', {
         status: 200,
-        headers: { 'content-type': 'text/html', 'content-security-policy': "frame-ancestors 'none'" },
+        headers: {
+          'content-type': 'text/html',
+          'content-security-policy': "frame-ancestors 'none'",
+        },
       }),
     );
     const response = await handler(new Request('memoflow-t3://app/settings/providers'));
@@ -104,6 +111,22 @@ describe('T3 stable frontend origin (#1984)', () => {
     expect((await handler(new Request('memoflow-t3://app/', { method: 'POST' }))).status).toBe(405);
     expect((await handler(new Request('memoflow-t3://app/api/auth/session'))).status).toBe(404);
     expect(netFetch).not.toHaveBeenCalled();
+  });
+
+  it('tracks the backend port on every later request instead of the load-time URL', async () => {
+    const session = fakeSession();
+    let port = 4001;
+    bindT3StableOrigin(session as never, { httpBaseUrl: () => 'http://127.0.0.1:' + port });
+    const handler = session.handler()!;
+    netFetch.mockResolvedValueOnce(new Response('<html></html>', { status: 200 }));
+    await handler(new Request('memoflow-t3://app/settings/providers'));
+    port = 4099;
+    netFetch.mockResolvedValueOnce(new Response('<html></html>', { status: 200 }));
+    await handler(new Request('memoflow-t3://app/'));
+    expect(netFetch.mock.calls.map(([url]) => url)).toEqual([
+      'http://127.0.0.1:4001/settings/providers',
+      'http://127.0.0.1:4099/',
+    ]);
   });
 
   it('returns 502 when the backend is unreachable', async () => {

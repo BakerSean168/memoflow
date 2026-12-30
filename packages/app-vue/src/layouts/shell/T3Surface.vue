@@ -3,6 +3,8 @@ import { computed, inject, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { LoaderCircle } from '@lucide/vue';
 import { Button } from '@memoflow/ui-vue-shadcn';
 import { AIChannels } from '@memoflow/desktop-contracts';
+import { useI18n } from 'vue-i18n';
+import { toast } from 'vue-sonner';
 import { DESKTOP_ACCESS_SNAPSHOT_KEY, DESKTOP_BRIDGE_KEY } from '../../di/keys';
 
 const props = defineProps<{
@@ -12,6 +14,7 @@ const props = defineProps<{
 }>();
 const access = inject(DESKTOP_ACCESS_SNAPSHOT_KEY, null);
 const bridge = inject(DESKTOP_BRIDGE_KEY, null);
+const { t } = useI18n();
 const slot = ref<HTMLElement>();
 const failure = ref('');
 const ready = ref(false);
@@ -119,12 +122,18 @@ function publish() {
       const reply = result as {
         ok?: boolean;
         error?: { code?: string; stage?: string };
+        notice?: { code?: string };
       };
       snapshot.value = '';
       if (reply?.ok) {
         ready.value = true;
         attempts = 0;
         failure.value = '';
+        // One-time upgrade notice from the main process (#1984): the T3 page
+        // moved to a stable origin, so remote environments need one fresh
+        // pairing. The backend/catalog and local chats are unaffected.
+        if (reply.notice?.code === 'T3_ORIGIN_REPAIRED')
+          toast.info(t('shell.aiView.stableOriginNotice'));
         return;
       }
       const error = reply?.error;

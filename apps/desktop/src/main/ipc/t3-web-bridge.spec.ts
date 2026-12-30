@@ -99,6 +99,27 @@ describe('T3 Web capabilities', () => {
     await expect(invoke('getConnectionCatalog')).rejects.toThrow('T3 storage unavailable');
     expect(await invoke('setClientSettings', { language: 'zh' })).toBe(true);
   });
+  it('keeps the origin marker per partition and isolates a same-port restart from other partitions', async () => {
+    const first = await fixture(undefined, { stableOrigin: true });
+    expect(await first.invoke('setClientSettings', { language: 'zh' })).toBe(true);
+    await expect(
+      first.invoke('getLocalEnvironmentBearerToken', undefined, first.frame),
+    ).resolves.toBe('bearer-token');
+    // Restarting on the very same backend port reuses the same partition; the
+    // other Profile's partition stays separate (settings and catalog do not leak).
+    const samePort = await fixture(first.storagePath, { stableOrigin: true });
+    expect(await samePort.invoke('getClientSettings')).toEqual({ language: 'zh' });
+    const other = await fixture(undefined, { stableOrigin: true });
+    expect(await other.invoke('getClientSettings')).toBeNull();
+    expect(await other.invoke('getConnectionCatalog')).toBeNull();
+  });
+
+  it('keeps the legacy loopback origin working through the bridge for its last load', async () => {
+    const { invoke } = await fixture();
+    expect(await invoke('getLocalEnvironmentBearerToken')).toBe('bearer-token');
+    expect(await invoke('refreshSession')).toBe(true);
+  });
+
   it('keeps settings and protected catalogs in the owning partition across view recreation', async () => {
     const first = await fixture();
     const raw = JSON.stringify({ credentials: ['test-only'] });

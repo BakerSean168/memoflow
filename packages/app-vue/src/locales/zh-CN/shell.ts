@@ -208,6 +208,10 @@ export default {
   systemNotice: {
     trayUnavailable: '系统托盘不可用。关闭窗口将退出 MemoFlow，后台提醒将停止。',
   },
+  aiView: {
+    stableOriginNotice:
+      'AI 页面已迁移到稳定来源，此前连接过的远程环境需要重新配对一次；本地聊天、后端服务和已保存的连接列表都不受影响。',
+  },
   composer: {
     placeholder: '给知行 AI 发消息…',
     send: '发送',

@@ -3,8 +3,11 @@ import { bindT3Web, hasSecureCatalog } from './t3-web-bridge';
 import {
   bindT3StableOrigin,
   isStableOriginUrl,
+  reviewT3Origin,
   T3_STABLE_ORIGIN,
   T3_STABLE_URL,
+  type T3OriginRepair,
+  type T3StableViewNotice,
 } from './t3-stable-origin';
 import { workspaceWindows, tabKey } from '../runtime/t3-workspace-tabs';
 import path from 'node:path';
@@ -287,6 +290,9 @@ export function createViews(
   let active: Electron.WebContents | undefined;
   let cancelPopup: (() => void) | undefined;
   let authFailure: Layout['surface'] | undefined;
+  // One-time upgrade notices for pages opened on a partition that moved from
+  // the loopback HTTP origin to the stable scheme (#1984), per surface.
+  const originNotices = new Map<Surface, () => Promise<void>>();
   let reauthInFlight: Deferred<void> | undefined;
   let reauthTimer: ReturnType<typeof setTimeout> | undefined;
   let reauthAttempts = 0;
@@ -690,6 +696,7 @@ export function createViews(
       state = undefined;
     }
     let page = state?.view;
+    let pendingOrigin: T3OriginRepair | null = null;
     if (page && state) {
       clearReclaimTimer(state);
       state.loading = true;
@@ -763,6 +770,14 @@ export function createViews(
           bindT3StableOrigin(web.session, { httpBaseUrl: () => connection.httpBaseUrl }),
         );
       }
+      // A new page on a partition from before the stable origin (#1984): its
+      // encrypted catalog survives, but the DPoP key in the old loopback
+      // origin's IndexedDB does not. Surface a one-time re-pairing notice
+      // instead of letting the remote environment fail silently. The marker is
+      // committed only once the notice has been placed on a successful reply.
+      pendingOrigin = web.session?.storagePath
+        ? await reviewT3Origin(web.session.storagePath)
+        : null;
       web.setWindowOpenHandler(({ url, postBody }) => {
         if (postBody || !isActive(web)) return { action: 'deny' };
         if (url !== 'about:blank' && url !== '') {
@@ -928,6 +943,9 @@ export function createViews(
       if (!disposed) closePage(surface, page);
       throw new Error('T3 view closed during startup');
     }
+    // The notice stays pending until a successful reply consumes it, so a page
+    // recreated within the same view (reclaim/crash) does not lose it.
+    if (!disposed && pendingOrigin?.notice) originNotices.set(surface, pendingOrigin.commit);
     return page;
   }
   function show(
@@ -995,6 +1013,20 @@ export function createViews(
     /** Rejects only while a re-authentication is backing off or exhausted. */
     get authFailure() {
       return authFailure !== undefined && reauthExhausted() ? authFailure : undefined;
+    },
+    /**
+     * Consume the one-time notice for a surface (#1984). The origin marker is
+     * committed here, so a notice is only ever shown once: a view that never
+     * produced a reply leaves the partition unmarked and the notice pending, a
+     * second show of the same surface within this view sees nothing.
+     */
+    takeOriginNotice(surface: Layout['surface']): T3StableViewNotice | undefined {
+      if (disposed) return undefined;
+      const commit = originNotices.get(surface);
+      if (!commit) return undefined;
+      originNotices.delete(surface);
+      void commit();
+      return { code: 'T3_ORIGIN_REPAIRED' };
     },
     get disposed() {
       return disposed;
@@ -1123,7 +1155,12 @@ export function registerT3ProfileIpc(
       if (outcome === 'failed') {
         return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面', stage });
       }
-      return ok(null);
+      // Additive, one-time upgrade notice: older renderers ignore the extra
+      // field, newer ones show the explicit re-pairing guidance (#1984).
+      const notice = target.takeOriginNotice(surface);
+      const reply = ok(null) as { ok: true; data: null; notice?: T3StableViewNotice };
+      if (notice) reply.notice = notice;
+      return reply;
     } catch {
       return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面', stage });
     }

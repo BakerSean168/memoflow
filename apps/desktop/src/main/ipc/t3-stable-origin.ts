@@ -1,4 +1,7 @@
-import { net, protocol, type Session } from 'electron';
+import { net, protocol, safeStorage, type Session } from 'electron';
+import { readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { publishAtomicFile } from '../profile/profile-durable-file';
 
 /**
  * Stable frontend origin for the built-in T3 page (#1984).
@@ -117,4 +120,110 @@ export function bindT3StableOrigin(session: Session, host: T3StableOriginHost): 
       // Already unbound.
     }
   };
+}
+
+/**
+ * One-time notice returned with the T3 view result when the Profile predates
+ * the stable frontend origin (#1984). The page now runs on `memoflow-t3://app`,
+ * so a DPoP private key that lived in the old loopback origin's IndexedDB
+ * (non-extractable, so it cannot be moved) is replaced by a new one at the new
+ * origin: the encrypted catalog (`t3-catalog.enc`) is unchanged and the local
+ * backend is unaffected, but every remote environment has to be paired once
+ * more.
+ */
+export interface T3StableViewNotice {
+  code: 'T3_ORIGIN_REPAIRED';
+}
+
+/** Marker recorded per T3 partition with the frontend origin that owns its client state. */
+export interface T3OriginMarker {
+  origin: string;
+}
+
+const ORIGIN_MARKER_FILE = 't3-frontend-origin.json';
+const CATALOG_FILE = 't3-catalog.enc';
+const MAX_CATALOG_BYTES = 4 * 1024 * 1024 * 2;
+
+function markerFile(root: string) {
+  return path.join(root, ORIGIN_MARKER_FILE);
+}
+
+/**
+ * True when the partition already holds Chromium state from an older build.
+ * Those builds served the page from the loopback HTTP origin, so a missing
+ * marker on a populated partition is exactly the pre-stable-origin Profile.
+ */
+async function hasPartitionState(root: string): Promise<boolean> {
+  const files = await readdir(root).catch(() => [] as string[]);
+  if (files.some((name) => /^leveldb$/i.test(name) || /^cookies/i.test(name))) return true;
+  if (!files.some((name) => /^indexeddb$/i.test(name))) return false;
+  const entries = await readdir(path.join(root, 'IndexedDB')).catch(() => [] as string[]);
+  return entries.length > 0;
+}
+
+/** The encrypted catalog is origin-independent; only a readable one means a profile worth keeping. */
+async function hasStoredCatalog(root: string): Promise<boolean> {
+  try {
+    const data = await readFile(path.join(root, CATALOG_FILE));
+    if (data.byteLength === 0 || data.byteLength > MAX_CATALOG_BYTES) return false;
+    await safeStorage.decryptStringAsync(data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Partitions already diagnosed in this process; a page recreated inside a view keeps the pending notice. */
+const diagnosed = new Set<string>();
+
+export interface T3OriginRepair {
+  /** Present only on the first view of a partition upgraded from the old HTTP origin. */
+  notice?: T3StableViewNotice;
+  /** Write the marker for this partition's current origin (idempotent). */
+  commit(): Promise<void>;
+}
+
+function writeOriginMarker(root: string) {
+  return publishAtomicFile({
+    filename: markerFile(root),
+    data: JSON.stringify({ origin: T3_STABLE_ORIGIN } satisfies T3OriginMarker) + '\n',
+    directoryMode: 0o700,
+    fileMode: 0o600,
+  }).catch(() => undefined);
+}
+
+/**
+ * Detect and repair the frontend-origin record for one T3 partition (#1984).
+ *
+ * The catalog is origin-independent, so it survives the move; only the DPoP
+ * key in IndexedDB is lost. An existing catalog is therefore never deleted or
+ * rewritten here, and the notice tells the page to guide a fresh pairing
+ * instead of silently failing. Returns `null` until the partition's storage
+ * path is known.
+ */
+export async function reviewT3Origin(
+  storagePath: string | undefined,
+): Promise<T3OriginRepair | null> {
+  if (!storagePath) return null;
+  const commit = async () => {
+    await writeOriginMarker(storagePath);
+  };
+  try {
+    const marker = JSON.parse(
+      await readFile(markerFile(storagePath), 'utf8'),
+    ) as Partial<T3OriginMarker>;
+    if (marker.origin === T3_STABLE_ORIGIN) return { commit };
+  } catch {
+    // No marker yet (or unreadable): inspect what the partition holds.
+  }
+  const migrated = await hasPartitionState(storagePath);
+  if (!migrated) return { commit };
+  const catalog = await hasStoredCatalog(storagePath);
+  if (!catalog) return { commit };
+  // The first page created on a pre-stable-origin partition now diagnoses the
+  // upgrade; it may be recreated within the same view, so the notice stays
+  // until a successful reply consumes it.
+  if (diagnosed.has(storagePath)) return { commit };
+  diagnosed.add(storagePath);
+  return { notice: { code: 'T3_ORIGIN_REPAIRED' }, commit };
 }
