@@ -293,7 +293,7 @@ onBeforeUnmount(() => {
       <SheetContent
         :close-label="t('common.close')"
         side="left"
-        class="w-[min(20rem,88vw)] border-r border-sidebar-border bg-sidebar p-0"
+        class="w-[min(20rem,88vw)] border-r border-sidebar-border bg-sidebar p-0 pt-safe pb-safe"
         data-testid="settings-navigation-drawer"
       >
         <SheetTitle class="sr-only">{{ t('setting.title') }}</SheetTitle>

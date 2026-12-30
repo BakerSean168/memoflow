@@ -58,7 +58,7 @@
     <SheetContent
       :close-label="t('common.close')"
       side="right"
-      class="flex h-full w-full max-w-sm flex-col gap-0 overflow-hidden p-0"
+      class="flex h-full w-full max-w-sm flex-col gap-0 overflow-hidden p-0 pt-safe pb-safe"
       data-testid="planner-day-sheet"
     >
       <SheetHeader class="shrink-0 border-b border-[hsl(var(--border-subtle))] px-5 py-4 text-left">
