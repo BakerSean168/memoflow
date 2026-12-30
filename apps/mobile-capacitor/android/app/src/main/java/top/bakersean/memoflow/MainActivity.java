@@ -8,9 +8,6 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        registerPlugin(MobileLanPlugin.class);
-        registerPlugin(MobileT3SocketPlugin.class);
-        registerPlugin(MobileT3WebViewPlugin.class);
         registerPlugin(MobileNotificationPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);

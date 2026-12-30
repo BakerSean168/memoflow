@@ -59,11 +59,7 @@ const violations = [];
 
 // Self-built plugins are registered directly in MainActivity instead of via
 // capacitor.plugins.json / Gradle module wiring.
-const EXPECTED_SELF_REGISTERED_PLUGINS = [
-  'MobileLanPlugin',
-  'MobileT3SocketPlugin',
-  'MobileNotificationPlugin',
-];
+const EXPECTED_SELF_REGISTERED_PLUGINS = ['MobileNotificationPlugin'];
 const mainActivityPath = path.join(
   APP_DIR,
   'android',

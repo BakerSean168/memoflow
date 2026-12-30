@@ -9,7 +9,7 @@
  *   直接深链无来源时回「我」，不盲退到外站。
  */
 import type { LocationQuery, LocationQueryRaw } from 'vue-router';
-import { MOBILE_SECTION_QUERY_KEY, mobileSectionLocation } from './shell-fork';
+import { MOBILE_SECTION_QUERY_KEY } from './shell-fork';
 
 /**
  * 「我」页的同步/更新服务是否存在（宿主注入对应服务后为 true）。
@@ -90,7 +90,7 @@ export function resolveMobileServerAddress(input: MobileServerAddressInput): str
 /**
  * 移动设置页关闭后的目标地址。
  *
- * - 来源是站内的一级页（`/?section=me|ai`、业务根 `/` 或模块路由）→ 回来源；
+ * - 来源是站内的一级页（`/?section=me`、业务根 `/` 或模块路由）→ 回来源；
  * - 直接进入 `/settings`（无站内来源）→ 回「我」；
  * - 来源不是站内路径（壳外地址等）一律回「我」，不盲退外站；
  * - 来源若仍是设置/账户场景（自嵌套），回「我」避免循环。
@@ -108,7 +108,7 @@ export function resolveMobileSettingsReturn(query: LocationQuery): {
     if (cleanPath === '/') {
       const params = new URLSearchParams(queryPart.split('#')[0] ?? '');
       const section = params.get(MOBILE_SECTION_QUERY_KEY);
-      if (section === 'me' || section === 'ai') {
+      if (section === 'me') {
         return { path: '/', query: { [MOBILE_SECTION_QUERY_KEY]: section } };
       }
       return { path: '/', query: {} };

@@ -30,15 +30,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="memoflow" android:host="auth" android:path="/device-complete" />
             </intent-filter>
-
-            <!-- Pairing invite deep link (memoflow://pair?code=MFPAIR1:...): wakes the WebView;
-                 the code is strictly parsed and stored by the app, never trusted from the URI alone. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="memoflow" android:host="pair" />
-            </intent-filter>
         </activity>
 
         <provider
@@ -68,8 +59,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Android 16+ runtime permission for pairing over the local LAN. -->
-    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- Android 13+ runtime permission for native MemoFlow notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Normal install-time permission to re-arm persisted reminder schedules after reboot. -->

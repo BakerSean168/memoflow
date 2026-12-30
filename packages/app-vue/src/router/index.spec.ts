@@ -41,39 +41,44 @@ describe('createAppRouter', () => {
     expect(router.currentRoute.value.query.section).toBeUndefined();
   });
 
-  it('keeps the AI intent when the narrow shell redirects the legacy /ai/chat entry', async () => {
+  it('drops the AI intent for the narrow shell that has no AI section (Issue #1986)', async () => {
+    // 窄屏判定与壳一致（<768 CSS px 走 MobileShell）：手机壳不再有 AI 段，
+    // 旧的 `/ai/chat` 深链只回到工作区根地址，不携带任何 AI 意图。
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
     const router = createAppRouter({
       history: createMemoryHistory(),
       canAccessApp: () => true,
+      browserT3: true,
     });
 
     await router.push('/ai/chat');
 
     expect(router.currentRoute.value.name).toBe('ai-workspace');
     expect(router.currentRoute.value.path).toBe('/');
-    expect(router.currentRoute.value.query.section).toBe('ai');
+    expect(router.currentRoute.value.query.section).toBeUndefined();
+    expect(router.currentRoute.value.query.ai).toBeUndefined();
   });
 
-  it('keeps the AI intent at the 767px narrow edge and drops it from 768px upward', async () => {
-    // 窄屏判定与壳一致：<768 CSS px 才把 AI 意图带进 `/?section=ai`。
+  it('keeps the browser pairing intent only at the 768px wide edge upward', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 767 });
     const narrow = createAppRouter({
       history: createMemoryHistory(),
       canAccessApp: () => true,
+      browserT3: true,
     });
     await narrow.push('/ai/chat');
     expect(narrow.currentRoute.value.path).toBe('/');
-    expect(narrow.currentRoute.value.query.section).toBe('ai');
+    expect(narrow.currentRoute.value.query.ai).toBeUndefined();
 
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 768 });
     const wide = createAppRouter({
       history: createMemoryHistory(),
       canAccessApp: () => true,
+      browserT3: true,
     });
     await wide.push('/ai/chat');
     expect(wide.currentRoute.value.path).toBe('/');
-    expect(wide.currentRoute.value.query.section).toBeUndefined();
+    expect(wide.currentRoute.value.query.ai).toBe('connect');
   });
 
   it('defaults the /auth route to the platform AuthApp entry (not in-shell guest AuthView)', async () => {
@@ -94,20 +99,19 @@ describe('createAppRouter', () => {
     expect(name).toMatch(/AuthPlatformEntry/i);
   });
 
-  it('keeps the existing login entry reachable without a session and carries the AI intent back', async () => {
+  it('keeps the existing login entry reachable without a session', async () => {
     const router = createAppRouter({
       history: createMemoryHistory(),
       canAccessApp: () => false,
     });
 
-    const auth = router.resolve('/auth?redirect=/?section=ai');
-    // The login entry is not auth-gated, so the narrow AI guide can always hand
-    // the user over to the existing flow (no second login, no address input).
+    const auth = router.resolve('/auth');
+    // The login entry is not auth-gated, so the bundled shell can always hand
+    // the user over to the existing flow.
     expect(auth.matched.at(-1)?.meta.requiresAuth).toBe(false);
 
-    await router.push('/auth?redirect=/?section=ai');
+    await router.push('/auth');
     expect(router.currentRoute.value.path).toBe('/auth');
-    expect(router.currentRoute.value.query.redirect).toBe('/?section=ai');
   });
 
   it('renders the mobile settings page at /settings', () => {
