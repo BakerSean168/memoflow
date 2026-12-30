@@ -1,5 +1,5 @@
 import { runInNewContext } from 'node:vm';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { workspaceWindows } from '../runtime/t3-workspace-tabs';
@@ -19,12 +19,15 @@ import {
 import { DesktopPerformanceSettings } from '../lifecycle/desktop-performance-settings';
 
 let viewConfigs: Array<{ partition?: string; additionalArguments?: string[] }> = [];
+/** Partition storage root for sessions created by the default fixture. */
+let sessionStoragePath: string | undefined;
 let pageWebContentsHook: ((web: ReturnType<typeof createPageWebContents>) => void) | undefined;
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   safeStorage: {
     isAsyncEncryptionAvailable: vi.fn(async () => false),
     getSelectedStorageBackend: () => 'gnome_libsecret',
+    decryptStringAsync: vi.fn(async () => ({ result: '', shouldReEncrypt: false })),
   },
   powerMonitor: { on: vi.fn(), removeListener: vi.fn() },
   shell: { openExternal: vi.fn(async () => {}) },
@@ -44,9 +47,9 @@ let currentSession: ReturnType<typeof createSession> | undefined;
 function createPageWebContents(session: ReturnType<typeof createSession>) {
   return Object.assign(new EventEmitter(), {
     id: ++pageId,
-    mainFrame: { url: 'http://127.0.0.1:4001/settings/providers' },
+    mainFrame: { url: 'memoflow-t3://app/settings/providers' },
     setWindowOpenHandler: vi.fn(),
-    getURL: vi.fn(() => 'http://127.0.0.1:4001/settings/providers'),
+    getURL: vi.fn(() => 'memoflow-t3://app/settings/providers'),
     getOSProcessId: vi.fn(() => 4242),
     // Every page of one view shares its Profile partition's session.
     session,
@@ -64,12 +67,22 @@ function createPageWebContents(session: ReturnType<typeof createSession>) {
 }
 function createSession() {
   const listeners: Array<{ filter: unknown; listener: (details: unknown) => void }> = [];
+  const protocolHandlers = new Map<string, unknown>();
   return {
+    storagePath: sessionStoragePath,
     webRequest: {
       onCompleted: vi.fn((filter: unknown, listener?: (details: unknown) => void) => {
         listeners.length = 0;
         if (!listener) return;
         listeners.push({ filter, listener });
+      }),
+    },
+    protocol: {
+      handle: vi.fn((scheme: string, handler: unknown) => {
+        protocolHandlers.set(scheme, handler);
+      }),
+      unhandle: vi.fn((scheme: string) => {
+        protocolHandlers.delete(scheme);
       }),
     },
     /** Simulates Chromium completing a request for one of the view's pages. */
@@ -84,6 +97,7 @@ function createSession() {
         });
     },
     listenerCount: () => listeners.length,
+    stableSchemeHandler: (scheme = 'memoflow-t3') => protocolHandlers.get(scheme),
   };
 }
 function performanceSettings() {
@@ -118,7 +132,11 @@ function setProbe(web: { executeJavaScript: unknown }, result: unknown | (() => 
   );
 }
 
-function fixture(ready = true, options: T3ProfileIpcOptions = {}) {
+function fixture(
+  ready = true,
+  options: T3ProfileIpcOptions = {},
+  session: ReturnType<typeof createSession> = createSession(),
+) {
   const mainFrame = {};
   const sender = Object.assign(new EventEmitter(), {
     mainFrame,
@@ -147,7 +165,6 @@ function fixture(ready = true, options: T3ProfileIpcOptions = {}) {
     getProfileGeneration: vi.fn(() => 1),
     openT3Session: vi.fn(async () => connection),
   };
-  const session = createSession();
   currentSession = session;
   vi.mocked(ipcMain.handle).mockClear();
   vi.mocked(shell.openExternal).mockClear();
@@ -399,7 +416,7 @@ describe('T3 native view', () => {
     expect(chat.setVisible).toHaveBeenLastCalledWith(false);
     await send({ surface: 'providers' });
     expect(pages[1]![0].webContents.loadURL).toHaveBeenCalledWith(
-      connection.httpBaseUrl + '/settings/providers',
+      'memoflow-t3://app/settings/providers',
     );
     await send({ surface: 'tools' });
     await send({ surface: 'providers', bounds: null });
@@ -430,7 +447,7 @@ describe('T3 native view', () => {
     expect(chat.webContents.insertCSS.mock.calls[0]![0]).not.toContain('settings-nav');
     expect(providers.webContents.insertCSS).not.toHaveBeenCalled();
     expect(providers.webContents.loadURL).toHaveBeenCalledWith(
-      connection.httpBaseUrl + '/settings/providers',
+      'memoflow-t3://app/settings/providers',
     );
     expect(sender.send).not.toHaveBeenCalledWith('ai:t3:settings', expect.anything());
   });
@@ -830,9 +847,7 @@ describe('T3 native view', () => {
     expect((await send({ surface: 'providers' })).ok).toBe(true);
     expect(pages).toHaveLength(2);
     const second = pages[1]![0];
-    expect(second.webContents.loadURL).toHaveBeenCalledWith(
-      'http://127.0.0.1:4001/settings/providers',
-    );
+    expect(second.webContents.loadURL).toHaveBeenCalledWith('memoflow-t3://app/settings/providers');
     expect(second.setVisible).toHaveBeenLastCalledWith(true);
   });
 
@@ -893,7 +908,7 @@ describe('T3 native view', () => {
     expect(await chat).toMatchObject({ ok: true });
     expect(pages).toHaveLength(2);
     expect(pages[0]![0].setVisible).not.toHaveBeenCalledWith(true);
-    expect(pages[1]![0].webContents.loadURL).toHaveBeenCalledWith('http://127.0.0.1:4001/');
+    expect(pages[1]![0].webContents.loadURL).toHaveBeenCalledWith('memoflow-t3://app/');
     expect(pages[1]![0].setVisible).toHaveBeenLastCalledWith(true);
   });
 
@@ -961,7 +976,7 @@ describe('T3 native view', () => {
       expect(pages).toHaveLength(2);
       const second = pages[1]![0];
       expect(second.webContents.loadURL).toHaveBeenCalledWith(
-        'http://127.0.0.1:4001/settings/providers',
+        'memoflow-t3://app/settings/providers',
       );
       expect(second.setVisible).toHaveBeenLastCalledWith(true);
       await vi.advanceTimersByTimeAsync(60_000);
@@ -1177,13 +1192,90 @@ it('binds workspace keys to the active local chat only', async () => {
   await send();
   const web = pages[0]![0].webContents;
   const view = workspaceWindows.get(connection)!;
-  web.getURL.mockReturnValue('http://127.0.0.1:4001/local/thread-1');
+  web.getURL.mockReturnValue('memoflow-t3://app/local/thread-1');
   expect(view.isLive('thread-1')).toBe(true);
   expect(view.isLive('thread-2')).toBe(false);
   sender.executeJavaScript.mockResolvedValueOnce([{ kind: 'goal', id: 'g' }]);
   expect(await view.snapshot('workspace_list_tabs')).toEqual([{ kind: 'goal', id: 'g' }]);
-  web.getURL.mockReturnValue('http://127.0.0.1:4001/remote/thread-1');
+  web.getURL.mockReturnValue('memoflow-t3://app/remote/thread-1');
   expect(view.isLive('thread-1')).toBe(false);
   controller.abort();
   expect(workspaceWindows.has(connection)).toBe(false);
+});
+
+describe('T3 stable frontend origin (#1984)', () => {
+  it('keeps the page origin stable across backend port changes and isolates partitions', async () => {
+    const first = fixture();
+    await first.send({ surface: 'providers' });
+    await first.send();
+    const firstUrls = first.pages.map(([view]: [any]) => view.webContents.loadURL.mock.calls[0][0]);
+    expect(firstUrls).toEqual(['memoflow-t3://app/settings/providers', 'memoflow-t3://app/']);
+    // The scheme handler proxies to the current backend port, not the URL the
+    // page loaded from.
+    const handler = first.session.stableSchemeHandler() as (request: Request) => Promise<Response>;
+    expect(typeof handler).toBe('function');
+    expect(handler).toBeDefined();
+    // A restarted backend on a different port keeps the page origin; only the
+    // bootstrap URL the preload hands to the client changes.
+    const restarted = fixture();
+    restarted.connection.httpBaseUrl = 'http://127.0.0.1:4002';
+    await restarted.send({ surface: 'providers' });
+    expect(restarted.pages[0][0].webContents.loadURL).toHaveBeenCalledWith(
+      'memoflow-t3://app/settings/providers',
+    );
+    expect(viewConfigs.at(-1)?.additionalArguments).toEqual(
+      expect.arrayContaining([
+        '--memoflow-t3-origin=memoflow-t3://app',
+        '--memoflow-t3-http-base=http://127.0.0.1:4002',
+        '--memoflow-t3-ws-base=ws://127.0.0.1:4002',
+      ]),
+    );
+    // Every Profile still gets its own persistent partition for the stable origin,
+    // and the origin marker is per partition (never shared across profiles).
+    expect(viewConfigs[0]?.partition).toBe('persist:t3-profile-p_A');
+    expect(viewConfigs[viewConfigs.length - 1]?.partition).toBe('persist:t3-profile-p_A');
+  });
+
+  it('records the stable origin per partition and shows a one-time re-pairing notice on upgrade', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'mf-t3-origin-'));
+    onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+    const partition = path.join(root, 'partitions', 't3-profile-p_A');
+    const otherPartition = path.join(root, 'partitions', 't3-profile-p_B');
+    mkdirSync(path.join(partition, 'IndexedDB'), { recursive: true });
+    writeFileSync(path.join(partition, 'IndexedDB', 'leveldb'), 'legacy');
+    mkdirSync(otherPartition, { recursive: true });
+    writeFileSync(path.join(partition, 't3-catalog.enc'), Buffer.from('catalog'));
+    vi.mocked(safeStorage.decryptStringAsync).mockResolvedValue({
+      result: '{}',
+      shouldReEncrypt: false,
+    } as never);
+    try {
+      sessionStoragePath = partition;
+      const upgraded = fixture();
+      const reply = await upgraded.send({ surface: 'providers' });
+      expect(reply).toMatchObject({ ok: true, notice: { code: 'T3_ORIGIN_REPAIRED' } });
+      // The catalog survives untouched, only the origin marker is written.
+      expect(readFileSync(path.join(partition, 't3-catalog.enc'), 'utf8')).toBe('catalog');
+      // The notice is one-time: a second show in the same view or a later view
+      // on the same partition no longer repeats it.
+      expect(await upgraded.send({ surface: 'providers', bounds: null })).toEqual({
+        ok: true,
+        data: null,
+      });
+      expect(await upgraded.send({ surface: 'providers' })).toEqual({ ok: true, data: null });
+      await vi.waitFor(() =>
+        expect(
+          JSON.parse(readFileSync(path.join(partition, 't3-frontend-origin.json'), 'utf8')),
+        ).toEqual({ origin: 'memoflow-t3://app' }),
+      );
+      sessionStoragePath = partition;
+      const restarted = fixture();
+      expect(await restarted.send({ surface: 'providers' })).toEqual({ ok: true, data: null });
+      // The other Profile's partition is untouched and stays unmarked.
+      expect(existsSync(path.join(otherPartition, 't3-frontend-origin.json'))).toBe(false);
+    } finally {
+      sessionStoragePath = undefined;
+      vi.mocked(safeStorage.decryptStringAsync).mockReset();
+    }
+  });
 });

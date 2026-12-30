@@ -1266,6 +1266,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/ipc/t3-stable-origin.spec.ts",
+      "primarySuite": "boundary-ipc",
+      "collectors": [
+        "apps/desktop/vitest.ipc.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/ipc/t3-web-bridge.spec.ts",
       "primarySuite": "boundary-ipc",
       "collectors": [
@@ -13312,7 +13320,7 @@
       "type": "primary",
       "suite": "boundary-ipc",
       "runner": "vitest",
-      "fileCount": 13
+      "fileCount": 14
     },
     {
       "id": "apps/desktop/vitest.main.config.ts",
@@ -14760,7 +14768,7 @@
     "unit": 1221,
     "integration": 61,
     "smoke": 3,
-    "boundary-ipc": 13,
+    "boundary-ipc": 14,
     "boundary-main": 21,
     "e2e": 36,
     "perf": 2,

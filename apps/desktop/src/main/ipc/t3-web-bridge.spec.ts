@@ -30,13 +30,13 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
   vi.clearAllMocks();
 });
-async function fixture(storagePath?: string) {
+async function fixture(storagePath?: string, opts: { stableOrigin?: boolean } = {}) {
   if (!storagePath) {
     storagePath = await mkdtemp(path.join(tmpdir(), 't3-web-'));
     roots.push(storagePath);
   }
   const origin = 'http://127.0.0.1:4001';
-  const frame = { url: origin + '/' };
+  const frame = { url: (opts.stableOrigin ? 'memoflow-t3://app' : origin) + '/' };
   const web = Object.assign(new EventEmitter(), {
     session: { storagePath },
     mainFrame: frame,
@@ -49,6 +49,7 @@ async function fixture(storagePath?: string) {
   const controller = new AbortController();
   const refresh = vi.fn(async () => {});
   const state = { current: true, active: true };
+  const bearerToken = vi.fn(async () => 'bearer-token');
   bindT3Web(
     web as unknown as Electron.WebContents,
     { isDestroyed: () => false } as Electron.BrowserWindow,
@@ -59,6 +60,7 @@ async function fixture(storagePath?: string) {
       closed: Promise.resolve(),
       close: vi.fn(),
       authenticate: vi.fn(),
+      bearerToken,
     },
     () => state.current,
     () => state.active,
@@ -67,7 +69,7 @@ async function fixture(storagePath?: string) {
   const handle = web.ipc.handle.mock.calls[0]![1];
   const invoke = (action: string, value?: unknown, senderFrame = frame) =>
     handle({ sender: web, senderFrame }, action, value);
-  return { storagePath, web, invoke, frame, state, refresh, controller };
+  return { storagePath, web, invoke, frame, state, refresh, controller, bearerToken };
 }
 
 describe('T3 Web capabilities', () => {
@@ -97,6 +99,27 @@ describe('T3 Web capabilities', () => {
     await expect(invoke('getConnectionCatalog')).rejects.toThrow('T3 storage unavailable');
     expect(await invoke('setClientSettings', { language: 'zh' })).toBe(true);
   });
+  it('keeps the origin marker per partition and isolates a same-port restart from other partitions', async () => {
+    const first = await fixture(undefined, { stableOrigin: true });
+    expect(await first.invoke('setClientSettings', { language: 'zh' })).toBe(true);
+    await expect(
+      first.invoke('getLocalEnvironmentBearerToken', undefined, first.frame),
+    ).resolves.toBe('bearer-token');
+    // Restarting on the very same backend port reuses the same partition; the
+    // other Profile's partition stays separate (settings and catalog do not leak).
+    const samePort = await fixture(first.storagePath, { stableOrigin: true });
+    expect(await samePort.invoke('getClientSettings')).toEqual({ language: 'zh' });
+    const other = await fixture(undefined, { stableOrigin: true });
+    expect(await other.invoke('getClientSettings')).toBeNull();
+    expect(await other.invoke('getConnectionCatalog')).toBeNull();
+  });
+
+  it('keeps the legacy loopback origin working through the bridge for its last load', async () => {
+    const { invoke } = await fixture();
+    expect(await invoke('getLocalEnvironmentBearerToken')).toBe('bearer-token');
+    expect(await invoke('refreshSession')).toBe(true);
+  });
+
   it('keeps settings and protected catalogs in the owning partition across view recreation', async () => {
     const first = await fixture();
     const raw = JSON.stringify({ credentials: ['test-only'] });
@@ -114,6 +137,29 @@ describe('T3 Web capabilities', () => {
     expect(await other.invoke('getConnectionCatalog')).toBeNull();
     expect(await other.invoke('getClientSettings')).toBeNull();
   });
+  it('serves the stable frontend origin and mints a bearer token for it (#1984)', async () => {
+    const { invoke, frame, bearerToken, refresh } = await fixture(undefined, {
+      stableOrigin: true,
+    });
+    // The stable-origin page may use the bridge and mint a bearer token.
+    expect(await invoke('getLocalEnvironmentBearerToken')).toBe('bearer-token');
+    expect(bearerToken).toHaveBeenCalledOnce();
+    expect(await invoke('refreshSession')).toBe(true);
+    expect(refresh).toHaveBeenCalledOnce();
+    // A foreign origin (neither the stable scheme nor the backend) is rejected.
+    frame.url = 'https://evil.example/';
+    expect(await invoke('getLocalEnvironmentBearerToken')).toBeNull();
+    expect(await invoke('refreshSession')).toBeNull();
+  });
+
+  it('rejects a stable-origin page that navigates to a backend API path', async () => {
+    const { invoke, frame, bearerToken } = await fixture(undefined, { stableOrigin: true });
+    frame.url = 'memoflow-t3://app/api/auth/session';
+    expect(await invoke('getLocalEnvironmentBearerToken')).toBeNull();
+    expect(await invoke('getClientSettings')).toBeNull();
+    expect(bearerToken).not.toHaveBeenCalled();
+  });
+
   it('limits visible actions and discards late dialog results after a switch', async () => {
     const { invoke, state, web } = await fixture();
     state.active = false;

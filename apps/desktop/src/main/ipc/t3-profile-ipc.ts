@@ -1,5 +1,14 @@
 import { t3ProfilePartition } from '../profile/profile-partition';
 import { bindT3Web, hasSecureCatalog } from './t3-web-bridge';
+import {
+  bindT3StableOrigin,
+  isStableOriginUrl,
+  reviewT3Origin,
+  T3_STABLE_ORIGIN,
+  T3_STABLE_URL,
+  type T3OriginRepair,
+  type T3StableViewNotice,
+} from './t3-stable-origin';
 import { workspaceWindows, tabKey } from '../runtime/t3-workspace-tabs';
 import path from 'node:path';
 import { resolvePreloadPath } from '../utils/resolve-preload-path';
@@ -273,12 +282,17 @@ export function createViews(
   const states = new Map<Surface, PageState>();
   const pageIds = new Set<number>();
   const webRequestSessions = new Set<Electron.Session>();
+  // Stable-scheme handlers bound per partition session (#1984); unbound on destroy.
+  const stableOriginSessions = new Map<Electron.Session, () => void>();
   let authenticated: Promise<void> | undefined;
   let disposed = false;
   let unsubscribePerformance: (() => void) | undefined;
   let active: Electron.WebContents | undefined;
   let cancelPopup: (() => void) | undefined;
   let authFailure: Layout['surface'] | undefined;
+  // One-time upgrade notices for pages opened on a partition that moved from
+  // the loopback HTTP origin to the stable scheme (#1984), per surface.
+  const originNotices = new Map<Surface, () => Promise<void>>();
   let reauthInFlight: Deferred<void> | undefined;
   let reauthTimer: ReturnType<typeof setTimeout> | undefined;
   let reauthAttempts = 0;
@@ -289,6 +303,10 @@ export function createViews(
   const reauthCooldown = 30_000;
   const reauthExhausted = () => reauthAttempts >= reauthDelays.length;
   const isLocal = (url: string) => {
+    // The page is served from the stable scheme (#1984); the T3 client then
+    // talks to the real backend origin directly. Both are "local" for
+    // navigation and liveness purposes.
+    if (isStableOriginUrl(url)) return true;
     const target = URL.parse(url);
     return target?.protocol === 'http:' && target.origin === connection.httpBaseUrl;
   };
@@ -575,6 +593,8 @@ export function createViews(
       requestOwners.delete(session);
     }
     webRequestSessions.clear();
+    for (const unbind of stableOriginSessions.values()) unbind();
+    stableOriginSessions.clear();
     workspaceWindows.delete(connection);
     cancelPopup?.();
     cancelPopup = undefined;
@@ -676,6 +696,7 @@ export function createViews(
       state = undefined;
     }
     let page = state?.view;
+    let pendingOrigin: T3OriginRepair | null = null;
     if (page && state) {
       clearReclaimTimer(state);
       state.loading = true;
@@ -688,7 +709,11 @@ export function createViews(
           partition,
           preload: path.join(path.dirname(resolvePreloadPath(__dirname)), 't3-references.cjs'),
           additionalArguments: [
-            '--memoflow-t3-origin=' + connection.httpBaseUrl,
+            // The page origin is the stable scheme; the preload exposes the real
+            // backend URLs to the T3 client via the desktop bootstrap (#1984).
+            '--memoflow-t3-origin=' + T3_STABLE_ORIGIN,
+            '--memoflow-t3-http-base=' + connection.httpBaseUrl,
+            '--memoflow-t3-ws-base=' + connection.httpBaseUrl.replace(/^http:/, 'ws:'),
             ...(surface === 'chat' ? ['--memoflow-t3-chat'] : []),
             ...(secureCatalog ? ['--memoflow-t3-secure-catalog'] : []),
           ],
@@ -737,6 +762,22 @@ export function createViews(
           onRequestCompleted(details);
         });
       }
+      // Serve the page (and its assets) from the stable scheme so the origin
+      // never changes with the backend port (#1984). Bound once per partition.
+      if (!stableOriginSessions.has(web.session)) {
+        stableOriginSessions.set(
+          web.session,
+          bindT3StableOrigin(web.session, { httpBaseUrl: () => connection.httpBaseUrl }),
+        );
+      }
+      // A new page on a partition from before the stable origin (#1984): its
+      // encrypted catalog survives, but the DPoP key in the old loopback
+      // origin's IndexedDB does not. Surface a one-time re-pairing notice
+      // instead of letting the remote environment fail silently. The marker is
+      // committed only once the notice has been placed on a successful reply.
+      pendingOrigin = web.session?.storagePath
+        ? await reviewT3Origin(web.session.storagePath)
+        : null;
       web.setWindowOpenHandler(({ url, postBody }) => {
         if (postBody || !isActive(web)) return { action: 'deny' };
         if (url !== 'about:blank' && url !== '') {
@@ -825,9 +866,7 @@ export function createViews(
         await authenticated;
         if (disposed || !isCurrentProfile()) return destroy();
         if (!stillCurrent()) throw new Error('T3 view closed during startup');
-        await web.loadURL(
-          connection.httpBaseUrl + (surface === 'chat' ? '/' : '/settings/' + surface),
-        );
+        await web.loadURL(T3_STABLE_URL + (surface === 'chat' ? '' : 'settings/' + surface));
         if (disposed || !isCurrentProfile()) return destroy();
         if (!stillCurrent()) throw new Error('T3 view closed during startup');
         // Settings pages keep T3's own chrome: only chat mounts MemoFlow controls.
@@ -904,6 +943,9 @@ export function createViews(
       if (!disposed) closePage(surface, page);
       throw new Error('T3 view closed during startup');
     }
+    // The notice stays pending until a successful reply consumes it, so a page
+    // recreated within the same view (reclaim/crash) does not lose it.
+    if (!disposed && pendingOrigin?.notice) originNotices.set(surface, pendingOrigin.commit);
     return page;
   }
   function show(
@@ -971,6 +1013,20 @@ export function createViews(
     /** Rejects only while a re-authentication is backing off or exhausted. */
     get authFailure() {
       return authFailure !== undefined && reauthExhausted() ? authFailure : undefined;
+    },
+    /**
+     * Consume the one-time notice for a surface (#1984). The origin marker is
+     * committed here, so a notice is only ever shown once: a view that never
+     * produced a reply leaves the partition unmarked and the notice pending, a
+     * second show of the same surface within this view sees nothing.
+     */
+    takeOriginNotice(surface: Layout['surface']): T3StableViewNotice | undefined {
+      if (disposed) return undefined;
+      const commit = originNotices.get(surface);
+      if (!commit) return undefined;
+      originNotices.delete(surface);
+      void commit();
+      return { code: 'T3_ORIGIN_REPAIRED' };
     },
     get disposed() {
       return disposed;
@@ -1099,7 +1155,12 @@ export function registerT3ProfileIpc(
       if (outcome === 'failed') {
         return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面', stage });
       }
-      return ok(null);
+      // Additive, one-time upgrade notice: older renderers ignore the extra
+      // field, newer ones show the explicit re-pairing guidance (#1984).
+      const notice = target.takeOriginNotice(surface);
+      const reply = ok(null) as { ok: true; data: null; notice?: T3StableViewNotice };
+      if (notice) reply.notice = notice;
+      return reply;
     } catch {
       return fail({ code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面', stage });
     }

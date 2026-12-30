@@ -216,6 +216,10 @@ export default {
     trayUnavailable:
       'System tray unavailable. Closing MemoFlow will quit and stop background reminders.',
   },
+  aiView: {
+    stableOriginNotice:
+      'The AI page moved to a stable origin. Previously connected remote environments need to be paired once more; local chats, the backend and saved connections are unaffected.',
+  },
   composer: {
     placeholder: 'Message Zhixing AI…',
     send: 'Send',

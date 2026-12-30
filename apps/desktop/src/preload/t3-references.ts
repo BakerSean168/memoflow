@@ -1,14 +1,25 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
-const origin = process.argv.find((arg) => arg.startsWith('--memoflow-t3-origin='))?.split('=')[1];
-if (
-  process.isMainFrame &&
-  origin &&
+const arg = (name: string) =>
+  process.argv
+    .find((value) => value.startsWith(`--${name}=`))
+    ?.split('=')
+    .slice(1)
+    .join('=');
+
+// The page is served from the stable scheme (#1984); the real backend URLs ride
+// in additionalArguments so the T3 client can reach the backend directly.
+const origin = arg('memoflow-t3-origin');
+const httpBase = arg('memoflow-t3-http-base');
+const wsBase = arg('memoflow-t3-ws-base');
+
+const isStableOrigin =
+  !!origin &&
   location.origin === origin &&
-  location.protocol === 'http:' &&
-  location.hostname === '127.0.0.1' &&
-  !/^\/(api|ws|assets)(\/|$)/.test(location.pathname)
-) {
+  location.protocol === 'memoflow-t3:' &&
+  location.host === 'app';
+
+if (process.isMainFrame && isStableOrigin && !/^\/(api|ws|assets)(\/|$)/.test(location.pathname)) {
   if (process.argv.includes('--memoflow-t3-chat')) {
     contextBridge.exposeInMainWorld('memoFlowReferences', (request: unknown) =>
       ipcRenderer.invoke('memoflow:t3-references', request),
@@ -31,7 +42,7 @@ if (
     },
     true,
   );
-  contextBridge.exposeInMainWorld('memoFlowT3', {
+  const bridge = {
     refreshSession: () => invoke('refreshSession'),
     getClientSettings: () => invoke('getClientSettings'),
     setClientSettings: (settings: unknown) => invoke('setClientSettings', settings),
@@ -64,5 +75,22 @@ if (
       ipcRenderer.on('memoflow:t3-layout-wake', wake);
       return () => ipcRenderer.removeListener('memoflow:t3-layout-wake', wake);
     },
+  };
+  contextBridge.exposeInMainWorld('memoFlowT3', bridge);
+
+  // Upstream T3's desktop client detects and drives the native shell through
+  // `window.desktopBridge`. MemoFlow's stable-origin page provides the same
+  // surface so the client uses the desktop bootstrap (bearer auth, direct
+  // backend URLs) instead of falling back to its own page origin (#1984).
+  contextBridge.exposeInMainWorld('desktopBridge', {
+    ...bridge,
+    getLocalEnvironmentBootstraps: () =>
+      httpBase && wsBase
+        ? [{ id: 'primary', label: 'Local', httpBaseUrl: httpBase, wsBaseUrl: wsBase }]
+        : [],
+    getLocalEnvironmentBearerToken: () => invoke('getLocalEnvironmentBearerToken'),
+    getLocalEnvironmentEnabled: () => true,
+    getConnectionCatalog: () => invoke('getConnectionCatalog'),
+    setConnectionCatalog: (raw: string) => invoke('setConnectionCatalog', raw),
   });
 }

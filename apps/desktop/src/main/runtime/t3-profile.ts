@@ -27,6 +27,13 @@ export interface T3ProfileConnection {
   readonly signal: AbortSignal;
   readonly closed: Promise<void>;
   authenticate(session: Electron.Session): Promise<void>;
+  /**
+   * Mint a short-lived bearer access token for the embedded client page (#1984).
+   * The stable frontend origin cannot carry the SameSite=Lax session cookie
+   * cross-origin, so the page authenticates its backend calls with this token.
+   * Absent means the connection predates the stable-origin page.
+   */
+  bearerToken?(): Promise<string>;
   close(): Promise<void>;
   /** Idle sleep stops the service without revoking persistent pairing auth or history. */
   suspend?(): Promise<void>;

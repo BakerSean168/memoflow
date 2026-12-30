@@ -2,10 +2,14 @@
 import { mount } from '@vue/test-utils';
 import { nextTick, ref } from 'vue';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { createI18n } from 'vue-i18n';
 import { AIChannels } from '@memoflow/desktop-contracts';
 import { DESKTOP_ACCESS_SNAPSHOT_KEY, DESKTOP_BRIDGE_KEY } from '../../di/keys';
 import { installShellTestCleanup } from '../../test/shell-cleanup';
 import T3Surface from './T3Surface.vue';
+
+const toastInfo = vi.fn();
+vi.mock('vue-sonner', () => ({ toast: { info: (...args: unknown[]) => toastInfo(...args) } }));
 
 installShellTestCleanup();
 
@@ -42,6 +46,13 @@ function mountSurface(
         [DESKTOP_BRIDGE_KEY as symbol]: { invoke },
         [DESKTOP_ACCESS_SNAPSHOT_KEY as symbol]: access,
       },
+      plugins: [
+        createI18n({
+          legacy: false,
+          locale: 'en',
+          messages: { en: { shell: { aiView: { stableOriginNotice: 'STABLE_ORIGIN_NOTICE' } } } },
+        }),
+      ],
     },
   });
   const bounds = { x: 12, y: 48, width: 540, height: 600 };
@@ -427,6 +438,25 @@ describe('T3 native surface layout', () => {
     await nextTick();
     expect(invoke).toHaveBeenCalledTimes(callsBeforeLateReply);
     expect(invoke.mock.lastCall?.[1]).toEqual({ surface: 'chat', profileId: 'p_A', bounds });
+  });
+
+  it('shows the one-time stable-origin re-pairing notice from a successful reply', async () => {
+    toastInfo.mockClear();
+    const { wrapper, invoke, frame } = mountSurface();
+    await nextTick();
+    await nextTick();
+    // A plain success reply (the notice is one-time, consumed in the main
+    // process) must not show anything.
+    expect(toastInfo).not.toHaveBeenCalled();
+    invoke.mockImplementation(async (_channel: string, layout: { surface?: string }) =>
+      layout.surface === 'providers'
+        ? { ok: true, data: null, notice: { code: 'T3_ORIGIN_REPAIRED' } }
+        : { ok: true, data: null },
+    );
+    await wrapper.setProps({ surface: 'providers' });
+    frame();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(toastInfo).toHaveBeenCalledExactlyOnceWith('STABLE_ORIGIN_NOTICE');
   });
 
   it('clears transient main-process state when unmounted while covered', async () => {

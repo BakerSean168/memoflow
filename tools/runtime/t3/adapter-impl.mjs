@@ -66,6 +66,22 @@ export async function verifyLaunch(httpBaseUrl, secret, signal) {
   );
 }
 
+// Mint a bearer session for the embedded desktop client (#1984). The stable
+// frontend origin cannot carry the SameSite=Lax session cookie cross-origin, so
+// the page authenticates its backend calls with a bearer token instead. The
+// credential never leaves the main process; only the short-lived access token
+// is handed to the page through the preload bridge.
+export function mintBearerToken(httpBaseUrl, credential, signal) {
+  return Effect.runPromise(
+    Auth.bootstrapRemoteBearerSession({
+      httpBaseUrl,
+      credential,
+      scopes: ['orchestration:read', 'orchestration:operate', 'providers:manage', 'settings:write'],
+    }).pipe(Effect.provide(layerRemoteHttpClient(fetch))),
+    { signal },
+  );
+}
+
 export function connect(httpBaseUrl, credential, signal, onReady) {
   const wsBaseUrl = httpBaseUrl.replace(/^http:/, 'ws:');
   const program = Effect.gen(function* () {

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { app, dialog, nativeImage, powerMonitor, safeStorage, shell } from 'electron';
 import { z } from 'zod';
 import type { T3ProfileConnection } from '../runtime/t3-profile';
+import { isStableOriginUrl } from './t3-stable-origin';
 
 export async function hasSecureCatalog() {
   return (
@@ -107,8 +108,12 @@ export function bindT3Web(
     if (!current() || connection.signal.aborted || web.isDestroyed() || owner.isDestroyed())
       return false;
     const url = URL.parse(web.getURL());
+    if (!url) return false;
+    // The page is served from the stable scheme (#1984); only its own document
+    // and app routes may use the bridge, never the backend API/WS/asset paths.
+    if (isStableOriginUrl(web.getURL())) return !/^\/(api|ws|assets)(\/|$)/.test(url.pathname);
     return (
-      url?.protocol === 'http:' &&
+      url.protocol === 'http:' &&
       url.hostname === '127.0.0.1' &&
       url.origin === connection.httpBaseUrl &&
       !url.username &&
@@ -147,6 +152,18 @@ export function bindT3Web(
       frame.url === web.getURL();
     const visible = () => valid() && active();
     if (!valid()) return null;
+    // Mint a bearer token for the stable-origin page's backend calls (#1984).
+    // The credential never leaves the main process; only the access token is
+    // returned to the trusted page frame.
+    if (action === 'getLocalEnvironmentBearerToken') {
+      if (!connection.bearerToken) return null;
+      try {
+        const token = await connection.bearerToken();
+        return valid() ? token : null;
+      } catch {
+        return null;
+      }
+    }
     const secure = action === 'getConnectionCatalog' || action === 'setConnectionCatalog';
     if (secure || action === 'getClientSettings' || action === 'setClientSettings') {
       const root = web.session.storagePath;
