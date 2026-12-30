@@ -291,8 +291,8 @@ test('Nightly feed is isolated from the stable pointer and retains canonical nat
         reason: lane.reason,
       })),
       [
-        { coordinate: 'darwin/arm64', reason: 'Desktop update feed signing state is ineligible' },
-        { coordinate: 'darwin/x64', reason: 'Desktop update feed signing state is ineligible' },
+        { coordinate: 'darwin/arm64', reason: 'Platform paused for Nightly' },
+        { coordinate: 'darwin/x64', reason: 'Platform paused for Nightly' },
         { coordinate: 'linux/x64', reason: 'Desktop update feed runtime evidence is ineligible' },
       ],
     );

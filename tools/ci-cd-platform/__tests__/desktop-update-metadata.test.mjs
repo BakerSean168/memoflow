@@ -176,18 +176,20 @@ test('desktop update metadata closes over the canonical platform release assets'
   }
 });
 
-test('Nightly metadata requires all four desktop platforms including both Macs', async () => {
+test('Nightly metadata requires Windows and Linux while macOS packaging is paused', async () => {
   const fixture = await createFixture();
   try {
     const manifest = JSON.parse(await readFile(fixture.manifestPath, 'utf8'));
     manifest.tag = 'v1.2.3-nightly.20261227.1';
     await writeFile(fixture.manifestPath, JSON.stringify(manifest));
     const verified = await verifyDesktopUpdateMetadataClosure(fixture);
+    // macOS Nightly packaging is paused (#1929), so Nightly metadata closes over
+    // Windows and Linux only; macOS lanes are skipped rather than required.
     assert.deepEqual(
       verified.map((entry) => entry.platform),
-      ['windows-x64', 'linux-x64', 'macos-x64', 'macos-arm64'],
+      ['windows-x64', 'linux-x64'],
     );
-    for (const platform of ['windows-x64', 'linux-x64', 'macos-x64', 'macos-arm64']) {
+    for (const platform of ['windows-x64', 'linux-x64']) {
       const incomplete = structuredClone(manifest);
       delete incomplete.platforms[platform];
       await writeFile(fixture.manifestPath, JSON.stringify(incomplete));
@@ -196,6 +198,16 @@ test('Nightly metadata requires all four desktop platforms including both Macs',
         /missing Desktop update platform evidence/u,
       );
     }
+    // Dropping macOS platforms does not block Nightly metadata closure.
+    const withoutMacs = structuredClone(manifest);
+    delete withoutMacs.platforms['macos-x64'];
+    delete withoutMacs.platforms['macos-arm64'];
+    await writeFile(fixture.manifestPath, JSON.stringify(withoutMacs));
+    const closed = await verifyDesktopUpdateMetadataClosure(fixture);
+    assert.deepEqual(
+      closed.map((entry) => entry.platform),
+      ['windows-x64', 'linux-x64'],
+    );
   } finally {
     await rm(fixture.cwd, { recursive: true, force: true });
   }

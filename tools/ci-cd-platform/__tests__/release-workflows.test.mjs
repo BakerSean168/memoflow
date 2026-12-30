@@ -375,7 +375,8 @@ test('desktop release aggregation selects only platform assets from mixed run ar
   ];
   for (const [tag, expected] of [
     ['v1.2.3', all],
-    ['v1.2.3-nightly.20261227.1', all],
+    // macOS Nightly packaging is paused (#1929); Nightly builds Windows and Linux only.
+    ['v1.2.3-nightly.20261227.1', active],
   ]) {
     const plan = lifecycle.desktopBuildPlan(tag, 'all');
     assert.equal(plan.recovery_only, 'false');

@@ -397,9 +397,9 @@ for (const [name, mutate, pattern] of [
     /canonical repository/u,
   ],
   [
-    'missing platform',
+    'missing required platform',
     (s) => {
-      delete s.desktop.platforms['macos-arm64'];
+      delete s.desktop.platforms['linux-x64'];
     },
     /native runtime proof/u,
   ],
@@ -820,11 +820,24 @@ test('Nightly packaging overlay changes only package metadata and never Release 
   }
 });
 test('finalization binds native and image evidence to this run and its acceptance receipt', async () => {
-  const missingMacs = fixture(({ desktop }) => {
+  // macOS Nightly packaging is paused (#1929), so promotion must not require macOS
+  // native runtime proof: dropping both macOS platforms still promotes.
+  const withoutMacs = fixture(({ desktop }) => {
     delete desktop.platforms['macos-x64'];
     delete desktop.platforms['macos-arm64'];
   });
-  await assert.rejects(() => verify(missingMacs), /missing native runtime proof: macos-x64/u);
+  const promoted = await verify(withoutMacs);
+  assert.equal(promoted.nightly.tag, TAG);
+  // Windows and Linux proof remain mandatory for promotion.
+  for (const platform of ['windows-x64', 'linux-x64']) {
+    const missing = fixture(({ desktop }) => {
+      delete desktop.platforms[platform];
+    });
+    await assert.rejects(
+      () => verify(missing),
+      new RegExp('missing native runtime proof: ' + platform, 'u'),
+    );
+  }
   const f = fixture();
   const root = await mkdtemp(path.join(tmpdir(), 'release-final-'));
   try {
