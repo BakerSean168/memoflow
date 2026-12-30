@@ -33,6 +33,7 @@ import { configureDesktopShellIdentity } from './utils/app-icon';
 import type { DesktopMainRuntime } from './desktop-main-runtime';
 import type { PowerSyncDatabase } from '@powersync/node';
 import { registerPluginUiSchemePrivileges } from './plugins/plugin-ui-electron';
+import { registerT3StableSchemePrivileges } from './ipc/t3-stable-origin';
 
 configureDesktopShellIdentity();
 
@@ -62,6 +63,8 @@ const active = createActiveProfileRuntimeSlot();
 
 // Must run before `app.ready`; the handler itself is bound per Profile partition.
 registerPluginUiSchemePrivileges();
+// Stable frontend origin for the built-in T3 page (#1984); bound per partition.
+registerT3StableSchemePrivileges();
 
 registerAppLifecycleHandlers(
   () =>

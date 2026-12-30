@@ -13,6 +13,7 @@ import {
   connect,
   createLockedUpstreamPairingTransport,
   createPairingAdapter,
+  mintBearerToken,
   verifyLaunch,
 } from './adapter.mjs';
 import {
@@ -20,6 +21,11 @@ import {
   publishNativeRemoteOrigin,
   resolveMobileWebAccess,
 } from './mobile-web-access.mjs';
+
+// Stable frontend origin for the embedded client (#1984). Mirrors
+// `T3_STABLE_ORIGIN` in apps/desktop/src/main/ipc/t3-stable-origin.ts; kept in
+// sync by the desktop-origin spec.
+export const T3_STABLE_ORIGIN = 'memoflow-t3://app';
 
 async function canListen(port, listenHost) {
   const listener = createServer();
@@ -100,6 +106,10 @@ export async function openProfile({
       T3CODE_HOME: t3Home,
       T3CODE_TELEMETRY_ENABLED: 'false',
       T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: 'false',
+      // Trust the embedded client's stable frontend origin (#1984) so its
+      // bearer-authenticated calls and WS tickets are accepted. This is an
+      // explicit allow-list entry for MemoFlow's own scheme, not a wildcard.
+      T3CODE_DEV_ALLOWED_ORIGINS: T3_STABLE_ORIGIN,
     },
   });
   const controller = new AbortController();
@@ -221,6 +231,14 @@ export async function openProfile({
         suspend,
         probeActivity,
         ...(pairingConnection ? { pairing: pairingConnection } : {}),
+        // Mint a bearer session for the embedded client's stable-origin page
+        // (#1984). The credential stays here; only the access token is returned.
+        async bearerToken() {
+          lifetime.throwIfAborted();
+          const credential = await bootstrapToken(desktopBootstrapSecret);
+          const session = await mintBearerToken(httpBaseUrl, credential, lifetime);
+          return session.access_token;
+        },
         async authenticate(browserSession) {
           lifetime.throwIfAborted();
           const credential = await bootstrapToken(desktopBootstrapSecret);
@@ -254,6 +272,13 @@ export async function openProfile({
       httpBaseUrl,
       processId: child.pid,
       closed,
+      // Mint a bearer session for the embedded client's stable-origin page (#1984).
+      async bearerToken() {
+        lifetime.throwIfAborted();
+        const credential = await bootstrapToken(desktopBootstrapSecret);
+        const session = await mintBearerToken(httpBaseUrl, credential, lifetime);
+        return session.access_token;
+      },
       close: async () => {
         controller.abort();
         await closed;

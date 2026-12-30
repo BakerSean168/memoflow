@@ -30,13 +30,13 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
   vi.clearAllMocks();
 });
-async function fixture(storagePath?: string) {
+async function fixture(storagePath?: string, opts: { stableOrigin?: boolean } = {}) {
   if (!storagePath) {
     storagePath = await mkdtemp(path.join(tmpdir(), 't3-web-'));
     roots.push(storagePath);
   }
   const origin = 'http://127.0.0.1:4001';
-  const frame = { url: origin + '/' };
+  const frame = { url: (opts.stableOrigin ? 'memoflow-t3://app' : origin) + '/' };
   const web = Object.assign(new EventEmitter(), {
     session: { storagePath },
     mainFrame: frame,
@@ -49,6 +49,7 @@ async function fixture(storagePath?: string) {
   const controller = new AbortController();
   const refresh = vi.fn(async () => {});
   const state = { current: true, active: true };
+  const bearerToken = vi.fn(async () => 'bearer-token');
   bindT3Web(
     web as unknown as Electron.WebContents,
     { isDestroyed: () => false } as Electron.BrowserWindow,
@@ -59,6 +60,7 @@ async function fixture(storagePath?: string) {
       closed: Promise.resolve(),
       close: vi.fn(),
       authenticate: vi.fn(),
+      bearerToken,
     },
     () => state.current,
     () => state.active,
@@ -67,7 +69,7 @@ async function fixture(storagePath?: string) {
   const handle = web.ipc.handle.mock.calls[0]![1];
   const invoke = (action: string, value?: unknown, senderFrame = frame) =>
     handle({ sender: web, senderFrame }, action, value);
-  return { storagePath, web, invoke, frame, state, refresh, controller };
+  return { storagePath, web, invoke, frame, state, refresh, controller, bearerToken };
 }
 
 describe('T3 Web capabilities', () => {
@@ -114,6 +116,29 @@ describe('T3 Web capabilities', () => {
     expect(await other.invoke('getConnectionCatalog')).toBeNull();
     expect(await other.invoke('getClientSettings')).toBeNull();
   });
+  it('serves the stable frontend origin and mints a bearer token for it (#1984)', async () => {
+    const { invoke, frame, bearerToken, refresh } = await fixture(undefined, {
+      stableOrigin: true,
+    });
+    // The stable-origin page may use the bridge and mint a bearer token.
+    expect(await invoke('getLocalEnvironmentBearerToken')).toBe('bearer-token');
+    expect(bearerToken).toHaveBeenCalledOnce();
+    expect(await invoke('refreshSession')).toBe(true);
+    expect(refresh).toHaveBeenCalledOnce();
+    // A foreign origin (neither the stable scheme nor the backend) is rejected.
+    frame.url = 'https://evil.example/';
+    expect(await invoke('getLocalEnvironmentBearerToken')).toBeNull();
+    expect(await invoke('refreshSession')).toBeNull();
+  });
+
+  it('rejects a stable-origin page that navigates to a backend API path', async () => {
+    const { invoke, frame, bearerToken } = await fixture(undefined, { stableOrigin: true });
+    frame.url = 'memoflow-t3://app/api/auth/session';
+    expect(await invoke('getLocalEnvironmentBearerToken')).toBeNull();
+    expect(await invoke('getClientSettings')).toBeNull();
+    expect(bearerToken).not.toHaveBeenCalled();
+  });
+
   it('limits visible actions and discards late dialog results after a switch', async () => {
     const { invoke, state, web } = await fixture();
     state.active = false;

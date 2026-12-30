@@ -21,6 +21,7 @@ const impl = await import('./adapter-impl.mjs');
 export const bootstrapToken = impl.bootstrapToken;
 export const verifyLaunch = impl.verifyLaunch;
 export const connect = impl.connect;
+export const mintBearerToken = impl.mintBearerToken;
 
 export {
   createLockedUpstreamPairingTransport,

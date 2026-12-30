@@ -44,9 +44,9 @@ let currentSession: ReturnType<typeof createSession> | undefined;
 function createPageWebContents(session: ReturnType<typeof createSession>) {
   return Object.assign(new EventEmitter(), {
     id: ++pageId,
-    mainFrame: { url: 'http://127.0.0.1:4001/settings/providers' },
+    mainFrame: { url: 'memoflow-t3://app/settings/providers' },
     setWindowOpenHandler: vi.fn(),
-    getURL: vi.fn(() => 'http://127.0.0.1:4001/settings/providers'),
+    getURL: vi.fn(() => 'memoflow-t3://app/settings/providers'),
     getOSProcessId: vi.fn(() => 4242),
     // Every page of one view shares its Profile partition's session.
     session,
@@ -64,12 +64,21 @@ function createPageWebContents(session: ReturnType<typeof createSession>) {
 }
 function createSession() {
   const listeners: Array<{ filter: unknown; listener: (details: unknown) => void }> = [];
+  const protocolHandlers = new Map<string, unknown>();
   return {
     webRequest: {
       onCompleted: vi.fn((filter: unknown, listener?: (details: unknown) => void) => {
         listeners.length = 0;
         if (!listener) return;
         listeners.push({ filter, listener });
+      }),
+    },
+    protocol: {
+      handle: vi.fn((scheme: string, handler: unknown) => {
+        protocolHandlers.set(scheme, handler);
+      }),
+      unhandle: vi.fn((scheme: string) => {
+        protocolHandlers.delete(scheme);
       }),
     },
     /** Simulates Chromium completing a request for one of the view's pages. */
@@ -84,6 +93,7 @@ function createSession() {
         });
     },
     listenerCount: () => listeners.length,
+    stableSchemeHandler: (scheme = 'memoflow-t3') => protocolHandlers.get(scheme),
   };
 }
 function performanceSettings() {
@@ -399,7 +409,7 @@ describe('T3 native view', () => {
     expect(chat.setVisible).toHaveBeenLastCalledWith(false);
     await send({ surface: 'providers' });
     expect(pages[1]![0].webContents.loadURL).toHaveBeenCalledWith(
-      connection.httpBaseUrl + '/settings/providers',
+      'memoflow-t3://app/settings/providers',
     );
     await send({ surface: 'tools' });
     await send({ surface: 'providers', bounds: null });
@@ -430,7 +440,7 @@ describe('T3 native view', () => {
     expect(chat.webContents.insertCSS.mock.calls[0]![0]).not.toContain('settings-nav');
     expect(providers.webContents.insertCSS).not.toHaveBeenCalled();
     expect(providers.webContents.loadURL).toHaveBeenCalledWith(
-      connection.httpBaseUrl + '/settings/providers',
+      'memoflow-t3://app/settings/providers',
     );
     expect(sender.send).not.toHaveBeenCalledWith('ai:t3:settings', expect.anything());
   });
@@ -831,7 +841,7 @@ describe('T3 native view', () => {
     expect(pages).toHaveLength(2);
     const second = pages[1]![0];
     expect(second.webContents.loadURL).toHaveBeenCalledWith(
-      'http://127.0.0.1:4001/settings/providers',
+      'memoflow-t3://app/settings/providers',
     );
     expect(second.setVisible).toHaveBeenLastCalledWith(true);
   });
@@ -893,7 +903,7 @@ describe('T3 native view', () => {
     expect(await chat).toMatchObject({ ok: true });
     expect(pages).toHaveLength(2);
     expect(pages[0]![0].setVisible).not.toHaveBeenCalledWith(true);
-    expect(pages[1]![0].webContents.loadURL).toHaveBeenCalledWith('http://127.0.0.1:4001/');
+    expect(pages[1]![0].webContents.loadURL).toHaveBeenCalledWith('memoflow-t3://app/');
     expect(pages[1]![0].setVisible).toHaveBeenLastCalledWith(true);
   });
 
@@ -961,7 +971,7 @@ describe('T3 native view', () => {
       expect(pages).toHaveLength(2);
       const second = pages[1]![0];
       expect(second.webContents.loadURL).toHaveBeenCalledWith(
-        'http://127.0.0.1:4001/settings/providers',
+        'memoflow-t3://app/settings/providers',
       );
       expect(second.setVisible).toHaveBeenLastCalledWith(true);
       await vi.advanceTimersByTimeAsync(60_000);
@@ -1177,12 +1187,12 @@ it('binds workspace keys to the active local chat only', async () => {
   await send();
   const web = pages[0]![0].webContents;
   const view = workspaceWindows.get(connection)!;
-  web.getURL.mockReturnValue('http://127.0.0.1:4001/local/thread-1');
+  web.getURL.mockReturnValue('memoflow-t3://app/local/thread-1');
   expect(view.isLive('thread-1')).toBe(true);
   expect(view.isLive('thread-2')).toBe(false);
   sender.executeJavaScript.mockResolvedValueOnce([{ kind: 'goal', id: 'g' }]);
   expect(await view.snapshot('workspace_list_tabs')).toEqual([{ kind: 'goal', id: 'g' }]);
-  web.getURL.mockReturnValue('http://127.0.0.1:4001/remote/thread-1');
+  web.getURL.mockReturnValue('memoflow-t3://app/remote/thread-1');
   expect(view.isLive('thread-1')).toBe(false);
   controller.abort();
   expect(workspaceWindows.has(connection)).toBe(false);

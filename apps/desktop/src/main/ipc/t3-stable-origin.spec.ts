@@ -1,0 +1,116 @@
+import { describe, expect, it, vi } from 'vitest';
+import { protocol } from 'electron';
+
+const netFetch = vi.fn();
+vi.mock('electron', () => ({
+  net: { fetch: (...args: unknown[]) => netFetch(...args) },
+  protocol: { registerSchemesAsPrivileged: vi.fn() },
+}));
+
+import {
+  backendUrlForStableUrl,
+  bindT3StableOrigin,
+  isStableOriginUrl,
+  registerT3StableSchemePrivileges,
+  T3_STABLE_ORIGIN,
+  T3_STABLE_URL,
+} from './t3-stable-origin';
+
+function fakeSession() {
+  const handlers = new Map<string, (request: Request) => Promise<Response>>();
+  return {
+    protocol: {
+      handle: vi.fn((scheme: string, handler: (request: Request) => Promise<Response>) =>
+        handlers.set(scheme, handler),
+      ),
+      unhandle: vi.fn((scheme: string) => handlers.delete(scheme)),
+    },
+    handler: (scheme = 'memoflow-t3') => handlers.get(scheme),
+  };
+}
+
+describe('T3 stable frontend origin (#1984)', () => {
+  it('exposes a fixed origin and url', () => {
+    expect(T3_STABLE_ORIGIN).toBe('memoflow-t3://app');
+    expect(T3_STABLE_URL).toBe('memoflow-t3://app/');
+  });
+
+  it('recognizes only its own scheme and host', () => {
+    expect(isStableOriginUrl('memoflow-t3://app/')).toBe(true);
+    expect(isStableOriginUrl('memoflow-t3://app/settings/providers')).toBe(true);
+    expect(isStableOriginUrl('memoflow-t3://other/')).toBe(false);
+    expect(isStableOriginUrl('http://127.0.0.1:4001/')).toBe(false);
+    expect(isStableOriginUrl('t3code://app/')).toBe(false);
+  });
+
+  it('maps document and app routes to the backend but never API/WS/asset paths', () => {
+    const base = 'http://127.0.0.1:4001';
+    expect(backendUrlForStableUrl('memoflow-t3://app/', base)).toBe(base + '/');
+    expect(backendUrlForStableUrl('memoflow-t3://app/settings/providers', base)).toBe(
+      base + '/settings/providers',
+    );
+    expect(backendUrlForStableUrl('memoflow-t3://app/?x=1', base)).toBe(base + '/?x=1');
+    for (const path of ['/api/auth/session', '/ws', '/assets/app.js', '/oauth/token', '/mcp'])
+      expect(backendUrlForStableUrl('memoflow-t3://app' + path, base)).toBeNull();
+    expect(backendUrlForStableUrl('http://127.0.0.1:4001/', base)).toBeNull();
+  });
+
+  it('registers the scheme as standard, secure and fetch-capable before ready', () => {
+    registerT3StableSchemePrivileges();
+    // The mocked protocol records the call; the privileges must keep IndexedDB
+    // (secure) and relative-URL/module loading (standard, supportFetchAPI) working.
+    const register = vi.mocked(protocol.registerSchemesAsPrivileged);
+    expect(register).toHaveBeenCalled();
+    const [schemes] = register.mock.calls.at(-1)! as [
+      Array<{ scheme: string; privileges: Record<string, unknown> }>,
+    ];
+    expect(schemes[0].scheme).toBe('memoflow-t3');
+    expect(schemes[0].privileges).toMatchObject({
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+    });
+  });
+
+  it('proxies GET/HEAD to the backend static routes and strips anti-framing headers', async () => {
+    const session = fakeSession();
+    const unbind = bindT3StableOrigin(session as never, {
+      httpBaseUrl: () => 'http://127.0.0.1:4001',
+    });
+    const handler = session.handler()!;
+    netFetch.mockResolvedValueOnce(
+      new Response('<html></html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html', 'content-security-policy': "frame-ancestors 'none'" },
+      }),
+    );
+    const response = await handler(new Request('memoflow-t3://app/settings/providers'));
+    expect(netFetch).toHaveBeenCalledWith(
+      'http://127.0.0.1:4001/settings/providers',
+      expect.objectContaining({ method: 'GET', credentials: 'omit' }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-security-policy')).toBeNull();
+    expect(await response.text()).toBe('<html></html>');
+    unbind();
+    expect(session.protocol.unhandle).toHaveBeenCalledWith('memoflow-t3');
+  });
+
+  it('rejects non-GET methods and backend API paths without proxying', async () => {
+    const session = fakeSession();
+    bindT3StableOrigin(session as never, { httpBaseUrl: () => 'http://127.0.0.1:4001' });
+    const handler = session.handler()!;
+    netFetch.mockClear();
+    expect((await handler(new Request('memoflow-t3://app/', { method: 'POST' }))).status).toBe(405);
+    expect((await handler(new Request('memoflow-t3://app/api/auth/session'))).status).toBe(404);
+    expect(netFetch).not.toHaveBeenCalled();
+  });
+
+  it('returns 502 when the backend is unreachable', async () => {
+    const session = fakeSession();
+    bindT3StableOrigin(session as never, { httpBaseUrl: () => 'http://127.0.0.1:4001' });
+    netFetch.mockRejectedValueOnce(new Error('refused'));
+    const response = await session.handler()!(new Request('memoflow-t3://app/'));
+    expect(response.status).toBe(502);
+  });
+});

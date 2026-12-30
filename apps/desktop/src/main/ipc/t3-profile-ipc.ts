@@ -1,5 +1,11 @@
 import { t3ProfilePartition } from '../profile/profile-partition';
 import { bindT3Web, hasSecureCatalog } from './t3-web-bridge';
+import {
+  bindT3StableOrigin,
+  isStableOriginUrl,
+  T3_STABLE_ORIGIN,
+  T3_STABLE_URL,
+} from './t3-stable-origin';
 import { workspaceWindows, tabKey } from '../runtime/t3-workspace-tabs';
 import path from 'node:path';
 import { resolvePreloadPath } from '../utils/resolve-preload-path';
@@ -273,6 +279,8 @@ export function createViews(
   const states = new Map<Surface, PageState>();
   const pageIds = new Set<number>();
   const webRequestSessions = new Set<Electron.Session>();
+  // Stable-scheme handlers bound per partition session (#1984); unbound on destroy.
+  const stableOriginSessions = new Map<Electron.Session, () => void>();
   let authenticated: Promise<void> | undefined;
   let disposed = false;
   let unsubscribePerformance: (() => void) | undefined;
@@ -289,6 +297,10 @@ export function createViews(
   const reauthCooldown = 30_000;
   const reauthExhausted = () => reauthAttempts >= reauthDelays.length;
   const isLocal = (url: string) => {
+    // The page is served from the stable scheme (#1984); the T3 client then
+    // talks to the real backend origin directly. Both are "local" for
+    // navigation and liveness purposes.
+    if (isStableOriginUrl(url)) return true;
     const target = URL.parse(url);
     return target?.protocol === 'http:' && target.origin === connection.httpBaseUrl;
   };
@@ -575,6 +587,8 @@ export function createViews(
       requestOwners.delete(session);
     }
     webRequestSessions.clear();
+    for (const unbind of stableOriginSessions.values()) unbind();
+    stableOriginSessions.clear();
     workspaceWindows.delete(connection);
     cancelPopup?.();
     cancelPopup = undefined;
@@ -688,7 +702,11 @@ export function createViews(
           partition,
           preload: path.join(path.dirname(resolvePreloadPath(__dirname)), 't3-references.cjs'),
           additionalArguments: [
-            '--memoflow-t3-origin=' + connection.httpBaseUrl,
+            // The page origin is the stable scheme; the preload exposes the real
+            // backend URLs to the T3 client via the desktop bootstrap (#1984).
+            '--memoflow-t3-origin=' + T3_STABLE_ORIGIN,
+            '--memoflow-t3-http-base=' + connection.httpBaseUrl,
+            '--memoflow-t3-ws-base=' + connection.httpBaseUrl.replace(/^http:/, 'ws:'),
             ...(surface === 'chat' ? ['--memoflow-t3-chat'] : []),
             ...(secureCatalog ? ['--memoflow-t3-secure-catalog'] : []),
           ],
@@ -736,6 +754,14 @@ export function createViews(
         web.session.webRequest.onCompleted({ urls: [connection.httpBaseUrl + '/*'] }, (details) => {
           onRequestCompleted(details);
         });
+      }
+      // Serve the page (and its assets) from the stable scheme so the origin
+      // never changes with the backend port (#1984). Bound once per partition.
+      if (!stableOriginSessions.has(web.session)) {
+        stableOriginSessions.set(
+          web.session,
+          bindT3StableOrigin(web.session, { httpBaseUrl: () => connection.httpBaseUrl }),
+        );
       }
       web.setWindowOpenHandler(({ url, postBody }) => {
         if (postBody || !isActive(web)) return { action: 'deny' };
@@ -825,9 +851,7 @@ export function createViews(
         await authenticated;
         if (disposed || !isCurrentProfile()) return destroy();
         if (!stillCurrent()) throw new Error('T3 view closed during startup');
-        await web.loadURL(
-          connection.httpBaseUrl + (surface === 'chat' ? '/' : '/settings/' + surface),
-        );
+        await web.loadURL(T3_STABLE_URL + (surface === 'chat' ? '' : 'settings/' + surface));
         if (disposed || !isCurrentProfile()) return destroy();
         if (!stillCurrent()) throw new Error('T3 view closed during startup');
         // Settings pages keep T3's own chrome: only chat mounts MemoFlow controls.
