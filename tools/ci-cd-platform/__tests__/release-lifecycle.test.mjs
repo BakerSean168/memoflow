@@ -883,6 +883,34 @@ test('finalization binds native and image evidence to this run and its acceptanc
   }
 });
 
+test('Stable and Nightly share one release platform list that excludes paused macOS', async () => {
+  // macOS packaging is paused for both channels (#1929), so the Stable (promote)
+  // build matrix must match Nightly: Windows x64 and Linux x64 only.
+  for (const tag of ['v1.4.2', 'v1.4.2-nightly.20261227.1']) {
+    assert.deepEqual(lifecycle.desktopPlatforms(tag), ['windows-x64', 'linux-x64']);
+    const built = JSON.parse(lifecycle.desktopBuildPlan(tag).desktop_matrix).include.map(
+      (row) => row.platform,
+    );
+    assert.deepEqual(built, ['windows-x64', 'linux-x64']);
+  }
+  // A Stable promotion that drops macOS proof still passes; missing Windows or
+  // Linux proof still fails closed.
+  const withoutMacs = fixture(({ desktop }) => {
+    delete desktop.platforms['macos-x64'];
+    delete desktop.platforms['macos-arm64'];
+  });
+  assert.equal((await verify(withoutMacs)).nightly.tag, TAG);
+  for (const platform of ['windows-x64', 'linux-x64']) {
+    const missing = fixture(({ desktop }) => {
+      delete desktop.platforms[platform];
+    });
+    await assert.rejects(
+      () => verify(missing),
+      new RegExp('missing native runtime proof: ' + platform, 'u'),
+    );
+  }
+});
+
 test('finalization binds the acceptance receipt to the publication run and source, not to the attempt', async () => {
   const f = fixture();
   const root = await mkdtemp(path.join(tmpdir(), 'release-attempt-'));

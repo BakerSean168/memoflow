@@ -43,17 +43,20 @@ const DESKTOP_TARGETS = [
     builder_args: '--mac dmg zip --arm64',
   },
 ];
-const PLATFORMS = Object.freeze(DESKTOP_TARGETS.map((row) => row.platform));
-// macOS Nightly packaging is paused: the packaged smoke test fails with a renderer
-// readiness timeout (loading, visible views 0) tracked in #1929. Nightly therefore
-// builds and verifies only Windows x64 and Linux x64 until that fix lands and is
-// verified. NIGHTLY_PLATFORMS is the single source of truth for both the Nightly
-// build matrix and the native runtime proof required when promoting to Stable, so
-// promotion never demands macOS proof that Nightly no longer produces.
-const NIGHTLY_PLATFORMS = Object.freeze(['windows-x64', 'linux-x64']);
+// macOS packaging is paused for both channels: the packaged smoke test fails with a
+// renderer readiness timeout (loading, visible views 0) tracked in #1929. Until that
+// fix lands and is verified, Nightly builds and Stable promotes only Windows x64 and
+// Linux x64. RELEASE_PLATFORMS is the single source of truth for the Nightly build
+// matrix, the Stable (promote) build matrix, the native runtime proof required for
+// promotion, and the Desktop update metadata/feed closure, so no channel demands
+// macOS assets or proof that packaging no longer produces. Restore macOS x64 and
+// arm64 here (and re-enable the packaging lanes) once #1929 is fixed and verified.
+const RELEASE_PLATFORMS = Object.freeze(['windows-x64', 'linux-x64']);
 
-function desktopPlatforms(tag) {
-  return NIGHTLY.test(tag) ? NIGHTLY_PLATFORMS : PLATFORMS;
+// Both Nightly and Stable share the same release platform set; the tag is accepted
+// for call-site clarity and future divergence but does not change the result today.
+function desktopPlatforms(_tag) {
+  return RELEASE_PLATFORMS;
 }
 
 function desktopBuildPlan(tag, recoveryPlatform) {
@@ -322,10 +325,10 @@ function validateNightlyEvidence(
     desktop.gitSha === sha && desktop.tag === tag && docker.gitSha === sha && docker.tag === tag,
     'Nightly lane identity mismatch',
   );
-  // Promotion requires exactly the native runtime proof the Nightly channel
-  // produces (NIGHTLY_PLATFORMS), so the gate tracks the build matrix instead of
+  // Promotion requires exactly the native runtime proof the release channels
+  // produce (RELEASE_PLATFORMS), so the gate tracks the build matrix instead of
   // hardcoding a second platform list. Missing Windows or Linux proof still fails.
-  for (const platform of forPromotion ? NIGHTLY_PLATFORMS : desktopPlatforms(tag)) {
+  for (const platform of forPromotion ? RELEASE_PLATFORMS : desktopPlatforms(tag)) {
     assert(
       desktop.platforms?.[platform]?.runtimeValidation?.status === 'passed',
       'missing native runtime proof: ' + platform,

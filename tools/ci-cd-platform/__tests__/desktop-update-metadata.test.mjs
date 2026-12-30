@@ -158,19 +158,40 @@ test('runtime feed declaration stays aligned with electron-builder release ident
   });
 });
 
-test('desktop update metadata closes over the canonical platform release assets', async () => {
+test('Stable metadata closes over Windows and Linux while macOS packaging is paused', async () => {
   const fixture = await createFixture();
   try {
+    const manifest = JSON.parse(await readFile(fixture.manifestPath, 'utf8'));
+    manifest.tag = 'v1.2.3';
+    await writeFile(fixture.manifestPath, JSON.stringify(manifest));
     const verified = await verifyDesktopUpdateMetadataClosure(fixture);
+    // macOS packaging is paused for both channels (#1929), so Stable metadata
+    // closes over Windows and Linux only; macOS lanes are skipped, not required.
     assert.deepEqual(
       verified.map(({ platform, metadata }) => ({ platform, metadata })),
       [
         { platform: 'windows-x64', metadata: 'latest.yml' },
         { platform: 'linux-x64', metadata: 'latest-linux.yml' },
-        { platform: 'macos-x64', metadata: 'latest-mac-x64.yml' },
-        { platform: 'macos-arm64', metadata: 'latest-mac-arm64.yml' },
       ],
     );
+    // Missing Windows or Linux metadata still fails closed for Stable.
+    for (const platform of ['windows-x64', 'linux-x64']) {
+      const incomplete = structuredClone(manifest);
+      incomplete.assets = incomplete.assets.filter(
+        (asset) => asset.name !== DESKTOP_UPDATE_METADATA_BASELINE[platform].metadata,
+      );
+      await writeFile(fixture.manifestPath, JSON.stringify(incomplete));
+      await assert.rejects(
+        () => verifyDesktopUpdateMetadataClosure(fixture),
+        new RegExp(
+          `missing Desktop update metadata for ${platform}: ${DESKTOP_UPDATE_METADATA_BASELINE[platform].metadata}`.replace(
+            /[.*+?^${}()|[\]\\]/gu,
+            '\\$&',
+          ),
+          'u',
+        ),
+      );
+    }
   } finally {
     await rm(fixture.cwd, { recursive: true, force: true });
   }
@@ -262,18 +283,32 @@ test('desktop update metadata fails closed when the Windows NSIS installer ident
   }
 });
 
-test('desktop update metadata fails closed when the current macOS arch manifest is missing', async () => {
+test('desktop update metadata tolerates paused macOS metadata but fails closed on a missing required platform', async () => {
   const fixture = await createFixture();
   try {
     const manifest = JSON.parse(await readFile(fixture.manifestPath, 'utf8'));
+    manifest.tag = 'v1.2.3';
+    // macOS metadata is not required while packaging is paused (#1929), so its
+    // absence does not block closure.
     manifest.assets = manifest.assets.filter(
       (asset) => asset.name !== DESKTOP_UPDATE_METADATA_BASELINE['macos-arm64'].metadata,
     );
     await writeFile(fixture.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+    const verified = await verifyDesktopUpdateMetadataClosure(fixture);
+    assert.deepEqual(
+      verified.map((entry) => entry.platform),
+      ['windows-x64', 'linux-x64'],
+    );
 
+    // A required platform's metadata is still mandatory.
+    const missingLinux = structuredClone(manifest);
+    missingLinux.assets = missingLinux.assets.filter(
+      (asset) => asset.name !== DESKTOP_UPDATE_METADATA_BASELINE['linux-x64'].metadata,
+    );
+    await writeFile(fixture.manifestPath, `${JSON.stringify(missingLinux, null, 2)}\n`);
     await assert.rejects(
       () => verifyDesktopUpdateMetadataClosure(fixture),
-      /missing Desktop update metadata for macos-arm64: latest-mac-arm64\.yml/u,
+      /missing Desktop update metadata for linux-x64: latest-linux\.yml/u,
     );
   } finally {
     await rm(fixture.cwd, { recursive: true, force: true });

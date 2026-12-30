@@ -148,14 +148,14 @@ export async function materializeDesktopUpdateFeed({
   const lanes = [];
   const skippedLanes = [];
 
-  const required = lifecycle.desktopPlatforms(channel === 'nightly' ? tag : undefined);
+  const required = lifecycle.desktopPlatforms(manifest.tag);
   for (const lane of contract.lanes) {
     if (!required.includes(lane.sourceReleasePlatform)) {
       skippedLanes.push({
         platform: lane.platform,
         arch: lane.arch,
         installationKind: lane.installationKind,
-        reason: 'Platform paused for Nightly',
+        reason: 'Platform paused for release (see #1929)',
       });
       continue;
     }

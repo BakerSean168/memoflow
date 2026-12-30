@@ -245,23 +245,6 @@ test('release evidence builders bind Desktop assets to the exact server candidat
         'latest-linux.yml',
       ],
     },
-    {
-      platform: 'macos-x64',
-      os: 'macos',
-      arch: 'x64',
-      signing: 'unsigned-pilot',
-      runtimeKind: 'packaged-app',
-      files: ['MemoFlow-macOS-x64-1.2.3.dmg', 'MemoFlow-macOS-x64-1.2.3.zip'],
-    },
-    {
-      platform: 'macos-arm64',
-      os: 'macos',
-      arch: 'arm64',
-      signing: 'signed-notarized',
-      runtimeKind: 'packaged-app',
-      trust: true,
-      files: ['MemoFlow-macOS-arm64-1.2.3.dmg', 'MemoFlow-macOS-arm64-1.2.3.zip'],
-    },
   ];
   try {
     for (const fixture of platformFixtures) {
@@ -362,27 +345,16 @@ test('release evidence builders bind Desktop assets to the exact server candidat
     assert.equal(manifest.ciRunId, 42);
     assert.equal(manifest.deliveryManifestDigest, digestFor('d'));
     assert.equal(manifest.candidateSet.digest, candidate.digest);
-    assert.equal(manifest.desktop.platforms['macos-x64'].signingState, 'unsigned-pilot');
-    assert.equal(manifest.desktop.platforms['macos-x64'].trustValidation, null);
-    assert.equal(manifest.desktop.platforms['macos-arm64'].signingState, 'signed-notarized');
-    assert.equal(
-      manifest.desktop.platforms['macos-arm64'].trustValidation.diskImage.gatekeeper.source,
-      'Notarized Developer ID',
-    );
     assert.equal(manifest.candidateSet.candidateTag, candidateTag);
     assert.match(manifest.candidateSet.manifestSha256, /^sha256:[a-f0-9]{64}$/u);
     assert.match(manifest.manifests.desktop.sha256, /^sha256:[a-f0-9]{64}$/u);
     assert.match(manifest.manifests.docker.sha256, /^sha256:[a-f0-9]{64}$/u);
     assert.equal(manifest.postflight.status, 'passed');
-    assert.deepEqual(manifest.desktop.requiredPlatforms, [
-      'windows-x64',
-      'linux-x64',
-      'macos-x64',
-      'macos-arm64',
-    ]);
+    // macOS packaging is paused for both channels (#1929), so a release manifest
+    // requires only the Windows and Linux desktop platforms.
+    assert.deepEqual(manifest.desktop.requiredPlatforms, ['windows-x64', 'linux-x64']);
     assert.equal(manifest.desktop.schemaVersion, 2);
-    assert.equal(manifest.desktop.assets.length, 10);
-    assert.equal(manifest.desktop.platforms['macos-arm64'].signingState, 'signed-notarized');
+    assert.equal(manifest.desktop.assets.length, 6);
     assert.equal(manifest.desktop.platforms['linux-x64'].runtimeValidation.status, 'passed');
     assert.equal(
       manifest.desktop.platforms['linux-x64'].runtimeValidation.executableKind,
@@ -394,7 +366,7 @@ test('release evidence builders bind Desktop assets to the exact server candidat
       ),
       ['installed-deb', 'packaged-appimage'],
     );
-    for (const platform of ['windows-x64', 'macos-x64', 'macos-arm64']) {
+    for (const platform of ['windows-x64']) {
       assert.deepEqual(manifest.desktop.platforms[platform].runtimeValidations, [
         manifest.desktop.platforms[platform].runtimeValidation,
       ]);
