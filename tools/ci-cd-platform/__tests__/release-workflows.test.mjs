@@ -374,8 +374,9 @@ test('desktop release aggregation selects only platform assets from mixed run ar
     'desktop-update-rollout-evidence',
   ];
   for (const [tag, expected] of [
-    ['v1.2.3', all],
-    // macOS Nightly packaging is paused (#1929); Nightly builds Windows and Linux only.
+    // macOS packaging is paused for both channels (#1929); Stable and Nightly
+    // build Windows and Linux only.
+    ['v1.2.3', active],
     ['v1.2.3-nightly.20261227.1', active],
   ]) {
     const plan = lifecycle.desktopBuildPlan(tag, 'all');
@@ -701,7 +702,7 @@ test('release candidate images and production controls require exact OCI amd64+a
   assert.match(selector, /verify-oci-platforms\.mjs/u);
 });
 
-test('Desktop release matrix covers Windows, Linux, macOS Intel and Apple Silicon with fail-closed receipts', async () => {
+test('Desktop release matrix builds Windows and Linux while macOS is paused, with fail-closed receipts', async () => {
   const [workflow, builder, signedBuilder, receipt, manifest, signingPolicy, trustVerifier] =
     await Promise.all([
       readRepoFile('.github/workflows/release-assets.yml'),
@@ -713,22 +714,32 @@ test('Desktop release matrix covers Windows, Linux, macOS Intel and Apple Silico
       readRepoFile('tools/ci-cd-platform/release-tools/verify-macos-trust.mjs'),
     ]);
 
+  // macOS packaging is paused for both channels (#1929), so the active Stable
+  // (and Nightly) build matrix is Windows x64 and Linux x64 only.
   const targets = JSON.parse(lifecycle.desktopBuildPlan('v1.2.3').desktop_matrix).include;
   assert.deepEqual(
     targets.map(({ os, builder_args }) => [os, builder_args]),
     [
       ['windows-latest', '--win nsis zip --x64'],
       ['ubuntu-latest', '--linux AppImage deb rpm --x64'],
-      ['macos-15-intel', '--mac dmg zip --x64'],
-      ['macos-15', '--mac dmg zip --arm64'],
     ],
   );
-  for (const target of targets) {
-    assert.equal(target.platform, target.platform_os + '-' + target.arch);
-    assert.equal(
-      target.signing_state,
-      target.platform_os === 'macos' ? 'macos-policy' : 'unsigned',
-    );
+  // The full target catalog (including paused macOS rows) remains defined for
+  // single-platform recovery; verify each row's identity and signing policy via
+  // the recovery selector.
+  const catalog = [
+    ['windows-x64', 'windows-latest', '--win nsis zip --x64', 'unsigned'],
+    ['linux-x64', 'ubuntu-latest', '--linux AppImage deb rpm --x64', 'unsigned'],
+    ['macos-x64', 'macos-15-intel', '--mac dmg zip --x64', 'macos-policy'],
+    ['macos-arm64', 'macos-15', '--mac dmg zip --arm64', 'macos-policy'],
+  ];
+  for (const [platform, os, builderArgs, signingState] of catalog) {
+    const [row] = JSON.parse(lifecycle.desktopBuildPlan('v1.2.3', platform).desktop_matrix).include;
+    assert.equal(row.platform, platform);
+    assert.equal(row.os, os);
+    assert.equal(row.builder_args, builderArgs);
+    assert.equal(row.signing_state, signingState);
+    assert.equal(row.platform, row.platform_os + '-' + row.arch);
   }
   assert.equal(
     targets.find((row) => row.platform_os === 'linux').runtime_executable_kind,

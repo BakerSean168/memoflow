@@ -133,10 +133,10 @@ File names include platform and architecture to prevent matrix collisions. The D
   "kind": "desktop-release",
   "tag": "v0.12.0",
   "gitSha": "...",
-  "requiredPlatforms": ["windows-x64", "linux-x64", "macos-x64", "macos-arm64"],
+  "requiredPlatforms": ["windows-x64", "linux-x64"],
   "platforms": {
-    "macos-arm64": {
-      "signingState": "unsigned-pilot",
+    "linux-x64": {
+      "signingState": "unsigned",
       "assets": []
     }
   },
@@ -144,7 +144,7 @@ File names include platform and architecture to prevent matrix collisions. The D
 }
 ```
 
-Every asset includes SHA-256 and size. Publication fails if a required platform is absent, has duplicate names, or produces no installer/archive.
+`requiredPlatforms` is derived from `RELEASE_PLATFORMS` in [release-lifecycle.cjs](../../tools/ci-cd-platform/lib/release-lifecycle.cjs), the single source of truth shared by Nightly and Stable. macOS packaging is paused for both channels (#1929, packaged smoke `loading (visible views 0)`), so the current set is Windows x64 and Linux x64; macOS x64/arm64 return to this list once that fix lands and is verified. Every asset includes SHA-256 and size. Publication fails if a required platform is absent, has duplicate names, or produces no installer/archive.
 
 ### 7.4 Update metadata
 
