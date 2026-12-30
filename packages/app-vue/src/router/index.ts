@@ -11,7 +11,7 @@ import { createSettingsSceneGuard } from '../layouts/shell/surface-leave-protoco
 import ShellHost from '../layouts/shell/ShellHost.vue';
 import ShellHomeRoute from '../layouts/shell/shell-home-route';
 import MobileSettingsPage from '../layouts/shell/MobileSettingsPage.vue';
-import { isMobileShellWindow, mobileSectionLocation } from '../layouts/shell/shell-fork';
+import { isMobileShellWindow } from '../layouts/shell/shell-fork';
 import { isStandaloneSettingsPath } from '../layouts/shell/shell-scene';
 
 // Module routes
@@ -112,11 +112,14 @@ export function createAppRouter(options?: {
         ...repositoryRoutes,
         ...notificationRoutes,
         {
+          // Legacy AI chat deep link. The wide Web host still opens its browser
+          // pairing dialog; the mobile shell has no AI section any more (#1986),
+          // so the narrow shell lands on the workspace root without the intent.
           path: '/ai/chat',
           name: 'ai-chat',
           redirect: () => {
-            if (isMobileShellWindow()) return mobileSectionLocation('ai');
-            return options?.browserT3 ? { path: '/', query: { ai: 'connect' } } : '/';
+            if (!options?.browserT3 || isMobileShellWindow()) return '/';
+            return { path: '/', query: { ai: 'connect' } };
           },
         },
         ...withMobileSettingsRoute(settingRoutes),

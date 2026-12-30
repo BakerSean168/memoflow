@@ -112,13 +112,21 @@ export async function navigateBusinessSurface(
   t: Translate,
   replace = false,
   context?: BusinessSurfaceContext,
+  options: { force?: boolean } = {},
 ): Promise<boolean> {
   if (!(await canLeaveBusinessSurface(t, undefined, context))) return false;
   const store = getActivePinia() ? useAppShellStore() : null;
   const navigation = { fullPath: router.resolve(target).fullPath };
   if (store) shellNavigations.set(store, navigation);
   try {
-    return !(await (replace ? router.replace(target) : router.push(target)));
+    // `force` lets a caller that already planned against the in-flight
+    // navigation skip vue-router's redundant-navigation check, which compares
+    // against the *committed* route when the navigation starts — after the
+    // leave await above that route still lags behind a burst of taps.
+    const force = options.force ? { force: true } : {};
+    const location =
+      typeof target === 'object' && !Array.isArray(target) ? { ...target, ...force } : target;
+    return !(await (replace ? router.replace(location) : router.push(location)));
   } catch {
     return false;
   } finally {

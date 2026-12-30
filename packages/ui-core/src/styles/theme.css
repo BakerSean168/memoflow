@@ -573,3 +573,22 @@
 @utility scrollbar-gutter-stable {
   scrollbar-gutter: stable;
 }
+
+/*
+ * Mobile safe-area insets (Issue #1985).
+ *
+ * MobileShell pads its content region (top) and bottom bar (bottom) once with
+ * the WebView's `env(safe-area-inset-*)`. Full-screen surfaces that portal out
+ * of that region — the mobile settings dialog, its navigation drawer and other
+ * edge-to-edge sheets — apply the same inset themselves through these
+ * utilities so their top content never sits under the system status bar.
+ * `env()` is 0px on desktop and when the native shell already pads the WebView
+ * (Capacitor SystemBars), so there is never a double pad.
+ */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

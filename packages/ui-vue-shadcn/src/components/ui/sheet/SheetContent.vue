@@ -56,13 +56,21 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
     >
       <slot />
 
-      <DialogClose
+      <!-- Full-height sheets sit on the WebView edge; the close control keeps its
+           3-step offset plus the system top safe-area inset (Issue #1985). -->
+      <div
         v-if="!props.hideClose"
-        :aria-label="props.closeLabel"
-        class="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-md text-[hsl(var(--foreground-subtle))] opacity-80 transition-[background-color,color,opacity] hover:bg-[hsl(var(--hover))] hover:text-foreground hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring/70 disabled:pointer-events-none data-[state=open]:bg-[hsl(var(--selected))]"
+        class="pointer-events-none absolute right-0 top-0 z-10 flex pt-safe"
       >
-        <Cross2Icon class="h-3.5 w-3.5" />
-      </DialogClose>
+        <div class="p-3">
+          <DialogClose
+            :aria-label="props.closeLabel"
+            class="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-md text-[hsl(var(--foreground-subtle))] opacity-80 transition-[background-color,color,opacity] hover:bg-[hsl(var(--hover))] hover:text-foreground hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring/70 disabled:pointer-events-none data-[state=open]:bg-[hsl(var(--selected))]"
+          >
+            <Cross2Icon class="h-3.5 w-3.5" />
+          </DialogClose>
+        </div>
+      </div>
     </DialogContent>
   </DialogPortal>
 </template>

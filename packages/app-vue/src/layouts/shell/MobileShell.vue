@@ -1,15 +1,15 @@
 <script setup lang="ts">
 /**
- * MobileShell（Issue #1685 slice 2）— 窄屏三入口底部导航 + 单页内容区。
+ * MobileShell（Issue #1685 slice 2；Issue #1986 收起为两入口）— 窄屏底部导航 + 单页内容区。
  *
- * - 底部 nav 从左到右固定「我 / AI 对话 / 业务」三等分（360px 时各 120×56），
- *   图标 22px 在上、文字 12px 在下，整格可点；选中浅底 + 强调色 + 加粗标签，
- *   `aria-current="page"`。选中态只由已提交 URL 推导（`resolveMobileSection`），
- *   不另存上次页面。
+ * - 底部 nav 从左到右固定「我 / 业务」两等分（360px 时各 180×56），图标 22px 在上、
+ *   文字 12px 在下，整格可点；选中浅底 + 强调色 + 加粗标签，`aria-current="page"`。
+ *   选中态只由已提交 URL 推导（`resolveMobileSection`），不另存上次页面。
+ * - 手机壳不带 AI 入口与配对电脑 UI（Issue #1986 用户裁定：手机端改用 T3 Code
+ *   官方手机端）；旧 `/?section=ai` URL 落到业务页，不留隐藏入口。
  * - 内容独占剩余高度，只有当前页挂载（单页内容区，不 KeepAlive 各页）。
- * - 一级切换：业务用 replace，避免连续点三入口堆历史；「我 / AI 对话」同为根页，
- *   也走 replace。拒绝离开时 URL、选中态、编辑内容都不变：先过
- *   `canLeaveBusinessSurface`（surface-leave-protocol），再让路由守卫复核。
+ * - 一级切换：用 replace，避免连续点入口堆历史；拒绝离开时 URL、选中态、编辑内容
+ *   都不变：先过 `canLeaveBusinessSurface`（surface-leave-protocol），再让路由守卫复核。
  * - 安全区：壳纵向布局，顶部与底部各只补一次（shell 自己用
  *   `env(safe-area-inset-*)`，内容与底栏内部不再补）；底栏总高 56px + 底部 inset。
  *   注意 Capacitor 9 `SystemBars` 默认 `insetsHandling: 'native'`：WebView < 140
@@ -23,25 +23,14 @@
  * Home / 单个模块 RouterView）。
  * 切片 4：「我」入口的内容区交给 MobileMePage（传统手机用户页面：真实身份 +
  * 服务器地址、资料 / 设置 / 退出登录入口；无同步/更新服务不显示对应行）。
- * 切片 5：AI 入口的内容区交给 MobileAiGuidePage（整页连接引导：当前服务器 +
- * 连接动作；未连接不展示假发送框，能力未就绪就明说）。
  *
- * 切片 6（启用与对照验收）：三个入口都已挂真实页面，没有未完成入口残留的
+ * 切片 6（启用与对照验收）：两个入口都已挂真实页面，没有未完成入口残留的
  * 开关或占位；窄屏四宽度（360/390/412/430 CSS px）的对照核查结论见 PR 正文，
  * 契约由 shell-host.spec.ts 的定向回归锁定。
  */
-import {
-  computed,
-  inject,
-  onBeforeUnmount,
-  onMounted,
-  provide,
-  ref,
-  watch,
-  type Component,
-} from 'vue';
+import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { LayoutGrid, MessageSquare, User, type LucideIcon } from '@lucide/vue';
+import { LayoutGrid, User, type LucideIcon } from '@lucide/vue';
 import { getI18nGlobal } from '../../plugins/i18n';
 import { useRouter, useRoute } from 'vue-router';
 import { GoalSurfaceLeaveGuardKey, GoalSurfaceStatusSinkKey } from '@memoflow/goal-ui';
@@ -51,17 +40,14 @@ import {
   isTextEntryElement,
   mobileSectionLocation,
   resolveMobileSection,
-  shouldNavigateMobileSection,
+  shouldNavigateMobileSectionTap,
   type MobileShellSection,
 } from './shell-fork';
 import { canLeaveBusinessSurface, navigateBusinessSurface } from './surface-leave-protocol';
-import { isMobileBusinessRoot } from './mobile-business-home';
 import MobileBusinessHome from './MobileBusinessHome.vue';
 import MobileMePage from './MobileMePage.vue';
-import MobileAiGuidePage from './MobileAiGuidePage.vue';
 import MobileNotificationBanner from './MobileNotificationBanner.vue';
 import MobileGuestMergeDialog from './MobileGuestMergeDialog.vue';
-import { resolveMobileT3KeyboardOpen } from './mobile-t3-workspace';
 import { useAppShellStore } from './useAppShellStore';
 
 const route = useRoute();
@@ -81,7 +67,8 @@ provide(GoalSurfaceLeaveGuardKey, (translate, to) =>
 );
 /**
  * The selected tab follows the committed URL only — no last-page storage.
- * Module deep links resolve to business, `/?section=me|ai` to the other roots.
+ * Module deep links resolve to business; `/?section=me` to 「我」. A legacy
+ * `/?section=ai` URL resolves to business (no hidden AI entry, Issue #1986).
  */
 const section = computed(() => resolveMobileSection(route.path, route.query));
 const i18n = tryUseI18n();
@@ -100,7 +87,6 @@ const t = (key: string): string => {
 const FALLBACK_LABELS: Record<string, string> = {
   'shell.mobile.nav.label': '主导航',
   'shell.mobile.nav.me': '我',
-  'shell.mobile.nav.ai': 'AI 对话',
   'shell.mobile.nav.business': '业务',
 };
 
@@ -115,14 +101,12 @@ function tryUseI18n(): { t: (key: string) => string } | null {
 
 const labels: Record<MobileShellSection, string> = {
   me: 'shell.mobile.nav.me',
-  ai: 'shell.mobile.nav.ai',
   business: 'shell.mobile.nav.business',
 };
 
 /** 22px icon above each label; order follows MOBILE_SHELL_SECTIONS. */
 const SECTION_ICONS: Record<MobileShellSection, LucideIcon> = {
   me: User,
-  ai: MessageSquare,
   business: LayoutGrid,
 };
 
@@ -131,6 +115,9 @@ const SECTION_ICONS: Record<MobileShellSection, LucideIcon> = {
  * takes the top inset, the bottom bar takes the bottom inset. Values come from
  * the WebView's `env(safe-area-inset-*)`, so a native host that already pads
  * (Capacitor SystemBars `native` handling) contributes 0 here — no double pad.
+ * Surfaces that portal out of the content region (full-screen dialogs, sheets)
+ * pad by the same inset themselves through the shared `pt-safe` / `pb-safe`
+ * utilities (Issue #1985).
  */
 const contentSafeAreaStyle = {
   paddingTop: 'env(safe-area-inset-top, 0px)',
@@ -140,29 +127,9 @@ const navSafeAreaStyle = {
 };
 
 const keyboardOpen = ref(false);
-const browserT3 = inject<Component | null>('memoflow.browserT3', null);
-const nativeAiKeyboardOpen = ref(false);
-const aiWorkspaceConnected = ref(false);
-const aiGuideRef = ref<{
-  handleBack?: () => Promise<boolean>;
-  openConnectionManager?: () => Promise<void>;
-} | null>(null);
-const effectiveKeyboardOpen = computed(() =>
-  resolveMobileT3KeyboardOpen({
-    webKeyboardOpen: keyboardOpen.value,
-    nativeKeyboard: nativeAiKeyboardOpen.value ? { visible: true, height: 0, heightPx: 0 } : null,
-    isAiSectionActive: section.value === 'ai',
-  }),
-);
+const effectiveKeyboardOpen = computed(() => keyboardOpen.value);
 let keyboardFrame: number | null = null;
 let focusedTextEntry = false;
-
-watch(section, (next) => {
-  if (next !== 'ai') {
-    nativeAiKeyboardOpen.value = false;
-    aiWorkspaceConnected.value = false;
-  }
-});
 
 function syncKeyboardState(): void {
   keyboardOpen.value = isKeyboardOpenNow();
@@ -243,34 +210,19 @@ interface MobileCapacitor {
 }
 
 let backSubscription: BackSubscription | Promise<BackSubscription> | undefined;
-let backInFlight = false;
 let disposed = false;
 
 function listenForAndroidBack(): void {
   const host = (window as Window & { Capacitor?: MobileCapacitor }).Capacitor;
   if (!host?.isNativePlatform?.() || host.getPlatform?.() !== 'android') return;
   backSubscription = host.Plugins?.App?.addListener('backButton', ({ canGoBack }) => {
-    if (disposed || backInFlight) return;
+    if (disposed) return;
     // Reka UI handles Escape on the top layer only. Respect its close veto:
     // even when the dialog stays open, this press must never pop the route.
     if (document.querySelector('[data-dismissable-layer]:not([data-state="closed"])')) {
       document.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
       );
-      return;
-    }
-    if (section.value === 'ai' && aiGuideRef.value?.handleBack) {
-      backInFlight = true;
-      void Promise.resolve(aiGuideRef.value.handleBack())
-        .then((handled) => {
-          if (!disposed && !handled && canGoBack) router.back();
-        })
-        .catch(() => {
-          if (!disposed && canGoBack) router.back();
-        })
-        .finally(() => {
-          backInFlight = false;
-        });
       return;
     }
     if (canGoBack) router.back();
@@ -307,28 +259,47 @@ onBeforeUnmount(() => {
 });
 
 /**
- * 业务入口当前是否停在根页。模块页上重按「业务」回到业务 Home
- * （规格 §2「重按业务回 Home」/ §4「模块根回 Home」）；已在根页时重按不动。
+ * URL of the navigation this shell last planned. `route` only updates after a
+ * replace commits, so a burst of taps in one tick would otherwise all plan
+ * against the stale route; vue-router commits the last replace call, so the
+ * last planned URL is what the next tap must compare against.
  */
-const atSectionRoot = computed(() => {
-  if (section.value !== 'business') return true;
-  return isMobileBusinessRoot(route.path);
-});
+let plannedFullPath: string | null = null;
 
 async function selectSection(next: MobileShellSection): Promise<void> {
-  if (next === 'ai' && section.value === 'ai' && aiWorkspaceConnected.value) {
-    await aiGuideRef.value?.openConnectionManager?.();
-    return;
-  }
-  if (!shouldNavigateMobileSection(section.value, next, { atSectionRoot: atSectionRoot.value })) {
-    return;
-  }
   const target = mobileSectionLocation(next);
+  // Planning base: the in-flight navigation if there is one, else the route.
+  const planned = plannedFullPath ?? router.currentRoute.value.fullPath;
+  const resolved = router.resolve(target).fullPath;
+  if (!shouldNavigateMobileSectionTap(planned, resolved)) {
+    return;
+  }
+  // Whether the previous tap already planned this URL (a burst can return to
+  // a section whose replace is still in flight).
+  const duplicateInFlight = plannedFullPath === resolved;
+  plannedFullPath = resolved;
   // Unified leave protocol: busy / dirty-cancel keeps URL, selection and the
   // in-progress edit untouched. Route guards still run on the navigation, and
   // a rejected guard keeps the committed URL (and therefore selection) as is.
-  // 窄屏业务壳没有桌面 Tab，surface 由调用方显式声明。
-  await navigateBusinessSurface(router, target, t, true, { surface: 'business' });
+  // 窄屏业务壳没有桌面 Tab，surface 由调用方显式声明。`force` skips
+  // vue-router's redundant-navigation check: it compares against the committed
+  // route at the moment the navigation starts (after the leave await), which
+  // still lags behind the navigation the burst planned.
+  try {
+    await navigateBusinessSurface(
+      router,
+      target,
+      t,
+      true,
+      { surface: 'business' },
+      { force: duplicateInFlight || planned !== router.currentRoute.value.fullPath },
+    );
+  } finally {
+    // The commit happened or the navigation was refused/failed: either way the
+    // in-flight marker has served its purpose and the next tap plans from the
+    // committed route (a refusal leaves the previous URL in place).
+    if (plannedFullPath === resolved) plannedFullPath = null;
+  }
 }
 </script>
 
@@ -347,21 +318,13 @@ async function selectSection(next: MobileShellSection): Promise<void> {
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <MobileNotificationBanner />
         <MobileBusinessHome v-if="section === 'business'" />
-        <MobileMePage v-else-if="section === 'me'" />
-        <component :is="browserT3" v-else-if="browserT3" inline />
-        <!-- AI 段是整页连接引导 / 独立 T3 Code 原生 WebView 工作区（#1690 C-a-3c-4）。 -->
-        <MobileAiGuidePage
-          v-else
-          ref="aiGuideRef"
-          @update:native-keyboard-open="nativeAiKeyboardOpen = $event"
-          @update:workspace-connected="aiWorkspaceConnected = $event"
-        />
+        <MobileMePage v-else />
       </div>
     </div>
 
     <nav
       v-show="!effectiveKeyboardOpen"
-      class="grid shrink-0 grid-cols-3 border-t border-border bg-background"
+      class="grid shrink-0 grid-cols-2 border-t border-border bg-background"
       data-testid="mobile-bottom-nav"
       :aria-label="t('shell.mobile.nav.label')"
       :style="navSafeAreaStyle"

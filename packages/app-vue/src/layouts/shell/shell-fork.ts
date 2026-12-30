@@ -1,35 +1,38 @@
 /**
- * Narrow-screen shell fork (Issue #1685 slice 1).
+ * Narrow-screen shell fork (Issue #1685 slice 1; Issue #1986 two entries).
  *
  * The authenticated shell entry mounts exactly one shell. The mobile shell only
  * takes over on a non-desktop host below the existing workspace compact
  * breakpoint, so Electron keeps the desktop shell at every width and Web keeps
  * it from 768 CSS px upward.
  *
- * Root-route mapping for the three first-level mobile sections:
+ * Root-route mapping for the two first-level mobile sections:
  * - `/`                       → business Home
  * - `/?section=me`            → "我"
- * - `/?section=ai`            → AI 对话
  *
  * Module deep links (`/goals`, `/tasks`, …) always belong to business. The
  * selection is derived from the committed URL; nothing stores a last section.
  *
- * Slice 2 adds the bottom three-tab bar (我 / AI 对话 / 业务), the single-page
- * content area, safe-area padding (top/bottom applied exactly once by the
- * mobile shell) and the bottom bar collapse while a text input is focused.
- * A first-level tab switch replaces the URL, so repeatedly tapping the three
- * entries never stacks history. Slices 3–5 landed the three real pages: the
- * business Home (capsule header + 今日概览), the 「我」 page and the AI
- * connection guide — no entry is a placeholder any more.
+ * The mobile shell carries no AI section (Issue #1986 ruling: mobile no longer
+ * ships its own AI chat / desktop-pairing UI; use the official T3 Code mobile
+ * app instead). A legacy `/?section=ai` URL resolves to business, never to a
+ * hidden AI entry.
+ *
+ * Slice 2 adds the bottom tab bar (我 / 业务), the single-page content area,
+ * safe-area padding (top/bottom applied exactly once by the mobile shell) and
+ * the bottom bar collapse while a text input is focused. A first-level tab
+ * switch replaces the URL, so repeatedly tapping the entries never stacks
+ * history. Slices 3–4 landed the two real pages: the business Home (capsule
+ * header + 今日概览) and the 「我」 page — no entry is a placeholder any more.
  */
 import type { LocationQuery, LocationQueryRaw } from 'vue-router';
 import { WORKSPACE_COMPACT_BREAKPOINT } from './panel-geometry';
 import { hasDesktopAuthApi } from '../../shared/utils/desktop-auth-recovery';
 
-export type MobileShellSection = 'business' | 'me' | 'ai';
+export type MobileShellSection = 'business' | 'me';
 
-/** Bottom bar order, left to right (issue #1685 spec §2). */
-export const MOBILE_SHELL_SECTIONS: readonly MobileShellSection[] = ['me', 'ai', 'business'];
+/** Bottom bar order, left to right (issue #1685 spec §2; AI entry removed by #1986). */
+export const MOBILE_SHELL_SECTIONS: readonly MobileShellSection[] = ['me', 'business'];
 
 /** Query key carrying the mobile first-level section; desktop never writes it. */
 export const MOBILE_SECTION_QUERY_KEY = 'section';
@@ -66,7 +69,7 @@ export function resolveMobileSection(path: string, query: LocationQuery): Mobile
   if ((path.split('?')[0] ?? path) !== '/') return 'business';
   const raw = query[MOBILE_SECTION_QUERY_KEY];
   const value = Array.isArray(raw) ? raw[0] : raw;
-  return value === 'me' || value === 'ai' ? value : 'business';
+  return value === 'me' ? 'me' : 'business';
 }
 
 /**
@@ -84,6 +87,26 @@ export function shouldNavigateMobileSection(
 ): boolean {
   if (current !== next) return true;
   return options.atSectionRoot === false;
+}
+
+/**
+ * Whether tapping a bottom-tab entry should navigate, planned against the
+ * navigation in flight rather than the `section` derived from `route`.
+ *
+ * `route` only updates after a replace commits, so a burst of taps in one tick
+ * would otherwise all plan against the stale URL — e.g. 「我」 then 「业务」
+ * both end up at `/?section=me` although 「业务」 was the last tap. The URL
+ * the router will commit is the last location passed to `router.replace`, so
+ * `planned` is the in-flight navigation when there is one and the committed
+ * route otherwise. A tap that re-targets it (re-tapping the selected root)
+ * adds nothing; any other tap — a first-level switch, or 「业务」 on a module
+ * page returning to the Home root — plans a navigation.
+ */
+export function shouldNavigateMobileSectionTap(
+  plannedFullPath: string,
+  targetFullPath: string,
+): boolean {
+  return plannedFullPath !== targetFullPath;
 }
 
 /**
@@ -142,7 +165,7 @@ export function isTextEntryElement(element: Element | null): boolean {
 
 /**
  * Route location for a first-level mobile section. `business` carries no
- * query so it is exactly the Home URL; the other two use `?section=`.
+ * query so it is exactly the Home URL; 「我」 uses `?section=me`.
  */
 export function mobileSectionLocation(section: MobileShellSection): {
   path: string;

@@ -596,7 +596,9 @@ async function handleSignOut(): Promise<void> {
             @request-close="closeSettings"
           >
             <template #title>{{ t('setting.title') }}</template>
-            <div class="h-full min-h-0">
+            <!-- 全屏设置对话框在 portal 里渲染，不在 MobileShell 内容区的安全区内：
+                 顶部/底部自己补系统 safe-area，标题与内容不顶到状态栏（Issue #1985）。 -->
+            <div class="h-full min-h-0 bg-background pt-safe pb-safe">
               <UserSettingsView :key="settingsSession" @close="closeSettings" />
             </div>
           </ProductDialogShell>

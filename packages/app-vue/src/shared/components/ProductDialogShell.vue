@@ -8,6 +8,7 @@
         contentClass,
       )
     "
+    :style="safeAreaStyle"
     :data-testid="testId"
     :data-product-dialog-recipe="recipe"
     @open-auto-focus="handleOpenAutoFocus"
@@ -155,6 +156,24 @@ const heightClass = computed(
       workspace: 'h-[calc(100dvh-2rem)] max-h-[1100px] sm:h-[calc(100dvh-3rem)]',
     })[resolvedHeightMode.value],
 );
+
+/**
+ * Near-full-screen workspace dialogs are centered on the viewport; on a mobile
+ * WebView that draws behind the system bars (edge-to-edge) that would put the
+ * dialog header under the status bar. Keep the same 1rem breathing room inside
+ * the safe area instead: center on the safe-area box and cap the height by the
+ * inset total. `env()` is 0px on desktop and Web browsers, so the style is a
+ * no-op there. A caller that overrides the dialog box through `contentClass`
+ * (full-screen settings dialog, 85vh desktop settings) owns its own safe-area.
+ */
+const safeAreaStyle = computed<Record<string, string> | undefined>(() => {
+  if (resolvedHeightMode.value !== 'workspace' || props.contentClass) return undefined;
+  return {
+    top: 'calc(50% + (env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)) / 2)',
+    maxHeight:
+      'min(1100px, calc(100dvh - 2rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)))',
+  };
+});
 
 let returnFocus: HTMLElement | null = null;
 
