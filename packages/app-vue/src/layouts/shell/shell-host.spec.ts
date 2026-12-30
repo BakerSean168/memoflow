@@ -21,6 +21,7 @@ import {
   isTextEntryElement,
   resolveMobileSection,
   shouldNavigateMobileSection,
+  shouldNavigateMobileSectionTap,
   withoutMobileSectionQuery,
 } from './shell-fork';
 import {
@@ -1045,6 +1046,18 @@ describe('mobile business home logic', () => {
       true,
     );
     expect(shouldNavigateMobileSection('me', 'me')).toBe(false);
+  });
+
+  it('plans a tap against the in-flight navigation so the last tap of a burst wins', () => {
+    // A burst of 「我」 then 「业务」 in one tick: the second tap must plan the
+    // switch even though the route is still at `/`.
+    expect(shouldNavigateMobileSectionTap('/', '/?section=me')).toBe(true);
+    expect(shouldNavigateMobileSectionTap('/?section=me', '/')).toBe(true);
+    // Re-tapping the planned target adds nothing (selected root is a no-op).
+    expect(shouldNavigateMobileSectionTap('/', '/')).toBe(false);
+    expect(shouldNavigateMobileSectionTap('/?section=me', '/?section=me')).toBe(false);
+    // 「业务」 on a module page returns to the business Home root.
+    expect(shouldNavigateMobileSectionTap('/goals', '/')).toBe(true);
   });
 });
 

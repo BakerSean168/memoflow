@@ -90,6 +90,26 @@ export function shouldNavigateMobileSection(
 }
 
 /**
+ * Whether tapping a bottom-tab entry should navigate, planned against the
+ * navigation in flight rather than the `section` derived from `route`.
+ *
+ * `route` only updates after a replace commits, so a burst of taps in one tick
+ * would otherwise all plan against the stale URL — e.g. 「我」 then 「业务」
+ * both end up at `/?section=me` although 「业务」 was the last tap. The URL
+ * the router will commit is the last location passed to `router.replace`, so
+ * `planned` is the in-flight navigation when there is one and the committed
+ * route otherwise. A tap that re-targets it (re-tapping the selected root)
+ * adds nothing; any other tap — a first-level switch, or 「业务」 on a module
+ * page returning to the Home root — plans a navigation.
+ */
+export function shouldNavigateMobileSectionTap(
+  plannedFullPath: string,
+  targetFullPath: string,
+): boolean {
+  return plannedFullPath !== targetFullPath;
+}
+
+/**
  * Keyboard-open detection for the bottom bar (Web layer only).
  *
  * When a text input is focused and the visual viewport shrinks (mobile soft

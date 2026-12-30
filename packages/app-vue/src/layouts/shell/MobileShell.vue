@@ -40,11 +40,10 @@ import {
   isTextEntryElement,
   mobileSectionLocation,
   resolveMobileSection,
-  shouldNavigateMobileSection,
+  shouldNavigateMobileSectionTap,
   type MobileShellSection,
 } from './shell-fork';
 import { canLeaveBusinessSurface, navigateBusinessSurface } from './surface-leave-protocol';
-import { isMobileBusinessRoot } from './mobile-business-home';
 import MobileBusinessHome from './MobileBusinessHome.vue';
 import MobileMePage from './MobileMePage.vue';
 import MobileNotificationBanner from './MobileNotificationBanner.vue';
@@ -260,24 +259,47 @@ onBeforeUnmount(() => {
 });
 
 /**
- * 业务入口当前是否停在根页。模块页上重按「业务」回到业务 Home
- * （规格 §2「重按业务回 Home」/ §4「模块根回 Home」）；已在根页时重按不动。
+ * URL of the navigation this shell last planned. `route` only updates after a
+ * replace commits, so a burst of taps in one tick would otherwise all plan
+ * against the stale route; vue-router commits the last replace call, so the
+ * last planned URL is what the next tap must compare against.
  */
-const atSectionRoot = computed(() => {
-  if (section.value !== 'business') return true;
-  return isMobileBusinessRoot(route.path);
-});
+let plannedFullPath: string | null = null;
 
 async function selectSection(next: MobileShellSection): Promise<void> {
-  if (!shouldNavigateMobileSection(section.value, next, { atSectionRoot: atSectionRoot.value })) {
+  const target = mobileSectionLocation(next);
+  // Planning base: the in-flight navigation if there is one, else the route.
+  const planned = plannedFullPath ?? router.currentRoute.value.fullPath;
+  const resolved = router.resolve(target).fullPath;
+  if (!shouldNavigateMobileSectionTap(planned, resolved)) {
     return;
   }
-  const target = mobileSectionLocation(next);
+  // Whether the previous tap already planned this URL (a burst can return to
+  // a section whose replace is still in flight).
+  const duplicateInFlight = plannedFullPath === resolved;
+  plannedFullPath = resolved;
   // Unified leave protocol: busy / dirty-cancel keeps URL, selection and the
   // in-progress edit untouched. Route guards still run on the navigation, and
   // a rejected guard keeps the committed URL (and therefore selection) as is.
-  // 窄屏业务壳没有桌面 Tab，surface 由调用方显式声明。
-  await navigateBusinessSurface(router, target, t, true, { surface: 'business' });
+  // 窄屏业务壳没有桌面 Tab，surface 由调用方显式声明。`force` skips
+  // vue-router's redundant-navigation check: it compares against the committed
+  // route at the moment the navigation starts (after the leave await), which
+  // still lags behind the navigation the burst planned.
+  try {
+    await navigateBusinessSurface(
+      router,
+      target,
+      t,
+      true,
+      { surface: 'business' },
+      { force: duplicateInFlight || planned !== router.currentRoute.value.fullPath },
+    );
+  } finally {
+    // The commit happened or the navigation was refused/failed: either way the
+    // in-flight marker has served its purpose and the next tap plans from the
+    // committed route (a refusal leaves the previous URL in place).
+    if (plannedFullPath === resolved) plannedFullPath = null;
+  }
 }
 </script>
 
