@@ -50,6 +50,198 @@ export default {
       tray: 'Tray window',
     },
   },
+  accessPermissions: {
+    title: 'Access level',
+    description:
+      'Choose the default access level for built-in Agents: read-only, auto or full access. It only applies to connected apps that have no individual setting yet.',
+    modesLabel: 'Default access level',
+    unavailable:
+      'This runtime does not offer local permission settings. Open this page in Desktop.',
+    loading: 'Reading access permissions…',
+    errorTitle: 'Could not read access permissions',
+    error: 'Failed to read or save the permission setting. Try again.',
+    conflict:
+      'The permission setting changed elsewhere. The latest value was reloaded — choose again.',
+    retry: 'Retry',
+    modes: {
+      'read-only': {
+        label: 'Read only',
+        hint: 'Reads authorized data only; creates, updates and deletes are always denied.',
+      },
+      auto: {
+        label: 'Auto',
+        hint: 'Routine creates, updates and links run automatically; deletes, content overwrites and bulk changes ask first.',
+      },
+      'full-access': {
+        label: 'Full access',
+        hint: 'Deletes, content overwrites and bulk changes run automatically too, including permanent deletion.',
+      },
+    },
+    effectiveDefault: 'Current default level: {mode} (initial level for new built-in Agents).',
+    effectiveStored: 'Saved default level: {mode}.',
+    scopeLocation:
+      'Scope: the current Profile on this device only; other Profiles and cloud accounts are unaffected.',
+    scopeDefaults:
+      'New built-in Agents default to Auto; new external apps default to Read only on first connection.',
+    scopeExplicitGrants:
+      'Apps with their own level are never changed by this default. Adjust or revoke them individually in Connected apps.',
+    localOnly:
+      'This Profile’s permissions are stored locally and are not synced to a cloud account.',
+    fullAccess: {
+      appName: 'built-in Agents (apps without an individual level)',
+      confirmTitle: 'Turn on full access?',
+      confirmDescription:
+        'This lets {app} permanently delete data automatically, without asking each time. It applies immediately to connected apps without an individual level.',
+      confirm: 'Turn on full access',
+      cancel: 'Cancel',
+    },
+  },
+  accessConnectedApps: {
+    title: 'Connected apps',
+    description:
+      'Review the built-in instances, external connections and cloud apps that can reach this Profile’s data, adjust their level where allowed, or revoke them.',
+    loading: 'Reading connected apps…',
+    error: 'Failed to read connected apps. Try again.',
+    errorTitle: 'Could not read connected apps',
+    conflictTitle: 'App permission changed',
+    actionFailedTitle: 'Action did not complete',
+    actionFailed: 'Could not save this app’s level. Try again.',
+    unavailable: 'This runtime does not provide this Profile’s app list.',
+    empty: 'No connected apps yet.',
+    defaultTier: 'Follows the default level',
+    sources: {
+      'built-in': 'Built-in instance',
+      'external-session': 'External connection',
+      hosted: 'Cloud app',
+      hostedOAuth: 'Cloud app · OAuth',
+      hostedPat: 'Cloud app · Access token',
+    },
+    hostedState: {
+      active: 'Connected',
+      expired: 'Expired',
+      revoked: 'Revoked',
+    },
+    lastAccess: 'Last access',
+    never: 'Not used yet',
+    expires: 'Authorization expires',
+    noExpiry: 'No expiry set',
+    scopes: 'Scopes',
+    revoke: 'Revoke',
+    revokedNotice: 'Revoked — this app can no longer access this Profile’s data.',
+    revokeTitle: 'Revoke {app}?',
+    revokeDescription:
+      'The app immediately loses access to this Profile’s data and can no longer use business tools.',
+    modeLabel: 'Access level for {app}',
+    hostedReadOnly:
+      'A cloud app’s level is set by its credential scopes and is read-only here. To change the scope, revoke it and re-authorize in that app.',
+  },
+  accessMcp: {
+    title: 'MCP service',
+    description:
+      'Let other apps access MemoFlow: external MCP clients reach this Profile’s data through its T3 service.',
+    unavailable: 'This runtime does not provide MCP service state.',
+    loading: 'Reading MCP service state…',
+    errorTitle: 'Could not read MCP service state',
+    error: 'Failed to read or save the MCP service setting. Try again.',
+    unknown: 'Unknown',
+    allowLabel: 'Let other apps access MemoFlow',
+    allowDescription:
+      'Controls whether outside MCP sessions can discover and call this Profile’s business tools.',
+    allowNote:
+      'When off, existing outside sessions can no longer use business tools; built-in T3 threads are unaffected.',
+    allowUnsupported: 'This host does not support this switch.',
+    allowOnNote:
+      'Allowed: outside sessions can discover and call business tools within their grant.',
+    allowOffNote:
+      'Off: outside sessions cannot discover or call business tools; built-in T3 threads keep working.',
+    runtimeUnaffected: 'This switch never stops or turns off the T3 runtime.',
+    serviceStateLabel: 'Service state',
+    serviceStateDescription: 'Whether this Profile’s T3 service is currently running.',
+    serviceState: {
+      starting: 'Starting',
+      ready: 'Running',
+      stopped: 'Not running',
+    },
+    transportLabel: 'Connection',
+    transportDescription: 'How outside apps connect to MemoFlow.',
+    transportValue: 'T3 MCP endpoint (Streamable HTTP + OAuth)',
+    addressLabel: 'Address',
+    addressDescription: 'Non-sensitive local address to copy into another app.',
+    copyAddress: 'Copy address',
+    copied: 'Copied to clipboard',
+    copyFailed: 'Copy failed. Select the text and copy manually.',
+    guideTitle: 'How to connect',
+    guideDescription: 'Add the MemoFlow endpoint in an MCP-capable app and approve access.',
+    guideStep1: 'Add a remote MCP server (OAuth required) in the target app.',
+    guideStep2: 'Paste the address above.',
+    guideStep3: 'Sign in and approve access when prompted, then choose the app.',
+    guideAuthNote:
+      'Once approved, the app appears in Connected apps and can be revoked at any time.',
+    addressUnavailable: 'The T3 service is not running yet, so no address is available.',
+    diagnosticsTitle: 'Diagnostics',
+    diagnosticsDescription: 'Read-only information for troubleshooting; no tokens or content.',
+    on: 'On',
+    off: 'Off',
+    present: 'Available',
+    absent: 'Unavailable',
+  },
+  accessTokens: {
+    oauthTitle: 'OAuth apps',
+    oauthDescription:
+      'Manage cloud apps authorized to access this account, and revoke them at any time.',
+    title: 'Access tokens',
+    description:
+      'Create, review and revoke personal access tokens. The full token is shown once at creation.',
+  },
+  accessActivity: {
+    title: 'Activity log',
+    description:
+      'Records permission decisions and execution results for Agents and connected apps. Tokens, request bodies, prompts and note content are never recorded.',
+    unavailable: 'This runtime does not provide an activity log.',
+    loading: 'Reading the activity log…',
+    errorTitle: 'Could not read the activity log',
+    error: 'Failed to read the activity log. Try again.',
+    empty: 'No matching activity.',
+    filters: {
+      app: 'App',
+      allApps: 'All apps',
+      time: 'Time',
+      allTime: 'All time',
+      lastHour: 'Last hour',
+      lastDay: 'Last 24 hours',
+      lastWeek: 'Last 7 days',
+      result: 'Result',
+      allResults: 'All results',
+    },
+    decisions: {
+      allow: 'Allowed',
+      ask: 'Asked',
+      deny: 'Denied',
+    },
+    decidedBy: {
+      rule: 'Rule',
+      user: 'User approval',
+      timeout: 'Approval timeout',
+      preset: 'Access level',
+      system: 'System',
+    },
+    execution: {
+      not_started: 'Not submitted',
+      succeeded: 'Submitted',
+      failed: 'Execution failed',
+    },
+    approvalSource: 'Approval source',
+    executionLabel: 'Submitted',
+    reasons: {
+      rule: 'Blocked by an explicit deny rule',
+      user: 'The user declined this operation',
+      timeout: 'Timed out waiting for approval',
+      preset: 'The current access level does not allow this operation',
+      system: 'The system blocked this operation',
+      executionFailed: 'Allowed but execution failed',
+    },
+    locateSetting: 'Open the matching setting',
+  },
   mobilePairing: {
     title: 'Phone pairing',
     description:
@@ -146,6 +338,7 @@ export default {
   },
   categories: {
     general: 'General',
+    access: 'Apps & Permissions',
     account: 'Account',
     workspace: 'Workspace',
     desktop: 'Desktop',
@@ -160,8 +353,11 @@ export default {
     account: 'Account & Privacy',
     accountProfile: 'Profile',
     accountDevices: 'Devices',
-    accountApplications: 'Applications',
-    accountTokens: 'Tokens',
+    accessPermissions: 'Access level',
+    accessApps: 'Connected apps',
+    accessMcp: 'MCP service',
+    accessTokens: 'Access tokens',
+    accessActivity: 'Activity log',
     data: 'Data & Sync',
     plugins: 'Plugins',
     updates: 'About & Updates',

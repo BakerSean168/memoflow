@@ -15,8 +15,7 @@ const page = ref<'overview'>('overview');
 
 function onPage(next: 'overview' | 'devices' | 'applications' | 'tokens'): void {
   if (next === 'devices') navigation?.navigate('account-devices');
-  else if (next === 'applications') navigation?.navigate('account-applications');
-  else if (next === 'tokens') navigation?.navigate('account-tokens');
+  else if (next === 'applications' || next === 'tokens') navigation?.navigate('access-tokens');
 }
 </script>
 

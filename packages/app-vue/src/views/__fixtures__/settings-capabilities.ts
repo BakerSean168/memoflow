@@ -1,6 +1,13 @@
 import { provide } from 'vue';
 import { ok } from '@memoflow/transport-contracts/result';
-import type { PermissionCommand, PermissionSnapshot } from '@memoflow/ai-contracts';
+import type {
+  LocalApplicationAccessOverview,
+  LocalMcpServiceState,
+  LocalMcpServiceSettings,
+  PermissionAuditRecord,
+  PermissionCommand,
+  PermissionSnapshot,
+} from '@memoflow/ai-contracts';
 import {
   resolveMemoryPolicyTimings,
   type DesktopPerformanceSnapshot,
@@ -11,6 +18,12 @@ import {
 } from '@memoflow/desktop-contracts';
 import { useSettingUiHost } from '@memoflow/setting-ui/host';
 import { DATA_PORTABILITY_SERVICE_KEY, MOBILE_PAIRING_SERVICE_KEY } from '../../di/keys';
+
+let storyPermissions: PermissionSnapshot = {
+  settings: { preset: 'confirm_each', agentPresets: {}, revision: 1, bulkThreshold: 25 },
+  rules: [],
+  audit: [],
+};
 
 /** In-memory capabilities for the full settings stories. No live service is contacted. */
 export function provideSettingsCapabilities(): void {
@@ -125,16 +138,11 @@ export function provideSettingsCapabilities(): void {
     applyPortableDataV3: async () => ok({ created: {}, updated: {}, warnings: [] }),
   } as never);
 
-  let permissions: PermissionSnapshot = {
-    settings: { preset: 'confirm_each', agentPresets: {}, revision: 1, bulkThreshold: 25 },
-    rules: [],
-    audit: [],
-  };
   provide(settingHost.AI_LOCAL_AGENT_KEY, {
     permissions: async (command: PermissionCommand) => {
       if (command.action === 'settings')
-        permissions = { ...permissions, settings: command.settings };
-      return structuredClone(permissions);
+        storyPermissions = { ...storyPermissions, settings: command.settings };
+      return structuredClone(storyPermissions);
     },
     getMcpEndpoint: async () => ({
       url: 'http://127.0.0.1:4123/mcp',
@@ -142,5 +150,90 @@ export function provideSettingsCapabilities(): void {
     }),
     listMcpClients: async () => [],
     listGatewayAudit: async () => [],
+  } as never);
+}
+
+/** Story-only Apps & Permissions data (no live host is contacted). */
+export function provideAccessStoryData(): void {
+  const settingHost = useSettingUiHost();
+  let defaultMode: 'read-only' | 'auto' | 'full-access' = 'auto';
+  const applications = [
+    {
+      applicationId: 't3:agent-demo',
+      source: 'built-in' as const,
+      name: 'Demo Agent',
+      mode: null,
+      effectiveMode: 'auto' as const,
+      revoked: false,
+      adjustable: true,
+      lastAccessedAt: Date.now() - 3_600_000,
+      expiresAt: null,
+    },
+  ];
+  const audit: PermissionAuditRecord[] = [
+    {
+      id: 'audit-1',
+      occurredAt: Date.now() - 2_400_000,
+      agentId: 'agent-demo',
+      conversationId: 'conv-1',
+      operationId: 'note.create',
+      object: 'note',
+      action: 'write',
+      decision: 'allow',
+      decidedBy: 'preset',
+      accessMode: 'auto',
+      ruleId: null,
+      execution: 'succeeded',
+    },
+    {
+      id: 'audit-2',
+      occurredAt: Date.now() - 1_200_000,
+      agentId: 'external-mcp:demo',
+      conversationId: 'conv-2',
+      operationId: 'note.delete',
+      object: 'note',
+      action: 'delete',
+      decision: 'deny',
+      decidedBy: 'preset',
+      accessMode: 'read-only',
+      ruleId: null,
+      execution: 'not_started',
+    },
+  ];
+  let overview: LocalApplicationAccessOverview = {
+    applications,
+    defaultBuiltInMode: defaultMode,
+    newBuiltInDefault: 'auto',
+    revision: 1,
+    policyScope: 'profile',
+    localOnly: true,
+  };
+  let mcpState: LocalMcpServiceState = {
+    serviceState: 'ready',
+    endpoint: { url: 'http://127.0.0.1:4123/mcp', discoveryPath: '/demo/local-mcp.json' },
+    externalBusinessAllowed: true,
+  };
+  provide(settingHost.AI_LOCAL_AGENT_KEY, {
+    permissions: async (command: PermissionCommand) => {
+      if (command.action === 'default_access') {
+        defaultMode = command.mode;
+        overview = {
+          ...overview,
+          defaultBuiltInMode: defaultMode,
+          revision: overview.revision + 1,
+        };
+      }
+      return structuredClone(storyPermissions);
+    },
+    getMcpEndpoint: async () => mcpState.endpoint,
+    listMcpClients: async () => [],
+    listGatewayAudit: async () => [],
+    getMcpServiceState: async () => structuredClone(mcpState),
+    setMcpServiceSettings: async (settings: LocalMcpServiceSettings) => {
+      mcpState = { ...mcpState, externalBusinessAllowed: settings.externalBusinessAllowed };
+      return structuredClone(mcpState);
+    },
+    getAccessOverview: async () => structuredClone(overview),
+    listPermissionAudit: async () => structuredClone(audit),
   } as never);
 }
