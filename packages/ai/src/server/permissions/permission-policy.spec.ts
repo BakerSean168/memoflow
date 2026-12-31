@@ -142,7 +142,7 @@ describe('evaluatePermission', () => {
     });
     expect(migration.preset).toBe('confirm_each');
     expect(migration.migratedFrom).toBe('legacy-write-scopes-v2');
-    expect(migration.rules).toHaveLength(6);
+    expect(migration.rules).toHaveLength(18);
     expect(migration.rules.every((rule) => rule.agentId === 'codex')).toBe(true);
     expect(
       evaluatePermission({
@@ -154,7 +154,15 @@ describe('evaluatePermission', () => {
     ).toMatchObject({ decision: 'deny', reason: 'user_deny' });
     const scoped = migrateLegacyPermissionSettings({
       agentId: 'codex',
-      writeScopes: ['goals:write', 'tasks:write', 'routines:write'],
+      writeScopes: [
+        'goals:write',
+        'tasks:write',
+        'routines:write',
+        'notifications:write',
+        'schedules:write',
+        'knowledge:write',
+        'relations:write',
+      ],
     });
     expect(scoped.preset).toBe('confirm_each');
     expect(scoped.rules).toEqual([]);

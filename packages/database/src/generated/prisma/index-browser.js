@@ -214,6 +214,7 @@ exports.Prisma.AiPermissionSettingScalarFieldEnum = {
   identityId: 'identityId',
   revision: 'revision',
   recordJson: 'recordJson',
+  accessJson: 'accessJson',
   updatedAt: 'updatedAt'
 };
 
@@ -229,7 +230,8 @@ exports.Prisma.AiPermissionAuditScalarFieldEnum = {
   id: 'id',
   identityId: 'identityId',
   occurredAt: 'occurredAt',
-  recordJson: 'recordJson'
+  recordJson: 'recordJson',
+  accessJson: 'accessJson'
 };
 
 exports.Prisma.AiProviderConfigScalarFieldEnum = {

@@ -23,7 +23,7 @@ import { DesktopKnowledgeSourceAdapter } from '../modules/ai/desktop-knowledge-s
 import { DesktopKnowledgeNotePersistenceAdapter } from '../modules/ai/desktop-knowledge-note-persistence.adapter';
 import { LocalVaultKnowledgeDocumentRefResolver } from '../modules/relation/local-vault-knowledge-document-ref.resolver';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PermissionLocalRepository } from '@memoflow/ai';
+import { PermissionLocalRepository, selectApplicationAccess } from '@memoflow/ai';
 import { GatewayGoalReceiptSchema } from '@memoflow/agent-gateway';
 import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { createTimeContext } from '@memoflow/time';
@@ -460,11 +460,13 @@ describe('T3 built-in business tools', () => {
     await expect(
       invoke('goal_create', { ...input, identityId: 'another' }, caller),
     ).rejects.toThrow('VALIDATION_ERROR');
-    await new PermissionLocalRepository(db).saveSettings(identityId, {
-      preset: 'read_only',
-      revision: 1,
-      agentPresets: {},
-    });
+    await selectApplicationAccess(
+      new PermissionLocalRepository(db),
+      identityId,
+      't3:provider-1',
+      'read-only',
+      1,
+    );
     await expect(invoke('goal_create', input, caller)).rejects.toThrow('PERMISSION_DENIED');
     expect(ask).not.toHaveBeenCalled();
     expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({
@@ -536,11 +538,7 @@ describe('T3 built-in business tools', () => {
         requestId: 'revoke-1',
         goalIntent: 'private prompt',
         ask: async () => {
-          await permissions.saveSettings(identityId, {
-            preset: 'read_only',
-            revision: 1,
-            agentPresets: {},
-          });
+          await selectApplicationAccess(permissions, identityId, 't3:provider-1', null, 1);
           return 'allow';
         },
       }),
@@ -2204,12 +2202,13 @@ describe('T3 delete business tools', () => {
     };
     const count = occurrenceRows(sql, planId);
     expect(count).toBeGreaterThan(0);
-    await new PermissionLocalRepository(db).saveSettings(identityId, {
-      preset: 'confirm_each',
-      agentPresets: {},
-      revision: 2,
-      applicationAccess: { version: 1, grants: { 't3:agent': { mode, selectedAt: 10 } } },
-    });
+    await selectApplicationAccess(
+      new PermissionLocalRepository(db),
+      identityId,
+      't3:agent',
+      mode,
+      1,
+    );
     ask.mockClear();
     const result = invoke('task_plan_delete', { planId, expectedVersion: version }, caller);
     if (remaining) await expect(result).rejects.toThrow('PERMISSION_DENIED');

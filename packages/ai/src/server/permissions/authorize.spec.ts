@@ -408,7 +408,7 @@ it.each([
       await repository.saveSettings('owner', {
         preset: 'full_auto',
         agentPresets: {},
-        revision: 2,
+        revision: 1,
         applicationAccess: { version: 1, grants: { 'app:a': { mode, selectedAt: 10 } } },
       });
       for (const other of [{ applicationId: 'app:b' }, { owner: 'other' }])
@@ -430,3 +430,23 @@ it.each([
     }
   },
 );
+
+it('does not start a write if audit storage disappears after policy evaluation', async () => {
+  const db = createLocalAgentSqlite();
+  try {
+    const repository = new PermissionPowerSyncRepository(db);
+    await repository.saveSettings('owner', { preset: 'full_auto', revision: 1, agentPresets: {} });
+    vi.spyOn(repository, 'appendAudit').mockRejectedValue(new PermissionStorageUnavailableError());
+    const work = vi.fn();
+    await expect(
+      executeAuthorized(
+        repository,
+        { owner: 'owner', agentId: 'agent', operationId: 'goal.create' },
+        work,
+      ),
+    ).rejects.toBeInstanceOf(PermissionDeniedError);
+    expect(work).not.toHaveBeenCalled();
+  } finally {
+    db.close();
+  }
+});

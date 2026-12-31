@@ -174,6 +174,7 @@ it('pre-authorizes OAuth writes by scope and denies out-of-scope or unregistered
 
 it('honors per-connection user allows and explicit denies even in full auto', async () => {
   const f = fixture();
+  await f.repository.saveSettings('owner', { preset: 'full_auto', agentPresets: {}, revision: 1 });
   await f.repository.saveRule('owner', {
     id: 'allow',
     agentId: 'external-mcp:pat',
@@ -184,7 +185,6 @@ it('honors per-connection user allows and explicit denies even in full auto', as
   });
   await f.fetch('goal_update', updateInput);
   expect(f.update).toHaveBeenCalledOnce();
-  await f.repository.saveSettings('owner', { preset: 'full_auto', agentPresets: {}, revision: 1 });
   await f.repository.saveRule('owner', {
     id: 'deny',
     agentId: null,

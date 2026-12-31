@@ -141,84 +141,24 @@ describe('permission audit PowerSync writes', () => {
     ).rejects.toThrow(/append-only/);
   });
 
-  it('rejects cross-owner rule ids before touching storage', async () => {
-    const db = database();
-    await expect(
-      executeCrudBatch(db, 'owner', [
-        {
-          ops: [
-            {
-              op: 'PUT',
-              type: 'ai_permission_rules',
-              id: 'foreign:rule:deny',
-              data: { record_json: '{}' },
-            },
-          ],
-        },
-      ]),
-    ).rejects.toThrow(/not owner scoped/);
-  });
-
-  it('writes only owner-keyed rule and settings rows with the authenticated identity', async () => {
-    const db = database();
-    const ownerKey = createHash('sha256').update('owner').digest('hex');
-    await executeCrudBatch(db, 'owner', [
-      {
-        ops: [
-          {
-            op: 'PUT',
-            type: 'ai_permission_rules',
-            id: `${ownerKey}:rule:task-deny`,
-            data: {
-              agent_id: null,
-              record_json: '{"id":"task-deny"}',
-            },
-          },
-        ],
-      },
-    ]);
-    expect(db.aiPermissionRule.createMany).toHaveBeenCalledWith({
-      data: {
-        id: `${ownerKey}:rule:task-deny`,
-        agentId: null,
-        recordJson: '{"id":"task-deny"}',
-        identityId: 'owner',
-      },
-      skipDuplicates: true,
-    });
-    expect(db.aiPermissionRule.updateMany).toHaveBeenCalledWith({
-      where: { id: `${ownerKey}:rule:task-deny`, identityId: 'owner' },
-      data: {
-        id: `${ownerKey}:rule:task-deny`,
-        agentId: null,
-        recordJson: '{"id":"task-deny"}',
-        identityId: 'owner',
-      },
-    });
-  });
-
-  it('keeps identity and row ID out of owner scoped patches', async () => {
-    const db = database();
-    const ownerKey = createHash('sha256').update('owner').digest('hex');
-    await executeCrudBatch(db, 'owner', [
-      {
-        ops: [
-          {
-            op: 'PATCH',
-            type: 'ai_permission_rules',
-            id: `${ownerKey}:rule:task-deny`,
-            data: {
-              id: 'foreign-row',
-              identity_id: 'foreign-owner',
-              record_json: '{"id":"task-deny","effect":"deny"}',
-            },
-          },
-        ],
-      },
-    ]);
-    expect(db.aiPermissionRule.updateMany).toHaveBeenCalledWith({
-      where: { id: `${ownerKey}:rule:task-deny`, identityId: 'owner' },
-      data: { recordJson: '{"id":"task-deny","effect":"deny"}' },
-    });
-  });
+  it.each(['ai_permission_settings', 'ai_permission_rules'])(
+    'rejects stale and cross-owner uploads for %s',
+    async (type) => {
+      const db = database();
+      const ownerKey = createHash('sha256').update('owner').digest('hex');
+      for (const op of ['PUT', 'PATCH', 'DELETE'] as const) {
+        for (const prefix of ['foreign', ownerKey]) {
+          const id = prefix + (type === 'ai_permission_settings' ? ':settings' : ':rule:deny');
+          await expect(
+            executeCrudBatch(db, 'owner', [
+              { ops: [{ op, type, id, data: { record_json: '{}' } }] },
+            ]),
+          ).rejects.toThrow('cannot be changed via sync');
+        }
+      }
+      expect(db.aiPermissionRule.createMany).not.toHaveBeenCalled();
+      expect(db.aiPermissionSetting.updateMany).not.toHaveBeenCalled();
+      expect(db.aiPermissionRule.deleteMany).not.toHaveBeenCalled();
+    },
+  );
 });

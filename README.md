@@ -35,6 +35,8 @@ That two-way exchange is the idea behind the name **MemoFlow**: thoughts, memory
 
 **Bring your own agent on desktop.** Connect a supported agent such as Codex, Claude Code or Pi. The web app lets you try the workspace but does not run those agents. A correction changes the work you share, not the model itself. See the [workspace design](./docs/internals/product/workspace-ui.md) and [agent registry](./packages/ai/src/server/application/agent-instance/agent-instance.registry.ts).
 
+**Upgrading agent permissions.** Desktop permissions stay with the current profile. Cloud authorizations belong to the signed-in account. An upgrade preserves existing restrictions, including confirmation for permanent deletion under the old automatic preset. A downgraded client gets read-only access at most. See [permission and rollback behavior](./docs/internals/decisions/ADR-123-unified-agent-business-permission-checkpoint.md).
+
 ### Beyond the core workspace
 
 MemoFlow’s [desktop plugin system](./packages/plugin-contracts/src/manifest.ts) lets extensions contribute pages, cards and tools with explicit permissions. The aim is an ecosystem that can bring other parts of personal life into the same conversation.
