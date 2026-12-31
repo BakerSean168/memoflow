@@ -58,7 +58,9 @@ export async function authorize(
     const preset = (settings?.preset ?? 'confirm_each') as PermissionPreset;
     const grants = settings?.applicationAccess?.grants;
     const grant =
-      grants && input.applicationId && Object.hasOwn(grants, input.applicationId)
+      grants &&
+      input.applicationId &&
+      Object.prototype.hasOwnProperty.call(grants, input.applicationId)
         ? grants[input.applicationId]
         : undefined;
     const accessMode = grant?.mode;

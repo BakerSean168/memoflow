@@ -185,7 +185,7 @@ export function evaluatePermission(context: PermissionContext): PermissionEvalua
       context.preset === 'custom'
         ? context.customMatrix?.[operation.object]?.[operation.action]
         : undefined;
-    if (!Object.hasOwn(MODE_DECISIONS, mode) || cell === 'deny')
+    if (!Object.prototype.hasOwnProperty.call(MODE_DECISIONS, mode) || cell === 'deny')
       return { decision: 'deny', reason: 'preset', operation: operationView };
     const impact: BusinessImpact =
       operationView.risks.length || operation.action === 'delete'
