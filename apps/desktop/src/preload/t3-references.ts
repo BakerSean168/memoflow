@@ -76,13 +76,13 @@ if (process.isMainFrame && isStableOrigin && !/^\/(api|ws|assets)(\/|$)/.test(lo
       return () => ipcRenderer.removeListener('memoflow:t3-layout-wake', wake);
     },
   };
-  contextBridge.exposeInMainWorld('memoFlowT3', bridge);
-
-  // Upstream T3's desktop client detects and drives the native shell through
-  // `window.desktopBridge`. MemoFlow's stable-origin page provides the same
-  // surface so the client uses the desktop bootstrap (bearer auth, direct
-  // backend URLs) instead of falling back to its own page origin (#1984).
-  contextBridge.exposeInMainWorld('desktopBridge', {
+  // Primary-environment bootstrap and bearer access live on memoFlowT3, never on
+  // a global `window.desktopBridge`. Upstream T3 treats that global as "full
+  // desktop shell" and calls its entire surface (getAppBranding,
+  // getPreferredSystemLanguages, ...), so exposing a partial one throws
+  // TypeError during boot. The Vite bridge adapts the pinned call sites to
+  // memoFlowT3 instead (tools/runtime/t3/t3-web-bridge.mjs).
+  contextBridge.exposeInMainWorld('memoFlowT3', {
     ...bridge,
     getLocalEnvironmentBootstraps: () =>
       httpBase && wsBase
@@ -90,7 +90,5 @@ if (process.isMainFrame && isStableOrigin && !/^\/(api|ws|assets)(\/|$)/.test(lo
         : [],
     getLocalEnvironmentBearerToken: () => invoke('getLocalEnvironmentBearerToken'),
     getLocalEnvironmentEnabled: () => true,
-    getConnectionCatalog: () => invoke('getConnectionCatalog'),
-    setConnectionCatalog: (raw: string) => invoke('setConnectionCatalog', raw),
   });
 }

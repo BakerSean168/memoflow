@@ -47,16 +47,44 @@ describe('T3 stable frontend origin (#1984)', () => {
     expect(isStableOriginUrl('t3code://app/')).toBe(false);
   });
 
-  it('maps document and app routes to the backend but never API/WS/asset paths', () => {
+  it('maps document, app routes and the built frontend assets to the backend', () => {
     const base = 'http://127.0.0.1:4001';
     expect(backendUrlForStableUrl('memoflow-t3://app/', base)).toBe(base + '/');
     expect(backendUrlForStableUrl('memoflow-t3://app/settings/providers', base)).toBe(
       base + '/settings/providers',
     );
     expect(backendUrlForStableUrl('memoflow-t3://app/?x=1', base)).toBe(base + '/?x=1');
-    for (const path of ['/api/auth/session', '/ws', '/assets/app.js', '/oauth/token', '/mcp'])
-      expect(backendUrlForStableUrl('memoflow-t3://app' + path, base)).toBeNull();
     expect(backendUrlForStableUrl('http://127.0.0.1:4001/', base)).toBeNull();
+  });
+
+  it('serves the Vite frontend assets (entry JS, chunks, CSS, fonts, queries) through the scheme', () => {
+    const base = 'http://127.0.0.1:4001';
+    // The built client is served by the backend's static route; these are its
+    // own files, not backend API traffic. Without them React never mounts.
+    for (const path of [
+      '/assets/index-Cx3bJ9kq.js',
+      '/assets/chunk-4f8a1e2b.js',
+      '/assets/index-9f2c1a77.css',
+      '/assets/inter-var.woff2',
+      '/assets/favicon.svg',
+      '/assets/index-Cx3bJ9kq.js?v=abc123',
+      '/favicon.ico',
+      '/manifest.webmanifest',
+    ])
+      expect(backendUrlForStableUrl('memoflow-t3://app' + path, base)).toBe(base + path);
+  });
+
+  it('still rejects backend API, OAuth, well-known, WS and MCP paths plus their /api/assets route', () => {
+    const base = 'http://127.0.0.1:4001';
+    for (const path of [
+      '/api/auth/session',
+      '/api/assets/signed/abc',
+      '/oauth/token',
+      '/.well-known/t3/environment',
+      '/ws',
+      '/mcp',
+    ])
+      expect(backendUrlForStableUrl('memoflow-t3://app' + path, base)).toBeNull();
   });
 
   it('registers the scheme as standard, secure and fetch-capable before ready', () => {

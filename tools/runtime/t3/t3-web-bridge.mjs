@@ -41,12 +41,37 @@ export function t3WebBridge(web, readSource = (id) => readFileSync(id, 'utf8')) 
     ],
   );
   edit('environments/primary/auth.ts', [
+    'const bootstraps = window.desktopBridge?.getLocalEnvironmentBootstraps() ?? [];',
+    'const bootstraps = ' + bridge + '?.getLocalEnvironmentBootstraps?.() ?? [];',
+  ]);
+  edit('environments/primary/auth.ts', [
     'const bootstrapCredential = urlCredential ?? getDesktopBootstrapCredential();',
     `if (!urlCredential && window.memoFlowT3 && await window.memoFlowT3.refreshSession()) {
     await waitForAuthenticatedSessionAfterBootstrap();
     return { status: "authenticated" };
   }
   const bootstrapCredential = urlCredential ?? getDesktopBootstrapCredential();`,
+  ]);
+  // Primary environment target (target.ts:88) reads the bootstrap list. The
+  // page origin is memoflow-t3://app, which is not an http origin, so without
+  // this the target falls back to the window origin and every backend call
+  // goes to the scheme instead of the real loopback address.
+  edit('environments/primary/target.ts', [
+    'const bootstraps = window.desktopBridge?.getLocalEnvironmentBootstraps() ?? [];',
+    'const bootstraps = ' + bridge + '?.getLocalEnvironmentBootstraps?.() ?? [];',
+  ]);
+  // Environment topology (desktopLocal.ts:87). Passing null as the primary
+  // bootstrap to readPrimaryEnvironmentTarget bypasses the default read inside
+  // target.ts, so the bridge has to answer here as well as there.
+  edit('connection/desktopLocal.ts', [
+    '} = createDesktopBootstrapsReader(() => window.desktopBridge);',
+    '} = createDesktopBootstrapsReader(() => ' + bridge + ');',
+  ]);
+  // Primary bearer token (desktopAuth.ts:7). MemoFlow mints the token in the
+  // main process and exposes it through memoFlowT3 instead of desktopBridge.
+  edit('environments/primary/desktopAuth.ts', [
+    'const bridge = window.desktopBridge;',
+    'const bridge = ' + bridge + ';',
   ]);
   edit('components/CommandPalette.tsx', [
     'window.desktopBridge !== undefined;',
