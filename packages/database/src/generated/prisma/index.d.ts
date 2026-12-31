@@ -22846,6 +22846,7 @@ export namespace Prisma {
     identityId: string | null
     revision: number | null
     recordJson: string | null
+    accessJson: string | null
     updatedAt: Date | null
   }
 
@@ -22854,6 +22855,7 @@ export namespace Prisma {
     identityId: string | null
     revision: number | null
     recordJson: string | null
+    accessJson: string | null
     updatedAt: Date | null
   }
 
@@ -22862,6 +22864,7 @@ export namespace Prisma {
     identityId: number
     revision: number
     recordJson: number
+    accessJson: number
     updatedAt: number
     _all: number
   }
@@ -22880,6 +22883,7 @@ export namespace Prisma {
     identityId?: true
     revision?: true
     recordJson?: true
+    accessJson?: true
     updatedAt?: true
   }
 
@@ -22888,6 +22892,7 @@ export namespace Prisma {
     identityId?: true
     revision?: true
     recordJson?: true
+    accessJson?: true
     updatedAt?: true
   }
 
@@ -22896,6 +22901,7 @@ export namespace Prisma {
     identityId?: true
     revision?: true
     recordJson?: true
+    accessJson?: true
     updatedAt?: true
     _all?: true
   }
@@ -22991,6 +22997,7 @@ export namespace Prisma {
     identityId: string
     revision: number
     recordJson: string
+    accessJson: string | null
     updatedAt: Date
     _count: AiPermissionSettingCountAggregateOutputType | null
     _avg: AiPermissionSettingAvgAggregateOutputType | null
@@ -23018,6 +23025,7 @@ export namespace Prisma {
     identityId?: boolean
     revision?: boolean
     recordJson?: boolean
+    accessJson?: boolean
     updatedAt?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["aiPermissionSetting"]>
@@ -23027,6 +23035,7 @@ export namespace Prisma {
     identityId?: boolean
     revision?: boolean
     recordJson?: boolean
+    accessJson?: boolean
     updatedAt?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["aiPermissionSetting"]>
@@ -23036,6 +23045,7 @@ export namespace Prisma {
     identityId?: boolean
     revision?: boolean
     recordJson?: boolean
+    accessJson?: boolean
     updatedAt?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["aiPermissionSetting"]>
@@ -23045,10 +23055,11 @@ export namespace Prisma {
     identityId?: boolean
     revision?: boolean
     recordJson?: boolean
+    accessJson?: boolean
     updatedAt?: boolean
   }
 
-  export type AiPermissionSettingOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "identityId" | "revision" | "recordJson" | "updatedAt", ExtArgs["result"]["aiPermissionSetting"]>
+  export type AiPermissionSettingOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "identityId" | "revision" | "recordJson" | "accessJson" | "updatedAt", ExtArgs["result"]["aiPermissionSetting"]>
   export type AiPermissionSettingInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     account?: boolean | AccountDefaultArgs<ExtArgs>
   }
@@ -23069,6 +23080,7 @@ export namespace Prisma {
       identityId: string
       revision: number
       recordJson: string
+      accessJson: string | null
       updatedAt: Date
     }, ExtArgs["result"]["aiPermissionSetting"]>
     composites: {}
@@ -23498,6 +23510,7 @@ export namespace Prisma {
     readonly identityId: FieldRef<"AiPermissionSetting", 'String'>
     readonly revision: FieldRef<"AiPermissionSetting", 'Int'>
     readonly recordJson: FieldRef<"AiPermissionSetting", 'String'>
+    readonly accessJson: FieldRef<"AiPermissionSetting", 'String'>
     readonly updatedAt: FieldRef<"AiPermissionSetting", 'DateTime'>
   }
 
@@ -24996,6 +25009,7 @@ export namespace Prisma {
     identityId: string | null
     occurredAt: Date | null
     recordJson: string | null
+    accessJson: string | null
   }
 
   export type AiPermissionAuditMaxAggregateOutputType = {
@@ -25003,6 +25017,7 @@ export namespace Prisma {
     identityId: string | null
     occurredAt: Date | null
     recordJson: string | null
+    accessJson: string | null
   }
 
   export type AiPermissionAuditCountAggregateOutputType = {
@@ -25010,6 +25025,7 @@ export namespace Prisma {
     identityId: number
     occurredAt: number
     recordJson: number
+    accessJson: number
     _all: number
   }
 
@@ -25019,6 +25035,7 @@ export namespace Prisma {
     identityId?: true
     occurredAt?: true
     recordJson?: true
+    accessJson?: true
   }
 
   export type AiPermissionAuditMaxAggregateInputType = {
@@ -25026,6 +25043,7 @@ export namespace Prisma {
     identityId?: true
     occurredAt?: true
     recordJson?: true
+    accessJson?: true
   }
 
   export type AiPermissionAuditCountAggregateInputType = {
@@ -25033,6 +25051,7 @@ export namespace Prisma {
     identityId?: true
     occurredAt?: true
     recordJson?: true
+    accessJson?: true
     _all?: true
   }
 
@@ -25113,6 +25132,7 @@ export namespace Prisma {
     identityId: string
     occurredAt: Date
     recordJson: string
+    accessJson: string | null
     _count: AiPermissionAuditCountAggregateOutputType | null
     _min: AiPermissionAuditMinAggregateOutputType | null
     _max: AiPermissionAuditMaxAggregateOutputType | null
@@ -25137,6 +25157,7 @@ export namespace Prisma {
     identityId?: boolean
     occurredAt?: boolean
     recordJson?: boolean
+    accessJson?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["aiPermissionAudit"]>
 
@@ -25145,6 +25166,7 @@ export namespace Prisma {
     identityId?: boolean
     occurredAt?: boolean
     recordJson?: boolean
+    accessJson?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["aiPermissionAudit"]>
 
@@ -25153,6 +25175,7 @@ export namespace Prisma {
     identityId?: boolean
     occurredAt?: boolean
     recordJson?: boolean
+    accessJson?: boolean
     account?: boolean | AccountDefaultArgs<ExtArgs>
   }, ExtArgs["result"]["aiPermissionAudit"]>
 
@@ -25161,9 +25184,10 @@ export namespace Prisma {
     identityId?: boolean
     occurredAt?: boolean
     recordJson?: boolean
+    accessJson?: boolean
   }
 
-  export type AiPermissionAuditOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "identityId" | "occurredAt" | "recordJson", ExtArgs["result"]["aiPermissionAudit"]>
+  export type AiPermissionAuditOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"id" | "identityId" | "occurredAt" | "recordJson" | "accessJson", ExtArgs["result"]["aiPermissionAudit"]>
   export type AiPermissionAuditInclude<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
     account?: boolean | AccountDefaultArgs<ExtArgs>
   }
@@ -25184,6 +25208,7 @@ export namespace Prisma {
       identityId: string
       occurredAt: Date
       recordJson: string
+      accessJson: string | null
     }, ExtArgs["result"]["aiPermissionAudit"]>
     composites: {}
   }
@@ -25612,6 +25637,7 @@ export namespace Prisma {
     readonly identityId: FieldRef<"AiPermissionAudit", 'String'>
     readonly occurredAt: FieldRef<"AiPermissionAudit", 'DateTime'>
     readonly recordJson: FieldRef<"AiPermissionAudit", 'String'>
+    readonly accessJson: FieldRef<"AiPermissionAudit", 'String'>
   }
 
 
@@ -139721,6 +139747,7 @@ export namespace Prisma {
     identityId: 'identityId',
     revision: 'revision',
     recordJson: 'recordJson',
+    accessJson: 'accessJson',
     updatedAt: 'updatedAt'
   };
 
@@ -139742,7 +139769,8 @@ export namespace Prisma {
     id: 'id',
     identityId: 'identityId',
     occurredAt: 'occurredAt',
-    recordJson: 'recordJson'
+    recordJson: 'recordJson',
+    accessJson: 'accessJson'
   };
 
   export type AiPermissionAuditScalarFieldEnum = (typeof AiPermissionAuditScalarFieldEnum)[keyof typeof AiPermissionAuditScalarFieldEnum]
@@ -142345,6 +142373,7 @@ export namespace Prisma {
     identityId?: StringFilter<"AiPermissionSetting"> | string
     revision?: IntFilter<"AiPermissionSetting"> | number
     recordJson?: StringFilter<"AiPermissionSetting"> | string
+    accessJson?: StringNullableFilter<"AiPermissionSetting"> | string | null
     updatedAt?: DateTimeFilter<"AiPermissionSetting"> | Date | string
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
   }
@@ -142354,6 +142383,7 @@ export namespace Prisma {
     identityId?: SortOrder
     revision?: SortOrder
     recordJson?: SortOrder
+    accessJson?: SortOrderInput | SortOrder
     updatedAt?: SortOrder
     account?: AccountOrderByWithRelationInput
   }
@@ -142366,6 +142396,7 @@ export namespace Prisma {
     identityId?: StringFilter<"AiPermissionSetting"> | string
     revision?: IntFilter<"AiPermissionSetting"> | number
     recordJson?: StringFilter<"AiPermissionSetting"> | string
+    accessJson?: StringNullableFilter<"AiPermissionSetting"> | string | null
     updatedAt?: DateTimeFilter<"AiPermissionSetting"> | Date | string
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
   }, "id">
@@ -142375,6 +142406,7 @@ export namespace Prisma {
     identityId?: SortOrder
     revision?: SortOrder
     recordJson?: SortOrder
+    accessJson?: SortOrderInput | SortOrder
     updatedAt?: SortOrder
     _count?: AiPermissionSettingCountOrderByAggregateInput
     _avg?: AiPermissionSettingAvgOrderByAggregateInput
@@ -142391,6 +142423,7 @@ export namespace Prisma {
     identityId?: StringWithAggregatesFilter<"AiPermissionSetting"> | string
     revision?: IntWithAggregatesFilter<"AiPermissionSetting"> | number
     recordJson?: StringWithAggregatesFilter<"AiPermissionSetting"> | string
+    accessJson?: StringNullableWithAggregatesFilter<"AiPermissionSetting"> | string | null
     updatedAt?: DateTimeWithAggregatesFilter<"AiPermissionSetting"> | Date | string
   }
 
@@ -142457,6 +142490,7 @@ export namespace Prisma {
     identityId?: StringFilter<"AiPermissionAudit"> | string
     occurredAt?: DateTimeFilter<"AiPermissionAudit"> | Date | string
     recordJson?: StringFilter<"AiPermissionAudit"> | string
+    accessJson?: StringNullableFilter<"AiPermissionAudit"> | string | null
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
   }
 
@@ -142465,6 +142499,7 @@ export namespace Prisma {
     identityId?: SortOrder
     occurredAt?: SortOrder
     recordJson?: SortOrder
+    accessJson?: SortOrderInput | SortOrder
     account?: AccountOrderByWithRelationInput
   }
 
@@ -142476,6 +142511,7 @@ export namespace Prisma {
     identityId?: StringFilter<"AiPermissionAudit"> | string
     occurredAt?: DateTimeFilter<"AiPermissionAudit"> | Date | string
     recordJson?: StringFilter<"AiPermissionAudit"> | string
+    accessJson?: StringNullableFilter<"AiPermissionAudit"> | string | null
     account?: XOR<AccountScalarRelationFilter, AccountWhereInput>
   }, "id">
 
@@ -142484,6 +142520,7 @@ export namespace Prisma {
     identityId?: SortOrder
     occurredAt?: SortOrder
     recordJson?: SortOrder
+    accessJson?: SortOrderInput | SortOrder
     _count?: AiPermissionAuditCountOrderByAggregateInput
     _max?: AiPermissionAuditMaxOrderByAggregateInput
     _min?: AiPermissionAuditMinOrderByAggregateInput
@@ -142497,6 +142534,7 @@ export namespace Prisma {
     identityId?: StringWithAggregatesFilter<"AiPermissionAudit"> | string
     occurredAt?: DateTimeWithAggregatesFilter<"AiPermissionAudit"> | Date | string
     recordJson?: StringWithAggregatesFilter<"AiPermissionAudit"> | string
+    accessJson?: StringNullableWithAggregatesFilter<"AiPermissionAudit"> | string | null
   }
 
   export type AiProviderConfigWhereInput = {
@@ -151996,6 +152034,7 @@ export namespace Prisma {
     id: string
     revision?: number
     recordJson: string
+    accessJson?: string | null
     updatedAt?: Date | string
     account: AccountCreateNestedOneWithoutAiPermissionSettingsInput
   }
@@ -152005,6 +152044,7 @@ export namespace Prisma {
     identityId: string
     revision?: number
     recordJson: string
+    accessJson?: string | null
     updatedAt?: Date | string
   }
 
@@ -152012,6 +152052,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     revision?: IntFieldUpdateOperationsInput | number
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
     account?: AccountUpdateOneRequiredWithoutAiPermissionSettingsNestedInput
   }
@@ -152021,6 +152062,7 @@ export namespace Prisma {
     identityId?: StringFieldUpdateOperationsInput | string
     revision?: IntFieldUpdateOperationsInput | number
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -152029,6 +152071,7 @@ export namespace Prisma {
     identityId: string
     revision?: number
     recordJson: string
+    accessJson?: string | null
     updatedAt?: Date | string
   }
 
@@ -152036,6 +152079,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     revision?: IntFieldUpdateOperationsInput | number
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -152044,6 +152088,7 @@ export namespace Prisma {
     identityId?: StringFieldUpdateOperationsInput | string
     revision?: IntFieldUpdateOperationsInput | number
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -152106,6 +152151,7 @@ export namespace Prisma {
     id: string
     occurredAt: Date | string
     recordJson: string
+    accessJson?: string | null
     account: AccountCreateNestedOneWithoutAiPermissionAuditsInput
   }
 
@@ -152114,12 +152160,14 @@ export namespace Prisma {
     identityId: string
     occurredAt: Date | string
     recordJson: string
+    accessJson?: string | null
   }
 
   export type AiPermissionAuditUpdateInput = {
     id?: StringFieldUpdateOperationsInput | string
     occurredAt?: DateTimeFieldUpdateOperationsInput | Date | string
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
     account?: AccountUpdateOneRequiredWithoutAiPermissionAuditsNestedInput
   }
 
@@ -152128,6 +152176,7 @@ export namespace Prisma {
     identityId?: StringFieldUpdateOperationsInput | string
     occurredAt?: DateTimeFieldUpdateOperationsInput | Date | string
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
   }
 
   export type AiPermissionAuditCreateManyInput = {
@@ -152135,12 +152184,14 @@ export namespace Prisma {
     identityId: string
     occurredAt: Date | string
     recordJson: string
+    accessJson?: string | null
   }
 
   export type AiPermissionAuditUpdateManyMutationInput = {
     id?: StringFieldUpdateOperationsInput | string
     occurredAt?: DateTimeFieldUpdateOperationsInput | Date | string
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
   }
 
   export type AiPermissionAuditUncheckedUpdateManyInput = {
@@ -152148,6 +152199,7 @@ export namespace Prisma {
     identityId?: StringFieldUpdateOperationsInput | string
     occurredAt?: DateTimeFieldUpdateOperationsInput | Date | string
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
   }
 
   export type AiProviderConfigCreateInput = {
@@ -163056,6 +163108,7 @@ export namespace Prisma {
     identityId?: SortOrder
     revision?: SortOrder
     recordJson?: SortOrder
+    accessJson?: SortOrder
     updatedAt?: SortOrder
   }
 
@@ -163068,6 +163121,7 @@ export namespace Prisma {
     identityId?: SortOrder
     revision?: SortOrder
     recordJson?: SortOrder
+    accessJson?: SortOrder
     updatedAt?: SortOrder
   }
 
@@ -163076,6 +163130,7 @@ export namespace Prisma {
     identityId?: SortOrder
     revision?: SortOrder
     recordJson?: SortOrder
+    accessJson?: SortOrder
     updatedAt?: SortOrder
   }
 
@@ -163112,6 +163167,7 @@ export namespace Prisma {
     identityId?: SortOrder
     occurredAt?: SortOrder
     recordJson?: SortOrder
+    accessJson?: SortOrder
   }
 
   export type AiPermissionAuditMaxOrderByAggregateInput = {
@@ -163119,6 +163175,7 @@ export namespace Prisma {
     identityId?: SortOrder
     occurredAt?: SortOrder
     recordJson?: SortOrder
+    accessJson?: SortOrder
   }
 
   export type AiPermissionAuditMinOrderByAggregateInput = {
@@ -163126,6 +163183,7 @@ export namespace Prisma {
     identityId?: SortOrder
     occurredAt?: SortOrder
     recordJson?: SortOrder
+    accessJson?: SortOrder
   }
 
   export type AiProviderConfigIdentityIdNameCompoundUniqueInput = {
@@ -176878,6 +176936,7 @@ export namespace Prisma {
     id: string
     revision?: number
     recordJson: string
+    accessJson?: string | null
     updatedAt?: Date | string
   }
 
@@ -176885,6 +176944,7 @@ export namespace Prisma {
     id: string
     revision?: number
     recordJson: string
+    accessJson?: string | null
     updatedAt?: Date | string
   }
 
@@ -176926,12 +176986,14 @@ export namespace Prisma {
     id: string
     occurredAt: Date | string
     recordJson: string
+    accessJson?: string | null
   }
 
   export type AiPermissionAuditUncheckedCreateWithoutAccountInput = {
     id: string
     occurredAt: Date | string
     recordJson: string
+    accessJson?: string | null
   }
 
   export type AiPermissionAuditCreateOrConnectWithoutAccountInput = {
@@ -178916,6 +178978,7 @@ export namespace Prisma {
     identityId?: StringFilter<"AiPermissionSetting"> | string
     revision?: IntFilter<"AiPermissionSetting"> | number
     recordJson?: StringFilter<"AiPermissionSetting"> | string
+    accessJson?: StringNullableFilter<"AiPermissionSetting"> | string | null
     updatedAt?: DateTimeFilter<"AiPermissionSetting"> | Date | string
   }
 
@@ -178970,6 +179033,7 @@ export namespace Prisma {
     identityId?: StringFilter<"AiPermissionAudit"> | string
     occurredAt?: DateTimeFilter<"AiPermissionAudit"> | Date | string
     recordJson?: StringFilter<"AiPermissionAudit"> | string
+    accessJson?: StringNullableFilter<"AiPermissionAudit"> | string | null
   }
 
   export type AiGoalSurfaceLeaseUpsertWithWhereUniqueWithoutAccountInput = {
@@ -205706,6 +205770,7 @@ export namespace Prisma {
     id: string
     revision?: number
     recordJson: string
+    accessJson?: string | null
     updatedAt?: Date | string
   }
 
@@ -205720,6 +205785,7 @@ export namespace Prisma {
     id: string
     occurredAt: Date | string
     recordJson: string
+    accessJson?: string | null
   }
 
   export type AiGoalSurfaceLeaseCreateManyAccountInput = {
@@ -207316,6 +207382,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     revision?: IntFieldUpdateOperationsInput | number
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -207323,6 +207390,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     revision?: IntFieldUpdateOperationsInput | number
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -207330,6 +207398,7 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     revision?: IntFieldUpdateOperationsInput | number
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
     updatedAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -207358,18 +207427,21 @@ export namespace Prisma {
     id?: StringFieldUpdateOperationsInput | string
     occurredAt?: DateTimeFieldUpdateOperationsInput | Date | string
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
   }
 
   export type AiPermissionAuditUncheckedUpdateWithoutAccountInput = {
     id?: StringFieldUpdateOperationsInput | string
     occurredAt?: DateTimeFieldUpdateOperationsInput | Date | string
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
   }
 
   export type AiPermissionAuditUncheckedUpdateManyWithoutAccountInput = {
     id?: StringFieldUpdateOperationsInput | string
     occurredAt?: DateTimeFieldUpdateOperationsInput | Date | string
     recordJson?: StringFieldUpdateOperationsInput | string
+    accessJson?: NullableStringFieldUpdateOperationsInput | string | null
   }
 
   export type AiGoalSurfaceLeaseUpdateWithoutAccountInput = {

@@ -13,6 +13,8 @@ const ApplicationAccessSchema = z
         .object({
           mode: BusinessAccessModeSchema,
           selectedAt: z.number().int().nonnegative(),
+          revision: z.number().int().positive().optional(),
+          revoked: z.literal(true).optional(),
         })
         .strict(),
     ),
@@ -65,6 +67,14 @@ export const PermissionRuleSchema = z
 export const PermissionSettingsSchema = z
   .object({
     applicationAccess: ApplicationAccessSchema.optional(),
+    migration: z
+      .strictObject({
+        version: z.literal(1),
+        scope: z.enum(['profile', 'cloud']),
+        sourceRevision: z.number().int().nonnegative(),
+        origin: z.enum(['stored', 'implicit', 'legacy-scopes', 'new-identity']),
+      })
+      .optional(),
     preset: PermissionPresetSchema.default('confirm_each'),
     agentPresets: z.record(z.string(), PermissionPresetSchema).default({}),
     // Not every business object needs an override. Protected AI settings are never configurable.
@@ -123,7 +133,7 @@ export const PermissionCommandSchema = z.discriminatedUnion('action', [
   z
     .object({
       action: z.literal('settings'),
-      settings: PermissionSettingsSchema,
+      settings: PermissionSettingsSchema.omit({ migration: true, applicationAccess: true }),
     })
     .strict(),
   z.object({ action: z.literal('revoke'), ruleId: z.string().min(1) }).strict(),

@@ -1,6 +1,6 @@
 import { PermissionStorageUnavailableError } from '../../permissions/permission.repository';
 
-/** Translate structured Prisma missing-table failures at the persistence boundary only. */
+/** Translate structured Prisma missing-table/column failures at the persistence boundary only. */
 export async function withPermissionStorage<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
@@ -10,7 +10,8 @@ export async function withPermissionStorage<T>(work: () => Promise<T>): Promise<
       // Prisma exposes a precise missing-table code. SQLite local tables are
       // initialized by PermissionLocalRepository; generic SQLITE_ERROR is not
       // specific enough to justify widening permissions to the default preset.
-      if (value.code === 'P2021') throw new PermissionStorageUnavailableError();
+      if (value.code === 'P2021' || value.code === 'P2022')
+        throw new PermissionStorageUnavailableError();
     }
     throw error;
   }

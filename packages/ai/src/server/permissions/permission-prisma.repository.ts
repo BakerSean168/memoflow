@@ -1,69 +1,98 @@
 import { withPermissionStorage } from '../infrastructure/adapters/permission-storage-error';
-import { createHash } from 'node:crypto';
+
 import type { PrismaClient } from '@memoflow/database';
 import {
   PermissionAuditRecordSchema,
   PermissionRuleSchema,
-  PermissionSettingsSchema,
   type PermissionAuditRecord,
   type PermissionRule,
   type PermissionSettings,
 } from '@memoflow/ai-contracts';
-import type { PermissionRepository } from './permission.repository';
-
-function id(owner: string, suffix: string): string {
-  return `${createHash('sha256').update(owner).digest('hex')}:${suffix}`;
-}
+import {
+  PermissionRevisionConflictError,
+  type PermissionRepository,
+} from './permission.repository';
+import {
+  encodeAudit,
+  decodeAudit,
+  decodeRule,
+  decodeSettings,
+  encodeSettings,
+  permissionId as id,
+} from './permission-storage';
 
 /** Cloud owner-scoped policy; Desktop local rules are deliberately not uploaded. */
 export class PermissionPrismaRepository implements PermissionRepository {
+  readonly scope = 'cloud' as const;
   constructor(
     private readonly db: Pick<
       PrismaClient,
-      'aiPermissionSetting' | 'aiPermissionRule' | 'aiPermissionAudit'
+      '$transaction' | 'aiPermissionSetting' | 'aiPermissionRule' | 'aiPermissionAudit'
     >,
   ) {}
 
   async getSettings(owner: string): Promise<PermissionSettings | null> {
     return withPermissionStorage(async () => {
-      const row = await this.db.aiPermissionSetting.findFirst({
+      const rows = await this.db.aiPermissionSetting.findMany({
         where: { identityId: owner },
+        take: 2,
       });
-      return row ? PermissionSettingsSchema.parse(JSON.parse(row.recordJson)) : null;
+      return decodeSettings(rows, owner, this.scope);
     });
   }
-  async saveSettings(owner: string, input: PermissionSettings): Promise<void> {
-    const settings = PermissionSettingsSchema.parse(input);
-    await this.db.aiPermissionSetting.upsert({
-      where: { id: id(owner, 'settings') },
-      create: {
-        id: id(owner, 'settings'),
-        identityId: owner,
-        revision: settings.revision,
-        recordJson: JSON.stringify(settings),
-      },
-      update: {
-        revision: settings.revision,
-        recordJson: JSON.stringify(settings),
-      },
-    });
+
+  async saveSettings(
+    owner: string,
+    input: PermissionSettings,
+    importRules: readonly PermissionRule[] = [],
+  ): Promise<void> {
+    const data = encodeSettings(input, this.scope);
+    const key = { id: id(owner, 'settings'), identityId: owner };
+    await withPermissionStorage(() =>
+      this.db.$transaction(async (tx) => {
+        const result =
+          data.revision === 1
+            ? await tx.aiPermissionSetting.createMany({
+                data: { ...key, ...data },
+                skipDuplicates: true,
+              })
+            : await tx.aiPermissionSetting.updateMany({
+                where: {
+                  ...key,
+                  revision: data.revision - 1,
+                  ...(data.accessJson === null && { accessJson: null }),
+                },
+                data,
+              });
+        if (result.count !== 1) throw new PermissionRevisionConflictError();
+        for (const rule of importRules) await this.writeRule(tx, owner, rule);
+      }),
+    );
   }
+
   async listRules(owner: string): Promise<PermissionRule[]> {
     return withPermissionStorage(async () => {
       const rows = await this.db.aiPermissionRule.findMany({
         where: { identityId: owner },
         orderBy: { id: 'asc' },
-        take: 500,
       });
-      return rows.map((row) => PermissionRuleSchema.parse(JSON.parse(row.recordJson)));
+      return rows.map((row) => decodeRule(row, owner));
     });
   }
   async saveRule(owner: string, input: PermissionRule): Promise<void> {
+    await this.writeRule(this.db, owner, input);
+  }
+  private async writeRule(
+    db: Pick<PrismaClient, 'aiPermissionRule'>,
+    owner: string,
+    input: PermissionRule,
+  ) {
     const rule = PermissionRuleSchema.parse(input);
     const data = { agentId: rule.agentId, recordJson: JSON.stringify(rule) };
-    await this.db.aiPermissionRule.upsert({
-      where: { id: id(owner, `rule:${rule.id}`) },
-      create: { id: id(owner, `rule:${rule.id}`), identityId: owner, ...data },
+    const key = { id: id(owner, `rule:${rule.id}`), identityId: owner };
+    await db.aiPermissionRule.upsert({
+      where: key,
+      create: { ...key, ...data },
       update: data,
     });
   }
@@ -80,7 +109,7 @@ export class PermissionPrismaRepository implements PermissionRepository {
           id: id(owner, `audit:${record.id}`),
           identityId: owner,
           occurredAt: new Date(record.occurredAt),
-          recordJson: JSON.stringify(record),
+          ...encodeAudit(record),
         },
       });
     });
@@ -110,6 +139,6 @@ export class PermissionPrismaRepository implements PermissionRepository {
       orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
       take: Math.max(1, Math.min(500, Math.floor(limit))),
     });
-    return rows.map((row) => PermissionAuditRecordSchema.parse(JSON.parse(row.recordJson)));
+    return rows.map(decodeAudit);
   }
 }

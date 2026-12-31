@@ -100,6 +100,7 @@ model AiPermissionSetting {
   identityId String   @map("identity_id")
   revision   Int      @default(1)
   recordJson String   @map("record_json") @db.Text
+  accessJson String?  @map("access_json") @db.Text
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   account    Account  @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
@@ -124,6 +125,7 @@ model AiPermissionAudit {
   identityId String   @map("identity_id")
   occurredAt DateTime @map("occurred_at") @db.Timestamptz(3)
   recordJson String   @map("record_json") @db.Text
+  accessJson String?  @map("access_json") @db.Text
   account    Account  @relation(fields: [identityId], references: [id], onDelete: Cascade)
 
   @@index([identityId, occurredAt])

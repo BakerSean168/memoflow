@@ -215,7 +215,7 @@ Goal/Task 各自在自己的 infrastructure factory 中创建 transaction-bound 
 
 首批 `goal_update` 排除会整组替换/删除 KRs 的字段；保留 name/summary/description/timeframe/reminderConfig 等经过 owner 允许的 patch。增加危险操作时重新评估 tool effect 和 server approval，不能因为名叫 update 就自动标记无破坏性。
 
-Goal/Task/Routine 写工具要求 idempotencyKey；Notification 写工具以单条 `id` 自身幂等；Schedule 写工具不使用 idempotencyKey，创建重试会产生第二条记录，更新与删除以 `expectedVersion` 防覆盖。每次工具调用（读、写、assisted）都经过 `packages/ai` 的 AI 权限 checkpoint，Gateway 不直连 owner port。checkpoint 的默认 preset 是 `confirm_each`；对 MCP 写调用，`命中该 operation 的写 scope + operation 已在 operation-catalog 登记` 视为签发/consent 时的用户预授权，checkpoint 放行并写审计（PAT 与 OAuth 同规则，OAuth 的 credential type 与开关已由 Gateway 先校验）。scope 外、未登记 operation 仍拒；显式 deny 规则和 `read_only` preset 仍然优先。放行与拒绝都记录 `credentialId`（权限审计中的 `agentId` 为 `external-mcp:<credentialId>`，传输审计另带 `credentialId`）。需要再次确认的高风险命令先不发布，直到有真实 approval intent 流程；不把它当作所有 CRUD 的平台前置。
+Goal/Task/Routine 写工具要求 idempotencyKey；Notification 写工具以单条 `id` 自身幂等；Schedule 写工具不使用 idempotencyKey，创建重试会产生第二条记录，更新与删除以 `expectedVersion` 防覆盖。每次工具调用（读、写、assisted）都经过 `packages/ai` 的 AI 权限 checkpoint，Gateway 不直连 owner port。云端按 owner 在首次业务检查时迁移，应用选择以 `gateway:<credentialId>` 隔离。只读禁止写入，自动对敏感操作要求确认，完全访问限于既有 scope。撤销阻止访问。缺表、缺列或损坏配置不能放行写入。旧设置保留 `confirm_each` 等确认边界。仅在兼容路径中，对已登记的常规写入，`命中该 operation 的写 scope + operation 已在 operation-catalog 登记` 视为签发/consent 时的用户预授权，checkpoint 放行并写审计（PAT 与 OAuth 同规则，OAuth 的 credential type 与开关已由 Gateway 先校验）。scope 外、未登记 operation 仍拒；显式 deny 规则和 `read_only` preset 仍然优先。放行与拒绝都记录 `credentialId`（权限审计中的 `agentId` 为 `external-mcp:<credentialId>`，传输审计另带 `credentialId`）。需要再次确认的高风险命令先不发布，直到有真实 approval intent 流程；不把它当作所有 CRUD 的平台前置。
 
 ## 7. OAuth/PAT 连接与运行策略
 

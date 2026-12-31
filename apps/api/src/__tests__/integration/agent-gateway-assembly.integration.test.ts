@@ -24,7 +24,11 @@ import { bindGoalReadPort } from '../../modules/agent-gateway/goal-read.port';
 import { bindTaskReadPort } from '../../modules/agent-gateway/task-read.port';
 import { bindGatewayWrites } from '../../modules/agent-gateway/write.port';
 import { createGatewayPermissionCheckpoint } from '@memoflow/ai/agent-gateway';
-import { PermissionPrismaRepository } from '@memoflow/ai/agent-gateway';
+import {
+  PermissionPrismaRepository,
+  migrateLegacyPermissions,
+  selectApplicationAccess,
+} from '@memoflow/ai/agent-gateway';
 import { createRequestContextMiddleware } from '../../shared/infrastructure/http/middlewares/request-context.middleware';
 
 const time = {
@@ -349,4 +353,57 @@ it('applies and replays a complete Goal plan through real Hosted owners', async 
     await new Promise<void>((resolve) => f.server.close(() => resolve()));
     await f.close();
   }
+});
+
+it('migrates real owner rows atomically and enforces a concurrent downgrade across gateway restarts', async () => {
+  const owner = String(IdentityId.generate());
+  const other = String(IdentityId.generate());
+  await seedAccount({ id: owner });
+  await seedAccount({ id: other });
+  const repo = new PermissionPrismaRepository(prisma);
+  const original = { preset: 'full_auto', revision: 1, agentPresets: {} } as const;
+  await repo.saveSettings(owner, original);
+  await expect(
+    repo.saveSettings(owner, { ...original, revision: 2 }, [
+      { id: '', agentId: null, action: 'create', object: 'goal', source: 'user', effect: 'deny' },
+    ]),
+  ).rejects.toThrow();
+  expect(await repo.getSettings(owner)).toEqual(original);
+  const upgrade = () => migrateLegacyPermissions(new PermissionPrismaRepository(prisma), owner);
+  const [first, second] = await Promise.all([upgrade(), upgrade()]);
+  expect(first).toEqual(second);
+  expect(first.migration).toMatchObject({ scope: 'cloud', sourceRevision: 1, origin: 'stored' });
+  const select = () => selectApplicationAccess(repo, owner, 'gateway:app', 'read-only', 2);
+  const writes = await Promise.allSettled([select(), select()]);
+  expect(writes.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+  const restarted = new PermissionPrismaRepository(prisma);
+  const checkpoint = createGatewayPermissionCheckpoint(restarted);
+  const principal = {
+    identityId: owner,
+    credentialId: 'app',
+    credentialType: 'pat' as const,
+    scopes: ['goals:write'],
+  };
+  const work = async () => 'created';
+  await expect(checkpoint(principal, 'goal_create', work)).rejects.toMatchObject({
+    code: 'PERMISSION_DENIED',
+  });
+  await expect(checkpoint({ ...principal, identityId: other }, 'goal_create', work)).resolves.toBe(
+    'created',
+  );
+  await selectApplicationAccess(repo, owner, 'gateway:app', null, 3);
+  await expect(checkpoint(principal, 'goal_create', work)).rejects.toMatchObject({
+    code: 'PERMISSION_DENIED',
+  });
+  const row = await prisma.aiPermissionSetting.findFirstOrThrow({ where: { identityId: owner } });
+  expect(JSON.parse(row.recordJson)).toEqual({
+    preset: 'read_only',
+    revision: 4,
+    agentPresets: {},
+    migratedFrom: 'application-access-v1',
+  });
+  await prisma.aiPermissionSetting.update({ where: { id: row.id }, data: { accessJson: '{}' } });
+  await expect(checkpoint(principal, 'goal_create', work)).rejects.toThrow(
+    'Invalid permission data',
+  );
 });

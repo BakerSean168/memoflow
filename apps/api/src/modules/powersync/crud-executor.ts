@@ -568,48 +568,9 @@ export async function executeCrudBatch(
       return;
     }
     if (tableName === 'ai_permission_settings' || tableName === 'ai_permission_rules') {
-      const ownerKey = createHash('sha256').update(identityId).digest('hex');
-      const validId =
-        tableName === 'ai_permission_settings'
-          ? id === `${ownerKey}:settings`
-          : id.startsWith(`${ownerKey}:rule:`);
-      if (!validId) throw new Error('Permission record id is not owner scoped');
-      const model = (
-        tableName === 'ai_permission_settings' ? tx.aiPermissionSetting : tx.aiPermissionRule
-      ) as
-        | {
-            createMany(args: {
-              data: Record<string, unknown>;
-              skipDuplicates: true;
-            }): Promise<unknown>;
-            updateMany(args: {
-              where: { id: string; identityId: string };
-              data: Record<string, unknown>;
-            }): Promise<unknown>;
-            deleteMany(args: { where: { id: string; identityId: string } }): Promise<unknown>;
-          }
-        | undefined;
-      if (!model) throw new Error('Permission storage unavailable');
-      const record = normalizeCrudData(tableName, data);
-      const ownerRecord = { ...record };
-      delete ownerRecord.id;
-      delete ownerRecord.identityId;
-      if (opType === 'PUT') {
-        const ownedData = { ...record, id, identityId };
-        await model.createMany({ data: ownedData, skipDuplicates: true });
-        await model.updateMany({
-          where: { id, identityId },
-          data: ownedData,
-        });
-      } else if (opType === 'PATCH') {
-        await model.updateMany({
-          where: { id, identityId },
-          data: ownerRecord,
-        });
-      } else if (opType === 'DELETE') {
-        await model.deleteMany({ where: { id, identityId } });
-      }
-      return;
+      // Policy has no PowerSync upload contract. A delayed legacy upload must not
+      // replace the cloud owner's choices, clear revocations or import local rules.
+      throw new Error('Permission policy cannot be changed via sync');
     }
     if (tableName === 'ai_permission_audit') {
       const ownerKey = createHash('sha256').update(identityId).digest('hex');

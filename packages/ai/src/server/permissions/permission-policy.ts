@@ -48,6 +48,11 @@ export function migrateLegacyPermissionSettings(input: {
   const rules: PermissionRule[] = [];
   const scopedObjects: readonly [string, PermissionObject][] = [
     ['goals:write', 'goal'],
+    ['goals:write', 'key_result'],
+    ['notifications:write', 'notification'],
+    ['schedules:write', 'schedule'],
+    ['knowledge:write', 'knowledge'],
+    ['relations:write', 'relation'],
     ['tasks:write', 'task'],
     ['routines:write', 'routine'],
   ];
@@ -80,6 +85,7 @@ export interface PermissionContext {
   agentId: string;
   operationId: string;
   preset: PermissionPreset;
+  restrictions?: readonly (PermissionPreset | undefined)[];
   globalRules?: readonly PermissionRule[];
   agentRules?: readonly PermissionRule[];
   conversationRules?: readonly PermissionRule[];
@@ -174,18 +180,30 @@ export function evaluatePermission(context: PermissionContext): PermissionEvalua
   // A global read-only selection cannot be silently raised by an earlier grant.
   if (context.preset === 'read_only' && operation.action !== 'read')
     return { decision: 'deny', reason: 'preset', operation: operationView };
+  const cell =
+    context.preset === 'custom'
+      ? context.customMatrix?.[operation.object]?.[operation.action]
+      : undefined;
+  if (cell === 'deny') return { decision: 'deny', reason: 'preset', operation: operationView };
+  // Old per-agent and conversation choices can only tighten the owner's policy.
+  let restricted = false;
+  for (const preset of context.restrictions ?? []) {
+    if (!preset || preset === 'full_auto') continue;
+    const limit =
+      preset === 'custom'
+        ? (context.customMatrix?.[operation.object]?.[operation.action] ??
+          PERMISSION_PRESETS.confirm_each[operation.action])
+        : PERMISSION_PRESETS[preset][operation.action];
+    if (limit === 'deny') return { decision: 'deny', reason: 'preset', operation: operationView };
+    if (limit === 'ask') restricted = true;
+  }
   // A tab snapshot can include objects deliberately removed from the draft.
   if (operation.id === 'workspace.active_tab' || operation.id === 'workspace.list_tabs') {
-    const denied = context.preset === 'custom' && context.customMatrix?.ai?.read === 'deny';
-    return { decision: denied ? 'deny' : 'ask', reason: 'preset', operation: operationView };
+    return { decision: 'ask', reason: 'preset', operation: operationView };
   }
   if (context.accessMode !== undefined) {
     const mode = context.accessMode;
-    const cell =
-      context.preset === 'custom'
-        ? context.customMatrix?.[operation.object]?.[operation.action]
-        : undefined;
-    if (!Object.prototype.hasOwnProperty.call(MODE_DECISIONS, mode) || cell === 'deny')
+    if (!Object.prototype.hasOwnProperty.call(MODE_DECISIONS, mode))
       return { decision: 'deny', reason: 'preset', operation: operationView };
     const impact: BusinessImpact =
       operationView.risks.length || operation.action === 'delete'
@@ -198,7 +216,7 @@ export function evaluatePermission(context: PermissionContext): PermissionEvalua
     if (decision !== 'deny' && ask)
       return { decision: 'ask', reason: 'ask_rule', operation: operationView, ruleId: ask.id };
     return {
-      decision: decision === 'allow' && cell === 'ask' ? 'ask' : decision,
+      decision: decision === 'allow' && (restricted || cell === 'ask') ? 'ask' : decision,
       reason: 'preset',
       operation: operationView,
     };
@@ -214,6 +232,8 @@ export function evaluatePermission(context: PermissionContext): PermissionEvalua
       operation: operationView,
       ruleId: ask.id,
     };
+  if (restricted || cell === 'ask')
+    return { decision: 'ask', reason: 'preset', operation: operationView };
   const allow = [...rules].reverse().find((rule) => rule.effect === 'allow');
   if (allow)
     return {

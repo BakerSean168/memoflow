@@ -1,3 +1,4 @@
+import { migrateLegacyPermissions } from './permission-migration';
 import { randomUUID } from 'node:crypto';
 import type {
   PermissionAuditRecord,
@@ -46,10 +47,8 @@ export async function authorize(
     let rules: PermissionRule[] = [];
     let storageUnavailable = false;
     try {
-      [settings, rules] = await Promise.all([
-        repository.getSettings(input.owner),
-        repository.listRules(input.owner),
-      ]);
+      settings = await migrateLegacyPermissions(repository, input.owner);
+      rules = await repository.listRules(input.owner);
     } catch (error) {
       if (!(error instanceof PermissionStorageUnavailableError)) throw error;
       storageUnavailable = true;
@@ -63,13 +62,22 @@ export async function authorize(
       Object.prototype.hasOwnProperty.call(grants, input.applicationId)
         ? grants[input.applicationId]
         : undefined;
-    const accessMode = grant?.mode;
+    const fresh = settings?.migration?.origin === 'new-identity';
+    const accessMode =
+      grant?.mode ??
+      (fresh ? (input.applicationId?.startsWith('t3:') ? 'auto' : 'read-only') : undefined);
+    const agentPreset =
+      settings && Object.prototype.hasOwnProperty.call(settings.agentPresets, input.agentId)
+        ? settings.agentPresets[input.agentId]
+        : undefined;
+    const restrictions = [agentPreset, input.conversationPreset];
     const result = evaluatePermission({
       accessMode,
       overwritesExistingContent: input.overwritesExistingContent,
       agentId: input.agentId,
       operationId: input.operationId,
       preset,
+      restrictions,
       globalRules: rules.filter((rule) => rule.agentId === null),
       agentRules: rules.filter((rule) => rule.agentId === input.agentId),
       conversationRules: input.conversationRules,
@@ -81,14 +89,16 @@ export async function authorize(
       // neither exists (settings written before the field existed).
       bulkThreshold: input.bulkThreshold ?? settings?.bulkThreshold,
     });
+    if (grant?.revoked) result.decision = 'deny';
     const legacyConsent =
       !accessMode &&
+      !restrictions.some((restriction) => restriction && restriction !== 'full_auto') &&
       (preset === 'confirm_each' || preset === 'on_demand') &&
       result.reason === 'preset' &&
       result.operation?.action !== 'read' &&
       result.operation?.action !== 'delete' &&
       !result.operation?.risks.length;
-    return { result, storageUnavailable, accessMode, legacyConsent, selectedAt: grant?.selectedAt };
+    return { result, storageUnavailable, accessMode, legacyConsent, revision: settings?.revision };
   }
   const initial = await readPolicy();
   const { accessMode, legacyConsent } = initial;
@@ -120,11 +130,10 @@ export async function authorize(
       const latest = await readPolicy();
       result = latest.result;
       storageUnavailable = latest.storageUnavailable;
-      if (latest.accessMode !== accessMode || latest.selectedAt !== initial.selectedAt) {
+      if (latest.accessMode !== accessMode || latest.revision !== initial.revision) {
         decision = 'deny';
         decidedBy = 'system';
-      }
-      if (storageUnavailable || result.decision === 'deny') {
+      } else if (storageUnavailable || result.decision === 'deny') {
         decision = 'deny';
         decidedBy = storageUnavailable ? 'system' : result.ruleId ? 'rule' : 'preset';
       }
@@ -152,6 +161,9 @@ export async function authorize(
     await repository.appendAudit(input.owner, record);
   } catch (error) {
     if (!storageUnavailable && !(error instanceof PermissionStorageUnavailableError)) throw error;
+    if (record.action !== 'read' && record.decision === 'allow') {
+      return { ...record, decision: 'deny', decidedBy: 'system' };
+    }
   }
   return record;
 }
