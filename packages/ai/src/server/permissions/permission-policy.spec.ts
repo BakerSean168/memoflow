@@ -405,3 +405,53 @@ describe('evaluatePermission', () => {
     });
   });
 });
+
+describe('explicit application modes', () => {
+  it.each([
+    ['read-only', 'allow', 'deny', 'deny'],
+    ['auto', 'allow', 'allow', 'ask'],
+    ['full-access', 'allow', 'allow', 'allow'],
+  ] as const)('%s applies to registered impacts only', (accessMode, read, standard, sensitive) => {
+    const decide = (operationId: string, itemCount = 1, overwritesExistingContent = false) =>
+      evaluatePermission({
+        agentId: 'test',
+        preset: 'confirm_each',
+        accessMode,
+        operationId,
+        itemCount,
+        overwritesExistingContent,
+      }).decision;
+    expect(decide('goal.read')).toBe(read);
+    for (const id of [
+      'task.plan.create',
+      'goal.create',
+      'relation.create',
+      'knowledge.note.create',
+      'key_result.create',
+    ])
+      expect(decide(id, 25)).toBe(standard);
+    expect(decide('task.occurrence.complete')).toBe(standard);
+    expect(decide('knowledge.note.update')).toBe(standard);
+    expect(decide('knowledge.note.update', 1, true)).toBe(sensitive);
+    expect(decide('task.plan.update', 25)).toBe(sensitive);
+    for (const id of ['task.delete', 'task.delete_permanent', 'notification.send_external'])
+      expect(decide(id)).toBe(sensitive);
+    for (const id of ['ai_permission.update', 'unknown']) expect(decide(id)).toBe('deny');
+  });
+  it('does not widen an explicit denial or a read-only ceiling', () => {
+    const context = {
+      agentId: 'test',
+      operationId: 'task.plan.create',
+      accessMode: 'full-access',
+    } as const;
+    expect(evaluatePermission({ ...context, preset: 'read_only' }).decision).toBe('deny');
+    expect(
+      evaluatePermission({
+        ...context,
+        preset: 'custom',
+        customMatrix: { task: { create: 'deny' } },
+      }).decision,
+    ).toBe('deny');
+    expect(permissionOperationMcpHints('goal_panel_submit')?.destructiveHint).toBe(true);
+  });
+});

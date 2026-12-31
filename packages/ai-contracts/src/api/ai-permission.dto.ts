@@ -1,5 +1,24 @@
 import { z } from 'zod';
 
+export const BusinessAccessModeSchema = z.enum(['read-only', 'auto', 'full-access']);
+export type BusinessAccessMode = z.infer<typeof BusinessAccessModeSchema>;
+export type BusinessImpact = 'read' | 'standard' | 'sensitive';
+
+const ApplicationAccessSchema = z
+  .object({
+    version: z.literal(1),
+    grants: z.record(
+      z.string().min(1),
+      z
+        .object({
+          mode: BusinessAccessModeSchema,
+          selectedAt: z.number().int().nonnegative(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
 export const PermissionObjectSchema = z.enum([
   'goal',
   'key_result',
@@ -16,7 +35,12 @@ export const PermissionObjectSchema = z.enum([
 export const PermissionActionSchema = z.enum(['read', 'create', 'update', 'delete']);
 export const PermissionEffectSchema = z.enum(['allow', 'ask', 'deny']);
 /** Irreversible or wide-blast-radius risks an operation can carry (#762). */
-export const PermissionRiskSchema = z.enum(['delete_permanent', 'bulk', 'send_external']);
+export const PermissionRiskSchema = z.enum([
+  'delete_permanent',
+  'bulk',
+  'send_external',
+  'overwrite',
+]);
 /** A single call affecting more objects than this is treated as bulk (#762). */
 export const DEFAULT_BULK_THRESHOLD = 10;
 export const PermissionPresetSchema = z.enum([
@@ -40,6 +64,7 @@ export const PermissionRuleSchema = z
   .strict();
 export const PermissionSettingsSchema = z
   .object({
+    applicationAccess: ApplicationAccessSchema.optional(),
     preset: PermissionPresetSchema.default('confirm_each'),
     agentPresets: z.record(z.string(), PermissionPresetSchema).default({}),
     // Not every business object needs an override. Protected AI settings are never configurable.
@@ -72,6 +97,7 @@ export const PermissionAuditRecordSchema = z
     object: PermissionObjectSchema.nullable(),
     action: PermissionActionSchema.nullable(),
     decision: PermissionEffectSchema,
+    accessMode: BusinessAccessModeSchema.optional(),
     decidedBy: z.enum(['rule', 'user', 'timeout', 'preset', 'system']),
     ruleId: z.string().nullable(),
     /** Objects the single call affected, when the caller declared a count (#762). */

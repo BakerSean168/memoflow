@@ -1,3 +1,4 @@
+import type { BusinessAccessMode, BusinessImpact } from '@memoflow/ai-contracts';
 import type { PermissionAction, PermissionObject, PermissionRisk } from './operation-catalog';
 import { getPermissionOperation } from './operation-catalog';
 
@@ -67,7 +68,15 @@ export function migrateLegacyPermissionSettings(input: {
   return { preset: 'confirm_each', rules, migratedFrom: 'legacy-write-scopes-v2' };
 }
 
+const MODE_DECISIONS = {
+  'read-only': { read: 'allow', standard: 'deny', sensitive: 'deny' },
+  auto: { read: 'allow', standard: 'allow', sensitive: 'ask' },
+  'full-access': { read: 'allow', standard: 'allow', sensitive: 'allow' },
+} as const satisfies Record<BusinessAccessMode, Record<BusinessImpact, PermissionDecision>>;
+
 export interface PermissionContext {
+  accessMode?: BusinessAccessMode;
+  overwritesExistingContent?: boolean;
   agentId: string;
   operationId: string;
   preset: PermissionPreset;
@@ -135,9 +144,12 @@ export function evaluatePermission(context: PermissionContext): PermissionEvalua
   const bulk =
     context.itemCount !== undefined &&
     context.itemCount > (context.bulkThreshold ?? DEFAULT_BULK_THRESHOLD) &&
-    operation.action !== 'read';
+    operation.action !== 'read' &&
+    !(context.accessMode && operation.action === 'create');
   if (bulk && !operationView.risks.includes('bulk'))
     operationView.risks = [...operationView.risks, 'bulk'];
+  if (context.overwritesExistingContent && operation.action !== 'read')
+    operationView.risks = [...operationView.risks, 'overwrite'];
   if (operation.object === 'ai_permission')
     return {
       decision: 'deny',
@@ -162,22 +174,38 @@ export function evaluatePermission(context: PermissionContext): PermissionEvalua
   // A global read-only selection cannot be silently raised by an earlier grant.
   if (context.preset === 'read_only' && operation.action !== 'read')
     return { decision: 'deny', reason: 'preset', operation: operationView };
-  // #762 phase 4: elevated-risk operations — permanent deletion, bulk
-  // (statically registered or dynamically detected above), and external send —
-  // always require a fresh, in-the-moment confirmation. No preset, not even
-  // full_auto, and no remembered allow rule or grant ever auto-approves them;
-  // only an explicit user deny or the read-only preset (both handled above)
-  // can refuse them outright. This deliberately diverges from mainstream
-  // coding agents, whose widest mode auto-approves deletions: MemoFlow holds
-  // personal data with no version-control safety net underneath, and a
-  // permanent deletion by definition bypasses the recycle-bin net.
-  if (operationView.risks.length)
-    return { decision: 'ask', reason: 'preset', operation: operationView };
   // A tab snapshot can include objects deliberately removed from the draft.
   if (operation.id === 'workspace.active_tab' || operation.id === 'workspace.list_tabs') {
     const denied = context.preset === 'custom' && context.customMatrix?.ai?.read === 'deny';
     return { decision: denied ? 'deny' : 'ask', reason: 'preset', operation: operationView };
   }
+  if (context.accessMode !== undefined) {
+    const mode = context.accessMode;
+    const cell =
+      context.preset === 'custom'
+        ? context.customMatrix?.[operation.object]?.[operation.action]
+        : undefined;
+    if (!Object.prototype.hasOwnProperty.call(MODE_DECISIONS, mode) || cell === 'deny')
+      return { decision: 'deny', reason: 'preset', operation: operationView };
+    const impact: BusinessImpact =
+      operationView.risks.length || operation.action === 'delete'
+        ? 'sensitive'
+        : operation.action === 'read'
+          ? 'read'
+          : 'standard';
+    const decision = MODE_DECISIONS[mode][impact];
+    const ask = [...rules].reverse().find((rule) => rule.effect === 'ask');
+    if (decision !== 'deny' && ask)
+      return { decision: 'ask', reason: 'ask_rule', operation: operationView, ruleId: ask.id };
+    return {
+      decision: decision === 'allow' && cell === 'ask' ? 'ask' : decision,
+      reason: 'preset',
+      operation: operationView,
+    };
+  }
+  // Legacy remembered grants never approve elevated risks, including in full_auto.
+  if (operationView.risks.length)
+    return { decision: 'ask', reason: 'preset', operation: operationView };
   const ask = [...rules].reverse().find((rule) => rule.effect === 'ask');
   if (ask)
     return {

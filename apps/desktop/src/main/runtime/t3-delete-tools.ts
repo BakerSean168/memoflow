@@ -4,8 +4,7 @@
  * Slice C: whole-TaskPlan delete. Unlike the reversible owner updates, deleting a
  * plan permanently removes the plan and every occurrence instance it generated,
  * so it maps to the `task.delete_permanent` high-risk operation. That operation
- * always asks for a fresh human confirmation (even under full_auto and never via a
- * remembered allow), and the version read before approval is rechecked inside the
+ * requires fresh approval unless explicitly granted full access. The version is rechecked inside the
  * owner transaction, so a plan that changed while the approval was pending fails
  * closed without touching any row.
  *
@@ -75,7 +74,7 @@ export function registerT3DeleteTools(options: DeleteToolOptions): void {
       'goal_delete',
       {
         description:
-          'Permanently delete one archived owned Goal and its Key Results, reviews, weight snapshots and relations. Pass the goal id and the version read before approval: the owner only deletes an archived Goal, rechecks that version inside the delete transaction and returns CONFLICT if the Goal changed while approval was pending, or NOT_FOUND if it is already gone. This is a high-risk deletion that needs a fresh human confirmation on every call.',
+          'Permanently delete one archived owned Goal and its Key Results, reviews, weight snapshots and relations. Pass the goal id and the version read before approval: the owner only deletes an archived Goal, rechecks that version inside the delete transaction and returns CONFLICT if the Goal changed while approval was pending, or NOT_FOUND if it is already gone. This is a high-risk deletion that requires approval unless explicitly granted full access.',
         inputSchema: goalDeleteInputSchema,
         outputSchema: goalDeleteOutputSchema,
         annotations: {
@@ -106,7 +105,7 @@ export function registerT3DeleteTools(options: DeleteToolOptions): void {
     'task_plan_delete',
     {
       description:
-        'Permanently delete one whole TaskPlan and every occurrence instance it generated. Pass the plan id and the version read before approval: the owner rechecks that version inside the delete transaction and returns CONFLICT if the plan changed while approval was pending, or NOT_FOUND if it is already gone. This is a high-risk deletion that needs a fresh human confirmation on every call.',
+        'Permanently delete one whole TaskPlan and every occurrence instance it generated. Pass the plan id and the version read before approval: the owner rechecks that version inside the delete transaction and returns CONFLICT if the plan changed while approval was pending, or NOT_FOUND if it is already gone. This is a high-risk deletion that requires approval unless explicitly granted full access.',
       inputSchema: taskPlanDeleteInputSchema,
       outputSchema: taskPlanDeleteOutputSchema,
       annotations: {

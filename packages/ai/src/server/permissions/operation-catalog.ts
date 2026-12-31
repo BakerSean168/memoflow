@@ -11,7 +11,7 @@ export type PermissionObject =
   | 'relation'
   | 'ai_permission';
 export type PermissionAction = 'read' | 'create' | 'update' | 'delete';
-export type PermissionRisk = 'delete_permanent' | 'bulk' | 'send_external';
+export type PermissionRisk = 'delete_permanent' | 'bulk' | 'send_external' | 'overwrite';
 
 export interface PermissionOperation {
   id: string;
@@ -219,7 +219,7 @@ export function permissionOperationMcpHints(
 ): { readOnlyHint: boolean; destructiveHint: boolean } | undefined {
   const id =
     toolName === 'goal_panel_submit'
-      ? goalPanelSubmitOperationId(options.isGoalPanelEdit ?? false)
+      ? goalPanelSubmitOperationId(options.isGoalPanelEdit ?? true)
       : (TOOL_OPERATIONS[toolName] ?? toolName);
   const operation = getPermissionOperation(id);
   if (!operation) return undefined;

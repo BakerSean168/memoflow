@@ -55,6 +55,7 @@ export function createGatewayPermissionCheckpoint(
           owner: principal.identityId,
           requestId: context?.requestId,
           // The credential id stays in every allow/deny audit record.
+          applicationId: `gateway:${principal.credentialId}`,
           agentId: `external-mcp:${principal.credentialId}`,
           operationId: operation?.id ?? tool,
           // The Gateway already gates credential type and the OAuth write

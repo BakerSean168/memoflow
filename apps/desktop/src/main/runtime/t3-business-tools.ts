@@ -55,6 +55,9 @@ type Dependencies = Pick<
   goalDelete?: DeleteGoalFn;
 };
 
+// External sessions have no interactive thread for approval-required writes.
+const externalWriteModes = new Set(['auto', 'auto-accept-edits', 'full-access']);
+
 /** Supplied by the authenticated T3 host, never by tool arguments. */
 export interface T3BusinessCaller {
   workspace?: WorkspaceWindow;
@@ -207,12 +210,13 @@ export function createT3BusinessTools(deps: Dependencies) {
               requestId,
               runId: runKey,
               agentId: connectionId,
+              applicationId: !external && agentId ? `t3:${agentId}` : undefined,
               conversationId,
               operationId,
               // An outside client's approved access is the user's pre-authorization, as with a
               // scoped token. Explicit deny rules and risky operations still fail closed.
               ...(external
-                ? { preAuthorizedWrite: external.access !== 'read-only' }
+                ? { preAuthorizedWrite: externalWriteModes.has(external.access) }
                 : {
                     ask: async () => {
                       check();
@@ -380,7 +384,7 @@ export function createT3BusinessTools(deps: Dependencies) {
     if (!tool) throw new GatewayReadError('FORBIDDEN');
     // An outside client approved for read-only access never reaches a write here, even when
     // the call arrives without going through T3's own client-access check.
-    if (caller.client && caller.client.access === 'read-only' && !tool.readOnly)
+    if (caller.client && !externalWriteModes.has(caller.client.access) && !tool.readOnly)
       throw new GatewayReadError('FORBIDDEN');
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) throw new GatewayReadError('VALIDATION_ERROR');
