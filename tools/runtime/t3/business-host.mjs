@@ -6,15 +6,40 @@ export function bindBusinessHost(child, tools, lifetime) {
   }
   child.on('message', async (message) => {
     if (!message || lifetime.aborted || typeof message.id !== 'string') return;
-    const { kind, id, name, input, threadId, runId, agentId, goalIntent, client, conversation } =
-      message;
+    const {
+      kind,
+      id,
+      name,
+      input,
+      threadId,
+      runId,
+      agentId,
+      runtimeMode,
+      goalIntent,
+      client,
+      conversation,
+    } = message;
     const active = calls.get(id);
     if (kind === 'definitions') {
       send({ kind: 'result', id, data: tools?.definitions ?? [] });
       return;
     }
+    if (kind === 'visibility') {
+      try {
+        const data = await tools?.visibility?.({ agentId, client });
+        send({ kind: 'result', id, data: data ?? 'none' });
+      } catch {
+        send({ kind: 'result', id, data: 'none' });
+      }
+      return;
+    }
     if (kind === 'cancel') active?.controller.abort();
-    if (kind === 'approval') active?.answer?.(message.allowed === true ? 'allow' : 'deny');
+    if (kind === 'approval') {
+      const answer = message.answer;
+      active?.answer?.(
+        ['allow', 'deny', 'invalidated', 'unavailable'].includes(answer) ? answer : 'unavailable',
+      );
+    }
     if (kind !== 'invoke' || active) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([lifetime, controller.signal, AbortSignal.timeout(120000)]);
@@ -26,16 +51,18 @@ export function bindBusinessHost(child, tools, lifetime) {
         threadId,
         runId,
         agentId,
+        runtimeMode,
         client,
         signal,
         goalIntent,
-        conversation,
+        conversations: conversation,
         requestId: id,
         async ask(operation) {
           signal.throwIfAborted();
           const answer = Promise.withResolvers();
           call.answer = answer.resolve;
-          const cancel = () => answer.resolve('timeout');
+          const cancel = () =>
+            answer.resolve(signal.reason?.name === 'TimeoutError' ? 'timeout' : 'invalidated');
           signal.addEventListener('abort', cancel, { once: true });
           send({ kind: 'ask', id, operation });
           try {
@@ -49,8 +76,11 @@ export function bindBusinessHost(child, tools, lifetime) {
       signal.throwIfAborted();
       send({ kind: 'result', id, data });
     } catch (error) {
-      const code =
-        error instanceof Error && /^[A-Z_]{1,64}$/.test(error.message)
+      const code = signal.aborted
+        ? signal.reason?.name === 'TimeoutError'
+          ? 'TIMEOUT'
+          : 'CALL_INVALIDATED'
+        : error instanceof Error && /^[A-Z_]{1,64}$/.test(error.message)
           ? error.message
           : 'INTERNAL_ERROR';
       send({ kind: 'result', id, error: code });

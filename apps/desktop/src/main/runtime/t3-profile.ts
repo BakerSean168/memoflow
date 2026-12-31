@@ -98,6 +98,7 @@ export async function openDesktopT3(
       : resolveT3ProfileDir(profileDir, path.resolve(root, '../..')),
     businessTools: {
       definitions: businessTools.definitions,
+      visibility: businessTools.visibility,
       invoke(name, input, caller) {
         return handle.invoke(name, input, {
           ...caller,

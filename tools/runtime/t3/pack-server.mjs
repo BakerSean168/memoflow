@@ -10,6 +10,7 @@ const { build } = await import(
 );
 const source = path.resolve('src/mcp/McpHttpServer.ts');
 const anchor = 'export const layerTools = Layer.mergeAll(';
+const admission = 'Effect.provideService(McpInvocationContext.McpInvocationContext, admitted),';
 const extension = readFileSync(new URL('./business-layer.mjs', import.meta.url), 'utf8');
 let applied = false;
 await build({
@@ -21,9 +22,16 @@ await build({
       name: 'memoflow:business-tools',
       transform(code, id) {
         if (path.resolve(id) !== source) return;
-        if (code.split(anchor).length !== 2) throw new Error('T3 toolkit registration changed');
+        if (code.split(anchor).length !== 2 || code.split(admission).length !== 2)
+          throw new Error('T3 toolkit registration changed');
         applied = true;
-        return code.replace(anchor, () => [extension, anchor, '  memoFlowLayer,'].join('\n'));
+        return code
+          .replace(
+            admission,
+            () =>
+              'Effect.provideService(McpInvocationContext.McpInvocationContext, yield* businessDiscovery(request, admitted)),',
+          )
+          .replace(anchor, () => [extension, anchor, '  memoFlowLayer,'].join('\n'));
       },
     },
   ],

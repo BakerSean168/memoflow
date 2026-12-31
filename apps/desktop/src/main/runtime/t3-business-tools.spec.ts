@@ -53,6 +53,7 @@ function fixture() {
   const controller = new AbortController();
   const caller: T3BusinessCaller = {
     agentId: 'provider-1',
+    runtimeMode: 'auto',
     threadId: 'thread-1',
     runId: 'run-1',
     signal: controller.signal,
@@ -125,6 +126,7 @@ async function ownerFixture() {
 
 const callerBase = (): T3BusinessCaller => ({
   agentId: 'agent',
+  runtimeMode: 'auto',
   threadId: 'thread',
   runId: 'run',
   signal: new AbortController().signal,
@@ -240,7 +242,7 @@ describe('T3 built-in business tools', () => {
     const note = { relativePath: 'Created.md', contentMarkdown: 'Verified on disk' };
     await expect(
       invoke('knowledge_note_create', note, { ...caller, ask: async () => 'deny' }),
-    ).rejects.toThrow('PERMISSION_DENIED');
+    ).rejects.toThrow('APPROVAL_DECLINED');
     await expect(readFile(join(directory, note.relativePath))).rejects.toMatchObject({
       code: 'ENOENT',
     });
@@ -350,6 +352,72 @@ describe('T3 built-in business tools', () => {
     );
   });
 
+  it('intersects live thread restrictions with app mode and never prompts twice', async () => {
+    const { invoke, caller, ask, db, visibility } = fixture();
+    const repository = new PermissionLocalRepository(db);
+    await selectApplicationAccess(repository, identityId, 't3:provider-1', 'full-access', 1);
+    for (const runtimeMode of ['read-only', 'future-mode', undefined]) {
+      await expect(invoke('goal_create', input, { ...caller, runtimeMode })).rejects.toThrow(
+        'INSUFFICIENT_SCOPE',
+      );
+    }
+    expect(ask).not.toHaveBeenCalled();
+    await invoke('goal_create', input, { ...caller, runtimeMode: 'approval-required' });
+    expect(ask).toHaveBeenCalledTimes(1);
+    await selectApplicationAccess(repository, identityId, 't3:provider-1', 'read-only', 2);
+    expect(await visibility(caller)).toBe('read');
+    await expect(
+      invoke('goal_create', input, { ...caller, runtimeMode: 'full-access' }),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    await selectApplicationAccess(repository, identityId, 't3:provider-1', null, 3);
+    expect(await visibility(caller)).toBe('none');
+    await expect(invoke('knowledge_search', { query: 'notes' }, caller)).rejects.toThrow(
+      'PERMISSION_DENIED',
+    );
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('isolates equal client labels, rejects mixed identities and checks revocation after discovery', async () => {
+    const { invoke, visibility, db, caller, sql } = fixture();
+    const repository = new PermissionLocalRepository(db);
+    const client = { sessionId: 'one', label: 'Editor', access: 'auto' };
+    const external = { signal: caller.signal, client };
+    await selectApplicationAccess(repository, identityId, 't3-session:one', 'read-only', 1);
+    expect(await visibility(external)).toBe('read');
+    await expect(invoke('goal_create', input, external)).rejects.toThrow('PERMISSION_DENIED');
+    await selectApplicationAccess(repository, identityId, 't3-session:one', 'full-access', 2);
+    expect(await visibility(external)).toBe('write');
+    await expect(invoke('goal_create', input, { ...caller, client })).rejects.toThrow(
+      'INVALID_CREDENTIAL',
+    );
+    await expect(
+      invoke('goal_create', input, { ...external, client: { ...client, sessionId: 'two' } }),
+    ).rejects.toThrow('APPROVAL_UNAVAILABLE');
+    await selectApplicationAccess(repository, identityId, 't3-session:one', null, 3);
+    expect(await visibility(external)).toBe('none');
+    await expect(invoke('goal_create', input, external)).rejects.toThrow('PERMISSION_DENIED');
+    await expect(invoke('knowledge_search', { query: 'notes' }, external)).rejects.toThrow(
+      'PERMISSION_DENIED',
+    );
+    expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 0 });
+    expect(await repository.listRules(identityId)).toContainEqual(
+      expect.objectContaining({ agentId: 'external-mcp:one', action: 'read', effect: 'deny' }),
+    );
+  });
+
+  it.each([
+    ['invalidated', 'CALL_INVALIDATED'],
+    ['unavailable', 'APPROVAL_UNAVAILABLE'],
+  ] as const)('records %s as a system interruption', async (response, code) => {
+    const { invoke, caller, db } = fixture();
+    await expect(
+      invoke('goal_create', input, { ...caller, ask: async () => response }),
+    ).rejects.toThrow(code);
+    expect(await new PermissionLocalRepository(db).listAudit(identityId)).toMatchObject([
+      { decision: 'deny', decidedBy: 'system', execution: 'not_started' },
+    ]);
+  });
+
   it('serves an outside MCP client without inventing a thread', async () => {
     const { invoke, definitions, ask, db, controller } = fixture();
     const external: T3BusinessCaller = {
@@ -361,11 +429,26 @@ describe('T3 built-in business tools', () => {
       expect.objectContaining({ name: 'workspace_get_active_tab' }),
       expect.objectContaining({ name: 'workspace_list_tabs' }),
     ]);
-    for (const access of ['unknown', 'approval-required']) {
+    for (const access of ['unknown', 'read-only']) {
       await expect(
         invoke('goal_create', input, { ...external, client: { ...external.client!, access } }),
-      ).rejects.toThrow('FORBIDDEN');
+      ).rejects.toThrow('INSUFFICIENT_SCOPE');
     }
+    // The host's full access alone cannot approve a business operation.
+    await expect(invoke('goal_create', input, external)).rejects.toThrow('APPROVAL_UNAVAILABLE');
+    await selectApplicationAccess(
+      new PermissionLocalRepository(db),
+      identityId,
+      't3-session:session-1',
+      'auto',
+      1,
+    );
+    await expect(
+      invoke('goal_create', input, {
+        ...external,
+        client: { ...external.client!, access: 'approval-required' },
+      }),
+    ).rejects.toThrow('APPROVAL_UNAVAILABLE');
     const created = GatewayGoalReceiptSchema.parse(await invoke('goal_create', input, external));
     await expect(
       invoke('goal_get', { id: created.result.goalId }, external),
@@ -388,7 +471,7 @@ describe('T3 built-in business tools', () => {
         ...external,
         client: { ...external.client!, access: 'read-only' },
       }),
-    ).rejects.toThrow('FORBIDDEN');
+    ).rejects.toThrow('INSUFFICIENT_SCOPE');
   });
 
   it('requires live tab approval before enumeration and checks each owner independently', async () => {
@@ -402,7 +485,7 @@ describe('T3 built-in business tools', () => {
     };
     await expect(
       invoke('workspace_list_tabs', {}, { ...live, ask: async () => 'deny' }),
-    ).rejects.toThrow('PERMISSION_DENIED');
+    ).rejects.toThrow('APPROVAL_DECLINED');
     await expect(invoke('workspace_get_active_tab', { windowId: 1 }, live)).rejects.toThrow(
       'VALIDATION_ERROR',
     );
@@ -452,11 +535,11 @@ describe('T3 built-in business tools', () => {
   it('fails closed on missing confirmation, denial, read-only policy and identity injection', async () => {
     const { invoke, caller, ask, db, sql } = fixture();
     await expect(invoke('goal_create', input, { ...caller, ask: undefined })).rejects.toThrow(
-      'PERMISSION_DENIED',
+      'APPROVAL_UNAVAILABLE',
     );
     await expect(
       invoke('goal_create', input, { ...caller, ask: async () => 'deny' }),
-    ).rejects.toThrow('PERMISSION_DENIED');
+    ).rejects.toThrow('APPROVAL_DECLINED');
     await expect(
       invoke('goal_create', { ...input, identityId: 'another' }, caller),
     ).rejects.toThrow('VALIDATION_ERROR');
@@ -585,7 +668,7 @@ describe('T3 built-in business tools', () => {
     } finally {
       pending.resolve('timeout');
     }
-    await expect(denied).rejects.toThrow('PERMISSION_DENIED');
+    await expect(denied).rejects.toThrow('TIMEOUT');
     expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 1 });
     expect(await new PermissionLocalRepository(db).listAudit(identityId)).toEqual(
       expect.arrayContaining([
@@ -640,7 +723,7 @@ describe('T3 built-in business tools', () => {
           return 'allow';
         },
       }),
-    ).rejects.toThrow('FORBIDDEN');
+    ).rejects.toThrow('CALL_INVALIDATED');
     expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({
       n: 0,
     });
@@ -650,7 +733,7 @@ describe('T3 built-in business tools', () => {
       return [];
     });
     await expect(invoke('knowledge_search', { query: 'notes' }, caller)).rejects.toThrow(
-      'FORBIDDEN',
+      'CALL_INVALIDATED',
     );
   });
 
@@ -697,6 +780,7 @@ describe('T3 built-in business tools', () => {
     });
     const caller: T3BusinessCaller = {
       agentId: 'agent',
+      runtimeMode: 'auto',
       threadId: 'thread',
       runId: 'run',
       signal: new AbortController().signal,
@@ -852,6 +936,7 @@ describe('T3 built-in business tools', () => {
     );
     const caller: T3BusinessCaller = {
       agentId: 'agent',
+      runtimeMode: 'auto',
       threadId: 'thread',
       runId: 'run',
       signal: new AbortController().signal,
@@ -1016,6 +1101,7 @@ describe('T3 built-in business tools', () => {
     });
     const caller: T3BusinessCaller = {
       agentId: 'agent',
+      runtimeMode: 'auto',
       threadId: 'thread',
       runId: 'run',
       signal: new AbortController().signal,
@@ -1527,7 +1613,7 @@ describe('T3 built-in business tools', () => {
         { relativePath: 'Denied.md', contentMarkdown: 'should never land' },
         { ...vault.caller, ask: async () => 'deny' },
       ),
-    ).rejects.toThrow('PERMISSION_DENIED');
+    ).rejects.toThrow('APPROVAL_DECLINED');
     await expect(readFile(join(vault.directory, 'Denied.md'))).rejects.toMatchObject({
       code: 'ENOENT',
     });
@@ -1576,6 +1662,7 @@ describe('T3 built-in business tools', () => {
     });
     const caller: T3BusinessCaller = {
       agentId: 'agent',
+      runtimeMode: 'auto',
       threadId: 'thread',
       runId: 'run',
       signal: new AbortController().signal,
@@ -1723,6 +1810,7 @@ function routineFixture() {
   const ask = vi.fn(async (_operationId: string) => 'allow' as const);
   const caller: T3BusinessCaller = {
     agentId: 'provider-1',
+    runtimeMode: 'auto',
     threadId: 'thread-1',
     runId: 'run-1',
     signal: new AbortController().signal,
@@ -1850,7 +1938,7 @@ describe('T3 Routine and Notification business tools', () => {
         { idempotencyKey: 'routine-delete-2', routineId, expectedVersion: 1 },
         { ...caller, ask: async () => 'deny' },
       ),
-    ).rejects.toThrow('PERMISSION_DENIED');
+    ).rejects.toThrow('APPROVAL_DECLINED');
     expect(sql.prepare('SELECT COUNT(*) AS n FROM routine_definitions').get()).toMatchObject({
       n: 1,
     });
@@ -1916,6 +2004,7 @@ describe('T3 Routine and Notification business tools', () => {
     });
     const caller: T3BusinessCaller = {
       agentId: 'agent',
+      runtimeMode: 'auto',
       threadId: 'thread',
       runId: 'run',
       signal: new AbortController().signal,
@@ -1983,7 +2072,7 @@ describe('T3 Routine and Notification business tools', () => {
 it.runIf(process.env.MEMOFLOW_T3_SMOKE === '1')(
   'exercises the packaged T3 MCP toolkit via the upstream ACP fixture',
   async () => {
-    const { definitions, invoke, sql, vault } = await ownerFixture();
+    const { definitions, visibility, invoke, sql, vault } = await ownerFixture();
     await vault.selectVault();
     const { pathToFileURL } = await import('node:url');
     const { resolve } = await import('node:path');
@@ -1994,6 +2083,7 @@ it.runIf(process.env.MEMOFLOW_T3_SMOKE === '1')(
     const attempts: { intent?: string; rows: number }[] = [];
     await smoke(resolve(root, 'dist/t3'), {
       definitions,
+      visibility,
       async invoke(...args: Parameters<typeof invoke>) {
         const [name, , caller] = args;
         try {
@@ -2051,7 +2141,7 @@ describe('T3 goal plan business tools', () => {
     ask.mockResolvedValueOnce('deny');
     await expect(
       invoke('goal_plan_apply', { idempotencyKey: 'plan-denied', plan }, caller),
-    ).rejects.toThrow('PERMISSION_DENIED');
+    ).rejects.toThrow('APPROVAL_DECLINED');
     expect(ask).toHaveBeenCalledWith('goal.create');
     expect(sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({
       n: 0,
@@ -2140,7 +2230,7 @@ describe('T3 conversation business tools', () => {
         { goalId, expectedVersion: archivedVersion },
         { ...external, ask: async () => 'allow' },
       ),
-    ).rejects.toThrow('PERMISSION_DENIED');
+    ).rejects.toThrow('APPROVAL_UNAVAILABLE');
     expect(
       (sql.prepare('SELECT COUNT(*) AS n FROM goals WHERE id = ?').get(goalId) as { n: number }).n,
     ).toBe(1);
@@ -2216,6 +2306,38 @@ describe('T3 delete business tools', () => {
     expect(ask).toHaveBeenCalledTimes(prompts);
     expect(planRows(sql, planId)).toBe(remaining);
     expect(occurrenceRows(sql, planId)).toBe(remaining * count);
+  });
+
+  it('respects host limits on permanent deletion even for a full-access client', async () => {
+    const { invoke, caller, db, sql } = taskDeleteSurface();
+    const created = await invoke(
+      'task_plan_create',
+      { idempotencyKey: 'session-plan', plan: oneTimePlan('Session test') },
+      caller,
+    );
+    const planId = created.result.plan.id as string;
+    const { version } = sql.prepare('SELECT version FROM task_plans WHERE id = ?').get(planId) as {
+      version: number;
+    };
+    const repository = new PermissionLocalRepository(db);
+    const remove = (access: string) =>
+      invoke(
+        'task_plan_delete',
+        { planId, expectedVersion: version },
+        {
+          client: { sessionId: 'one', label: 'Editor', access },
+          signal: caller.signal,
+        },
+      );
+    await selectApplicationAccess(repository, identityId, 't3-session:one', 'auto', 1);
+    await expect(remove('full-access')).rejects.toThrow('APPROVAL_UNAVAILABLE');
+    await selectApplicationAccess(repository, identityId, 't3-session:one', 'full-access', 2);
+    for (const mode of ['auto-accept-edits', 'approval-required']) {
+      await expect(remove(mode)).rejects.toThrow('APPROVAL_UNAVAILABLE');
+    }
+    expect(planRows(sql, planId)).toBe(1);
+    await expect(remove('full-access')).resolves.toEqual({ planId, deleted: true });
+    expect(planRows(sql, planId)).toBe(0);
   });
 
   it('deletes an approved task plan and its generated occurrences', async () => {
@@ -2307,7 +2429,7 @@ describe('T3 delete business tools', () => {
         { planId: secondId, expectedVersion: secondVersion },
         { ...caller, ask: async () => 'deny' },
       ),
-    ).rejects.toThrow('PERMISSION_DENIED');
+    ).rejects.toThrow('APPROVAL_DECLINED');
     expect(planRows(sql, secondId)).toBe(1);
     expect(occurrenceRows(sql, secondId)).toBeGreaterThan(0);
   });
@@ -2441,7 +2563,7 @@ describe('T3 delete business tools', () => {
         { goalId: secondId, expectedVersion: secondArchivedVersion },
         { ...caller, ask: async () => 'deny' },
       ),
-    ).rejects.toThrow('PERMISSION_DENIED');
+    ).rejects.toThrow('APPROVAL_DECLINED');
     expect(
       (sql.prepare('SELECT COUNT(*) AS n FROM goals WHERE id = ?').get(secondId) as { n: number })
         .n,

@@ -70,6 +70,7 @@ function fixture() {
   });
   const caller = {
     agentId: 'test',
+    runtimeMode: 'auto',
     threadId: 'thread',
     runId: 'run',
     signal: new AbortController().signal,

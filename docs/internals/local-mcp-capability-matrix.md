@@ -15,7 +15,7 @@ updated: 2026-12-31T00:00:00Z
 
 [用户技能](../../skills/README.md)提供按项目安装的笔记查证和目标复盘指南，沿用下列读取权限。
 
-下方旧宿主列记录历史能力。当前 Desktop 以解锁 Profile 的 `createT3BusinessTools().definitions` 为准。T3 按会话直接列出工具或通过 `tool_search` 按需发现。同一 Profile 的 T3 MCP 端点上的外部 OAuth 客户端也能看到并调用这些业务工具：它们没有会话线程和运行，按登录时批准的访问级别调用（只读客户端不可写），归因到客户端 session，写按已签发访问级别预授权，带 risks 的高风险操作仍 fail closed。`workspace_*` 标签工具和跨环境调用仍只属托管线程。MemoFlow 不开第二套 MCP 服务，仍只接收 T3 子进程的继承 IPC 请求。
+下方旧宿主列记录历史能力。当前 Desktop 以解锁 Profile 的 `createT3BusinessTools().definitions` 为准。T3 按会话直接列出工具或通过 `tool_search` 按需发现。T3 通过继承 IPC 传递已认证的调用方和有效宿主模式。内置授权按 Provider 实例隔离。外部 OAuth 客户端只有会话标识，按当前 Profile 的登录会话独立授权。相同展示名或再次登录均不继承授权。工具发现时只读客户端隐藏写工具，调用时再次执行权限检查。外部会话不能使用线程专属的工作区工具，也不能通过客户端自行提交确认。需要确认时返回 `APPROVAL_UNAVAILABLE`。MemoFlow 不开第二套 MCP 服务，仍只接收 T3 子进程的继承 IPC 请求。
 
 > **现状（#1775 起）：** 旧 `LocalAgentToolBridge`（loopback MCP + 工具桥）已在 #1775 `ae0b6e813`「退役旧引擎与历史测试」中连同 `packages/ai/src/server/t3-engine/`、`apps/desktop/src/main/modules/ai/local-agent-tools.ts`、`packages/ai/src/server/adapters/mcp/local-agent-tool-bridge.ts`、`packages/ai/src/server/infrastructure/adapters/powersync/local-gateway-audit.repository.ts`（`LocalGatewayAuditRepository`）和 `local-agent.repository.ts` 中的 MCP client 仓库一起删除。`Local client` 宿主（外部持久 MCP 客户端经 loopback bearer）已不存在：`ai_local_mcp_clients`/`ai_local_gateway_audit` 只余 schema 声明（`packages/powersync-schema/src/ai-tables.ts`），没有服务端实现；设置页 `ExternalMcpClients` 没有可连的端口。下表 `Local client` 列记录退役前的能力边界，不再是当前能力；`Local native` 列现指解锁 Profile 的 T3 会话（IPC，非 HTTP loopback）。`Hosted` 列仍对应 `apps/api` 的云端 MCP。
 

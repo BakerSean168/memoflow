@@ -15,6 +15,7 @@ import {
 } from '@memoflow/agent-gateway/server';
 import {
   executeAuthorized,
+  resolveApplicationAccess,
   PermissionDeniedError,
   PermissionLocalRepository,
   type LocalToolContext,
@@ -55,8 +56,14 @@ type Dependencies = Pick<
   goalDelete?: DeleteGoalFn;
 };
 
-// External sessions have no interactive thread for approval-required writes.
-const externalWriteModes = new Set(['auto', 'auto-accept-edits', 'full-access']);
+// An unknown or missing host mode only permits reads. The host cannot grant business access.
+const writeModes = new Set(['approval-required', 'auto', 'auto-accept-edits', 'full-access']);
+
+type CallerIdentity = Pick<T3BusinessCaller, 'agentId' | 'client'>;
+function applicationKey({ client, agentId }: CallerIdentity) {
+  // T3 does not expose a stable OAuth client id. Never share grants across sessions by label.
+  return client ? 't3-session:' + client.sessionId : 't3:' + agentId;
+}
 
 /** Supplied by the authenticated T3 host, never by tool arguments. */
 export interface T3BusinessCaller {
@@ -65,6 +72,8 @@ export interface T3BusinessCaller {
   threadId?: string;
   runId?: string;
   agentId?: string;
+  /** Effective T3 thread mode after administrator limits. */
+  runtimeMode?: string;
   /**
    * An outside MCP client that signed in to this Profile's T3 MCP server with OAuth.
    * It carries no thread, so the host attributes the call to the client session.
@@ -83,7 +92,7 @@ export interface T3BusinessCaller {
    * `ai_conversation_*` invocation. Opaque here; validated by the read port.
    */
   conversations?: unknown;
-  ask?(operationId: string): Promise<'allow' | 'deny' | 'timeout'>;
+  ask?(operationId: string): Promise<'allow' | 'deny' | 'timeout' | 'unavailable' | 'invalidated'>;
 }
 
 const readScopes = [
@@ -149,6 +158,31 @@ export function createT3BusinessTools(deps: Dependencies) {
   const reads = createLocalAgentOwnerReadPorts(db, time, domains);
   const permissions = new PermissionLocalRepository(db);
 
+  // Discovery only. Individual calls always evaluate the live policy and rules again.
+  async function visibility(identity: CallerIdentity) {
+    if (!deps.isActive() || !identityId || !(identity.client?.sessionId || identity.agentId))
+      return 'none';
+    const settings = await permissions.getSettings(identityId);
+    const { grant, accessMode, agentPreset } = resolveApplicationAccess(settings, {
+      applicationId: applicationKey(identity),
+      agentId: identity.client
+        ? 'external-mcp:' + identity.client.sessionId
+        : (identity.agentId ?? ''),
+    });
+    if (grant?.revoked) return 'none';
+    if (
+      settings?.preset === 'read_only' ||
+      agentPreset === 'read_only' ||
+      accessMode === 'read-only' ||
+      (identity.client &&
+        (!grant ||
+          !writeModes.has(identity.client.access) ||
+          identity.client.access === 'approval-required'))
+    )
+      return 'read';
+    return 'write';
+  }
+
   // Registration is synchronous. Each invocation binds a fresh request context so parallel
   // threads can never share an approval, deadline or caller identity. Discovery cannot execute.
   function bind(caller?: T3BusinessCaller) {
@@ -162,17 +196,23 @@ export function createT3BusinessTools(deps: Dependencies) {
     const runId = caller?.runId;
     const agentId = caller?.agentId;
     const external = caller?.client;
+    const mode = external ? external.access : caller?.runtimeMode;
+    const canWrite = writeModes.has(mode ?? '');
+    const ask = external ? undefined : caller?.ask;
     // An outside client has no thread or run; the consent it signed in with is its
     // credential, so it is attributed by session instead of borrowing a thread.
     const connectionId = external ? 'external-mcp:' + external.sessionId : (agentId ?? '');
     const conversationId = threadId ?? (external ? 'external:' + external.sessionId : '');
     const runKey = runId ?? (external ? requestId : '');
     function check() {
-      if (!caller || signal.aborted || !deps.isActive() || !identityId)
-        throw new GatewayReadError('FORBIDDEN');
-      if (threadId && runId && agentId) return;
-      if (external?.sessionId) return;
-      throw new GatewayReadError('FORBIDDEN');
+      if (signal.aborted && signal.reason?.name === 'TimeoutError')
+        throw new GatewayReadError('TIMEOUT');
+      if (!caller || signal.aborted || !deps.isActive())
+        throw new GatewayReadError('CALL_INVALIDATED');
+      if (!identityId) throw new GatewayReadError('INVALID_CREDENTIAL');
+      if (!external && threadId && runId && agentId) return;
+      if (external?.sessionId && !threadId && !runId && !agentId) return;
+      throw new GatewayReadError('INVALID_CREDENTIAL');
     }
     const context: LocalToolContext = {
       identityId,
@@ -191,8 +231,8 @@ export function createT3BusinessTools(deps: Dependencies) {
       writeScopes,
       async authorize(scope) {
         check();
-        if (!readScopes.includes(scope) && !writeScopes.includes(scope))
-          throw new GatewayReadError('FORBIDDEN');
+        if (!readScopes.includes(scope) && !(canWrite && writeScopes.includes(scope)))
+          throw new GatewayReadError('INSUFFICIENT_SCOPE');
       },
       async track(work) {
         check();
@@ -202,6 +242,7 @@ export function createT3BusinessTools(deps: Dependencies) {
       },
       async executeAuthorized(operationId, _tool, work) {
         check();
+        let interrupted: 'unavailable' | 'invalidated' | undefined;
         try {
           return await executeAuthorized(
             permissions,
@@ -210,19 +251,25 @@ export function createT3BusinessTools(deps: Dependencies) {
               requestId,
               runId: runKey,
               agentId: connectionId,
-              applicationId: !external && agentId ? `t3:${agentId}` : undefined,
+              applicationId: applicationKey({ client: external, agentId }),
               conversationId,
               operationId,
-              // An outside client's approved access is the user's pre-authorization, as with a
-              // scoped token. Explicit deny rules and risky operations still fail closed.
-              ...(external
-                ? { preAuthorizedWrite: externalWriteModes.has(external.access) }
-                : {
-                    ask: async () => {
-                      check();
-                      return caller?.ask?.(operationId) ?? 'deny';
-                    },
-                  }),
+              requireApplicationGrant: !!external,
+              hostApproval:
+                mode === 'approval-required'
+                  ? 'write'
+                  : mode === 'auto-accept-edits'
+                    ? 'sensitive'
+                    : undefined,
+              ask: !ask
+                ? undefined
+                : async () => {
+                    check();
+                    const response = await ask(operationId);
+                    if (response === 'unavailable' || response === 'invalidated')
+                      interrupted = response;
+                    return response;
+                  },
             },
             async () => {
               check();
@@ -230,8 +277,14 @@ export function createT3BusinessTools(deps: Dependencies) {
             },
           );
         } catch (error) {
-          if (error instanceof PermissionDeniedError)
+          if (error instanceof PermissionDeniedError) {
+            if (interrupted === 'invalidated') throw new GatewayReadError('CALL_INVALIDATED');
+            if (interrupted === 'unavailable' || error.decision === 'ask')
+              throw new GatewayReadError('APPROVAL_UNAVAILABLE');
+            if (error.decidedBy === 'timeout') throw new GatewayReadError('TIMEOUT');
+            if (error.decidedBy === 'user') throw new GatewayReadError('APPROVAL_DECLINED');
             throw new GatewayReadError('PERMISSION_DENIED');
+          }
           throw error;
         }
       },
@@ -360,7 +413,7 @@ export function createT3BusinessTools(deps: Dependencies) {
         },
       });
     }
-    return { tools, check };
+    return { tools, check, canWrite };
   }
 
   const definitions = Array.from(bind().tools, ([name, tool]) => ({
@@ -378,14 +431,12 @@ export function createT3BusinessTools(deps: Dependencies) {
     ...(tool.threadOnly ? { threadOnly: true } : {}),
   }));
   async function invoke(name: string, input: unknown, caller: T3BusinessCaller) {
-    const { tools, check } = bind(caller);
+    const { tools, check, canWrite } = bind(caller);
     check();
     const tool = tools.get(name);
     if (!tool) throw new GatewayReadError('FORBIDDEN');
-    // An outside client approved for read-only access never reaches a write here, even when
-    // the call arrives without going through T3's own client-access check.
-    if (caller.client && !externalWriteModes.has(caller.client.access) && !tool.readOnly)
-      throw new GatewayReadError('FORBIDDEN');
+    if (caller.client && tool.threadOnly) throw new GatewayReadError('FORBIDDEN');
+    if (!canWrite && !tool.readOnly) throw new GatewayReadError('INSUFFICIENT_SCOPE');
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) throw new GatewayReadError('VALIDATION_ERROR');
     const result = await Promise.resolve(tool.call(parsed.data)).catch((error) => {
@@ -401,7 +452,7 @@ export function createT3BusinessTools(deps: Dependencies) {
     if (!output.success) throw new GatewayReadError('INTERNAL_ERROR');
     return output.data as Record<string, unknown>;
   }
-  return { definitions, invoke };
+  return { definitions, visibility, invoke };
 }
 
 export type T3BusinessTools = ReturnType<typeof createT3BusinessTools>;

@@ -28,7 +28,7 @@ export interface AuthorizeInput {
   itemCount?: number;
   /** Per-call bulk threshold override; defaults to the user's permission setting. */
   bulkThreshold?: number;
-  ask?: (auditId: string) => Promise<'allow' | 'deny' | 'timeout'>;
+  ask?: (auditId: string) => Promise<'allow' | 'deny' | 'timeout' | 'unavailable' | 'invalidated'>;
   /**
    * The caller holds a credential the user issued with the write scope that
    * covers this registered operation (a scoped PAT). Issuing that scope is the
@@ -36,6 +36,30 @@ export interface AuthorizeInput {
    * denies, the read-only preset and unregistered operations are untouched.
    */
   preAuthorizedWrite?: boolean;
+  /** A trusted host can require a prompt even when business policy would allow the call. */
+  hostApproval?: 'write' | 'sensitive';
+  /** An outside T3 session cannot inherit automatic writes from a legacy owner preset. */
+  requireApplicationGrant?: boolean;
+}
+
+/** Resolve the same stored grant for discovery and execution, without writing during discovery. */
+export function resolveApplicationAccess(
+  settings: PermissionSettings | null,
+  { applicationId, agentId }: Pick<AuthorizeInput, 'applicationId' | 'agentId'>,
+) {
+  const grants = settings?.applicationAccess?.grants;
+  const grant =
+    grants && applicationId && Object.prototype.hasOwnProperty.call(grants, applicationId)
+      ? grants[applicationId]
+      : undefined;
+  const fresh = settings?.migration?.origin === 'new-identity';
+  const accessMode =
+    grant?.mode ?? (fresh ? (applicationId?.startsWith('t3:') ? 'auto' : 'read-only') : undefined);
+  const agentPreset =
+    settings && Object.prototype.hasOwnProperty.call(settings.agentPresets, agentId)
+      ? settings.agentPresets[agentId]
+      : undefined;
+  return { grant, accessMode, agentPreset };
 }
 
 export async function authorize(
@@ -55,21 +79,7 @@ export async function authorize(
     }
     // One MemoFlow business policy for every Agent. Native permission modes stay provider-owned.
     const preset = (settings?.preset ?? 'confirm_each') as PermissionPreset;
-    const grants = settings?.applicationAccess?.grants;
-    const grant =
-      grants &&
-      input.applicationId &&
-      Object.prototype.hasOwnProperty.call(grants, input.applicationId)
-        ? grants[input.applicationId]
-        : undefined;
-    const fresh = settings?.migration?.origin === 'new-identity';
-    const accessMode =
-      grant?.mode ??
-      (fresh ? (input.applicationId?.startsWith('t3:') ? 'auto' : 'read-only') : undefined);
-    const agentPreset =
-      settings && Object.prototype.hasOwnProperty.call(settings.agentPresets, input.agentId)
-        ? settings.agentPresets[input.agentId]
-        : undefined;
+    const { grant, accessMode, agentPreset } = resolveApplicationAccess(settings, input);
     const restrictions = [agentPreset, input.conversationPreset];
     const result = evaluatePermission({
       accessMode,
@@ -121,10 +131,28 @@ export async function authorize(
     decision = 'allow';
     decidedBy = 'preset';
   }
+  const operation = result.operation;
+  if (
+    decision === 'allow' &&
+    operation &&
+    operation.action !== 'read' &&
+    ((input.requireApplicationGrant && !accessMode) ||
+      input.hostApproval === 'write' ||
+      (input.hostApproval === 'sensitive' &&
+        (operation.action === 'delete' || operation.risks.length > 0)))
+  ) {
+    decision = 'ask';
+    decidedBy = 'system';
+  }
   if (decision === 'ask' && input.ask) {
     const response = await input.ask(auditId);
     decision = response === 'allow' ? 'allow' : 'deny';
-    decidedBy = response === 'timeout' ? 'timeout' : 'user';
+    decidedBy =
+      response === 'timeout'
+        ? 'timeout'
+        : response === 'unavailable' || response === 'invalidated'
+          ? 'system'
+          : 'user';
     // Approval can outlive a grant. Re-evaluate current rules without asking twice.
     if (decision === 'allow') {
       const latest = await readPolicy();
@@ -174,7 +202,8 @@ export async function executeAuthorized<T>(
   work: () => Promise<T>,
 ): Promise<T> {
   const audit = await authorize(repository, input);
-  if (audit.decision !== 'allow') throw new PermissionDeniedError(audit.decision, audit.id);
+  if (audit.decision !== 'allow')
+    throw new PermissionDeniedError(audit.decision, audit.id, audit.decidedBy);
   try {
     const result = await work();
     try {
@@ -197,6 +226,7 @@ export class PermissionDeniedError extends Error {
   constructor(
     readonly decision: 'ask' | 'deny',
     readonly auditId: string,
+    readonly decidedBy?: PermissionAuditRecord['decidedBy'],
   ) {
     super('Agent operation is not authorized');
   }
