@@ -2,7 +2,7 @@
 tags: [architecture, mcp, ai, local-agent, capability-matrix]
 description: Desktop Local MCP 逐 Owner 能力矩阵、授权/审计路径与缺口状态（#1076 第一步）
 created: 2026-11-24T00:00:00Z
-updated: 2026-11-24T00:00:00Z
+updated: 2026-12-31T00:00:00Z
 ---
 
 # Desktop Local MCP capability matrix
@@ -10,6 +10,8 @@ updated: 2026-11-24T00:00:00Z
 **状态：事实基线，不是路线图。** 本页按真实 owner port 与已装配代码记录 Desktop Local MCP 每项能力的输入/输出契约、权限、审计和宿主可用性，用以取代“工具数量等于能力”的读法。Hosted Gateway 的协议与发行边界见 [External Agent Gateway](./external-agent-gateway.md)、[ADR-116](./decisions/ADR-116-external-agent-capability-and-gateway-boundary.md)；本地宿主的凭据与云边界见 [ADR-124](./decisions/ADR-124-local-mcp-host-credentials-and-cloud-boundary.md)；笔记以 Obsidian 为 source of truth 见 [ADR-126](./decisions/ADR-126-obsidian-knowledge-connection-and-read-only-web.md)。改动任一注册点时同步更新本页。
 
 ## 当前 Desktop T3 入口
+
+权限策略支持按应用显式选择只读、自动或完全访问。只读禁止写入，自动对删除及已标记的正文覆盖、破坏性批量操作询问，完全访问允许已授权的永久删除。显式拒绝、全局只读、工作区标签确认及业务前置条件继续生效。旧配置不会自动转换为完全访问。当前没有启用新的默认档位。外部 T3 会话不继承内置应用授权，无法交互时拒绝需要审批的写入。
 
 [用户技能](../../skills/README.md)提供按项目安装的笔记查证和目标复盘指南，沿用下列读取权限。
 

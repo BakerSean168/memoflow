@@ -361,6 +361,11 @@ describe('T3 built-in business tools', () => {
       expect.objectContaining({ name: 'workspace_get_active_tab' }),
       expect.objectContaining({ name: 'workspace_list_tabs' }),
     ]);
+    for (const access of ['unknown', 'approval-required']) {
+      await expect(
+        invoke('goal_create', input, { ...external, client: { ...external.client!, access } }),
+      ).rejects.toThrow('FORBIDDEN');
+    }
     const created = GatewayGoalReceiptSchema.parse(await invoke('goal_create', input, external));
     await expect(
       invoke('goal_get', { id: created.result.goalId }, external),
@@ -2179,6 +2184,39 @@ describe('T3 delete business tools', () => {
     expect(taskNames(withPort.definitions)).toHaveLength(
       taskNames(withoutPort.definitions).length + 1,
     );
+  });
+
+  it.each([
+    ['read-only', 0, 1],
+    ['auto', 1, 0],
+    ['full-access', 0, 0],
+  ] as const)('enforces %s before cascading plan deletion', async (mode, prompts, remaining) => {
+    const ask = vi.fn(async () => 'allow' as const);
+    const { invoke, caller, db, sql } = taskDeleteSurface(ask);
+    const created = await invoke(
+      'task_plan_create',
+      { idempotencyKey: 'mode-plan', plan: oneTimePlan('Mode test') },
+      caller,
+    );
+    const planId = created.result.plan.id as string;
+    const { version } = sql.prepare('SELECT version FROM task_plans WHERE id = ?').get(planId) as {
+      version: number;
+    };
+    const count = occurrenceRows(sql, planId);
+    expect(count).toBeGreaterThan(0);
+    await new PermissionLocalRepository(db).saveSettings(identityId, {
+      preset: 'confirm_each',
+      agentPresets: {},
+      revision: 2,
+      applicationAccess: { version: 1, grants: { 't3:agent': { mode, selectedAt: 10 } } },
+    });
+    ask.mockClear();
+    const result = invoke('task_plan_delete', { planId, expectedVersion: version }, caller);
+    if (remaining) await expect(result).rejects.toThrow('PERMISSION_DENIED');
+    else await expect(result).resolves.toEqual({ planId, deleted: true });
+    expect(ask).toHaveBeenCalledTimes(prompts);
+    expect(planRows(sql, planId)).toBe(remaining);
+    expect(occurrenceRows(sql, planId)).toBe(remaining * count);
   });
 
   it('deletes an approved task plan and its generated occurrences', async () => {

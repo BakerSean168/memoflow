@@ -183,6 +183,7 @@ export function createT3RoutineNotificationTools(options: T3RoutineNotificationT
               requestId,
               runId: context.runId,
               agentId: context.connectionId,
+              applicationId: `t3:${context.connectionId}`,
               conversationId: context.conversationId,
               operationId,
               ask: async () => {

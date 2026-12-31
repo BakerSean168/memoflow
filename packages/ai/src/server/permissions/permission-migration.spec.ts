@@ -1,3 +1,4 @@
+import { authorize } from './authorize';
 import { expect, it } from 'vitest';
 import { createLocalAgentSqlite } from '../../testing/local-agent-sqlite';
 import { PermissionPowerSyncRepository } from './permission-powersync.repository';
@@ -39,6 +40,40 @@ it('imports legacy scopes once, keeps missing write scopes denied and defaults n
       agentPresets: {},
       migratedFrom: 'new-default-v1',
     });
+  } finally {
+    db.close();
+  }
+});
+
+it('keeps legacy limits until explicit selection and invalidates pending approval on rollback', async () => {
+  const db = createLocalAgentSqlite();
+  const repository = new PermissionPowerSyncRepository(db);
+  try {
+    const legacy = { preset: 'full_auto', revision: 1, agentPresets: {} } as const;
+    const input = {
+      owner: 'owner',
+      agentId: 'agent',
+      applicationId: 't3:agent',
+      operationId: 'task.delete_permanent',
+    };
+    await repository.saveSettings('owner', legacy);
+    await migrateLegacyPermissions(repository, 'owner', []);
+    expect(await repository.getSettings('owner')).toEqual(legacy);
+    expect((await authorize(repository, input)).decision).toBe('ask');
+    await repository.saveSettings('owner', {
+      ...legacy,
+      revision: 2,
+      applicationAccess: { version: 1, grants: { 't3:agent': { mode: 'auto', selectedAt: 1 } } },
+    });
+    const result = await authorize(repository, {
+      ...input,
+      ask: async () => {
+        await repository.saveSettings('owner', { ...legacy, revision: 3 });
+        return 'allow';
+      },
+    });
+    expect(result).toMatchObject({ decision: 'deny', decidedBy: 'system' });
+    expect((await authorize(repository, input)).decision).toBe('ask');
   } finally {
     db.close();
   }

@@ -360,3 +360,73 @@ it('requires a fresh confirmation for permanent deletion even in full auto', asy
     db.close();
   }
 });
+
+it('never treats a bearer scope as approval for an explicit ask rule', async () => {
+  const db = createLocalAgentSqlite();
+  const repository = new PermissionPowerSyncRepository(db);
+  try {
+    await repository.saveRule('owner', {
+      id: 'ask',
+      agentId: null,
+      object: 'task',
+      action: 'create',
+      effect: 'ask',
+      source: 'user',
+    });
+    expect(
+      await authorize(repository, {
+        owner: 'owner',
+        agentId: 'external',
+        operationId: 'task.plan.create',
+        preAuthorizedWrite: true,
+      }),
+    ).toMatchObject({ decision: 'ask', decidedBy: 'rule' });
+  } finally {
+    db.close();
+  }
+});
+
+it.each([
+  ['read-only', 0, 0],
+  ['auto', 1, 1],
+  ['full-access', 0, 1],
+] as const)(
+  'isolates %s by application and owner, including deletion',
+  async (mode, prompts, writes) => {
+    const db = createLocalAgentSqlite();
+    const repository = new PermissionPowerSyncRepository(db);
+    const ask = vi.fn(async () => 'allow' as const);
+    const work = vi.fn(async () => true);
+    try {
+      const input = {
+        owner: 'owner',
+        agentId: 'session',
+        applicationId: 'app:a',
+        operationId: 'task.delete_permanent',
+        preAuthorizedWrite: true,
+      };
+      await repository.saveSettings('owner', {
+        preset: 'full_auto',
+        agentPresets: {},
+        revision: 2,
+        applicationAccess: { version: 1, grants: { 'app:a': { mode, selectedAt: 10 } } },
+      });
+      for (const other of [{ applicationId: 'app:b' }, { owner: 'other' }])
+        expect((await authorize(repository, { ...input, ...other })).decision).toBe('ask');
+      const execution = executeAuthorized(repository, { ...input, ask }, work);
+      if (writes) await expect(execution).resolves.toBe(true);
+      else await expect(execution).rejects.toBeInstanceOf(PermissionDeniedError);
+      expect(ask).toHaveBeenCalledTimes(prompts);
+      expect(work).toHaveBeenCalledTimes(writes);
+      expect(await repository.listAudit('owner')).toContainEqual(
+        expect.objectContaining({
+          accessMode: mode,
+          execution: writes ? 'succeeded' : 'not_started',
+          risks: ['delete_permanent'],
+        }),
+      );
+    } finally {
+      db.close();
+    }
+  },
+);

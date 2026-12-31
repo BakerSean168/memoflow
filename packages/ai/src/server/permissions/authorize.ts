@@ -12,6 +12,9 @@ import {
 
 export interface AuthorizeInput {
   owner: string;
+  /** Stable, namespaced application identity supplied by a trusted adapter. */
+  applicationId?: string;
+  overwritesExistingContent?: boolean;
   requestId?: string;
   runId?: string;
   agentId: string;
@@ -53,7 +56,15 @@ export async function authorize(
     }
     // One MemoFlow business policy for every Agent. Native permission modes stay provider-owned.
     const preset = (settings?.preset ?? 'confirm_each') as PermissionPreset;
+    const grants = settings?.applicationAccess?.grants;
+    const grant =
+      grants && input.applicationId && Object.hasOwn(grants, input.applicationId)
+        ? grants[input.applicationId]
+        : undefined;
+    const accessMode = grant?.mode;
     const result = evaluatePermission({
+      accessMode,
+      overwritesExistingContent: input.overwritesExistingContent,
       agentId: input.agentId,
       operationId: input.operationId,
       preset,
@@ -68,9 +79,18 @@ export async function authorize(
       // neither exists (settings written before the field existed).
       bulkThreshold: input.bulkThreshold ?? settings?.bulkThreshold,
     });
-    return { result, storageUnavailable };
+    const legacyConsent =
+      !accessMode &&
+      (preset === 'confirm_each' || preset === 'on_demand') &&
+      result.reason === 'preset' &&
+      result.operation?.action !== 'read' &&
+      result.operation?.action !== 'delete' &&
+      !result.operation?.risks.length;
+    return { result, storageUnavailable, accessMode, legacyConsent, selectedAt: grant?.selectedAt };
   }
-  let { result, storageUnavailable } = await readPolicy();
+  const initial = await readPolicy();
+  const { accessMode, legacyConsent } = initial;
+  let { result, storageUnavailable } = initial;
   const auditId = randomUUID();
   // Missing policy storage can never grant a data mutation, even a create.
   let decision =
@@ -85,7 +105,7 @@ export async function authorize(
   // A scoped credential pre-authorizes ordinary writes, but is never a fresh
   // human confirmation for irreversible deletion, bulk changes or sending.
   // Without an interactive approval channel these high-risk calls fail closed.
-  if (decision === 'ask' && input.preAuthorizedWrite && !result.operation?.risks.length) {
+  if (decision === 'ask' && input.preAuthorizedWrite && legacyConsent) {
     decision = 'allow';
     decidedBy = 'preset';
   }
@@ -95,7 +115,13 @@ export async function authorize(
     decidedBy = response === 'timeout' ? 'timeout' : 'user';
     // Approval can outlive a grant. Re-evaluate current rules without asking twice.
     if (decision === 'allow') {
-      ({ result, storageUnavailable } = await readPolicy());
+      const latest = await readPolicy();
+      result = latest.result;
+      storageUnavailable = latest.storageUnavailable;
+      if (latest.accessMode !== accessMode || latest.selectedAt !== initial.selectedAt) {
+        decision = 'deny';
+        decidedBy = 'system';
+      }
       if (storageUnavailable || result.decision === 'deny') {
         decision = 'deny';
         decidedBy = storageUnavailable ? 'system' : result.ruleId ? 'rule' : 'preset';
@@ -104,6 +130,7 @@ export async function authorize(
   }
   const record = {
     id: auditId,
+    ...(accessMode && { accessMode }),
     ...(input.requestId && { requestId: input.requestId }),
     ...(input.runId && { runId: input.runId }),
     occurredAt: input.now ?? Date.now(),
