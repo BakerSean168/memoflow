@@ -795,6 +795,67 @@ describe('T3 native view', () => {
     ) as { then?: unknown };
     expect(typeof gate.then).toBe('function');
   });
+  it('logs the failing stage and readiness state before tearing down a hidden page', async () => {
+    // A page whose workspace never mounts: the readiness gate reports the page
+    // state and the failed prepare() is logged before the hidden view closes.
+    const { send, pages, owner } = fixture();
+    pageWebContentsHook = (web) => {
+      vi.mocked(web.executeJavaScript).mockImplementation(async (code: string) =>
+        code === RECLAIM_SAFETY_PROBE
+          ? { safe: true }
+          : { ready: false, state: 'absent', samples: 7 },
+      );
+    };
+    const output = captureConsole();
+    let reply: unknown;
+    try {
+      reply = await send({ surface: 'providers' });
+    } finally {
+      output.restore();
+    }
+    expect(reply).toMatchObject({
+      ok: false,
+      error: { code: 'T3_UNAVAILABLE', message: '无法加载 AI 页面' },
+    });
+    const first = pages[0]![0];
+    expect(first.webContents.close).toHaveBeenCalled();
+    expect(owner.contentView.removeChildView).toHaveBeenCalledWith(first);
+    const text = output.text();
+    expect(text).toContain('T3 page prepare failed');
+    expect(text).toContain('"stage":"readiness"');
+    expect(text).toContain('"readinessState":"absent"');
+    expect(text).toContain('"readinessSamples":7');
+    expect(text).toMatch(/"elapsedMs":\d+/);
+    // The view was never shown (the hidden gate holds), and the log carries no
+    // credential-shaped fields.
+    expect(first.setVisible).not.toHaveBeenLastCalledWith(true);
+    expect(text).not.toMatch(/token|cookie|credential|authorization/i);
+  });
+  it('registers the stable-origin handler for the page partition before loading the URL', async () => {
+    const { send, pages } = fixture();
+    await send({ surface: 'providers' });
+    const page = pages[0]![0];
+    const web = page.webContents;
+    const handleOrder = vi.mocked(web.session.protocol.handle).mock.invocationCallOrder[0]!;
+    const loadOrder = vi.mocked(web.loadURL).mock.invocationCallOrder[0]!;
+    // The scheme must be bound before the first document request is issued.
+    expect(handleOrder).toBeLessThan(loadOrder);
+    // And the per-page bridge handler is registered before the page loads too.
+    const ipcOrder = vi.mocked(web.ipc.handle).mock.invocationCallOrder[0]!;
+    expect(ipcOrder).toBeLessThan(loadOrder);
+    // The page itself runs on the stable scheme in its own Profile partition.
+    expect(viewConfigs[0]?.partition).toBe('persist:t3-profile-p_A');
+    expect(web.loadURL).toHaveBeenCalledWith('memoflow-t3://app/settings/providers');
+    // The preload receives the real backend addresses through additionalArguments,
+    // never the scheme, so the bridge can reach the loopback server directly.
+    expect(viewConfigs[0]?.additionalArguments).toEqual(
+      expect.arrayContaining([
+        '--memoflow-t3-origin=memoflow-t3://app',
+        '--memoflow-t3-http-base=http://127.0.0.1:4001',
+        '--memoflow-t3-ws-base=ws://127.0.0.1:4001',
+      ]),
+    );
+  });
   it('sizes the hidden native view to its slot before waiting for the workspace', async () => {
     // The gate measures the workspace node, so the still-hidden view has to
     // occupy the slot it will be shown in: an unsized view has a 0×0 document,

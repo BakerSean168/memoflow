@@ -157,6 +157,47 @@ describe('T3 stable frontend origin (#1984)', () => {
     ]);
   });
 
+  it('proxies GET/HEAD for assets and keeps method/redirect/credential MIME rules intact', async () => {
+    const session = fakeSession();
+    bindT3StableOrigin(session as never, { httpBaseUrl: () => 'http://127.0.0.1:4001' });
+    const handler = session.handler()!;
+    netFetch.mockClear();
+    // The entry module loads through the scheme and keeps its JS MIME type.
+    netFetch.mockResolvedValueOnce(
+      new Response('console.log(1)', {
+        status: 200,
+        headers: { 'content-type': 'text/javascript; charset=utf-8' },
+      }),
+    );
+    const js = await handler(
+      new Request('memoflow-t3://app/assets/index-Cx3bJ9kq.js', {
+        headers: { accept: '*/*' },
+      }),
+    );
+    expect(js.status).toBe(200);
+    expect(js.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+    // A HEAD probe never forwards a body.
+    netFetch.mockResolvedValueOnce(
+      new Response('', { status: 200, headers: { 'content-type': 'text/css' } }),
+    );
+    const head = await handler(
+      new Request('memoflow-t3://app/assets/index-9f2c1a77.css', { method: 'HEAD' }),
+    );
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe('');
+    expect(netFetch).toHaveBeenLastCalledWith(
+      'http://127.0.0.1:4001/assets/index-9f2c1a77.css',
+      expect.objectContaining({
+        method: 'HEAD',
+        credentials: 'omit',
+        redirect: 'error',
+      }),
+    );
+    // Backend asset routes are still refused without proxying.
+    expect((await handler(new Request('memoflow-t3://app/api/assets/abc'))).status).toBe(404);
+    expect(netFetch).toHaveBeenCalledTimes(2);
+  });
+
   it('returns 502 when the backend is unreachable', async () => {
     const session = fakeSession();
     bindT3StableOrigin(session as never, { httpBaseUrl: () => 'http://127.0.0.1:4001' });

@@ -128,7 +128,9 @@ async function expectNativeSurface(
             // difference between "no native view ever appeared", "the view is
             // still loading its document" and "the document dropped the
             // workspace", which is what made #1929 and the #1931 regression hard
-            // to tell apart in the Nightly artifacts.
+            // to tell apart in the Nightly artifacts. A page that never showed
+            // because the readiness gate timed out is reported as
+            // "hidden views N": the views exist, but none of them was shown.
             const missing = (reason: string): NativeState => ({
               ready: false,
               reason,
@@ -136,11 +138,26 @@ async function expectNativeSurface(
               id: 0,
               bounds: null,
             });
-            if (visible.length !== 1) return missing('visible views ' + visible.length);
+            if (visible.length !== 1) {
+              const hiddenViews = BrowserWindow.getAllWindows()
+                .flatMap((win) => win.contentView.children)
+                .filter(
+                  (child): child is Electron.WebContentsView =>
+                    child instanceof WebContentsView && !child.getVisible(),
+                ).length;
+              return missing(
+                visible.length === 0 && hiddenViews > 0
+                  ? 'hidden views ' + hiddenViews
+                  : 'visible views ' + visible.length,
+              );
+            }
             const view = visible[0]!;
             const web = view.webContents;
             const url = URL.parse(web.getURL());
-            if (url?.hostname !== '127.0.0.1') return missing('origin ' + (url?.origin ?? 'none'));
+            // The page is served from the stable scheme (#1984); the backend
+            // port stays free to move, so only scheme + host are asserted.
+            if (url?.protocol !== 'memoflow-t3:' || url.host !== 'app')
+              return missing('origin ' + (url?.origin ?? 'none'));
             if (web.isLoadingMainFrame()) return missing('loading ' + url.pathname);
             const ready = await web
               .executeJavaScript(`!!document.querySelector(${JSON.stringify(workspaceSelector)})`)
