@@ -123,9 +123,11 @@ export async function selectApplicationAccess(
   if (mode === null || current.applicationAccess?.grants[applicationId]?.revoked) {
     const agentId = applicationId.startsWith('t3:')
       ? applicationId.slice(3)
-      : applicationId.startsWith('gateway:')
-        ? 'external-mcp:' + applicationId.slice(8)
-        : undefined;
+      : applicationId.startsWith('t3-session:')
+        ? 'external-mcp:' + applicationId.slice('t3-session:'.length)
+        : applicationId.startsWith('gateway:')
+          ? 'external-mcp:' + applicationId.slice(8)
+          : undefined;
     if (!agentId) throw new Error('Missing legacy application identity');
     for (const object of PermissionObjectSchema.options) {
       guards.push({

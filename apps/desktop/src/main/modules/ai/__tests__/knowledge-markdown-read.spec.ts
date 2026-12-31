@@ -46,6 +46,7 @@ async function fixture() {
   });
   const call = (name: string, input: unknown) =>
     invoke(name, input, {
+      runtimeMode: 'auto',
       threadId: 'thread',
       runId: 'run',
       agentId: 'agent',
@@ -130,7 +131,7 @@ it('returns a late hit and reads only the requested original lines at the observ
     /CONFLICT: The note changed since it was read: .*content hash/,
   );
   controller.abort();
-  await expect(call('knowledge_get', input)).rejects.toThrow('FORBIDDEN');
+  await expect(call('knowledge_get', input)).rejects.toThrow('CALL_INVALIDATED');
 });
 
 it('keeps noncontiguous matches distinct and rejects hidden notes and link aliases', async () => {

@@ -123,6 +123,7 @@ export type { TaskPlanMutationPort } from './server/application/ports/task-plan-
 
 export type { LocalToolContext } from './server/application/ports/local-tool-context';
 export {
+  resolveApplicationAccess,
   migrateLegacyPermissions,
   selectApplicationAccess,
   PermissionLocalRepository,

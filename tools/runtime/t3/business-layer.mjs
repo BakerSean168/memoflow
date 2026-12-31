@@ -34,14 +34,74 @@ if (process.send) {
     if (!pending) return;
     if (message.kind === 'result') pending.finish(message);
     if (message.kind === 'ask' && pending.approve) {
-      const allowed = await pending.approve(message.operation).catch(() => false);
+      const answer = await pending.approve(message.operation).catch(() => 'unavailable');
       if (process.connected && businessCalls.has(message.id))
-        process.send({ kind: 'approval', id: message.id, allowed });
+        process.send({ kind: 'approval', id: message.id, answer });
     }
   });
   process.once('disconnect', () => {
     for (const call of businessCalls.values()) call.finish({ error: 'UNAVAILABLE' });
   });
+}
+// This hook runs after T3 authentication. Only discovery consults the snapshot. The
+// Desktop owner checks current policy independently for every direct or deferred call.
+// oxlint-disable-next-line no-unused-vars
+function businessDiscovery(request, scope) {
+  const method = request.headers['mcp-method'];
+  if (
+    request.method !== 'POST' ||
+    (method && method !== 'tools/list' && request.headers['mcp-name'] !== 'tool_search')
+  )
+    return Effect.succeed(scope);
+  return Effect.promise(async (signal) => ({
+    ...scope,
+    memoFlowVisibility: await businessVisibility(scope, signal),
+  }));
+}
+async function businessVisibility(scope, signal) {
+  if (!process.send || scope.client?.linked) return 'none';
+  const client = scope.client;
+  const visibility = await businessRequest(
+    {
+      kind: 'visibility',
+      agentId: scope.thread?.providerInstanceId,
+      client: client && { sessionId: client.sessionId, access: businessClientAccess(scope) },
+    },
+    AbortSignal.any([signal, AbortSignal.timeout(3000)]),
+  ).catch(() => 'none');
+  return visibility;
+}
+function businessClientAccess(scope) {
+  const client = scope.client;
+  const limits = McpInvocationContext.clientModeCeiling(client);
+  return client.access === 'read-only' || limits.interactionMode !== 'default'
+    ? 'read-only'
+    : limits.runtimeMode;
+}
+function businessThreadMode(caller) {
+  const mode = caller.limits.runtimeMode;
+  const ceiling = caller.scope.runtimeModeCeiling;
+  if (!ceiling) return mode;
+  return McpInvocationContext.clientModeCeiling({ access: ceiling, narrowedTo: caller.limits })
+    .runtimeMode;
+}
+function businessFailure(error) {
+  const message = error.message;
+  const code =
+    message === 'VALIDATION_ERROR'
+      ? 'invalid_request'
+      : message === 'CALL_INVALIDATED' || message === 'CANCELLED'
+        ? 'parent_not_active'
+        : [
+              'INSUFFICIENT_SCOPE',
+              'INVALID_CREDENTIAL',
+              'PERMISSION_DENIED',
+              'APPROVAL_DECLINED',
+              'FORBIDDEN',
+            ].includes(message)
+          ? 'capability_denied'
+          : 'orchestration_error';
+  return new OrchestratorMcpFailure({ code, message });
 }
 // Bounded conversation projection for the ai_conversation_* tools. T3 owns the
 // history inside this process, so the main process cannot query it; attach only
@@ -218,17 +278,13 @@ const memoFlowLayer = !process.send
                           client: {
                             sessionId: client.sessionId,
                             label: client.label,
-                            access: client.access,
+                            access: businessClientAccess(caller.scope),
                           },
                           conversation,
                         },
                         signal,
                       ),
-                    catch: (error) =>
-                      new OrchestratorMcpFailure({
-                        code: 'invalid_request',
-                        message: error.message,
-                      }),
+                    catch: businessFailure,
                   });
                 }
                 if (!runId || (!readOnly && caller.limits.interactionMode !== 'default'))
@@ -248,6 +304,7 @@ const memoFlowLayer = !process.send
                 const identity = {
                   threadId: thread.threadId,
                   agentId: thread.providerInstanceId,
+                  runtimeMode: businessThreadMode(caller),
                   runId,
                 };
                 return yield* Effect.tryPromise({
@@ -264,20 +321,27 @@ const memoFlowLayer = !process.send
                           }),
                           { signal },
                         );
-                        if (answer !== 'accepted') return false;
-                        const current = await run(BusinessAccess.readCaller(), { signal });
-                        await run(BusinessAccess.assertLiveCaller(current), { signal });
-                        await run(assertLocalBusiness(current, 'access MemoFlow data'), { signal });
-                        return (
-                          current.scope.thread?.threadId === identity.threadId &&
-                          current.scope.thread?.providerInstanceId === identity.agentId &&
-                          current.caller?.activeRunId === runId &&
-                          current.limits.interactionMode === 'default'
-                        );
+                        if (answer !== 'accepted')
+                          return answer === 'declined' ? 'deny' : 'unavailable';
+                        try {
+                          const current = await run(BusinessAccess.readCaller(), { signal });
+                          await run(BusinessAccess.assertLiveCaller(current), { signal });
+                          await run(assertLocalBusiness(current, 'access MemoFlow data'), {
+                            signal,
+                          });
+                          return current.scope.thread?.threadId === identity.threadId &&
+                            current.scope.thread?.providerInstanceId === identity.agentId &&
+                            current.caller?.activeRunId === runId &&
+                            businessThreadMode(current) === identity.runtimeMode &&
+                            (readOnly || current.limits.interactionMode === 'default')
+                            ? 'allow'
+                            : 'invalidated';
+                        } catch {
+                          return 'invalidated';
+                        }
                       },
                     ),
-                  catch: (error) =>
-                    new OrchestratorMcpFailure({ code: 'invalid_request', message: error.message }),
+                  catch: businessFailure,
                 });
               });
             // Business tools carry their own caller and permission checks, so an outside client
@@ -304,9 +368,19 @@ const memoFlowLayer = !process.send
                 ThreadManagementService.ThreadManagementService,
               ],
             }).annotate(Tool.Readonly, readOnly);
-            return external
-              ? tool
-              : tool.annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+            if (!external)
+              return tool.annotate(
+                McpSchema.EnabledWhen,
+                McpInvocationContext.hiddenFromOutsideClients,
+              );
+            return tool.annotate(McpSchema.EnabledWhen, () => {
+              const fiber = Fiber.getCurrent();
+              const scope =
+                fiber &&
+                Context.getOrUndefined(fiber.context, McpInvocationContext.McpInvocationContext);
+              const status = scope?.memoFlowVisibility;
+              return status !== 'none' && (readOnly || status !== 'read');
+            });
           },
         );
         const toolkit = Toolkit.make(...tools);

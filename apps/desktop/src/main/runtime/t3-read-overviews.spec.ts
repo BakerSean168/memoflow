@@ -10,6 +10,7 @@ const identityId = 'IdentityId_00000000-0000-4000-8000-000000000001';
 const planId = 'ITaskPlanId_00000000-0000-4000-8000-000000000001';
 const caller = {
   agentId: 'agent',
+  runtimeMode: 'auto',
   threadId: 'thread',
   runId: 'run',
   signal: new AbortController().signal,
