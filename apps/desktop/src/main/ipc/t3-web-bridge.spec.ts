@@ -160,6 +160,51 @@ describe('T3 Web capabilities', () => {
     expect(bearerToken).not.toHaveBeenCalled();
   });
 
+  it('serves the built Vite assets through the scheme but keeps privileged IPC off asset documents', async () => {
+    // The page itself is the stable origin; its assets are requested through
+    // the same scheme. Only the document may use the bridge.
+    const { invoke, frame, bearerToken } = await fixture(undefined, { stableOrigin: true });
+    expect(await invoke('getLocalEnvironmentBearerToken')).toBe('bearer-token');
+    frame.url = 'memoflow-t3://app/assets/index-Cx3bJ9kq.js';
+    expect(await invoke('getLocalEnvironmentBearerToken')).toBeNull();
+    expect(await invoke('getClientSettings')).toBeNull();
+    expect(await invoke('refreshSession')).toBeNull();
+    expect(bearerToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('separates a missing bearer source from a failed mint and still reaches the page', async () => {
+    // A page that is still hidden may ask for the primary bearer while the view
+    // is not yet shown; the hidden gate must not mask a working token.
+    const hidden = await fixture(undefined, { stableOrigin: true });
+    hidden.state.active = false;
+    expect(await hidden.invoke('getLocalEnvironmentBearerToken')).toBe('bearer-token');
+    expect(await hidden.invoke('openExternal', 'https://example.com')).toBeNull();
+    // A failed mint is reported as "no bearer" to the page, and the missing
+    // source too: the T3 client then treats it as browser mode, not a hard
+    // auth failure.
+    const failedMint = await fixture(undefined, { stableOrigin: true });
+    failedMint.bearerToken.mockRejectedValueOnce(new Error('mint failed'));
+    expect(await failedMint.invoke('getLocalEnvironmentBearerToken')).toBeNull();
+    const missingSource = await fixture(undefined, { stableOrigin: true });
+    missingSource.bearerToken.mockResolvedValueOnce(null);
+    expect(await missingSource.invoke('getLocalEnvironmentBearerToken')).toBeNull();
+  });
+
+  it('rejects an IPC from a frame other than the main frame and from a page on another origin', async () => {
+    const { invoke, frame, web, bearerToken } = await fixture(undefined, {
+      stableOrigin: true,
+    });
+    expect(await invoke('getLocalEnvironmentBearerToken', undefined, { ...frame })).toBeNull();
+    expect(await invoke('getLocalEnvironmentBearerToken', undefined, null as never)).toBeNull();
+    frame.url = 'memoflow-t3://other/';
+    expect(await invoke('getLocalEnvironmentBearerToken')).toBeNull();
+    frame.url = 'memoflow-t3://app/';
+    expect(await invoke('getLocalEnvironmentBearerToken', undefined, web.mainFrame)).toBe(
+      'bearer-token',
+    );
+    expect(bearerToken).toHaveBeenCalledTimes(1);
+  });
+
   it('limits visible actions and discards late dialog results after a switch', async () => {
     const { invoke, state, web } = await fixture();
     state.active = false;

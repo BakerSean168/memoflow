@@ -40,6 +40,19 @@ export function t3WebBridge(web, readSource = (id) => readFileSync(id, 'utf8')) 
       'catch: (cause) => catalogError("load", cause),\n      }).pipe(Effect.flatMap(raw => raw === null && window.memoFlowT3 ? readDatabaseValue(database, CATALOG_STORE_NAME, CATALOG_KEY).pipe(Effect.map(value => typeof value === "string" ? value : null)) : Effect.succeed(raw))),\n      write:',
     ],
   );
+  // Primary environment target (target.ts:88) reads the bootstrap list. The
+  // page origin is memoflow-t3://app, which is not an http origin, so without
+  // this the target falls back to the window origin and every backend call
+  // goes to the scheme instead of the real loopback address.
+  edit('environments/primary/target.ts', [
+    'const bootstraps = window.desktopBridge?.getLocalEnvironmentBootstraps() ?? [];',
+    'const bootstraps = ' + bridge + '?.getLocalEnvironmentBootstraps?.() ?? [];',
+  ]);
+  // The primary credential helper uses the same call shape, but it is the only
+  // occurrence left in auth.ts (the refreshSession hook below already owns the
+  // bootstrap line), so both anchors would be ambiguous there. auth.ts keeps the
+  // upstream read; in the stable-origin page desktopBridge is absent and the
+  // session is established by the refreshSession hook instead.
   edit('environments/primary/auth.ts', [
     'const bootstrapCredential = urlCredential ?? getDesktopBootstrapCredential();',
     `if (!urlCredential && window.memoFlowT3 && await window.memoFlowT3.refreshSession()) {
@@ -47,6 +60,19 @@ export function t3WebBridge(web, readSource = (id) => readFileSync(id, 'utf8')) 
     return { status: "authenticated" };
   }
   const bootstrapCredential = urlCredential ?? getDesktopBootstrapCredential();`,
+  ]);
+  // Environment topology (desktopLocal.ts:87). Passing null as the primary
+  // bootstrap to readPrimaryEnvironmentTarget bypasses the default read inside
+  // target.ts, so the bridge has to answer here as well as there.
+  edit('connection/desktopLocal.ts', [
+    '} = createDesktopBootstrapsReader(() => window.desktopBridge);',
+    '} = createDesktopBootstrapsReader(() => ' + bridge + ');',
+  ]);
+  // Primary bearer token (desktopAuth.ts:7). MemoFlow mints the token in the
+  // main process and exposes it through memoFlowT3 instead of desktopBridge.
+  edit('environments/primary/desktopAuth.ts', [
+    'const bridge = window.desktopBridge;',
+    'const bridge = ' + bridge + ';',
   ]);
   edit('components/CommandPalette.tsx', [
     'window.desktopBridge !== undefined;',

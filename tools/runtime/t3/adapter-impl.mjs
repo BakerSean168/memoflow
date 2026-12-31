@@ -47,23 +47,54 @@ export function bootstrapToken(secret) {
   );
 }
 
-export async function verifyLaunch(httpBaseUrl, secret, signal) {
+export async function verifyLaunch(httpBaseUrl, secret, signal, { onStage } = {}) {
+  const startedAt = Date.now();
+  onStage?.('readiness', 'begin', { elapsedMs: 0 });
   const challenge = randomBytes(32).toString('hex');
   const url = new URL(DESKTOP_READINESS_PROOF_PATH, httpBaseUrl);
   url.searchParams.set(DESKTOP_READINESS_CHALLENGE_PARAM, challenge);
-  return Effect.runPromise(
-    waitForHttpReady({
-      baseUrl: httpBaseUrl,
-      timeoutMs: 55000,
-      path: url.pathname + url.search,
-      accept: (body) =>
-        isValidDesktopReadinessProof(secret, challenge, body).pipe(
-          Effect.provide(NodeCrypto.layerMac),
-        ),
-      makeError: () => new Error('T3 readiness timed out'),
-    }).pipe(Effect.provide(layerRemoteHttpClient(fetch))),
-    { signal },
-  );
+  try {
+    const result = await Effect.runPromise(
+      waitForHttpReady({
+        baseUrl: httpBaseUrl,
+        timeoutMs: 55000,
+        path: url.pathname + url.search,
+        accept: (body) =>
+          isValidDesktopReadinessProof(secret, challenge, body).pipe(
+            Effect.provide(NodeCrypto.layerMac),
+          ),
+        makeError: () => new Error('T3 readiness timed out'),
+      }).pipe(Effect.provide(layerRemoteHttpClient(fetch))),
+      { signal },
+    );
+    onStage?.('readiness', 'done', { elapsedMs: Date.now() - startedAt });
+    return result;
+  } catch (error) {
+    onStage?.('readiness', 'failed', {
+      elapsedMs: Date.now() - startedAt,
+      error: describeStageError(error),
+    });
+    throw error;
+  }
+}
+
+/**
+ * A failure summary safe for logs: the error name, message and the numeric
+ * status when the effect carries one. No URLs with credentials, no tokens.
+ */
+export function describeStageError(error) {
+  const name = error instanceof Error ? error.name : typeof error;
+  const message =
+    error instanceof Error
+      ? error.message.slice(0, 300)
+      : typeof error === 'object' && error !== null && typeof error.message === 'string'
+        ? String(error.message).slice(0, 300)
+        : String(error).slice(0, 300);
+  const status =
+    typeof error === 'object' && error !== null && typeof error.status === 'number'
+      ? error.status
+      : undefined;
+  return status === undefined ? `${name}: ${message}` : `${name}: ${message} (status ${status})`;
 }
 
 // Mint a bearer session for the embedded desktop client (#1984). The stable
@@ -82,22 +113,57 @@ export function mintBearerToken(httpBaseUrl, credential, signal) {
   );
 }
 
-export function connect(httpBaseUrl, credential, signal, onReady) {
+export function connect(httpBaseUrl, credential, signal, onReady, { onStage } = {}) {
   const wsBaseUrl = httpBaseUrl.replace(/^http:/, 'ws:');
   const program = Effect.gen(function* () {
-    const descriptor = yield* fetchRemoteEnvironmentDescriptor({ httpBaseUrl });
+    // Each stage is timed and reported (name, ok/failed, duration, safe error
+    // summary) so a startup timeout points at the stage that stalled instead of
+    // only reporting the 10 s descriptor limit or the outer 60 s deadline.
+    const stage = (name, effect) =>
+      Effect.gen(function* () {
+        const startedAt = Date.now();
+        onStage?.(name, 'begin', { elapsedMs: 0 });
+        return yield* effect.pipe(
+          Effect.tap(() =>
+            Effect.sync(() => onStage?.(name, 'done', { elapsedMs: Date.now() - startedAt })),
+          ),
+          Effect.tapError((error) =>
+            Effect.sync(() =>
+              onStage?.(name, 'failed', {
+                elapsedMs: Date.now() - startedAt,
+                error: describeStageError(error),
+              }),
+            ),
+          ),
+        );
+      });
+    const descriptor = yield* stage(
+      'descriptor',
+      fetchRemoteEnvironmentDescriptor({ httpBaseUrl }),
+    );
     const mismatch = orchestrationProtocolCompatibilityError(descriptor);
     if (mismatch) return yield* Effect.fail(mismatch);
-    const token = yield* Auth.bootstrapRemoteBearerSession({
-      httpBaseUrl,
-      credential,
-      scopes: ['orchestration:read', 'orchestration:operate', 'providers:manage', 'settings:write'],
-    });
-    const socketUrl = yield* Auth.resolveRemoteWebSocketConnectionUrl({
-      httpBaseUrl,
-      wsBaseUrl,
-      bearerToken: token.access_token,
-    });
+    const token = yield* stage(
+      'bearer',
+      Auth.bootstrapRemoteBearerSession({
+        httpBaseUrl,
+        credential,
+        scopes: [
+          'orchestration:read',
+          'orchestration:operate',
+          'providers:manage',
+          'settings:write',
+        ],
+      }),
+    );
+    const socketUrl = yield* stage(
+      'ticket',
+      Auth.resolveRemoteWebSocketConnectionUrl({
+        httpBaseUrl,
+        wsBaseUrl,
+        bearerToken: token.access_token,
+      }),
+    );
     const factory = yield* RpcSession.make({ omitKeybindings: true });
     const target = new PrimaryConnectionTarget({
       environmentId: descriptor.environmentId,
@@ -105,19 +171,23 @@ export function connect(httpBaseUrl, credential, signal, onReady) {
       httpBaseUrl,
       wsBaseUrl,
     });
-    const session = yield* factory.connect({
-      target,
-      descriptor,
-      socketUrl: appendOrchestrationProtocol(socketUrl),
-      httpBaseUrl,
-      httpAuthorization: null,
-      environmentId: descriptor.environmentId,
-      label: descriptor.label,
-    });
-    yield* session.ready;
-    const config = yield* session.initialConfig;
-    const shell = yield* Stream.runHead(
-      session.client[ORCHESTRATION_V2_WS_METHODS.subscribeShell]({}),
+    const session = yield* stage(
+      'rpc',
+      factory.connect({
+        target,
+        descriptor,
+        socketUrl: appendOrchestrationProtocol(socketUrl),
+        httpBaseUrl,
+        httpAuthorization: null,
+        environmentId: descriptor.environmentId,
+        label: descriptor.label,
+      }),
+    );
+    yield* stage('rpc', session.ready);
+    const config = yield* stage('rpc', session.initialConfig);
+    const shell = yield* stage(
+      'rpc',
+      Stream.runHead(session.client[ORCHESTRATION_V2_WS_METHODS.subscribeShell]({})),
     );
     if (shell._tag === 'None') throw new Error('T3 closed before the initial projection');
     if (!onReady) {

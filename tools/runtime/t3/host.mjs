@@ -62,6 +62,25 @@ async function selectPort(t3Home, fileName = 'mcp-endpoint.json', listenHost = '
   return port;
 }
 
+/**
+ * Per-stage startup trace (spawn / readiness / descriptor / bearer / ticket /
+ * RPC). Only stage names, phase, duration and a safe error summary reach the
+ * log; credentials never do. Logged so a startup timeout names the stalled
+ * stage. Kept short (one line per transition) so the packaged smoke's stdout
+ * budget is unaffected.
+ */
+function createStageTrace(visit) {
+  const startedAt = Date.now();
+  const prefix = visit === undefined ? '[t3-stage]' : `[t3-stage] visit=${visit}`;
+  return (stage, phase, detail = {}) => {
+    const parts = [`stage=${stage}`, `phase=${phase}`, `t=${Date.now() - startedAt}ms`];
+    if (typeof detail.elapsedMs === 'number') parts.push(`elapsed=${detail.elapsedMs}ms`);
+    if (detail.error)
+      parts.push(`error=${JSON.stringify(String(detail.error).replace(/\s+/g, ' '))}`);
+    console.error(`${prefix} ${parts.join(' ')}`);
+  };
+}
+
 export async function openProfile({
   profileDir,
   executable,
@@ -74,9 +93,13 @@ export async function openProfile({
   pairing,
   businessTools,
   createUpstreamWebSocket,
+  visit,
 }) {
   void createUpstreamWebSocket;
   signal.throwIfAborted();
+  const startedAt = Date.now();
+  const trace = createStageTrace(visit);
+  trace('spawn', 'begin');
   const t3Home = path.join(profileDir, 't3code');
   await mkdir(t3Home, { recursive: true, mode: 0o700 });
   if ((await lstat(t3Home)).isSymbolicLink()) throw new Error('Invalid T3 home');
@@ -112,6 +135,7 @@ export async function openProfile({
       T3CODE_DEV_ALLOWED_ORIGINS: T3_STABLE_ORIGIN,
     },
   });
+  trace('spawn', 'spawned', { elapsedMs: Date.now() - startedAt });
   const controller = new AbortController();
   const exited = new Promise((resolve) =>
     child.once('close', (code) => {
@@ -119,7 +143,10 @@ export async function openProfile({
       resolve();
     }),
   );
-  child.once('error', (error) => controller.abort(error));
+  child.once('error', (error) => {
+    trace('spawn', 'failed', { error: error.message });
+    controller.abort(error);
+  });
   const lifetime = AbortSignal.any([signal, controller.signal]);
   const drainBusiness = bindBusinessHost(child, businessTools, lifetime);
   let pairingAdapter;
@@ -179,10 +206,12 @@ export async function openProfile({
         }),
       ) + '\n',
     );
-    await verifyLaunch(httpBaseUrl, desktopReadinessSecret, startup);
+    await verifyLaunch(httpBaseUrl, desktopReadinessSecret, startup, { onStage: trace });
     startup.throwIfAborted();
     if (!testClient) {
-      const environmentId = await connect(httpBaseUrl, desktopBootstrapToken, startup);
+      const environmentId = await connect(httpBaseUrl, desktopBootstrapToken, startup, undefined, {
+        onStage: trace,
+      });
       startup.throwIfAborted();
       upstreamTransport = createLockedUpstreamPairingTransport({
         httpBaseUrl,
@@ -256,7 +285,9 @@ export async function openProfile({
       };
     }
     const ready = Promise.withResolvers();
-    const closed = connect(httpBaseUrl, desktopBootstrapToken, lifetime, ready.resolve)
+    const closed = connect(httpBaseUrl, desktopBootstrapToken, lifetime, ready.resolve, {
+      onStage: trace,
+    })
       .catch((error) => {
         ready.reject(error);
       })
@@ -285,6 +316,10 @@ export async function openProfile({
       },
     };
   } catch (error) {
+    trace('startup', 'failed', {
+      elapsedMs: Date.now() - startedAt,
+      error: error instanceof Error ? error.name + ': ' + error.message : String(error),
+    });
     await stop();
     throw error;
   }

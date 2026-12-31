@@ -690,6 +690,18 @@ export function createViews(
     bounds: Electron.Rectangle,
   ) {
     if (disposed || !isCurrentProfile()) return;
+    // Diagnostic trail for a failed startup: a readiness timeout closes the
+    // hidden view, which used to leave "AI 页面加载失败" as the only signal.
+    // Durations only; no credential, cookie or rendered content is recorded.
+    const startedAt = Date.now();
+    let stage: 'create' | 'authenticate' | 'load' | 'chrome' | 'language' | 'readiness' = 'create';
+    const stageStarted = { value: startedAt };
+    let readiness: { state: string; samples: number } | null = null;
+    const mark = (next: typeof stage) => {
+      stage = next;
+      stageStarted.value = Date.now();
+    };
+    void mark;
     let state = states.get(surface);
     if (state?.web.isDestroyed()) {
       closePage(surface, state.view);
@@ -859,6 +871,7 @@ export function createViews(
       page.setBounds(bounds);
       const stillCurrent = () => !disposed && states.get(surface) === state && !web.isDestroyed();
       try {
+        mark('authenticate');
         authenticated ??= connection.authenticate(web.session).catch((error) => {
           authenticated = undefined;
           throw error;
@@ -866,18 +879,22 @@ export function createViews(
         await authenticated;
         if (disposed || !isCurrentProfile()) return destroy();
         if (!stillCurrent()) throw new Error('T3 view closed during startup');
+        mark('load');
         await web.loadURL(T3_STABLE_URL + (surface === 'chat' ? '' : 'settings/' + surface));
         if (disposed || !isCurrentProfile()) return destroy();
         if (!stillCurrent()) throw new Error('T3 view closed during startup');
+        mark('chrome');
         // Settings pages keep T3's own chrome: only chat mounts MemoFlow controls.
         if (surface === 'chat') await web.insertCSS(chatCss);
         if (disposed || !isCurrentProfile()) return destroy();
         if (!stillCurrent()) throw new Error('T3 view closed during startup');
+        mark('language');
         await syncLanguage(web, language);
         if (disposed || !isCurrentProfile()) return destroy();
         if (!stillCurrent()) throw new Error('T3 view closed during startup');
         // loadURL resolves while the upstream splash can still be the only content.
         // Keep the native view hidden until React mounts the requested workspace.
+        mark('readiness');
         const selector =
           surface === 'chat'
             ? '[data-workspace-area="composer"], [contenteditable="true"]'
@@ -885,6 +902,7 @@ export function createViews(
         const outcome = (await web.executeJavaScript(
           workspaceReadinessScript(selector, surface === 'chat' ? installChatControls : ''),
         )) as { ready?: boolean; state?: string; samples?: number } | undefined;
+        readiness = { state: outcome?.state ?? 'no-result', samples: outcome?.samples ?? 0 };
         if (!stillCurrent()) throw new Error('T3 view closed during startup');
         if (!outcome?.ready)
           throw new Error(
@@ -899,6 +917,18 @@ export function createViews(
             surface,
           });
       } catch (error) {
+        // Log before closePage(): the view (and its page) is torn down next.
+        logger.error('T3 page prepare failed', {
+          surface,
+          profileId,
+          stage,
+          stageMs: Date.now() - stageStarted.value,
+          elapsedMs: Date.now() - startedAt,
+          readinessState: readiness?.state ?? null,
+          readinessSamples: readiness?.samples ?? null,
+          url: web.getURL(),
+          error: error instanceof Error ? error.name + ': ' + error.message : String(error),
+        });
         if (!disposed) closePage(surface, page);
         throw error;
       } finally {

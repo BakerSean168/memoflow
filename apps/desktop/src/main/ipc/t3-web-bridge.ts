@@ -5,6 +5,9 @@ import { app, dialog, nativeImage, powerMonitor, safeStorage, shell } from 'elec
 import { z } from 'zod';
 import type { T3ProfileConnection } from '../runtime/t3-profile';
 import { isStableOriginUrl } from './t3-stable-origin';
+import { createLogger } from '@memoflow/utils/logger';
+
+const logger = createLogger('T3WebBridge');
 
 export async function hasSecureCatalog() {
   return (
@@ -154,16 +157,31 @@ export function bindT3Web(
     if (!valid()) return null;
     // Mint a bearer token for the stable-origin page's backend calls (#1984).
     // The credential never leaves the main process; only the access token is
-    // returned to the trusted page frame.
+    // returned to the trusted page frame. A missing bearer source (no token
+    // provider on this connection) and a failed mint are both "no bearer" to
+    // the page — it must not mistake either for a hard auth failure — but they
+    // are different conditions to diagnose, so keep them apart in the log.
     if (action === 'getLocalEnvironmentBearerToken') {
-      if (!connection.bearerToken) return null;
+      if (!connection.bearerToken) {
+        logger.warn('T3 bearer request without a token source', {
+          partition: web.session.storagePath,
+        });
+        return null;
+      }
       try {
         const token = await connection.bearerToken();
-        return valid() ? token : null;
-      } catch {
+        if (!valid()) return null;
+        return token;
+      } catch (error) {
+        logger.warn('T3 bearer mint failed', {
+          partition: web.session.storagePath,
+          reason: error instanceof Error ? error.name : typeof error,
+        });
         return null;
       }
     }
+    // Everything below is only for the main frame of the trusted page origin
+    // (frame === web.mainFrame and frame.url === web.getURL()).
     const secure = action === 'getConnectionCatalog' || action === 'setConnectionCatalog';
     if (secure || action === 'getClientSettings' || action === 'setClientSettings') {
       const root = web.session.storagePath;

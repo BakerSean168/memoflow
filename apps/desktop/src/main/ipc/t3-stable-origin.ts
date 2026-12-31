@@ -24,8 +24,13 @@ export const T3_STABLE_HOST = 'app';
 export const T3_STABLE_ORIGIN = `${T3_STABLE_SCHEME}://${T3_STABLE_HOST}`;
 export const T3_STABLE_URL = `${T3_STABLE_ORIGIN}/`;
 
-/** Path prefixes the T3 client requests directly from the backend, never the scheme. */
-const BACKEND_PATH_PREFIXES = ['/api', '/oauth', '/.well-known', '/ws', '/mcp', '/assets'];
+/**
+ * Path prefixes the T3 client requests directly from the backend, never the scheme.
+ * `/assets` is deliberately absent: that is the built frontend's own Vite output
+ * (entry JS, dynamic chunks, CSS, fonts) and must be served by the scheme; the
+ * backend's asset routes live under `/api/assets`.
+ */
+const BACKEND_PATH_PREFIXES = ['/api', '/oauth', '/.well-known', '/ws', '/mcp'];
 
 /** True for a URL served by the stable scheme (document + app routes). */
 export function isStableOriginUrl(url: string): boolean {

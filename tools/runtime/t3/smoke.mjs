@@ -41,6 +41,7 @@ export async function smoke(source, businessTools) {
   let openProfile;
 
   const root = await mkdtemp(path.join(tmpdir(), 'memoflow-t3-'));
+  let visitCount = 0;
   const threadId = crypto.randomUUID();
   const stage = path.join(root, 'runtime');
   async function visit(name, create = false) {
@@ -76,6 +77,8 @@ export async function smoke(source, businessTools) {
       executable: path.join(stage, process.platform === 'win32' ? 'node.exe' : 'node'),
       entry: path.join(stage, 'server/bin.mjs'),
       signal: new AbortController().signal,
+      // Numbered so a multi-visit failure (a, b, a) names the visit that stalled.
+      visit: ++visitCount,
     });
     try {
       if (create && businessTools) await checkIndependentClient(runtime.httpBaseUrl);
