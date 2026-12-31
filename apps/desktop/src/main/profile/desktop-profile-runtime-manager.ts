@@ -254,6 +254,26 @@ export class DesktopProfileRuntimeManager {
     this.t3ViewPresence = probe;
   }
 
+  /**
+   * Read-only snapshot of this Profile's managed T3 service, for the Apps &
+   * Permissions MCP page. Never starts the service: a sleeping or not-yet-used
+   * service reports `stopped`, so the page can say the server is not running
+   * instead of creating one just to look at it.
+   */
+  getT3ServiceSnapshot(): {
+    state: 'starting' | 'ready' | 'stopped';
+    httpBaseUrl: string | null;
+  } {
+    const owner = this.t3;
+    const active = this.activeRuntime;
+    if (!owner || !active || owner.profileId !== active.descriptor.profileId)
+      return { state: 'stopped', httpBaseUrl: null };
+    if (owner.state === 'starting') return { state: 'starting', httpBaseUrl: null };
+    if (owner.state === 'ready')
+      return { state: 'ready', httpBaseUrl: owner.connection?.httpBaseUrl ?? null };
+    return { state: 'stopped', httpBaseUrl: null };
+  }
+
   private clearT3IdleTimer(): void {
     this.t3IdleGeneration += 1;
     if (this.t3IdleTimer) clearTimeout(this.t3IdleTimer);

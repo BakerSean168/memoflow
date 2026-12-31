@@ -53,8 +53,12 @@ export function resolveApplicationAccess(
       ? grants[applicationId]
       : undefined;
   const fresh = settings?.migration?.origin === 'new-identity';
+  const builtIn = Boolean(applicationId?.startsWith('t3:'));
+  // A stored built-in default (#1993) only fills the gap where no explicit
+  // grant exists; an explicit grant always wins so a default never raises it.
+  const defaultBuiltInMode = builtIn ? settings?.applicationAccess?.defaultBuiltInMode : undefined;
   const accessMode =
-    grant?.mode ?? (fresh ? (applicationId?.startsWith('t3:') ? 'auto' : 'read-only') : undefined);
+    grant?.mode ?? defaultBuiltInMode ?? (fresh ? (builtIn ? 'auto' : 'read-only') : undefined);
   const agentPreset =
     settings && Object.prototype.hasOwnProperty.call(settings.agentPresets, agentId)
       ? settings.agentPresets[agentId]

@@ -32,6 +32,12 @@ import {
   LocalMcpClientSchema,
   LocalMcpClientCredentialSchema,
   LocalMcpEndpointSchema,
+  LocalMcpServiceSettingsSchema,
+  LocalMcpServiceStateSchema,
+  LocalApplicationAccessOverviewSchema,
+  PermissionAuditRecordSchema,
+  type LocalApplicationAccessOverview,
+  type PermissionAuditRecord,
   LocalGatewayAuditRecordSchema,
   WslDiscoveryResultSchema,
   type WslDiscoveryResult,
@@ -39,6 +45,8 @@ import {
   type LocalMcpClientCreate,
   type LocalMcpClientCredential,
   type LocalMcpEndpoint,
+  type LocalMcpServiceSettings,
+  type LocalMcpServiceState,
   type LocalGatewayAuditRecord,
 } from '@memoflow/ai-contracts';
 import { AIChannels, AIStreamChannels } from '@memoflow/desktop-contracts';
@@ -118,6 +126,14 @@ export interface LocalAgentClient {
   revokeMcpClient(id: string): Promise<LocalMcpClient>;
   /** Loopback endpoint of the current Profile MCP host; null when unavailable. */
   getMcpEndpoint(): Promise<LocalMcpEndpoint | null>;
+  /** Real MCP service state and the external business access switch (#1993). */
+  getMcpServiceState(): Promise<LocalMcpServiceState>;
+  /** Toggle whether outside MCP sessions may use business tools in this Profile. */
+  setMcpServiceSettings(settings: LocalMcpServiceSettings): Promise<LocalMcpServiceState>;
+  /** Connected applications with their real effective access mode (#1993). */
+  getAccessOverview(): Promise<LocalApplicationAccessOverview>;
+  /** Permission audit rows for the activity log, newest first (#1993). */
+  listPermissionAudit(limit?: number): Promise<PermissionAuditRecord[]>;
   /** Most recent local MCP tool-call audit rows for the current Profile. */
   callOwnerDraftTool(
     input: Extract<LocalAgentClientCommand, { action: 'owner_draft_tool' }>,
@@ -226,6 +242,22 @@ export function createLocalAgentIpcClient(ipc: IResultIpcClient): LocalAgentClie
       invoke({ action: 'create_mcp_client', client }, LocalMcpClientCredentialSchema),
     revokeMcpClient: (id) => invoke({ action: 'revoke_mcp_client', id }, LocalMcpClientSchema),
     getMcpEndpoint: () => invoke({ action: 'mcp_endpoint' }, LocalMcpEndpointSchema.nullable()),
+    getMcpServiceState: () => invoke({ action: 'mcp_service_state' }, LocalMcpServiceStateSchema),
+    setMcpServiceSettings: (settings) =>
+      invoke(
+        {
+          action: 'set_mcp_service_settings',
+          settings: LocalMcpServiceSettingsSchema.parse(settings),
+        },
+        LocalMcpServiceStateSchema,
+      ),
+    getAccessOverview: () =>
+      invoke({ action: 'access_overview' }, LocalApplicationAccessOverviewSchema),
+    listPermissionAudit: (limit) =>
+      invoke(
+        { action: 'permission_audit', ...(limit === undefined ? {} : { limit }) },
+        z.array(PermissionAuditRecordSchema).max(200),
+      ),
     callOwnerDraftTool: (input) => invoke(input, z.unknown()),
     listGatewayAudit: (limit) =>
       invoke(

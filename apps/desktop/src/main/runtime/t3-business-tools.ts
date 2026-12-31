@@ -54,6 +54,13 @@ type Dependencies = Pick<
   taskPlanDelete?: DeleteTaskPlanFn;
   /** Owner seam for the high-risk archived-Goal delete; absent means no delete tool. */
   goalDelete?: DeleteGoalFn;
+  /**
+   * Whether outside MCP sessions may use business tools for this Profile. The
+   * switch lives in the trusted settings channel (`externalBusinessAllowed`),
+   * read on every call so turning it off blocks existing sessions immediately
+   * while built-in T3 threads keep working.
+   */
+  externalBusinessAllowed?: () => Promise<boolean>;
 };
 
 // An unknown or missing host mode only permits reads. The host cannot grant business access.
@@ -158,10 +165,15 @@ export function createT3BusinessTools(deps: Dependencies) {
   const reads = createLocalAgentOwnerReadPorts(db, time, domains);
   const permissions = new PermissionLocalRepository(db);
 
+  function externalBusinessAllowed() {
+    return deps.externalBusinessAllowed?.() ?? Promise.resolve(true);
+  }
+
   // Discovery only. Individual calls always evaluate the live policy and rules again.
   async function visibility(identity: CallerIdentity) {
     if (!deps.isActive() || !identityId || !(identity.client?.sessionId || identity.agentId))
       return 'none';
+    if (identity.client && !(await externalBusinessAllowed())) return 'none';
     const settings = await permissions.getSettings(identityId);
     const { grant, accessMode, agentPreset } = resolveApplicationAccess(settings, {
       applicationId: applicationKey(identity),
@@ -415,6 +427,21 @@ export function createT3BusinessTools(deps: Dependencies) {
     return { tools, check, canWrite };
   }
 
+  /**
+   * Read-only inventory of the tools this Profile's business layer would publish,
+   * used by the Apps & Permissions settings read model to describe an external
+   * session's effective reach. Never executes a tool and never exposes inputs.
+   */
+  function inventory() {
+    const { tools } = bind();
+    return Array.from(tools, ([name, tool]) => ({
+      name,
+      description: tool.description,
+      readOnly: tool.readOnly,
+      threadOnly: tool.threadOnly === true,
+    }));
+  }
+
   const definitions = Array.from(bind().tools, ([name, tool]) => ({
     name,
     // The hosted description points agents to a planning workflow outside this toolkit.
@@ -435,6 +462,8 @@ export function createT3BusinessTools(deps: Dependencies) {
     const tool = tools.get(name);
     if (!tool) throw new GatewayReadError('FORBIDDEN');
     if (caller.client && tool.threadOnly) throw new GatewayReadError('FORBIDDEN');
+    if (caller.client && !(await externalBusinessAllowed()))
+      throw new GatewayReadError('FORBIDDEN');
     if (!canWrite && !tool.readOnly) throw new GatewayReadError('INSUFFICIENT_SCOPE');
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) throw new GatewayReadError('VALIDATION_ERROR');
@@ -451,7 +480,7 @@ export function createT3BusinessTools(deps: Dependencies) {
     if (!output.success) throw new GatewayReadError('INTERNAL_ERROR');
     return output.data as Record<string, unknown>;
   }
-  return { definitions, visibility, invoke };
+  return { definitions, visibility, invoke, inventory };
 }
 
 export type T3BusinessTools = ReturnType<typeof createT3BusinessTools>;

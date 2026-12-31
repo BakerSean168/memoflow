@@ -110,6 +110,8 @@ import { PluginLocalToolProviderRegistry } from '../plugins/plugin-local-tool-pr
 import { PluginToolRegistry } from '../plugins/plugin-tool-registry';
 import { composeRepository } from './compose-repository';
 import { DesktopAnalyticsReadAdapter } from '../modules/ai/desktop-analytics-read.adapter';
+import { createAccessPermissionsElectronModule } from '../profile/access-permissions.electron-module';
+import { LocalExternalBusinessAccessSwitch } from '../security/access-settings';
 import { DesktopActivityAIReadAdapter } from '../modules/ai/desktop-activity-read.adapter';
 import { DesktopPlannerAIReadAdapter } from '../modules/ai/planner-read.adapter';
 import { DesktopNotificationAIReadAdapter } from '../modules/ai/notification-read.adapter';
@@ -883,6 +885,11 @@ export async function registerBusinessModules(
         // the owner rejects a Goal that is not archived and rechecks the version.
         goalDelete: (goalId, identityId, expectedVersion) =>
           goalComposed.applicationPort.permanentlyDeleteGoal(goalId, identityId, expectedVersion),
+        // #1993: the Apps & Permissions "MCP service" switch. Read on every call
+        // so turning it off blocks existing outside sessions immediately while
+        // built-in T3 threads keep working.
+        externalBusinessAllowed: () =>
+          new LocalExternalBusinessAccessSwitch(db).isAllowed(profileIdentityId),
       });
     },
     onFirstUse: ({ name, durationMs }) =>
@@ -986,6 +993,13 @@ export async function registerBusinessModules(
   });
 
   const repositoryElectronModule = composeRepository({ localVaultPort: localVaultRuntime });
+  const accessPermissionsElectronModule = createAccessPermissionsElectronModule({
+    readT3Service: () =>
+      mainRuntime()?.profileRuntimeManager.getT3ServiceSnapshot() ?? {
+        state: 'stopped',
+        httpBaseUrl: null,
+      },
+  });
 
   // The Profile owns local services; windows only present the active runtime.
   mainRuntime()?.profileRuntimeManager.setScheduleRuntimeController(
@@ -1013,6 +1027,7 @@ export async function registerBusinessModules(
     .register(focusWindowElectronModule)
     .register(aiComposed.module)
     .register(businessToolsModule)
+    .register(accessPermissionsElectronModule)
     .register(pluginComposed.module)
     .register(repositoryElectronModule);
 

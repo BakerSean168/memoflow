@@ -126,11 +126,14 @@ export {
   resolveApplicationAccess,
   migrateLegacyPermissions,
   selectApplicationAccess,
+  selectDefaultBuiltInAccess,
   PermissionLocalRepository,
   PermissionPrismaRepository,
   PermissionPowerSyncRepository,
   permissionOperationForTool,
   goalPanelSubmitOperationId,
+  PermissionRevisionConflictError,
+  PermissionStorageInvalidError,
 } from './server/permissions';
 export { createAiBusinessDataPresence } from './server/infrastructure/business-data-presence';
 

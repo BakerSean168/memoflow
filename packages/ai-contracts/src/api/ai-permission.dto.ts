@@ -7,6 +7,13 @@ export type BusinessImpact = 'read' | 'standard' | 'sensitive';
 const ApplicationAccessSchema = z
   .object({
     version: z.literal(1),
+    /**
+     * Default tier for built-in applications (`t3:*`) that have no explicit
+     * grant (#1993). Only the settings channel writes it; an explicit grant
+     * always wins, so a stored default never raises an existing grant. Absent
+     * keeps the #1991 resolution (fresh identity → auto, otherwise legacy).
+     */
+    defaultBuiltInMode: BusinessAccessModeSchema.optional(),
     grants: z.record(
       z.string().min(1),
       z
@@ -142,6 +149,33 @@ export const PermissionCommandSchema = z.discriminatedUnion('action', [
       action: z.literal('conversation'),
       conversationId: z.string().min(1),
       preset: PermissionPresetSchema.nullable(),
+    })
+    .strict(),
+  /**
+   * Set or revoke one application's access mode through the trusted settings
+   * channel (#1993). `mode` is the three-tier business access mode; `null`
+   * revokes the grant. `expectedRevision` enforces optimistic concurrency so a
+   * stale client never silently overwrites a concurrent selection. The host
+   * adapts this to `selectApplicationAccess`, keeping a single policy source.
+   */
+  z
+    .object({
+      action: z.literal('application_access'),
+      applicationId: z.string().min(1).max(200),
+      mode: BusinessAccessModeSchema.nullable(),
+      expectedRevision: z.number().int().positive(),
+    })
+    .strict(),
+  /**
+   * Select the default tier for built-in applications (`t3:*`) without an
+   * explicit grant (#1993). Same optimistic concurrency as an application
+   * grant; an existing explicit grant is never changed by this command.
+   */
+  z
+    .object({
+      action: z.literal('default_access'),
+      mode: BusinessAccessModeSchema,
+      expectedRevision: z.number().int().positive(),
     })
     .strict(),
 ]);
