@@ -1,20 +1,16 @@
-import {
-  goalPlanToolDescriptors,
-  type GatewayGoalPlanToolName,
-} from '../goal-plan-tool-descriptors';
 import { registerGoalPlanTools } from './register-goal-plan-tools';
 import { registerWorkflowGuides } from './register-workflow-guides';
-import { MEMOFLOW_WORKFLOW_INSTRUCTIONS, workflowGuideToolDescriptor } from '../workflow-guides';
+import { MEMOFLOW_WORKFLOW_INSTRUCTIONS } from '../workflow-guides';
 import { registerWriteTools } from './register-write-tools';
 import { createHash } from 'node:crypto';
-import { writeToolDescriptors, type GatewayWriteToolName } from '../write-tool-descriptors';
-import {
-  assistedToolDescriptors,
-  type GatewayAssistedToolName,
-} from '../assisted-tool-descriptors';
 import type { GatewayAssistedPort, GatewayWritePort } from '../ports';
 import { registerReadTools, type ReadToolCall } from './register-read-tools';
-import { readToolDescriptors, type GatewayReadToolName } from '../read-tool-descriptors';
+import {
+  gatewayToolAccess,
+  gatewayToolNames,
+  isGatewayTool,
+  isGatewayWriteEffect,
+} from '../tool-scope';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { ExecutionContext, RequestContext } from '@memoflow/transport-contracts';
@@ -59,38 +55,69 @@ interface Options {
   readonly diagnose?: (event: GatewayDiagnostic) => void;
   readonly consumeOwnerQuota: (identityId: string) => Promise<boolean>;
 }
-const toolDescriptors = {
-  ...goalPlanToolDescriptors,
-  workflow_guide_get: workflowGuideToolDescriptor,
-  ...readToolDescriptors,
-  ...writeToolDescriptors,
-  ...assistedToolDescriptors,
-};
-type ToolName =
-  | GatewayReadToolName
-  | GatewayWriteToolName
-  | GatewayAssistedToolName
-  | GatewayGoalPlanToolName
-  | 'workflow_guide_get';
-function isToolName(name: string): name is ToolName {
-  return Object.prototype.hasOwnProperty.call(toolDescriptors, name);
+/** Required scope metadata for the auth challenge, or a conservative default. */
+function challengeScope(name: string): string {
+  return (isGatewayTool(name) && gatewayToolAccess(name)?.scope) || 'goals:read tasks:read ai:read';
 }
-function isWriteToolName(name: string): name is GatewayWriteToolName {
-  return Object.prototype.hasOwnProperty.call(writeToolDescriptors, name);
+/** Effect class used by the write recheck and audit log. */
+function toolEffectIsWrite(name: string): boolean {
+  const access = isGatewayTool(name) ? gatewayToolAccess(name) : undefined;
+  return access !== undefined && isGatewayWriteEffect(access.effect);
 }
-function isAssistedToolName(name: string): name is GatewayAssistedToolName {
-  return Object.prototype.hasOwnProperty.call(assistedToolDescriptors, name);
-}
-/** Routine writes publish only when the host bound that owner operation. */
-const ROUTINE_WRITE_METHODS: Readonly<
-  Partial<Record<GatewayWriteToolName, keyof GatewayWritePort>>
-> = {
+/**
+ * Routine writes publish only when the host bound that owner operation. The
+ * catalog owns scope/effect; this owns the port binding gate for routine
+ * writes whose port is optional on {@link GatewayWritePort}.
+ */
+const ROUTINE_WRITE_METHODS: Readonly<Record<string, keyof GatewayWritePort>> = {
   routine_create: 'routineCreate',
   routine_update: 'routineUpdate',
   routine_delete: 'routineDelete',
   routine_pause: 'routinePause',
   routine_override: 'routineOverride',
 };
+
+/**
+ * Whether the host has bound whatever owner port a tool needs. Scope and
+ * effect come from the shared catalog; this only answers "can this deployment
+ * serve the tool at all". Retired assisted tools are never available.
+ */
+function isHostedToolAvailable(name: string, options: Options, mayWrite: boolean): boolean {
+  if (!isGatewayTool(name)) return false;
+  const access = gatewayToolAccess(name);
+  if (!access || access.effect === 'assisted') return false;
+  const writeEffect = isGatewayWriteEffect(access.effect);
+  if (writeEffect && (!options.writes || !mayWrite)) return false;
+  const routineWrite = ROUTINE_WRITE_METHODS[name];
+  if (routineWrite && !options.writes?.[routineWrite]) return false;
+  if (!writeEffect) {
+    if (name.startsWith('task_') && !options.tasks) return false;
+    if (name.startsWith('label_') && !options.labels) return false;
+    if (name.startsWith('ai_conversation_') && !options.assistantConversation) return false;
+    if (name.startsWith('ai_agent_') && !options.agents) return false;
+    if (name.startsWith('routine_') && !options.routines) return false;
+    if (name.startsWith('notification_') && !options.notifications) return false;
+    if (name.startsWith('schedule_') && !options.schedules) return false;
+  }
+  if (name === 'goal_plan_apply' && !options.writes) return false;
+  return true;
+}
+
+/**
+ * The one admission decision shared by discovery, direct calls, plan steps and
+ * the write recheck: a tool is served only when the host bound its port and the
+ * credential carries its required scope.
+ */
+function isToolAdmitted(
+  name: string,
+  options: Options,
+  scopes: readonly string[],
+  mayWrite: boolean,
+): boolean {
+  if (!isHostedToolAvailable(name, options, mayWrite)) return false;
+  const access = gatewayToolAccess(name);
+  return !access?.scope || scopes.includes(access.scope);
+}
 const MAX_BYTES = 256 * 1024;
 class ControlledError extends GatewayReadError {}
 async function boundedBody(
@@ -177,7 +204,7 @@ export function createReadGateway(options: Options) {
               'Cache-Control': 'no-store',
               ...(options.resourceMetadataUrl && (status === 401 || code === 'INSUFFICIENT_SCOPE')
                 ? {
-                    'WWW-Authenticate': `Bearer resource_metadata="${options.resourceMetadataUrl}"${code === 'INSUFFICIENT_SCOPE' ? ', error="insufficient_scope", scope="' + (tool !== 'transport' && isToolName(tool) ? toolDescriptors[tool].requiredScope : 'goals:read tasks:read ai:read') + '"' : ''}`,
+                    'WWW-Authenticate': `Bearer resource_metadata="${options.resourceMetadataUrl}"${code === 'INSUFFICIENT_SCOPE' ? ', error="insufficient_scope", scope="' + challengeScope(tool) + '"' : ''}`,
                   }
                 : {}),
               ...(status === 429 ? { 'Retry-After': '60' } : {}),
@@ -217,28 +244,13 @@ export function createReadGateway(options: Options) {
             .digest('hex');
         const oauthWrites = options.oauthWrites === true && principal.credentialType === 'oauth';
         const mayWrite = principal.credentialType === 'pat' || oauthWrites;
-        if (
-          !principal.scopes.some(
-            (scope) =>
-              scope === 'goals:read' ||
-              scope === 'tasks:read' ||
-              scope === 'labels:read' ||
-              scope === 'notifications:read' ||
-              scope === 'ai:read' ||
-              scope === 'routines:read' ||
-              scope === 'schedules:read' ||
-              scope === 'relations:read' ||
-              ((options.writes || options.assisted) &&
-                mayWrite &&
-                (scope === 'relations:write' ||
-                  scope === 'goals:write' ||
-                  scope === 'tasks:write' ||
-                  scope === 'routines:write' ||
-                  scope === 'notifications:write' ||
-                  scope === 'schedules:write')),
-          )
-        )
-          return reject(403, 'INSUFFICIENT_SCOPE');
+        // Admission requires at least one served tool for this principal.
+        // The catalog decides which tools exist and their scopes; here we only
+        // prove the credential can reach the surface at all.
+        const admittedAnyTool = gatewayToolNames().some((name) =>
+          isToolAdmitted(name, options, principal.scopes, mayWrite),
+        );
+        if (!admittedAnyTool) return reject(403, 'INSUFFICIENT_SCOPE');
         scopeDecision = 'allowed';
         if (!(await within(() => options.consumeOwnerQuota(principal.identityId), signal)))
           return reject(429, 'RATE_LIMITED');
@@ -265,68 +277,19 @@ export function createReadGateway(options: Options) {
           if (probe.success) {
             invocation = true;
             const name = probe.data.params.name;
-            if (isToolName(name)) {
+            if (isGatewayTool(name)) {
               tool = name;
-              const requiredScope = toolDescriptors[name].requiredScope;
-              if (requiredScope && !principal.scopes.includes(requiredScope)) {
+              const access = gatewayToolAccess(name)!;
+              // Catalog scope first: a missing scope is a stable 403 with a
+              // challenge, regardless of host binding.
+              if (access.scope && !principal.scopes.includes(access.scope)) {
                 scopeDecision = 'denied';
                 return reject(403, 'INSUFFICIENT_SCOPE');
               }
-              if (
-                ((isWriteToolName(name) || name === 'goal_plan_apply') && !options.writes) ||
-                isAssistedToolName(name) ||
-                // Scope already gated this call; the switch hides write tools
-                // from OAuth credentials when EAG_OAUTH_WRITE_ENABLED=0.
-                ((isWriteToolName(name) ||
-                  isAssistedToolName(name) ||
-                  name === 'goal_plan_apply') &&
-                  !mayWrite)
-              ) {
-                scopeDecision = 'denied';
-                return reject(404, 'DISABLED');
-              }
-              const routineWrite = ROUTINE_WRITE_METHODS[name as GatewayWriteToolName];
-              if (routineWrite && !options.writes?.[routineWrite]) {
-                scopeDecision = 'denied';
-                return reject(404, 'DISABLED');
-              }
-              if (isAssistedToolName(name) && (!options.assisted || !mayWrite)) {
-                scopeDecision = 'denied';
-                return reject(404, 'DISABLED');
-              }
-              if (!isWriteToolName(name) && name.startsWith('task_') && !options.tasks) {
-                scopeDecision = 'denied';
-                return reject(404, 'DISABLED');
-              }
-              if (!isWriteToolName(name) && name.startsWith('label_') && !options.labels) {
-                scopeDecision = 'denied';
-                return reject(404, 'DISABLED');
-              }
-              if (
-                !isWriteToolName(name) &&
-                name.startsWith('ai_conversation_') &&
-                !options.assistantConversation
-              ) {
-                scopeDecision = 'denied';
-                return reject(404, 'DISABLED');
-              }
-              if (!isWriteToolName(name) && name.startsWith('ai_agent_') && !options.agents) {
-                scopeDecision = 'denied';
-                return reject(404, 'DISABLED');
-              }
-              if (!isWriteToolName(name) && name.startsWith('routine_') && !options.routines) {
-                scopeDecision = 'denied';
-                return reject(404, 'DISABLED');
-              }
-              if (
-                !isWriteToolName(name) &&
-                name.startsWith('notification_') &&
-                !options.notifications
-              ) {
-                scopeDecision = 'denied';
-                return reject(404, 'DISABLED');
-              }
-              if (!isWriteToolName(name) && name.startsWith('schedule_') && !options.schedules) {
+              // Then host binding and credential lane: a tool this deployment
+              // cannot serve (retired, unbound port, OAuth writes off) is 404,
+              // matching discovery so a hidden tool never executes.
+              if (!isHostedToolAvailable(name, options, mayWrite)) {
                 scopeDecision = 'denied';
                 return reject(404, 'DISABLED');
               }
@@ -349,8 +312,8 @@ export function createReadGateway(options: Options) {
           try {
             // Writes revalidate in the write authority immediately before the
             // receipt transaction; doing it twice would open two pool
-            // connections back-to-back for the same call.
-            if (!isWriteToolName(name) && !isAssistedToolName(name)) {
+            // connections back-to-back for the same call. Reads recheck here.
+            if (!toolEffectIsWrite(name)) {
               const current = await within(
                 () => options.credentials.authenticate(auth, requestContext),
                 signal,
@@ -375,7 +338,7 @@ export function createReadGateway(options: Options) {
             const serialized = JSON.stringify(result);
             if (Buffer.byteLength(serialized) > MAX_BYTES)
               throw new ControlledError('RESPONSE_TOO_LARGE');
-            if (isWriteToolName(name) && result && typeof result === 'object') {
+            if (toolEffectIsWrite(name) && result && typeof result === 'object') {
               if ('receiptId' in result && typeof result.receiptId === 'string')
                 receiptId = result.receiptId;
               if ('replayed' in result && typeof result.replayed === 'boolean')
@@ -386,7 +349,9 @@ export function createReadGateway(options: Options) {
               content: [
                 {
                   type: 'text' as const,
-                  text: isWriteToolName(name) ? 'Owned write completed.' : 'Owned read completed.',
+                  text: toolEffectIsWrite(name)
+                    ? 'Owned write completed.'
+                    : 'Owned read completed.',
                 },
               ],
               structuredContent: result as Record<string, unknown>,
@@ -403,7 +368,7 @@ export function createReadGateway(options: Options) {
                   type: 'text' as const,
                   text:
                     outcome === 'PERMISSION_DENIED'
-                      ? `PERMISSION_DENIED: ${error instanceof GatewayPermissionDeniedError && error.decision === 'ask' ? '此操作需要批准 / This operation requires approval.' : '此操作已被禁止 / This operation is prohibited.'} 请在 MemoFlow 设置 → AI 权限里授权。Authorize this operation in MemoFlow Settings → AI Permissions.`
+                      ? `PERMISSION_DENIED: ${error instanceof GatewayPermissionDeniedError && error.decision === 'ask' ? '此操作需要批准 / This operation requires approval.' : '此操作已被禁止 / This operation is prohibited.'} 请在 MemoFlow 设置 → 应用与访问权限里授权。Authorize this operation in MemoFlow Settings → Apps & Permissions.`
                       : outcome,
                 },
               ],
@@ -416,10 +381,25 @@ export function createReadGateway(options: Options) {
               { name: 'memoflow-agent-gateway', version: '0.1.0' },
               { capabilities: { tools: {} }, instructions: MEMOFLOW_WORKFLOW_INSTRUCTIONS },
             );
+            // One admission filter backs both discovery and direct calls: a
+            // tool registers (and therefore is advertised) only when the host
+            // bound its port and the credential carries its required scope.
+            const admissions: Pick<McpServer, 'registerTool'> = {
+              registerTool: ((
+                name: string,
+                ...rest: Parameters<McpServer['registerTool']>[1][]
+              ) => {
+                if (!isToolAdmitted(name, options, principal.scopes, mayWrite)) return undefined;
+                return (server.registerTool as (n: string, ...args: unknown[]) => unknown)(
+                  name,
+                  ...rest,
+                );
+              }) as unknown as McpServer['registerTool'],
+            };
             await registerWorkflowGuides(server, () => {
               outcome = 'OK';
             });
-            registerReadTools(server, options, context, budget, principal.scopes, call);
+            registerReadTools(admissions, options, context, budget, call);
             const authority: import('../ports').GatewayWriteAuthority = {
               connectionId: principal.credentialId,
               credentialType: principal.credentialType,
@@ -431,7 +411,7 @@ export function createReadGateway(options: Options) {
                   () => options.credentials.authenticate(auth, requestContext),
                   signal,
                 );
-                const required = isToolName(tool) ? toolDescriptors[tool].requiredScope : undefined;
+                const required = isGatewayTool(tool) ? gatewayToolAccess(tool)?.scope : undefined;
                 if (
                   !current ||
                   current.identityId !== principal.identityId ||
@@ -445,16 +425,9 @@ export function createReadGateway(options: Options) {
               },
             };
             if (options.writes && mayWrite)
-              registerWriteTools(
-                server,
-                options.writes,
-                context,
-                principal.scopes,
-                authority,
-                call,
-              );
+              registerWriteTools(admissions, options.writes, context, authority, call);
             registerGoalPlanTools(
-              server,
+              admissions,
               options.writes && mayWrite
                 ? {
                     writes: options.writes,
@@ -519,10 +492,7 @@ export function createReadGateway(options: Options) {
         try {
           options.audit({
             version: '1',
-            effect:
-              isWriteToolName(tool) || isAssistedToolName(tool) || tool === 'goal_plan_apply'
-                ? 'write'
-                : 'read',
+            effect: toolEffectIsWrite(tool) ? 'write' : 'read',
             receiptId,
             replayed,
             scopeDecision,

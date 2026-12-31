@@ -78,7 +78,6 @@ export const routineNotificationToolNames = [
   'notification_preferences_update',
 ] as const;
 
-const readScopes: readonly string[] = ['routines:read', 'notifications:read'];
 const writeScopes: readonly string[] = ['routines:write', 'notifications:write'];
 const allowedScopes = new Set<string>(routineNotificationToolScopes);
 
@@ -327,28 +326,14 @@ export function createT3RoutineNotificationTools(options: T3RoutineNotificationT
       registrations,
       {
         cursorSecret,
-        // This module exposes no Goal tools. The shared registration needs a
-        // port value; any Goal lookup is rejected before touching the owner.
-        goals: {
-          getGoal: () => Promise.reject(new GatewayReadError('FORBIDDEN')),
-          searchGoalPage: () => Promise.reject(new GatewayReadError('FORBIDDEN')),
-        },
         routines: routinePort,
         notifications: notificationRead,
       },
       context,
       { deadlineAt: context.deadlineAt, signal },
-      readScopes,
       readCall,
     );
-    registerWriteTools(
-      registrations,
-      writes as GatewayWritePort,
-      context,
-      writeScopes,
-      writeAuthority,
-      writeCall,
-    );
+    registerWriteTools(registrations, writes, context, writeAuthority, writeCall);
     return { tools, check };
   }
 

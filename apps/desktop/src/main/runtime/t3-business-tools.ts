@@ -334,7 +334,6 @@ export function createT3BusinessTools(deps: Dependencies) {
       },
       context,
       { deadlineAt: context.deadlineAt, signal },
-      readScopes,
       createLocalReadCall(context),
     );
     registerT3ReadOverviews(registrations, context, reads, db, time);
@@ -347,7 +346,7 @@ export function createT3BusinessTools(deps: Dependencies) {
       context,
     });
     const writeCall = createLocalWriteCall(context);
-    registerWriteTools(registrations, writes, context, writeScopes, writeAuthority, writeCall);
+    registerWriteTools(registrations, writes, context, writeAuthority, writeCall);
     // Whole-plan apply reuses the very same owner write ports and per-step
     // authorization as the primitive tools; only the composition is shared.
     registerGoalPlanTools(registrations, {

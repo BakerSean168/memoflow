@@ -162,10 +162,10 @@ function projectGoal(goal: GoalClientDTO) {
 }
 /** Shared native MCP definitions; each host retains authentication, deadlines and audit. */
 export function registerReadTools(
-  server: McpServer,
+  server: Pick<McpServer, 'registerTool'>,
   options: {
     cursorSecret: string;
-    goals: GoalReadPort;
+    goals?: GoalReadPort;
     tasks?: TaskReadPort;
     labels?: LabelReadPort;
     notifications?: NotificationReadPort;
@@ -177,7 +177,6 @@ export function registerReadTools(
   },
   context: ExecutionContext,
   budget: GatewayReadBudget,
-  scopes: readonly string[],
   call: ReadToolCall,
 ): void {
   const sign = (payload: string) =>
@@ -314,10 +313,11 @@ export function registerReadTools(
       throw new ControlledError('INVALID_CURSOR');
     }
   }
-  if (scopes.includes('goals:read')) {
+  if (options.goals) {
+    const goals = options.goals;
     server.registerTool('goal_get', readToolDescriptors.goal_get.definition, ({ id }) =>
-      call('goal_get', 'goals:read', async () => {
-        const goal = await options.goals.getGoal(id, context, budget);
+      call('goal_get', readToolDescriptors.goal_get.requiredScope, async () => {
+        const goal = await goals.getGoal(id, context, budget);
         if (!goal) throw new ControlledError('NOT_FOUND');
         return GoalGetOutputSchema.parse({ goal: projectGoal(goal) });
       }),
@@ -326,9 +326,9 @@ export function registerReadTools(
       'goal_search',
       readToolDescriptors.goal_search.definition,
       ({ query, limit, cursor }) =>
-        call('goal_search', 'goals:read', async () => {
+        call('goal_search', readToolDescriptors.goal_search.requiredScope, async () => {
           const after = cursor ? decodeCursor(cursor, context.identityId, query, limit) : undefined;
-          const page = await options.goals.searchGoalPage(
+          const page = await goals.searchGoalPage(
             { query, limit, ...(after ? { after } : {}) },
             context,
             budget,
@@ -361,10 +361,10 @@ export function registerReadTools(
         }),
     );
   }
-  if (options.tasks && scopes.includes('tasks:read')) {
+  if (options.tasks) {
     const tasks = options.tasks;
     server.registerTool('task_plan_get', readToolDescriptors.task_plan_get.definition, ({ id }) =>
-      call('task_plan_get', 'tasks:read', async () => {
+      call('task_plan_get', readToolDescriptors.task_plan_get.requiredScope, async () => {
         const plan = await tasks.getTaskPlan(id, context, budget);
         if (!plan) throw new ControlledError('NOT_FOUND');
         return TaskPlanGetOutputSchema.parse({ plan });
@@ -374,7 +374,7 @@ export function registerReadTools(
       'task_plan_search',
       readToolDescriptors.task_plan_search.definition,
       ({ query, limit, cursor }) =>
-        call('task_plan_search', 'tasks:read', async () => {
+        call('task_plan_search', readToolDescriptors.task_plan_search.requiredScope, async () => {
           const binding = JSON.stringify({ query, limit });
           const decoded = cursor
             ? decodeTaskCursor(cursor, context.identityId, 'task_plan_search', binding)
@@ -413,75 +413,83 @@ export function registerReadTools(
       'task_occurrence_get',
       readToolDescriptors.task_occurrence_get.definition,
       ({ id }) =>
-        call('task_occurrence_get', 'tasks:read', async () => {
-          const occurrence = await tasks.getTaskOccurrence(id, context, budget);
-          if (!occurrence) throw new ControlledError('NOT_FOUND');
-          return TaskOccurrenceGetOutputSchema.parse({ occurrence });
-        }),
+        call(
+          'task_occurrence_get',
+          readToolDescriptors.task_occurrence_get.requiredScope,
+          async () => {
+            const occurrence = await tasks.getTaskOccurrence(id, context, budget);
+            if (!occurrence) throw new ControlledError('NOT_FOUND');
+            return TaskOccurrenceGetOutputSchema.parse({ occurrence });
+          },
+        ),
     );
     server.registerTool(
       'task_occurrence_list',
       readToolDescriptors.task_occurrence_list.definition,
       ({ startDate, endDate, includeOverdueOpen, limit, cursor }) =>
-        call('task_occurrence_list', 'tasks:read', async () => {
-          const binding = JSON.stringify({
-            startDate,
-            endDate,
-            includeOverdueOpen,
-            limit,
-          });
-          const decoded = cursor
-            ? decodeTaskCursor(cursor, context.identityId, 'task_occurrence_list', binding)
-            : undefined;
-          if (decoded && (!decoded.timeZone || decoded.asOf === undefined))
-            throw new ControlledError('INVALID_CURSOR');
-          const page = await tasks.listTaskOccurrences(
-            {
+        call(
+          'task_occurrence_list',
+          readToolDescriptors.task_occurrence_list.requiredScope,
+          async () => {
+            const binding = JSON.stringify({
               startDate,
               endDate,
               includeOverdueOpen,
               limit,
-              ...(decoded
-                ? {
-                    after: TaskOccurrencePositionSchema.parse(decoded.after),
-                    timeZone: decoded.timeZone,
-                    asOf: decoded.asOf,
-                  }
-                : {}),
-            },
-            context,
-            budget,
-          );
-          const { items, truncated } = fitPage(page.items);
-          const hasMore = page.hasMore || truncated;
-          const last = items[items.length - 1];
-          const nextCursor =
-            hasMore && last
-              ? encodeTaskCursor({
-                  tool: 'task_occurrence_list',
-                  binding,
-                  identityId: context.identityId,
-                  after: { scheduleDate: last.scheduleSnapshot.date, id: last.id },
-                  timeZone: page.timeZone,
-                  asOf: page.asOf,
-                  expiresAt: Date.now() + 86400000,
-                })
-              : null;
-          return TaskOccurrenceListOutputSchema.parse({
-            items,
-            hasMore,
-            nextCursor,
-            timeZone: page.timeZone,
-            asOf: page.asOf,
-            ...(truncated ? { truncated: 'response-budget' } : {}),
-          });
-        }),
+            });
+            const decoded = cursor
+              ? decodeTaskCursor(cursor, context.identityId, 'task_occurrence_list', binding)
+              : undefined;
+            if (decoded && (!decoded.timeZone || decoded.asOf === undefined))
+              throw new ControlledError('INVALID_CURSOR');
+            const page = await tasks.listTaskOccurrences(
+              {
+                startDate,
+                endDate,
+                includeOverdueOpen,
+                limit,
+                ...(decoded
+                  ? {
+                      after: TaskOccurrencePositionSchema.parse(decoded.after),
+                      timeZone: decoded.timeZone,
+                      asOf: decoded.asOf,
+                    }
+                  : {}),
+              },
+              context,
+              budget,
+            );
+            const { items, truncated } = fitPage(page.items);
+            const hasMore = page.hasMore || truncated;
+            const last = items[items.length - 1];
+            const nextCursor =
+              hasMore && last
+                ? encodeTaskCursor({
+                    tool: 'task_occurrence_list',
+                    binding,
+                    identityId: context.identityId,
+                    after: { scheduleDate: last.scheduleSnapshot.date, id: last.id },
+                    timeZone: page.timeZone,
+                    asOf: page.asOf,
+                    expiresAt: Date.now() + 86400000,
+                  })
+                : null;
+            return TaskOccurrenceListOutputSchema.parse({
+              items,
+              hasMore,
+              nextCursor,
+              timeZone: page.timeZone,
+              asOf: page.asOf,
+              ...(truncated ? { truncated: 'response-budget' } : {}),
+            });
+          },
+        ),
     );
   }
-  if (options.routines && scopes.includes('routines:read')) {
+  if (options.routines) {
     const routines = options.routines;
     server.registerTool('routine_get', readToolDescriptors.routine_get.definition, ({ id }) =>
-      call('routine_get', 'routines:read', async () => {
+      call('routine_get', readToolDescriptors.routine_get.requiredScope, async () => {
         const snapshot = await routines.getConfigurationSnapshot(context.identityId, budget);
         const routine = snapshot.definitions.find((definition) => definition.id === id);
         if (!routine) throw new ControlledError('NOT_FOUND');
@@ -492,7 +500,7 @@ export function registerReadTools(
       'routine_list',
       readToolDescriptors.routine_list.definition,
       ({ query, limit, cursor }) =>
-        call('routine_list', 'routines:read', async () => {
+        call('routine_list', readToolDescriptors.routine_list.requiredScope, async () => {
           const binding = JSON.stringify({ query, limit });
           const offset = cursor
             ? decodeRoutineCursor(cursor, context.identityId, 'routine_list', binding)
@@ -533,7 +541,7 @@ export function registerReadTools(
       'routine_upcoming',
       readToolDescriptors.routine_upcoming.definition,
       ({ start, end, includeElapsed, limit, cursor }) =>
-        call('routine_upcoming', 'routines:read', async () => {
+        call('routine_upcoming', readToolDescriptors.routine_upcoming.requiredScope, async () => {
           const binding = JSON.stringify({ start, end, includeElapsed, limit });
           const offset = cursor
             ? decodeRoutineCursor(cursor, context.identityId, 'routine_upcoming', binding)
@@ -572,13 +580,13 @@ export function registerReadTools(
         }),
     );
   }
-  if (options.notifications && scopes.includes('notifications:read')) {
+  if (options.notifications) {
     const notifications = options.notifications;
     server.registerTool(
       'notification_get',
       readToolDescriptors.notification_get.definition,
       ({ id }) =>
-        call('notification_get', 'notifications:read', async () => {
+        call('notification_get', readToolDescriptors.notification_get.requiredScope, async () => {
           const notification = await notifications.getNotification(id, context, budget);
           if (!notification) throw new ControlledError('NOT_FOUND');
           return NotificationGetOutputSchema.parse({ notification });
@@ -588,7 +596,7 @@ export function registerReadTools(
       'notification_list',
       readToolDescriptors.notification_list.definition,
       (input) =>
-        call('notification_list', 'notifications:read', async () => {
+        call('notification_list', readToolDescriptors.notification_list.requiredScope, async () => {
           const page = await notifications.listNotifications(
             {
               archiveState: input.archiveState,
@@ -617,27 +625,33 @@ export function registerReadTools(
       'notification_unread_count',
       readToolDescriptors.notification_unread_count.definition,
       () =>
-        call('notification_unread_count', 'notifications:read', async () =>
-          NotificationUnreadCountOutputSchema.parse({
-            count: await notifications.getUnreadCount(context, budget),
-          }),
+        call(
+          'notification_unread_count',
+          readToolDescriptors.notification_unread_count.requiredScope,
+          async () =>
+            NotificationUnreadCountOutputSchema.parse({
+              count: await notifications.getUnreadCount(context, budget),
+            }),
         ),
     );
     server.registerTool(
       'notification_preferences_get',
       readToolDescriptors.notification_preferences_get.definition,
       () =>
-        call('notification_preferences_get', 'notifications:read', async () =>
-          NotificationPreferencesOutputSchema.parse(
-            await notifications.getPreferences(context, budget),
-          ),
+        call(
+          'notification_preferences_get',
+          readToolDescriptors.notification_preferences_get.requiredScope,
+          async () =>
+            NotificationPreferencesOutputSchema.parse(
+              await notifications.getPreferences(context, budget),
+            ),
         ),
     );
   }
-  if (options.schedules && scopes.includes('schedules:read')) {
+  if (options.schedules) {
     const schedules = options.schedules;
     server.registerTool('schedule_get', readToolDescriptors.schedule_get.definition, ({ id }) =>
-      call('schedule_get', 'schedules:read', async () => {
+      call('schedule_get', readToolDescriptors.schedule_get.requiredScope, async () => {
         const schedule = await schedules.getSchedule(id, context, budget);
         if (!schedule) throw new ControlledError('NOT_FOUND');
         return ScheduleGetOutputSchema.parse({ schedule });
@@ -647,7 +661,7 @@ export function registerReadTools(
       'schedule_list',
       readToolDescriptors.schedule_list.definition,
       ({ startTime, endTime, limit, cursor }) =>
-        call('schedule_list', 'schedules:read', async () => {
+        call('schedule_list', readToolDescriptors.schedule_list.requiredScope, async () => {
           const binding = JSON.stringify({ startTime, endTime, limit });
           const offset = cursor
             ? decodeRoutineCursor(cursor, context.identityId, 'schedule_list', binding)
@@ -678,52 +692,61 @@ export function registerReadTools(
         }),
     );
   }
-  if (options.assistantConversation && scopes.includes('ai:read')) {
+  if (options.assistantConversation) {
     const conversations = options.assistantConversation;
     server.registerTool(
       'ai_conversation_list',
       readToolDescriptors.ai_conversation_list.definition,
       ({ page, pageSize, status }) =>
-        call('ai_conversation_list', 'ai:read', async () =>
-          AiConversationListOutputSchema.parse(
-            unwrap(
-              await conversations.listConversations(context, {
-                page,
-                pageSize,
-                ...(status ? { status } : {}),
-              }),
+        call(
+          'ai_conversation_list',
+          readToolDescriptors.ai_conversation_list.requiredScope,
+          async () =>
+            AiConversationListOutputSchema.parse(
+              unwrap(
+                await conversations.listConversations(context, {
+                  page,
+                  pageSize,
+                  ...(status ? { status } : {}),
+                }),
+              ),
             ),
-          ),
         ),
     );
     server.registerTool(
       'ai_conversation_get',
       readToolDescriptors.ai_conversation_get.definition,
       ({ id }) =>
-        call('ai_conversation_get', 'ai:read', async () =>
-          AiConversationTranscriptOutputSchema.parse(
-            unwrap(await conversations.readConversation(context, id)),
-          ),
+        call(
+          'ai_conversation_get',
+          readToolDescriptors.ai_conversation_get.requiredScope,
+          async () =>
+            AiConversationTranscriptOutputSchema.parse(
+              unwrap(await conversations.readConversation(context, id)),
+            ),
         ),
     );
     server.registerTool(
       'ai_conversation_transcript',
       readToolDescriptors.ai_conversation_transcript.definition,
       ({ id, page, pageSize }) =>
-        call('ai_conversation_transcript', 'ai:read', async () =>
-          AiConversationTranscriptOutputSchema.parse(
-            unwrap(await conversations.readConversation(context, id, { page, pageSize })),
-          ),
+        call(
+          'ai_conversation_transcript',
+          readToolDescriptors.ai_conversation_transcript.requiredScope,
+          async () =>
+            AiConversationTranscriptOutputSchema.parse(
+              unwrap(await conversations.readConversation(context, id, { page, pageSize })),
+            ),
         ),
     );
   }
-  if (options.agents && scopes.includes('ai:read')) {
+  if (options.agents) {
     const agents = options.agents;
     server.registerTool(
       'ai_agent_list',
       readToolDescriptors.ai_agent_list.definition,
       ({ limit }) =>
-        call('ai_agent_list', 'ai:read', async () => {
+        call('ai_agent_list', readToolDescriptors.ai_agent_list.requiredScope, async () => {
           const owned = await agents.list(context);
           const items = owned.slice(0, limit).map(projectAgent);
           return AiAgentListOutputSchema.parse({
@@ -736,19 +759,19 @@ export function registerReadTools(
       'ai_agent_get',
       readToolDescriptors.ai_agent_get.definition,
       ({ instanceId }) =>
-        call('ai_agent_get', 'ai:read', async () => {
+        call('ai_agent_get', readToolDescriptors.ai_agent_get.requiredScope, async () => {
           const agent = await agents.get(instanceId, context);
           if (!agent) throw new ControlledError('NOT_FOUND');
           return AiAgentGetOutputSchema.parse({ agent: projectAgent(agent) });
         }),
     );
   }
-  if (options.labels && scopes.includes('labels:read')) {
+  if (options.labels) {
     server.registerTool(
       'label_list',
       readToolDescriptors.label_list.definition,
       ({ search, limit }) =>
-        call('label_list', 'labels:read', async () => {
+        call('label_list', readToolDescriptors.label_list.requiredScope, async () => {
           const items = await options.labels!.list({ search, limit }, context, budget);
           const { items: fitted } = fitPage(items);
           return LabelListOutputSchema.parse({
@@ -760,67 +783,75 @@ export function registerReadTools(
       'label_resolve_names',
       readToolDescriptors.label_resolve_names.definition,
       ({ names }) =>
-        call('label_resolve_names', 'labels:read', async () => {
-          const items = await options.labels!.resolveNames(names ?? [], context, budget);
-          const { items: fitted } = fitPage(items);
-          return LabelResolveNamesOutputSchema.parse({
-            items: fitted,
-          });
-        }),
+        call(
+          'label_resolve_names',
+          readToolDescriptors.label_resolve_names.requiredScope,
+          async () => {
+            const items = await options.labels!.resolveNames(names ?? [], context, budget);
+            const { items: fitted } = fitPage(items);
+            return LabelResolveNamesOutputSchema.parse({
+              items: fitted,
+            });
+          },
+        ),
     );
   }
-  if (options.relations && scopes.includes('relations:read')) {
+  if (options.relations) {
     const relations = options.relations;
     server.registerTool(
       'relation_neighbors',
       readToolDescriptors.relation_neighbors.definition,
       ({ node, relationType, targetType, direction, limit, cursor }) =>
-        call('relation_neighbors', 'relations:read', async () => {
-          const offset = cursor
-            ? decodeRelationCursor(
-                cursor,
-                context.identityId,
+        call(
+          'relation_neighbors',
+          readToolDescriptors.relation_neighbors.requiredScope,
+          async () => {
+            const offset = cursor
+              ? decodeRelationCursor(
+                  cursor,
+                  context.identityId,
+                  node,
+                  relationType,
+                  targetType,
+                  direction,
+                  limit,
+                )
+              : 0;
+            const page = await relations.getNeighbors(
+              {
                 node,
                 relationType,
                 targetType,
                 direction,
                 limit,
-              )
-            : 0;
-          const page = await relations.getNeighbors(
-            {
-              node,
-              relationType,
-              targetType,
-              direction,
-              limit,
-              offset,
-            },
-            context,
-            budget,
-          );
-          const { items, truncated } = fitPage(page.items);
-          const hasMore = page.hasMore || truncated;
-          const nextCursor = hasMore
-            ? encodeRelationCursor({
-                identityId: context.identityId,
-                nodeType: node.type,
-                nodeId: node.id,
-                relationType,
-                targetType,
-                direction,
-                limit,
-                offset: offset + items.length,
-                expiresAt: Date.now() + 86400000,
-              })
-            : null;
-          return RelationNeighborsOutputSchema.parse({
-            items,
-            hasMore,
-            nextCursor,
-            ...(truncated ? { truncated: 'response-budget' as const } : {}),
-          });
-        }),
+                offset,
+              },
+              context,
+              budget,
+            );
+            const { items, truncated } = fitPage(page.items);
+            const hasMore = page.hasMore || truncated;
+            const nextCursor = hasMore
+              ? encodeRelationCursor({
+                  identityId: context.identityId,
+                  nodeType: node.type,
+                  nodeId: node.id,
+                  relationType,
+                  targetType,
+                  direction,
+                  limit,
+                  offset: offset + items.length,
+                  expiresAt: Date.now() + 86400000,
+                })
+              : null;
+            return RelationNeighborsOutputSchema.parse({
+              items,
+              hasMore,
+              nextCursor,
+              ...(truncated ? { truncated: 'response-budget' as const } : {}),
+            });
+          },
+        ),
     );
   }
 }
