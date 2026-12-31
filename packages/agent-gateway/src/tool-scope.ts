@@ -1,5 +1,8 @@
 import { assistedToolDescriptors, type GatewayAssistedToolName } from './assisted-tool-descriptors';
-import { goalPlanToolDescriptors, type GatewayGoalPlanToolName } from './goal-plan-tool-descriptors';
+import {
+  goalPlanToolDescriptors,
+  type GatewayGoalPlanToolName,
+} from './goal-plan-tool-descriptors';
 import { readToolDescriptors, type GatewayReadToolName } from './read-tool-descriptors';
 import { writeToolDescriptors, type GatewayWriteToolName } from './write-tool-descriptors';
 import { workflowGuideToolDescriptor } from './workflow-guides';
