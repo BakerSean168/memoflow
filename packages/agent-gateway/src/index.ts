@@ -50,3 +50,5 @@ export type {
 export { isRelationNodeVisible, assertRelationWriteVisible } from './server/relation-neighbors';
 
 export type { RelationVisibilityChecker } from './server/relation-neighbors';
+
+export { gatewayToolScope } from './tool-scope';

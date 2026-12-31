@@ -8,7 +8,7 @@ import {
 } from './apply-goal-plan';
 
 export function registerGoalPlanTools(
-  server: McpServer,
+  server: Pick<McpServer, 'registerTool'>,
   options?: GoalPlanApplyOptions,
   onResult?: (name: 'goal_plan_validate' | 'goal_plan_apply', outcome: string) => void,
 ): void {
@@ -40,7 +40,7 @@ export function registerGoalPlanTools(
       };
     },
   );
-  if (!options?.authority.scopes.includes('goals:write')) return;
+  if (!options) return;
   server.registerTool(
     'goal_plan_apply',
     goalPlanToolDescriptors.goal_plan_apply.definition,

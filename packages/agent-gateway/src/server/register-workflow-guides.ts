@@ -15,9 +15,10 @@ const catalog = SkillsExtension.load(
 export async function registerWorkflowGuides(
   server: McpServer,
   onRead?: () => void,
+  tools: Pick<McpServer, 'registerTool'> = server,
 ): Promise<void> {
   (await catalog).attach(server);
-  server.registerTool('workflow_guide_get', workflowGuideToolDescriptor.definition, () => {
+  tools.registerTool('workflow_guide_get', workflowGuideToolDescriptor.definition, () => {
     onRead?.();
     return {
       content: [{ type: 'text' as const, text: GOAL_PLANNING_SKILL }],

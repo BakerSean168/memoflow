@@ -562,7 +562,7 @@ describe('AI hosted read capability', () => {
     const response = await denied.fetch(request('tools/call', {}, 'ai_conversation_list'), context);
     const body = await response.text();
     expect(body).toContain('PERMISSION_DENIED');
-    expect(body).toContain('AI Permissions');
+    expect(body).toContain('Apps & Permissions');
   });
 });
 

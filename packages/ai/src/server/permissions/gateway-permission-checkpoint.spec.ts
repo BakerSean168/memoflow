@@ -116,8 +116,8 @@ it('pre-authorizes a scoped PAT write, keeps explicit denies, and preserves the 
   const denied = await f.fetch('goal_update', updateInput);
   const body = await denied.text();
   expect(body).toContain('PERMISSION_DENIED');
-  expect(body).toContain('请在 MemoFlow 设置 → AI 权限里授权');
-  expect(body).toContain('Settings → AI Permissions');
+  expect(body).toContain('请在 MemoFlow 设置 → 应用与访问权限里授权');
+  expect(body).toContain('Settings → Apps & Permissions');
   expect(f.update).toHaveBeenCalledOnce();
   expect(await f.repository.listAudit('owner')).toEqual(
     expect.arrayContaining([
