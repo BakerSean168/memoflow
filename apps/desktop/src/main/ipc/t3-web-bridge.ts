@@ -164,7 +164,7 @@ export function bindT3Web(
     if (action === 'getLocalEnvironmentBearerToken') {
       if (!connection.bearerToken) {
         logger.warn('T3 bearer request without a token source', {
-          partition: web.session.partition,
+          partition: web.session.storagePath,
         });
         return null;
       }
@@ -174,7 +174,7 @@ export function bindT3Web(
         return token;
       } catch (error) {
         logger.warn('T3 bearer mint failed', {
-          partition: web.session.partition,
+          partition: web.session.storagePath,
           reason: error instanceof Error ? error.name : typeof error,
         });
         return null;
