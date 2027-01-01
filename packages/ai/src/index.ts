@@ -156,13 +156,15 @@ export type {
 } from './server/context/application/platform-context-service';
 export { ContextServiceError } from './server/context/application/platform-context-service';
 export { MarkdownContextService } from './server/context/infrastructure/markdown-context-service';
-export { executeAuthorized, PermissionDeniedError } from './server/permissions/authorize';
+export {
+  effectiveRestrictions,
+  executeAuthorized,
+  PermissionDeniedError,
+} from './server/permissions/authorize';
 export {
   OPERATIVE_GRANT_TTL_MS,
   createOperativePlanGrant,
-  operativeGrantActive,
   operativeGrantId,
   rememberOperativePlanGrant,
-  revokeOperativePlanGrant,
   type OperativePlanGrant,
 } from './server/permissions/operative-grant';

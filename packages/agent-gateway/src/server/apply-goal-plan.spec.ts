@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { registerGoalPlanTools } from './register-goal-plan-tools';
 import { describe, expect, it, vi } from 'vitest';
 import { GatewayGoalPlanApplySchema, validateGoalPlan } from '../contracts/goal-plan';
-import { describeGoalPlan } from './goal-plan-precheck';
+import { describeGoalPlan, goalPlanStepScopes } from './goal-plan-precheck';
 import { GatewayReadError, type GatewayWritePort } from '../ports';
 import { applyGoalPlan, type GoalPlanApplyOptions } from './apply-goal-plan';
 import type { ReadToolCall } from './register-read-tools';
@@ -323,6 +323,40 @@ it.each([
   expect(result.apply.executable).toBe(executable);
   expect(result.apply.prerequisites.slice(0, -1)).toEqual(missing);
   expect(f.goalCreate).not.toHaveBeenCalled();
+});
+
+it('keeps executable independent of the informational prerequisites note', () => {
+  const f = fixture();
+  const handlers = new Map<string, (input: any) => any>();
+  const server = {
+    registerTool: (name: string, _definition: unknown, handler: any) => handlers.set(name, handler),
+  };
+  registerGoalPlanTools(server as unknown as McpServer, f.options);
+  const validate = (plan: unknown) =>
+    handlers.get('goal_plan_validate')!({ plan }).structuredContent.apply;
+  const plan = input().plan;
+  // A valid plan whose scopes and ports are all present stays executable even
+  // though the prerequisites list always carries the recheck note.
+  const ready = validate(plan);
+  expect(ready.executable).toBe(true);
+  expect(ready.prerequisites).toHaveLength(1);
+  expect(ready.prerequisites[0]).toContain('rechecked during apply');
+  // A missing scope is a real prerequisite, never masked by the note.
+  f.options.authority = { ...f.options.authority, scopes: ['goals:write'] };
+  expect(validate(plan)).toMatchObject({
+    executable: false,
+    prerequisites: ['tasks:write', expect.stringContaining('rechecked during apply')],
+  });
+});
+
+it('shares one step scope map between precheck and apply', () => {
+  expect(goalPlanStepScopes).toEqual({
+    goal_create: 'goals:write',
+    goal_key_result_create: 'goals:write',
+    task_plan_create: 'tasks:write',
+    knowledge_note_bind: 'knowledge:write',
+    relation_create: 'relations:write',
+  });
 });
 
 it.each(['goal', 'task:a'])(

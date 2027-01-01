@@ -16,16 +16,16 @@ export {
   type RelationVisibilityChecker,
 } from './relation-neighbors';
 export { registerWriteTools } from './register-write-tools';
+export { applyGoalPlan, type GoalPlanApplyOptions } from './apply-goal-plan';
 export {
-  applyGoalPlan,
   describeGoalPlan,
+  goalPlanStepScopes,
   goalPlanDigest,
   missingGoalPlanPrerequisites,
   missingGoalPlanScopes,
   requiredGoalPlanScopes,
-  type GoalPlanApplyOptions,
   type GoalPlanApprovalPort,
   type GoalPlanPrecheckOptions,
-} from './apply-goal-plan';
-export type { GoalPlanApprovalRequest } from './goal-plan-precheck';
+  type GoalPlanApprovalRequest,
+} from './goal-plan-precheck';
 export type { GoalPlanResolvePort, ResolvedGoalPlanOwner } from './goal-plan-resolve';

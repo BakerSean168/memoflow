@@ -16,6 +16,7 @@ import {
 } from '@memoflow/agent-gateway/server';
 import {
   executeAuthorized,
+  effectiveRestrictions,
   resolveApplicationAccess,
   evaluatePermission,
   permissionOperationForTool,
@@ -487,7 +488,6 @@ export function createT3BusinessTools(deps: Dependencies) {
         gateway: `${planApprovalGateway}:${planDigest}`,
         agentId: connectionId,
         planDigest,
-        auditIds: [],
       });
       await rememberOperativePlanGrant(
         permissions,
@@ -554,7 +554,10 @@ export function createT3BusinessTools(deps: Dependencies) {
           agentId: connectionId,
           operationId: operation.id,
           preset: (policy.settings.preset ?? 'confirm_each') as PermissionPreset,
-          restrictions: [agentPreset],
+          restrictions: [
+            agentPreset,
+            ...effectiveRestrictions({ gatewayOperation: gateway }, policy.rules),
+          ],
           globalRules: policy.rules.filter((rule) => rule.agentId === null),
           agentRules: policy.rules.filter((rule) => rule.agentId === connectionId),
           customMatrix: policy.settings.customMatrix,

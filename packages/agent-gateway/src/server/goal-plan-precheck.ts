@@ -7,6 +7,7 @@ import type {
 } from '../contracts/goal-plan';
 import { GatewayGoalPlanSummarySchema } from '../contracts/goal-plan';
 import type { GatewayWriteAuthority, GatewayWritePort } from '../ports';
+import type { ReadToolCall } from './register-read-tools';
 
 /**
  * Canonical, order-independent digest of a reviewed plan. Any content change,
@@ -24,13 +25,14 @@ export function goalPlanDigest(plan: GatewayGoalPlan): string {
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
 
-const stepScopes: Record<GatewayGoalPlanStepTool, string> = {
+/** Credential scope that authorizes each plan step, shared with apply. */
+export const goalPlanStepScopes = {
   goal_create: 'goals:write',
   goal_key_result_create: 'goals:write',
   task_plan_create: 'tasks:write',
   knowledge_note_bind: 'knowledge:write',
   relation_create: 'relations:write',
-};
+} as const satisfies Record<GatewayGoalPlanStepTool, Parameters<ReadToolCall>[1]>;
 
 /**
  * Operation base of the shared plan precheck: only the write surface and the
@@ -78,12 +80,12 @@ export function missingGoalPlanPrerequisites(
 
 /** Distinct credential scopes a plan actually needs, in first-use order. */
 export function requiredGoalPlanScopes(plan: GatewayGoalPlan): string[] {
-  const scopes: string[] = [stepScopes.goal_create];
-  if (plan.tasks.length) scopes.push(stepScopes.task_plan_create);
+  const scopes: string[] = [goalPlanStepScopes.goal_create];
+  if (plan.tasks.length) scopes.push(goalPlanStepScopes.task_plan_create);
   if (plan.relations.length) {
-    scopes.push(stepScopes.relation_create);
+    scopes.push(goalPlanStepScopes.relation_create);
     if (plan.relations.some((relation) => 'candidate' in relation.to))
-      scopes.push(stepScopes.knowledge_note_bind);
+      scopes.push(goalPlanStepScopes.knowledge_note_bind);
   }
   return [...new Set(scopes)];
 }

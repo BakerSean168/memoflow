@@ -47,6 +47,22 @@ export interface AuthorizeInput {
   gatewayOperation?: string;
 }
 
+/**
+ * Legacy per-agent / conversation preset a gateway-scoped rule can tighten
+ * ordinary calls to. A rule recorded for one gateway operation identity never
+ * widens to another operation, so an ordinary call sharing the same object and
+ * action must ask for confirmation while such a rule exists.
+ */
+export function effectiveRestrictions(
+  input: Pick<AuthorizeInput, 'conversationPreset' | 'gatewayOperation'>,
+  rules: readonly PermissionRule[],
+): (PermissionPreset | undefined)[] {
+  const restrictions: (PermissionPreset | undefined)[] = [input.conversationPreset];
+  if (input.gatewayOperation === undefined && rules.some((rule) => rule.gateway))
+    restrictions.push('confirm_each');
+  return restrictions;
+}
+
 /** Resolve the same stored grant for discovery and execution, without writing during discovery. */
 export function resolveApplicationAccess(
   settings: PermissionSettings | null,
@@ -89,7 +105,7 @@ export async function authorize(
     // One MemoFlow business policy for every Agent. Native permission modes stay provider-owned.
     const preset = (settings?.preset ?? 'confirm_each') as PermissionPreset;
     const { grant, accessMode, agentPreset } = resolveApplicationAccess(settings, input);
-    const restrictions = [agentPreset, input.conversationPreset];
+    const restrictions = [agentPreset, ...effectiveRestrictions(input, rules)];
     const result = evaluatePermission({
       accessMode,
       overwritesExistingContent: input.overwritesExistingContent,
@@ -110,9 +126,6 @@ export async function authorize(
       bulkThreshold: input.bulkThreshold ?? settings?.bulkThreshold,
     });
     if (grant?.revoked) result.decision = 'deny';
-    // Run-scoped rules never leak into another tool's operation.
-    if (input.gatewayOperation === undefined && rules.some((rule) => rule.gateway))
-      restrictions.push('confirm_each');
     const legacyConsent =
       !accessMode &&
       !restrictions.some((restriction) => restriction && restriction !== 'full_auto') &&
