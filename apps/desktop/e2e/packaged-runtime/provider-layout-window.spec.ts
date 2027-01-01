@@ -316,20 +316,65 @@ test('T3 MCP approvals and question reach the isolated ACP agent', async () => {
       })()`;
       await expect.poll(() => evaluate(script), { message: 'Click T3 ' + label }).toBe(true);
     };
+    // UI chrome follows the shell-synced zh-CN locale, so buttons are matched by
+    // their translated labels. The approval card itself is addressed by its
+    // rendering contract — the pending card is a `role="group"` carrying
+    // `data-v2-item-type="approval_request"` (TimelinePendingApprovalRow.tsx) —
+    // and by the provider-authored prompt (`MemoFlow · <operation>`, built by
+    // business-layer.mjs), never by the translated card header.
+    const clickInPendingApproval = async (prompt: string, decision: string) => {
+      const script = `(() => {
+        const prompt = ${JSON.stringify(prompt)};
+        const decision = ${JSON.stringify(decision)};
+        const pending = [...document.querySelectorAll('[data-v2-item-type="approval_request"][role="group"]')]
+          .filter(c => c.getClientRects().length > 0);
+        // One prompt at a time: a second card with the same operation would make
+        // the match ambiguous, and the probe issues them strictly in order.
+        const card = pending.length === 1 && pending[0].innerText.includes(prompt) ? pending[0] : null;
+        if (!card) return false;
+        const button = [...card.querySelectorAll('button')].find(b =>
+          b.offsetWidth && !b.disabled &&
+          (b.ariaLabel === decision || b.innerText.trim().split(String.fromCharCode(10))[0] === decision));
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`;
+      await expect
+        .poll(() => evaluate(script), { message: 'Respond to approval: ' + prompt })
+        .toBe(true);
+    };
     // The shell syncs zh-CN to T3. The ACP probe supplies its own English content.
     await expect.poll(state).toContain('需审批');
     await evaluate(
       `document.querySelector('[contenteditable="true"]').focus();document.execCommand("insertText",false,"MemoFlow smoke")`,
     );
     await click('发送消息');
-    for (const [marker, decision] of [
-      ['Rejected', '拒绝'],
-      ['Original', '批准'],
-      ['goal.update', '批准'],
+    // Three provider permission prompts, in call order: goal_create (declined),
+    // goal_create (approved) and goal_update (approved). The card prompt names
+    // the operation the host asked to approve, and that string is the same in
+    // every locale.
+    for (const [prompt, decision] of [
+      ['MemoFlow · goal.create', '拒绝'],
+      ['MemoFlow · goal.create', '批准'],
+      ['MemoFlow · goal.update', '批准'],
     ] as const) {
-      await expect.poll(state, { timeout: 35000 }).toContain(marker);
-      await click(decision);
+      await clickInPendingApproval(prompt, decision);
     }
+    // Each answer must settle its card: once all three are answered no pending
+    // approval card (the `role="group"` container) may remain visible. The
+    // declined goal_create's behavioural proof stays with the probe, which
+    // asserts that call returned isError and that it saw exactly three prompts
+    // before writing `passed` to the result file below. The settled row and the
+    // "Declined" text are translated with the shell locale, so this reads only
+    // the structural pending-card contract.
+    const pendingApprovalCards = () =>
+      evaluate(
+        `[...document.querySelectorAll('[data-v2-item-type="approval_request"][role="group"]')]
+          .filter(c => c.getClientRects().length > 0).length`,
+      );
+    await expect
+      .poll(pendingApprovalCards, { timeout: 35000, message: 'Approval cards settle' })
+      .toBe(0);
     await expect.poll(state).toContain('Which goal did you edit?');
     await click('Edited');
     await expect
