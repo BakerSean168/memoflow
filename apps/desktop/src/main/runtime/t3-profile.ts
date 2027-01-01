@@ -99,6 +99,7 @@ export async function openDesktopT3(
     businessTools: {
       definitions: businessTools.definitions,
       visibility: businessTools.visibility,
+      inventory: businessTools.inventory,
       invoke(name, input, caller) {
         return handle.invoke(name, input, {
           ...caller,

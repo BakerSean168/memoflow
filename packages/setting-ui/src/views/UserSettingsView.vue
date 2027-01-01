@@ -88,8 +88,22 @@ const groups = computed(() =>
   })),
 );
 
+/**
+ * Retired section ids that still arrive through old links or stored state.
+ * They land on the single page that owns their content now (#1993): the OAuth
+ * apps and access tokens pages were merged into `access-tokens`, so old
+ * `?tab=account-applications` / `?tab=account-tokens` links never reach a
+ * duplicate page.
+ */
+const RETIRED_SECTION_ALIASES: Readonly<Record<string, SettingsSectionId>> = {
+  'account-applications': 'access-tokens',
+  'account-tokens': 'access-tokens',
+};
+
 function normalizeGroup(value: unknown): SettingsSectionId {
-  const candidate = value as SettingsSectionId;
+  const raw = typeof value === 'string' ? value : '';
+  const aliased = RETIRED_SECTION_ALIASES[raw] ?? raw;
+  const candidate = aliased as SettingsSectionId;
   return sections.value.some((section) => section.id === candidate) ? candidate : 'appearance';
 }
 

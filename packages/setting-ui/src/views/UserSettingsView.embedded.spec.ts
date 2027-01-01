@@ -156,10 +156,13 @@ describe('UserSettingsView embedded mode', () => {
       'settings-tab-appearance',
       'settings-tab-shortcuts',
       'settings-tab-notifications',
+      'settings-tab-access-permissions',
+      'settings-tab-access-apps',
+      'settings-tab-access-mcp',
+      'settings-tab-access-tokens',
+      'settings-tab-access-activity',
       'settings-tab-account',
       'settings-tab-account-devices',
-      'settings-tab-account-applications',
-      'settings-tab-account-tokens',
       'settings-tab-knowledge',
       'settings-tab-data',
       'settings-tab-plugins',
@@ -316,6 +319,33 @@ describe('UserSettingsView embedded mode', () => {
       );
       expect(wrapper.find('[data-testid="settings-tab-ai"]').exists()).toBe(false);
       expect(wrapper.find('[data-testid="settings-tab-ai-tools"]').exists()).toBe(false);
+
+      wrapper.unmount();
+      storeSpy.mockRestore();
+    },
+  );
+
+  it.each(['account-applications', 'account-tokens'])(
+    'lands the retired %s deep link on the single access-tokens page',
+    async (legacyTab) => {
+      const { wrapper, storeSpy } = await mountView(
+        `/settings?tab=${legacyTab}`,
+        { initialTab: legacyTab },
+        {},
+        {
+          [DESKTOP_STARTUP_SERVICE_KEY as symbol]: {},
+          [DESKTOP_PERFORMANCE_SERVICE_KEY as symbol]: {},
+          [DESKTOP_UPDATE_SERVICE_KEY as symbol]: {},
+          [EXTERNAL_AGENT_SERVICE_KEY as symbol]: {},
+        },
+      );
+
+      expect(wrapper.get('nav').attributes('data-active')).toBe('access-tokens');
+      expect(wrapper.find('[data-testid="settings-tab-account-tokens"]').exists()).toBe(false);
+      expect(wrapper.find('[data-testid="settings-tab-account-applications"]').exists()).toBe(
+        false,
+      );
+      expect(wrapper.findAll('[data-testid="settings-tab-access-tokens"]')).toHaveLength(1);
 
       wrapper.unmount();
       storeSpy.mockRestore();

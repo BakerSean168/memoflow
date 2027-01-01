@@ -45,6 +45,12 @@ export {
  * navigation on every platform.
  */
 export { default as KnowledgeDesktopOnlySection } from './components/KnowledgeDesktopOnlySection.vue';
+// Apps & Permissions pages (#1993) are published on the same subpath so the
+// composition root can bind them lazily without pulling the barrel above.
+export { default as AccessPermissionsSection } from './components/AccessPermissionsSection.vue';
+export { default as AccessConnectedAppsSection } from './components/AccessConnectedAppsSection.vue';
+export { default as AccessMcpServiceSection } from './components/AccessMcpServiceSection.vue';
+export { default as AccessActivitySection } from './components/AccessActivitySection.vue';
 
 /**
  * Keep a section body lazy while giving it a stable component `name`.

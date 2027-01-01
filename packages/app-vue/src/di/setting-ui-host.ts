@@ -11,6 +11,9 @@ import {
   Palette,
   Power,
   Puzzle,
+  ScrollText,
+  Server,
+  ShieldCheck,
   Smartphone,
   User,
 } from '@lucide/vue';
@@ -35,18 +38,20 @@ export { SETTING_UI_HOST_KEY };
 // the package barrel re-exports `UserSettingsView`, and pulling it into the host
 // module graph would bind the Settings view (and its confirmation dialog) before
 // a host consumer can install its own seams.
-import { lazySection, KnowledgeDesktopOnlySection } from '@memoflow/setting-ui/sections';
+import {
+  lazySection,
+  KnowledgeDesktopOnlySection,
+  AccessPermissionsSection,
+  AccessConnectedAppsSection,
+  AccessMcpServiceSection,
+  AccessActivitySection,
+} from '@memoflow/setting-ui/sections';
 import {
   createSettingsSectionRegistry,
   type SettingsSectionDescriptor,
 } from '@memoflow/ui-host-contracts';
 import { NotificationSettings } from '@memoflow/notification-ui';
-import {
-  AccountApplicationsSettingsSection,
-  AccountDevicesSettingsSection,
-  AccountProfileSettingsSection,
-  AccountTokensSettingsSection,
-} from '@memoflow/account-ui';
+import { AccountDevicesSettingsSection, AccountProfileSettingsSection } from '@memoflow/account-ui';
 import {
   SettingsDangerZone,
   SettingsDialogShell,
@@ -102,6 +107,10 @@ const PluginSettingsSection = lazySection(
 const MobilePairingSettingsSection = lazySection(
   'MobilePairingSettingsSection',
   () => import('../shared/components/MobilePairingSettingsSection.vue'),
+);
+const AccessTokensSettingsSection = lazySection(
+  'AccessTokensSettingsSection',
+  () => import('../shared/components/AccessTokensSettingsSection.vue'),
 );
 
 /** Build the Settings renderer host from the composition-root capabilities. */
@@ -172,25 +181,54 @@ export function createSettingUiHost(): SettingUiHost {
       icon: Laptop,
       component: AccountDevicesSettingsSection,
     } satisfies SettingsSectionDescriptor,
+    // Apps & Permissions (#1993): one group, five entries in this order. The
+    // order values are ascending but leave room between the existing groups;
+    // the group label is "应用与访问权限 / Apps & Permissions".
     {
-      id: 'account-applications',
-      labelKey: 'setting.groups.accountApplications',
-      order: 110,
-      group: 'account',
-      groupLabelKey: 'setting.categories.account',
+      id: 'access-permissions',
+      labelKey: 'setting.groups.accessPermissions',
+      order: 60,
+      group: 'access',
+      groupLabelKey: 'setting.categories.access',
+      icon: ShieldCheck,
+      component: AccessPermissionsSection,
+    } satisfies SettingsSectionDescriptor,
+    {
+      id: 'access-apps',
+      labelKey: 'setting.groups.accessApps',
+      order: 61,
+      group: 'access',
+      groupLabelKey: 'setting.categories.access',
       icon: AppWindow,
-      component: AccountApplicationsSettingsSection,
+      component: AccessConnectedAppsSection,
+    } satisfies SettingsSectionDescriptor,
+    {
+      id: 'access-mcp',
+      labelKey: 'setting.groups.accessMcp',
+      order: 62,
+      group: 'access',
+      groupLabelKey: 'setting.categories.access',
+      icon: Server,
+      component: AccessMcpServiceSection,
+    } satisfies SettingsSectionDescriptor,
+    {
+      id: 'access-tokens',
+      labelKey: 'setting.groups.accessTokens',
+      order: 63,
+      group: 'access',
+      groupLabelKey: 'setting.categories.access',
+      icon: KeyRound,
+      component: AccessTokensSettingsSection,
       isAvailable: (availability) => Boolean(availability.externalAgents),
     } satisfies SettingsSectionDescriptor,
     {
-      id: 'account-tokens',
-      labelKey: 'setting.groups.accountTokens',
-      order: 120,
-      group: 'account',
-      groupLabelKey: 'setting.categories.account',
-      icon: KeyRound,
-      component: AccountTokensSettingsSection,
-      isAvailable: (availability) => Boolean(availability.externalAgents),
+      id: 'access-activity',
+      labelKey: 'setting.groups.accessActivity',
+      order: 64,
+      group: 'access',
+      groupLabelKey: 'setting.categories.access',
+      icon: ScrollText,
+      component: AccessActivitySection,
     } satisfies SettingsSectionDescriptor,
     {
       id: 'data',

@@ -19,6 +19,10 @@ import type {
   LocalMcpClientCreate,
   LocalMcpClientCredential,
   LocalMcpEndpoint,
+  LocalMcpServiceSettings,
+  LocalMcpServiceState,
+  LocalApplicationAccessOverview,
+  PermissionAuditRecord,
   LocalGatewayAuditRecord,
 } from '@memoflow/ai-contracts';
 import type { DesktopAccessSnapshot } from '@memoflow/desktop-contracts';
@@ -38,6 +42,10 @@ export interface SettingLocalAgentPort {
   createMcpClient(client: LocalMcpClientCreate): Promise<LocalMcpClientCredential>;
   revokeMcpClient(id: string): Promise<LocalMcpClient>;
   getMcpEndpoint(): Promise<LocalMcpEndpoint | null>;
+  getMcpServiceState?(): Promise<LocalMcpServiceState>;
+  setMcpServiceSettings?(settings: LocalMcpServiceSettings): Promise<LocalMcpServiceState>;
+  getAccessOverview?(): Promise<LocalApplicationAccessOverview>;
+  listPermissionAudit?(limit?: number): Promise<PermissionAuditRecord[]>;
   listGatewayAudit?(limit?: number): Promise<LocalGatewayAuditRecord[]>;
 }
 
@@ -113,8 +121,54 @@ export interface SettingUiHost extends PlatformRendererHost {
   >;
 }
 
-/** External agent transport presence probe used for Account section availability. */
+/** Structural subset of the hosted external-agent connection surface (#1993). */
+export interface SettingExternalAgentConnection {
+  readonly id: string;
+  readonly clientId: string;
+  readonly name: string;
+  readonly scopes: readonly string[];
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly revokedAt: string | null;
+  readonly lastUsedAt: string | null;
+}
+
+export interface SettingExternalAgentPat {
+  readonly id: string;
+  readonly name: string;
+  readonly prefix: string;
+  readonly scopes: readonly string[];
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly revokedAt: string | null;
+  readonly lastUsedAt: string | null;
+}
+
+export interface SettingExternalAgentCapabilities {
+  readonly oauth: boolean;
+  readonly patWriteScopes: readonly string[];
+  readonly oauthWriteScopes: readonly string[];
+}
+
+/**
+ * External agent transport port (#1677/#1993). The Account surfaces own the
+ * real injection; the Apps & Permissions pages only read the hosted
+ * connections/PATs and capabilities through this structural port so the
+ * package keeps no dependency on `@memoflow/cloud-auth-contracts`.
+ */
 export interface SettingExternalAgentService {
+  capabilities?(): Promise<
+    | { readonly ok: true; readonly data: SettingExternalAgentCapabilities }
+    | { readonly ok: false; readonly error: { readonly code: string } }
+  >;
+  listConnections?(): Promise<
+    | { readonly ok: true; readonly data: readonly SettingExternalAgentConnection[] }
+    | { readonly ok: false; readonly error: { readonly code: string } }
+  >;
+  listPats?(): Promise<
+    | { readonly ok: true; readonly data: readonly SettingExternalAgentPat[] }
+    | { readonly ok: false; readonly error: { readonly code: string } }
+  >;
   [key: string]: unknown;
 }
 

@@ -9,6 +9,7 @@ import {
   installTaskUiHost,
   createDesktopAccountAvatarStore,
   createDesktopCloudAvatarSyncStore,
+  installLocalAgentSettings,
 } from '@memoflow/app-vue/di';
 /**
  * Desktop Platform DI — IPC Adapter Injection
@@ -112,6 +113,9 @@ export function installDesktopAppServices(
   app.provide(ACCOUNT_SERVICE_KEY, createAccountIpcClient(resultIpcClient));
   app.provide(ACCOUNT_AVATAR_STORE_KEY, createDesktopAccountAvatarStore(resultIpcClient));
   app.provide(CLOUD_AVATAR_SYNC_STORE_KEY, createDesktopCloudAvatarSyncStore(resultIpcClient));
+  // Apps & Permissions (#1993): the trusted settings channel for the Profile's
+  // stored business permission policy and MCP service switch.
+  installLocalAgentSettings(app, resultIpcClient);
 
   const cloudAuth = createCloudAuthIpcClient(resultIpcClient);
   app.provide(DESKTOP_CLOUD_AUTH_SERVICE_KEY, cloudAuth);

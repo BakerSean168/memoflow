@@ -6,7 +6,7 @@ import { ok } from '@memoflow/transport-contracts/result';
 import { ProfileAccessChannels } from '@memoflow/desktop-contracts';
 import { CLOUD_ACCOUNT_SECURITY_KEY, useAccountUiHost } from '@memoflow/account-ui/host';
 import { useAuthenticationStore } from '@memoflow/account-ui';
-import { provideSettingsCapabilities } from './settings-capabilities';
+import { provideAccessStoryData, provideSettingsCapabilities } from './settings-capabilities';
 import { useSettingUiHost } from '@memoflow/setting-ui/host';
 import { NOTIFICATION_SERVICE_KEY } from '../../di/keys';
 import { UserSettingsView } from '@memoflow/setting-ui';
@@ -177,6 +177,7 @@ export function renderSettingsPage(options: SettingsPageOptions = {}): {
         } as never,
       );
       provideSettingsCapabilities();
+      provideAccessStoryData();
       let notificationPreferences = {
         globalChannels: { Desktop: true },
         workflowOverrides: {

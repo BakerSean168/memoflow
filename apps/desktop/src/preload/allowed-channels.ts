@@ -108,6 +108,7 @@ export const ALLOWED_CHANNELS = [
   AIChannels.T3_VIEW,
   AIChannels.ANALYTICS_QUERY,
   AIChannels.EVALUATION_OVERVIEW_GET,
+  AIChannels.LOCAL_AGENT,
   ...Object.values(DataPortabilityChannels),
   ...Object.values(PluginChannels),
 ] as const;

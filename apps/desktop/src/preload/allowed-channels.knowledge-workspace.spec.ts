@@ -35,11 +35,16 @@ describe('Knowledge workspace bridge', () => {
       expect(allowed.has(channel), channel).toBe(true);
   });
 
-  it('exposes only T3 view control and the five Profile business channels for AI', () => {
+  it('exposes T3 view control, analytics/evaluation and the trusted local-agent settings channel for AI', () => {
     const { AIChannels, AIStreamChannels } = desktopContracts;
     const channels = [...Object.values(AIChannels), ...Object.values(AIStreamChannels)];
     expect(channels.filter((channel) => allowed.has(channel)).sort()).toEqual(
-      [AIChannels.T3_VIEW, AIChannels.ANALYTICS_QUERY, AIChannels.EVALUATION_OVERVIEW_GET].sort(),
+      [
+        AIChannels.T3_VIEW,
+        AIChannels.ANALYTICS_QUERY,
+        AIChannels.EVALUATION_OVERVIEW_GET,
+        AIChannels.LOCAL_AGENT,
+      ].sort(),
     );
     expect(allowed.has('ai:t3:settings')).toBe(false);
   });

@@ -106,6 +106,9 @@ export async function selectApplicationAccess(
     revision,
     applicationAccess: {
       version: 1,
+      ...(current.applicationAccess?.defaultBuiltInMode
+        ? { defaultBuiltInMode: current.applicationAccess.defaultBuiltInMode }
+        : {}),
       grants: {
         ...current.applicationAccess?.grants,
         [applicationId]: {
@@ -142,5 +145,34 @@ export async function selectApplicationAccess(
     }
   }
   await repository.saveSettings(owner, settings, guards);
+  return settings;
+}
+
+/**
+ * Trusted settings channel only (#1993). Select the default tier for built-in
+ * applications (`t3:*`) that have no explicit grant. Explicit grants are left
+ * untouched, so an existing grant never follows this default. The value lives
+ * inside `applicationAccess` (guarded/rollback view) and is version-checked.
+ */
+export async function selectDefaultBuiltInAccess(
+  repository: PermissionRepository,
+  owner: string,
+  mode: BusinessAccessMode,
+  expectedRevision: number,
+): Promise<PermissionSettings> {
+  const current = await migrateLegacyPermissions(repository, owner);
+  if (current.revision !== expectedRevision) throw new PermissionRevisionConflictError();
+  const revision = current.revision + 1;
+  const settings = PermissionSettingsSchema.parse({
+    ...current,
+    revision,
+    applicationAccess: {
+      version: 1,
+      ...current.applicationAccess,
+      defaultBuiltInMode: mode,
+      grants: current.applicationAccess?.grants ?? {},
+    },
+  });
+  await repository.saveSettings(owner, settings);
   return settings;
 }

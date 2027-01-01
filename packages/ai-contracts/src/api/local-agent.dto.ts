@@ -1,4 +1,10 @@
-import { BusinessApprovalSchema, PermissionCommandSchema } from './ai-permission.dto';
+import {
+  BusinessAccessModeSchema,
+  BusinessApprovalSchema,
+  PermissionAuditRecordSchema,
+  PermissionCommandSchema,
+  type PermissionAuditRecord,
+} from './ai-permission.dto';
 import { ConversationNameSchema } from './ai-chat.dto';
 import { z } from 'zod';
 
@@ -700,6 +706,85 @@ export const LocalMcpEndpointSchema = z
   .strict();
 export type LocalMcpEndpoint = z.infer<typeof LocalMcpEndpointSchema>;
 
+/**
+ * MCP service state for the Apps & Permissions page (#1993).
+ *
+ * `serviceState` is the real managed-T3-server state: the endpoint exists only
+ * while the server is running. `externalBusinessAllowed` is the switch that
+ * lets outside sessions use business tools; turning it off blocks them on
+ * discovery and on every call without stopping the T3 runtime.
+ */
+export const LocalMcpServiceStateSchema = z
+  .object({
+    serviceState: z.enum(['starting', 'ready', 'stopped']),
+    endpoint: LocalMcpEndpointSchema.nullable(),
+    externalBusinessAllowed: z.boolean(),
+  })
+  .strict();
+export type LocalMcpServiceState = z.infer<typeof LocalMcpServiceStateSchema>;
+
+export const LocalMcpServiceSettingsSchema = z
+  .object({
+    externalBusinessAllowed: z.boolean(),
+  })
+  .strict();
+export type LocalMcpServiceSettings = z.infer<typeof LocalMcpServiceSettingsSchema>;
+
+/**
+ * One application identity the Profile's business policy can describe (#1993).
+ *
+ * `source` keeps the three kinds apart so same-named clients are never merged:
+ * - `built-in`: a T3 Agent instance keyed `t3:<providerInstanceId>`
+ * - `external-session`: an outside T3 MCP OAuth client keyed `t3-session:<sessionId>`
+ * - `hosted`: a cloud OAuth/PAT credential keyed `gateway:<credentialId>` (read-only here)
+ *
+ * `effectiveMode` is the real resolved mode; `mode` is null when no explicit
+ * grant exists, so the page can say which rows follow the default instead of
+ * silently raising them.
+ */
+export const LocalApplicationAccessRowSchema = z
+  .object({
+    applicationId: z.string().min(1).max(200),
+    source: z.enum(['built-in', 'external-session', 'hosted']),
+    name: z.string().min(1).max(200),
+    mode: BusinessAccessModeSchema.nullable(),
+    /** Resolved mode; null when the legacy preset governs (upgraded Profile, no explicit grant). */
+    effectiveMode: BusinessAccessModeSchema.nullable(),
+    revoked: z.boolean(),
+    adjustable: z.boolean(),
+    /** Latest decision time from the audit log, if the app has been used. */
+    lastAccessedAt: z.number().int().nonnegative().nullable(),
+    /** Grant expiration, when the application's authorization expires. */
+    expiresAt: z.number().int().nonnegative().nullable(),
+  })
+  .strict();
+export type LocalApplicationAccessRow = z.infer<typeof LocalApplicationAccessRowSchema>;
+
+export const LocalApplicationAccessOverviewSchema = z
+  .object({
+    applications: z.array(LocalApplicationAccessRowSchema).max(200),
+    /** Stored default for built-in apps (`t3:*`) with no explicit grant. */
+    defaultBuiltInMode: BusinessAccessModeSchema.nullable(),
+    /** What a brand-new built-in Agent gets when no default is stored. */
+    newBuiltInDefault: BusinessAccessModeSchema,
+    /** Revision the next command must present (optimistic concurrency). */
+    revision: z.number().int().positive(),
+    /** Identity the settings surface belongs to, shown so scope is explicit. */
+    policyScope: z.enum(['profile', 'cloud']),
+    /** True when no cloud management exists, so the page marks it local-only. */
+    localOnly: z.boolean(),
+  })
+  .strict();
+export type LocalApplicationAccessOverview = z.infer<typeof LocalApplicationAccessOverviewSchema>;
+
+/**
+ * Permission audit rows of the Profile's business policy (activity log, #1993).
+ * Already carries no token, request body, prompt or note content: only ids,
+ * operation, decision and execution metadata.
+ */
+export const LocalPermissionAuditRecordSchema = PermissionAuditRecordSchema;
+export type LocalPermissionAuditRecord = PermissionAuditRecord;
+
 /** Creation result: the plaintext token is shown once and never persisted. */
 export const LocalMcpClientCredentialSchema = z
   .object({
@@ -882,6 +967,23 @@ export const LocalAgentClientCommandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('auth_sign_out'), connectionId: id }).strict(),
   z.object({ action: z.literal('list_mcp_clients') }).strict(),
   z.object({ action: z.literal('mcp_endpoint') }).strict(),
+  /** Real MCP service state and the external business access switch (#1993). */
+  z.object({ action: z.literal('mcp_service_state') }).strict(),
+  z
+    .object({
+      action: z.literal('set_mcp_service_settings'),
+      settings: LocalMcpServiceSettingsSchema,
+    })
+    .strict(),
+  /** Connected applications overview with real effective modes (#1993). */
+  z.object({ action: z.literal('access_overview') }).strict(),
+  /** Permission audit rows for the activity log, newest first (#1993). */
+  z
+    .object({
+      action: z.literal('permission_audit'),
+      limit: z.number().int().min(1).max(200).optional(),
+    })
+    .strict(),
   z
     .object({
       action: z.literal('create_mcp_client'),

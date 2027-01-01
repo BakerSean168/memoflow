@@ -10276,6 +10276,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "packages/setting-ui/src/components/AccessSections.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/setting-ui/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "packages/setting-ui/src/components/DesktopStartupNavigation.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13846,7 +13854,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 7
+      "fileCount": 8
     },
     {
       "id": "packages/setting/vitest.config.ts",
@@ -14555,7 +14563,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1196,
+    "unit": 1197,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 14,
