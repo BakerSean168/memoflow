@@ -69,6 +69,7 @@ export interface GoalPlanApplyOptions {
   approval?: GoalPlanApprovalPort;
   /** Optional owner read used to resolve real references before any write. */
   resolve?: GoalPlanResolvePort;
+
   /** Optional explicit deadline; absent derives from context and signal. */
   now?: () => number;
 }

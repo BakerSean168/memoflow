@@ -48,7 +48,9 @@ export function bindBusinessHost(child, tools, lifetime) {
     const call = { controller };
     calls.set(id, call);
     async function askHost(requestId, operation, extra) {
-      signal.throwIfAborted();
+      // Once a compose is aborted the answer is 'invalidated', never a fresh
+      // prompt for a cancelled call.
+      if (signal.aborted) return signal.reason?.name === 'TimeoutError' ? 'timeout' : 'invalidated';
       const answer = Promise.withResolvers();
       call.answer = answer.resolve;
       const cancel = () =>

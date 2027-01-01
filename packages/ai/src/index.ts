@@ -123,6 +123,13 @@ export type { TaskPlanMutationPort } from './server/application/ports/task-plan-
 
 export type { LocalToolContext } from './server/application/ports/local-tool-context';
 export {
+  evaluatePermission,
+  type PermissionDecision,
+  type PermissionPreset,
+  type PermissionRule,
+} from './server/permissions/permission-policy';
+export type { PermissionSettings } from '@memoflow/ai-contracts';
+export {
   resolveApplicationAccess,
   migrateLegacyPermissions,
   selectApplicationAccess,

@@ -36,12 +36,22 @@ export function registerGoalPlanTools(
       // aggregate approval to the previewed digest, while its own policy may
       // decide that no prompt is needed at all (Auto / Full Access inside the
       // grant). A missing scope is surfaced here, before any write.
-      const needsApproval = summary !== undefined;
       prerequisites.push(
         'Per-operation authorization is rechecked during apply; owner version and native-form policies must pass.',
       );
       // Still only an input verdict plus a scope/port precheck: the runtime
       // authorization of every individual operation is rechecked during apply.
+      const objects = summary
+        ? [
+            ...new Set([
+              summary.target.mode === 'create' ? 'goal.create' : 'goal.update',
+              ...summary.effects.creates.map((item) => `${item.kind}.create`),
+              ...summary.effects.modifies.map((item) => `${item.kind}.update`),
+            ]),
+          ]
+        : [];
+      // A policy precheck is consulted only when a host port supplies one and
+      // the plan parsed; an absent port leaves the decision to the host.
       result.apply = {
         executable: result.valid && prerequisites.length === 1,
         prerequisites,
@@ -50,14 +60,8 @@ export function registerGoalPlanTools(
         ...(summary && options?.approval
           ? {
               approval: {
-                decision: needsApproval ? 'required' : 'approved',
-                objects: [
-                  ...new Set([
-                    summary.target.mode === 'create' ? 'goal.create' : 'goal.update',
-                    ...summary.effects.creates.map((item) => `${item.kind}.create`),
-                    ...summary.effects.modifies.map((item) => `${item.kind}.update`),
-                  ]),
-                ],
+                decision: 'required',
+                objects,
               },
             }
           : {}),
