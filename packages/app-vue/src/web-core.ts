@@ -50,3 +50,20 @@ export {
   type MobileGuestMergeSnapshot,
   type MobileGuestMergeSummary,
 } from './di/mobile-guest-merge';
+
+export {
+  MOBILE_UPDATE_PORT_KEY,
+  type MobileUpdateChannel,
+  type MobileUpdateFailureCode,
+  type MobileUpdateFailureView,
+  type MobileUpdatePort,
+  type MobileUpdateProgressView,
+  type MobileUpdateReleaseView,
+  type MobileUpdateSnapshotView,
+  type MobileUpdateStartupView,
+} from './di/mobile-update';
+export {
+  createMobileUpdateController,
+  type MobileUpdateBridge,
+  type MobileUpdateControllerOptions,
+} from './layouts/shell/mobile-update-controller';

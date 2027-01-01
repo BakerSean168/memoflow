@@ -47,6 +47,7 @@ import { canLeaveBusinessSurface, navigateBusinessSurface } from './surface-leav
 import MobileBusinessHome from './MobileBusinessHome.vue';
 import MobileMePage from './MobileMePage.vue';
 import MobileNotificationBanner from './MobileNotificationBanner.vue';
+import MobileUpdateBanner from './MobileUpdateBanner.vue';
 import MobileGuestMergeDialog from './MobileGuestMergeDialog.vue';
 import { useAppShellStore } from './useAppShellStore';
 
@@ -317,6 +318,7 @@ async function selectSection(next: MobileShellSection): Promise<void> {
     >
       <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <MobileNotificationBanner />
+        <MobileUpdateBanner />
         <MobileBusinessHome v-if="section === 'business'" />
         <MobileMePage v-else />
       </div>

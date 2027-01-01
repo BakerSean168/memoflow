@@ -57,12 +57,14 @@ const shellStore = settingHost.useAppShellStore();
 const desktopStartupService = inject(settingHost.DESKTOP_STARTUP_SERVICE_KEY, null);
 const desktopPerformanceService = inject(settingHost.DESKTOP_PERFORMANCE_SERVICE_KEY, null);
 const desktopUpdateService = inject(settingHost.DESKTOP_UPDATE_SERVICE_KEY, null);
+const mobileUpdatePort = inject(settingHost.MOBILE_UPDATE_PORT_KEY, null);
 const externalAgents = inject(settingHost.EXTERNAL_AGENT_SERVICE_KEY, null);
 
 const availability = computed(() => ({
   desktopStartup: desktopStartupService !== null,
   desktopPerformance: desktopPerformanceService !== null,
   desktopUpdate: desktopUpdateService !== null,
+  mobileUpdate: mobileUpdatePort !== null,
   externalAgents: externalAgents !== null,
 }));
 // Registry-driven: entries, order and desktop availability are all owned by the

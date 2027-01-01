@@ -1,4 +1,5 @@
 import type { DesktopUpdateChannelDTO } from '@memoflow/desktop-contracts';
+import { resolveUpdateChannelForVersion } from '@memoflow/desktop-contracts/update-release-policy';
 import releaseConfig from '../../../../../desktop-update-release.json';
 import type { DesktopUpdateFeed } from './desktop-update-engine';
 
@@ -53,5 +54,5 @@ export function resolveDesktopUpdateFeed(channel: DesktopUpdateChannelDTO): Desk
 
 /** Keep Nightly binaries on their own prerelease channel; stable never opts in. */
 export function resolveDesktopUpdateChannelForVersion(version: string): DesktopUpdateChannelDTO {
-  return /^\d+\.\d+\.\d+-nightly\.\d{8}\.\d+$/u.test(version) ? 'nightly' : 'stable';
+  return resolveUpdateChannelForVersion(version) === 'nightly' ? 'nightly' : 'stable';
 }

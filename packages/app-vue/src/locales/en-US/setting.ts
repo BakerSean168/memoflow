@@ -361,6 +361,7 @@ export default {
     data: 'Data & Sync',
     plugins: 'Plugins',
     updates: 'About & Updates',
+    mobileUpdate: 'About & Updates',
   },
   keyboard: {
     title: 'Keyboard shortcuts',
@@ -548,7 +549,53 @@ export default {
         'install-receipt-failed': 'the install receipt could not be written',
         'install-handoff-failed': 'the installer handoff failed',
         'release-superseded': 'a newer release superseded this one',
+        'insufficient-storage': 'not enough storage on the device',
+        'permission-denied': 'storage permission was denied',
+        'install-unavailable': 'no system installer accepted the package',
+        'permission-not-granted': 'installing unknown apps is not permitted',
+        'verification-failed': 'the package failed verification',
         unknown: 'an unknown error occurred',
+      },
+    },
+    mobile: {
+      readyToCheckDescription:
+        'The mobile app follows the release channel of the installed version. You can also check for a new version now.',
+      upToDateDescription: 'This installation is already the latest release on its channel.',
+      availableDescription:
+        'A new version is available. The download runs in the app and your data is kept.',
+      download: 'Download update',
+      cancelDownload: 'Cancel download',
+      installNow: 'Install now',
+      openInstallSettings: 'Open settings',
+      permissionRequiredTitle: 'Allow app installs',
+      permissionRequiredDescription:
+        'Android needs your permission for MemoFlow to install apps from unknown sources before the update can be installed. Return to this page after granting it.',
+      installingTitle: 'Opening the system installer',
+      installingDescription:
+        'Handing the package to the system installer. Confirm the install in the system dialog.',
+      installReadyDescription:
+        'The package is verified. Tap install to open the system installer; your data is kept.',
+      checkResult: {
+        checking: 'Checking for updates…',
+        upToDate: 'You are on the latest version ({version})',
+        available: 'Update {version} is available',
+        failed: 'Update check failed: {reason}',
+      },
+      failureDescription: {
+        networkUnavailable: 'No network connection. Check your connection and try again.',
+        feedUnavailable: 'The update source is temporarily unavailable. Try again later.',
+        invalidMetadata: 'Release information is incomplete or invalid. Try again later.',
+        downloadFailed: 'The download did not finish. Please retry.',
+        checksumMismatch:
+          'The package checksum does not match the release record. Installation was blocked.',
+        insufficientStorage: 'Not enough storage on this device. Free some space and retry.',
+        permissionDenied:
+          'The system refused to write the download. Check storage permission and retry.',
+        installUnavailable: 'No system installer is available to handle the package.',
+        permissionNotGranted:
+          'Installing unknown apps is not allowed yet. Grant the permission first.',
+        verificationFailed: 'The package verification failed. Installation was blocked.',
+        unknown: 'The update action did not complete. Please retry.',
       },
     },
     disabledReason: {
