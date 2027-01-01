@@ -230,6 +230,23 @@ export const GatewayGoalPlanSummarySchema = z.object({
    * is a sensitive Knowledge change evaluated apart from the relation grant.
    */
   writesNoteIdentity: z.boolean(),
+  /**
+   * Owner objects the preview resolves against a real owner read before the
+   * first write: an existing Goal at its expected version, verified existing
+   * Key Results and note candidates. Empty means nothing needed resolving.
+   */
+  objects: z
+    .array(
+      z
+        .object({
+          kind: z.enum(['goal', 'key_result', 'note']),
+          ref: z.string().max(120),
+          id: z.string().max(120).nullable(),
+          expectedVersion: z.number().int().positive().optional(),
+        })
+        .strict(),
+    )
+    .max(120),
 });
 
 export const GatewayGoalPlanApprovalDecisionSchema = z.enum([
@@ -248,6 +265,10 @@ export const GatewayGoalPlanApprovalSchema = z.object({
   decision: GatewayGoalPlanApprovalDecisionSchema,
   /** Objects of the plan a confirmation would cover (empty when not required). */
   objects: z.array(z.string()).max(200).optional(),
+  /** Scopes the credential lacks; reported so the user knows what is missing. */
+  missingScopes: z.array(z.string()).max(10).optional(),
+  /** Current owner version of an existing Goal, read before any write. */
+  ownerVersion: z.number().int().positive().optional(),
 });
 
 export const GatewayGoalPlanApplySchema = z
@@ -283,8 +304,6 @@ export const GatewayGoalPlanResultSchema = z.object({
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
   summary: GatewayGoalPlanSummarySchema.optional(),
-  /** Scopes this credential lacks for the plan, reported on a blocked apply. */
-  missingScopes: z.array(z.string()).max(10).optional(),
   approval: GatewayGoalPlanApprovalSchema.optional(),
   receipts: z.array(
     z.object({

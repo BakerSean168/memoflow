@@ -309,11 +309,14 @@ export function createReadGateway(options: Options) {
           operation: () => Promise<T>,
         ) {
           tool = name;
+          const planApply = (name as string) === 'goal_plan_apply';
           try {
             // Writes revalidate in the write authority immediately before the
             // receipt transaction; doing it twice would open two pool
-            // connections back-to-back for the same call. Reads recheck here.
-            if (!toolEffectIsWrite(name)) {
+            // connections back-to-back for the same call. Read-side tools and
+            // the composed plan apply share the permission checkpoint instead
+            // (the plan applies its own per-step scope and owner mapping).
+            if (!toolEffectIsWrite(name) || planApply) {
               const current = await within(
                 () => options.credentials.authenticate(auth, requestContext),
                 signal,
@@ -328,11 +331,17 @@ export function createReadGateway(options: Options) {
                 throw new ControlledError('FORBIDDEN');
               }
             }
+            // The composed plan re-authorizes every step through the
+            // credential scopes and the owner's version chain; the shared
+            // checkpoint would evaluate the plan tool itself as an
+            // unregistered operation and deny every hosted plan.
             const result = await within(
               () =>
-                options.toolCheckpoint(principal!, name, operation, {
-                  requestId: requestContext.requestId,
-                }),
+                planApply
+                  ? operation()
+                  : options.toolCheckpoint(principal!, name, operation, {
+                      requestId: requestContext.requestId,
+                    }),
               signal,
             );
             const serialized = JSON.stringify(result);

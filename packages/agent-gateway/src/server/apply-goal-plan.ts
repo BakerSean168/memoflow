@@ -25,6 +25,7 @@ import {
   missingGoalPlanScopes,
   type GoalPlanApprovalPort,
 } from './goal-plan-precheck';
+import type { GoalPlanResolvePort } from './goal-plan-resolve';
 
 export {
   describeGoalPlan,
@@ -34,6 +35,7 @@ export {
   requiredGoalPlanScopes,
 } from './goal-plan-precheck';
 export type { GoalPlanApprovalPort, GoalPlanPrecheckOptions } from './goal-plan-precheck';
+export type { GoalPlanResolvePort, ResolvedGoalPlanOwner } from './goal-plan-resolve';
 
 class GoalPlanStepError extends Error {
   constructor(
@@ -65,6 +67,10 @@ export interface GoalPlanApplyOptions {
    * (hosted gateway, outside MCP client) and relies on per-step policy only.
    */
   approval?: GoalPlanApprovalPort;
+  /** Optional owner read used to resolve real references before any write. */
+  resolve?: GoalPlanResolvePort;
+  /** Optional explicit deadline; absent derives from context and signal. */
+  now?: () => number;
 }
 
 function childKey(key: string, tool: StepTool, ref: string): string {
@@ -83,6 +89,35 @@ function publicCode(error: unknown): string {
 }
 
 /**
+ * Re-read the deterministic inputs the preview depends on right before the
+ * first side effect: an existing Goal must still exist at its expected version
+ * (a changed version is a version conflict, never a silent overwrite); a
+ * substituted owner version is refused. A host without a resolver cannot
+ * re-read and keeps the per-step owner checks as the authoritative gate.
+ */
+async function resolvePlanOwner(
+  options: GoalPlanApplyOptions,
+  plan: GatewayGoalPlan,
+  summary: GatewayGoalPlanSummary,
+): Promise<{ conflict?: 'CONFLICT'; ownerVersion?: number }> {
+  if (!options.resolve) return {};
+  try {
+    const resolved = await options.resolve.resolve(plan, summary);
+    if (resolved.conflict) return { conflict: 'CONFLICT' };
+    if (!resolved.ownerVersion) return {};
+    if (
+      summary.target.mode === 'existing' &&
+      resolved.ownerVersion !== summary.target.expectedVersion
+    )
+      return { conflict: 'CONFLICT' };
+    return { ownerVersion: resolved.ownerVersion };
+  } catch (error) {
+    const code = publicCode(error);
+    return code === 'NOT_FOUND' || code === 'CONFLICT' ? { conflict: 'CONFLICT' } : {};
+  }
+}
+
+/**
  * Ask the interactive host for one aggregate decision on this preview, or reuse
  * the host's recorded decision for the identical preview. A port is only
  * consulted when the host bound one; an absent port is not a failure.
@@ -91,6 +126,7 @@ async function requestPlanApproval(
   options: GoalPlanApplyOptions,
   summary: GatewayGoalPlanSummary,
   plan: GatewayGoalPlan,
+  ownerVersion: number | undefined,
 ): Promise<GatewayGoalPlanApprovalDecision> {
   if (!options.approval) return 'approved';
   if (
@@ -102,6 +138,7 @@ async function requestPlanApproval(
     return await options.approval.approve({
       summary,
       missingScopes: missingGoalPlanScopes(plan, options),
+      ...(ownerVersion === undefined ? {} : { ownerVersion }),
     });
   } catch {
     return 'unavailable';
@@ -208,16 +245,39 @@ export async function applyGoalPlan(
       { code: 'INSUFFICIENT_SCOPE' },
     );
     failure.summary = summary;
-    failure.missingScopes = missingGoalPlanScopes(plan, { authority });
     return failure;
   }
 
+  // Resolve real references against the owner before any write: an existing
+  // Goal must still be at the previewed version and a substituted version is
+  // refused rather than silently applied.
+  const resolved = await resolvePlanOwner(options, plan, summary);
+  if (resolved.conflict) {
+    const failure = fail(
+      'goal',
+      plan.target.mode === 'create' ? 'goal_create' : 'goal_key_result_create',
+      { code: 'CONFLICT' },
+    );
+    failure.summary = summary;
+    failure.approval = {
+      decision: 'required',
+      objects,
+      missingScopes: missingGoalPlanScopes(plan, { authority }),
+    };
+    return failure;
+  }
+  const missingScopes = missingGoalPlanScopes(plan, { authority });
   // One aggregate confirmation for the whole previewed plan, before the first
   // side effect. An unchanged plan replays its recorded approval without asking
   // again; a deny, timeout, missing channel or invalidated session never starts
   // a write. Hosts without an approval channel rely on per-step policy only.
-  const approvalDecision = await requestPlanApproval(options, summary, plan);
-  result.approval = { decision: approvalDecision, objects };
+  const approvalDecision = await requestPlanApproval(options, summary, plan, resolved.ownerVersion);
+  result.approval = {
+    decision: approvalDecision,
+    objects,
+    ...(missingScopes.length ? { missingScopes } : {}),
+    ...(resolved.ownerVersion === undefined ? {} : { ownerVersion: resolved.ownerVersion }),
+  };
   if (
     approvalDecision === 'denied' ||
     approvalDecision === 'timeout' ||

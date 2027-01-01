@@ -1,6 +1,6 @@
-import type { PermissionRule } from "@memoflow/ai-contracts";
-import type { PermissionRepository } from "./permission.repository";
-import { PermissionStorageUnavailableError } from "./permission.repository";
+import type { PermissionRule } from '@memoflow/ai-contracts';
+import type { PermissionRepository } from './permission.repository';
+import { PermissionStorageUnavailableError } from './permission.repository';
 
 /** How long one aggregate plan approval may be reused after the user allowed it. */
 export const OPERATIVE_GRANT_TTL_MS = 120_000;
@@ -49,10 +49,7 @@ export function createOperativePlanGrant(input: {
   };
 }
 
-export function operativeGrantActive(
-  grant: OperativePlanGrant | undefined,
-  now = Date.now(),
-) {
+export function operativeGrantActive(grant: OperativePlanGrant | undefined, now = Date.now()) {
   return Boolean(grant) && (grant?.expiresAt ?? 0) > now;
 }
 
@@ -62,7 +59,7 @@ export function operativeGrantActive(
  * bounds that reuse. Storage failure simply means the next call asks again.
  */
 export async function rememberOperativePlanGrant(
-  repository: Pick<PermissionRepository, "saveRule">,
+  repository: Pick<PermissionRepository, 'saveRule'>,
   grant: OperativePlanGrant,
   rules: readonly PermissionRule[],
 ): Promise<void> {
@@ -71,9 +68,9 @@ export async function rememberOperativePlanGrant(
     for (const rule of rules)
       await repository.saveRule(grant.owner, {
         ...rule,
-        id: operativeGrantId(grant) + ":" + rule.object + ":" + rule.action,
+        id: operativeGrantId(grant) + ':' + rule.object + ':' + rule.action,
         agentId: grant.agentId,
-        source: "user",
+        source: 'user',
         expiresAt: grant.expiresAt,
         gateway: grant.gateway,
       });
@@ -84,13 +81,10 @@ export async function rememberOperativePlanGrant(
 
 /** Revoke the remaining rules of one plan approval, e.g. after the user withdraws it. */
 export async function revokeOperativePlanGrant(
-  repository: Pick<PermissionRepository, "listRules" | "removeRule">,
-  grant: Pick<
-    OperativePlanGrant,
-    "owner" | "gateway" | "agentId" | "planDigest"
-  >,
+  repository: Pick<PermissionRepository, 'listRules' | 'removeRule'>,
+  grant: Pick<OperativePlanGrant, 'owner' | 'gateway' | 'agentId' | 'planDigest'>,
 ): Promise<void> {
-  const prefix = operativeGrantId(grant) + ":";
+  const prefix = operativeGrantId(grant) + ':';
   const stored = await repository.listRules(grant.owner).catch(() => []);
   for (const rule of stored)
     if (rule.gateway === grant.gateway && rule.id.startsWith(prefix))

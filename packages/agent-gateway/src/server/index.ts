@@ -27,3 +27,4 @@ export {
   type GoalPlanApprovalPort,
   type GoalPlanPrecheckOptions,
 } from './apply-goal-plan';
+export type { GoalPlanResolvePort, ResolvedGoalPlanOwner } from './goal-plan-resolve';
