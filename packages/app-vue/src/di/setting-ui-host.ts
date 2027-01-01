@@ -79,6 +79,7 @@ import {
   SETTING_SERVICE_KEY,
 } from './keys';
 import { installPlatformRendererHost } from './platform-ui-host';
+import { MOBILE_UPDATE_PORT_KEY } from './mobile-update';
 
 const DataSettingsSection = lazySection(
   'DataSettingsSection',
@@ -107,6 +108,10 @@ const PluginSettingsSection = lazySection(
 const MobilePairingSettingsSection = lazySection(
   'MobilePairingSettingsSection',
   () => import('../shared/components/MobilePairingSettingsSection.vue'),
+);
+const MobileUpdateSettingsSection = lazySection(
+  'MobileUpdateSettingsSection',
+  () => import('../shared/components/MobileUpdateSettingsSection.vue'),
 );
 const AccessTokensSettingsSection = lazySection(
   'AccessTokensSettingsSection',
@@ -289,6 +294,19 @@ export function createSettingUiHost(): SettingUiHost {
       component: DesktopUpdateSettingsSection,
       isAvailable: (availability) => availability.desktopUpdate,
     } satisfies SettingsSectionDescriptor,
+    // #2004: the Android shell surfaces in-app self-update as its own section in
+    // the same "About & Updates" slot; only offered when the shell provides the
+    // mobile update port (bundled Android build).
+    {
+      id: 'mobile-update',
+      labelKey: 'setting.groups.mobileUpdate',
+      order: 171,
+      group: 'desktop',
+      groupLabelKey: 'setting.categories.desktop',
+      icon: Download,
+      component: MobileUpdateSettingsSection,
+      isAvailable: (availability) => availability.mobileUpdate === true,
+    } satisfies SettingsSectionDescriptor,
   ]);
 
   return {
@@ -301,6 +319,7 @@ export function createSettingUiHost(): SettingUiHost {
     DESKTOP_UPDATE_SERVICE_KEY,
     DESKTOP_STARTUP_SERVICE_KEY,
     DESKTOP_PERFORMANCE_SERVICE_KEY,
+    MOBILE_UPDATE_PORT_KEY,
     AI_LOCAL_AGENT_KEY,
     EXTERNAL_AGENT_SERVICE_KEY,
     readDesktopAccessSnapshot,

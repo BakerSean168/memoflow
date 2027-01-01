@@ -43,6 +43,7 @@ import {
   MOBILE_NOTIFICATION_PORT_KEY,
   type MobileNotificationPort,
   MOBILE_GUEST_MERGE_PORT_KEY,
+  MOBILE_UPDATE_PORT_KEY,
   defaultModuleCapsules,
   useAuthenticationStore,
   ACCOUNT_AVATAR_STORE_KEY,
@@ -73,6 +74,7 @@ import { createMobileNotificationPresentation } from './mobile/notifications/pre
 import { readGuestProfile as readNotificationGuest } from './mobile/guest-profile';
 import { setMobileNotificationHost } from './mobile/notifications/delivery';
 import { getMobileTaskOfflineRuntime, shutdownMobileTaskOffline } from './mobile/offline/runtime';
+import { createMobileUpdateService } from './mobile/update/service';
 import {
   createMobileGuestMergeController,
   type MobileGuestMergeController,
@@ -396,6 +398,14 @@ export function installAppServices(app: App): void {
       }
     },
   });
+  // #2004: Android in-app self-update. Only the bundled native shell resolves a
+  // plugin-backed port; elsewhere the port stays inert and nothing is provided
+  // to the shell UI. The launch check is throttled inside the controller.
+  const mobileUpdate = createMobileUpdateService();
+  if (mobileUpdate.available) {
+    app.provide(MOBILE_UPDATE_PORT_KEY, mobileUpdate.port);
+    void mobileUpdate.port.checkOnStartup().catch(() => undefined);
+  }
   const stopIdentitySync = watch(
     getCurrentIdentityId,
     (nextId) => {

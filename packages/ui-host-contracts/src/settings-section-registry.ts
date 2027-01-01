@@ -40,7 +40,8 @@ export type SettingsSectionId =
   | 'startup'
   | 'performance'
   | 'mobile-pairing'
-  | 'updates';
+  | 'updates'
+  | 'mobile-update';
 
 /** Host capabilities a section may use to decide whether it is available. */
 export interface SettingsSectionAvailability {
@@ -50,6 +51,8 @@ export interface SettingsSectionAvailability {
   readonly desktopPerformance: boolean;
   /** True when the renderer exposes the desktop update capability. */
   readonly desktopUpdate: boolean;
+  /** True when the bundled Android shell exposes the in-app self-update port. */
+  readonly mobileUpdate?: boolean;
   /** True when the host exposes the external-agent port. */
   readonly externalAgents?: boolean;
 }

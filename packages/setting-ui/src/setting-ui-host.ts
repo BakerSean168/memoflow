@@ -79,6 +79,11 @@ export interface SettingUiHost extends PlatformRendererHost {
   DESKTOP_STARTUP_SERVICE_KEY: InjectionKey<unknown>;
   DESKTOP_PERFORMANCE_SERVICE_KEY: InjectionKey<unknown>;
   DESKTOP_UPDATE_SERVICE_KEY: InjectionKey<unknown>;
+  /**
+   * Android in-app self-update port (#2004). Present only in the bundled
+   * Android shell; the hub uses its presence to offer the mobile update section.
+   */
+  MOBILE_UPDATE_PORT_KEY: InjectionKey<unknown>;
   AI_LOCAL_AGENT_KEY: InjectionKey<SettingLocalAgentPort>;
   /**
    * Capability probe for the Account applications/tokens sections (#1677).
