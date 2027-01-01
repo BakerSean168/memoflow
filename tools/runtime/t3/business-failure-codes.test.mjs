@@ -5,10 +5,7 @@ import test from 'node:test';
 // business-layer.mjs is injected as source text into the bundled T3 server, so
 // it cannot import the TypeScript contract. Its failure code set mirrors
 // GatewayFailureCodeSchema; this test is the sync guard the two places need.
-const CONTRACT = new URL(
-  '../../../packages/agent-gateway/src/contracts/index.ts',
-  import.meta.url,
-);
+const CONTRACT = new URL('../../../packages/agent-gateway/src/contracts/index.ts', import.meta.url);
 const LAYER = new URL('./business-layer.mjs', import.meta.url);
 
 const contractCodes = new Set(
