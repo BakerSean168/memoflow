@@ -33,8 +33,12 @@ if (process.send) {
     const pending = businessCalls.get(message.id);
     if (!pending) return;
     if (message.kind === 'result') pending.finish(message);
-    if (message.kind === 'ask' && pending.approve) {
-      const answer = await pending.approve(message.operation).catch(() => 'unavailable');
+    if ((message.kind === 'ask' || message.kind === 'ask-plan') && pending.approve) {
+      // A summary is rendered by the host as one aggregate prompt; the answer
+      // is what the user decided, never a token the layer could replay.
+      const answer = await pending
+        .approve(message.operation, message.kind === 'ask-plan' ? message.summary : undefined)
+        .catch(() => 'unavailable');
       if (process.connected && businessCalls.has(message.id))
         process.send({ kind: 'approval', id: message.id, answer });
     }
@@ -85,23 +89,52 @@ function businessThreadMode(caller) {
   return McpInvocationContext.clientModeCeiling({ access: ceiling, narrowedTo: caller.limits })
     .runtimeMode;
 }
+// The diagnostic code always survives: collapsing it into a generic bucket is
+// what hid denied, timed-out and missing-channel outcomes behind FORBIDDEN.
+const businessFailureCodes = new Set([
+  'INSUFFICIENT_SCOPE',
+  'INVALID_CREDENTIAL',
+  'PERMISSION_DENIED',
+  'APPROVAL_DECLINED',
+  'APPROVAL_UNAVAILABLE',
+  'CALL_INVALIDATED',
+  'TIMEOUT',
+  'FORBIDDEN',
+  'CONFLICT',
+  'IDEMPOTENCY_CONFLICT',
+  'VALIDATION_ERROR',
+  'NOT_FOUND',
+  'RATE_LIMITED',
+  'UNAVAILABLE',
+  'OPERATION_IN_PROGRESS',
+  'INTERNAL_ERROR',
+]);
 function businessFailure(error) {
-  const message = error.message;
+  const message = error?.message;
   const code =
-    message === 'VALIDATION_ERROR'
-      ? 'invalid_request'
-      : message === 'CALL_INVALIDATED' || message === 'CANCELLED'
+    typeof message === 'string' && businessFailureCodes.has(message)
+      ? message === 'VALIDATION_ERROR'
+        ? 'invalid_request'
+        : message === 'CALL_INVALIDATED'
+          ? 'parent_not_active'
+          : [
+                'INSUFFICIENT_SCOPE',
+                'INVALID_CREDENTIAL',
+                'PERMISSION_DENIED',
+                'APPROVAL_DECLINED',
+                'FORBIDDEN',
+              ].includes(message)
+            ? 'capability_denied'
+            : 'orchestration_error'
+      : message === 'CANCELLED'
         ? 'parent_not_active'
-        : [
-              'INSUFFICIENT_SCOPE',
-              'INVALID_CREDENTIAL',
-              'PERMISSION_DENIED',
-              'APPROVAL_DECLINED',
-              'FORBIDDEN',
-            ].includes(message)
-          ? 'capability_denied'
-          : 'orchestration_error';
-  return new OrchestratorMcpFailure({ code, message });
+        : 'orchestration_error';
+  // Preserve the concrete business outcome for the model and the log; the
+  // code above keeps the upstream taxonomy while the message stays specific.
+  return new OrchestratorMcpFailure({
+    code,
+    message: typeof message === 'string' && businessFailureCodes.has(message) ? message : code,
+  });
 }
 // Bounded conversation projection for the ai_conversation_* tools. T3 owns the
 // history inside this process, so the main process cannot query it; attach only
@@ -301,6 +334,25 @@ const memoFlowLayer = !process.send
                     : undefined;
                 const context = yield* Effect.context();
                 const run = Effect.runPromiseWith(context);
+                // Re-check the live caller after the user answered: a thread,
+                // run, mode or vault switch during the prompt invalidates the
+                // answer instead of approving a different session.
+                const verifyCaller = async (signal) => {
+                  try {
+                    const current = await run(BusinessAccess.readCaller(), { signal });
+                    await run(BusinessAccess.assertLiveCaller(current), { signal });
+                    await run(assertLocalBusiness(current, 'access MemoFlow data'), { signal });
+                    return current.scope.thread?.threadId === identity.threadId &&
+                      current.scope.thread?.providerInstanceId === identity.agentId &&
+                      current.caller?.activeRunId === runId &&
+                      businessThreadMode(current) === identity.runtimeMode &&
+                      (readOnly || current.limits.interactionMode === 'default')
+                      ? 'allow'
+                      : 'invalidated';
+                  } catch {
+                    return 'invalidated';
+                  }
+                };
                 const identity = {
                   threadId: thread.threadId,
                   agentId: thread.providerInstanceId,
@@ -312,33 +364,26 @@ const memoFlowLayer = !process.send
                     businessRequest(
                       { kind: 'invoke', name, input, goalIntent, conversation, ...identity },
                       signal,
-                      async (operation) => {
+                      async (operation, summary) => {
+                        // An aggregate plan summary is the prompt for the whole
+                        // preview; a single-step ask names the operation only.
+                        // Neither message dumps the raw input JSON.
+                        const message = summary || 'MemoFlow · ' + operation;
                         const answer = await run(
                           McpClientInput.askApproval({
                             key: 'memoflow',
-                            state: JSON.stringify([identity, operation, name, input]),
-                            message: ['MemoFlow · ' + operation, JSON.stringify(input)].join('\n'),
+                            state: JSON.stringify([
+                              identity,
+                              operation,
+                              summary ?? null,
+                              readOnly ? null : input,
+                            ]),
+                            message,
                           }),
                           { signal },
                         );
-                        if (answer !== 'accepted')
-                          return answer === 'declined' ? 'deny' : 'unavailable';
-                        try {
-                          const current = await run(BusinessAccess.readCaller(), { signal });
-                          await run(BusinessAccess.assertLiveCaller(current), { signal });
-                          await run(assertLocalBusiness(current, 'access MemoFlow data'), {
-                            signal,
-                          });
-                          return current.scope.thread?.threadId === identity.threadId &&
-                            current.scope.thread?.providerInstanceId === identity.agentId &&
-                            current.caller?.activeRunId === runId &&
-                            businessThreadMode(current) === identity.runtimeMode &&
-                            (readOnly || current.limits.interactionMode === 'default')
-                            ? 'allow'
-                            : 'invalidated';
-                        } catch {
-                          return 'invalidated';
-                        }
+                        if (answer === 'accepted') return verifyCaller(signal);
+                        return answer === 'declined' ? 'deny' : 'unavailable';
                       },
                     ),
                   catch: businessFailure,
