@@ -17,6 +17,8 @@ export interface PermissionRule {
   effect: PermissionRuleEffect;
   source: 'user' | 'migration';
   expiresAt?: number;
+  /** Scoped rule that applies only to one gateway operation identity. */
+  gateway?: string;
 }
 
 export function inferCustomPreset(
@@ -93,6 +95,13 @@ export interface PermissionContext {
     Record<PermissionObject, Partial<Record<PermissionAction, PermissionDecision>>>
   >;
   now?: number;
+  /**
+   * Composite-operation scope: the approval identity of a single composed call
+   * (gateway, tool, owner snapshot, plan digest). Rules that name a different
+   * gateway never apply, so an approval for one tool or plan cannot widen to
+   * the same business operation in another call or later turn.
+   */
+  gatewayOperation?: string;
   /** How many objects this single call affects; enables dynamic bulk risk. */
   itemCount?: number;
   /** Per-evaluation override for {@link DEFAULT_BULK_THRESHOLD}. */
@@ -168,7 +177,14 @@ export function evaluatePermission(context: PermissionContext): PermissionEvalua
     ...activeRules(context.globalRules ?? [], now),
     ...activeRules(context.agentRules ?? [], now),
     ...activeRules(context.conversationRules ?? [], now),
-  ].filter((rule) => rule.object === operation.object && rule.action === operation.action);
+  ].filter(
+    (rule) =>
+      rule.object === operation.object &&
+      rule.action === operation.action &&
+      (context.gatewayOperation === undefined
+        ? rule.gateway === undefined
+        : rule.gateway === context.gatewayOperation),
+  );
   const deny = rules.find((rule) => rule.effect === 'deny');
   if (deny)
     return {

@@ -3,7 +3,9 @@ import { GatewayGoalPlanSchema, validateGoalPlan } from '../contracts/goal-plan'
 import { goalPlanToolDescriptors } from '../goal-plan-tool-descriptors';
 import {
   applyGoalPlan,
+  describeGoalPlan,
   missingGoalPlanPrerequisites,
+  missingGoalPlanScopes,
   type GoalPlanApplyOptions,
 } from './apply-goal-plan';
 
@@ -27,12 +29,43 @@ export function registerGoalPlanTools(
         parsed.success ? parsed.data : undefined,
         options,
       );
+      const missingScopes =
+        parsed.success && options ? missingGoalPlanScopes(parsed.data, options) : [];
+      const summary = parsed.success ? describeGoalPlan(parsed.data) : undefined;
+      // Every plan write is a decision point: the trusted host binds one
+      // aggregate approval to the previewed digest, while its own policy may
+      // decide that no prompt is needed at all (Auto / Full Access inside the
+      // grant). A missing scope is surfaced here, before any write.
       prerequisites.push(
         'Per-operation authorization is rechecked during apply; owner version and native-form policies must pass.',
       );
       // Still only an input verdict plus a scope/port precheck: the runtime
       // authorization of every individual operation is rechecked during apply.
-      result.apply = { executable: result.valid && prerequisites.length === 1, prerequisites };
+      const objects = summary
+        ? [
+            ...new Set([
+              summary.target.mode === 'create' ? 'goal.create' : 'goal.update',
+              ...summary.effects.creates.map((item) => `${item.kind}.create`),
+              ...summary.effects.modifies.map((item) => `${item.kind}.update`),
+            ]),
+          ]
+        : [];
+      // A policy precheck is consulted only when a host port supplies one and
+      // the plan parsed; an absent port leaves the decision to the host.
+      result.apply = {
+        executable: result.valid && prerequisites.length === 1,
+        prerequisites,
+        ...(missingScopes.length ? { missingScopes } : {}),
+        ...(summary ? { summary } : {}),
+        ...(summary && options?.approval
+          ? {
+              approval: {
+                decision: 'required',
+                objects,
+              },
+            }
+          : {}),
+      };
       onResult?.('goal_plan_validate', result.valid ? 'OK' : 'INVALID_INPUT');
       return {
         content: [{ type: 'text' as const, text: JSON.stringify(result) }],

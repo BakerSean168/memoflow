@@ -37,7 +37,9 @@ export function bindBusinessHost(child, tools, lifetime) {
     if (kind === 'approval') {
       const answer = message.answer;
       active?.answer?.(
-        ['allow', 'deny', 'invalidated', 'unavailable'].includes(answer) ? answer : 'unavailable',
+        ['allow', 'deny', 'timeout', 'invalidated', 'unavailable'].includes(answer)
+          ? answer
+          : 'unavailable',
       );
     }
     if (kind !== 'invoke' || active) return;
@@ -45,6 +47,23 @@ export function bindBusinessHost(child, tools, lifetime) {
     const signal = AbortSignal.any([lifetime, controller.signal, AbortSignal.timeout(120000)]);
     const call = { controller };
     calls.set(id, call);
+    async function askHost(requestId, operation, extra) {
+      // Once a compose is aborted the answer is 'invalidated', never a fresh
+      // prompt for a cancelled call.
+      if (signal.aborted) return signal.reason?.name === 'TimeoutError' ? 'timeout' : 'invalidated';
+      const answer = Promise.withResolvers();
+      call.answer = answer.resolve;
+      const cancel = () =>
+        answer.resolve(signal.reason?.name === 'TimeoutError' ? 'timeout' : 'invalidated');
+      signal.addEventListener('abort', cancel, { once: true });
+      send({ ...extra, id: requestId, operation });
+      try {
+        return await answer.promise;
+      } finally {
+        signal.removeEventListener('abort', cancel);
+        delete call.answer;
+      }
+    }
     try {
       if (!tools) throw new Error('FORBIDDEN');
       const data = await tools.invoke(name, input, {
@@ -57,20 +76,11 @@ export function bindBusinessHost(child, tools, lifetime) {
         goalIntent,
         conversations: conversation,
         requestId: id,
-        async ask(operation) {
-          signal.throwIfAborted();
-          const answer = Promise.withResolvers();
-          call.answer = answer.resolve;
-          const cancel = () =>
-            answer.resolve(signal.reason?.name === 'TimeoutError' ? 'timeout' : 'invalidated');
-          signal.addEventListener('abort', cancel, { once: true });
-          send({ kind: 'ask', id, operation });
-          try {
-            return await answer.promise;
-          } finally {
-            signal.removeEventListener('abort', cancel);
-            delete call.answer;
-          }
+        ask(operation) {
+          return askHost(id, operation, { kind: 'ask' });
+        },
+        askPlan(summary, operation) {
+          return askHost(id, operation, { kind: 'ask-plan', summary });
         },
       });
       signal.throwIfAborted();

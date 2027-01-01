@@ -40,6 +40,11 @@ export interface AuthorizeInput {
   hostApproval?: 'write' | 'sensitive';
   /** An outside T3 session cannot inherit automatic writes from a legacy owner preset. */
   requireApplicationGrant?: boolean;
+  /**
+   * Composite-operation identity (gateway, tool, owner snapshot, plan digest)
+   * recorded on the audit row and matched against scoped gateway rules.
+   */
+  gatewayOperation?: string;
 }
 
 /** Resolve the same stored grant for discovery and execution, without writing during discovery. */
@@ -98,12 +103,16 @@ export async function authorize(
       customMatrix: settings?.customMatrix,
       now: input.now,
       itemCount: input.itemCount,
+      gatewayOperation: input.gatewayOperation,
       // The user's stored threshold is the default; a per-call value overrides
       // it, and evaluatePermission falls back to DEFAULT_BULK_THRESHOLD when
       // neither exists (settings written before the field existed).
       bulkThreshold: input.bulkThreshold ?? settings?.bulkThreshold,
     });
     if (grant?.revoked) result.decision = 'deny';
+    // Run-scoped rules never leak into another tool's operation.
+    if (input.gatewayOperation === undefined && rules.some((rule) => rule.gateway))
+      restrictions.push('confirm_each');
     const legacyConsent =
       !accessMode &&
       !restrictions.some((restriction) => restriction && restriction !== 'full_auto') &&
@@ -187,6 +196,7 @@ export async function authorize(
     ruleId: result.ruleId ?? null,
     execution: 'not_started' as const,
     ...(input.itemCount === undefined ? {} : { itemCount: input.itemCount }),
+    ...(input.gatewayOperation === undefined ? {} : { gatewayOperation: input.gatewayOperation }),
     ...(result.operation?.risks.length ? { risks: [...result.operation.risks] } : {}),
   } satisfies PermissionAuditRecord;
   try {
