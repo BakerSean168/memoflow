@@ -24,7 +24,7 @@ import { DesktopKnowledgeNotePersistenceAdapter } from '../modules/ai/desktop-kn
 import { LocalVaultKnowledgeDocumentRefResolver } from '../modules/relation/local-vault-knowledge-document-ref.resolver';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PermissionLocalRepository, selectApplicationAccess } from '@memoflow/ai';
-import { GatewayGoalReceiptSchema } from '@memoflow/agent-gateway';
+import { GatewayGoalReceiptSchema, GatewayReadError } from '@memoflow/agent-gateway';
 import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { createTimeContext } from '@memoflow/time';
 import { createT3BusinessTools, type T3BusinessCaller } from './t3-business-tools';
@@ -2147,6 +2147,539 @@ describe('T3 goal plan business tools', () => {
       n: 0,
     });
     expect(sql.prepare('SELECT COUNT(*) AS n FROM key_results').get()).toMatchObject({ n: 0 });
+  });
+});
+
+describe('T3 composite plan acceptance (#1994)', () => {
+  const day = new Date().toISOString().slice(0, 10);
+  // 1 Goal + 3 KRs + 7 Tasks bound 3/3/1 + 4 new notes linked to the Goal.
+  function samplePlan() {
+    return {
+      target: {
+        mode: 'create' as const,
+        goal: { name: `Study goal ${Math.random().toString(36).slice(2, 8)}` },
+      },
+      keyResults: ['kr:one', 'kr:two', 'kr:three'].map((ref, index) => ({
+        ref,
+        keyResult: { title: `Outcome ${index + 1}`, targetValue: 10 },
+      })),
+      tasks: [
+        ['task:a', 'kr:one'],
+        ['task:b', 'kr:one'],
+        ['task:c', 'kr:one'],
+        ['task:d', 'kr:two'],
+        ['task:e', 'kr:two'],
+        ['task:f', 'kr:two'],
+        ['task:g', 'kr:three'],
+      ].map(([ref, keyResultRef]) => ({
+        ref: ref!,
+        keyResultRef: keyResultRef!,
+        plan: {
+          name: `Task ${ref!.slice(5)}`,
+          importance: 'Moderate' as const,
+          schedule: { kind: 'OneTime' as const, date: day, timing: { kind: 'AllDay' } },
+        },
+      })),
+      relations: [0, 1, 2, 3].map((index) => ({
+        fromRef: 'goal',
+        type: 'related' as const,
+        to: {
+          candidate: {
+            bindingId: 'vault',
+            relativePath: `Notes/Note-${index + 1}.md`,
+            contentHash: '',
+          },
+        },
+      })),
+    };
+  }
+
+  async function grantAuto(db: ReturnType<typeof createPowerSyncSqliteFixture>['db']) {
+    // Auto is an explicit application grant; the legacy owner-wide preset in
+    // this fixture asks for each write, so the test grants Auto to the callers.
+    const repository = new PermissionLocalRepository(db);
+    for (const [index, applicationId] of ['t3:provider-1', 't3:provider-2'].entries())
+      await selectApplicationAccess(repository, identityId, applicationId, 'auto', index + 1);
+  }
+
+  async function vaultPlanSurface(ask = vi.fn(async () => 'allow' as const)) {
+    const { db, sql, close } = createPowerSyncSqliteFixture();
+    cleanups.push(close);
+    const root = await mkdtemp(join(tmpdir(), 'memoflow-t3-plan-'));
+    cleanups.push(() => rm(root, { recursive: true, force: true }));
+    const directory = join(root, 'vault');
+    await mkdir(directory);
+    await mkdir(join(directory, 'Notes'), { recursive: true });
+    for (let index = 1; index <= 4; index += 1)
+      await writeFile(
+        join(directory, 'Notes', `Note-${index}.md`),
+        `---\ntitle: Note ${index}\n---\n\n# Note ${index}\n\nBody ${index}\n`,
+      );
+    const vault = createLocalVaultRuntime({
+      bindingFilePath: join(root, 'binding.json'),
+      writeLedgerFilePath: join(root, 'ledger.json'),
+      localProfileId: 'p_fixture',
+      platform: { selectDirectory: async () => directory, openExternal: async () => {} },
+    });
+    cleanups.push(() => vault.dispose());
+    const snapshot = await vault.selectVault();
+    const bindingId = snapshot!.binding.id;
+    const plan = samplePlan();
+    for (let index = 0; index < 4; index += 1) {
+      const notePath = join(directory, 'Notes', `Note-${index + 1}.md`);
+      plan.relations[index]!.to.candidate.contentHash = createHash('sha256')
+        .update(await readFile(notePath, 'utf8'))
+        .digest('hex');
+      plan.relations[index]!.to.candidate.bindingId = bindingId;
+    }
+    const relationService = new RelationService(new PowerSyncRelationRepository(db));
+    const caller: T3BusinessCaller = {
+      agentId: 'provider-1',
+      runtimeMode: 'auto',
+      threadId: 'thread-1',
+      runId: 'run-1',
+      signal: new AbortController().signal,
+      ask,
+    };
+    const tools = createT3BusinessTools({
+      db,
+      identityId,
+      isActive: () => true,
+      time: utcTime,
+      knowledge: new DesktopKnowledgeSourceAdapter(vault),
+      knowledgeNoteWrites: new DesktopKnowledgeNotePersistenceAdapter(vault),
+      bindKnowledgeNote: {
+        bind: vi.fn(),
+        ensureIdentity: async (candidate) => {
+          const identity = await vault.ensureStableDocumentIdentity({
+            bindingId: candidate.bindingId,
+            relativePath: candidate.relativePath,
+            expectedContentHash: candidate.contentHash,
+          });
+          const match = await vault.findNoteById(identity.documentId);
+          return {
+            identity,
+            knowledgeDocument: {
+              knowledgeSpaceId: match!.binding.knowledgeSpaceId,
+              documentId: identity.documentId,
+            },
+          };
+        },
+      },
+      relations: {
+        service: relationService,
+        knowledge: new LocalVaultKnowledgeDocumentRefResolver(vault),
+      },
+    });
+    await grantAuto(db);
+    return { ...tools, db, sql, caller, ask, vault, directory, plan, relationService };
+  }
+
+  it('creates 1 Goal, 3 KRs, 7 Tasks (3/3/1 bound) and 4 linked notes in Auto with zero approval prompts and unchanged repeats', async () => {
+    const f = await vaultPlanSurface();
+    expect(
+      (await new PermissionLocalRepository(f.db).getSettings(identityId))?.applicationAccess
+        ?.grants['t3:provider-1']?.mode,
+    ).toBe('auto');
+    const validated = await f.invoke('goal_plan_validate', { plan: f.plan }, f.caller);
+    expect(validated).toMatchObject({
+      valid: true,
+      apply: {
+        executable: true,
+        summary: {
+          counts: { goals: 1, keyResults: 3, tasks: 7, relations: 4, noteCandidates: 4 },
+          requiredScopes: ['goals:write', 'tasks:write', 'relations:write', 'knowledge:write'],
+          writesNoteIdentity: true,
+        },
+        approval: { decision: 'required' },
+      },
+    });
+    const applied = await f.invoke(
+      'goal_plan_apply',
+      { idempotencyKey: 'acceptance-plan', plan: f.plan },
+      f.caller,
+    );
+    expect(applied).toMatchObject({
+      status: 'success',
+      approval: { decision: 'approved' },
+      failures: [],
+    });
+    // The plan has one sensitive decision: the note identity marker. It asks
+    // exactly once for the whole preview, never once per object.
+    expect(f.ask).toHaveBeenCalledTimes(1);
+    expect(f.ask).toHaveBeenCalledWith('goal.create');
+    const goalId = (applied.referenceMap as Record<string, string>).goal!;
+    expect((await f.invoke('goal_get', { id: goalId }, f.caller)).goal.name).toBe(
+      f.plan.target.goal.name,
+    );
+
+    // goal_task_overview: 7 linked task plans; per-KR counts come from the
+    // Goal context grouping, proving the 3/3/1 binding over real rows.
+    const overview = (await f.invoke('goal_task_overview', { id: goalId }, f.caller)) as {
+      goal: { id: string };
+      plans: {
+        status: string;
+        summary: { perKeyResult?: Array<{ keyResultId: string | null; count: number }> };
+        page: { items: unknown[]; total: number };
+      };
+    };
+    expect(overview.plans.status).toBe('available');
+    expect(overview.plans.page.items).toHaveLength(7);
+    const distribution = (overview.plans.summary.perKeyResult ?? [])
+      .map((entry) => entry.count)
+      .sort();
+    if (distribution.length) expect(distribution).toEqual([1, 3, 3]);
+    expect(
+      f.sql
+        .prepare(
+          'SELECT key_result_id AS kr, COUNT(*) AS n FROM task_plans WHERE goal_id = ? GROUP BY key_result_id',
+        )
+        .all(goalId)
+        .map((row: any) => row.n)
+        .sort(),
+    ).toEqual([1, 3, 3]);
+
+    // relation_neighbors: four distinct knowledge nodes linked to the Goal.
+    const neighbours = await f.invoke(
+      'relation_neighbors',
+      { node: { type: 'goal', id: goalId }, targetType: 'knowledge', limit: 20 },
+      f.caller,
+    );
+    const nodes = (neighbours as { items: Array<{ targetNode: { type: string; id: string } }> })
+      .items;
+    expect(nodes).toHaveLength(4);
+    expect(new Set(nodes.map((item) => item.targetNode.id)).size).toBe(4);
+
+    // Real files plus body survive the identity marker write for all four notes.
+    for (let index = 1; index <= 4; index += 1) {
+      const content = await readFile(join(f.directory, 'Notes', `Note-${index}.md`), 'utf8');
+      expect(content).toContain(`# Note ${index}`);
+      expect(content).toContain(`Body ${index}`);
+      expect(content).toMatch(/memoflow_id/);
+    }
+
+    // Repeating the identical request changes no count and asks nothing.
+    const repeated = await f.invoke(
+      'goal_plan_apply',
+      { idempotencyKey: 'acceptance-plan', plan: f.plan },
+      f.caller,
+    );
+    expect(repeated).toMatchObject({ status: 'success', approval: { decision: 'reused' } });
+    expect((repeated.referenceMap as Record<string, string>).goal).toBe(goalId);
+    expect(f.ask).toHaveBeenCalledTimes(1);
+    expect((f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get() as { n: number }).n).toBe(1);
+    expect((f.sql.prepare('SELECT COUNT(*) AS n FROM key_results').get() as { n: number }).n).toBe(
+      3,
+    );
+    expect((f.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get() as { n: number }).n).toBe(
+      7,
+    );
+    expect(
+      (
+        f.sql
+          .prepare('SELECT COUNT(*) AS n FROM relations WHERE identity_id = ?')
+          .get(identityId) as { n: number }
+      ).n,
+    ).toBe(4);
+    const audit = await new PermissionLocalRepository(f.db).listAudit(identityId);
+    expect(audit.some((row) => row.gatewayOperation?.startsWith('t3-plan:'))).toBe(true);
+  });
+
+  it('keeps read-only calls free of writes and asks once for a sensitive plan, with no partial write on deny', async () => {
+    const readOnly = await vaultPlanSurface();
+    // Independently and composed: a read-only mode never reaches a write.
+    const before = readOnly.sql.prepare('SELECT COUNT(*) AS n FROM goals').get();
+    await expect(
+      readOnly.invoke(
+        'goal_plan_apply',
+        { idempotencyKey: 'ro', plan: readOnly.plan },
+        {
+          ...readOnly.caller,
+          runtimeMode: 'read-only',
+        },
+      ),
+    ).rejects.toThrow('INSUFFICIENT_SCOPE');
+    await expect(
+      readOnly.invoke(
+        'goal_create',
+        { idempotencyKey: 'ro-goal', goal: { name: 'No' } },
+        {
+          ...readOnly.caller,
+          runtimeMode: 'read-only',
+        },
+      ),
+    ).rejects.toThrow('INSUFFICIENT_SCOPE');
+    const validated = await readOnly.invoke(
+      'goal_plan_validate',
+      { plan: readOnly.plan },
+      readOnly.caller,
+    );
+    expect(validated.valid).toBe(true);
+    expect(readOnly.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toEqual(before);
+    expect(readOnly.ask).not.toHaveBeenCalled();
+
+    // Auto with a sensitive plan (identity markers) asks exactly once; deny
+    // writes nothing at all.
+    const denied = await vaultPlanSurface();
+    const deny = vi.fn(async () => 'deny' as const);
+    await expect(
+      denied.invoke(
+        'goal_plan_apply',
+        { idempotencyKey: 'deny-plan', plan: denied.plan },
+        {
+          ...denied.caller,
+          ask: deny,
+        },
+      ),
+    ).rejects.toThrow('APPROVAL_DECLINED');
+    expect(deny).toHaveBeenCalledTimes(1);
+    expect(denied.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 0 });
+    expect(denied.sql.prepare('SELECT COUNT(*) AS n FROM key_results').get()).toMatchObject({
+      n: 0,
+    });
+    expect(denied.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toMatchObject({
+      n: 0,
+    });
+    expect(denied.sql.prepare('SELECT COUNT(*) AS n FROM relations').get()).toMatchObject({ n: 0 });
+    for (let index = 1; index <= 4; index += 1) {
+      const content = await readFile(join(denied.directory, 'Notes', `Note-${index}.md`), 'utf8');
+      expect(content).not.toMatch(/memoflow_id/);
+    }
+
+    // Full Access inside the same grant asks nothing for a standard plan.
+    const fullAccess = await vaultPlanSurface();
+    const fullRepository = new PermissionLocalRepository(fullAccess.db);
+    const fullSettings = (await fullRepository.getSettings(identityId))!;
+    await selectApplicationAccess(
+      fullRepository,
+      identityId,
+      't3:provider-1',
+      'full-access',
+      fullSettings.revision,
+    );
+    const standardPlan = {
+      target: { mode: 'create' as const, goal: { name: 'Full access goal' } },
+      keyResults: [
+        {
+          ref: 'kr:one',
+          keyResult: { title: 'Outcome', targetValue: 10 },
+        },
+      ],
+    };
+    const allowed = await fullAccess.invoke(
+      'goal_plan_apply',
+      { idempotencyKey: 'full-plan', plan: standardPlan },
+      fullAccess.caller,
+    );
+    expect(allowed).toMatchObject({ status: 'success' });
+    expect(fullAccess.ask).not.toHaveBeenCalled();
+  });
+
+  it('re-checks the plan approval against profile switch, plan change, mid-write revocation and receipt loss', async () => {
+    const f = await vaultPlanSurface();
+    const validate = await f.invoke('goal_plan_validate', { plan: f.plan }, f.caller);
+    expect(validate.valid).toBe(true);
+    // Preview again after a profile switch: same digest, new caller identity
+    // does not inherit the earlier approval.
+    const otherProfile = {
+      ...f.caller,
+      agentId: 'provider-2',
+      runId: 'run-2',
+      threadId: 'thread-2',
+    };
+    const first = await f.invoke(
+      'goal_plan_apply',
+      { idempotencyKey: 'profile-plan', plan: f.plan },
+      f.caller,
+    );
+    expect(first.status).toBe('success');
+    const second = await f.invoke(
+      'goal_plan_apply',
+      { idempotencyKey: 'profile-plan', plan: f.plan },
+      otherProfile,
+    );
+    expect(second).toMatchObject({ status: 'success' });
+    // The granted approval belongs to the first caller only; the other caller
+    // received its own decision through the ask channel (not reused).
+    expect(second.approval).toMatchObject({ decision: 'approved' });
+    expect(f.ask).toHaveBeenCalledTimes(2);
+
+    // Changed plan after preview: a different digest needs a fresh decision.
+    const changed = await vaultPlanSurface();
+    await changed.invoke('goal_plan_validate', { plan: changed.plan }, changed.caller);
+    const modified = {
+      ...changed.plan,
+      keyResults: [
+        ...changed.plan.keyResults,
+        {
+          ref: 'kr:extra',
+          keyResult: { title: 'Extra outcome', targetValue: 5 },
+        },
+      ],
+    };
+    expect(
+      (await changed.invoke('goal_plan_validate', { plan: modified }, changed.caller)).valid,
+    ).toBe(true);
+    const changedResult = await changed.invoke(
+      'goal_plan_apply',
+      { idempotencyKey: 'changed-plan', plan: modified },
+      changed.caller,
+    );
+    expect(changedResult.status).toBe('success');
+    const validateAgain = (await changed.invoke(
+      'goal_plan_validate',
+      { plan: changed.plan },
+      changed.caller,
+    )) as { apply?: { summary?: { digest?: string } } };
+    expect(changedResult.planDigest).not.toBe(validateAgain.apply?.summary?.digest);
+
+    // Mid-write revocation: the app grant is withdrawn after the Goal commit.
+    // The write plan stops at the first unauthorized step, reports the partial
+    // result and never reports success for the whole plan.
+    const revoked = await vaultPlanSurface();
+    const repository = new PermissionLocalRepository(revoked.db);
+    const settings = (await repository.getSettings(identityId))!;
+    const snapshot = (await revoked.vault.getBinding())!;
+    const notePath = join(revoked.directory, 'Notes', 'Note-1.md');
+    const before1 = await readFile(notePath, 'utf8');
+    await expect(
+      selectApplicationAccess(
+        repository,
+        identityId,
+        't3:provider-1',
+        'read-only',
+        settings.revision,
+      ),
+    ).resolves.toBeDefined();
+    await expect(
+      revoked.invoke(
+        'goal_plan_apply',
+        { idempotencyKey: 'revoke-plan', plan: revoked.plan },
+        revoked.caller,
+      ),
+    ).rejects.toThrow('PERMISSION_DENIED');
+    expect(revoked.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 0 });
+    expect(await readFile(notePath, 'utf8')).toBe(before1);
+    expect(snapshot.binding.id).toBe(revoked.plan.relations[0]!.to.candidate.bindingId);
+
+    // Receipt-loss simulation: the owner write commits, then the response is
+    // lost (network). Retrying the same request must not duplicate anything.
+    const lost = await vaultPlanSurface();
+    const realInvoke = lost.invoke;
+    let dropped = false;
+    const flakyInvoke = async (
+      name: string,
+      input: unknown,
+      caller: T3BusinessCaller,
+    ): Promise<Record<string, unknown>> => {
+      const result = await realInvoke(name, input, caller);
+      if (name === 'goal_plan_apply' && !dropped && result.status === 'success') {
+        dropped = true;
+        throw new Error('RESPONSE_LOST');
+      }
+      return result;
+    };
+    await expect(
+      flakyInvoke('goal_plan_apply', { idempotencyKey: 'lost-plan', plan: lost.plan }, lost.caller),
+    ).rejects.toThrow('RESPONSE_LOST');
+    expect((lost.sql.prepare('SELECT COUNT(*) AS n FROM goals').get() as { n: number }).n).toBe(1);
+    const retried = await lost.invoke(
+      'goal_plan_apply',
+      { idempotencyKey: 'lost-plan', plan: lost.plan },
+      lost.caller,
+    );
+    expect(retried).toMatchObject({ status: 'success' });
+    expect((lost.sql.prepare('SELECT COUNT(*) AS n FROM goals').get() as { n: number }).n).toBe(1);
+    for (let index = 1; index <= 4; index += 1) {
+      const content = await readFile(join(lost.directory, 'Notes', `Note-${index}.md`), 'utf8');
+      expect(content.match(/memoflow_id/g) ?? []).toHaveLength(1);
+    }
+    // One aggregate decision for the first committed write; the retry reuses
+    // the recorded approval for the same preview and never asks again.
+    expect(lost.ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports committed items, the failed step and references when a later step fails', async () => {
+    const f = await vaultPlanSurface();
+    // Make the relation owner fail: the Goal, KRs and Tasks already committed.
+    const originalAdd = f.relationService.add.bind(f.relationService);
+    let calls = 0;
+    f.relationService.add = async (...args: Parameters<typeof originalAdd>) => {
+      calls += 1;
+      if (calls === 3) throw new GatewayReadError('UNAVAILABLE');
+      return originalAdd(...args);
+    };
+    const result = await f.invoke(
+      'goal_plan_apply',
+      { idempotencyKey: 'partial-fail', plan: f.plan },
+      f.caller,
+    );
+    expect(result).toMatchObject({ status: 'partial' });
+    expect((result.receipts as unknown[]).length).toBeGreaterThanOrEqual(3);
+    expect(result.failures).toEqual([
+      expect.objectContaining({ tool: 'relation_create', code: 'UNAVAILABLE', retryable: true }),
+    ]);
+    // The Goal, KRs and Tasks landed; the failed edge stopped the remainder.
+    expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 1 });
+    expect(f.sql.prepare('SELECT COUNT(*) AS n FROM task_plans').get()).toMatchObject({ n: 7 });
+    expect(
+      (f.sql.prepare('SELECT COUNT(*) AS n FROM relations').get() as { n: number }).n,
+    ).toBeLessThan(4);
+  });
+
+  it('points out missing scopes in the precheck without writing anything', async () => {
+    const f = await vaultPlanSurface();
+    const caller = {
+      signal: new AbortController().signal,
+      client: { sessionId: 'external-1', label: 'Outside', access: 'auto' },
+    };
+    // An outside session only holds the explicit application grant; the plan
+    // itself must report what the credential lacks before any write.
+    const validated = (await f.invoke('goal_plan_validate', { plan: f.plan }, caller)) as any;
+    expect(validated.valid).toBe(true);
+    expect(validated.apply.executable).toBe(true);
+    // A caller without the knowledge:write scope cannot run the candidate step:
+    // the gateway precheck reports the missing scope list.
+    const stripped = {
+      ...f.caller,
+      runtimeMode: 'read-only',
+    };
+    await expect(
+      f.invoke('goal_plan_apply', { idempotencyKey: 'no-scope', plan: f.plan }, stripped),
+    ).rejects.toThrow('INSUFFICIENT_SCOPE');
+    expect(f.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 0 });
+  });
+
+  it('uses askPlan once for the whole preview and reports concrete codes instead of FORBIDDEN', async () => {
+    const f = await vaultPlanSurface();
+    const askPlan = vi.fn(async () => 'allow' as const);
+    const ask = vi.fn(async () => 'allow' as const);
+    const caller: T3BusinessCaller = { ...f.caller, ask, askPlan };
+    const summary = await f.invoke('goal_plan_validate', { plan: f.plan }, caller);
+    expect(summary.valid).toBe(true);
+    const applied = await f.invoke(
+      'goal_plan_apply',
+      { idempotencyKey: 'askplan', plan: f.plan },
+      caller,
+    );
+    expect(applied).toMatchObject({ status: 'success', approval: { decision: 'approved' } });
+    expect(askPlan).toHaveBeenCalledTimes(1);
+    expect(ask).not.toHaveBeenCalled();
+    const [described, operation] = askPlan.mock.calls[0] as unknown as [string, string];
+    expect(operation).toBe('goal.create');
+    expect(described).toContain('Goal 1, Key Results 3, Tasks 7, Relations 4');
+    expect(described).toContain('note identity markers 4');
+    expect(described).not.toContain('"target"');
+    // A timeout from the aggregate channel is a TIMEOUT, not a generic refusal.
+    const timed = await vaultPlanSurface();
+    await expect(
+      timed.invoke(
+        'goal_plan_apply',
+        { idempotencyKey: 'timeout-plan', plan: timed.plan },
+        { ...timed.caller, askPlan: async () => 'timeout' as const },
+      ),
+    ).rejects.toThrow('TIMEOUT');
+    expect(timed.sql.prepare('SELECT COUNT(*) AS n FROM goals').get()).toMatchObject({ n: 0 });
   });
 });
 

@@ -5,6 +5,7 @@ import {
   type WorkspaceWindow,
 } from './t3-workspace-tabs';
 import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { GatewayFailureCodeSchema, GatewayReadError } from '@memoflow/agent-gateway';
@@ -16,15 +17,20 @@ import {
 import {
   executeAuthorized,
   resolveApplicationAccess,
+  evaluatePermission,
+  permissionOperationForTool,
   PermissionDeniedError,
   PermissionLocalRepository,
+  migrateLegacyPermissions,
   createOperativePlanGrant,
   operativeGrantId,
   rememberOperativePlanGrant,
   type LocalToolContext,
+  type PermissionPreset,
+  type PermissionRule,
 } from '@memoflow/ai';
 import type { GoalPlanApprovalRequest } from '@memoflow/agent-gateway/server';
-import { GoalIntentCommitBlockCodeSchema } from '@memoflow/ai-contracts';
+import { GoalIntentCommitBlockCodeSchema, type PermissionSettings } from '@memoflow/ai-contracts';
 import type { IKnowledgeSourcePort } from '@memoflow/ai/ports';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
 import type { UserTimeContextPort } from '@memoflow/time';
@@ -78,6 +84,17 @@ type CallerIdentity = Pick<T3BusinessCaller, 'agentId' | 'client'>;
  * same business operation in a different plan or an unrelated call.
  */
 const planApprovalGateway = 't3-plan';
+/**
+ * The aggregate plan approval scope for one composed invocation. Steps run
+ * under it so their policy recheck reuses the one decision the user gave for
+ * this exact preview, and so a plan that still needs a decision cannot prompt
+ * per step or silently reuse an unrelated grant.
+ */
+interface PlanApprovalScope {
+  gateway?: string;
+  requiresApproval: boolean;
+}
+const planApprovalScope = new AsyncLocalStorage<PlanApprovalScope>();
 const planObjects = (objects: readonly string[]): string[] => [...new Set(objects)];
 
 /** Map a plan object class to the permission operation the user approves. */
@@ -314,6 +331,12 @@ export function createT3BusinessTools(deps: Dependencies) {
       async executeAuthorized(operationId, _tool, work, options) {
         check();
         let interrupted: 'unavailable' | 'invalidated' | undefined;
+        // A step inside a composed plan carries the plan's gateway identity so
+        // policy reuses the aggregate decision for this exact preview. A plan
+        // that still needs a decision runs with the per-step ask channel off.
+        const planScope =
+          options?.gatewayOperation === undefined ? planApprovalScope.getStore() : undefined;
+        const gatewayOperation = options?.gatewayOperation ?? planScope?.gateway;
         try {
           return await executeAuthorized(
             permissions,
@@ -325,7 +348,7 @@ export function createT3BusinessTools(deps: Dependencies) {
               applicationId: applicationKey({ client: external, agentId }),
               conversationId,
               operationId,
-              ...(options?.gatewayOperation ? { gatewayOperation: options.gatewayOperation } : {}),
+              ...(gatewayOperation === undefined ? {} : { gatewayOperation }),
               ...(options?.itemCount === undefined ? {} : { itemCount: options.itemCount }),
               requireApplicationGrant: !!external,
               hostApproval:
@@ -334,15 +357,20 @@ export function createT3BusinessTools(deps: Dependencies) {
                   : mode === 'auto-accept-edits'
                     ? 'sensitive'
                     : undefined,
-              ask: !ask
-                ? undefined
-                : async () => {
-                    check();
-                    const response = await ask(operationId);
-                    if (response === 'unavailable' || response === 'invalidated')
-                      interrupted = response;
-                    return response;
-                  },
+              // A step covered by the plan's one aggregate approval does not
+              // prompt again: the caller-supplied ask channel is reserved for
+              // the aggregate decision, while an outside session still fails
+              // closed through the application-grant requirement above.
+              ask:
+                !ask || (gatewayOperation !== undefined && !external)
+                  ? undefined
+                  : async () => {
+                      check();
+                      const response = await ask(operationId);
+                      if (response === 'unavailable' || response === 'invalidated')
+                        interrupted = response;
+                      return response;
+                    },
             },
             async () => {
               check();
@@ -401,6 +429,17 @@ export function createT3BusinessTools(deps: Dependencies) {
         recorded = false;
       }
       if (recorded) return 'reused';
+      // Policy check for the whole preview: when every planned operation is
+      // allowed in the current mode inside the grant (Auto's ordinary creates,
+      // Full Access), the plan proceeds without asking anyone. Only an object
+      // that policy would ask about (sensitive or forced by the host mode)
+      // reaches the single aggregate prompt below.
+      if ((await planNeedsPrompt(objects, gateway)) === false) {
+        // Record the decision as already approved so the per-step recheck
+        // reuses the same scope for this exact preview; nothing to prompt.
+        await rememberPlanApproval(summary.digest, objects);
+        return 'approved';
+      }
       // No interactive channel: an outside MCP client has no thread to ask, so
       // only a previously recorded approval for this exact preview is reused;
       // anything else is reported with its own diagnostic code.
@@ -438,11 +477,16 @@ export function createT3BusinessTools(deps: Dependencies) {
         return 'unavailable';
       }
       if (decision !== 'allow') return decision === 'deny' ? 'denied' : decision;
+      await rememberPlanApproval(summary.digest, objects);
+      return 'approved';
+    }
+
+    async function rememberPlanApproval(planDigest: string, objects: readonly string[]) {
       const grant = createOperativePlanGrant({
         owner: identityId,
-        gateway,
+        gateway: `${planApprovalGateway}:${planDigest}`,
         agentId: connectionId,
-        planDigest: summary.digest,
+        planDigest,
         auditIds: [],
       });
       await rememberOperativePlanGrant(
@@ -460,7 +504,80 @@ export function createT3BusinessTools(deps: Dependencies) {
           };
         }),
       );
-      return 'approved';
+    }
+
+    /**
+     * Whether any planned operation would need a user decision under the live
+     * mode, policy and rules. A policy read failure answers `true` so the plan
+     * falls back to the ordinary confirmation path instead of proceeding blind.
+     */
+    async function planNeedsPrompt(objects: readonly string[], gateway: string): Promise<boolean> {
+      let policy: { settings: PermissionSettings; rules: readonly PermissionRule[] };
+      try {
+        policy = {
+          settings: await migrateLegacyPermissions(permissions, identityId),
+          rules: await permissions.listRules(identityId),
+        };
+      } catch {
+        return true;
+      }
+      for (const object of objects) {
+        if (previewPlanOperation(policy, object, gateway)) return true;
+      }
+      return false;
+    }
+
+    /**
+     * Dry-run one planned object through the same business policy the step
+     * rechecks at write time. No prompt, no audit row: a precheck is not a
+     * call that happened. Returns true when the object must be confirmed.
+     */
+    function previewPlanOperation(
+      policy: { settings: PermissionSettings; rules: readonly PermissionRule[] },
+      object: string,
+      gateway: string,
+    ): boolean {
+      try {
+        const operation = permissionOperationForTool(planOperation(object));
+        if (!operation) return true;
+        const identity = {
+          applicationId: applicationKey({ client: external, agentId }),
+          agentId: external ? 'external-mcp:' + external.sessionId : (agentId ?? ''),
+        };
+        const { grant, accessMode, agentPreset } = resolveApplicationAccess(
+          policy.settings,
+          identity,
+        );
+        if (grant?.revoked) return true;
+        const evaluation = evaluatePermission({
+          accessMode,
+          agentId: connectionId,
+          operationId: operation.id,
+          preset: (policy.settings.preset ?? 'confirm_each') as PermissionPreset,
+          restrictions: [agentPreset],
+          globalRules: policy.rules.filter((rule) => rule.agentId === null),
+          agentRules: policy.rules.filter((rule) => rule.agentId === connectionId),
+          customMatrix: policy.settings.customMatrix,
+          gatewayOperation: gateway,
+        });
+        // Note identity updates write a stable marker into real Markdown: that
+        // is a sensitive content change evaluated apart from ordinary creation
+        // and from the relation grant, so it always asks even under Auto.
+        if (object === 'note.update') return true;
+        if (evaluation.decision !== 'allow') return true;
+        if (operation.action !== 'read') {
+          if (external && !accessMode) return true;
+          if (mode === 'approval-required') return true;
+          if (
+            mode === 'auto-accept-edits' &&
+            (operation.action === 'delete' || (evaluation.operation?.risks.length ?? 0) > 0)
+          )
+            return true;
+        }
+        return false;
+      } catch {
+        return true;
+      }
     }
 
     /**
@@ -554,7 +671,20 @@ export function createT3BusinessTools(deps: Dependencies) {
       signal,
       deadlineAt: context.deadlineAt,
       approval: {
-        approve: (request) => approvePlan(request),
+        approve: (request) =>
+          approvePlan(request).then((decision) => {
+            // Only an approval (fresh or reused) lets the steps reuse the
+            // aggregate decision; a deny/timeout leaves no scope and the plan
+            // stops before the first write.
+            if (decision === 'approved' || decision === 'reused') {
+              const scope = planApprovalScope.getStore();
+              if (scope) {
+                scope.gateway = `${planApprovalGateway}:${request.summary.digest}`;
+                scope.requiresApproval = false;
+              }
+            }
+            return decision;
+          }),
       },
       resolve: {
         resolve: (plan, summary) => resolvePlanOwner(plan, summary),
@@ -658,12 +788,28 @@ export function createT3BusinessTools(deps: Dependencies) {
     if (!canWrite && !tool.readOnly) throw new GatewayReadError('INSUFFICIENT_SCOPE');
     const parsed = tool.inputSchema.safeParse(input);
     if (!parsed.success) throw new GatewayReadError('VALIDATION_ERROR');
-    const result = await Promise.resolve(tool.call(parsed.data)).catch((error) => {
-      if (error instanceof GatewayReadError) throw error;
-      throw new GatewayReadError('INTERNAL_ERROR');
-    });
+    // A composed plan runs inside an explicit approval scope: the aggregate
+    // decision resolves the scope, and each step under it reuses that scope.
+    const run = () =>
+      Promise.resolve(tool.call(parsed.data)).catch((error) => {
+        if (error instanceof GatewayReadError) throw error;
+        throw new GatewayReadError('INTERNAL_ERROR');
+      });
+    const result =
+      name === 'goal_plan_apply'
+        ? await planApprovalScope.run({ requiresApproval: true }, run)
+        : await run();
     check();
-    if (result.isError || !result.structuredContent) {
+    const planPartial =
+      name === 'goal_plan_apply' &&
+      result.structuredContent !== undefined &&
+      (result.structuredContent.status === 'partial' ||
+        result.structuredContent.status === 'success');
+    if (!planPartial && (result.isError || !result.structuredContent)) {
+      const code = publicError.safeParse(result.content[0]?.text);
+      throw new Error(code.success ? code.data : 'INTERNAL_ERROR');
+    }
+    if (!result.structuredContent) {
       const code = publicError.safeParse(result.content[0]?.text);
       throw new Error(code.success ? code.data : 'INTERNAL_ERROR');
     }
