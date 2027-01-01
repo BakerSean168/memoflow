@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { registerGoalPlanTools } from './register-goal-plan-tools';
 import { describe, expect, it, vi } from 'vitest';
 import { GatewayGoalPlanApplySchema, validateGoalPlan } from '../contracts/goal-plan';
+import { describeGoalPlan } from './goal-plan-precheck';
 import { GatewayReadError, type GatewayWritePort } from '../ports';
 import { applyGoalPlan, type GoalPlanApplyOptions } from './apply-goal-plan';
 import type { ReadToolCall } from './register-read-tools';
@@ -604,4 +605,155 @@ it('separates valid input from executable precheck for invalid references', asyn
     'WRITE_PORT_UNAVAILABLE',
     expect.stringContaining('rechecked during apply'),
   ]);
+});
+
+describe('aggregate plan approval (#1994)', () => {
+  it('asks once for the whole previewed plan and reuses the approval for the same digest', async () => {
+    const f = fixture();
+    const approve = vi.fn(async () => 'approved' as const);
+    f.options.approval = { approve };
+    const first = await applyGoalPlan(input(), f.options);
+    expect(first.status).toBe('success');
+    expect(approve).toHaveBeenCalledTimes(1);
+    expect(approve.mock.calls[0][0]).toMatchObject({
+      summary: {
+        digest: expect.stringMatching(/^[0-9a-f]{64}$/),
+        counts: { goals: 1, keyResults: 2, tasks: 2, relations: 0, noteCandidates: 0 },
+        requiredScopes: ['goals:write', 'tasks:write'],
+        effects: {
+          creates: [
+            { kind: 'goal', ref: 'goal' },
+            { kind: 'key_result', ref: 'kr:a' },
+            { kind: 'key_result', ref: 'kr:b' },
+            { kind: 'task', ref: 'task:a' },
+            { kind: 'task', ref: 'task:b' },
+          ],
+        },
+        writesNoteIdentity: false,
+      },
+      missingScopes: [],
+    });
+    expect(first.approval).toMatchObject({
+      decision: 'approved',
+      objects: ['goal.create', 'key_result.create', 'task.create'],
+    });
+    // A changed plan has a different digest and therefore a different preview.
+    const changed = input();
+    changed.plan.keyResults[0]!.keyResult.title = 'Different';
+    expect(describeGoalPlan(changed.plan).digest).not.toBe(describeGoalPlan(input().plan).digest);
+    // Reordering refs does not change the digest.
+    const reordered = input();
+    reordered.plan.keyResults.reverse();
+    reordered.plan.tasks.reverse();
+    expect(describeGoalPlan(reordered.plan).digest).toBe(describeGoalPlan(input().plan).digest);
+  });
+
+  it.each(['denied', 'timeout', 'unavailable', 'invalidated'] as const)(
+    'stops before the first side effect when the aggregate approval is %s',
+    async (decision) => {
+      const f = fixture();
+      f.options.approval = { approve: vi.fn(async () => decision) };
+      const result = await applyGoalPlan(input(), f.options);
+      expect(result).toMatchObject({
+        status: 'skipped',
+        receipts: [],
+        referenceMap: {},
+        approval: { decision },
+        failures: [
+          {
+            ref: 'plan',
+            code: {
+              denied: 'APPROVAL_DECLINED',
+              timeout: 'TIMEOUT',
+              unavailable: 'APPROVAL_UNAVAILABLE',
+              invalidated: 'CALL_INVALIDATED',
+            }[decision],
+            retryable: decision === 'timeout',
+          },
+        ],
+      });
+      expect(f.goalCreate).not.toHaveBeenCalled();
+      expect(f.keyResultCreate).not.toHaveBeenCalled();
+      expect(f.taskCreate).not.toHaveBeenCalled();
+    },
+  );
+
+  it('evaluates note identity writes apart from the relation grant and reports a version conflict', async () => {
+    const f = withPorts(fixture());
+    f.options.authority = { ...f.options.authority, scopes: allScopes };
+    const approve = vi.fn(async () => 'approved' as const);
+    f.options.approval = { approve };
+    const request = input();
+    request.plan.relations = [
+      {
+        fromRef: 'goal',
+        type: 'related',
+        to: {
+          candidate: { bindingId: 'vault', relativePath: 'note.md', contentHash: 'a'.repeat(64) },
+        },
+      },
+    ];
+    expect(await applyGoalPlan(request, f.options)).toMatchObject({ status: 'success' });
+    expect(approve.mock.calls[0][0].summary).toMatchObject({
+      writesNoteIdentity: true,
+      counts: { noteCandidates: 1 },
+      requiredScopes: ['goals:write', 'tasks:write', 'relations:write', 'knowledge:write'],
+      effects: {
+        modifies: [{ kind: 'note', ref: 'note.md', reason: 'identity_marker' }],
+      },
+    });
+    // The real owner reference is resolved before the approval: a moved Goal
+    // version is a conflict and blocks the plan before any owner write.
+    const stale = fixture();
+    const resolve = vi.fn(async () => ({ ownerVersion: 9 }));
+    stale.options.approval = { approve: vi.fn(async () => 'approved' as const) };
+    stale.options.resolve = { resolve };
+    const existing = input();
+    existing.plan.target = { mode: 'existing', goalId, expectedVersion: 7 };
+    const conflict = await applyGoalPlan(existing, stale.options);
+    expect(conflict).toMatchObject({
+      status: 'failed',
+      receipts: [],
+      failures: [{ code: 'CONFLICT', retryable: false }],
+    });
+    expect(stale.options.approval.approve).not.toHaveBeenCalled();
+    expect(stale.goalCreate).not.toHaveBeenCalled();
+    expect(stale.keyResultCreate).not.toHaveBeenCalled();
+    expect(resolve).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: { mode: 'existing', goalId, expectedVersion: 7 },
+      }),
+      expect.objectContaining({ counts: expect.any(Object) }),
+    );
+  });
+
+  it('reports missing scopes in the validate preview without writing', () => {
+    const f = withPorts(fixture());
+    f.options.authority = { ...f.options.authority, scopes: ['goals:write'] };
+    f.options.approval = { approve: vi.fn() };
+    const request = input();
+    request.plan.relations = [
+      {
+        fromRef: 'goal',
+        type: 'related',
+        to: {
+          candidate: { bindingId: 'vault', relativePath: 'note.md', contentHash: 'a'.repeat(64) },
+        },
+      },
+    ];
+    const validation = validateHandler(f.options)({ plan: request.plan }).structuredContent;
+    expect(validation.apply).toMatchObject({
+      executable: false,
+      missingScopes: ['tasks:write', 'relations:write', 'knowledge:write'],
+    });
+    expect(validation.apply.prerequisites.slice(0, -1)).toEqual([
+      'tasks:write',
+      'relations:write',
+      'knowledge:write',
+    ]);
+    expect(validation.apply.summary).toMatchObject({
+      counts: { tasks: 2, relations: 1, noteCandidates: 1 },
+    });
+    expect(f.goalCreate).not.toHaveBeenCalled();
+  });
 });
