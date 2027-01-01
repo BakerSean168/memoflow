@@ -6,7 +6,9 @@ import {
   GatewayGoalPlanResultSchema,
   type GatewayGoalPlan,
   type GatewayGoalPlanApply,
+  type GatewayGoalPlanApprovalDecision,
   type GatewayGoalPlanResult,
+  type GatewayGoalPlanSummary,
 } from '../contracts/goal-plan';
 import {
   GatewayGoalReceiptSchema,
@@ -17,6 +19,21 @@ import {
 import { type GatewayWriteAuthority, type GatewayWritePort } from '../ports';
 import { GatewayFailureCodeSchema } from '../contracts';
 import type { ReadToolCall } from './register-read-tools';
+import {
+  describeGoalPlan,
+  missingGoalPlanPrerequisites,
+  missingGoalPlanScopes,
+  type GoalPlanApprovalPort,
+} from './goal-plan-precheck';
+
+export {
+  describeGoalPlan,
+  goalPlanDigest,
+  missingGoalPlanPrerequisites,
+  missingGoalPlanScopes,
+  requiredGoalPlanScopes,
+} from './goal-plan-precheck';
+export type { GoalPlanApprovalPort, GoalPlanPrecheckOptions } from './goal-plan-precheck';
 
 class GoalPlanStepError extends Error {
   constructor(
@@ -43,50 +60,11 @@ export interface GoalPlanApplyOptions {
   call: ReadToolCall;
   signal?: AbortSignal;
   deadlineAt?: number;
-}
-
-/**
- * Operation base of the shared plan precheck: only the write surface and the
- * credential scopes are inspected, never owner state, so both `goal_plan_apply`
- * and the read-only `goal_plan_validate` can reuse it without side effects.
- */
-export interface GoalPlanPrecheckOptions {
-  writes: GatewayWritePort;
-  authority: Pick<GatewayWriteAuthority, 'scopes'>;
-}
-
-/**
- * Deterministic prerequisites a parsed plan still lacks, in the same order the
- * apply step checks them: write surface, every required scope, then the write
- * port each scope can only work through. An absent entry means the utility
- * surface cannot honor that step at all.
- */
-export function missingGoalPlanPrerequisites(
-  plan: GatewayGoalPlan | undefined,
-  options: GoalPlanPrecheckOptions | undefined,
-): string[] {
-  if (!options) return ['WRITE_PORT_UNAVAILABLE'];
-  const { writes, authority } = options;
-  const missing: string[] = [];
-  const needScope = (scope: string) => {
-    if (!authority.scopes.includes(scope) && !missing.includes(scope)) missing.push(scope);
-  };
-  needScope('goals:write');
-  // No parsed plan means nothing beyond the write surface can be checked.
-  if (!plan) return missing;
-  if (plan.tasks.length) needScope('tasks:write');
-  if (plan.relations.length) {
-    needScope('relations:write');
-    if (!writes.relationCreate) missing.push('RELATION_CREATE_PORT_UNAVAILABLE');
-    // A note candidate writes a stable identity marker into real Markdown:
-    // that is a Knowledge mutation, not part of the relation grant.
-    if (plan.relations.some((relation) => 'candidate' in relation.to)) {
-      needScope('knowledge:write');
-      if (!writes.knowledgeEnsureIdentity)
-        missing.push('KNOWLEDGE_ENSURE_IDENTITY_PORT_UNAVAILABLE');
-    }
-  }
-  return missing;
+  /**
+   * Interactive aggregate approval. Absent means the host never prompts
+   * (hosted gateway, outside MCP client) and relies on per-step policy only.
+   */
+  approval?: GoalPlanApprovalPort;
 }
 
 function childKey(key: string, tool: StepTool, ref: string): string {
@@ -104,6 +82,47 @@ function publicCode(error: unknown): string {
   return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(code) ? code : 'INTERNAL_ERROR';
 }
 
+/**
+ * Ask the interactive host for one aggregate decision on this preview, or reuse
+ * the host's recorded decision for the identical preview. A port is only
+ * consulted when the host bound one; an absent port is not a failure.
+ */
+async function requestPlanApproval(
+  options: GoalPlanApplyOptions,
+  summary: GatewayGoalPlanSummary,
+  plan: GatewayGoalPlan,
+): Promise<GatewayGoalPlanApprovalDecision> {
+  if (!options.approval) return 'approved';
+  if (
+    options.signal?.aborted ||
+    (options.deadlineAt !== undefined && Date.now() >= options.deadlineAt)
+  )
+    return 'timeout';
+  try {
+    return await options.approval.approve({
+      summary,
+      missingScopes: missingGoalPlanScopes(plan, options),
+    });
+  } catch {
+    return 'unavailable';
+  }
+}
+
+function approvalFailureCode(
+  decision: Exclude<GatewayGoalPlanApprovalDecision, 'approved' | 'reused' | 'required'>,
+) {
+  switch (decision) {
+    case 'denied':
+      return 'APPROVAL_DECLINED';
+    case 'timeout':
+      return 'TIMEOUT';
+    case 'unavailable':
+      return 'APPROVAL_UNAVAILABLE';
+    case 'invalidated':
+      return 'CALL_INVALIDATED';
+  }
+}
+
 /** Only sequences existing owner operations; receipts remain with their authoritative owners. */
 export async function applyGoalPlan(
   raw: GatewayGoalPlanApply,
@@ -111,13 +130,25 @@ export async function applyGoalPlan(
 ): Promise<GatewayGoalPlanResult> {
   const { idempotencyKey, plan } = GatewayGoalPlanApplySchema.parse(raw);
   const { writes, context, authority, call } = options;
+  const summary = describeGoalPlan(plan);
   const result: GatewayGoalPlanResult = {
     status: 'success',
     referenceMap: {},
+    planDigest: summary.digest,
+    summary,
     receipts: [],
     failures: [],
     retryable: false,
   };
+  const objects = [
+    ...new Set([
+      summary.target.mode === 'create' ? 'goal.create' : 'goal.update',
+      ...summary.effects.creates.map((item) => `${item.kind}.create`),
+      ...summary.effects.modifies.map(
+        (item) => `${item.kind}.${item.reason === 'identity_marker' ? 'update' : 'update'}`,
+      ),
+    ]),
+  ];
   const ordered = <T extends { ref: string }>(items: readonly T[]) =>
     [...items].sort((a, b) => (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0));
   const keyResults = ordered(plan.keyResults);
@@ -169,10 +200,40 @@ export async function applyGoalPlan(
   }
 
   // Validate the whole request and all required grants before the first owner write.
-  if (missingGoalPlanPrerequisites(plan, { writes, authority }).length)
-    return fail('goal', plan.target.mode === 'create' ? 'goal_create' : 'goal_key_result_create', {
-      code: 'INSUFFICIENT_SCOPE',
+  const prerequisites = missingGoalPlanPrerequisites(plan, { writes, authority });
+  if (prerequisites.length) {
+    const failure = fail(
+      'goal',
+      plan.target.mode === 'create' ? 'goal_create' : 'goal_key_result_create',
+      { code: 'INSUFFICIENT_SCOPE' },
+    );
+    failure.summary = summary;
+    failure.missingScopes = missingGoalPlanScopes(plan, { authority });
+    return failure;
+  }
+
+  // One aggregate confirmation for the whole previewed plan, before the first
+  // side effect. An unchanged plan replays its recorded approval without asking
+  // again; a deny, timeout, missing channel or invalidated session never starts
+  // a write. Hosts without an approval channel rely on per-step policy only.
+  const approvalDecision = await requestPlanApproval(options, summary, plan);
+  result.approval = { decision: approvalDecision, objects };
+  if (
+    approvalDecision === 'denied' ||
+    approvalDecision === 'timeout' ||
+    approvalDecision === 'unavailable' ||
+    approvalDecision === 'invalidated'
+  ) {
+    result.status = 'skipped';
+    result.failures.push({
+      ref: 'plan',
+      tool: plan.target.mode === 'create' ? 'goal_create' : 'goal_key_result_create',
+      code: approvalFailureCode(approvalDecision),
+      retryable: approvalDecision === 'timeout',
     });
+    result.retryable = approvalDecision === 'timeout';
+    return GatewayGoalPlanResultSchema.parse(result);
+  }
 
   if (plan.target.mode === 'create') {
     const goal = plan.target.goal;

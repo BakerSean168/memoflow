@@ -69,6 +69,8 @@ export const PermissionRuleSchema = z
     source: z.enum(['user', 'migration']),
     createdAt: z.number().int().nonnegative().optional(),
     expiresAt: z.number().int().nonnegative().optional(),
+    /** Composite-operation scope; absent rules apply to ordinary calls only. */
+    gateway: z.string().min(1).optional(),
   })
   .strict();
 export const PermissionSettingsSchema = z
@@ -119,6 +121,8 @@ export const PermissionAuditRecordSchema = z
     ruleId: z.string().nullable(),
     /** Objects the single call affected, when the caller declared a count (#762). */
     itemCount: z.number().int().nonnegative().optional(),
+    /** Composite-operation identity, when the call was a composed plan step. */
+    gatewayOperation: z.string().min(1).max(256).optional(),
     /** Final evaluated risk set, including dynamically detected bulk (#762 phase 4). */
     risks: z.array(PermissionRiskSchema).optional(),
     execution: z.enum(['not_started', 'succeeded', 'failed']).default('not_started'),

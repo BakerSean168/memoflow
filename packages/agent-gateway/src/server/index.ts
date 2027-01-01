@@ -16,3 +16,14 @@ export {
   type RelationVisibilityChecker,
 } from './relation-neighbors';
 export { registerWriteTools } from './register-write-tools';
+export {
+  applyGoalPlan,
+  describeGoalPlan,
+  goalPlanDigest,
+  missingGoalPlanPrerequisites,
+  missingGoalPlanScopes,
+  requiredGoalPlanScopes,
+  type GoalPlanApplyOptions,
+  type GoalPlanApprovalPort,
+  type GoalPlanPrecheckOptions,
+} from './apply-goal-plan';

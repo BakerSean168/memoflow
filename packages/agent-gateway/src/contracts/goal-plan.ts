@@ -158,6 +158,98 @@ export const GatewayGoalPlanSchema = z
     });
   });
 
+export const GatewayGoalPlanStepToolSchema = z.enum([
+  'goal_create',
+  'goal_key_result_create',
+  'task_plan_create',
+  'knowledge_note_bind',
+  'relation_create',
+]);
+export type GatewayGoalPlanStepTool = z.infer<typeof GatewayGoalPlanStepToolSchema>;
+
+/** Credential scopes each composed step is admitted under. */
+export const GatewayGoalPlanStepScope = {
+  goal_create: 'goals:write',
+  goal_key_result_create: 'goals:write',
+  task_plan_create: 'tasks:write',
+  knowledge_note_bind: 'knowledge:write',
+  relation_create: 'relations:write',
+} as const satisfies Record<GatewayGoalPlanStepTool, string>;
+
+/**
+ * Aggregate plan summary shown to the user in one approval prompt and used by
+ * the trusted host to bind an approval to exactly this preview. It names real
+ * references, object counts and the create/modify/delete ranges without
+ * echoing owner bodies.
+ */
+export const GatewayGoalPlanSummarySchema = z.object({
+  /** Stable digest of the reviewed plan; any content change alters it. */
+  digest: z.string().regex(/^[0-9a-f]{64}$/),
+  target: z.discriminatedUnion('mode', [
+    z.object({ mode: z.literal('create') }).strict(),
+    z
+      .object({
+        mode: z.literal('existing'),
+        goalId: z.string().max(120),
+        expectedVersion: z.number().int().positive(),
+      })
+      .strict(),
+  ]),
+  counts: z.object({
+    goals: z.number().int().nonnegative(),
+    keyResults: z.number().int().nonnegative(),
+    existingKeyResults: z.number().int().nonnegative(),
+    tasks: z.number().int().nonnegative(),
+    relations: z.number().int().nonnegative(),
+    noteCandidates: z.number().int().nonnegative(),
+  }),
+  /** Distinct scopes the whole plan needs; a missing one blocks the first write. */
+  requiredScopes: z.array(z.string()),
+  effects: z.object({
+    creates: z.array(
+      z
+        .object({
+          kind: z.enum(['goal', 'key_result', 'task', 'relation']),
+          ref: z.string().max(120),
+        })
+        .strict(),
+    ),
+    modifies: z.array(
+      z
+        .object({
+          kind: z.enum(['goal', 'key_result', 'task', 'relation', 'note']),
+          ref: z.string().max(120),
+          reason: z.enum(['versioned_update', 'identity_marker', 'existing']),
+        })
+        .strict(),
+    ),
+    deletes: z.array(z.never()),
+  }),
+  /**
+   * Whether the plan writes a stable identity marker into real Markdown; that
+   * is a sensitive Knowledge change evaluated apart from the relation grant.
+   */
+  writesNoteIdentity: z.boolean(),
+});
+
+export const GatewayGoalPlanApprovalDecisionSchema = z.enum([
+  'required',
+  'approved',
+  'reused',
+  'denied',
+  'timeout',
+  'unavailable',
+  'invalidated',
+]);
+export type GatewayGoalPlanApprovalDecision = z.infer<typeof GatewayGoalPlanApprovalDecisionSchema>;
+
+/** Outcome of the single aggregate approval for one previewed plan. */
+export const GatewayGoalPlanApprovalSchema = z.object({
+  decision: GatewayGoalPlanApprovalDecisionSchema,
+  /** Objects of the plan a confirmation would cover (empty when not required). */
+  objects: z.array(z.string()).max(200).optional(),
+});
+
 export const GatewayGoalPlanApplySchema = z
   .object({
     idempotencyKey: GatewayGoalCreateSchema.shape.idempotencyKey,
@@ -166,16 +258,34 @@ export const GatewayGoalPlanApplySchema = z
   .strict();
 
 export const GatewayGoalPlanValidationSchema = z.object({
-  apply: z.object({ executable: z.boolean(), prerequisites: z.array(z.string()) }).optional(),
+  apply: z
+    .object({
+      executable: z.boolean(),
+      prerequisites: z.array(z.string()),
+      missingScopes: z.array(z.string()).optional(),
+      summary: GatewayGoalPlanSummarySchema.optional(),
+      /** In-flight approval channel: whether the plan needs a user decision. */
+      approval: GatewayGoalPlanApprovalSchema.optional(),
+    })
+    .optional(),
   valid: z.boolean(),
   issues: z.array(z.object({ path: z.string(), message: z.string() })),
   warnings: z.array(z.string()),
 });
 
 export const GatewayGoalPlanResultSchema = z.object({
-  status: z.enum(['success', 'partial', 'failed']),
+  status: z.enum(['success', 'partial', 'failed', 'skipped']),
   referenceMap: z.record(z.string(), z.string()),
   goalVersion: z.number().int().positive().optional(),
+  /** Plan identity the trusted host binds an aggregate approval to. */
+  planDigest: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+  summary: GatewayGoalPlanSummarySchema.optional(),
+  /** Scopes this credential lacks for the plan, reported on a blocked apply. */
+  missingScopes: z.array(z.string()).max(10).optional(),
+  approval: GatewayGoalPlanApprovalSchema.optional(),
   receipts: z.array(
     z.object({
       ref: z.string(),
@@ -191,13 +301,7 @@ export const GatewayGoalPlanResultSchema = z.object({
   failures: z.array(
     z.object({
       ref: z.string(),
-      tool: z.enum([
-        'goal_create',
-        'goal_key_result_create',
-        'task_plan_create',
-        'knowledge_note_bind',
-        'relation_create',
-      ]),
+      tool: GatewayGoalPlanStepToolSchema,
       code: z.string(),
       message: z.string().max(240).optional(),
       retryable: z.boolean(),
@@ -207,6 +311,8 @@ export const GatewayGoalPlanResultSchema = z.object({
 });
 
 export type GatewayGoalPlan = z.infer<typeof GatewayGoalPlanSchema>;
+export type GatewayGoalPlanSummary = z.infer<typeof GatewayGoalPlanSummarySchema>;
+export type GatewayGoalPlanApproval = z.infer<typeof GatewayGoalPlanApprovalSchema>;
 export type GatewayGoalPlanApply = z.infer<typeof GatewayGoalPlanApplySchema>;
 export type GatewayGoalPlanResult = z.infer<typeof GatewayGoalPlanResultSchema>;
 
