@@ -160,7 +160,11 @@ Hosted 的 read/write scopes 独立。当前 Local MCP 沿用本地凭证模型�
 - `tasks` 为每项分配稳定 `task:<slug>`，可通过 `keyResultRef` 绑定 KR；实际 ID 来自 owner 回执。Task schedule 必须来自用户信息或可信上下文，不能为满足 schema 随意编造。当前缺少日期的 Task 需先询问，或明确保留为未保存建议。
 - 现有 Goal、KR、Task 原子工具继续可用。组合工具不能绕过 native Agent 的表单策略。
 
-计划是多个 owner 本地事务的顺序组合，**不是跨域原子事务**。结果明确区分 `success`、`partial`、`failed`，只报告实际成功的 receipts、referenceMap、版本与失败项。任何步骤的权限拒绝、冲突或取消都会停止后续步骤；成功步骤不会自动删除。
+计划是多个 owner 本地事务的顺序组合，**不是跨域原子事务**。结果明确区分 `success`、`partial`、`failed`、`skipped`（首写之前的审批拒绝/超时/无通道/失效），只报告实际成功的 receipts、referenceMap、版本与失败项。任何步骤的权限拒绝、冲突或取消都会停止后续步骤；成功步骤不会自动删除。
+
+### 组合计划预检与聚合审批（#1994）
+
+`goal_plan_validate` 对可解析计划返回确定性预览 `apply.summary`（计划摘要 `digest`、对象计数、所需 scope、创建/修改范围、`writesNoteIdentity` 与需在所有者侧解析的真实引用），以及缺失 scope 列表 `apply.missingScopes`；`goal_plan_apply` 在首个副作用之前先解析真实引用与目标版本（`mode=existing` 的 `expectedVersion` 与当前版本不符即 `CONFLICT`），再经宿主提供的聚合审批端口对整份预览征询一次决定。审批记录由可信宿主绑定调用身份、计划摘要、目标版本与时限；`goal_plan_apply` 的 `approval`/`summary`/`planDigest` 在回执中如实返回，同一计划摘要的重复请求复用已记录决定，变更后的计划摘要必须重新评估。`goal_plan_validate` 只读策略且不写入审计；T3 桥接层按 `requestId` 保留具体失败码（拒绝、超时、无交互通道、Profile 失效、版本冲突、范围不足），不再统一折叠为 `FORBIDDEN`。笔记候选的稳定身份标记属于敏感 Knowledge 变更，与关系授权分开评估，且 Auto 下仍需一次聚合确认；不含敏感变更的常规创建在已授权模式（Auto / Full Access）下零弹窗。
 
 重试必须保留同一 `idempotencyKey`、原计划、稳定 refs 与原始 expectedVersion。排序变化不改变子操作 key，owner 会重放持久回执；已提交项的内容变化会冲突。幂等性按 item 及既有 owner/credential 边界成立，没有全计划 manifest 锁；不要在中断操作下追加新 refs，也不要自动刷新版本覆盖人类修改。冲突后读取当前状态，只为剩余工作制定新操作。跨本地凭证轮换前先核实已有对象。
 
