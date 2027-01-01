@@ -10,7 +10,12 @@ export interface LocalToolContext extends ExecutionContext {
   readonly signal: AbortSignal;
   readonly deadlineAt: number;
   readonly writeScopes: readonly string[];
-  executeAuthorized<T>(operationId: string, toolName: string, work: () => Promise<T>): Promise<T>;
+  executeAuthorized<T>(
+    operationId: string,
+    toolName: string,
+    work: () => Promise<T>,
+    options?: { gatewayOperation?: string; itemCount?: number },
+  ): Promise<T>;
   authorize(scope: string, tx?: IElectronDatabaseTransaction): Promise<void>;
   track<T>(work: () => Promise<T>): Promise<T>;
 }

@@ -110,6 +110,9 @@ export async function authorize(
       bulkThreshold: input.bulkThreshold ?? settings?.bulkThreshold,
     });
     if (grant?.revoked) result.decision = 'deny';
+    // Run-scoped rules never leak into another tool's operation.
+    if (input.gatewayOperation === undefined && rules.some((rule) => rule.gateway))
+      restrictions.push('confirm_each');
     const legacyConsent =
       !accessMode &&
       !restrictions.some((restriction) => restriction && restriction !== 'full_auto') &&

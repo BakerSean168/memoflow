@@ -18,8 +18,12 @@ import {
   resolveApplicationAccess,
   PermissionDeniedError,
   PermissionLocalRepository,
+  createOperativePlanGrant,
+  operativeGrantId,
+  rememberOperativePlanGrant,
   type LocalToolContext,
 } from '@memoflow/ai';
+import type { GoalPlanApprovalRequest } from '@memoflow/agent-gateway/server';
 import { GoalIntentCommitBlockCodeSchema } from '@memoflow/ai-contracts';
 import type { IKnowledgeSourcePort } from '@memoflow/ai/ports';
 import type { IElectronDatabase } from '@memoflow/desktop-contracts';
@@ -67,6 +71,50 @@ type Dependencies = Pick<
 const writeModes = new Set(['approval-required', 'auto', 'auto-accept-edits', 'full-access']);
 
 type CallerIdentity = Pick<T3BusinessCaller, 'agentId' | 'client'>;
+
+/**
+ * Aggregate approval gateway identity. Rules recorded for one previewed plan
+ * carry this prefix plus the plan digest, so an approval never widens to the
+ * same business operation in a different plan or an unrelated call.
+ */
+const planApprovalGateway = 't3-plan';
+const planObjects = (objects: readonly string[]): string[] => [...new Set(objects)];
+
+/** Map a plan object class to the permission operation the user approves. */
+function planOperation(object: string): string {
+  switch (object) {
+    case 'goal.create':
+      return 'goal.create';
+    case 'goal.update':
+      return 'goal.update';
+    case 'key_result.create':
+      return 'key_result.create';
+    case 'task.create':
+      return 'task.plan.create';
+    case 'relation.create':
+      return 'relation.create';
+    case 'note.update':
+    case 'note.create':
+      return 'knowledge.note.update';
+    default:
+      return object;
+  }
+}
+
+/** Operation, object and action for a plan object class, for operative rules. */
+function planObjectRule(object: string) {
+  const operation = planOperation(object);
+  const [entity, action] = operation.split('.');
+  return {
+    object: (entity === 'key_result' ? 'key_result' : entity) as
+      | 'goal'
+      | 'key_result'
+      | 'task'
+      | 'relation'
+      | 'knowledge',
+    action: (action === 'create' ? 'create' : 'update') as 'create' | 'update',
+  };
+}
 function applicationKey({ client, agentId }: CallerIdentity) {
   // T3 does not expose a stable OAuth client id. Never share grants across sessions by label.
   return client ? 't3-session:' + client.sessionId : 't3:' + agentId;
@@ -100,6 +148,16 @@ export interface T3BusinessCaller {
    */
   conversations?: unknown;
   ask?(operationId: string): Promise<'allow' | 'deny' | 'timeout' | 'unavailable' | 'invalidated'>;
+  /**
+   * Optional aggregate approval for one previewed Goal plan. The host renders
+   * one prompt for the whole preview (object counts, create/modify ranges and
+   * expandable detail) instead of a raw JSON dump; absent falls back to the
+   * ordinary per-object `ask` channel.
+   */
+  askPlan?(
+    summary: string,
+    operationId: string,
+  ): Promise<'allow' | 'deny' | 'timeout' | 'unavailable' | 'invalidated'>;
 }
 
 const readScopes = [
@@ -211,6 +269,7 @@ export function createT3BusinessTools(deps: Dependencies) {
     const mode = external ? external.access : caller?.runtimeMode;
     const canWrite = writeModes.has(mode ?? '');
     const ask = external ? undefined : caller?.ask;
+    const askPlan = external ? undefined : caller?.askPlan;
     // An outside client has no thread or run; the consent it signed in with is its
     // credential, so it is attributed by session instead of borrowing a thread.
     const connectionId = external ? 'external-mcp:' + external.sessionId : (agentId ?? '');
@@ -252,7 +311,7 @@ export function createT3BusinessTools(deps: Dependencies) {
         check();
         return result;
       },
-      async executeAuthorized(operationId, _tool, work) {
+      async executeAuthorized(operationId, _tool, work, options) {
         check();
         let interrupted: 'unavailable' | 'invalidated' | undefined;
         try {
@@ -266,6 +325,8 @@ export function createT3BusinessTools(deps: Dependencies) {
               applicationId: applicationKey({ client: external, agentId }),
               conversationId,
               operationId,
+              ...(options?.gatewayOperation ? { gatewayOperation: options.gatewayOperation } : {}),
+              ...(options?.itemCount === undefined ? {} : { itemCount: options.itemCount }),
               requireApplicationGrant: !!external,
               hostApproval:
                 mode === 'approval-required'
@@ -301,6 +362,130 @@ export function createT3BusinessTools(deps: Dependencies) {
         }
       },
     };
+    /**
+     * One aggregate approval for a previewed plan, bound to this caller, plan
+     * digest and expiry. A host preview channel (see {@link T3BusinessCaller.askPlan})
+     * shows one aggregate prompt for the whole plan; without one, the ordinary
+     * per-call channel decides for the first object and its answer covers only
+     * the operations this plan actually contains. Records are persisted as
+     * gateway-scoped rules so each step's policy recheck reuses the approval
+     * for the identical preview without asking again.
+     */
+    async function approvePlan(request: GoalPlanApprovalRequest) {
+      check();
+      const { summary } = request;
+      const objects = planObjects([
+        summary.target.mode === 'create' ? 'goal.create' : 'goal.update',
+        ...summary.effects.creates.map((item) => `${item.kind}.create`),
+        ...summary.effects.modifies.map((item) => `${item.kind}.update`),
+      ]);
+      const operationIds = [...new Set(objects.map(planOperation))];
+      const gateway = `${planApprovalGateway}:${summary.digest}`;
+      const rulePrefix =
+        operativeGrantId({
+          owner: identityId,
+          gateway,
+          agentId: connectionId,
+          planDigest: summary.digest,
+        }) + ':';
+      let recorded = false;
+      try {
+        const rules = await permissions.listRules(identityId);
+        recorded = rules.some(
+          (rule) =>
+            rule.gateway === gateway &&
+            rule.id.startsWith(rulePrefix) &&
+            (rule.expiresAt === undefined || rule.expiresAt > Date.now()),
+        );
+      } catch {
+        recorded = false;
+      }
+      if (recorded) return 'reused';
+      // No interactive channel: an outside MCP client has no thread to ask, so
+      // only a previously recorded approval for this exact preview is reused;
+      // anything else is reported with its own diagnostic code.
+      if (!ask && !askPlan) return 'unavailable';
+      if (signal.aborted) return signal.reason?.name === 'TimeoutError' ? 'timeout' : 'invalidated';
+      const operation = operationIds[0] ?? 'goal.create';
+      let decision: Awaited<ReturnType<NonNullable<T3BusinessCaller['ask']>>>;
+      try {
+        if (askPlan) {
+          const described = [
+            summary.target.mode === 'create' ? 'MemoFlow · goal.create' : 'MemoFlow · goal.update',
+            `Goal plan ${summary.digest.slice(0, 12)}`,
+            `Goal ${summary.counts.goals}, Key Results ${summary.counts.keyResults}, Tasks ${summary.counts.tasks}, Relations ${summary.counts.relations}` +
+              (summary.counts.noteCandidates
+                ? `, note identity markers ${summary.counts.noteCandidates}`
+                : ''),
+            ...(request.missingScopes.length
+              ? [`Missing scopes: ${request.missingScopes.join(', ')}`]
+              : []),
+            ...(request.ownerVersion !== undefined
+              ? [
+                  `Existing Goal version ${request.ownerVersion} (target ${summary.target.mode === 'existing' ? summary.target.expectedVersion : '-'})`,
+                ]
+              : []),
+            ...summary.effects.creates.map((item) => `+ ${item.kind} ${item.ref}`),
+            ...summary.effects.modifies.map(
+              (item) => `~ ${item.kind} ${item.ref} (${item.reason})`,
+            ),
+          ].join('\n');
+          decision = await askPlan(described, operation);
+        } else {
+          decision = await ask!(operation);
+        }
+      } catch {
+        return 'unavailable';
+      }
+      if (decision !== 'allow') return decision === 'deny' ? 'denied' : decision;
+      const grant = createOperativePlanGrant({
+        owner: identityId,
+        gateway,
+        agentId: connectionId,
+        planDigest: summary.digest,
+        auditIds: [],
+      });
+      await rememberOperativePlanGrant(
+        permissions,
+        grant,
+        objects.map((object) => {
+          const { object: entity, action } = planObjectRule(object);
+          return {
+            id: '',
+            agentId: connectionId,
+            object: entity,
+            action,
+            effect: 'allow' as const,
+            source: 'user' as const,
+          };
+        }),
+      );
+      return 'approved';
+    }
+
+    /**
+     * Resolve real owner references before any write: read the existing Goal to
+     * confirm its current version, so a plan whose version moved is a conflict
+     * (never a silent overwrite). A host without owner reads keeps per-step
+     * owner checks as the authoritative gate.
+     */
+    async function resolvePlanOwner(
+      _plan: unknown,
+      summary: { target: { mode: 'create' } | { mode: 'existing'; goalId: string } },
+    ) {
+      if (summary.target.mode !== 'existing') return {};
+      try {
+        const goal = await reads.goal.getGoal(summary.target.goalId, context, {
+          signal,
+          deadlineAt: context.deadlineAt,
+        });
+        if (!goal) return { conflict: 'CONFLICT' as const };
+        return { ownerVersion: goal.version };
+      } catch {
+        return {};
+      }
+    }
+
     // The existing registration functions use only registerTool. Collect the owner schemas
     // and callbacks here without creating an MCP server, transport or persistent client.
     const registrations = {
@@ -368,6 +553,12 @@ export function createT3BusinessTools(deps: Dependencies) {
       call: writeCall,
       signal,
       deadlineAt: context.deadlineAt,
+      approval: {
+        approve: (request) => approvePlan(request),
+      },
+      resolve: {
+        resolve: (plan, summary) => resolvePlanOwner(plan, summary),
+      },
     });
     registerKnowledgeTools({
       server: registrations,
