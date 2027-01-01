@@ -10,12 +10,7 @@ import { inject } from 'vue';
 import { useSettingUiHost, type SettingLocalAgentPort } from '../setting-ui-host';
 
 /** Classified failure of a trusted settings call. */
-export type AccessSettingsErrorKind =
-  | 'conflict'
-  | 'unavailable'
-  | 'invalid'
-  | 'denied'
-  | 'unknown';
+export type AccessSettingsErrorKind = 'conflict' | 'unavailable' | 'invalid' | 'denied' | 'unknown';
 
 export interface AccessSettingsError {
   readonly kind: AccessSettingsErrorKind;

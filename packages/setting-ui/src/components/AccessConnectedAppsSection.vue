@@ -19,7 +19,7 @@ import { useI18n } from 'vue-i18n';
 import { Button, RadioGroup, RadioGroupItem, useConfirm } from '@memoflow/ui-vue-shadcn';
 import type { BusinessAccessMode, LocalApplicationAccessRow } from '@memoflow/ai-contracts';
 import { useSettingIdentityScope } from '../composables/useSettingIdentityScope';
-import { classifyAccessError, useLocalAgentPort } from '../composables/access-settings';
+import { classifyAccessError, useLocalAgentPort } from '../composables/accessSettings';
 import { useSettingUiHost } from '../setting-ui-host';
 
 const settingHost = useSettingUiHost();
@@ -107,7 +107,11 @@ async function load() {
 
 async function loadHosted(current: number, scope: string) {
   const service = externalAgents;
-  if (!service || typeof service.capabilities !== 'function' || typeof service.listPats !== 'function') {
+  if (
+    !service ||
+    typeof service.capabilities !== 'function' ||
+    typeof service.listPats !== 'function'
+  ) {
     hosted.value = [];
     hostedReadOnly.value = false;
     return;
@@ -174,7 +178,9 @@ async function loadHosted(current: number, scope: string) {
   if (disposed || current !== generation || identityScope.value !== scope) return;
   if (pats.ok) {
     for (const pat of pats.data) {
-      list.push(toRow('pat', pat.id, pat.name, pat.scopes, pat.expiresAt, pat.revokedAt, pat.lastUsedAt));
+      list.push(
+        toRow('pat', pat.id, pat.name, pat.scopes, pat.expiresAt, pat.revokedAt, pat.lastUsedAt),
+      );
     }
     hostedReadOnly.value = true;
   }
@@ -342,7 +348,9 @@ onBeforeUnmount(() => {
 
       <SettingsObjectCard
         v-for="item in rows"
-        :key="item.kind === 'local' ? item.row.applicationId : `hosted:${item.row.kind}:${item.row.id}`"
+        :key="
+          item.kind === 'local' ? item.row.applicationId : `hosted:${item.row.kind}:${item.row.id}`
+        "
         :data-testid="`access-connected-app-${item.kind === 'local' ? item.row.applicationId : item.row.id}`"
       >
         <template v-if="item.kind === 'local'">

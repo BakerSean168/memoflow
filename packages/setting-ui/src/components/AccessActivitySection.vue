@@ -15,10 +15,13 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@memoflow/ui-vue-shadcn';
-import { SETTINGS_SECTION_NAVIGATION_KEY, type SettingsSectionId } from '@memoflow/ui-host-contracts';
+import {
+  SETTINGS_SECTION_NAVIGATION_KEY,
+  type SettingsSectionId,
+} from '@memoflow/ui-host-contracts';
 import type { PermissionAuditRecord } from '@memoflow/ai-contracts';
 import { useSettingIdentityScope } from '../composables/useSettingIdentityScope';
-import { classifyAccessError, useLocalAgentPort } from '../composables/access-settings';
+import { classifyAccessError, useLocalAgentPort } from '../composables/accessSettings';
 import { useSettingUiHost } from '../setting-ui-host';
 
 const settingHost = useSettingUiHost();

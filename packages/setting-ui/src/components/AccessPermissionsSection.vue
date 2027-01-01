@@ -15,9 +15,13 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ShieldCheck } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 import { Button, Label, RadioGroup, RadioGroupItem, useConfirm } from '@memoflow/ui-vue-shadcn';
-import type { BusinessAccessMode, LocalApplicationAccessOverview, PermissionCommand } from '@memoflow/ai-contracts';
+import type {
+  BusinessAccessMode,
+  LocalApplicationAccessOverview,
+  PermissionCommand,
+} from '@memoflow/ai-contracts';
 import { useSettingIdentityScope } from '../composables/useSettingIdentityScope';
-import { classifyAccessError, useLocalAgentPort } from '../composables/access-settings';
+import { classifyAccessError, useLocalAgentPort } from '../composables/accessSettings';
 import { useSettingUiHost } from '../setting-ui-host';
 
 const settingHost = useSettingUiHost();

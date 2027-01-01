@@ -38,11 +38,7 @@ function makeOverview(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function mountSection(
-  component: object,
-  port: unknown,
-  provide: Record<symbol, unknown> = {},
-) {
+function mountSection(component: object, port: unknown, provide: Record<symbol, unknown> = {}) {
   const settingHost = createSettingUiHost();
   return mount(component as never, {
     global: {
@@ -250,35 +246,40 @@ describe('AccessConnectedAppsSection', () => {
   it('lists built-in and outside-session apps without merging same-name hosted clients', async () => {
     const port = {
       permissions: vi.fn(async () => ({})),
-      getAccessOverview: vi.fn(async () => makeOverview({
-        applications: [
-          {
-            applicationId: 't3:agent-demo',
-            source: 'built-in',
-            name: 'Claude Desktop',
-            mode: null,
-            effectiveMode: 'auto',
-            revoked: false,
-            adjustable: true,
-            lastAccessedAt: Date.now(),
-            expiresAt: null,
-          },
-          {
-            applicationId: 't3-session:session-1',
-            source: 'external-session',
-            name: 't3-session:session-1',
-            mode: 'read-only',
-            effectiveMode: 'read-only',
-            revoked: false,
-            adjustable: true,
-            lastAccessedAt: null,
-            expiresAt: null,
-          },
-        ],
-      })),
+      getAccessOverview: vi.fn(async () =>
+        makeOverview({
+          applications: [
+            {
+              applicationId: 't3:agent-demo',
+              source: 'built-in',
+              name: 'Claude Desktop',
+              mode: null,
+              effectiveMode: 'auto',
+              revoked: false,
+              adjustable: true,
+              lastAccessedAt: Date.now(),
+              expiresAt: null,
+            },
+            {
+              applicationId: 't3-session:session-1',
+              source: 'external-session',
+              name: 't3-session:session-1',
+              mode: 'read-only',
+              effectiveMode: 'read-only',
+              revoked: false,
+              adjustable: true,
+              lastAccessedAt: null,
+              expiresAt: null,
+            },
+          ],
+        }),
+      ),
     };
     const external = {
-      capabilities: async () => ({ ok: true, data: { oauth: true, patWriteScopes: [], oauthWriteScopes: [] } }),
+      capabilities: async () => ({
+        ok: true,
+        data: { oauth: true, patWriteScopes: [], oauthWriteScopes: [] },
+      }),
       listConnections: async () => ({
         ok: true,
         data: [
@@ -302,7 +303,9 @@ describe('AccessConnectedAppsSection', () => {
     });
     await flushPromises();
     expect(wrapper.find('[data-testid="access-connected-app-t3:agent-demo"]').exists()).toBe(true);
-    expect(wrapper.find('[data-testid="access-connected-app-t3-session:session-1"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="access-connected-app-t3-session:session-1"]').exists()).toBe(
+      true,
+    );
     expect(wrapper.find('[data-testid="access-connected-app-hosted-1"]').exists()).toBe(true);
     expect(wrapper.findAll('[data-testid="access-connected-apps-hosted-note"]')).toHaveLength(1);
     wrapper.unmount();
@@ -311,25 +314,29 @@ describe('AccessConnectedAppsSection', () => {
   it('writes an application grant when an adjustable row changes tier', async () => {
     const port = {
       permissions: vi.fn(async () => ({})),
-      getAccessOverview: vi.fn(async () => makeOverview({
-        applications: [
-          {
-            applicationId: 't3:agent-demo',
-            source: 'built-in',
-            name: 'Demo Agent',
-            mode: null,
-            effectiveMode: 'auto',
-            revoked: false,
-            adjustable: true,
-            lastAccessedAt: null,
-            expiresAt: null,
-          },
-        ],
-      })),
+      getAccessOverview: vi.fn(async () =>
+        makeOverview({
+          applications: [
+            {
+              applicationId: 't3:agent-demo',
+              source: 'built-in',
+              name: 'Demo Agent',
+              mode: null,
+              effectiveMode: 'auto',
+              revoked: false,
+              adjustable: true,
+              lastAccessedAt: null,
+              expiresAt: null,
+            },
+          ],
+        }),
+      ),
     };
     const wrapper = mountSection(AccessConnectedAppsSection, port);
     await flushPromises();
-    const radios = wrapper.findAll('[data-testid="access-connected-app-t3:agent-demo"] [role="radio"]');
+    const radios = wrapper.findAll(
+      '[data-testid="access-connected-app-t3:agent-demo"] [role="radio"]',
+    );
     await radios[0]!.trigger('click');
     await flushPromises();
     expect(port.permissions).toHaveBeenCalledWith({

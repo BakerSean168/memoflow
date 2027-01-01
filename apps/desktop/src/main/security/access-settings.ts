@@ -196,10 +196,13 @@ export function createAccessSettingsService(options: AccessSettingsServiceOption
         applicationId,
         agentId: agentIdForApplication(applicationId),
       });
-      rows.set(applicationId, buildRow(applicationId, grant.mode, resolved.accessMode ?? null, {
-        revoked: grant.revoked === true,
-        lastAccessedAt: lastAccess.get(applicationId) ?? null,
-      }));
+      rows.set(
+        applicationId,
+        buildRow(applicationId, grant.mode, resolved.accessMode ?? null, {
+          revoked: grant.revoked === true,
+          lastAccessedAt: lastAccess.get(applicationId) ?? null,
+        }),
+      );
     }
     // Applications that only appear in the audit log still deserve a row so the
     // user can see (and adjust) the identity that was recently used.
@@ -264,9 +267,7 @@ function applicationIdForAudit(record: PermissionAuditRecord): string | null {
   if (!record.agentId) return null;
   if (record.agentId.startsWith('external-mcp:')) {
     const id = record.agentId.slice('external-mcp:'.length);
-    return record.conversationId?.startsWith('external:')
-      ? `t3-session:${id}`
-      : `gateway:${id}`;
+    return record.conversationId?.startsWith('external:') ? `t3-session:${id}` : `gateway:${id}`;
   }
   return `t3:${record.agentId}`;
 }

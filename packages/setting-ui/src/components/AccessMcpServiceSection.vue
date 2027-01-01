@@ -15,7 +15,7 @@ import { Copy } from '@lucide/vue';
 import { Button, Switch } from '@memoflow/ui-vue-shadcn';
 import type { LocalMcpServiceState } from '@memoflow/ai-contracts';
 import { useSettingIdentityScope } from '../composables/useSettingIdentityScope';
-import { classifyAccessError, useLocalAgentPort } from '../composables/access-settings';
+import { classifyAccessError, useLocalAgentPort } from '../composables/accessSettings';
 import { useSettingUiHost } from '../setting-ui-host';
 
 const settingHost = useSettingUiHost();
@@ -239,9 +239,7 @@ onBeforeUnmount(() => {
               data-testid="access-mcp-copy-result"
             >
               {{
-                copied === 'ok'
-                  ? t('setting.accessMcp.copied')
-                  : t('setting.accessMcp.copyFailed')
+                copied === 'ok' ? t('setting.accessMcp.copied') : t('setting.accessMcp.copyFailed')
               }}
             </p>
           </SettingsPropertyRow>
@@ -284,13 +282,19 @@ onBeforeUnmount(() => {
             <div class="flex gap-2">
               <dt>{{ t('setting.accessMcp.allowLabel') }}:</dt>
               <dd data-testid="access-mcp-diag-allow">
-                {{ state.externalBusinessAllowed ? t('setting.accessMcp.on') : t('setting.accessMcp.off') }}
+                {{
+                  state.externalBusinessAllowed
+                    ? t('setting.accessMcp.on')
+                    : t('setting.accessMcp.off')
+                }}
               </dd>
             </div>
             <div class="flex gap-2">
               <dt>{{ t('setting.accessMcp.addressLabel') }}:</dt>
               <dd data-testid="access-mcp-diag-address">
-                {{ state.endpoint ? t('setting.accessMcp.present') : t('setting.accessMcp.absent') }}
+                {{
+                  state.endpoint ? t('setting.accessMcp.present') : t('setting.accessMcp.absent')
+                }}
               </dd>
             </div>
           </dl>

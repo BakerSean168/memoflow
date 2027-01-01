@@ -24,4 +24,4 @@ export { createRepositoryUiHost, installRepositoryUiHost } from './repository-ui
 export { createRoutineUiHost, installRoutineUiHost } from './routine-ui-host';
 export { createScheduleUiHost, installScheduleUiHost } from './schedule-ui-host';
 export { installPlatformRendererHost } from './platform-ui-host';
-export { createLocalAgentIpcClient } from './local-agent';
+export { createLocalAgentIpcClient, installLocalAgentSettings } from './local-agent';
