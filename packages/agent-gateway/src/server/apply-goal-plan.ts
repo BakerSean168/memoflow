@@ -110,7 +110,7 @@ async function resolvePlanOwner(
       summary.target.mode === 'existing' &&
       resolved.ownerVersion !== summary.target.expectedVersion
     )
-      return { conflict: 'CONFLICT' };
+      return { conflict: 'CONFLICT', ownerVersion: resolved.ownerVersion };
     return { ownerVersion: resolved.ownerVersion };
   } catch (error) {
     const code = publicCode(error);
@@ -182,9 +182,7 @@ export async function applyGoalPlan(
     ...new Set([
       summary.target.mode === 'create' ? 'goal.create' : 'goal.update',
       ...summary.effects.creates.map((item) => `${item.kind}.create`),
-      ...summary.effects.modifies.map(
-        (item) => `${item.kind}.${item.reason === 'identity_marker' ? 'update' : 'update'}`,
-      ),
+      ...summary.effects.modifies.map((item) => `${item.kind}.update`),
     ]),
   ];
   const ordered = <T extends { ref: string }>(items: readonly T[]) =>
@@ -252,8 +250,11 @@ export async function applyGoalPlan(
   // Resolve real references against the owner before any write: an existing
   // Goal must still be at the previewed version and a substituted version is
   // refused rather than silently applied.
+  const missingScopes = missingGoalPlanScopes(plan, { authority });
   const resolved = await resolvePlanOwner(options, plan, summary);
   if (resolved.conflict) {
+    // The target moved or disappeared: stop before the approval prompt and
+    // before any write, surfacing the version conflict owners can retry from.
     const failure = fail(
       'goal',
       plan.target.mode === 'create' ? 'goal_create' : 'goal_key_result_create',
@@ -263,11 +264,11 @@ export async function applyGoalPlan(
     failure.approval = {
       decision: 'required',
       objects,
-      missingScopes: missingGoalPlanScopes(plan, { authority }),
+      missingScopes,
+      ...(resolved.ownerVersion === undefined ? {} : { ownerVersion: resolved.ownerVersion }),
     };
     return failure;
   }
-  const missingScopes = missingGoalPlanScopes(plan, { authority });
   // One aggregate confirmation for the whole previewed plan, before the first
   // side effect. An unchanged plan replays its recorded approval without asking
   // again; a deny, timeout, missing channel or invalidated session never starts
