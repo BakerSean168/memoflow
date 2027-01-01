@@ -18,24 +18,15 @@ import {
 } from '../contracts/writes';
 import { type GatewayWriteAuthority, type GatewayWritePort } from '../ports';
 import { GatewayFailureCodeSchema } from '../contracts';
-import type { ReadToolCall } from './register-read-tools';
 import {
   describeGoalPlan,
+  goalPlanStepScopes,
   missingGoalPlanPrerequisites,
   missingGoalPlanScopes,
   type GoalPlanApprovalPort,
 } from './goal-plan-precheck';
 import type { GoalPlanResolvePort } from './goal-plan-resolve';
-
-export {
-  describeGoalPlan,
-  goalPlanDigest,
-  missingGoalPlanPrerequisites,
-  missingGoalPlanScopes,
-  requiredGoalPlanScopes,
-} from './goal-plan-precheck';
-export type { GoalPlanApprovalPort, GoalPlanPrecheckOptions } from './goal-plan-precheck';
-export type { GoalPlanResolvePort, ResolvedGoalPlanOwner } from './goal-plan-resolve';
+import type { ReadToolCall } from './register-read-tools';
 
 class GoalPlanStepError extends Error {
   constructor(
@@ -47,13 +38,6 @@ class GoalPlanStepError extends Error {
 }
 
 type StepTool = GatewayGoalPlanResult['failures'][number]['tool'];
-const stepScopes = {
-  goal_create: 'goals:write',
-  goal_key_result_create: 'goals:write',
-  task_plan_create: 'tasks:write',
-  knowledge_note_bind: 'knowledge:write',
-  relation_create: 'relations:write',
-} as const satisfies Record<StepTool, Parameters<ReadToolCall>[1]>;
 
 export interface GoalPlanApplyOptions {
   writes: GatewayWritePort;
@@ -217,7 +201,7 @@ export async function applyGoalPlan(
     )
       throw new GoalPlanStepError('TIMEOUT');
     let nestedFailure: GoalPlanStepError | undefined;
-    const response = await call(tool, stepScopes[tool], async () => {
+    const response = await call(tool, goalPlanStepScopes[tool], async () => {
       try {
         return await work();
       } catch (error) {

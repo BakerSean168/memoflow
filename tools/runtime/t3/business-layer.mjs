@@ -91,23 +91,30 @@ function businessThreadMode(caller) {
 }
 // The diagnostic code always survives: collapsing it into a generic bucket is
 // what hid denied, timed-out and missing-channel outcomes behind FORBIDDEN.
+// This file is a string injected into the bundled T3 server by pack-server.mjs,
+// so it cannot import the TypeScript contract across that process boundary.
+// The set mirrors GatewayFailureCodeSchema (failure codes the T3 business
+// bridge can actually return) and every code must also exist in
+// packages/agent-gateway/src/contracts/index.ts. Change the taxonomy in both
+// places together: tools/runtime/t3/business-failure-codes.test.mjs fails when
+// the two drift apart.
 const businessFailureCodes = new Set([
-  'INSUFFICIENT_SCOPE',
-  'INVALID_CREDENTIAL',
+  'NOT_FOUND',
+  'FORBIDDEN',
   'PERMISSION_DENIED',
   'APPROVAL_DECLINED',
   'APPROVAL_UNAVAILABLE',
   'CALL_INVALIDATED',
   'TIMEOUT',
-  'FORBIDDEN',
+  'INTERNAL_ERROR',
+  'RATE_LIMITED',
+  'UNAVAILABLE',
+  'INVALID_CREDENTIAL',
   'CONFLICT',
   'IDEMPOTENCY_CONFLICT',
   'VALIDATION_ERROR',
-  'NOT_FOUND',
-  'RATE_LIMITED',
-  'UNAVAILABLE',
   'OPERATION_IN_PROGRESS',
-  'INTERNAL_ERROR',
+  'INSUFFICIENT_SCOPE',
 ]);
 function businessFailure(error) {
   const message = error?.message;

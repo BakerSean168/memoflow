@@ -1,13 +1,12 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { GatewayGoalPlanSchema, validateGoalPlan } from '../contracts/goal-plan';
 import { goalPlanToolDescriptors } from '../goal-plan-tool-descriptors';
+import { applyGoalPlan, type GoalPlanApplyOptions } from './apply-goal-plan';
 import {
-  applyGoalPlan,
   describeGoalPlan,
   missingGoalPlanPrerequisites,
   missingGoalPlanScopes,
-  type GoalPlanApplyOptions,
-} from './apply-goal-plan';
+} from './goal-plan-precheck';
 
 export function registerGoalPlanTools(
   server: Pick<McpServer, 'registerTool'>,
@@ -29,6 +28,7 @@ export function registerGoalPlanTools(
         parsed.success ? parsed.data : undefined,
         options,
       );
+      const executable = result.valid && prerequisites.length === 0;
       const missingScopes =
         parsed.success && options ? missingGoalPlanScopes(parsed.data, options) : [];
       const summary = parsed.success ? describeGoalPlan(parsed.data) : undefined;
@@ -53,7 +53,7 @@ export function registerGoalPlanTools(
       // A policy precheck is consulted only when a host port supplies one and
       // the plan parsed; an absent port leaves the decision to the host.
       result.apply = {
-        executable: result.valid && prerequisites.length === 1,
+        executable,
         prerequisites,
         ...(missingScopes.length ? { missingScopes } : {}),
         ...(summary ? { summary } : {}),

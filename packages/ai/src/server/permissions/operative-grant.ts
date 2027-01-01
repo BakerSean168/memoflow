@@ -11,7 +11,6 @@ export interface OperativePlanGrant {
   readonly agentId: string;
   readonly planDigest: string;
   readonly expiresAt: number;
-  readonly auditIds: readonly string[];
 }
 
 export function operativeGrantId(input: {
@@ -34,7 +33,6 @@ export function createOperativePlanGrant(input: {
   gateway: string;
   agentId: string;
   planDigest: string;
-  auditIds: readonly string[];
   now?: number;
   ttlMs?: number;
 }): OperativePlanGrant {
@@ -45,12 +43,7 @@ export function createOperativePlanGrant(input: {
     agentId: input.agentId,
     planDigest: input.planDigest,
     expiresAt: now + (input.ttlMs ?? OPERATIVE_GRANT_TTL_MS),
-    auditIds: [...input.auditIds],
   };
-}
-
-export function operativeGrantActive(grant: OperativePlanGrant | undefined, now = Date.now()) {
-  return Boolean(grant) && (grant?.expiresAt ?? 0) > now;
 }
 
 /**
@@ -77,16 +70,4 @@ export async function rememberOperativePlanGrant(
   } catch (error) {
     if (!(error instanceof PermissionStorageUnavailableError)) throw error;
   }
-}
-
-/** Revoke the remaining rules of one plan approval, e.g. after the user withdraws it. */
-export async function revokeOperativePlanGrant(
-  repository: Pick<PermissionRepository, 'listRules' | 'removeRule'>,
-  grant: Pick<OperativePlanGrant, 'owner' | 'gateway' | 'agentId' | 'planDigest'>,
-): Promise<void> {
-  const prefix = operativeGrantId(grant) + ':';
-  const stored = await repository.listRules(grant.owner).catch(() => []);
-  for (const rule of stored)
-    if (rule.gateway === grant.gateway && rule.id.startsWith(prefix))
-      await repository.removeRule(grant.owner, rule.id);
 }
