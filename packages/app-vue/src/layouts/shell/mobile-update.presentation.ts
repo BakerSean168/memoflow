@@ -255,7 +255,7 @@ export function presentMobileUpdateStatus(
         descriptionKey: mobileUpdateFailureDescriptionKey(failure.code),
         failureCodeKey: `setting.updates.troubleshooting.failureCodeValue.${failure.code}`,
         failureCode: failure.code,
-        failureMessage: failure.message,
+        failureMessage: failure.code,
         action,
         actionKey,
       };

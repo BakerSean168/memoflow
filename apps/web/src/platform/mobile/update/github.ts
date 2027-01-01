@@ -75,7 +75,7 @@ export async function fetchLatestMobileRelease(
   } catch (error) {
     const failure: GithubFetchFailure = {
       code: 'network-unavailable',
-      message: error instanceof Error ? error.message : 'network request failed',
+      message: 'network request failed',
     };
     throw failure;
   }
@@ -94,7 +94,7 @@ export async function fetchLatestMobileRelease(
   } catch (error) {
     const failure: GithubFetchFailure = {
       code: 'feed-unavailable',
-      message: error instanceof Error ? error.message : 'invalid release feed',
+      message: 'invalid release feed',
     };
     throw failure;
   }

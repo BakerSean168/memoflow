@@ -130,21 +130,21 @@ function normalizeReleaseView(raw: unknown): MobileUpdateReleaseView | null {
 
 function classifyBridgeFailure(error: unknown): MobileUpdateFailure {
   let code: MobileUpdateDownloadFailureCode = 'unknown';
-  let message = '';
+  let detail = '';
   if (isRecord(error)) {
     const rawCode = typeof error.code === 'string' ? error.code : '';
     if (ALL_FAILURE_CODES.includes(rawCode as MobileUpdateDownloadFailureCode)) {
       code = rawCode as MobileUpdateDownloadFailureCode;
     }
-    if (typeof error.message === 'string') message = error.message;
-  } else if (error instanceof Error) {
-    message = error.message;
+    // Read only a non-raw detail token; the localized message is resolved from
+    // `code` by the presentation layer (never surface a native `message` here).
+    if (typeof error.detail === 'string') detail = error.detail;
   } else if (typeof error === 'string') {
-    message = error;
+    detail = error;
   }
   return {
     code,
-    message: message.trim() || code,
+    message: detail.trim() || code,
     retryable: code !== 'feed-unavailable',
   };
 }
@@ -163,7 +163,7 @@ function failureSnapshot(
     currentVersion: context.currentVersion,
     channel: context.channel,
     operation,
-    failure: { code: failure.code, message: failure.message, retryable: failure.retryable },
+    failure: { code: failure.code, message: failure.code, retryable: failure.retryable },
     release: context.release,
     retryable: failure.retryable,
   };
@@ -497,7 +497,7 @@ export function createMobileUpdateController(
             {
               code:
                 failure.code === 'checksum-mismatch' ? 'checksum-mismatch' : 'verification-failed',
-              message: failure.message,
+              message: failure.code,
               retryable: true,
             },
             context,
@@ -558,7 +558,7 @@ export function createMobileUpdateController(
         return emit(
           failureSnapshot(
             'install',
-            { code, message: failure.message, retryable: failure.retryable },
+            { code, message: code, retryable: failure.retryable },
             context,
           ),
         );
