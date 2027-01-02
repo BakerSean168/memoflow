@@ -15,14 +15,15 @@
     "check:bundle-node": "node ./scripts/check-mobile-bundle-node.mjs"
   },
   "dependencies": {
+    "@capacitor-community/sqlite": "9.0.0",
     "@capacitor/android": "9.2.0",
     "@capacitor/app": "9.0.2",
     "@capacitor/core": "9.2.0",
     "@capacitor/status-bar": "9.0.2",
-    "@capacitor-community/sqlite": "9.0.0",
     "@powersync/capacitor": "0.10.3",
     "@powersync/web": "2.7.2",
-    "capacitor-secure-storage-plugin": "0.15.0"
+    "capacitor-secure-storage-plugin": "0.15.0",
+    "cordova-plugin-apkupdater": "5.0.1"
   },
   "devDependencies": {
     "@capacitor/cli": "9.2.0",

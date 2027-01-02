@@ -6,7 +6,7 @@
  *
  * - release discovery → {@link fetchLatestMobileRelease} (shared release policy);
  * - download / verify / install / permission → {@link NativeUpdateBridge}
- *   (system `DownloadManager` + `FileProvider` + install intent).
+ *   (backed by the `cordova-plugin-apkupdater` `window.ApkUpdater` global).
  *
  * Throttle timestamp and ignored versions persist in `localStorage` so a
  * launch check is not repeated within the window and an ignored version stays
@@ -21,7 +21,7 @@ import {
 } from '@memoflow/app-vue/web-core';
 import { getCapacitorGlobal } from '../capacitor';
 import { fetchLatestMobileRelease } from './github';
-import { resolveNativeUpdateBridgeFromCapacitor, type NativeUpdateBridge } from './native';
+import { resolveNativeUpdateBridge, type NativeUpdateBridge } from './native';
 
 function createStorage():
   | {
@@ -81,7 +81,7 @@ export interface InstallMobileUpdateOptions {
 export function createMobileUpdateService(
   options: InstallMobileUpdateOptions = {},
 ): InstalledMobileUpdateHandle {
-  const native = options.native ?? resolveNativeUpdateBridgeFromCapacitor(getCapacitorGlobal());
+  const native = options.native ?? resolveNativeUpdateBridge(getCapacitorGlobal());
   const bridge = createMobileUpdateBridge(native, { fetchImpl: options.fetchImpl });
   const port = createMobileUpdateController({
     bridge,

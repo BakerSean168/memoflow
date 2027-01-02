@@ -32,16 +32,6 @@
             </intent-filter>
         </activity>
 
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths"></meta-data>
-        </provider>
-
         <receiver
             android:name=".MobileNotificationAlarmReceiver"
             android:exported="false" />
@@ -63,7 +53,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Normal install-time permission to re-arm persisted reminder schedules after reboot. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- #2004: allow the in-app updater to hand a verified APK to the system installer.
-         The user still must grant "install unknown apps" per-app before it works. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- #2004: the "install unknown apps" permission and the update FileProvider
+         are injected by the cordova-plugin-apkupdater plugin's own manifest, so
+         this app no longer declares REQUEST_INSTALL_PACKAGES / a FileProvider. -->
 </manifest>

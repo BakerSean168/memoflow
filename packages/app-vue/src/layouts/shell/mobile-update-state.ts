@@ -1,11 +1,14 @@
 /**
  * Android in-app self-update model (Issue #2004).
  *
- * The WebView shell speaks to the native `MobileUpdatePlugin` through the
- * `MobileUpdateBridge` seam. Everything user-visible — state machine, start-up
+ * The WebView shell speaks to the native updater through the
+ * `MobileUpdateBridge` seam. On Android that native side is the open-source
+ * `cordova-plugin-apkupdater` plugin (`window.ApkUpdater`, adapted in
+ * apps/web/src/platform/mobile/update/native.ts) — there is no bespoke Java
+ * plugin anymore. Everything user-visible — state machine, start-up
  * throttle, ignored versions, download progress throttling, error
  * classification and install verification — lives here so it is unit-testable
- * without a device; the Java plugin only moves bytes and opens the installer.
+ * without a device; the native plugin only moves bytes and opens the installer.
  *
  * Channel / release / asset rules are not re-defined here: they come from the
  * shared `@memoflow/desktop-contracts/update-release-policy` module that the

@@ -1173,6 +1173,9 @@ importers:
       capacitor-secure-storage-plugin:
         specifier: 0.15.0
         version: 0.15.0(@capacitor/core@9.2.0)
+      cordova-plugin-apkupdater:
+        specifier: 5.0.1
+        version: 5.0.1
     devDependencies:
       '@capacitor/cli':
         specifier: 9.2.0
@@ -11329,6 +11332,9 @@ packages:
   copy-anything@4.0.5:
     resolution: {integrity: sha512-7Vv6asjS4gMOuILabD3l739tsaxFQmC+a7pLZm02zyvs8p977bL3zEgq3yDk5rn9B0PbYgIv++jmHcuUab4RhA==}
     engines: {node: '>=18'}
+
+  cordova-plugin-apkupdater@5.0.1:
+    resolution: {integrity: sha512-HxOFIwbPtNjduVWTd3eueLNiBIf/Ld0F+hm12P99SEi2DHJqjTnk0LXsGNZBMMcoOc6eJPIvB1E4TpUBopDyww==}
 
   core-js-compat@3.47.0:
     resolution: {integrity: sha512-IGfuznZ/n7Kp9+nypamBhvwdwLsW6KC8IOaURw2doAK5e98AG3acVLdh0woOnEqCfUtS+Vu882JE4k/DAm3ItQ==}
@@ -27344,6 +27350,8 @@ snapshots:
   copy-anything@4.0.5:
     dependencies:
       is-what: 5.5.0
+
+  cordova-plugin-apkupdater@5.0.1: {}
 
   core-js-compat@3.47.0:
     dependencies:

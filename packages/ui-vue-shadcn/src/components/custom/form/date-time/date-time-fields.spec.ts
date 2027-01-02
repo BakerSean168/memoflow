@@ -23,7 +23,10 @@ describe('shared date/time form composites', () => {
     const trigger = view.getByLabelText('Due date');
     expect(trigger.tagName).toBe('BUTTON');
     await fireEvent.click(trigger);
-    expect(document.body.textContent).toContain('2026');
+    // The popover opens on the current month/year, so assert the rendered year
+    // matches the system clock rather than a hard-coded one (stays green
+    // across calendar year rollovers).
+    expect(document.body.textContent).toContain(String(new Date().getFullYear()));
   });
 
   it('emits product Hm values from the native time control', async () => {
