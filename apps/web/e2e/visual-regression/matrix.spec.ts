@@ -231,7 +231,15 @@ for (const theme of ['light', 'dark'] as const) {
       });
       await page.setViewportSize({ width, height: 900 });
       await page.getByTestId('business-panel-home').click();
-      await page.getByTestId('today-overview-create-task').click();
+      // 2027-01: the overview header's 快速任务 button was removed; the same
+      // quick-task dialog is still reachable by its route (in-app push, no reload).
+      await page.evaluate(
+        (path) =>
+          (
+            window as unknown as { scopedOpenRoute: (path: string) => Promise<unknown> }
+          ).scopedOpenRoute(path),
+        '/tasks?dialog=quick-task',
+      );
       const quick = page.getByTestId('quick-task-dialog');
       await expect(quick).toHaveAttribute('aria-modal', 'false');
       const title = quick.getByTestId('quick-task-title-input');

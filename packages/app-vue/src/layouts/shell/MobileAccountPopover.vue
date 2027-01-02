@@ -16,13 +16,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { LogIn, LogOut, Settings, UserPen } from '@lucide/vue';
-import {
-  Button,
-  Dialog,
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@memoflow/ui-vue-shadcn';
+import { Button, Dialog, Popover, PopoverContent, PopoverTrigger } from '@memoflow/ui-vue-shadcn';
 import { AccountProfileEditorDialog } from '@memoflow/account-ui';
 import { UserSettingsView } from '@memoflow/setting-ui';
 import ProductDialogShell from '../../shared/components/ProductDialogShell.vue';

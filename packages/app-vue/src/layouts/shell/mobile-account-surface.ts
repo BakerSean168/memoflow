@@ -113,7 +113,8 @@ export function useMobileAccountSurface(): UseMobileAccountSurface {
   }
 
   // ── 账号资料：复用既有 intent 与对话框 ──
-  const profileEditorIntent = inject(PROFILE_EDITOR_INTENT_KEY, null) ?? createProfileEditorIntent();
+  const profileEditorIntent =
+    inject(PROFILE_EDITOR_INTENT_KEY, null) ?? createProfileEditorIntent();
   const profileEditorOpen = computed({
     get: () => profileEditorIntent.open.value,
     set: (open: boolean) => {

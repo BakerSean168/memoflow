@@ -551,6 +551,16 @@
       "file": "packages/ui-vue-shadcn/src/components/ui/textarea/Textarea.vue",
       "token": "min-h-[60px]",
       "reason": "组件几何高度（画布/列表/控件）"
+    },
+    {
+      "file": "packages/app-vue/src/layouts/shell/MobileBusinessHome.vue",
+      "token": "min-w-[2ch]",
+      "reason": "徽标数字按字符宽度定最小宽（与桌面 CapsuleCountBadge 同口径），2ch 无刻度等价值"
+    },
+    {
+      "file": "packages/app-vue/src/layouts/shell/MobileAccountPopover.vue",
+      "token": "max-w-[calc(100vw-1rem)]",
+      "reason": "浮层最大宽随视口收敛（与桌面账户菜单 ShellAccountMenu 同口径），无刻度等价值"
     }
   ]
 }

@@ -27,6 +27,13 @@
  * 切片 6（启用与对照验收）：两个入口都已挂真实页面，没有未完成入口残留的
  * 开关或占位；窄屏四宽度（360/390/412/430 CSS px）的对照核查结论见 PR 正文，
  * 契约由 shell-host.spec.ts 的定向回归锁定。
+ *
+ * 2027-01（手机端今日概览 UI 修复）：
+ * - 底部切换栏「我 / 业务」隐藏不渲染（只隐藏渲染，组件代码与 `?section=me`
+ *   路由保留，后面可能恢复）。「我」页原有入口（编辑资料 / 设置 / 退出登录）
+ *   由顶部统计行最右侧的头像弹窗（MobileAccountPopover）承接。
+ * - 选中态仍只由已提交 URL 推导（resolveMobileSection）：隐藏底栏后，
+ *   「业务」就是业务壳默认落点；`?section=me` 仍挂 MobileMePage。
  */
 import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -112,6 +119,14 @@ const SECTION_ICONS: Record<MobileShellSection, LucideIcon> = {
 };
 
 /**
+ * Bottom tab bar is hidden (not rendered) until the product re-enables it
+ * (2027-01 request). The bar code and the `?section=me` route stay in place:
+ * flipping this constant back restores the 我 / 业务 bar unchanged. The
+ * keyboard-collapse logic below only matters while the bar is rendered.
+ */
+const MOBILE_BOTTOM_NAV_VISIBLE = false;
+
+/**
  * Safe-area insets are applied exactly once by the shell: the content region
  * takes the top inset, the bottom bar takes the bottom inset. Values come from
  * the WebView's `env(safe-area-inset-*)`, so a native host that already pads
@@ -120,9 +135,14 @@ const SECTION_ICONS: Record<MobileShellSection, LucideIcon> = {
  * pad by the same inset themselves through the shared `pt-safe` / `pb-safe`
  * utilities (Issue #1985).
  */
-const contentSafeAreaStyle = {
-  paddingTop: 'env(safe-area-inset-top, 0px)',
-};
+const contentSafeAreaStyle = MOBILE_BOTTOM_NAV_VISIBLE
+  ? {
+      paddingTop: 'env(safe-area-inset-top, 0px)',
+    }
+  : {
+      paddingTop: 'env(safe-area-inset-top, 0px)',
+      paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+    };
 const navSafeAreaStyle = {
   paddingBottom: 'env(safe-area-inset-bottom, 0px)',
 };
@@ -325,6 +345,7 @@ async function selectSection(next: MobileShellSection): Promise<void> {
     </div>
 
     <nav
+      v-if="MOBILE_BOTTOM_NAV_VISIBLE"
       v-show="!effectiveKeyboardOpen"
       class="grid shrink-0 grid-cols-2 border-t border-border bg-background"
       data-testid="mobile-bottom-nav"
