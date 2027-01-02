@@ -129,3 +129,7 @@ ScheduleConfig / SourceModule / payload envelope
 - [ADR-081](../../decisions/ADR-081-scheduled-invocation-model-and-legacy-schedule-task-retirement.md)
 - [ADR-082](../../decisions/ADR-082-scheduler-invocation-attempt-and-runtime-state-machine.md)
 - [ADR-083](../../decisions/ADR-083-schedule-scheduler-contract-diagnostics-and-persistence-boundary.md)
+
+Planner 的 useCalendarOwnerState 拥有多源读取、缓存查询、独立 Goal/Routine 代次、
+身份与范围失效及 KeepAlive 生命周期；useCalendarView 在其状态上推导日历、冲突和胶囊。
+单源失败保留该源最近事实并报告部分失败；身份切换立即清空复制的事实，过期响应不能写回。

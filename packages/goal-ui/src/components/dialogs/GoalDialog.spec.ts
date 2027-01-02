@@ -26,6 +26,7 @@ import GoalReminderChip from '../GoalReminderChip.vue';
 import GoalTimeframePicker from '../GoalTimeframePicker.vue';
 import GoalStatusPicker from '../GoalStatusPicker.vue';
 import GoalDialog from './GoalDialog.vue';
+import { useGoalNativeEditSession } from '../../composables/useGoalNativeEditSession';
 import type { GoalNativeEditSession, GoalNativeSubmitContext } from '@memoflow/goal-client';
 import {
   GOAL_DRAFT_CHECKPOINT_KEY,
@@ -539,12 +540,20 @@ describe('GoalDialog vNext surface (GOAL-5101)', () => {
         complete = () => resolve(created);
       }),
     );
-    const wrapper = mount(GoalDialog, {
-      props: { open: true, presentation: 'panel' },
-      attachTo: document.body,
-      global: { plugins: [i18n] },
+    let session!: GoalNativeEditSession;
+    const HeadlessSession = defineComponent({
+      setup() {
+        useGoalNativeEditSession(
+          { open: true, mode: 'create', goal: null, presentation: 'panel' },
+          (event: string, value: unknown) => {
+            if (event === 'session-change' && value) session = value as GoalNativeEditSession;
+          },
+        );
+        return () => null;
+      },
     });
-    const ai = nativeSession(wrapper).claimControl('run-save');
+    const wrapper = mount(HeadlessSession, { global: { plugins: [i18n] } });
+    const ai = session.claimControl('run-save');
     ai.patch({ name: 'Scoped Goal' });
     const context = {
       createId: created.id,

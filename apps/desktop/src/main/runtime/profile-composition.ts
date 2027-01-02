@@ -139,6 +139,7 @@ import {
   subscribeSyncHealth,
 } from '../database/powersync';
 import type { DesktopMainRuntime } from '../desktop-main-runtime';
+import type { DesktopProfileRuntimeManager } from '../profile/desktop-profile-runtime-manager';
 import type { PowerSyncDatabase } from '@powersync/node';
 
 const logger = createLogger('DesktopMain');
@@ -184,8 +185,19 @@ export interface ProfileBusinessCompositionDependencies {
   readonly getCloudAccessToken: () => Promise<string | null>;
   readonly closeCurrentCloudConnection: () => Promise<void>;
   readonly restoreCloudConnection: () => Promise<void>;
-  /** The DesktopMainRuntime accessor (may be null before shell init). */
-  readonly getMainRuntime: () => DesktopMainRuntime | null;
+  readonly profile: Pick<
+    DesktopProfileRuntimeManager,
+    | 'getCurrentIdentityId'
+    | 'getActiveProfileId'
+    | 'getActiveProfileDescriptor'
+    | 'getActiveProfileDescriptorSync'
+    | 'updateProfileDisplayName'
+    | 'getSharedResolver'
+    | 'getT3ServiceSnapshot'
+    | 'setScheduleRuntimeController'
+  >;
+  readonly getExternalEditor: () => DesktopMainRuntime['externalEditor'] | undefined;
+  readonly getNotificationRenderer: () => DesktopMainRuntime['notification'] | undefined;
   readonly maintenanceChecks: WeakMap<PowerSyncDatabase, () => boolean>;
   readonly active: ActiveProfileRuntimeSlot;
 }
@@ -204,11 +216,12 @@ export async function registerBusinessModules(
     getCloudAccessToken,
     closeCurrentCloudConnection,
     restoreCloudConnection,
-    getMainRuntime,
+    profile,
+    getExternalEditor,
+    getNotificationRenderer,
     maintenanceChecks,
     active,
   } = deps;
-  const mainRuntime = getMainRuntime;
   const startTime = performance.now();
 
   // R0-1：runtime ownership —— 明确"哪个宿主在运行、当前进程是谁"。
@@ -217,7 +230,7 @@ export async function registerBusinessModules(
   const ownership = createRuntimeOwnership('desktop-local', undefined, () => new Date());
   logger.info('[runtime-ownership] Desktop host ownership', ownership);
 
-  const profileIdentityId = mainRuntime()?.profileRuntimeManager.getCurrentIdentityId();
+  const profileIdentityId = profile.getCurrentIdentityId();
   if (!profileIdentityId) {
     throw new Error(
       'Reminder local Routine runtime requires an active or prepared profile identity',
@@ -237,7 +250,7 @@ export async function registerBusinessModules(
   const localVaultPlatform = createElectronLocalVaultPlatform({
     openExternal: (uri): Promise<void> => {
       void uri;
-      const editor = mainRuntime()?.externalEditor;
+      const editor = getExternalEditor();
       if (!editor) {
         // Bounded, explicit rejection (no local path or URI leaked) that the
         // existing Local Vault IPC error boundary maps to a failure result.
@@ -275,14 +288,11 @@ export async function registerBusinessModules(
     db,
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     desktopRenderer: (dto, context) => {
-      const renderer = mainRuntime()?.notification;
+      const renderer = getNotificationRenderer();
       if (!renderer) return false;
       const payload = dto as Record<string, unknown>;
       const delivery = context as { identityId?: string; deliveryId?: string } | undefined;
-      if (
-        !delivery?.identityId ||
-        delivery.identityId !== mainRuntime()?.profileRuntimeManager.getCurrentIdentityId()
-      ) {
+      if (!delivery?.identityId || delivery.identityId !== profile.getCurrentIdentityId()) {
         return false;
       }
       return renderer.show({
@@ -432,12 +442,12 @@ export async function registerBusinessModules(
     // Account profiles keep their cloud executor while offline or refreshing auth.
     // Token availability must never transfer ownership of replicated cloud work.
     hasCloudExecutor: async () => {
-      const profile = await mainRuntime()?.profileRuntimeManager.getActiveProfileDescriptor();
+      const descriptor = await profile.getActiveProfileDescriptor();
       // Unknown ownership fails closed until profile activation finishes.
-      return profile?.profileKind !== 'local';
+      return descriptor?.profileKind !== 'local';
     },
     shouldExecuteIdentity: (candidateIdentityId) => {
-      const identityId = mainRuntime()?.profileRuntimeManager.getCurrentIdentityId() ?? null;
+      const identityId = profile.getCurrentIdentityId() ?? null;
       return identityId !== null && candidateIdentityId === identityId;
     },
   });
@@ -650,10 +660,9 @@ export async function registerBusinessModules(
     clock: createSystemClock(),
     userTimeContextPort: settingElectronModule.userTimeContextPort,
     cloudAvatar: {
-      getProfileId: () => mainRuntime()?.profileRuntimeManager.getActiveProfileId() ?? null,
+      getProfileId: () => profile.getActiveProfileId() ?? null,
       getCloudAccountId: () =>
-        mainRuntime()?.profileRuntimeManager.getActiveProfileDescriptorSync()?.cloudBinding
-          ?.cloudAccountId ?? null,
+        profile.getActiveProfileDescriptorSync()?.cloudBinding?.cloudAccountId ?? null,
       getCloudAccessToken,
       readMeta: (token) =>
         cloudAvatarRequest<AccountAvatarMeta>(token, 'GET', '/accounts/me/avatar/meta'),
@@ -664,7 +673,7 @@ export async function registerBusinessModules(
     },
     syncOptions: {
       getCloudAccountId: () => {
-        const activeProfile = mainRuntime()?.profileRuntimeManager.getActiveProfileDescriptorSync();
+        const activeProfile = profile.getActiveProfileDescriptorSync();
         return activeProfile?.profileId === profilePaths.profileId
           ? (activeProfile.cloudBinding?.cloudAccountId ?? null)
           : null;
@@ -677,13 +686,9 @@ export async function registerBusinessModules(
         // Best effort: the caller logs and ignores failures, so a registry
         // write cannot fail a committed profile save.
         if (request.nickname === undefined) return;
-        const descriptor =
-          mainRuntime()?.profileRuntimeManager.getActiveProfileDescriptorSync() ?? null;
+        const descriptor = profile.getActiveProfileDescriptorSync() ?? null;
         if (!descriptor?.cloudBinding || descriptor.profileId !== profilePaths.profileId) return;
-        await mainRuntime()?.profileRuntimeManager.updateProfileDisplayName(
-          descriptor.profileId,
-          request.nickname,
-        );
+        await profile.updateProfileDisplayName(descriptor.profileId, request.nickname);
       },
       async pullCloudProfile(token) {
         const response = await fetch(`${getApiBaseUrl()}/accounts/me`, {
@@ -758,9 +763,7 @@ export async function registerBusinessModules(
         return envelope.data as AccountClosureReceiptDTO;
       },
       async markAccountClosing() {
-        const identityId =
-          mainRuntime()?.profileRuntimeManager.getActiveProfileDescriptorSync()?.cloudBinding
-            ?.cloudAccountId;
+        const identityId = profile.getActiveProfileDescriptorSync()?.cloudBinding?.cloudAccountId;
         if (!identityId) {
           throw new Error('Cannot mark account closing: active profile has no cloud binding');
         }
@@ -850,7 +853,7 @@ export async function registerBusinessModules(
         knowledge,
         identityId: profileIdentityId,
         isActive: () => {
-          const runtime = mainRuntime()?.profileRuntimeManager;
+          const runtime = profile;
           return (
             runtime?.getActiveProfileId() === profilePaths.profileId &&
             runtime.getCurrentIdentityId() === profileIdentityId
@@ -953,7 +956,7 @@ export async function registerBusinessModules(
       // filesystem locations or another Profile's identity to a plugin.
       profileIdentity: async (pluginId) => {
         if (pluginId !== 'bodysense.body') return undefined;
-        const runtime = mainRuntime()?.profileRuntimeManager;
+        const runtime = profile;
         if (!runtime || runtime.getActiveProfileId() !== profilePaths.profileId) return undefined;
         const descriptor = await runtime.getActiveProfileDescriptor();
         if (!descriptor || descriptor.profileId !== profilePaths.profileId) return undefined;
@@ -995,16 +998,14 @@ export async function registerBusinessModules(
   const repositoryElectronModule = composeRepository({ localVaultPort: localVaultRuntime });
   const accessPermissionsElectronModule = createAccessPermissionsElectronModule({
     readT3Service: () =>
-      mainRuntime()?.profileRuntimeManager.getT3ServiceSnapshot() ?? {
+      profile.getT3ServiceSnapshot() ?? {
         state: 'stopped',
         httpBaseUrl: null,
       },
   });
 
   // The Profile owns local services; windows only present the active runtime.
-  mainRuntime()?.profileRuntimeManager.setScheduleRuntimeController(
-    scheduleComposed.runtimeController,
-  );
+  profile.setScheduleRuntimeController(scheduleComposed.runtimeController);
 
   await bootstrapper
     // Core services

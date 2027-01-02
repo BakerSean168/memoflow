@@ -37,3 +37,9 @@ Set only `MEMOFLOW_DESKTOP_STORAGE_TEST_ROOT` to an absolute disposable path bel
 Local scripts resolve the same provider; reset commands require the app to be stopped and affect only app-owned semantic roots. They do not search for or remove user-owned files. Historical single-root directories are not read or migrated automatically.
 
 Windows native NSIS/redirected Known Folders and macOS packaged smoke require their actual target operating systems. Unit tests on Linux prove path derivation, not native OS installation or dialog behavior.
+
+Profile manager 持有激活/停用串行队列、generation 和数据库/模块资源。
+T3SessionSupervisor 仅通过活动 Profile、generation、退出状态及远程访问偏好窄能力管理会话、
+操作计数和空闲休眠；MobilePairingService 负责邀请、授权与撤销，通过同一串行队列和活动身份校验执行。
+停用先撤销配对并等待会话关闭，再释放模块与数据库。业务组合根显式注入 Profile 能力、
+通知 renderer 和外部编辑器访问器，身份始终动态读取。T3 上游和迁移实现不在此边界内。

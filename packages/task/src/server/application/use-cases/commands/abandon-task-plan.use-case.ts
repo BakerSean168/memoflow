@@ -37,10 +37,10 @@ export class AbandonTaskPlanUseCase {
         effectiveFrom,
       );
       return await this.transactionRunner.run(async ({ planRepository, occurrenceRepository }) => {
-        const plan = await planRepository!.findByIdForIdentity(identityId, id);
+        const plan = await planRepository.findByIdForIdentity(identityId, id);
         if (!plan) return error('NOT_FOUND', `TaskPlan ${id} not found`);
         plan.abandon(request?.reason);
-        await planRepository!.save(plan);
+        await planRepository.save(plan);
         await occurrenceRepository!.deleteIncompleteOccurrencesFrom(
           id,
           identityId,

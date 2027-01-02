@@ -17,22 +17,22 @@ import { mapInfraErrorToFailure } from '@memoflow/utils/errors';
 import { OptimisticConcurrencyError } from '../../../domain/errors/optimistic-concurrency.error';
 import { taskWriteFailureFor } from './task-write-failures';
 
-export interface TaskWriteRepositories {
-  /** 完整事务（complete 等）需要模板读取；仅实例操作（uncomplete）可省略。 */
-  readonly planRepository?: ITaskPlanRepository;
+export interface TaskOccurrenceWriteRepositories {
   readonly occurrenceRepository: ITaskOccurrenceRepository;
 }
 
-export interface TaskWriteTransactionRunner {
-  run<T>(work: (repositories: TaskWriteRepositories) => Promise<T>): Promise<T>;
+export interface TaskWriteRepositories extends TaskOccurrenceWriteRepositories {
+  readonly planRepository: ITaskPlanRepository;
 }
 
-export function createInlineTaskWriteTransactionRunner(
-  repositories: TaskWriteRepositories,
-): TaskWriteTransactionRunner {
-  return {
-    run: (work) => work(repositories),
-  };
+export interface TaskWriteTransactionRunner<Repositories = TaskWriteRepositories> {
+  run<T>(work: (repositories: Repositories) => Promise<T>): Promise<T>;
+}
+
+export function createInlineTaskWriteTransactionRunner<
+  Repositories extends TaskOccurrenceWriteRepositories,
+>(repositories: Repositories): TaskWriteTransactionRunner<Repositories> {
+  return { run: (work) => work(repositories) };
 }
 
 export function mapTaskWriteErrorToResultError(
@@ -77,10 +77,10 @@ export async function editTaskPlan(
   try {
     const context = await time.getUserTimeContext(identityId);
     return await runner.run(async ({ planRepository }) => {
-      const plan = await planRepository!.findByIdForIdentity(identityId, id);
+      const plan = await planRepository.findByIdForIdentity(identityId, id);
       if (!plan || plan.deletedAt !== null) return error('NOT_FOUND', `TaskPlan ${id} not found`);
       edit(plan);
-      await planRepository!.save(plan);
+      await planRepository.save(plan);
       return ok(plan.toClientDTOAt(context));
     });
   } catch (caught) {

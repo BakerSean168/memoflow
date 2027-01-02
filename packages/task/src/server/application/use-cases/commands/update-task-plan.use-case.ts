@@ -64,10 +64,25 @@ export class UpdateTaskPlanUseCase {
   ): Promise<Result<TaskPlanClientDTO>> {
     try {
       const timeContext = await this.userTimeContextPort.getUserTimeContext(identityId);
+      // Goal validation precedes the Task snapshot. Pin the observed local revision
+      // so a concurrent association edit cannot reuse validation of an old binding.
+      const observed = await this.planRepository.findByIdForIdentity(identityId, id);
+      if (!observed) return error('NOT_FOUND', 'TaskPlan not found');
+      const observedVersion = observed.version;
+      const invalidProgress = await validateTaskGoalProgress(
+        identityId,
+        request.goalBinding === undefined ? observed.goalBinding?.toDTO() : request.goalBinding,
+        this.goalReadPort,
+      );
+      if (invalidProgress) return invalidProgress;
       return await this.transactionRunner.run(async ({ planRepository, occurrenceRepository }) => {
-        const plan = await planRepository!.findByIdForIdentity(identityId, id);
+        const plan = await planRepository.findByIdForIdentity(identityId, id);
         if (!plan) {
           return error('NOT_FOUND', `TaskPlan ${id} not found`);
+        }
+
+        if (plan.version !== observedVersion) {
+          return error('CONFLICT', 'TaskPlan changed during Goal validation');
         }
 
         // R2-5a：期望版本校验（可选；不传则跳过，向后兼容）。
@@ -91,12 +106,6 @@ export class UpdateTaskPlanUseCase {
           request.importance !== undefined && request.importance !== plan.importance;
         const nextBinding =
           request.goalBinding === undefined ? plan.goalBinding?.toDTO() : request.goalBinding;
-        const invalidProgress = await validateTaskGoalProgress(
-          identityId,
-          nextBinding,
-          this.goalReadPort,
-        );
-        if (invalidProgress) return invalidProgress;
         const nextProgressTrigger = nextBinding
           ? TaskGoalBinding.create(nextBinding).progressRule?.trigger
           : undefined;
@@ -212,7 +221,7 @@ export class UpdateTaskPlanUseCase {
               existingOccurrences: preservedInstances,
               pauses:
                 plan.schedule.isRecurring && isFiniteSchedule(plan.schedule)
-                  ? await planRepository!.findPauseWindows(identityId, id)
+                  ? await planRepository.findPauseWindows(identityId, id)
                   : [],
               now: effectiveFrom,
             });
@@ -234,9 +243,9 @@ export class UpdateTaskPlanUseCase {
 
         // R2-5a：编辑完成 → 递增版本（乐观锁）。
         plan.advanceVersion();
-        await planRepository!.save(plan);
+        await planRepository.save(plan);
         if (request.labelIds !== undefined) {
-          const labels = await planRepository!.replaceLabels(identityId, id, request.labelIds);
+          const labels = await planRepository.replaceLabels(identityId, id, request.labelIds);
           plan.hydrateLabels(labels);
         }
         return ok(plan.toClientDTOAt(timeContext, false, effectiveFrom));

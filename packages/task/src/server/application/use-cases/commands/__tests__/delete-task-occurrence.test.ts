@@ -1,3 +1,4 @@
+import type { ITaskPlanRepository } from '../../../../domain/repositories/i-task-plan-repository';
 import { describe, it, expect, vi } from 'vitest';
 import '@memoflow/test-utils/helpers/result-matchers';
 import { createMockRepo } from '@memoflow/test-utils/mocks';
@@ -16,7 +17,12 @@ describe('DeleteTaskOccurrenceUseCase', () => {
     });
     const onTaskDeleted = vi.fn().mockResolvedValue(undefined);
     const useCase = new DeleteTaskOccurrenceUseCase(
-      createInlineTaskWriteTransactionRunner({ occurrenceRepository: instanceRepo }),
+      createInlineTaskWriteTransactionRunner({
+        planRepository: createMockRepo<ITaskPlanRepository>({
+          findByIdForIdentity: vi.fn().mockResolvedValue(null),
+        }),
+        occurrenceRepository: instanceRepo,
+      }),
       TASK_TEST_USER_TIME_CONTEXT_PORT,
       onTaskDeleted,
     );

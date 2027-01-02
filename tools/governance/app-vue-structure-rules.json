@@ -65,7 +65,7 @@
       "id": "rule-normal-planner-scheduler-boundary-53",
       "contract": "normal-planner-scheduler-boundary",
       "reason": "normal-planner-scheduler-boundary: AST/type structural rules replacing source-text locks (#502).",
-      "file": "packages/schedule-ui/src/composables/useCalendarView.ts",
+      "file": "packages/schedule-ui/src/composables/useCalendarOwnerState.ts",
       "forbidObjectProperties": [
         {
           "name": "scheduleTasks"
@@ -80,7 +80,7 @@
           "pattern": "Phase 5 will"
         }
       ],
-      "requireIdentifiers": ["projections", "fetchRoutineUpcomingCached"],
+      "requireIdentifiers": ["fetchRoutineUpcomingCached"],
       "requireExpressions": [],
       "requireExpressionPatterns": [
         {
@@ -444,6 +444,14 @@
           "value": "exportServerHeldDataDisclosure"
         }
       ]
+    },
+    {
+      "id": "rule-normal-planner-projection-boundary-2007",
+      "contract": "normal-planner-scheduler-boundary",
+      "reason": "Owner reads live in useCalendarOwnerState; view derives projections from that authority.",
+      "file": "packages/schedule-ui/src/composables/useCalendarView.ts",
+      "requireIdentifiers": ["projections", "useCalendarOwnerState"],
+      "forbidElements": ["ScheduleTaskClientDTO"]
     }
   ]
 }

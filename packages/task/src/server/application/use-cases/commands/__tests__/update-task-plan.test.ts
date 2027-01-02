@@ -72,6 +72,36 @@ describe('UpdateTaskPlanUseCase', () => {
     );
   });
 
+  it('finishes Goal preflight before entering the write transaction and rejects a changed local revision', async () => {
+    const plan = aOneTimeTask();
+    templateRepo.findByIdForIdentity.mockResolvedValue(plan);
+    let insideTransaction = false;
+    goalReadPort.getKeyResultMeasurementContext.mockImplementationOnce(async () => {
+      expect(insideTransaction).toBe(false);
+      plan.advanceVersion();
+      return ok({ progress: { aggregationMethod: 'Sum' } });
+    });
+    const runner: TaskWriteTransactionRunner = {
+      run: async (work) => {
+        insideTransaction = true;
+        return work({ planRepository: templateRepo, occurrenceRepository: instanceRepo });
+      },
+    };
+    const command = new UpdateTaskPlanUseCase(
+      templateRepo,
+      instanceRepo,
+      runner,
+      userTimeContextPort,
+      Date.now,
+      goalReadPort,
+    );
+    const result = await command.execute(plan.id, plan.identityId, {
+      goalBinding: testBinding({ mode: 'Fixed', trigger: 'EachCompletion', value: 2 }),
+    });
+    expect(result).toBeErrorWithCode('CONFLICT');
+    expect(templateRepo.save).not.toHaveBeenCalled();
+  });
+
   it.each(Object.values(KeyResultCalculationMethod))(
     'validates Fixed and Prompt against %s before updating',
     async (method) => {

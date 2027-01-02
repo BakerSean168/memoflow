@@ -132,9 +132,9 @@
         ]
       },
       {
-        "file": "apps/desktop/src/main/profile/desktop-profile-runtime-manager.ts",
+        "file": "apps/desktop/src/main/profile/t3-session-supervisor.ts",
         "requiredRefs": [
-          "openDesktopT3(active.profileResolver.profileDir, abort.signal, active.db, {",
+          "this.open(active.profileResolver.profileDir, abort.signal, active.db, {",
           "owner.abort.abort()",
           "connection?.close()"
         ]

@@ -98,3 +98,7 @@ Web/Desktop 与 React/Mobile 均使用同一公开 contracts 与 `GoalWorkspaceR
 - KR Measurement V3：[ADR-068](../../decisions/ADR-068-key-result-measurement-v3.md)（ADR-055 保留为已被修订的 V2 历史决策）
 - Task settlement：[ADR-056](../../decisions/ADR-056-task-plan-goal-link-contribution-settlement.md)
 - 文件索引：[Goal 模块文件索引](https://github.com/BakerSean168/memoflow/blob/7a45112e1840950ead1ba98b748fc70fa1b38344/docs/internals/product/module-index/goal-files.md)
+
+Goal 表单的展示由 GoalDialog 连接；域内 useGoalNativeEditSession 持有编辑控制权、
+会话失效、checkpoint 恢复和脏状态关闭保护，goalSubmission 负责提交校验与持久化协调。
+AI capability、提交期间的栅栏和身份切换后的结果丢弃使用同一份草稿状态，没有平行编辑路径。

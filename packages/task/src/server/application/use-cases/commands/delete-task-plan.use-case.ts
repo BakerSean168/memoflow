@@ -45,7 +45,7 @@ export class DeleteTaskPlanUseCase {
       let deleted = false;
       const result = await this.transactionRunner.run(
         async ({ planRepository, occurrenceRepository }) => {
-          const plan = await planRepository!.findByIdForIdentity(identityId, id);
+          const plan = await planRepository.findByIdForIdentity(identityId, id);
           // A caller that read a version before approval must fail closed when the
           // plan was concurrently tombstoned or removed: never touch occurrences.
           if (expectedVersion !== undefined) {
@@ -60,11 +60,11 @@ export class DeleteTaskPlanUseCase {
           }
 
           plan.softDelete();
-          await planRepository!.save(plan);
+          await planRepository.save(plan);
           await occurrenceRepository.deleteByPlanId(id, identityId);
 
           if (!soft) {
-            await planRepository!.delete(identityId, id);
+            await planRepository.delete(identityId, id);
           }
 
           deleted = true;
