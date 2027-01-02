@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * MobileBusinessHome（Issue #1685 slice 3）— 窄屏业务 Home + 六胶囊 Header。
+ * MobileBusinessHome（Issue #1685 slice 3；2027-01 顶部统计行改造）— 窄屏业务 Home + 胶囊 Header。
  *
  * - 顶部唯一一排胶囊 Header：不再有第二排 Tab 标签、关闭按钮或快捷预览。
  *   六个胶囊按 di/navigation.ts 的注册顺序与入口路由直达模块；宿主插件入口
@@ -8,8 +8,6 @@
  * - 下方是根页：业务 Home 显示 TodayOverviewPanel（用户 A1 裁定：业务 + 今日
  *   概览，不做固定默认模块）；进入模块后同位置换成单个 RouterView，模块自身的
  *   标题 / 创建 / 编辑操作照旧渲染。
- * - 360px 预算：左右各 8，6×54，5×4 合计 360；Header 高 52（上下各 4），
- *   整颗 54×44 可点；内部图标 18 + 间隔 4 + 数字槽 24 + 左右各 4。
  * - 计数形态：0 弱化但保留，>99 显示 99+，未知显示短横线；读屏报模块名与真实
  *   计数。计数口径复用桌面同源的 useCapsuleBadgeCounts 与
  *   useNotificationAttentionQuery（resolveCapsuleBadgeValue 单一解析）。
@@ -17,11 +15,24 @@
  *   Header 内横滑，边缘提示、选中项滚入可见区，不缩热区、不换行、不撑宽正文。
  * - 不创建 BusinessTab、不缓存模块页面状态：点胶囊始终到注册入口；同一路由
  *   重复点击不重复压栈。
+ *
+ * 2027-01 顶部统计行改造（用户 20:05–20:31 定案）：
+ * - 复用桌面端胶囊 UI：图标 + 右上角数字徽标（AnimatedNumber + 档位色），
+ *   占宽比「图标 + 右侧数字槽」更小；口径与桌面 CapsuleCountBadge 同源
+ *   （resolveMobileCapsuleBadge：0 弱化 / 1–3 success / 4–6 primary /
+ *   7–9 warning / ≥10 destructive，>99 显示 99+）。
+ * - 分组沿用桌面顶栏的 placement：知识（note）与日程（schedule）之间加分隔
+ *   （日程 / 通知为桌面 utility 组，SHELL_UTILITY_CAPSULE_IDS）。
+ * - 最左侧 Home 入口（Lucide House，回今日概览页），最右侧用户头像入口
+ *   （MobileAccountPopover，承接原「我」页的编辑资料 / 设置 / 退出登录）。
+ *   头像按钮挂在 Header 之上（Popover Portal 到 body，z-50），触发按钮在
+ *   header 内；header 自身 `relative z-20`，滚动内容从下方穿过。
  */
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { Button } from '@memoflow/ui-vue-shadcn';
+import { House } from '@lucide/vue';
+import { AnimatedNumber, Button } from '@memoflow/ui-vue-shadcn';
 import { useNotificationAttentionQuery } from '@memoflow/notification-ui';
 import { defaultModuleCapsules } from '../../di/navigation';
 import { MODULE_CAPSULES_KEY, PLUGIN_NAV_ENTRIES_KEY } from '../../di/keys';
@@ -33,13 +44,15 @@ import { providePanelWidth } from './usePanelWidth';
 import {
   formatMobileCapsuleCount,
   isMobileBusinessRoot,
+  isShellUtilityCapsule,
   resolveMobileCapsuleActiveId,
+  resolveMobileCapsuleBadge,
   resolveMobileCapsuleNavigation,
-  type MobileCapsuleCountView,
   type MobileCapsuleEntry,
 } from './mobile-business-home';
 import TodayOverviewPanel from './TodayOverviewPanel.vue';
 import PanelErrorBoundary from './PanelErrorBoundary.vue';
+import MobileAccountPopover from './MobileAccountPopover.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -63,9 +76,10 @@ const badgeSources = computed(() => ({
   notification: notificationAttentionCount.value,
 }));
 
-/** 渲染用胶囊：模块名已解析，计数形态已算好。 */
+/** 渲染用胶囊：模块名已解析，徽标视图（文本 + 档位色）已算好。 */
 interface RenderedCapsule extends MobileCapsuleEntry {
-  countView: MobileCapsuleCountView;
+  countView: ReturnType<typeof formatMobileCapsuleCount>;
+  badge: ReturnType<typeof resolveMobileCapsuleBadge>;
 }
 
 const capsules = computed<RenderedCapsule[]>(() => {
@@ -79,6 +93,7 @@ const capsules = computed<RenderedCapsule[]>(() => {
       icon: entry.icon,
       count,
       countView: formatMobileCapsuleCount(count),
+      badge: resolveMobileCapsuleBadge(count),
     };
   });
   const plugins = pluginNavCapsules(pluginNavEntries?.value ?? [], route.path).map((entry) => ({
@@ -88,10 +103,13 @@ const capsules = computed<RenderedCapsule[]>(() => {
     icon: entry.icon,
     count: null,
     countView: formatMobileCapsuleCount(null),
+    badge: resolveMobileCapsuleBadge(null),
   }));
   return [...builtins, ...plugins];
 });
 
+/** v-for 的渲染清单（与 capsules 同一份，独立引用便于分隔线判定与模板阅读）。 */
+const capsuleItems = computed<RenderedCapsule[]>(() => capsules.value);
 /** 当前模块（含详情）高亮；业务 Home 根页不误选任何胶囊。 */
 const activeCapsuleId = computed(() => resolveMobileCapsuleActiveId(capsules.value, route.path));
 /** 业务 Home 根页显示根内容；模块路由显示单个 RouterView。 */
@@ -100,13 +118,6 @@ const atBusinessRoot = computed(() => isMobileBusinessRoot(route.path));
 function capsuleAriaLabel(entry: RenderedCapsule): string {
   if (entry.count === null) return entry.label;
   return t('shell.moduleWithCount', { name: entry.label, count: entry.count });
-}
-
-/** 0 与未知计数弱化；真实计数保持正常字重。 */
-function capsuleCountClass(entry: RenderedCapsule): string {
-  return entry.countView.unknown || entry.countView.zero
-    ? 'text-muted-foreground'
-    : 'text-foreground';
 }
 
 /**
@@ -125,6 +136,25 @@ async function openCapsule(entry: RenderedCapsule): Promise<void> {
 function openHomeRoute(_module: string, target: string): void {
   void navigateBusinessSurface(router, { path: target }, t, false, { surface: 'business' });
 }
+
+/**
+ * 统计行最左侧 Home 入口：回今日概览页（业务根 `/`）。
+ * 与点胶囊同一条导航约定：Home → 根用 replace（不堆历史），已在根页不动。
+ */
+async function openHome(): Promise<void> {
+  if (atBusinessRoot.value) return;
+  await navigateBusinessSurface(router, { path: '/' }, t, true, { surface: 'business' });
+}
+
+/**
+ * 「知识 → 日程」分隔：与桌面顶栏 placement 同源（日程 / 通知属于 utility 组）。
+ * 返回在分隔线之前那组里最后一颗胶囊的 id；没有 utility 胶囊时不画分隔。
+ */
+const dividerBeforeId = computed<string | null>(() => {
+  const firstUtilityIndex = capsules.value.findIndex((entry) => isShellUtilityCapsule(entry.id));
+  if (firstUtilityIndex <= 0) return null;
+  return capsules.value[firstUtilityIndex - 1]!.id;
+});
 
 // ── 面板宽度上下文：模块视图按内容实际宽度选择布局档位（窄屏即窄档） ──
 const { width: panelContentWidth } = providePanelWidth();
@@ -182,54 +212,97 @@ onBeforeUnmount(() => {
     class="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
     data-testid="mobile-business-home"
   >
+    <!-- 顶部栏（统计行）在内容之上：`relative z-20` + 自身 `isolate` 的层叠上下文，
+         滚动内容（含任务行的 z-10 操作按钮）从 header 下方穿过，不与任何按钮重合。 -->
     <header
-      class="relative shrink-0 border-b border-border bg-background"
+      class="relative z-20 isolate min-w-0 shrink-0 border-b border-border bg-background"
       data-testid="mobile-business-header"
     >
-      <nav
-        ref="navEl"
-        class="flex items-center gap-1 overflow-x-auto px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        data-testid="mobile-business-capsules"
-        :aria-label="t('shell.moduleNav')"
-        @scroll="syncScrollState"
-      >
+      <div class="flex min-w-0 items-center gap-1 px-2 py-1">
+        <!-- 最左侧：Home 入口（今日概览） -->
         <Button
-          v-for="entry in capsules"
-          :key="entry.id"
           type="button"
           variant="ghost"
-          size="default"
-          :class="[
-            'h-11 min-w-max flex-1 gap-1 px-1 text-[hsl(var(--foreground-muted))] hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:ring-2',
-            activeCapsuleId === entry.id
-              ? 'bg-accent text-primary shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.46)]'
-              : '',
-          ]"
-          :data-testid="`mobile-capsule-${entry.id}`"
-          :data-mobile-capsule-active="activeCapsuleId === entry.id ? 'true' : 'false'"
-          :aria-current="activeCapsuleId === entry.id ? 'page' : undefined"
-          :aria-label="capsuleAriaLabel(entry)"
-          :title="entry.label"
-          @click="openCapsule(entry)"
+          size="icon"
+          class="size-9 shrink-0 rounded-md text-[hsl(var(--foreground-muted))] hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:ring-2"
+          :class="atBusinessRoot ? 'bg-accent text-primary' : ''"
+          data-testid="mobile-home-entry"
+          :title="t('nav.home')"
+          :aria-label="t('nav.home')"
+          :aria-current="atBusinessRoot ? 'page' : undefined"
+          @click="openHome"
         >
-          <component :is="entry.icon" class="size-[18px] shrink-0" aria-hidden="true" />
-          <span
-            class="min-w-6 text-xs leading-none tabular-nums"
-            :class="capsuleCountClass(entry)"
-            aria-hidden="true"
-            >{{ entry.countView.text }}</span
-          >
+          <House class="size-[18px] shrink-0" aria-hidden="true" />
         </Button>
-      </nav>
+
+        <!-- 中间：模块胶囊群（唯一横滑容器；图标 + 右上角数字徽标，桌面口径） -->
+        <nav
+          ref="navEl"
+          class="mobile-capsules flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          data-testid="mobile-business-capsules"
+          :aria-label="t('shell.moduleNav')"
+          @scroll="syncScrollState"
+        >
+          <!-- 单元素 v-for + 按钮内首子节点分隔线：避免「同 key 的 Template Fragment 里
+               条件兄弟节点 + 组件」在 Vue 的 keyed 补丁里被误判为同 key 重复项而换序。 -->
+          <Button
+            v-for="entry in capsuleItems"
+            :key="entry.id"
+            type="button"
+            variant="ghost"
+            size="default"
+            :class="[
+              'mobile-capsule-item relative h-9 w-8 min-w-8 shrink-0 gap-0 rounded-md px-0 text-[hsl(var(--foreground-muted))] hover:bg-[hsl(var(--hover))] hover:text-foreground focus-visible:ring-2',
+              activeCapsuleId === entry.id
+                ? 'bg-accent text-primary shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.46)]'
+                : '',
+            ]"
+            :data-testid="`mobile-capsule-${entry.id}`"
+            :data-mobile-capsule-active="activeCapsuleId === entry.id ? 'true' : 'false'"
+            :aria-current="activeCapsuleId === entry.id ? 'page' : undefined"
+            :aria-label="capsuleAriaLabel(entry)"
+            :title="entry.label"
+            @click="openCapsule(entry)"
+          >
+            <component :is="entry.icon" class="size-[18px] shrink-0" aria-hidden="true" />
+            <span
+              class="pointer-events-none absolute top-0 right-0 min-w-[2ch] text-left text-[11px] font-black leading-none tabular-nums"
+              :class="entry.badge.toneClass"
+              aria-hidden="true"
+              data-testid="mobile-capsule-badge"
+              ><template v-if="entry.badge.overflow">99+</template
+              ><AnimatedNumber
+                v-else-if="!entry.badge.unknown"
+                :value="entry.count ?? 0"
+              /><template v-else>{{ entry.badge.text }}</template></span
+            >
+          </Button>
+          <!-- 知识（note）与日程（schedule）之间：桌面顶栏同一分组的视觉分隔。
+               独立节点与胶囊同处 nav 的 flex 行，父级 gap-1 同时管两侧间距；
+               不放进胶囊按钮内部（按钮内带 v-if 的首子节点会被 keyed 列表补丁
+               挂到前一颗胶囊上）。 -->
+          <span
+            v-if="dividerBeforeId"
+            :key="`divider-${dividerBeforeId}`"
+            class="mx-1.5 h-4 w-px shrink-0 bg-border"
+            data-testid="mobile-business-header-divider"
+            :data-divider-before="dividerBeforeId"
+            aria-hidden="true"
+          />
+        </nav>
+
+        <!-- 最右侧：用户头像弹窗（编辑资料 / 设置 / 退出登录）；层级在顶部栏之上 -->
+        <MobileAccountPopover />
+      </div>
       <div
         v-if="overflowing && !atScrollStart"
-        class="pointer-events-none absolute inset-y-0 left-0 w-2 bg-gradient-to-r from-background to-transparent"
+        class="pointer-events-none absolute inset-y-0 left-9 w-2 bg-gradient-to-r from-background to-transparent"
         data-testid="mobile-business-header-edge-start"
         aria-hidden="true"
       />
       <div
         v-if="overflowing && !atScrollEnd"
-        class="pointer-events-none absolute inset-y-0 right-0 w-2 bg-gradient-to-l from-background to-transparent"
+        class="pointer-events-none absolute inset-y-0 right-9 w-2 bg-gradient-to-l from-background to-transparent"
         data-testid="mobile-business-header-edge-end"
         aria-hidden="true"
       />
@@ -249,3 +322,11 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 统计行间距由父级 gap（gap-1 = 4px）统一控制；分隔线自身只占 1px 宽，
+   它两侧的 4px 来自父级 gap，不再另加 margin。 */
+.mobile-capsules [data-testid='mobile-business-header-divider'] {
+  flex: none;
+}
+</style>

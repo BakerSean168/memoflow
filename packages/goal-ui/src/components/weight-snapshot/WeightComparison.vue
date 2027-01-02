@@ -82,7 +82,7 @@
 
           <!-- 数据表格 -->
           <div
-            class="mt-4 overflow-x-auto rounded-xl bg-[hsl(var(--surface-raised)/0.2)] shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.46)]"
+            class="mt-4 overflow-x-auto scrollbar-gutter-stable rounded-xl bg-[hsl(var(--surface-raised)/0.2)] shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.46)]"
           >
             <table class="w-full text-sm">
               <thead>

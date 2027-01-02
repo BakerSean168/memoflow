@@ -155,8 +155,6 @@ describe('TodayOverviewPanel', () => {
   it('routes Task, Routine, and Goal owner surfaces through the shell', async () => {
     const wrapper = mountPanel(true);
 
-    await wrapper.get('[data-testid="today-overview-create-goal"]').trigger('click');
-    await wrapper.get('[data-testid="today-overview-create-task"]').trigger('click');
     await wrapper.get('[data-testid="daily-todo-widget"] button').trigger('click');
     await wrapper.get('[data-testid="routine-upcoming-widget"] button').trigger('click');
     await wrapper.get('[data-testid="goal-progress-widget"] button:nth-child(1)').trigger('click');
@@ -165,14 +163,25 @@ describe('TodayOverviewPanel', () => {
     wrapper.getComponent(DailyTodoWidgetStub).vm.$emit('open-plan', 'plan-1');
 
     expect(wrapper.emitted('open-route')).toEqual([
-      ['goal', '/goals?dialog=goal'],
-      ['task', '/tasks?dialog=quick-task'],
       ['task', '/tasks'],
       ['routine', '/routines'],
       ['goal', '/goals'],
       ['goal', '/goals/goal-1'],
       ['task', '/tasks/plan-1'],
     ]);
+  });
+
+  it('keeps the title row above scrolling content and drops the two quick-create buttons', () => {
+    const wrapper = mountPanel(true);
+    const header = wrapper.get('[data-testid="today-overview-header"]');
+    // Title row sits above scrolled rows (task action buttons are z-10 inside).
+    expect(header.classes()).toContain('sticky');
+    expect(header.classes()).toContain('z-20');
+    expect(header.classes()).toContain('isolate');
+    // 新建目标 / 快速任务 buttons were removed from the header.
+    expect(wrapper.find('[data-testid="today-overview-create-goal"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="today-overview-create-task"]').exists()).toBe(false);
+    expect(wrapper.find('[aria-label="Quick actions"]').exists()).toBe(false);
   });
 
   it('passes goal summary failures to the widget and wires its retry to refresh', async () => {

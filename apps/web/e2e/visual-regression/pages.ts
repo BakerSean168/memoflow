@@ -522,4 +522,9 @@ if (scopedAcceptance)
       writes: structuredClone(writes),
       route: router.currentRoute.value.fullPath,
     }),
+    // In-app navigation seam for the 2027-01 quick-task deep link: the overview
+    // header's 快速任务 button was removed, so the acceptance flow opens the same
+    // dialog through its route (`/tasks?dialog=quick-task`) without a page reload
+    // (a reload would drop the draft the acceptance flow keeps across Home/tab).
+    scopedOpenRoute: (path: string) => router.push(path),
   });

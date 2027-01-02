@@ -120,3 +120,72 @@ export function resolveMobileCapsuleNavigation(
   if (current === target) return 'none';
   return isMobileBusinessRoot(current) ? 'push' : 'replace';
 }
+
+// ── 桌面顶部胶囊的分组口径（与 useShellNavigation 的 placement 同源） ──
+// 桌面顶栏把「日程 / 通知」单列为 utility 组，其余在 primary 组；移动端顶部统计行
+// 复用同一分组，在知识（note）与日程（schedule）之间加分隔，不另立规则。
+export const SHELL_UTILITY_CAPSULE_IDS: readonly string[] = ['schedule', 'notification'];
+
+/**
+ * 该胶囊是否属于桌面顶栏的 utility 组（日程 / 通知）。
+ * 插件入口与未知 id 视为 primary；宿主覆写胶囊清单时仍按 id 归组。
+ */
+export function isShellUtilityCapsule(id: string): boolean {
+  return SHELL_UTILITY_CAPSULE_IDS.includes(id);
+}
+
+/**
+ * 移动端顶部统计行里某个胶囊在「知识 → 日程」之间的分隔线之后，即该行
+ * 第一颗 utility 胶囊（`showDivider` 表示在当前胶囊之前画分隔）。
+ * 分组按已渲染的条目列表顺序判定：若两个组都为空返回 false；若只渲染了
+ * 一组（例如宿主覆写了清单），首颗条目之前不画分隔。插件入口排在最后，
+ * 若组内没有 utility 胶囊则分隔画在第一颗插件入口之前。
+ */
+export function resolveMobileCapsuleDivider(entries: readonly Pick<MobileCapsuleEntry, 'id'>[]): {
+  beforeId: string | null;
+} {
+  const firstUtility = entries.find((entry) => isShellUtilityCapsule(entry.id));
+  if (firstUtility) return { beforeId: firstUtility.id };
+  return { beforeId: null };
+}
+
+/**
+ * 移动端顶部统计行的徽标：
+ * - 口径与桌面 `CapsuleCountBadge` 完全同源（`resolveCapsuleBadgeValue`）；
+ * - 显示形态与桌面一致：0 保留弱化、>99 显示 99+、未知显示短横线；
+ * - 档位色阈值与桌面一致：0 弱化 / 1–3 success / 4–6 primary / 7–9 warning / ≥10 destructive。
+ * 桌面没有「短横线」形态（未知计数不显示徽标），移动端统计行保留槽位，所以补一个 unknown 标记。
+ */
+export interface MobileCapsuleBadgeView {
+  /** 徽标文本（0 / 数字 / 99+ / —）。 */
+  text: string;
+  /** 计数未知：显示短横线，弱化。 */
+  unknown: boolean;
+  /** 计数为 0：弱化保留。 */
+  zero: boolean;
+  /** 计数超过两位：显示 99+。 */
+  overflow: boolean;
+  /** 档位色（tailwind text-* 类名），与桌面 CapsuleCountBadge 同档位。 */
+  toneClass: string;
+}
+
+/** 桌面 CapsuleCountBadge 的数字档位（单一口径；tests 锁定档位边界）。 */
+export function capsuleBadgeToneClass(count: number): string {
+  if (count === 0) return 'text-muted-foreground';
+  if (count >= 10) return 'text-destructive';
+  if (count >= 7) return 'text-warning';
+  if (count >= 4) return 'text-primary';
+  return 'text-success';
+}
+
+/** 把桌面口径的计数解析成移动端徽标视图。 */
+export function resolveMobileCapsuleBadge(count: number | null): MobileCapsuleBadgeView {
+  const countView = formatMobileCapsuleCount(count);
+  return {
+    text: countView.text,
+    unknown: countView.unknown,
+    zero: countView.zero,
+    overflow: countView.overflow,
+    toneClass: countView.unknown ? 'text-muted-foreground' : capsuleBadgeToneClass(count as number),
+  };
+}

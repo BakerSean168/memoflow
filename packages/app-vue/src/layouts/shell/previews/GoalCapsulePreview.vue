@@ -171,7 +171,7 @@ onMounted(() => {
     >
     <ul
       v-if="items.length"
-      class="-mr-2.5 min-h-0 flex-1 divide-y divide-[hsl(var(--border-subtle)/0.45)] overflow-y-auto py-1 pr-2.5"
+      class="-mr-2.5 min-h-0 flex-1 divide-y divide-[hsl(var(--border-subtle)/0.45)] overflow-y-auto scrollbar-gutter-stable py-1 pr-2.5"
       data-testid="goal-capsule-list"
     >
       <li v-for="goal in items" :key="goal.id" class="py-1 first:pt-0 last:pb-0">

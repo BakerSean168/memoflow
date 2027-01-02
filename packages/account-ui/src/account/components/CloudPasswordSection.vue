@@ -239,7 +239,7 @@ onBeforeUnmount(clearRequestIdCopiedTimer);
         "
       >
         <DialogContent
-          class="max-h-dvh overflow-y-auto"
+          class="max-h-dvh overflow-y-auto scrollbar-gutter-stable"
           data-testid="cloud-password-dialog"
           @interact-outside.prevent
         >

@@ -6,7 +6,7 @@
   >
     <CapsulePreviewHeader :title="t('routine.title')" />
     <CapsulePreviewState v-if="loading && !occurrences.length" kind="loading" />
-    <div v-else class="-mr-2.5 min-h-0 flex-1 overflow-y-auto pr-2.5">
+    <div v-else class="-mr-2.5 min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable pr-2.5">
       <CapsulePreviewState
         v-if="error"
         kind="error"

@@ -104,17 +104,21 @@ useRoutineUpcomingInvalidation(() => {
     class="rounded-xl border-transparent bg-[hsl(var(--surface-raised)/0.56)] shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.72),inset_0_1px_0_hsl(var(--foreground)/0.02)]"
     data-testid="routine-upcoming-widget"
   >
-    <CardHeader class="flex flex-row items-center justify-between px-3 pb-2 pt-3">
-      <CardTitle class="flex items-center gap-2 text-[13px] font-semibold text-foreground">
-        <Repeat2 class="h-3.5 w-3.5 text-[hsl(var(--foreground-subtle))]" />
-        {{ t('routine.home.title') }}
+    <!-- 标题可截断、右侧数字与「查看全部」不换行：窄屏（尤其德语长文案）下
+         标题行不会把卡片撑出视口（2027-01 手机端 X 轴横滚）。 -->
+    <CardHeader class="flex min-w-0 flex-row items-center justify-between gap-2 px-3 pb-2 pt-3">
+      <CardTitle
+        class="flex min-w-0 items-center gap-2 truncate text-[13px] font-semibold text-foreground"
+      >
+        <Repeat2 class="h-3.5 w-3.5 shrink-0 text-[hsl(var(--foreground-subtle))]" />
+        <span class="truncate">{{ t('routine.home.title') }}</span>
       </CardTitle>
-      <div class="flex items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2 whitespace-nowrap">
         <span class="font-mono text-[11px] text-muted-foreground">{{ occurrences.length }}</span>
         <Button
           variant="ghost"
           size="sm"
-          class="h-6 rounded-md px-1.5 text-[11px] text-[hsl(var(--foreground-subtle))] hover:bg-[hsl(var(--hover))] hover:text-foreground"
+          class="h-6 shrink-0 rounded-md px-1.5 text-[11px] text-[hsl(var(--foreground-subtle))] hover:bg-[hsl(var(--hover))] hover:text-foreground"
           @click="$emit('view-all')"
         >
           {{ t('routine.home.viewAll') }}

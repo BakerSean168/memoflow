@@ -58,7 +58,7 @@
             </span>
           </button>
 
-          <div class="grid shrink-0 items-center justify-items-end">
+          <div class="grid min-w-0 shrink-0 items-center justify-items-end">
             <span
               v-if="compact"
               class="task-row-time col-start-1 row-start-1 flex h-6 min-w-12 items-center justify-end gap-1 whitespace-nowrap font-mono text-[11px] leading-none tabular-nums"
@@ -155,7 +155,7 @@
         >
           <label
             v-if="!checklistOpen && currentChecklistItem"
-            class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-[hsl(var(--hover)/0.45)] hover:text-foreground"
+            class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden rounded px-1 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-[hsl(var(--hover)/0.45)] hover:text-foreground"
             @click.stop
           >
             <Checkbox
@@ -178,7 +178,7 @@
           </label>
           <span
             v-else-if="!checklistOpen"
-            class="flex min-w-0 items-center gap-1 px-1 text-[11px] text-success/85"
+            class="flex min-w-0 flex-1 items-center gap-1 overflow-hidden px-1 text-[11px] text-success/85"
           >
             <CircleCheck class="h-3 w-3 shrink-0" aria-hidden="true" />
             <span class="truncate">{{ t('task.checklist.title') }}</span>
@@ -212,7 +212,7 @@
       <div
         v-if="checklistOpen && occurrence.checklistState.length"
         ref="checklistContainerRef"
-        class="ml-8 mr-2 max-h-36 overflow-y-auto border-l border-[hsl(var(--border-subtle))] pb-1.5 pl-2 pr-1"
+        class="ml-8 mr-2 max-h-36 overflow-y-auto scrollbar-gutter-stable border-l border-[hsl(var(--border-subtle))] pb-1.5 pl-2 pr-1"
         :data-testid="`task-compact-checklist-${occurrence.id}`"
       >
         <label

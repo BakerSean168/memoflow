@@ -111,7 +111,7 @@ function select(value: string): void {
 
     <nav
       v-auto-animate="DEFAULT_LIST_AUTO_ANIMATE_OPTIONS"
-      class="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-2"
+      class="min-h-0 flex-1 space-y-3 overflow-y-auto scrollbar-gutter-stable px-3 py-2"
       :aria-label="t('setting.title')"
     >
       <div

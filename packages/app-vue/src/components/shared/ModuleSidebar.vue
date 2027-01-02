@@ -35,7 +35,7 @@ const { t } = useI18n();
     :aria-label="label"
     data-testid="module-sidebar"
   >
-    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-gutter-stable">
       <slot />
     </div>
     <div v-if="collapsible" class="shrink-0 border-t border-border/40 p-2">

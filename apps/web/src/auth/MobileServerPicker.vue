@@ -79,7 +79,7 @@ async function choose(kind: 'official' | 'self-hosted') {
       <PopoverContent
         side="top"
         :collision-padding="16"
-        class="grid server-menu w-80 gap-2 overflow-y-auto border-white/10 bg-neutral-900 p-3 text-white"
+        class="grid server-menu w-80 gap-2 overflow-y-auto scrollbar-gutter-stable border-white/10 bg-neutral-900 p-3 text-white"
         aria-label="选择服务器"
       >
         <Button

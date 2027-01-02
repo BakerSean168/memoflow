@@ -235,7 +235,7 @@ onMounted(() => {
   >
     <CapsulePreviewHeader :title="t('nav.schedule')" />
 
-    <div class="-mr-2.5 min-h-0 flex-1 overflow-y-auto pr-2.5">
+    <div class="-mr-2.5 min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable pr-2.5">
       <CapsulePreviewState v-if="noIdentity" kind="info" data-testid="schedule-capsule-no-identity">
         <p class="text-xs text-muted-foreground">{{ t('shell.schedule.loginToView') }}</p>
       </CapsulePreviewState>

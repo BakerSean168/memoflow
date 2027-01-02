@@ -72,7 +72,7 @@ watch(open, (visible) => {
       <p v-else-if="!items.length" class="text-sm text-muted-foreground">
         {{ t('common.noData') }}
       </p>
-      <ul v-else class="max-h-80 space-y-1 overflow-y-auto">
+      <ul v-else class="max-h-80 space-y-1 overflow-y-auto scrollbar-gutter-stable">
         <li v-for="item in items" :key="itemKey(item)">
           <slot name="row" :item="item" :close="close" />
         </li>

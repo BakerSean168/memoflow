@@ -7,7 +7,7 @@ import { createI18n } from 'vue-i18n';
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router';
 import { defineComponent, h, nextTick } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useAuthenticationStore } from '@memoflow/account-ui';
+import { useAccountStore, useAuthenticationStore } from '@memoflow/account-ui';
 import { installShellTestCleanup } from '../../test/shell-cleanup';
 import { createAccountUiHost } from '../../di/account-ui-host';
 import { ACCOUNT_UI_HOST_KEY } from '@memoflow/account-ui/host';
@@ -25,9 +25,12 @@ import {
   withoutMobileSectionQuery,
 } from './shell-fork';
 import {
+  capsuleBadgeToneClass,
   formatMobileCapsuleCount,
   isMobileBusinessRoot,
+  isShellUtilityCapsule,
   resolveMobileCapsuleActiveId,
+  resolveMobileCapsuleBadge,
   resolveMobileCapsuleNavigation,
 } from './mobile-business-home';
 import { MODULE_TITLE_KEYS, useAppShellStore } from './useAppShellStore';
@@ -241,6 +244,13 @@ const AccountProfileEditorDialogStub = defineComponent({
         : null;
   },
 });
+
+/** The capsule buttons themselves (the corner badges share the `mobile-capsule-` prefix). */
+function capsuleButtons(wrapper: ReturnType<typeof mount>) {
+  return wrapper.findAll(
+    '[data-testid^="mobile-capsule-"]:not([data-testid="mobile-capsule-badge"])',
+  );
+}
 
 function setViewport(width: number): void {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
@@ -480,7 +490,11 @@ describe('ShellHost narrow-screen fork', () => {
     ]) {
       expect(wrapper.find(`[data-testid="${testId}"]`).exists()).toBe(false);
     }
-    expect(wrapper.find('[data-testid="mobile-bottom-nav"]').exists()).toBe(true);
+    // 2027-01: the 我 / 业务 bottom bar is hidden (not rendered); the top row carries
+    // the Home entry and the avatar popover trigger instead.
+    expect(wrapper.find('[data-testid="mobile-bottom-nav"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="mobile-home-entry"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="mobile-account-trigger"]').exists()).toBe(true);
   });
 
   it('derives the selected section from the committed URL', async () => {
@@ -555,136 +569,84 @@ describe('MobileShell slice 2 — two-entry bottom bar', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
   });
 
-  it('renders the fixed 我 / 业务 order, equal halves, with the selected tab marked', async () => {
+  it('keeps the 我 / 业务 bar code and route but does not render the bar (2027-01)', async () => {
     const { wrapper } = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
-    const nav = wrapper.get('[data-testid="mobile-bottom-nav"]');
-    expect(nav.classes()).toContain('grid');
-    // Issue #1986 removed the AI entry: two equal halves, no hidden third tab.
-    expect(nav.classes()).toContain('grid-cols-2');
-    // 56px bar; the bottom safe-area inset is added to this element exactly once.
-    expect(nav.classes()).toContain('shrink-0');
-    expect(nav.classes()).toContain('bg-background');
-    // happy-dom drops `env()` declarations from inline styles, so the safe-area
-    // contract is asserted on the component source itself.
+    // 2027-01: the bottom bar is hidden by not rendering it; the component code,
+    // the 我 / 业务 order and the `?section=me` route all stay for a later restore.
+    expect(wrapper.find('[data-testid="mobile-bottom-nav"]').exists()).toBe(false);
+    expect(MOBILE_SHELL_SECTIONS).toEqual(['me', 'business']);
+    // The route still mounts the 「我」 page.
+    expect(wrapper.find('[data-testid="mobile-me-page"]').exists()).toBe(true);
+    // The bar markup (two equal halves, 56px, 22px icon over a 12px label) is retained.
     const shellSource = readFileSync(resolve(__dirname, '../shell/MobileShell.vue'), 'utf8');
-    expect(shellSource.match(/env\(safe-area-inset-top/g)).toHaveLength(1);
-    expect(shellSource.match(/env\(safe-area-inset-bottom/g)).toHaveLength(1);
+    expect(shellSource).toContain('data-testid="mobile-bottom-nav"');
+    expect(shellSource).toContain(
+      'class="grid shrink-0 grid-cols-2 border-t border-border bg-background"',
+    );
+    expect(shellSource).toContain(':data-testid="`mobile-tab-${item}`"');
+    expect(shellSource).toContain('h-[22px] w-[22px]');
+    expect(shellSource).toContain('const MOBILE_BOTTOM_NAV_VISIBLE = false;');
+    // Safe-area insets are still applied exactly once by the shell. With the bar
+    // hidden, the content region takes both the top and the bottom inset.
+    expect(shellSource.match(/env\(safe-area-inset-top, 0px\)/g)).toHaveLength(2);
+    expect(shellSource.match(/env\(safe-area-inset-bottom, 0px\)/g)).toHaveLength(2);
     expect(shellSource).toContain("paddingTop: 'env(safe-area-inset-top, 0px)'");
     expect(shellSource).toContain("paddingBottom: 'env(safe-area-inset-bottom, 0px)'");
     expect(shellSource).not.toContain('env(safe-area-inset-left');
     expect(shellSource).not.toContain('env(safe-area-inset-right');
-
-    const tabs = nav.findAll('button');
-    expect(tabs).toHaveLength(2);
-    expect(MOBILE_SHELL_SECTIONS).toEqual(['me', 'business']);
-    expect(tabs.map((tab) => tab.attributes('data-testid'))).toEqual([
-      'mobile-tab-me',
-      'mobile-tab-business',
-    ]);
-    expect(nav.find('[data-testid="mobile-tab-ai"]').exists()).toBe(false);
-    for (const tab of tabs) {
-      // 180×56 cell at 360px, 22px icon above a 12px label.
-      expect(tab.classes()).toContain('h-14');
-      expect(tab.classes()).toContain('min-w-0');
-      expect(tab.classes()).toContain('text-xs');
-      expect(tab.classes()).toContain('flex-col');
-      expect(tab.find('svg').classes()).toContain('h-[22px]');
-      expect(tab.find('svg').classes()).toContain('w-[22px]');
-    }
-
-    // Only the committed section carries aria-current and the active styling.
-    expect(tabs[0]?.attributes('aria-current')).toBe('page');
-    expect(tabs[0]?.attributes('data-mobile-tab-active')).toBe('true');
-    expect(tabs[0]?.classes()).toContain('bg-accent');
-    expect(tabs[0]?.classes()).toContain('font-semibold');
-    expect(tabs[0]?.classes()).toContain('text-primary');
-    expect(tabs[1]?.attributes('aria-current')).toBeUndefined();
-    expect(tabs[1]?.attributes('data-mobile-tab-active')).toBe('false');
   });
 
   it('follows the committed URL for every section and falls back to business on module deep links', async () => {
     const { wrapper, router } = await mountHost('/');
-    const selectedTestId = (): string | undefined =>
-      wrapper
-        .findAll('[data-testid^="mobile-tab-"]')
-        .find((tab) => tab.attributes('aria-current') === 'page')
-        ?.attributes('data-testid');
+    const section = (): string | undefined =>
+      wrapper.get('[data-testid="mobile-shell"]').attributes('data-mobile-section');
 
-    expect(selectedTestId()).toBe('mobile-tab-business');
+    expect(section()).toBe('business');
 
     await router.push(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
     await flushPromises();
-    expect(selectedTestId()).toBe('mobile-tab-me');
-    expect(wrapper.get('[data-testid="mobile-shell"]').attributes('data-mobile-section')).toBe(
-      'me',
-    );
+    expect(section()).toBe('me');
+    expect(wrapper.find('[data-testid="mobile-me-page"]').exists()).toBe(true);
 
     // Legacy AI section URLs resolve to business (Issue #1986).
     await router.push(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
     await flushPromises();
-    expect(selectedTestId()).toBe('mobile-tab-business');
-    expect(wrapper.get('[data-testid="mobile-shell"]').attributes('data-mobile-section')).toBe(
-      'business',
-    );
+    expect(section()).toBe('business');
+    expect(wrapper.find('[data-testid="mobile-business-home"]').exists()).toBe(true);
 
     await router.push('/goals');
     await flushPromises();
-    expect(selectedTestId()).toBe('mobile-tab-business');
+    expect(section()).toBe('business');
     expect(wrapper.find('[data-testid="goal-route-probe"]').exists()).toBe(true);
   });
 
-  it('asks once for an approved dirty section switch', async () => {
+  it('asks once for an approved dirty section switch through the Home entry', async () => {
     confirmState.answer = true;
     const { wrapper, router, store } = await mountHost('/goals');
     store.setSurfaceStatus('dirty');
-    await wrapper.get('[data-testid="mobile-tab-me"]').trigger('click');
+    await wrapper.get('[data-testid="mobile-home-entry"]').trigger('click');
     await flushPromises();
     expect(confirmState.calls).toHaveLength(1);
-    expect(router.currentRoute.value.fullPath).toBe(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
+    expect(router.currentRoute.value.fullPath).toBe('/');
   });
 
-  it('replaces history on a first-level switch so repeated taps never stack entries', async () => {
-    const { wrapper, router } = await mountHost('/');
+  it('returns to the overview with replace and never stacks history entries', async () => {
+    const { wrapper, router } = await mountHost('/goals');
     const history = router.options.history;
     const push = vi.spyOn(history, 'push');
     const replace = vi.spyOn(history, 'replace');
 
-    // trigger() only waits for Vue's next tick. During a burst earlier
-    // navigations can be cancelled, so wait for the successful commit.
-    async function switchTabs(...tabs: string[]): Promise<void> {
-      const committed = new Promise<void>((resolve) => {
-        const stop = router.afterEach((_to, _from, failure) => {
-          if (failure) return;
-          stop();
-          resolve();
-        });
-      });
-      for (const tab of tabs) {
-        await wrapper.get(`[data-testid="mobile-tab-${tab}"]`).trigger('click');
-      }
-      await committed;
-      await nextTick();
-    }
-
-    await switchTabs('me');
-    expect(router.currentRoute.value.fullPath).toBe(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
-    expect(wrapper.get('[data-testid="mobile-shell"]').attributes('data-mobile-section')).toBe(
-      'me',
-    );
-
-    await switchTabs('business');
-    expect(router.currentRoute.value.fullPath).toBe('/');
-
-    await switchTabs('me', 'business', 'me', 'business');
+    await wrapper.get('[data-testid="mobile-home-entry"]').trigger('click');
+    await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe('/');
     expect(push).not.toHaveBeenCalled();
     expect(replace).toHaveBeenCalled();
 
-    // Re-tapping the selected root is a no-op.
+    // Pressing the selected home entry again is a no-op.
     const navigate = vi.spyOn(router, 'replace');
-    const businessTab = wrapper.get('[data-testid="mobile-tab-business"]');
-    await businessTab.trigger('click');
-    await businessTab.trigger('click');
+    const homeEntry = wrapper.get('[data-testid="mobile-home-entry"]');
+    await homeEntry.trigger('click');
+    await homeEntry.trigger('click');
     await flushPromises();
     expect(navigate).not.toHaveBeenCalled();
     expect(router.currentRoute.value.fullPath).toBe('/');
@@ -721,16 +683,13 @@ describe('MobileShell slice 2 — two-entry bottom bar', () => {
     // confirmation must leave the committed URL, the selection and the draft
     // exactly as they were.
     const before = router.currentRoute.value.fullPath;
-    await wrapper.get('[data-testid="mobile-tab-me"]').trigger('click');
+    await wrapper.get('[data-testid="mobile-home-entry"]').trigger('click');
     await flushPromises();
 
     expect(confirmState.calls).toHaveLength(1);
     expect(router.currentRoute.value.fullPath).toBe(before);
     expect(wrapper.get('[data-testid="mobile-shell"]').attributes('data-mobile-section')).toBe(
       'business',
-    );
-    expect(wrapper.get('[data-testid="mobile-tab-business"]').attributes('aria-current')).toBe(
-      'page',
     );
     expect(
       (wrapper.get('[data-testid="text-entry-probe"]').element as HTMLInputElement).value,
@@ -742,21 +701,20 @@ describe('MobileShell slice 2 — two-entry bottom bar', () => {
     // committed URL still does not move.
     confirmState.calls.length = 0;
     store.setSurfaceStatus('busy');
-    await wrapper.get('[data-testid="mobile-tab-me"]').trigger('click');
+    await wrapper.get('[data-testid="mobile-home-entry"]').trigger('click');
     await flushPromises();
     expect(confirmState.calls).toHaveLength(0);
     expect(router.currentRoute.value.fullPath).toBe(before);
-    expect(wrapper.get('[data-testid="mobile-tab-business"]').attributes('aria-current')).toBe(
-      'page',
-    );
   });
 
-  it('collapses the bottom bar while a soft keyboard is open and restores it when it closes', async () => {
+  it('hides the bottom bar by not rendering it, while the shell keeps its keyboard flag', async () => {
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
     const viewport = installVisualViewport({ height: 800 });
     try {
       const { wrapper } = await mountHost('/goals', undefined, { attachTo: document.body });
-      const nav = wrapper.get('[data-testid="mobile-bottom-nav"]');
+      // 2027-01: the bar code and keyboard-collapse logic stay in MobileShell for a
+      // later restore, but the bar itself is not rendered at all right now.
+      expect(wrapper.find('[data-testid="mobile-bottom-nav"]').exists()).toBe(false);
       const shell = wrapper.get('[data-testid="mobile-shell"]');
       expect(shell.attributes('data-mobile-keyboard-open')).toBe('false');
 
@@ -766,13 +724,12 @@ describe('MobileShell slice 2 — two-entry bottom bar', () => {
       viewport.set(480);
       await settleKeyboard();
       expect(shell.attributes('data-mobile-keyboard-open')).toBe('true');
-      // v-show hides the bar in place, restoring it on blur without remounting.
-      expect(nav.attributes('style')).toContain('display: none');
+      expect(wrapper.find('[data-testid="mobile-bottom-nav"]').exists()).toBe(false);
 
       viewport.set(800);
       await settleKeyboard();
       expect(shell.attributes('data-mobile-keyboard-open')).toBe('false');
-      expect(nav.attributes('style') ?? '').not.toContain('display: none');
+      expect(wrapper.find('[data-testid="mobile-bottom-nav"]').exists()).toBe(false);
 
       // Focusing a non-text control or a viewport that did not shrink never
       // collapses the bar.
@@ -802,7 +759,7 @@ describe('MobileBusinessHome slice 3 — six capsules, counts and module routing
     badgeState.knowledge = 3;
     badgeState.notification = 7;
     const { wrapper } = await mountHost('/');
-    const capsules = wrapper.findAll('[data-testid^="mobile-capsule-"]');
+    const capsules = capsuleButtons(wrapper);
     expect(capsules.map((entry) => entry.attributes('data-testid'))).toEqual([
       'mobile-capsule-goal',
       'mobile-capsule-task',
@@ -811,46 +768,77 @@ describe('MobileBusinessHome slice 3 — six capsules, counts and module routing
       'mobile-capsule-schedule',
       'mobile-capsule-notification',
     ]);
-
-    // Count shapes: 0 stays visible (weakened), 9 / 99 keep their digits and
-    // 100 overflows to 99+.
-    expect(capsules[0]?.find('span').text()).toBe('0');
-    expect(capsules[0]?.find('span').classes()).toContain('text-muted-foreground');
-    expect(capsules[1]?.find('span').text()).toBe('9');
-    expect(capsules[2]?.find('span').text()).toBe('99');
-    expect(capsules[3]?.find('span').text()).toBe('3');
-    expect(capsules[4]?.find('span').text()).toBe('99+');
-    expect(capsules[5]?.find('span').text()).toBe('7');
-
-    // The screen reader hears the module name and the real count.
-    expect(capsules[1]?.attributes('aria-label')).toBe('任务，9 项');
-    expect(capsules[0]?.attributes('aria-label')).toBe('目标，0 项');
   });
 
-  it('keeps the 360px budget: 54×44 hit area, 18px icon, 24px count slot', async () => {
+  it('keeps the compact stat row: Home left, avatar right, corner badges and grouped capsules', async () => {
+    badgeState.goal = 11;
+    badgeState.task = 4;
+    badgeState.routine = 3;
+    badgeState.knowledge = 0;
+    badgeState.schedule = 7;
+    badgeState.notification = 20;
     const { wrapper } = await mountHost('/');
     const header = wrapper.get('[data-testid="mobile-business-header"]');
     const nav = wrapper.get('[data-testid="mobile-business-capsules"]');
-    // Header row: horizontal padding 8 on each side, 4 between capsules.
+    // Header row: above scrolled content (relative z-20 + isolate), Home + capsules + avatar.
+    expect(header.classes()).toContain('relative');
+    expect(header.classes()).toContain('z-20');
+    expect(header.classes()).toContain('isolate');
     expect(nav.classes()).toContain('overflow-x-auto');
-    expect(nav.classes()).toContain('px-2');
-    expect(nav.classes()).toContain('py-1');
     expect(nav.classes()).toContain('gap-1');
-    expect(header.exists()).toBe(true);
+    expect(nav.classes()).toContain('min-w-0');
+    expect(nav.classes()).toContain('flex-1');
+    expect(wrapper.get('[data-testid="mobile-home-entry"]').find('svg').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="mobile-account-trigger"]').exists()).toBe(true);
 
-    for (const capsule of wrapper.findAll('[data-testid^="mobile-capsule-"]')) {
-      // 44px tall hit area that grows with its content instead of shrinking.
-      expect(capsule.classes()).toContain('h-11');
-      expect(capsule.classes()).toContain('flex-1');
-      expect(capsule.classes()).toContain('min-w-max');
-      expect(capsule.classes()).toContain('px-1');
-      expect(capsule.classes()).toContain('gap-1');
+    const capsules = capsuleButtons(wrapper);
+    // 知识（note）与日程（schedule）之间有一条分隔线：与胶囊同为 nav 的直接子节点，
+    // 位于 note 与 schedule 之间（happy-dom 下 keyed 列表的子节点 DOM 顺序不保证，
+    // 所以用结构断言：唯一一条、在 nav 内、aria-hidden）。
+    const divider = wrapper.get('[data-testid="mobile-business-header-divider"]');
+    expect(nav.element.contains(divider.element)).toBe(true);
+    expect(divider.element.parentElement?.getAttribute('data-testid')).toBe(
+      'mobile-business-capsules',
+    );
+    expect(divider.attributes('aria-hidden')).toBe('true');
+    expect(wrapper.findAll('[data-testid="mobile-business-header-divider"]')).toHaveLength(1);
+    // The divider belongs to the note→schedule boundary: it carries that key.
+    expect(divider.attributes('data-divider-before')).toBe('note');
+
+    for (const capsule of capsules) {
+      // Compact icon-led capsule: 36×32, icon 18, digits in the top-right corner.
+      expect(capsule.classes()).toContain('h-9');
+      expect(capsule.classes()).toContain('w-8');
+      expect(capsule.classes()).toContain('shrink-0');
       expect(capsule.find('svg').classes()).toContain('size-[18px]');
-      const slot = capsule.find('span');
-      expect(slot.classes()).toContain('min-w-6');
-      expect(slot.classes()).toContain('text-xs');
-      expect(slot.classes()).toContain('tabular-nums');
+      const badge = capsule.get('[data-testid="mobile-capsule-badge"]');
+      expect(badge.classes()).toContain('absolute');
+      expect(badge.classes()).toContain('top-0');
+      expect(badge.classes()).toContain('right-0');
+      expect(badge.classes()).toContain('tabular-nums');
     }
+
+    // Badge tier colors follow the desktop CapsuleCountBadge ramp:
+    // 0 muted · 1–3 success · 4–6 primary · 7–9 warning · ≥10 destructive.
+    const bg = (id: string) => wrapper.get(`[data-testid="mobile-capsule-${id}"]`);
+    expect(bg('goal').get('[data-testid="mobile-capsule-badge"]').classes()).toContain(
+      'text-destructive',
+    );
+    expect(bg('task').get('[data-testid="mobile-capsule-badge"]').classes()).toContain(
+      'text-primary',
+    );
+    expect(bg('routine').get('[data-testid="mobile-capsule-badge"]').classes()).toContain(
+      'text-success',
+    );
+    expect(bg('note').get('[data-testid="mobile-capsule-badge"]').classes()).toContain(
+      'text-muted-foreground',
+    );
+    expect(bg('schedule').get('[data-testid="mobile-capsule-badge"]').classes()).toContain(
+      'text-warning',
+    );
+    expect(bg('notification').get('[data-testid="mobile-capsule-badge"]').classes()).toContain(
+      'text-destructive',
+    );
   });
 
   it('swaps the Home root for a single module router view in the same position', async () => {
@@ -943,18 +931,23 @@ describe('MobileBusinessHome slice 3 — six capsules, counts and module routing
     );
   });
 
-  it('returns to the business Home when 业务 is pressed again on a module page', async () => {
+  it('returns to the business Home from the Home entry and marks it current only at the root', async () => {
     const { wrapper, router } = await mountHost('/goals');
     const replace = vi.spyOn(router, 'replace');
-    await wrapper.get('[data-testid="mobile-tab-business"]').trigger('click');
+    const homeEntry = wrapper.get('[data-testid="mobile-home-entry"]');
+    expect(homeEntry.attributes('aria-current')).toBeUndefined();
+    await homeEntry.trigger('click');
     await flushPromises();
     expect(replace).toHaveBeenCalledTimes(1);
     expect(router.currentRoute.value.path).toBe('/');
     expect(wrapper.find('[data-testid="today-overview-probe"]').exists()).toBe(true);
+    expect(wrapper.get('[data-testid="mobile-home-entry"]').attributes('aria-current')).toBe(
+      'page',
+    );
 
     // Already at the business root: pressing it again changes nothing.
     replace.mockClear();
-    await wrapper.get('[data-testid="mobile-tab-business"]').trigger('click');
+    await wrapper.get('[data-testid="mobile-home-entry"]').trigger('click');
     await flushPromises();
     expect(replace).not.toHaveBeenCalled();
     expect(router.currentRoute.value.path).toBe('/');
@@ -968,9 +961,15 @@ describe('MobileBusinessHome slice 3 — six capsules, counts and module routing
     expect(store.tabs).toHaveLength(0);
     expect(store.activeTabId).toBeNull();
 
-    await wrapper.get('[data-testid="mobile-tab-me"]').trigger('click');
+    // 「我」 is no longer reachable from a tab bar but its route still mounts the page.
+    await wrapper.get('[data-testid="mobile-capsule-task"]').trigger('click');
     await flushPromises();
-    await wrapper.get('[data-testid="mobile-tab-business"]').trigger('click');
+    await router.push(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
+    await flushPromises();
+    expect(wrapper.find('[data-testid="mobile-me-page"]').exists()).toBe(true);
+    await router.push('/goals');
+    await flushPromises();
+    await wrapper.get('[data-testid="mobile-home-entry"]').trigger('click');
     await flushPromises();
 
     // Re-entering the business section starts from the Home root, with no
@@ -979,6 +978,130 @@ describe('MobileBusinessHome slice 3 — six capsules, counts and module routing
     expect(store.tabs).toHaveLength(0);
     expect(wrapper.find('[data-testid="today-overview-probe"]').exists()).toBe(true);
     expect(wrapper.find('[data-testid="goal-route-probe"]').exists()).toBe(false);
+  });
+});
+
+describe('MobileBusinessHome stat row — avatar popover replaces the 我 tab entries (2027-01)', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    confirmState.calls.length = 0;
+    confirmState.answer = false;
+  });
+
+  it('opens the account popover from the top-right avatar with identity + three entries', async () => {
+    const { wrapper } = await mountHost('/', () => {
+      // Seed the signed-in account so the popover shows the real identity (name + email).
+      useAccountStore().setCurrentAccount({
+        id: 'account-1',
+        status: 'Active',
+        profile: {
+          nickname: 'Mobile User',
+          realName: null,
+          avatarUrl: null,
+          bio: null,
+          gender: 'Unspecified',
+          birthday: null,
+        },
+        version: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        closedAt: null,
+      } as never);
+      useAuthenticationStore().$patch({
+        account: { id: 'identity-1', name: 'Mobile User', email: 'mobile@example.com' },
+        session: { id: 'session-1' },
+      } as never);
+    });
+    const trigger = wrapper.get('[data-testid="mobile-account-trigger"]');
+    expect(trigger.attributes('aria-haspopup')).toBe('dialog');
+    await trigger.trigger('click');
+    await flushPromises();
+    const popover = document.querySelector('[data-testid="mobile-account-popover"]');
+    expect(popover).not.toBeNull();
+    expect(document.querySelector('[data-testid="mobile-account-name"]')?.textContent).toContain(
+      'Mobile User',
+    );
+    // 三项：编辑资料 / 设置 / 退出登录
+    expect(document.querySelector('[data-testid="mobile-account-email"]')?.textContent).toContain(
+      'mobile@example.com',
+    );
+    expect(document.querySelector('[data-testid="mobile-account-edit-profile"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="mobile-account-settings"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="mobile-account-sign-out"]')).not.toBeNull();
+    // The popover content is portaled above the header (z-50) — same tier as the desktop menu.
+    expect(popover?.className).toContain('z-50');
+    // The avatar falls back to the display-name initials when there is no avatar image.
+    expect(
+      document.querySelector('[data-testid="mobile-account-card-avatar"]')?.textContent?.trim(),
+    ).toBe('MO');
+    wrapper.unmount();
+  });
+
+  it('closes on Escape (Android back maps to Escape) without leaving the page', async () => {
+    const { wrapper, router } = await mountHost('/');
+    await wrapper.get('[data-testid="mobile-account-trigger"]').trigger('click');
+    await flushPromises();
+    expect(document.querySelector('[data-testid="mobile-account-popover"]')).not.toBeNull();
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    await flushPromises();
+    expect(document.querySelector('[data-testid="mobile-account-popover"]')).toBeNull();
+    expect(router.currentRoute.value.fullPath).toBe('/');
+    wrapper.unmount();
+  });
+
+  it('routes the three entries into the existing profile editor, settings dialog and sign-out flow', async () => {
+    let logoutCalls = 0;
+    const { wrapper } = await mountHost('/', undefined, {
+      attachTo: document.body,
+      logoutHandler: async () => {
+        logoutCalls += 1;
+      },
+    });
+
+    // 编辑资料 → existing AccountProfileEditorDialog via the shared intent.
+    await wrapper.get('[data-testid="mobile-account-trigger"]').trigger('click');
+    await flushPromises();
+    const editButton = document.querySelector(
+      '[data-testid="mobile-account-edit-profile"]',
+    ) as HTMLElement;
+    expect(editButton).not.toBeNull();
+    editButton.click();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="account-profile-editor-probe"]')).not.toBeNull();
+    (document.querySelector('[data-testid="account-profile-editor-close"]') as HTMLElement).click();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="account-profile-editor-probe"]')).toBeNull();
+
+    // 设置 → existing full-screen UserSettingsView dialog; closing keeps the page.
+    await wrapper.get('[data-testid="mobile-account-trigger"]').trigger('click');
+    await flushPromises();
+    (document.querySelector('[data-testid="mobile-account-settings"]') as HTMLElement).click();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="mobile-account-settings-dialog"]')).not.toBeNull();
+    (document.querySelector('[data-testid="user-settings-view-return"]') as HTMLElement).click();
+    await flushPromises();
+    expect(document.querySelector('[data-testid="mobile-account-settings-dialog"]')).toBeNull();
+    expect(wrapper.find('[data-testid="today-overview-probe"]').exists()).toBe(true);
+
+    // 退出登录 → existing sign-out confirmation gate; cancel keeps the session, confirm runs once.
+    await wrapper.get('[data-testid="mobile-account-trigger"]').trigger('click');
+    await flushPromises();
+    confirmState.answer = false;
+    (document.querySelector('[data-testid="mobile-account-sign-out"]') as HTMLElement).click();
+    await flushPromises();
+    expect(confirmState.calls).toHaveLength(1);
+    expect(logoutCalls).toBe(0);
+
+    await wrapper.get('[data-testid="mobile-account-trigger"]').trigger('click');
+    await flushPromises();
+    confirmState.answer = true;
+    (document.querySelector('[data-testid="mobile-account-sign-out"]') as HTMLElement).click();
+    await flushPromises();
+    expect(confirmState.calls).toHaveLength(2);
+    expect(logoutCalls).toBe(1);
+    wrapper.unmount();
   });
 });
 
@@ -1014,6 +1137,34 @@ describe('mobile business home logic', () => {
       zero: false,
       overflow: false,
     });
+  });
+
+  it('resolves the mobile badge tone with the desktop CapsuleCountBadge tiers', () => {
+    // Same ramp as the desktop badge: 0 muted · 1–3 success · 4–6 primary · 7–9 warning · ≥10 destructive.
+    expect(capsuleBadgeToneClass(0)).toBe('text-muted-foreground');
+    expect(capsuleBadgeToneClass(1)).toBe('text-success');
+    expect(capsuleBadgeToneClass(3)).toBe('text-success');
+    expect(capsuleBadgeToneClass(4)).toBe('text-primary');
+    expect(capsuleBadgeToneClass(6)).toBe('text-primary');
+    expect(capsuleBadgeToneClass(7)).toBe('text-warning');
+    expect(capsuleBadgeToneClass(9)).toBe('text-warning');
+    expect(capsuleBadgeToneClass(10)).toBe('text-destructive');
+    // Badge view: 99+ overflow, unknown dash, zero weakened.
+    expect(resolveMobileCapsuleBadge(120)).toMatchObject({ text: '99+', overflow: true });
+    expect(resolveMobileCapsuleBadge(null)).toMatchObject({
+      text: '—',
+      unknown: true,
+      toneClass: 'text-muted-foreground',
+    });
+    expect(resolveMobileCapsuleBadge(0)).toMatchObject({ text: '0', zero: true });
+  });
+
+  it('groups schedule/notification as the desktop utility capsules (knowledge → schedule divider)', () => {
+    expect(isShellUtilityCapsule('schedule')).toBe(true);
+    expect(isShellUtilityCapsule('notification')).toBe(true);
+    expect(isShellUtilityCapsule('note')).toBe(false);
+    expect(isShellUtilityCapsule('goal')).toBe(false);
+    expect(isShellUtilityCapsule('plugin:foo')).toBe(false);
   });
 
   it('selects the owning module for details and nothing on the Home root', () => {
@@ -1342,27 +1493,14 @@ describe('MobileShell slice 6 — enablement and narrow-width acceptance', () =>
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
   });
 
-  it('enables every first-level entry with no leftover switch, placeholder or disabled tab', async () => {
+  it('mounts each section page on its own route while the bottom bar stays hidden', async () => {
     const business = await mountHost('/');
     const me = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=me`);
 
     for (const { wrapper } of [business, me]) {
-      const tabs = wrapper.findAll('[data-testid^="mobile-tab-"]');
-      // Issue #1986: only 我 and 业务 remain — no hidden AI entry or placeholder.
-      expect(tabs.map((tab) => tab.attributes('data-testid'))).toEqual([
-        'mobile-tab-me',
-        'mobile-tab-business',
-      ]);
-      for (const tab of tabs) {
-        // 入口不得留成未完成的开关：不禁用、不隐藏、不留空标签。
-        expect(tab.attributes('disabled')).toBeUndefined();
-        expect(tab.attributes('aria-disabled')).toBeUndefined();
-        expect(tab.attributes('aria-hidden')).toBeUndefined();
-        expect(tab.attributes('hidden')).toBeUndefined();
-        expect(tab.classes()).not.toContain('invisible');
-        expect(tab.classes()).not.toContain('hidden');
-        expect(tab.text().trim().length).toBeGreaterThan(0);
-      }
+      // 2027-01: the bar is hidden by not rendering it at all; no tab nodes exist.
+      expect(wrapper.findAll('[data-testid^="mobile-tab-"]')).toHaveLength(0);
+      expect(wrapper.find('[data-testid="mobile-bottom-nav"]').exists()).toBe(false);
     }
 
     // 每个入口各自挂真实页面，没有共用占位页。
@@ -1370,6 +1508,9 @@ describe('MobileShell slice 6 — enablement and narrow-width acceptance', () =>
     expect(business.wrapper.find('[data-testid="mobile-me-page"]').exists()).toBe(false);
     expect(me.wrapper.find('[data-testid="mobile-me-page"]').exists()).toBe(true);
     expect(me.wrapper.find('[data-testid="mobile-business-home"]').exists()).toBe(false);
+    // The business top row exposes the Home entry and the avatar popover trigger.
+    expect(business.wrapper.find('[data-testid="mobile-home-entry"]').exists()).toBe(true);
+    expect(business.wrapper.find('[data-testid="mobile-account-trigger"]').exists()).toBe(true);
 
     // 旧的 AI 入口彻底退出：不留隐藏入口、不挂 AI 引导页或配对界面。
     const legacyAi = await mountHost(`/?${MOBILE_SECTION_QUERY_KEY}=ai`);
@@ -1391,28 +1532,24 @@ describe('MobileShell slice 6 — enablement and narrow-width acceptance', () =>
       expect(shell.classes()).toContain('overflow-hidden');
       expect(shell.classes()).toContain('flex-col');
 
-      // 底栏：二等分、始终在场、不被内容挤掉。
-      const nav = wrapper.get('[data-testid="mobile-bottom-nav"]');
-      expect(nav.classes()).toContain('grid-cols-2');
-      expect(nav.classes()).toContain('shrink-0');
-      expect(nav.findAll('[data-testid^="mobile-tab-"]')).toHaveLength(2);
+      // 底栏 2027-01 起隐藏不渲染（仅隐藏渲染，组件代码与路由保留）。
+      expect(wrapper.find('[data-testid="mobile-bottom-nav"]').exists()).toBe(false);
 
       // 业务 Header 的胶囊行是唯一横滑容器：胶囊变多或变大时在行内横滑，
       // 页面不被撑宽，正文不换行。
       const capsuleRow = wrapper.get('[data-testid="mobile-business-capsules"]');
       expect(capsuleRow.classes()).toContain('overflow-x-auto');
 
-      for (const capsule of wrapper.findAll('[data-testid^="mobile-capsule-"]')) {
-        // 按内容增宽（不缩热区），行内横滑兜底。
-        expect(capsule.classes()).toContain('min-w-max');
-        // 只放图标与计数：这里不再有会被截成「任…/日…」的模块文字标签。
+      for (const capsule of capsuleButtons(wrapper)) {
+        // 紧凑胶囊：按固定宽高排布，行内横滑兜底。
+        expect(capsule.classes()).toContain('w-8');
+        expect(capsule.classes()).toContain('shrink-0');
+        // 只放图标 + 右上角数字徽标：这里不再有会被截成「任…/日…」的模块文字标签。
         expect(capsule.findAll('svg')).toHaveLength(1);
-        const slots = capsule.findAll('span');
-        expect(slots).toHaveLength(1);
-        // 计数槽够宽且等宽数字：0 / 9 / 99 / 99+ 都不溢出。
-        expect(slots[0]!.classes()).toContain('min-w-6');
-        expect(slots[0]!.classes()).toContain('tabular-nums');
-        expect(slots[0]!.text()).toMatch(/^(\d+|99\+|—)$/);
+        const badge = capsule.get('[data-testid="mobile-capsule-badge"]');
+        expect(badge.classes()).toContain('absolute');
+        expect(badge.classes()).toContain('tabular-nums');
+        expect(badge.text()).toMatch(/^(\d+|99\+|—)$/);
       }
     }
   });
@@ -1421,7 +1558,7 @@ describe('MobileShell slice 6 — enablement and narrow-width acceptance', () =>
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 767 });
     const narrow = await mountHost('/');
     expect(narrow.wrapper.find('[data-testid="mobile-shell"]').exists()).toBe(true);
-    expect(narrow.wrapper.findAll('[data-testid^="mobile-tab-"]')).toHaveLength(2);
+    expect(narrow.wrapper.find('[data-testid="mobile-business-home"]').exists()).toBe(true);
 
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 768 });
     const wide = await mountHost('/');

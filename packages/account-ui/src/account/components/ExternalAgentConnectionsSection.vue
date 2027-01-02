@@ -411,7 +411,10 @@ onMounted(load);
       </article>
     </div>
     <Dialog :open="createOpen" @update:open="handleCreateOpenChange">
-      <DialogContent data-testid="pat-create-dialog" class="max-h-dvh overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        data-testid="pat-create-dialog"
+        class="max-h-dvh overflow-y-auto scrollbar-gutter-stable sm:max-w-lg"
+      >
         <DialogHeader>
           <DialogTitle>{{ t('account.externalAgents.createDialogTitle') }}</DialogTitle>
           <DialogDescription>

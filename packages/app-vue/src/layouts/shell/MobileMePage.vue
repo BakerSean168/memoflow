@@ -7,7 +7,10 @@
  * - 入口都放在页面内：「账号与个人资料」打开既有 AccountProfileEditorDialog
  *   （经 PROFILE_EDITOR_INTENT_KEY 同一 intent）、「设置」打开既有
  *   UserSettingsView 全屏占满可用区并关闭回「我」、退出登录独立放末尾。
- *   不提供桌面切号菜单，不恢复顶栏头像弹窗菜单形态。
+ *   不提供桌面切号菜单。
+ * - 2027-01：底部切换栏（我 / 业务）隐藏后，本页入口由顶部头像弹窗
+ *   （MobileAccountPopover）承接；本页保留代码与路由（`?section=me`），
+ *   账号面板逻辑已抽到 mobile-account-surface.ts，两处共用同一份。
  * - A2：宿主没注入同步/更新服务时，不渲染「同步状态」「更新」两行——既不是
  *   只读说明，也不是点了没用的假动作；有服务时才显示真实状态与可执行动作
  *   （复用既有 SyncStatusIndicator / DesktopUpdateShellIndicator 的真实展示，
@@ -17,7 +20,6 @@
  */
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, useRouter } from 'vue-router';
 import {
   ChevronRight,
   Download,
@@ -30,19 +32,11 @@ import {
 } from '@lucide/vue';
 import { Button, Dialog } from '@memoflow/ui-vue-shadcn';
 import type { DesktopSyncSnapshotDTO, DesktopUpdateSnapshotDTO } from '@memoflow/desktop-contracts';
-import {
-  AccountProfileEditorDialog,
-  useAccountAvatar,
-  useAccountSignOut,
-  useAccountStore,
-  useAuthenticationStore,
-} from '@memoflow/account-ui';
-import { createProfileEditorIntent } from '@memoflow/account-ui/host';
+import { AccountProfileEditorDialog } from '@memoflow/account-ui';
 import { UserSettingsView } from '@memoflow/setting-ui';
 import {
   DESKTOP_SYNC_STATUS_SERVICE_KEY,
   DESKTOP_UPDATE_SERVICE_KEY,
-  PROFILE_EDITOR_INTENT_KEY,
   RUNTIME_SERVER_ADDRESS_KEY,
 } from '../../di/keys';
 import {
@@ -55,75 +49,29 @@ import SyncStatusIndicator from './SyncStatusIndicator.vue';
 import DesktopUpdateShellIndicator from './DesktopUpdateShellIndicator.vue';
 import { presentSyncStatusIndicator } from './sync-status-indicator.presentation';
 import { presentDesktopUpdateShellIndicator } from './desktop-update-shell-indicator.presentation';
-import {
-  resolveMobileMeCapabilities,
-  resolveMobileServerAddress,
-  resolveMobileSettingsReturn,
-} from './mobile-me-page';
+import { resolveMobileMeCapabilities, resolveMobileServerAddress } from './mobile-me-page';
+import { useMobileAccountSurface } from './mobile-account-surface';
 
 const { t } = useI18n();
-const route = useRoute();
-const router = useRouter();
 
-// ── 真实登录身份 ──
-const accountStore = useAccountStore();
-const authStore = useAuthenticationStore();
-const { avatarUrl: accountAvatarUrl } = useAccountAvatar(
-  () => accountStore.currentAccount?.profile?.avatarUrl ?? null,
-);
-const userName = computed<string | undefined>(
-  () => accountStore.currentAccount?.profile?.nickname ?? authStore.currentIdentity?.name,
-);
-const accountEmail = computed<string | null>(() => authStore.currentIdentity?.email ?? null);
-
-// ── 本机访客：持久化的本机访客资料 + 未登录状态（不伪造 isAuthenticated） ──
-function readStoredGuestProfile(): { identityId: string; profile: string } | null {
-  try {
-    const raw = localStorage.getItem('memoflow.mobile.guest-profile');
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { identityId?: unknown; profile?: unknown };
-    if (
-      typeof parsed.identityId !== 'string' ||
-      !parsed.identityId.startsWith('local-guest:') ||
-      typeof parsed.profile !== 'string' ||
-      !parsed.profile.startsWith('guest-')
-    ) {
-      return null;
-    }
-    return { identityId: parsed.identityId, profile: parsed.profile };
-  } catch {
-    return null;
-  }
-}
-const storedGuestProfile = readStoredGuestProfile();
-const isGuestMode = computed(() => storedGuestProfile !== null && !authStore.isAuthenticated);
-
-const displayName = computed(() =>
-  isGuestMode.value ? t('auth.guest.title') : userName.value || t('shell.guest'),
-);
-function recordGuestLoginPointer(): void {
-  try {
-    localStorage.setItem(
-      'memoflow.mobile.guest-login-origin',
-      JSON.stringify({
-        source: 'guest',
-        ...(storedGuestProfile
-          ? {
-              guestIdentityId: storedGuestProfile.identityId,
-              guestProfile: storedGuestProfile.profile,
-            }
-          : {}),
-        recordedAt: new Date().toISOString(),
-      }),
-    );
-  } catch {
-    // Best-effort pointer persistence for the post-login merge prompt.
-  }
-}
-function handleGuestLogin(): void {
-  recordGuestLoginPointer();
-  void router.push('/auth').catch(() => {});
-}
+// ── 账号身份 / 资料 / 设置 / 退出：与顶部头像弹窗共用同一份既有流程 ──
+const {
+  displayName,
+  accountEmail,
+  accountAvatarUrl,
+  isGuestMode,
+  profileEditorOpen,
+  openProfileEditor,
+  settingsOpen,
+  settingsSession,
+  openSettings,
+  openSettingsFromOrigin,
+  closeSettings,
+  signingOut,
+  lastSignOutError,
+  handleSignOut,
+  handleGuestLogin,
+} = useMobileAccountSurface();
 
 // ── 当前服务器地址（只投影真实来源，无来源不显示） ──
 const runtimeServer = inject(RUNTIME_SERVER_ADDRESS_KEY, null);
@@ -257,69 +205,9 @@ onBeforeUnmount(() => {
   guestMergeUnsubscribe = null;
 });
 
-// ── 账号资料：复用既有 intent 与对话框 ──
-const profileEditorIntent = inject(PROFILE_EDITOR_INTENT_KEY, null) ?? createProfileEditorIntent();
-const profileEditorOpen = computed({
-  get: () => profileEditorIntent.open.value,
-  set: (open: boolean) => {
-    profileEditorIntent.open.value = open;
-  },
-});
-function openProfileEditor(): void {
-  profileEditorIntent.request();
-}
-
-// ── 设置：既有 UserSettingsView 占满可用区，关闭回「我」 ──
-const settingsOpen = ref(false);
-const settingsSession = ref(0);
-/** 设置的来源页（打开时记下，关闭时回到这里；「我」页入口即回「我」）。 */
-const settingsOrigin = ref<{ path: string; query: Record<string, string> } | null>(null);
-function openSettingsFromOrigin(): void {
-  settingsSession.value += 1;
-  settingsOrigin.value = { path: '/', query: { section: 'me' } };
-  settingsOpen.value = true;
-}
-function openSettings(): void {
-  openSettingsFromOrigin();
-}
-function closeSettings(): void {
-  if (!settingsOpen.value) return;
-  settingsOpen.value = false;
-  // 关闭设置回原处：从「我」页打开即回「我」；若地址另有站内来源则回来源，
-  // 无来源（直接深链）回「我」，不盲退到壳外地址。
-  const target = settingsOrigin.value ?? resolveMobileSettingsReturn(route.query);
-  settingsOrigin.value = null;
-  if (route.fullPath !== router.resolve(target).fullPath) {
-    void router.replace(target).catch(() => {});
-  }
-}
-
 // ── 更新：真实状态来自宿主更新服务；入口进更新设置 ──
 function openUpdateSettings(): void {
-  settingsOrigin.value = { path: '/', query: { section: 'me' } };
-  openSettingsFromOrigin();
-}
-
-// ── 退出登录：既有确认门 + 既有执行流程；取消保留会话 ──
-const { confirmSignOut, executeSignOut } = useAccountSignOut();
-const signingOut = ref(false);
-const lastSignOutError = ref<string | null>(null);
-async function handleSignOut(): Promise<void> {
-  if (signingOut.value) return;
-  lastSignOutError.value = null;
-  if (!(await confirmSignOut())) return;
-  signingOut.value = true;
-  try {
-    await executeSignOut();
-  } catch (error) {
-    // 宿主执行失败时界面与身份保留，由用户重试；这里只展示失败提示。
-    lastSignOutError.value =
-      error instanceof Error && error.message
-        ? error.message
-        : t('account.logoutHandlerUnavailable');
-  } finally {
-    signingOut.value = false;
-  }
+  openSettingsFromOrigin({ path: '/', query: { section: 'me' } });
 }
 </script>
 
@@ -328,7 +216,10 @@ async function handleSignOut(): Promise<void> {
     class="flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
     data-testid="mobile-me-page"
   >
-    <div class="min-h-0 flex-1 overflow-y-auto" data-testid="mobile-me-scroll">
+    <div
+      class="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable"
+      data-testid="mobile-me-scroll"
+    >
       <div class="flex flex-col gap-4 px-4 py-4">
         <!-- 账号区：真实登录身份 + 当前服务器地址（无真实来源不显示） -->
         <section

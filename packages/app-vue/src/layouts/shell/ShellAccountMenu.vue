@@ -227,7 +227,10 @@ function requestEditProfile(): void {
             :collision-padding="8"
             :avoid-collisions="true"
           >
-            <div class="max-h-[min(60vh,24rem)] overflow-y-auto" data-testid="shell-profile-list">
+            <div
+              class="max-h-[min(60vh,24rem)] overflow-y-auto scrollbar-gutter-stable"
+              data-testid="shell-profile-list"
+            >
               <DropdownMenuItem
                 v-for="profile in orderedProfiles"
                 :key="profile.profileId"

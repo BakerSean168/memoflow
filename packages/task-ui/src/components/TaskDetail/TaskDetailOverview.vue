@@ -92,7 +92,7 @@
             </PopoverTrigger>
             <PopoverContent
               align="start"
-              class="max-h-[70vh] w-[500px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl p-3"
+              class="max-h-[70vh] w-[500px] max-w-[calc(100vw-2rem)] overflow-y-auto scrollbar-gutter-stable rounded-xl p-3"
             >
               <KeyResultLinksSection
                 :model-value="state.viewModel"
@@ -183,7 +183,7 @@
             </PopoverTrigger>
             <PopoverContent
               align="start"
-              class="max-h-[70vh] w-[560px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl p-3"
+              class="max-h-[70vh] w-[560px] max-w-[calc(100vw-2rem)] overflow-y-auto scrollbar-gutter-stable rounded-xl p-3"
             >
               <ReminderSection
                 :model-value="state.viewModel"

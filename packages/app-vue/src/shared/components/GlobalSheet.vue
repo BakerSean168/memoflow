@@ -65,7 +65,7 @@ const DynamicSheetBody = defineComponent({
         <SheetTitle v-if="state.title">{{ state.title }}</SheetTitle>
         <SheetDescription v-if="state.description">{{ state.description }}</SheetDescription>
       </SheetHeader>
-      <div class="min-h-0 flex-1 overflow-y-auto py-3">
+      <div class="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable py-3">
         <DynamicSheetBody
           v-if="state.component"
           :component="state.component"

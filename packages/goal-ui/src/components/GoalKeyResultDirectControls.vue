@@ -45,7 +45,7 @@
         :data-testid="`goal-kr-description-${keyResult.id}`"
         :aria-label="t('goal.dialog.description')"
         :placeholder="t('goal.dialog.krDescriptionPlaceholder')"
-        class="max-h-20 min-h-6 overflow-y-auto rounded-md px-1 py-1 text-xs leading-4 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        class="max-h-20 min-h-6 overflow-y-auto scrollbar-gutter-stable rounded-md px-1 py-1 text-xs leading-4 text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         :disabled="disabled || saving"
         @blur="finishEditingDescription"
         @keydown.ctrl.enter.prevent="commitDescription"
