@@ -34,6 +34,7 @@ import type { composeSchedule } from './compose-schedule';
 import type { composeNotification } from './compose-notification';
 import type { composeLabel } from './compose-label';
 import type { LocalRemindersRuntime } from './compose-local-reminders';
+import { OfflineResourceScope } from './offline-resource-scope';
 import { boundIdentity } from './offline-context';
 import { createOfflineTaskClient } from './offline-task-client';
 
@@ -216,6 +217,19 @@ export function initMobileTaskOffline(options: InitMobileTaskOfflineOptions) {
 async function openOffline(
   options: InitMobileTaskOfflineOptions,
 ): Promise<MobileTaskOfflineRuntime | null> {
+  const resources = new OfflineResourceScope();
+  try {
+    return await createOfflineRuntime(options, resources);
+  } catch (cause) {
+    await resources.close().catch((cleanupError) => warn('startup rollback failed', cleanupError));
+    throw cause;
+  }
+}
+
+async function createOfflineRuntime(
+  options: InitMobileTaskOfflineOptions,
+  resources: OfflineResourceScope,
+): Promise<MobileTaskOfflineRuntime | null> {
   const initStartedAt = performance.now();
   const identityAtBoot = options.getIdentityId();
   if (!identityAtBoot.trim()) {
@@ -250,6 +264,7 @@ async function openOffline(
     schema: schemaModule.PowerSyncAppSchema,
     database: { dbFilename },
   } as unknown as ConstructorParameters<typeof PowerSyncDatabase>[0]);
+  resources.defer(() => db.close());
   await db.init();
   const dbOpenMs = Math.round((performance.now() - dbOpenStartedAt) * 100) / 100;
 
@@ -274,6 +289,7 @@ async function openOffline(
     },
     runtimeContributions: [createTaskRuntimeContribution()],
   });
+  resources.defer(() => taskInstance.dispose());
   await taskInstance.start();
   const taskFactoryMs = Math.round((performance.now() - factoryStartedAt) * 100) / 100;
 
@@ -345,7 +361,21 @@ async function openOffline(
   let notificationTickReady = !localRemindersEnabled;
   let inFlightNotificationTick: Promise<void> | null = null;
   let notificationTickQueued = false;
-  let shutdownPromise: Promise<void> | null = null;
+  resources.onClosing = () => {
+    disposed = true;
+    reminderOwnershipClosed = true;
+    notificationTickReady = false;
+    notificationTickQueued = false;
+    localReminders?.ownershipPolicy.close();
+    sessionInvalidListeners.clear();
+  };
+  resources.defer(() => goal?.dispose());
+  resources.defer(() => linkage?.dispose());
+  resources.defer(() => schedule?.dispose());
+  resources.defer(() => notification?.dispose());
+  resources.defer(() => routine?.dispose());
+  resources.defer(() => label?.dispose());
+
   const runNotificationTick = (): Promise<void> => {
     if (disposed || !notification || !notificationTickReady) {
       return inFlightNotificationTick ?? Promise.resolve();
@@ -404,11 +434,16 @@ async function openOffline(
   };
 
   const watchAbort = new AbortController();
+  const watchTasks: Promise<void>[] = [];
+  resources.defer(async () => {
+    watchAbort.abort();
+    await Promise.allSettled(watchTasks);
+  });
   const startWatch = (
     sql: string,
     module: 'task' | 'goal' | 'schedule' | 'notification' | 'label' = 'task',
   ) => {
-    void (async () => {
+    const watching = (async () => {
       let first = true;
       try {
         for await (const _frame of db.watch(sql, [], { signal: watchAbort.signal })) {
@@ -440,6 +475,7 @@ async function openOffline(
         if (module === 'task') markWatchFirstFrame();
       }
     })();
+    watchTasks.push(watching);
   };
   startWatch('SELECT id, version, updated_at, deleted_at FROM task_plans ORDER BY id');
   startWatch('SELECT id, version, updated_at, deleted_at FROM task_occurrences ORDER BY id');
@@ -483,6 +519,11 @@ async function openOffline(
     });
   };
 
+  resources.defer(async () => {
+    await lifecycleTail;
+    if (connected) await db.disconnect();
+    connected = false;
+  });
   const requestSync = (reason?: string) => {
     if (reason) log(`sync requested (${reason})`);
     syncNow();
@@ -531,6 +572,7 @@ async function openOffline(
   let notificationHost:
     | ReturnType<typeof import('../notifications/delivery').getMobileNotificationHost>
     | undefined;
+  resources.defer(() => notificationHost?.presentation.clearForIdentity());
   try {
     const [{ composeNotification }, deliveryModule] = await Promise.all([
       import('./compose-notification'),
@@ -600,6 +642,9 @@ async function openOffline(
     }
   }
 
+  resources.defer(() => inFlightNotificationTick);
+  resources.defer(() => backgroundReminders?.dispose());
+  resources.defer(() => localReminders?.dispose());
   if (localRemindersEnabled && notification) {
     try {
       const { composeMobileLocalReminders } = await import('./compose-local-reminders');
@@ -699,12 +744,18 @@ async function openOffline(
   };
 
   const appListener = addCapacitorAppListener(onForegroundChange);
+  resources.defer(() => appListener?.remove());
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', onVisibilityChange);
+    resources.defer(() => document.removeEventListener('visibilitychange', onVisibilityChange));
   }
   if (typeof window !== 'undefined') {
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    resources.defer(() => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    });
   }
 
   const taskClient = createOfflineTaskClient({
@@ -782,58 +833,8 @@ async function openOffline(
       return typeof row?.count === 'number' ? row.count : 0;
     },
     shutdown() {
-      if (shutdownPromise) return shutdownPromise;
-      shutdownPromise = (async () => {
-        if (disposed) return;
-        disposed = true;
-        reminderOwnershipClosed = true;
-        notificationTickReady = false;
-        notificationTickQueued = false;
-        localReminders?.ownershipPolicy.close();
-        if (currentRuntime === runtime) currentRuntime = null;
-        sessionInvalidListeners.clear();
-        const stoppingReminders = localReminders?.dispose();
-        routine?.dispose();
-        watchAbort.abort();
-        const removing = appListener?.remove();
-        if (typeof document !== 'undefined') {
-          document.removeEventListener('visibilitychange', onVisibilityChange);
-        }
-        if (typeof window !== 'undefined') {
-          window.removeEventListener('online', onOnline);
-          window.removeEventListener('offline', onOffline);
-        }
-        await Promise.all([
-          stoppingReminders,
-          backgroundReminders?.dispose(),
-          inFlightNotificationTick,
-          linkage?.dispose(),
-          lifecycleTail,
-          removing,
-        ]);
-        if (connected) await db.disconnect().catch(() => undefined);
-        connected = false;
-        try {
-          notificationHost?.presentation.clearForIdentity();
-          notification?.dispose();
-        } finally {
-          try {
-            label?.dispose();
-            schedule?.dispose();
-          } finally {
-            try {
-              goal?.dispose();
-            } finally {
-              try {
-                await taskInstance.dispose();
-              } finally {
-                await db.close();
-              }
-            }
-          }
-        }
-      })();
-      return shutdownPromise;
+      if (currentRuntime === runtime) currentRuntime = null;
+      return resources.close();
     },
   };
   if (!identityScope()) {

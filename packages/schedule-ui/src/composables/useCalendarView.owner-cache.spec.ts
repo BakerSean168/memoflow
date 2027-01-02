@@ -511,4 +511,86 @@ describe('useCalendarView Planner owner cache', () => {
     capsule.wrapper.unmount();
     runtime.dispose();
   });
+  it.each([
+    ['routine-first', 'routine-first'],
+    ['routine-first', 'goal-first'],
+    ['goal-first', 'routine-first'],
+    ['goal-first', 'goal-first'],
+  ] as const)(
+    'keeps owner refreshes when %s starts and %s finishes first',
+    async (order, finishing) => {
+      const runtime = createTestServerStateRuntime();
+      const goal = {
+        id: 'goal',
+        identityId: 'identity-1',
+        name: 'Goal',
+        status: 'InProgress',
+        start: { kind: 'day', date: '2026-09-28' },
+        target: null,
+        version: 1,
+      };
+      const goals = {
+        listGoals: vi.fn().mockResolvedValue(ok({ goals: [goal], pagination: { hasMore: false } })),
+      };
+      const start = Date.UTC(2026, 8, 28);
+      const oldTime = start + 3600000;
+      const newTime = start + 7200000;
+      const routines = {
+        getUpcomingOccurrences: vi
+          .fn()
+          .mockResolvedValue(ok({ occurrences: [routineOccurrence(oldTime)] })),
+      };
+      const { api, wrapper } = mountCalendar(runtime, goals, routines);
+      try {
+        await api.fetchForRange(start, start + 86400000);
+        let complete!: (value: unknown) => void;
+        routines.getUpcomingOccurrences.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              complete = resolve;
+            }),
+        );
+        let completeGoals!: (value: unknown) => void;
+        goals.listGoals.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              completeGoals = resolve;
+            }),
+        );
+        const targets =
+          order === 'routine-first'
+            ? (['routine-upcoming', 'goal-home'] as const)
+            : (['goal-home', 'routine-upcoming'] as const);
+        for (const target of targets)
+          await runtime.dispatcher.invalidate({
+            target,
+            identityScope: 'identity-1',
+            source: 'powersync',
+          });
+        await vi.waitFor(() => {
+          expect(routines.getUpcomingOccurrences).toHaveBeenCalledTimes(2);
+          expect(goals.listGoals).toHaveBeenCalledTimes(2);
+        });
+        const resolveGoal = () => completeGoals(ok({ goals: [], pagination: { hasMore: false } }));
+        const resolveRoutine = () => complete(ok({ occurrences: [routineOccurrence(newTime)] }));
+        if (finishing === 'goal-first') {
+          resolveGoal();
+          await flushPromises();
+          resolveRoutine();
+        } else {
+          resolveRoutine();
+          await flushPromises();
+          resolveGoal();
+        }
+        await flushPromises();
+        expect(routineStartTimes(api)).toEqual([newTime]);
+        expect(
+          api.projections.value.filter((projection) => projection.sourceType === 'goal'),
+        ).toEqual([]);
+      } finally {
+        wrapper.unmount();
+        runtime.dispose();
+      }
+    },
+  );
 });

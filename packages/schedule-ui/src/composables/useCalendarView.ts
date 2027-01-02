@@ -400,7 +400,9 @@ export function useCalendarView() {
   /** Last canonical owner-read failure; data stays visible while this is set. */
   const plannerOwnerReadsError = ref<string | null>(null);
   let ownerReadGeneration = 0;
-  let ownerReadPending = 0;
+  let goalReadGeneration = 0;
+  let routineReadGeneration = 0;
+  const ownerReads = new Set<symbol>();
   let readGeneration = 0;
   let active = true;
   let pendingRange: { start: number; end: number } | null = null;
@@ -530,14 +532,16 @@ export function useCalendarView() {
   });
   const noIdentity = computed(() => identityScope.value === '');
 
-  function beginOwnerRead(): void {
-    ownerReadPending += 1;
+  function beginOwnerRead(): symbol {
+    const read = Symbol();
+    ownerReads.add(read);
     plannerOwnerReadsLoading.value = true;
+    return read;
   }
 
-  function endOwnerRead(): void {
-    ownerReadPending = Math.max(0, ownerReadPending - 1);
-    plannerOwnerReadsLoading.value = ownerReadPending > 0;
+  function endOwnerRead(read: symbol): void {
+    ownerReads.delete(read);
+    plannerOwnerReadsLoading.value = ownerReads.size > 0;
   }
 
   function toPlannerRoutineOccurrences(
@@ -586,7 +590,8 @@ export function useCalendarView() {
     goalsError: unknown;
     routinesError: unknown;
     routineCount: number;
-    superseded: boolean;
+    goalsSuperseded: boolean;
+    routinesSuperseded: boolean;
   }
 
   async function fetchPlannerOwnerMarkers(
@@ -595,8 +600,10 @@ export function useCalendarView() {
     force = false,
   ): Promise<PlannerOwnerReadOutcome> {
     const generation = ++ownerReadGeneration;
+    const goalsGeneration = ++goalReadGeneration;
+    const routinesGeneration = ++routineReadGeneration;
     const identityScopeAtRead = resolveIdentityScope();
-    beginOwnerRead();
+    const read = beginOwnerRead();
     try {
       const [goalsResult, routinesResult] = await Promise.allSettled([
         fetchPlannerGoals(force, identityScopeAtRead),
@@ -617,15 +624,21 @@ export function useCalendarView() {
           goalsError: null,
           routinesError: null,
           routineCount: plannerRoutineOccurrences.value.length,
-          superseded: true,
+          goalsSuperseded: true,
+          routinesSuperseded: true,
         };
       }
 
-      const goalsError = goalsResult.status === 'rejected' ? goalsResult.reason : null;
-      const routinesError = routinesResult.status === 'rejected' ? routinesResult.reason : null;
+      const goalsSuperseded = goalsGeneration !== goalReadGeneration;
+      const routinesSuperseded = routinesGeneration !== routineReadGeneration;
+      const goalsError =
+        !goalsSuperseded && goalsResult.status === 'rejected' ? goalsResult.reason : null;
+      const routinesError =
+        !routinesSuperseded && routinesResult.status === 'rejected' ? routinesResult.reason : null;
       // Keep the previous source facts on failure; a successful empty result is authoritative.
-      if (goalsResult.status === 'fulfilled') plannerGoals.value = goalsResult.value;
-      if (routinesResult.status === 'fulfilled') {
+      if (!goalsSuperseded && goalsResult.status === 'fulfilled')
+        plannerGoals.value = goalsResult.value;
+      if (!routinesSuperseded && routinesResult.status === 'fulfilled') {
         plannerRoutineOccurrences.value = toPlannerRoutineOccurrences(routinesResult.value);
       }
       plannerOwnerReadsError.value =
@@ -636,13 +649,14 @@ export function useCalendarView() {
         goalsError,
         routinesError,
         routineCount:
-          routinesResult.status === 'fulfilled'
+          !routinesSuperseded && routinesResult.status === 'fulfilled'
             ? routinesResult.value.length
             : plannerRoutineOccurrences.value.length,
-        superseded: false,
+        goalsSuperseded,
+        routinesSuperseded,
       };
     } finally {
-      endOwnerRead();
+      endOwnerRead(read);
     }
   }
 
@@ -655,8 +669,9 @@ export function useCalendarView() {
    */
   async function refreshPlannerRoutineMarkers(): Promise<void> {
     if (windowStart.value <= 0 || windowEnd.value <= 0) return;
-    const generation = ++ownerReadGeneration;
-    beginOwnerRead();
+    const generation = ownerReadGeneration;
+    const sourceGeneration = ++routineReadGeneration;
+    const read = beginOwnerRead();
     try {
       const occurrences = await scheduleHost.fetchRoutineUpcomingCached({
         queryClient: runtime.queryClient,
@@ -667,20 +682,20 @@ export function useCalendarView() {
         limit: 500,
         force: true,
       });
-      if (generation !== ownerReadGeneration) return;
+      if (generation !== ownerReadGeneration || sourceGeneration !== routineReadGeneration) return;
       plannerRoutineOccurrences.value = toPlannerRoutineOccurrences(occurrences);
       plannerOwnerReadsError.value = null;
       sourceReadState.value = { ...sourceReadState.value, routines: 'ok' };
       routineLimitReached.value = occurrences.length >= 500;
     } catch (cause) {
-      if (generation !== ownerReadGeneration) return;
+      if (generation !== ownerReadGeneration || sourceGeneration !== routineReadGeneration) return;
       // Keep the last projection visible and surface the failure to the surface.
       plannerOwnerReadsError.value =
         cause instanceof Error ? cause.message : 'Planner canonical marker refresh failed';
       sourceReadState.value = { ...sourceReadState.value, routines: 'error' };
       if (isAccessDeniedError(cause)) accessDenied.value = true;
     } finally {
-      endOwnerRead();
+      endOwnerRead(read);
     }
   }
 
@@ -691,22 +706,23 @@ export function useCalendarView() {
    */
   async function refreshPlannerGoalMarkers(): Promise<void> {
     if (windowStart.value <= 0 || windowEnd.value <= 0) return;
-    const generation = ++ownerReadGeneration;
-    beginOwnerRead();
+    const generation = ownerReadGeneration;
+    const sourceGeneration = ++goalReadGeneration;
+    const read = beginOwnerRead();
     try {
       const goals = await fetchPlannerGoals(true, resolveIdentityScope());
-      if (generation !== ownerReadGeneration) return;
+      if (generation !== ownerReadGeneration || sourceGeneration !== goalReadGeneration) return;
       plannerGoals.value = goals;
       plannerOwnerReadsError.value = null;
       sourceReadState.value = { ...sourceReadState.value, goals: 'ok' };
     } catch (cause) {
-      if (generation !== ownerReadGeneration) return;
+      if (generation !== ownerReadGeneration || sourceGeneration !== goalReadGeneration) return;
       plannerOwnerReadsError.value =
         cause instanceof Error ? cause.message : 'Planner canonical marker refresh failed';
       sourceReadState.value = { ...sourceReadState.value, goals: 'error' };
       if (isAccessDeniedError(cause)) accessDenied.value = true;
     } finally {
-      endOwnerRead();
+      endOwnerRead(read);
     }
   }
 
@@ -723,7 +739,7 @@ export function useCalendarView() {
     pendingRange = null;
     readGeneration += 1;
     ownerReadGeneration += 1;
-    ownerReadPending = 0;
+    ownerReads.clear();
     plannerOwnerReadsLoading.value = false;
     plannerOwnerReadsError.value = null;
     plannerGoals.value = [];
@@ -789,8 +805,12 @@ export function useCalendarView() {
       schedule: scheduleFailed ? 'error' : 'ok',
       taskOccurrences: taskFailed ? 'error' : 'ok',
       taskPlans: taskFailed ? 'error' : 'ok',
-      goals: ownerRead.superseded ? previous.goals : ownerRead.goalsError != null ? 'error' : 'ok',
-      routines: ownerRead.superseded
+      goals: ownerRead.goalsSuperseded
+        ? previous.goals
+        : ownerRead.goalsError != null
+          ? 'error'
+          : 'ok',
+      routines: ownerRead.routinesSuperseded
         ? previous.routines
         : ownerRead.routinesError != null
           ? 'error'
