@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-path name="my_images" path="." />
-    <cache-path name="my_cache_images" path="." />
-    <!-- #2004: verified update APKs live in the app-cache updates/ directory and
-         are shared with the system installer through this FileProvider path. -->
-    <cache-path name="memoflow_updates" path="updates/" />
-</paths>

@@ -1,23 +1,31 @@
 /**
  * Native download/install bridge for the MemoFlow Android self-update (#2004).
  *
- * Mirrors `MobileUpdatePlugin` (Android). The plugin owns only the mechanical
- * APK self-update steps a WebView cannot do: downloading the signed APK with
- * the system `DownloadManager`, verifying its size + SHA-256, checking the
- * "install unknown apps" permission, and handing the verified file to the
- * system installer through a `FileProvider` content URI + `ACTION_VIEW`
- * intent. Release discovery / channel policy stay on the shared TS policy
- * module — the native side never touches GitHub metadata.
+ * The bundled Android shell no longer ships a bespoke Capacitor plugin: the
+ * mechanical APK self-update steps (download, cancel, unknown-apps permission,
+ * hand-off to the system installer) are delegated to the open-source
+ * `cordova-plugin-apkupdater` plugin, which exposes the `window.ApkUpdater`
+ * Cordova global. This module adapts that global to the same host-neutral
+ * `NativeUpdateBridge` contract the controller consumed before, so the UI
+ * state machine, throttling and text stay untouched.
+ *
+ * Release discovery / channel policy stay on the shared TS policy module — the
+ * native side never touches GitHub metadata.
+ *
+ * SHA-256 trade-off: the plugin cannot verify a release SHA-256 digest (it only
+ * reports the downloaded file's MD5 `checksum` and byte `size`, and the APK
+ * lives in the app's private files dir that the WebView cannot read). This
+ * bridge therefore verifies the downloaded artifact by **byte size** only via
+ * `verifyArtifact`; the release SHA-256 is not enforced natively. This is
+ * recorded in the PR description as a deliberate trade-off of the swap.
  *
  * Security boundaries:
- * - only `http(s)` asset URLs are forwarded; other schemes are rejected;
- * - artifact ids are opaque tokens minted by the plugin, never paths;
- * - the download URL host is validated against the expected release host so a
- *   tampered feed cannot redirect the download.
+ * - only `http(s)` GitHub release-download asset URLs are forwarded;
+ * - artifact ids are opaque tokens minted here, never paths.
  */
 import type { CapacitorGlobal } from '../capacitor';
 
-export const MOBILE_UPDATE_PLUGIN_NAME = 'MobileUpdate';
+export const MOBILE_UPDATE_PLUGIN_NAME = 'ApkUpdater';
 export const MOBILE_UPDATE_PROGRESS_EVENT = 'downloadProgress';
 export const MOBILE_UPDATE_INSTALL_RESULT_EVENT = 'installResult';
 
@@ -50,39 +58,59 @@ interface ListenerHandle {
   remove(): Promise<void> | void;
 }
 
-export interface CapacitorMobileUpdatePluginProxy {
-  getAppVersion(): Promise<unknown>;
-  downloadUpdate(options: {
-    version: string;
-    url: string;
-    sha256?: string | null;
-    expectedSize: number;
-    fileName: string;
-  }): Promise<unknown>;
-  cancelDownload(): Promise<unknown>;
-  deleteArtifact(options: { artifactId: string }): Promise<unknown>;
-  verifyArtifact(options: { artifactId: string; expectedSize: number }): Promise<unknown>;
-  getInstallPermissionState(): Promise<unknown>;
-  openInstallPermissionSettings(): Promise<unknown>;
-  installArtifact(options: { artifactId: string }): Promise<unknown>;
-  addListener(
-    eventName: string,
-    listener: (event: unknown) => void,
-  ): Promise<ListenerHandle> | ListenerHandle;
+/** A downloaded-update descriptor as returned by `ApkUpdater.download()`. */
+interface ApkUpdaterUpdate {
+  readonly name?: unknown;
+  readonly path?: unknown;
+  readonly size?: unknown;
+  readonly checksum?: unknown;
+}
+
+interface ApkUpdaterProgress {
+  readonly progress?: unknown;
+  readonly bytes?: unknown;
+  readonly bytesWritten?: unknown;
+}
+
+/**
+ * The subset of the `window.ApkUpdater` Cordova global this bridge uses. Root /
+ * device-owner silent-install entry points (`rootInstall`, `ownerInstall`,
+ * `requestRootAccess`, `isDevice*`) are intentionally NOT surfaced to the UI.
+ */
+export interface ApkUpdaterGlobal {
+  getInstalledVersion(): Promise<unknown>;
+  download(
+    updateUrl: string,
+    config?: { onDownloadProgress?: (progress: ApkUpdaterProgress) => void },
+    success?: unknown,
+    failure?: unknown,
+  ): Promise<unknown>;
+  stop(): Promise<unknown>;
+  getDownloadedUpdate(): Promise<unknown>;
+  reset(): Promise<unknown>;
+  canRequestPackageInstalls(): Promise<unknown>;
+  openInstallSetting(): Promise<unknown>;
+  install(): Promise<unknown>;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 }
 
-class CapacitorUpdateBridge implements NativeUpdateBridge {
-  constructor(private readonly plugin: CapacitorMobileUpdatePluginProxy) {}
+class ApkUpdaterBridge implements NativeUpdateBridge {
+  /** Opaque artifact token → the downloaded file descriptor from the plugin. */
+  private readonly artifacts = new Map<string, { readonly size: number; readonly path?: string }>();
+  private readonly progressListeners = new Set<(event: unknown) => void>();
+  private readonly installResultListeners = new Set<(event: unknown) => void>();
+  private sequence = 0;
+
+  constructor(private readonly plugin: ApkUpdaterGlobal) {}
 
   async getAppVersion(): Promise<string | null> {
-    const result = await this.plugin.getAppVersion();
-    const record = asRecord(result);
-    const version = record?.version;
-    return typeof version === 'string' && version.length > 0 ? version : null;
+    const app = asRecord(await this.plugin.getInstalledVersion());
+    const version = asRecord(app?.version);
+    const name = version?.name;
+    return typeof name === 'string' && name.length > 0 ? name : null;
   }
 
   async downloadUpdate(input: {
@@ -97,28 +125,65 @@ class CapacitorUpdateBridge implements NativeUpdateBridge {
         code: 'download-failed',
       });
     }
-    const result = await this.plugin.downloadUpdate({
-      version: input.version,
-      url: input.url,
-      sha256: input.sha256,
-      expectedSize: input.expectedSize,
-      fileName: input.fileName,
-    });
-    const record = asRecord(result);
-    const artifactId = record?.artifactId;
-    if (typeof artifactId !== 'string' || artifactId.length === 0) {
-      throw Object.assign(new Error('download returned no artifact'), { code: 'download-failed' });
+    let raw: unknown;
+    try {
+      raw = await this.plugin.download(input.url, {
+        onDownloadProgress: (progress) => this.emitProgress(progress),
+      });
+    } catch (error) {
+      throw normalizePluginError(error, 'download-failed');
     }
-    const path = typeof record?.path === 'string' ? record.path : undefined;
+    const update = asRecord(raw) as ApkUpdaterUpdate | null;
+    const size = typeof update?.size === 'number' && update.size >= 0 ? update.size : 0;
+    const path =
+      typeof update?.path === 'string' && update.path.length > 0 ? update.path : undefined;
+    this.sequence += 1;
+    const artifactId = `apkupdater:${input.version}:${this.sequence}`;
+    this.artifacts.set(artifactId, { size, path });
     return path ? { artifactId, path } : { artifactId };
   }
 
+  private emitProgress(progress: ApkUpdaterProgress): void {
+    const written = progress.bytesWritten;
+    const total = progress.bytes;
+    const event = {
+      bytesDownloaded:
+        typeof written === 'number'
+          ? written
+          : typeof progress.progress === 'number'
+            ? progress.progress
+            : 0,
+      totalBytes: typeof total === 'number' ? total : 0,
+    };
+    for (const listener of [...this.progressListeners]) {
+      try {
+        listener(event);
+      } catch {
+        // Listener failures stay local to that listener.
+      }
+    }
+  }
+
   async cancelDownload(): Promise<void> {
-    await this.plugin.cancelDownload();
+    // The plugin throws if no download is running; treat that as a no-op.
+    try {
+      await this.plugin.stop();
+    } catch {
+      // Nothing in flight — cancellation still clears local state upstream.
+    }
   }
 
   async deleteArtifact(artifactId: string): Promise<void> {
-    await this.plugin.deleteArtifact({ artifactId });
+    const known = this.artifacts.delete(artifactId);
+    // The plugin keeps a single downloaded update; drop it from device storage
+    // too so a cancelled/abandoned download cannot be installed by mistake.
+    if (known) {
+      try {
+        await this.plugin.reset();
+      } catch {
+        // Best-effort cleanup of the plugin's update directory.
+      }
+    }
   }
 
   async verifyArtifact(input: {
@@ -129,34 +194,65 @@ class CapacitorUpdateBridge implements NativeUpdateBridge {
     readonly actualSize?: number;
     readonly actualSha256?: string | null;
   }> {
-    const record = asRecord(await this.plugin.verifyArtifact(input));
-    return {
-      verified: record?.verified === true,
-      actualSize: typeof record?.actualSize === 'number' ? record.actualSize : undefined,
-      actualSha256: typeof record?.actualSha256 === 'string' ? record.actualSha256 : null,
-    };
+    const artifact = this.artifacts.get(input.artifactId);
+    if (!artifact) return { verified: false };
+    const actualSize = artifact.size;
+    const verified = input.expectedSize <= 0 || actualSize === input.expectedSize;
+    // SHA-256 is unavailable from the plugin; actualSha256 is always null.
+    return { verified, actualSize, actualSha256: null };
   }
 
   async getInstallPermissionState(): Promise<{ readonly granted: boolean }> {
-    const record = asRecord(await this.plugin.getInstallPermissionState());
-    return { granted: record?.granted === true };
+    const granted = await this.plugin.canRequestPackageInstalls();
+    // The plugin's www wrapper maps the native 1/0 to a boolean, but be lenient
+    // about either shape.
+    return { granted: granted === true || granted === 1 };
   }
 
   async openInstallPermissionSettings(): Promise<boolean> {
-    const record = asRecord(await this.plugin.openInstallPermissionSettings());
-    return record?.opened === true;
+    const opened = await this.plugin.openInstallSetting();
+    return opened === true || opened === 1;
   }
 
   async installArtifact(input: { readonly artifactId: string }): Promise<void> {
-    await this.plugin.installArtifact({ artifactId: input.artifactId });
+    if (!this.artifacts.has(input.artifactId)) {
+      throw Object.assign(new Error('no downloaded package to install'), {
+        code: 'install-unavailable',
+      });
+    }
+    try {
+      await this.plugin.install();
+    } catch (error) {
+      throw normalizePluginError(error, 'install-unavailable');
+    }
   }
 
   addListener(
     eventName: typeof MOBILE_UPDATE_PROGRESS_EVENT | typeof MOBILE_UPDATE_INSTALL_RESULT_EVENT,
     listener: (event: unknown) => void,
   ): Promise<ListenerHandle> | ListenerHandle {
-    return this.plugin.addListener(eventName, listener);
+    const set =
+      eventName === MOBILE_UPDATE_INSTALL_RESULT_EVENT
+        ? this.installResultListeners
+        : this.progressListeners;
+    set.add(listener);
+    return {
+      remove: () => {
+        set.delete(listener);
+      },
+    };
   }
+}
+
+/**
+ * Map a plugin rejection (an `{ message, stack }` object thrown by Cordova
+ * `exec`) onto the controller's classified failure shape. The controller keeps
+ * the localized message for the `code` and never surfaces the raw native text.
+ */
+function normalizePluginError(error: unknown, fallbackCode: string): Error & { code: string } {
+  const record = asRecord(error);
+  const code = typeof record?.code === 'string' ? record.code : fallbackCode;
+  return Object.assign(new Error(fallbackCode), { code });
 }
 
 /**
@@ -182,39 +278,61 @@ export function isAllowedUpdateUrl(rawUrl: string): boolean {
   );
 }
 
+const REQUIRED_METHODS = [
+  'getInstalledVersion',
+  'download',
+  'stop',
+  'reset',
+  'canRequestPackageInstalls',
+  'openInstallSetting',
+  'install',
+] as const;
+
 /**
- * Wrap the Capacitor plugin proxy. Returns `undefined` when the plugin is
- * absent or lacks a required method, so plain web builds treat updates as
- * unavailable.
+ * Wrap the `window.ApkUpdater` Cordova global. Returns `undefined` when the
+ * plugin is absent or lacks a required method, so plain web builds treat
+ * updates as unavailable.
  */
-export function createCapacitorUpdateBridge(
-  plugin: CapacitorMobileUpdatePluginProxy | undefined,
+export function createApkUpdaterBridge(
+  plugin: ApkUpdaterGlobal | undefined,
 ): NativeUpdateBridge | undefined {
   if (!plugin) return undefined;
-  const requiredMethods = [
-    'getAppVersion',
-    'downloadUpdate',
-    'cancelDownload',
-    'deleteArtifact',
-    'verifyArtifact',
-    'getInstallPermissionState',
-    'openInstallPermissionSettings',
-    'installArtifact',
-    'addListener',
-  ] as const;
-  for (const method of requiredMethods) {
+  for (const method of REQUIRED_METHODS) {
     if (typeof (plugin as unknown as Record<string, unknown>)[method] !== 'function') {
       return undefined;
     }
   }
-  return new CapacitorUpdateBridge(plugin);
+  return new ApkUpdaterBridge(plugin);
 }
 
-export function resolveNativeUpdateBridgeFromCapacitor(
-  capacitor: CapacitorGlobal | undefined,
+/**
+ * Resolve the plugin from the Cordova `window.ApkUpdater` global that
+ * `cordova-plugin-apkupdater` clobbers. Capacitor injects Cordova plugin
+ * clobbers onto `window` alongside `window.Capacitor`; the extra
+ * `CapacitorGlobal` parameter keeps the call-site signature identical to the
+ * previous Capacitor-plugin resolver.
+ */
+export function resolveNativeUpdateBridge(
+  _capacitor: CapacitorGlobal | undefined,
+  apkUpdater: ApkUpdaterGlobal | undefined = getApkUpdaterGlobal(),
 ): NativeUpdateBridge | undefined {
-  const plugin = capacitor?.Plugins?.[MOBILE_UPDATE_PLUGIN_NAME] as
-    | CapacitorMobileUpdatePluginProxy
-    | undefined;
-  return createCapacitorUpdateBridge(plugin);
+  return createApkUpdaterBridge(apkUpdater);
+}
+
+type CapacitorPlugins = Record<string, unknown> | undefined;
+
+/**
+ * Read the Cordova `window.ApkUpdater` global. The plugin's `plugin.xml`
+ * `clobbers` it to `window.ApkUpdater`; some Capacitor versions also surface
+ * Cordova plugins under `Capacitor.Plugins.ApkUpdater`, so fall back to that.
+ */
+export function getApkUpdaterGlobal(): ApkUpdaterGlobal | undefined {
+  if (typeof globalThis === 'undefined') return undefined;
+  const fromWindow = (globalThis as { ApkUpdater?: ApkUpdaterGlobal }).ApkUpdater;
+  if (fromWindow && typeof fromWindow.download === 'function') return fromWindow;
+  const capacitor = (globalThis as { Capacitor?: CapacitorGlobal }).Capacitor;
+  const plugins = capacitor?.Plugins as CapacitorPlugins;
+  const fromPlugins = plugins?.[MOBILE_UPDATE_PLUGIN_NAME] as ApkUpdaterGlobal | undefined;
+  if (fromPlugins && typeof fromPlugins.download === 'function') return fromPlugins;
+  return undefined;
 }
