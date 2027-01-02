@@ -19,7 +19,6 @@ export async function reevaluateTaskPlanOutcome(
   triggeringTaskOccurrenceId: TaskOccurrenceId,
   timeContext: TimeContext,
 ): Promise<boolean> {
-  if (!repositories.planRepository) return false;
   const plan = await repositories.planRepository.findByIdForIdentity(identityId, planId);
   if (!plan || plan.outcome === TaskPlanOutcome.Abandoned) return false;
 

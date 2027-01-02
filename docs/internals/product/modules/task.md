@@ -37,6 +37,14 @@ Task 写入边界保留已结构化公共错误的 `code/details/context/failure
 已有 Task 领域错误码通过应用层 failure registry 分类为不存在、状态冲突、输入校验或内部失败，
 HTTP 分别使用 404、409、422、500；IPC 携带相同 failure 分类，保留具体领域码。
 
+Task 创建/更新的 Goal measurement 读取在写事务前完成：Goal 是身份隔离的预检权威，
+不承诺与 Task 共用数据库快照。更新在预检前读取本域版本，事务内重新按身份读取 Task，
+并校验该版本及调用方 expectedVersion；关联或本域状态并发变化返回 CONFLICT，调用方重试时重新预检。
+事务仍原子保存计划、实例、标签和 outbox。Goal 后续变化由 Goal 自身命令与贡献消费边界校验。
+创建的确定性 ID replay 不依赖当前 Goal 配置；事务内再次检查 replay 以处理并发创建。
+Task 完整工作单元必须提供 plan 和 occurrence 仓库；只改 checklist 的命令使用窄 occurrence 接口，
+实例完成、撤销、跳过和删除仍通过完整工作单元原子重算计划 outcome。
+
 ## 2.1 2026-09-29 Product vNext target
 
 当前实现之上的收敛目标：

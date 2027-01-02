@@ -45,7 +45,7 @@ export class GenerateTaskOccurrencesUseCase {
     try {
       const timeContext = await this.userTimeContextPort.getUserTimeContext(identityId);
       return await this.transactionRunner.run(async ({ planRepository, occurrenceRepository }) => {
-        const plan = await planRepository!.findByIdForIdentity(identityId, planId);
+        const plan = await planRepository.findByIdForIdentity(identityId, planId);
         if (!plan) {
           return error('NOT_FOUND', `TaskPlan ${planId} not found`);
         }
@@ -66,7 +66,7 @@ export class GenerateTaskOccurrencesUseCase {
           await occurrenceRepository.saveMany(occurrences);
           // 补齐不改计划本身：只发布 task:occurrence-generated 事件（触发日程投影），
           // 不重写计划行。否则未推进版本的计划保存会命中乐观锁冲突（issue #1360 发现 06）。
-          await planRepository!.publishPendingEvents(plan);
+          await planRepository.publishPendingEvents(plan);
         }
 
         return ok(occurrences.map((occurrence) => occurrence.toClientDTOAt(timeContext)));

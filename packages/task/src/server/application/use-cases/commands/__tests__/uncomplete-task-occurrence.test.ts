@@ -1,3 +1,4 @@
+import type { ITaskPlanRepository } from '../../../../domain/repositories/i-task-plan-repository';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@memoflow/test-utils/helpers/result-matchers';
 import { createMockRepo } from '@memoflow/test-utils/mocks';
@@ -17,7 +18,12 @@ describe('UncompleteTaskOccurrenceUseCase', () => {
     });
     useCase = new UncompleteTaskOccurrenceUseCase(
       occurrenceRepository,
-      createInlineTaskWriteTransactionRunner({ occurrenceRepository }),
+      createInlineTaskWriteTransactionRunner({
+        planRepository: createMockRepo<ITaskPlanRepository>({
+          findByIdForIdentity: vi.fn().mockResolvedValue(null),
+        }),
+        occurrenceRepository: occurrenceRepository,
+      }),
       TASK_TEST_OCCURRENCE_PROJECTION,
     );
   });

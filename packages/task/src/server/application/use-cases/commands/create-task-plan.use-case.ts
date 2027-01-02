@@ -81,24 +81,35 @@ export class CreateTaskPlanUseCase {
         request.identityId,
       );
       timeContext = resolvedTimeContext;
+      // Idempotent replay is independent of the current Goal configuration.
+      if (request.id) {
+        const replay = await this.replayExisting(
+          request.identityId,
+          request.id,
+          this.planRepository,
+          this.occurrenceRepository,
+          resolvedTimeContext,
+        );
+        if (replay) return replay;
+      }
+      const invalidProgress = await validateTaskGoalProgress(
+        request.identityId,
+        request.goalBinding,
+        this.goalReadPort,
+      );
+      if (invalidProgress) return invalidProgress;
       return await this.transactionRunner.run(async ({ planRepository, occurrenceRepository }) => {
         if (request.id) {
           const replay = await this.replayExisting(
             request.identityId,
             request.id,
-            planRepository!,
+            planRepository,
             occurrenceRepository,
             resolvedTimeContext,
           );
           if (replay) return replay;
         }
 
-        const invalidProgress = await validateTaskGoalProgress(
-          request.identityId,
-          request.goalBinding,
-          this.goalReadPort,
-        );
-        if (invalidProgress) return invalidProgress;
         const binding = request.goalBinding
           ? TaskGoalBinding.create(request.goalBinding).toDTO()
           : null;
@@ -142,9 +153,9 @@ export class CreateTaskPlanUseCase {
             ? this.generationService.generateOccurrences(plan, resolvedTimeContext)
             : [];
 
-        await planRepository!.save(plan);
+        await planRepository.save(plan);
         if (request.labelIds !== undefined) {
-          const labels = await planRepository!.replaceLabels(
+          const labels = await planRepository.replaceLabels(
             request.identityId,
             String(plan.id),
             request.labelIds,

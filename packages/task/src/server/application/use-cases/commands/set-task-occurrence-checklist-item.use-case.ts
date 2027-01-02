@@ -6,14 +6,17 @@ import type { Result } from '@memoflow/transport-contracts/result';
 import { error, ok } from '@memoflow/transport-contracts/result';
 import type { ITaskOccurrenceRepository } from '../../../domain/repositories/i-task-occurrence-repository';
 import type { TaskOccurrenceProjectionService } from '../../services/task-occurrence-projection.service';
-import type { TaskWriteRepositories, TaskWriteTransactionRunner } from './task-write-support';
+import type {
+  TaskOccurrenceWriteRepositories,
+  TaskWriteTransactionRunner,
+} from './task-write-support';
 import type { TimeContext } from '@memoflow/time';
 
 /** Owner command for one occurrence checklist snapshot item. */
 export class SetTaskOccurrenceChecklistItemUseCase {
   constructor(
     private readonly occurrenceRepository: ITaskOccurrenceRepository,
-    private readonly transactionRunner: TaskWriteTransactionRunner,
+    private readonly transactionRunner: TaskWriteTransactionRunner<TaskOccurrenceWriteRepositories>,
     private readonly projection: TaskOccurrenceProjectionService,
   ) {
     if (!transactionRunner) {
@@ -35,7 +38,7 @@ export class SetTaskOccurrenceChecklistItemUseCase {
   }
 
   private async executeInTransaction(
-    repositories: TaskWriteRepositories,
+    repositories: TaskOccurrenceWriteRepositories,
     id: string,
     identityId: string,
     timeContext: TimeContext,

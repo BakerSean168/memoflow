@@ -50,7 +50,7 @@ export class PauseTaskPlanUseCase {
     try {
       const timeContext = await this.userTimeContextPort.getUserTimeContext(identityId);
       return await this.transactionRunner.run(async ({ planRepository, occurrenceRepository }) => {
-        const plan = await planRepository!.findByIdForIdentity(identityId, id);
+        const plan = await planRepository.findByIdForIdentity(identityId, id);
         if (!plan) {
           return error('NOT_FOUND', `TaskPlan ${id} not found`);
         }
@@ -61,9 +61,9 @@ export class PauseTaskPlanUseCase {
         );
 
         plan.pause();
-        await planRepository!.save(plan);
+        await planRepository.save(plan);
         if (hasFiniteRecurrence(plan.schedule)) {
-          await planRepository!.savePauseWindow(identityId, id, {
+          await planRepository.savePauseWindow(identityId, id, {
             id: generateUUID(),
             from: effectiveFromDate,
             resume: null,

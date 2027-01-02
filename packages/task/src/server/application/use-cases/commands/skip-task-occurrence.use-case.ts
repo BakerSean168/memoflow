@@ -39,7 +39,7 @@ export class SkipTaskOccurrenceUseCase {
         if (!occurrence) return error('NOT_FOUND', `TaskOccurrence ${id} not found`);
         if (!occurrence.canSkip())
           return error('VALIDATION_ERROR', 'Cannot skip this task occurrence');
-        const plan = await repositories.planRepository?.findByIdForIdentity(
+        const plan = await repositories.planRepository.findByIdForIdentity(
           identityId,
           String(occurrence.planId),
         );

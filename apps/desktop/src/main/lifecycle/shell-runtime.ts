@@ -343,7 +343,9 @@ export async function initializeShellRuntime(
         if (descriptor?.profileId !== profilePaths.profileId) return;
         await cloudConnectionManager.restore(descriptor);
       },
-      getMainRuntime: deps.getMainRuntime,
+      profile: profileRuntimeManager,
+      getExternalEditor: () => deps.getMainRuntime()?.externalEditor,
+      getNotificationRenderer: () => deps.getMainRuntime()?.notification,
       maintenanceChecks,
       active,
     });

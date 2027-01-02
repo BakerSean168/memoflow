@@ -93,7 +93,7 @@ export class CompleteTaskOccurrenceUseCase {
       return error('VALIDATION_ERROR', 'Cannot complete this task occurrence');
     }
 
-    const plan = await repositories.planRepository!.findByIdForIdentity(
+    const plan = await repositories.planRepository.findByIdForIdentity(
       identityId,
       String(occurrence.planId),
     );

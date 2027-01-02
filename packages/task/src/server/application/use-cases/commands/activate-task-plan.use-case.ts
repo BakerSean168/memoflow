@@ -52,7 +52,7 @@ export class ActivateTaskPlanUseCase {
     try {
       const timeContext = await this.userTimeContextPort.getUserTimeContext(identityId);
       return await this.transactionRunner.run(async ({ planRepository, occurrenceRepository }) => {
-        const plan = await planRepository!.findByIdForIdentity(identityId, id);
+        const plan = await planRepository.findByIdForIdentity(identityId, id);
         if (!plan) {
           return error('NOT_FOUND', `TaskPlan ${id} not found`);
         }
@@ -61,12 +61,12 @@ export class ActivateTaskPlanUseCase {
         const now = Date.now();
         const today = createTimeFacade({ context: timeContext }).calendar.toYmd(now);
         const pauses = hasFiniteRecurrence(plan.schedule)
-          ? await planRepository!.findPauseWindows(identityId, id)
+          ? await planRepository.findPauseWindows(identityId, id)
           : [];
         for (const pause of pauses) {
           if (pause.resume !== null) continue;
           pause.resume = today < pause.from ? pause.from : today;
-          await planRepository!.savePauseWindow(identityId, id, pause);
+          await planRepository.savePauseWindow(identityId, id, pause);
         }
 
         // Existing occurrences are independent facts; pass them explicitly to materialization.
@@ -88,7 +88,7 @@ export class ActivateTaskPlanUseCase {
           occurrencesGenerated = occurrences.length;
         }
 
-        await planRepository!.save(plan);
+        await planRepository.save(plan);
 
         // The pause may cover the end of the schedule. Do not wait for
         // a future completion command that can no longer happen.
@@ -103,9 +103,7 @@ export class ActivateTaskPlanUseCase {
             cause.id,
             timeContext,
           ));
-        const effective = changed
-          ? await planRepository!.findByIdForIdentity(identityId, id)
-          : plan;
+        const effective = changed ? await planRepository.findByIdForIdentity(identityId, id) : plan;
         return ok({
           plan: effective!.toClientDTOAt(timeContext),
           occurrencesGenerated,

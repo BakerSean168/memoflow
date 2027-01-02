@@ -70,7 +70,12 @@ describe('Instance maintenance use-cases', () => {
 
       const result = await new MarkTaskOccurrenceMissedUseCase(
         instanceRepo,
-        createInlineTaskWriteTransactionRunner({ occurrenceRepository: instanceRepo }),
+        createInlineTaskWriteTransactionRunner({
+          planRepository: createMockRepo<ITaskPlanRepository>({
+            findByIdForIdentity: vi.fn().mockResolvedValue(null),
+          }),
+          occurrenceRepository: instanceRepo,
+        }),
         TASK_TEST_OCCURRENCE_PROJECTION,
       ).execute('i-1', 'identity-1', { reason: 'No completion evidence' });
 
