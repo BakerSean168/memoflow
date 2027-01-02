@@ -44,15 +44,18 @@ const { t } = useI18n();
     class="rounded-xl border-transparent bg-[hsl(var(--surface-raised)/0.56)] shadow-[inset_0_0_0_1px_hsl(var(--border-subtle)/0.72),inset_0_1px_0_hsl(var(--foreground)/0.02)]"
     data-testid="goal-progress-widget"
   >
-    <CardHeader class="flex flex-row items-center justify-between px-3 pb-2 pt-3">
-      <CardTitle class="flex items-center gap-2 text-[13px] font-semibold text-foreground">
-        <Target class="h-3.5 w-3.5 text-[hsl(var(--foreground-subtle))]" />
-        {{ t('goal.homeProgress.title') }}
+    <!-- 与 RoutineUpcomingWidget 一致：标题可截断、右侧「查看全部」不换行，窄屏不撑宽卡片。 -->
+    <CardHeader class="flex min-w-0 flex-row items-center justify-between gap-2 px-3 pb-2 pt-3">
+      <CardTitle
+        class="flex min-w-0 items-center gap-2 truncate text-[13px] font-semibold text-foreground"
+      >
+        <Target class="h-3.5 w-3.5 shrink-0 text-[hsl(var(--foreground-subtle))]" />
+        <span class="truncate">{{ t('goal.homeProgress.title') }}</span>
       </CardTitle>
       <Button
         variant="ghost"
         size="sm"
-        class="h-6 rounded-md px-1.5 text-[11px] text-[hsl(var(--foreground-subtle))] hover:bg-[hsl(var(--hover))] hover:text-foreground"
+        class="h-6 shrink-0 whitespace-nowrap rounded-md px-1.5 text-[11px] text-[hsl(var(--foreground-subtle))] hover:bg-[hsl(var(--hover))] hover:text-foreground"
         @click="$emit('view-all')"
       >
         {{ t('goal.homeProgress.viewAll') }}
@@ -81,12 +84,12 @@ const { t } = useI18n();
             :data-goal-id="goal.id"
             @click="$emit('select', goal.id)"
           >
-            <div class="flex items-center justify-between">
+            <div class="flex min-w-0 items-center justify-between gap-2">
               <span class="text-xs text-foreground font-medium truncate max-w-[60%]">
                 {{ goal.name }}
               </span>
               <span
-                class="text-[11px] text-muted-foreground font-mono"
+                class="shrink-0 whitespace-nowrap text-[11px] text-muted-foreground font-mono"
                 data-testid="goal-progress-value"
                 ><AnimatedNumber :value="goal.progress" suffix="%"
               /></span>
