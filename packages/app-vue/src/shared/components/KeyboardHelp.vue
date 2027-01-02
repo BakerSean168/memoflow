@@ -12,7 +12,10 @@ import { keyboard } from '../keyboard/runtime';
 </script>
 <template>
   <Dialog v-model:open="keyboard.helpOpen.value">
-    <DialogContent class="max-h-[80vh] max-w-2xl overflow-y-auto" data-testid="keyboard-help">
+    <DialogContent
+      class="max-h-[80vh] max-w-2xl overflow-y-auto scrollbar-gutter-stable"
+      data-testid="keyboard-help"
+    >
       <DialogHeader
         ><DialogTitle>快捷键</DialogTitle
         ><DialogDescription

@@ -1,5 +1,8 @@
 <template>
-  <main class="h-full overflow-auto bg-background" data-testid="knowledge-connection-workspace">
+  <main
+    class="h-full overflow-auto scrollbar-gutter-stable bg-background"
+    data-testid="knowledge-connection-workspace"
+  >
     <div class="mx-auto w-full max-w-3xl space-y-8 px-5 py-7 sm:px-8 sm:py-10">
       <header class="space-y-2">
         <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">

@@ -148,7 +148,7 @@ onScopeDispose(() => {
 <template>
   <section class="flex min-h-0 flex-col" :aria-label="t('repository.hub.title')">
     <CapsulePreviewHeader :title="t('repository.hub.title')" />
-    <div class="min-h-32 flex-1 overflow-y-auto">
+    <div class="min-h-32 flex-1 overflow-y-auto scrollbar-gutter-stable">
       <CapsulePreviewState
         v-if="error"
         kind="error"

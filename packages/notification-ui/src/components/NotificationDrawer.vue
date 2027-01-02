@@ -31,7 +31,7 @@
         </div>
       </SheetHeader>
 
-      <div class="flex-1 overflow-y-auto py-4">
+      <div class="flex-1 overflow-y-auto scrollbar-gutter-stable py-4">
         <slot />
       </div>
 

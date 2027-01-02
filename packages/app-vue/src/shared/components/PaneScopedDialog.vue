@@ -101,7 +101,7 @@ const heightClass = computed(() =>
         <slot name="status" />
       </div>
       <div
-        class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 @2xl/panel:px-5"
+        class="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable overscroll-contain px-4 py-4 @2xl/panel:px-5"
         data-scroll-host="pane-dialog"
       >
         <slot />

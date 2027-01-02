@@ -389,7 +389,7 @@ onBeforeUnmount(() => {
 
       <div
         v-if="quoteDraft"
-        class="absolute inset-0 z-20 flex min-h-0 flex-col gap-3 overflow-y-auto bg-background p-4"
+        class="absolute inset-0 z-20 flex min-h-0 flex-col gap-3 overflow-y-auto scrollbar-gutter-stable bg-background p-4"
         role="dialog"
         aria-modal="true"
         :aria-label="t('shell.webPanel.quote.title')"
@@ -421,7 +421,7 @@ onBeforeUnmount(() => {
             {{ t('shell.webPanel.quote.preview') }}
           </p>
           <blockquote
-            class="max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted/40 p-3 text-xs leading-5"
+            class="max-h-48 overflow-y-auto scrollbar-gutter-stable whitespace-pre-wrap break-words rounded-md bg-muted/40 p-3 text-xs leading-5"
             data-testid="web-panel-quote-preview"
           >
             {{ quoteDraft.selection }}

@@ -432,7 +432,7 @@ watch([newPassword, confirmNewPassword], () => {
           }
         : undefined
     "
-    class="flex min-h-screen flex-col items-center justify-center overflow-x-hidden overflow-y-auto bg-neutral-950 px-4 py-16 text-white"
+    class="flex min-h-screen flex-col items-center justify-center overflow-x-hidden overflow-y-auto scrollbar-gutter-stable bg-neutral-950 px-4 py-16 text-white"
   >
     <div
       role="group"

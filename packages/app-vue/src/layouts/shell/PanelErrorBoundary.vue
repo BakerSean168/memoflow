@@ -125,7 +125,7 @@ defineExpose({
             {{ t('common.viewErrorDetails') }}
           </summary>
           <pre
-            class="mt-2 max-h-40 overflow-auto rounded-md bg-muted p-3 text-xs text-muted-foreground"
+            class="mt-2 max-h-40 overflow-auto scrollbar-gutter-stable rounded-md bg-muted p-3 text-xs text-muted-foreground"
             >{{ error.stack }}</pre>
         </details>
       </div>

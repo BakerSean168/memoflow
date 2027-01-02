@@ -330,7 +330,7 @@ function focusNickname(event: Event): void {
           />
         </div>
         <div
-          class="min-h-0 flex-1 overflow-y-auto px-4 pb-6 sm:px-6"
+          class="min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable px-4 pb-6 sm:px-6"
           data-testid="profile-editor-scroll"
         >
           <div class="flex flex-col gap-4">

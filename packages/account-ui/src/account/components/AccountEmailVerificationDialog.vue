@@ -152,7 +152,7 @@ function handleOpenChange(next: boolean) {
 <template>
   <Dialog :open="open" @update:open="handleOpenChange">
     <DialogContent
-      class="max-h-dvh overflow-y-auto sm:max-w-md"
+      class="max-h-dvh overflow-y-auto scrollbar-gutter-stable sm:max-w-md"
       data-testid="account-email-verification-dialog"
       @interact-outside.prevent
     >

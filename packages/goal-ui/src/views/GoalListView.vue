@@ -83,7 +83,7 @@
           </AlertDialogDescription>
         </AlertDialogHeader>
         <ul
-          class="flex max-h-64 flex-col gap-2 overflow-y-auto"
+          class="flex max-h-64 flex-col gap-2 overflow-y-auto scrollbar-gutter-stable"
           data-testid="goal-delete-conflict-list"
         >
           <li

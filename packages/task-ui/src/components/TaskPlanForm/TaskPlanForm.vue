@@ -53,7 +53,7 @@
             </PopoverTrigger>
             <PopoverContent
               align="start"
-              class="max-h-[70vh] w-[440px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl p-3"
+              class="max-h-[70vh] w-[440px] max-w-[calc(100vw-2rem)] overflow-y-auto scrollbar-gutter-stable rounded-xl p-3"
               data-testid="task-schedule-popover"
             >
               <TimeConfigSection
@@ -81,7 +81,7 @@
             </PopoverTrigger>
             <PopoverContent
               align="start"
-              class="max-h-[70vh] w-[460px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl p-3"
+              class="max-h-[70vh] w-[460px] max-w-[calc(100vw-2rem)] overflow-y-auto scrollbar-gutter-stable rounded-xl p-3"
               data-testid="task-recurrence-popover"
             >
               <RecurrenceSection
@@ -105,7 +105,7 @@
             </PopoverTrigger>
             <PopoverContent
               align="start"
-              class="max-h-[70vh] w-[500px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl p-3"
+              class="max-h-[70vh] w-[500px] max-w-[calc(100vw-2rem)] overflow-y-auto scrollbar-gutter-stable rounded-xl p-3"
               data-testid="task-goal-popover"
             >
               <KeyResultLinksSection
@@ -138,7 +138,7 @@
             </PopoverTrigger>
             <PopoverContent
               align="start"
-              class="max-h-[70vh] w-[560px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl p-3"
+              class="max-h-[70vh] w-[560px] max-w-[calc(100vw-2rem)] overflow-y-auto scrollbar-gutter-stable rounded-xl p-3"
               data-testid="task-reminder-popover"
             >
               <ReminderSection
