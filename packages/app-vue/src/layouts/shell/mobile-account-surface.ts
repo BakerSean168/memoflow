@@ -161,12 +161,10 @@ export function useMobileAccountSurface(): UseMobileAccountSurface {
     signingOut.value = true;
     try {
       await executeSignOut();
-    } catch (error) {
-      // 宿主执行失败时界面与身份保留，由用户重试；这里只展示失败提示。
-      lastSignOutError.value =
-        error instanceof Error && error.message
-          ? error.message
-          : t('account.logoutHandlerUnavailable');
+    } catch {
+      // 宿主执行失败时界面与身份保留，由用户重试。展示层不直接透出宿主原始
+      // error.message（失败契约 / 治理规则 UI_RAW_RESULT_MESSAGE），统一用本地化文案。
+      lastSignOutError.value = t('account.logoutHandlerUnavailable');
     } finally {
       signingOut.value = false;
     }
