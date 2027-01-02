@@ -68,6 +68,8 @@ const PACKAGE_SPECIFIC_SUBPATHS = {
   'task-ui': ['./host', './composables/*', './components/*', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   'schedule-ui': ['./host', './style.css'], // style.css: Vite library CSS consumed by the packaged Desktop renderer (see #894).
   schedule: ['./mobile'],
+  // Read-only local preference time query for the Capacitor host (#2007).
+  setting: ['./mobile'],
   'schedule-contracts': ['./*'],
   'setting-contracts': ['./*'],
   'cloud-auth-contracts': ['./*'],

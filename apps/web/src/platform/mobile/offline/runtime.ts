@@ -18,7 +18,6 @@ import {
   type TaskModuleInstance,
 } from '@memoflow/task/mobile';
 import type { IElectronDatabase, IElectronDatabaseTransaction } from '@memoflow/desktop-contracts';
-import { createTimeContext, type UserTimeContextPort } from '@memoflow/time';
 
 import { getCapacitorGlobal } from '../capacitor';
 import type { WebRuntime } from '../runtime';
@@ -37,6 +36,10 @@ import type { LocalRemindersRuntime } from './compose-local-reminders';
 import { OfflineResourceScope } from './offline-resource-scope';
 import { boundIdentity } from './offline-context';
 import { createOfflineTaskClient } from './offline-task-client';
+import {
+  createMobileTimeContextMonitor,
+  createMobileUserTimeContextPort,
+} from './mobile-time-context';
 
 /** Tables whose committed rows change the identity-scoped Label catalog (#1689 F1-b). */
 export const LABEL_WATCH_TABLES = ['labels', 'goal_labels', 'task_labels'] as const;
@@ -135,22 +138,6 @@ function log(message: string, details?: unknown): void {
 
 function warn(message: string, error: unknown): void {
   console.warn(`[mobile-task-offline] ${message}`, error);
-}
-
-function createTimeContextPort(): UserTimeContextPort {
-  let timeZone = 'UTC';
-  try {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (zone) timeZone = zone;
-  } catch {
-    // Fall back to UTC when the host does not expose an IANA zone.
-  }
-  const context = createTimeContext({ timeZone, weekStartsOn: 1 });
-  return {
-    async getUserTimeContext() {
-      return context;
-    },
-  };
 }
 
 function asElectronDatabase(db: PowerSyncDatabase): IElectronDatabase {
@@ -270,7 +257,14 @@ async function createOfflineRuntime(
 
   const factoryStartedAt = performance.now();
   const electronDb = asElectronDatabase(db);
-  const userTimeContextPort = createTimeContextPort();
+  let disposed = false;
+  const activeIdentity = boundIdentity(identityAtBoot, options.getIdentityId);
+  const identityScope = () => (disposed ? '' : activeIdentity());
+  resources.onClosing = () => {
+    disposed = true;
+  };
+  const userTimeContextPort = createMobileUserTimeContextPort(electronDb, identityScope);
+  const initialTimeContext = await userTimeContextPort.getUserTimeContext(identityAtBoot);
   let goal: Awaited<ReturnType<typeof composeGoal>> | undefined;
   const repositories = createTaskPowerSyncRepositories(electronDb, async (tx, identity, source) => {
     const { retractTaskContribution } = await import('./compose-task-goal');
@@ -293,7 +287,6 @@ async function createOfflineRuntime(
   await taskInstance.start();
   const taskFactoryMs = Math.round((performance.now() - factoryStartedAt) * 100) / 100;
 
-  let disposed = false;
   /** Session-invalid listeners registered by the host wiring. */
   const sessionInvalidListeners = new Set<MobileOfflineSessionInvalidListener>();
 
@@ -345,8 +338,6 @@ async function createOfflineRuntime(
   });
   let watchFirstFrameSettled = false;
 
-  const activeIdentity = boundIdentity(identityAtBoot, options.getIdentityId);
-  const identityScope = () => (disposed ? '' : activeIdentity());
   let routine: ReturnType<typeof composeRoutine> | undefined;
   let schedule: Awaited<ReturnType<typeof composeSchedule>> | undefined;
   let notification: Awaited<ReturnType<typeof composeNotification>> | undefined;
@@ -441,13 +432,18 @@ async function createOfflineRuntime(
   });
   const startWatch = (
     sql: string,
-    module: 'task' | 'goal' | 'schedule' | 'notification' | 'label' = 'task',
+    module: 'task' | 'goal' | 'schedule' | 'notification' | 'label' | 'time' = 'task',
+    parameters: unknown[] = [],
   ) => {
     const watching = (async () => {
       let first = true;
       try {
-        for await (const _frame of db.watch(sql, [], { signal: watchAbort.signal })) {
+        for await (const _frame of db.watch(sql, parameters, { signal: watchAbort.signal })) {
           if (watchAbort.signal.aborted) break;
+          if (module === 'time') {
+            void timeContextMonitor.refresh();
+            continue;
+          }
           if (module === 'task') markWatchFirstFrame();
           if (!first) {
             if (module === 'schedule' || sql.includes('FROM notification_preferences'))
@@ -704,10 +700,35 @@ async function createOfflineRuntime(
     }
   }
 
+  const timeContextMonitor = createMobileTimeContextMonitor({
+    initialContext: initialTimeContext,
+    port: userTimeContextPort,
+    getIdentityId: identityScope,
+    isActive: () => foreground && !disposed,
+    onError: (cause) => warn('time context refresh failed', cause),
+    async onChanged() {
+      invalidateTask('powersync');
+      invalidate('goal-home', 'powersync');
+      invalidate('routine-upcoming', 'powersync');
+      invalidate('schedule-calendar', 'powersync');
+      invalidate('notification', 'powersync');
+      goal?.scheduleDetailRefresh();
+      await localReminders?.wake();
+      await backgroundReminders?.update(!foreground);
+    },
+  });
+  resources.defer(() => timeContextMonitor.dispose());
+  startWatch(
+    "SELECT id, payload, revision FROM user_preference_records WHERE identity_id = ? AND namespace = 'regional'",
+    'time',
+    [identityAtBoot],
+  );
+
   const onForegroundChange = (isActive: boolean) => {
     const next = isActive;
     if (next === foreground) return;
     foreground = next;
+    if (next) void timeContextMonitor.refresh();
     void linkage?.setForeground(next);
     notificationHost?.presentation.setForeground(next);
     void backgroundReminders?.update(!next);
@@ -750,9 +771,14 @@ async function createOfflineRuntime(
     resources.defer(() => document.removeEventListener('visibilitychange', onVisibilityChange));
   }
   if (typeof window !== 'undefined') {
+    const onFocus = () => {
+      void timeContextMonitor.refresh();
+    };
+    window.addEventListener('focus', onFocus);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     resources.defer(() => {
+      window.removeEventListener('focus', onFocus);
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     });

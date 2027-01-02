@@ -64,13 +64,14 @@ describe('PauseTaskPlanUseCase', () => {
     expect(templateRepo.save).toHaveBeenCalledWith(plan);
   });
 
-  it('should return BAD_REQUEST when plan is not active', async () => {
+  it('should preserve the domain code when plan is not active', async () => {
     const plan = aLoadedTaskPlan({ status: TaskPlanStatus.Paused });
     vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(plan);
 
     const result = await useCase.execute(plan.id, plan.identityId);
 
-    expect(result).toBeErrorWithCode('BAD_REQUEST');
+    expect(result).toBeErrorWithCode('invalid_task_plan_state');
+    if (!result.ok) expect(result.error.failure?.category).toBe('conflict');
     expect(templateRepo.save).not.toHaveBeenCalled();
   });
 

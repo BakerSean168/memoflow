@@ -24,6 +24,8 @@ import type { RequestHandler } from 'express';
 import { TaskChannels, type IElectronModuleContext } from '@memoflow/desktop-contracts';
 import { TaskGoalBindingTrigger } from '@memoflow/task-contracts';
 import type { ExecutionContext, RequestContext } from '@memoflow/transport-contracts';
+import { fail, ResultErrorException } from '@memoflow/transport-contracts/result';
+import { mapTaskWriteErrorToResultError } from '../../application/use-cases/commands/task-write-support';
 import type { TaskApplicationPort } from '../../application';
 import { createTaskTransportHandlers } from '..';
 import { TaskPlanController } from '../task-plan.controller';
@@ -313,6 +315,44 @@ describe('task transport parity (Phase 4) — production registrations', () => {
     // Error DETAILS parity, not just ok flags.
     expect(badIpcResult.error?.details).toEqual(badHttpRes.body.error.details);
   }
+
+  it.each([
+    ['CONFLICT', 409],
+    ['SERVICE_UNAVAILABLE', 503],
+    ['duplicate_checklist_item_id', 422],
+    ['UNKNOWN_EXCEPTION', 500],
+  ] as const)(
+    'preserves %s write failure semantics through production HTTP and IPC registrations',
+    async (code, status) => {
+      const cause = new Error('private SQL diagnostics');
+      const input =
+        code === 'UNKNOWN_EXCEPTION'
+          ? cause
+          : new ResultErrorException(
+              'Public write failure',
+              code,
+              [{ field: 'name', code: 'invalid', message: 'Invalid name' }],
+              { planId: TEMPLATE_ID },
+              undefined,
+              cause,
+            );
+      const failure = mapTaskWriteErrorToResultError(input, 'Failed to create task plan');
+      const port = createPortStub();
+      vi.mocked(port.createTaskPlan).mockResolvedValue(fail(failure));
+      const http = buildHttp(port);
+      const ipc = await buildIpc(port);
+      const response = createRes();
+      await http.get('plan POST /')!(makeReq({ body: validCreateTemplate }), response);
+      const ipcResult = await ipc.get(TaskChannels.PLAN_CREATE)!(
+        { sender: {}, senderFrame: {} },
+        validCreateTemplate,
+      );
+      expect(response.statusCode).toBe(status);
+      expect(response.body.error.code).toBe(code === 'UNKNOWN_EXCEPTION' ? 'INTERNAL_ERROR' : code);
+      expect(ipcResult.error).toEqual(response.body.error);
+      expect(JSON.stringify([response.body, ipcResult])).not.toContain('private SQL');
+    },
+  );
 
   describe('task plan mutations', () => {
     it.each<[string, RowSpec]>([

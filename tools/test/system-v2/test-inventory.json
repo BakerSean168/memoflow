@@ -3090,6 +3090,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/web/src/platform/mobile/offline/mobile-time-context.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/web/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/web/src/platform/mobile/offline/offline-goal-client.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -11235,6 +11243,17 @@
       ]
     },
     {
+      "path": "packages/task/src/server/application/use-cases/commands/__tests__/task-write-support.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "packages/task/vitest.config.ts"
+      ],
+      "measurementCollectors": [
+        "packages/task/vitest.config.ts",
+        "packages/task/vitest.use-cases.config.ts"
+      ]
+    },
+    {
       "path": "packages/task/src/server/application/use-cases/commands/__tests__/uncomplete-task-occurrence.test.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13143,7 +13162,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 84
+      "fileCount": 85
     },
     {
       "id": "packages/task/vitest.mappers.config.ts",
@@ -13157,7 +13176,7 @@
       "type": "measurement",
       "suite": "coverage",
       "runner": "vitest",
-      "fileCount": 25
+      "fileCount": 26
     },
     {
       "id": "apps/desktop/vitest.ipc.config.ts",
@@ -13509,7 +13528,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 49
+      "fileCount": 50
     },
     {
       "id": "packages/account-client/vitest.config.ts",
@@ -13943,7 +13962,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 84
+      "fileCount": 85
     },
     {
       "id": "packages/time/vitest.config.ts",
@@ -14540,6 +14559,7 @@
       "packages/task/src/server/application/use-cases/commands/__tests__/skip-task-occurrence.test.ts",
       "packages/task/src/server/application/use-cases/commands/__tests__/start-task-occurrence.test.ts",
       "packages/task/src/server/application/use-cases/commands/__tests__/task-plan-outcome-transaction.test.ts",
+      "packages/task/src/server/application/use-cases/commands/__tests__/task-write-support.spec.ts",
       "packages/task/src/server/application/use-cases/commands/__tests__/uncomplete-task-occurrence.test.ts",
       "packages/task/src/server/application/use-cases/commands/__tests__/update-task-plan.test.ts",
       "packages/task/src/server/application/use-cases/queries/__tests__/get-task-dashboard.test.ts",
@@ -14603,7 +14623,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1201,
+    "unit": 1203,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 14,
