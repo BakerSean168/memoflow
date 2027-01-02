@@ -32,7 +32,12 @@ import {
   type MobileUpdateFailure,
 } from './mobile-update-state';
 
-/** Native bridge over `MobileUpdatePlugin` (Android). */
+/**
+ * Native bridge for the Android self-update. The Android shell backs this with
+ * the open-source `cordova-plugin-apkupdater` plugin's `window.ApkUpdater`
+ * global (adapted in apps/web/src/platform/mobile/update/native.ts); there is
+ * no bespoke native plugin anymore.
+ */
 export interface MobileUpdateBridge {
   /** The installed app version (`versionName`) or `null` when unknown. */
   getAppVersion(): Promise<string | null>;
