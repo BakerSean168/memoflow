@@ -19,21 +19,34 @@ function fixture() {
     pairing: { dispose: disposePairing },
   } as unknown as T3ProfileConnection;
   const open = vi.fn<typeof openDesktopT3>().mockResolvedValue(connection);
-  const supervisor = new T3SessionSupervisor({
-    active: () => active,
-    generation: () => 1,
-    signingOut: () => false,
-    remoteAccessEnabled: () => false,
-  }, open);
-  return { supervisor, open, connection, close, disposePairing,
-    deactivate: () => { active = null; }, active: () => active! };
+  const supervisor = new T3SessionSupervisor(
+    {
+      active: () => active,
+      generation: () => 1,
+      signingOut: () => false,
+      remoteAccessEnabled: () => false,
+    },
+    open,
+  );
+  return {
+    supervisor,
+    open,
+    connection,
+    close,
+    disposePairing,
+    deactivate: () => {
+      active = null;
+    },
+    active: () => active!,
+  };
 }
 
 describe('standalone Profile services', () => {
   it('shares startup and revokes pairing before closing the owned connection', async () => {
     const f = fixture();
     const [first, second] = await Promise.all([
-      f.supervisor.openT3Session('test-profile'), f.supervisor.openT3Session('test-profile'),
+      f.supervisor.openT3Session('test-profile'),
+      f.supervisor.openT3Session('test-profile'),
     ]);
     expect(first).toBe(second);
     expect(f.open).toHaveBeenCalledOnce();
@@ -64,17 +77,23 @@ describe('standalone Profile services', () => {
       if (profileId !== 'test-profile' || generation !== 1) throw new Error('stale Profile');
       return f.active();
     });
-    const pairing = new MobilePairingService({
-      requireActiveProfile,
-      runExclusive: (work) => work(),
-    }, f.supervisor, { get: () => false, set: vi.fn() });
+    const pairing = new MobilePairingService(
+      {
+        requireActiveProfile,
+        runExclusive: (work) => work(),
+      },
+      f.supervisor,
+      { get: () => false, set: vi.fn() },
+    );
     await expect(pairing.createMobilePairingInvite('test-profile', 2)).rejects.toThrow('stale');
     await expect(pairing.createMobilePairingInvite('test-profile', 1)).rejects.toMatchObject({
       code: 'REMOTE_ACCESS_DISABLED',
     });
     expect(f.open).not.toHaveBeenCalled();
     expect(pairing.getMobilePairingStatus('test-profile', 1)).toEqual({
-      profileId: 'test-profile', remoteAccessEnabled: false, lanBaseUrls: [],
+      profileId: 'test-profile',
+      remoteAccessEnabled: false,
+      lanBaseUrls: [],
     });
   });
 });
