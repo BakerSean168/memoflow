@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@powersync/capacitor', () => ({
   PowerSyncDatabase: class {
+    async getOptional() {
+      return null;
+    }
     init = mocks.init;
     close = mocks.close;
   },

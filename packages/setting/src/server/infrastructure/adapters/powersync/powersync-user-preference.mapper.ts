@@ -4,7 +4,7 @@ import {
   parsePreferenceNamespacePayload,
 } from '@memoflow/setting-contracts';
 import { decodeIsoInstant, encodeIsoInstant } from '@memoflow/time';
-import { UserPreferenceDocument } from '../../../preferences';
+import { UserPreferenceDocument } from '../../../preferences/user-preference-document';
 
 export interface PowerSyncUserPreferenceRow {
   id: string;

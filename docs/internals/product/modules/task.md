@@ -31,6 +31,12 @@ Task 负责 **Action + Execution**。
 - 当前 UI 仍是 Today / Upcoming / Plans；
 - Prisma / PowerSync 双端 persistence。
 
+Task 写入边界保留已结构化公共错误的 `code/details/context/failure`，由 HTTP/IPC
+适配器投影相同业务语义。未知异常返回稳定的 `INTERNAL_ERROR` 和操作级提示；
+内部 `cause/stack` 仅供诊断，不进入传输响应。乐观并发冲突显式映射为 `CONFLICT`。
+已有 Task 领域错误码通过应用层 failure registry 分类为不存在、状态冲突、输入校验或内部失败，
+HTTP 分别使用 404、409、422、500；IPC 携带相同 failure 分类，保留具体领域码。
+
 ## 2.1 2026-09-29 Product vNext target
 
 当前实现之上的收敛目标：

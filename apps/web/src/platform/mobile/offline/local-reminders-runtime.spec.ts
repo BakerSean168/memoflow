@@ -3,6 +3,7 @@ import { createWallClockTrigger } from '@memoflow/routine/mobile';
 import { buildIdempotencyKeyString } from '@memoflow/reliable-messaging-contracts';
 import { createPowerSyncSqliteFixture } from '@memoflow/test-utils/helpers/powersync-sqlite';
 import { derivePrefixedId } from '@memoflow/utils/shared';
+import { createDefaultPreferenceNamespace } from '@memoflow/setting-contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type MobileNotificationHost } from '../notifications/delivery';
 import type {
@@ -505,8 +506,10 @@ async function createHarness(options: HarnessOptions = {}) {
       });
       appStateListener?.({ isActive });
     },
-    emitWatch: () => {
-      for (const listener of watchListeners) listener.emit();
+    emitWatch: (sqlIncludes = '') => {
+      for (const listener of watchListeners) {
+        if (listener.sql.includes(sqlIncludes)) listener.emit();
+      }
     },
     notificationRows: () =>
       fixture.sql
@@ -550,6 +553,70 @@ async function flushAsync(rounds = 8) {
 }
 
 describe('mobile local reminders runtime wiring (#1689 F5-d)', () => {
+  it('uses local regional preferences for Task writes and refreshes all time-dependent reads after changes', async () => {
+    const options = Intl.DateTimeFormat().resolvedOptions();
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      ...options,
+      timeZone: 'UTC',
+    });
+    const h = await createHarness({ initialTime: Date.parse('2026-12-26T16:30:00Z') });
+    try {
+      seedAccount(h.fixture.sql, OWNER_A);
+      const regional = {
+        ...createDefaultPreferenceNamespace('regional'),
+        timeZone: 'Asia/Tokyo',
+        weekStartsOn: 0,
+      };
+      h.fixture.sql
+        .prepare(
+          "INSERT INTO user_preference_records (id, identity_id, namespace, payload, revision, created_at, updated_at) VALUES (?, ?, 'regional', ?, 1, ?, ?)",
+        )
+        .run(
+          'pref',
+          OWNER_A,
+          JSON.stringify(regional),
+          '2026-12-26T00:00:00Z',
+          '2026-12-26T00:00:00Z',
+        );
+      const runtime = await h.boot();
+      const request = {
+        name: 'Tokyo tomorrow',
+        schedule: { kind: 'OneTime', date: '2026-12-27', timing: { kind: 'At', time: '09:00' } },
+        importance: 'Moderate',
+      } as const;
+      const first = await runtime.taskClient.createPlan(request as never);
+      expect(first.ok && first.data.todayOccurrenceCreated).toBe(true);
+      await flushAsync();
+      h.invalidate.mockClear();
+      h.fixture.sql
+        .prepare(
+          'UPDATE user_preference_records SET payload = ?, revision = revision + 1 WHERE id = ?',
+        )
+        .run(JSON.stringify({ ...regional, timeZone: 'UTC' }), 'pref');
+      h.emitWatch('FROM user_preference_records');
+      await flushAsync();
+      for (const target of [
+        'task-plan',
+        'task-occurrence',
+        'goal-home',
+        'routine-upcoming',
+        'schedule-calendar',
+        'notification',
+      ]) {
+        expect(h.invalidate).toHaveBeenCalledWith(
+          expect.objectContaining({ target, identityScope: OWNER_A }),
+        );
+      }
+      const second = await runtime.taskClient.createPlan({
+        ...request,
+        name: 'UTC tomorrow',
+      } as never);
+      expect(second.ok && second.data.todayOccurrenceCreated).toBe(false);
+    } finally {
+      await h.cleanup();
+    }
+  });
+
   it('closes the database exactly once when module disposal fails', async () => {
     const h = await createHarness({ failTaskDispose: true });
     try {

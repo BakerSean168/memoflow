@@ -435,7 +435,20 @@ Prisma DateTime → codec.fromJsDate → Instant → 领域
 
 ---
 
-## 13. 相关
+## 13. 移动端离线时间上下文
+
+Capacitor 宿主通过 `@memoflow/setting/mobile` 的只读 PowerSync 查询提供
+`UserTimeContextPort`。每次按当前身份读取本地 `regional` 偏好，不缓存启动时的设备时区。
+缺失偏好行使用 canonical 默认值（跟随系统、周一起始）；只有设备无法提供有效 IANA 时区时
+回退 UTC。数据库故障和损坏偏好继续报告错误，不用默认值掩盖。读取前后都校验活动身份，
+旧身份的异步结果不会进入新会话。
+
+本地区域偏好的 watch、回到前台及窗口 focus 会重新检查时间上下文；前台每 30 秒补查设备时区，
+后台不轮询读取。时区或周起始日变化时刷新 Task、Goal、Routine、Schedule 和 Notification
+读模型及 Goal 详情，并唤醒本地提醒重新计算。关闭运行时会停止轮询并等待正在执行的刷新，
+再释放依赖资源。Routine 自己显式存储的触发时区仍由 Routine 契约解释。
+
+## 14. 相关
 
 - [ADR-037](./decisions/ADR-037-product-time-system.md)
 - [Dual Registry](./governance/dual-registry.md)

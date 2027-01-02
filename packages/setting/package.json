@@ -24,6 +24,11 @@
       "@memoflow/source": "./src/electron/index.ts",
       "types": "./dist/electron/index.d.ts",
       "import": "./dist/electron/index.js"
+    },
+    "./mobile": {
+      "@memoflow/source": "./src/mobile/index.ts",
+      "types": "./dist/mobile/index.d.ts",
+      "import": "./dist/mobile/index.js"
     }
   },
   "scripts": {},

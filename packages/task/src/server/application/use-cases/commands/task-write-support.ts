@@ -5,7 +5,6 @@ import {
   fail,
   ok,
   type Result,
-  ResultErrorException,
   type ResultError,
 } from '@memoflow/transport-contracts/result';
 import type { TaskPlan } from '../../../domain/aggregates/task-plan';
@@ -16,6 +15,7 @@ import {
 } from '../../../domain/repositories/i-task-plan-repository';
 import { mapInfraErrorToFailure } from '@memoflow/utils/errors';
 import { OptimisticConcurrencyError } from '../../../domain/errors/optimistic-concurrency.error';
+import { taskWriteFailureFor } from './task-write-failures';
 
 export interface TaskWriteRepositories {
   /** 完整事务（complete 等）需要模板读取；仅实例操作（uncomplete）可省略。 */
@@ -57,14 +57,12 @@ export function mapTaskWriteErrorToResultError(
       cause: error,
     };
   }
-  if (error instanceof ResultErrorException) {
-    const ctx = (error as { context?: Record<string, unknown> }).context;
-    const cause = (error as { cause?: unknown }).cause ?? error;
-    return { code: 'BAD_REQUEST', message: error.message, context: ctx, cause };
-  }
-
   const mapped = mapInfraErrorToFailure(error, fallbackMessage);
-  return { ...mapped.publicError, cause: mapped.diagnostic?.cause };
+  return {
+    ...mapped.publicError,
+    failure: mapped.publicError.failure ?? taskWriteFailureFor(mapped.publicError.code),
+    cause: mapped.diagnostic?.cause,
+  };
 }
 
 /** Finish potentially slow cross-module reads before opening the write

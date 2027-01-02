@@ -7,7 +7,7 @@ import type {
   PreferenceResetManyResult,
   PreferenceResetRequest,
 } from '../../../preferences';
-import { UserPreferenceDocument } from '../../../preferences';
+import { UserPreferenceDocument } from '../../../preferences/user-preference-document';
 import {
   PowerSyncUserPreferenceMapper,
   type PowerSyncUserPreferenceRow,

@@ -147,7 +147,7 @@ describe('Instance maintenance use-cases', () => {
       expect(templateRepo.save).not.toHaveBeenCalled();
     });
 
-    it('returns BAD_REQUEST when the plan cannot generate occurrences in its current state', async () => {
+    it('preserves the domain code when the plan cannot generate occurrences in its current state', async () => {
       const plan = aLoadedTaskPlan({ status: TaskPlanStatus.Paused });
       vi.mocked(templateRepo.findByIdForIdentity).mockResolvedValue(plan);
       mockGenerateOccurrences.mockImplementation(() => {
@@ -160,7 +160,8 @@ describe('Instance maintenance use-cases', () => {
         toDate: 20,
       });
 
-      expect(result).toBeErrorWithCode('BAD_REQUEST');
+      expect(result).toBeErrorWithCode('invalid_task_plan_state');
+      if (!result.ok) expect(result.error.failure?.category).toBe('conflict');
       expect(instanceRepo.saveMany).not.toHaveBeenCalled();
     });
 

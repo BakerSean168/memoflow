@@ -193,6 +193,7 @@
       "@memoflow/setting-ui/sections": ["packages/setting-ui/src/sections.ts"],
       "@memoflow/setting/api": ["packages/setting/src/api/index.ts"],
       "@memoflow/setting/electron": ["packages/setting/src/electron/index.ts"],
+      "@memoflow/setting/mobile": ["packages/setting/src/mobile/index.ts"],
       "@memoflow/shared-primitives": ["packages/shared-primitives/src/index.ts"],
       "@memoflow/shared-primitives/*": ["packages/shared-primitives/src/*.ts"],
       "@memoflow/task": ["packages/task/src/index.ts"],
