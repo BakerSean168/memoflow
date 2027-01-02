@@ -76,6 +76,16 @@ it('renders summary, progress and sorted rows, with optional summary/footer', as
     expect(w.getComponent(TaskOccurrenceCompactList).props('rows')[0].occurrence.id).toBe('second');
     await w.get('[data-testid="task-quick-view-all"]').trigger('click');
     expect(w.emitted('view-all')).toEqual([[]]);
+    // 查看全部 lives in the header right cluster beside the count, not in a footer.
+    const viewAll = w.get('[data-testid="task-quick-view-all"]').element;
+    const header = w.get('[data-capsule-preview-header]').element;
+    const count = w.get('[data-testid="task-quick-count"]').element;
+    expect(header.contains(viewAll)).toBe(true);
+    const summary = count.closest('[data-capsule-preview-summary]');
+    expect(summary?.parentElement?.contains(viewAll)).toBe(true);
+    // Still the next sibling of the summary badge (查看全部 → 完成 / 总数).
+    expect(summary?.nextElementSibling?.contains(viewAll)).toBe(true);
+    expect(w.find('[data-capsule-preview-footer]').exists()).toBe(false);
     await w.setProps({ summary: false, viewAll: false });
     expect(w.find('[data-testid="task-quick-count"]').exists()).toBe(false);
     expect(w.find('[data-testid="task-quick-progress"]').exists()).toBe(false);

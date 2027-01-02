@@ -222,6 +222,20 @@ async function createQuickTask() {
           /></template>
         </span>
       </template>
+      <!-- 查看全部 lives at the top-right of the card header, right after the
+           count (完成 / 总数), instead of in a bottom footer (2027-01 request). -->
+      <template v-if="viewAll" #action>
+        <Button
+          type="button"
+          variant="ghost"
+          data-testid="task-quick-view-all"
+          class="flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] font-normal text-muted-foreground hover:bg-[hsl(var(--hover))] hover:text-foreground"
+          @click="emit('view-all')"
+        >
+          {{ t('task.quickSurface.viewAll') }}
+          <ArrowRight class="h-3 w-3" />
+        </Button>
+      </template>
       <template #actions>
         <Button
           v-if="quickCreate"
@@ -234,9 +248,14 @@ async function createQuickTask() {
         /></Button>
       </template>
 
+      <!-- `overflow-x-clip` (never overflow-x-hidden) clips the completed-fill glow
+           without turning the track into a scroll container: a 6px drop shadow
+           horizontally overflows the track box, and an `overflow-hidden` box is
+           still programmatically scrollable, so tap/focus into the list could
+           shift the whole card sideways on the phone (2027-01 X-axis scroll). -->
       <div
         v-if="summary && !compactSummary && occurrences.length"
-        class="relative mt-2 h-1 overflow-hidden rounded-full bg-muted"
+        class="relative mt-2 h-1 overflow-x-clip rounded-full bg-muted"
         :style="progressGlowStyle(progressPct)"
         data-testid="task-quick-progress-track"
       >
@@ -288,7 +307,7 @@ async function createQuickTask() {
       kind="error"
       data-testid="task-quick-error"
     >
-      <p class="max-w-64">{{ error }}</p>
+      <p class="max-w-64 min-w-0 [overflow-wrap:anywhere]">{{ error }}</p>
       <Button type="button" variant="ghost" size="xs" @click="emit('retry')">
         {{ t('common.retry') }}
       </Button>
@@ -306,9 +325,14 @@ async function createQuickTask() {
       {{ t('task.quickSurface.empty') }}
     </CapsulePreviewState>
 
+    <!-- `[overflow-x:clip]` keeps the list free of any horizontal scroll range:
+           `overflow-y-auto` alone forces `overflow-x` to compute to `auto`, so a
+           single sub-pixel-wide row would let the list pan sideways inside the
+           page (2027-01 X-axis scroll). Clipped (not hidden) so the box is never
+           a scroll container at all. -->
     <div
       v-else
-      class="-mr-2.5 min-h-0 flex-1 overflow-y-auto py-2 pr-2.5 [overflow-anchor:none]"
+      class="-mr-2.5 min-h-0 flex-1 overflow-y-auto scrollbar-gutter-stable py-2 pr-2.5 [overflow-anchor:none] [overflow-x:clip]"
       data-testid="task-quick-list"
     >
       <CapsulePreviewState
@@ -316,7 +340,7 @@ async function createQuickTask() {
         :kind="error ? 'error' : 'warning'"
         layout="inline"
       >
-        <span>{{ error || '部分任务详情未加载' }}</span>
+        <span class="min-w-0 [overflow-wrap:anywhere]">{{ error || '部分任务详情未加载' }}</span>
         <Button size="xs" variant="ghost" @click="emit('retry')">{{ t('common.retry') }}</Button>
       </CapsulePreviewState>
       <section
@@ -363,7 +387,7 @@ async function createQuickTask() {
         </Button>
         <p
           v-else-if="compactSummary"
-          class="flex items-center gap-1.5 px-1.5 py-0.5 text-xs tabular-nums"
+          class="flex min-w-0 items-center gap-1.5 px-1.5 py-0.5 text-xs tabular-nums"
           role="img"
           :aria-label="groupAria(group)"
           :title="groupAria(group)"
@@ -386,7 +410,7 @@ async function createQuickTask() {
         </p>
         <p
           v-else
-          class="flex items-center gap-1.5 px-1 text-xs"
+          class="flex min-w-0 items-center gap-1.5 px-1 text-xs"
           :class="GROUP_HEADER_CLASSES[group.kind].label"
         >
           <component
@@ -418,7 +442,7 @@ async function createQuickTask() {
       </section>
     </div>
 
-    <CapsulePreviewFooter v-if="viewAll" align="between">
+    <CapsulePreviewFooter v-if="viewAll && quickCreate" align="between">
       <div class="flex w-full items-center justify-between gap-2">
         <Button
           type="button"
@@ -430,18 +454,6 @@ async function createQuickTask() {
         >
           <Plus class="h-3.5 w-3.5" />
           {{ t('task.quickTask.title') }}
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          class="flex h-8 items-center gap-1 px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
-          v-if="viewAll"
-          data-testid="task-quick-view-all"
-          @click="emit('view-all')"
-        >
-          {{ t('task.quickSurface.viewAll') }}
-          <ArrowRight class="h-3.5 w-3.5" />
         </Button>
       </div>
     </CapsulePreviewFooter>

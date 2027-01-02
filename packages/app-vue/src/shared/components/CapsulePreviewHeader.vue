@@ -9,6 +9,8 @@ defineSlots<{
   /** Icon-led replacement for the textual subtitle (today marker). */
   subtitle?: () => unknown;
   summary?: () => unknown;
+  /** Inline header action rendered beside the summary (e.g. 查看全部). */
+  action?: () => unknown;
   actions?: () => unknown;
   default?: () => unknown;
 }>();
@@ -32,8 +34,11 @@ defineSlots<{
           <slot name="subtitle">{{ subtitle }}</slot>
         </p>
       </div>
+      <!-- `action` sits beside the summary in the same right cluster, so the
+           task card's 查看全部 aligns with its `完成 / 总数` count on one row
+           (and shares the same right edge as every other capsule card header). -->
       <div
-        v-if="$slots.summary || $slots.actions"
+        v-if="$slots.summary || $slots.action || $slots.actions"
         class="flex shrink-0 items-center gap-1.5 self-start"
       >
         <span
@@ -42,6 +47,7 @@ defineSlots<{
           data-capsule-preview-summary
           ><slot name="summary"
         /></span>
+        <slot name="action" />
         <slot name="actions" />
       </div>
     </div>
