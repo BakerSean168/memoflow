@@ -305,6 +305,7 @@ interface HarnessOptions {
   host?: ReturnType<typeof createHost> | null;
   localRemindersEnabled?: boolean;
   failNotificationCompose?: boolean;
+  failTaskDispose?: boolean;
   profile?: string;
   initialVisibility?: 'visible' | 'hidden';
 }
@@ -426,6 +427,24 @@ async function createHarness(options: HarnessOptions = {}) {
     PowerSyncDatabase: FakePowerSyncDatabase,
   }));
 
+  if (options.failTaskDispose) {
+    vi.doMock('@memoflow/task/mobile', async (original) => {
+      const actual = await original<typeof import('@memoflow/task/mobile')>();
+      return {
+        ...actual,
+        createTaskModule: (...args: Parameters<typeof actual.createTaskModule>) => {
+          const instance = actual.createTaskModule(...args);
+          return {
+            ...instance,
+            async dispose() {
+              await instance.dispose();
+              throw new Error('task cleanup failed');
+            },
+          };
+        },
+      };
+    });
+  }
   if (options.failNotificationCompose) {
     vi.doMock('./compose-notification', () => ({
       composeNotification: vi.fn(async () => {
@@ -518,6 +537,7 @@ afterEach(() => {
   vi.doUnmock('./compose-notification');
   vi.doUnmock('./db-filename');
   vi.doUnmock('@powersync/capacitor');
+  vi.doUnmock('@memoflow/task/mobile');
   vi.doUnmock('@memoflow/powersync-schema');
   vi.doUnmock('../../server-state');
   delete (globalThis as { Capacitor?: unknown }).Capacitor;
@@ -530,6 +550,18 @@ async function flushAsync(rounds = 8) {
 }
 
 describe('mobile local reminders runtime wiring (#1689 F5-d)', () => {
+  it('closes the database exactly once when module disposal fails', async () => {
+    const h = await createHarness({ failTaskDispose: true });
+    try {
+      const runtime = await h.boot();
+      await expect(runtime.shutdown()).rejects.toThrow('Mobile offline cleanup failed');
+      expect(h.closeSpy).toHaveBeenCalledTimes(1);
+      await expect(runtime.shutdown()).rejects.toThrow('Mobile offline cleanup failed');
+      expect(h.closeSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      await h.cleanup();
+    }
+  });
   it('hands off future alarms on background and revokes them on resume and logout', async () => {
     const host = createHost(() => OWNER_A);
     const replace = vi.fn(async () => undefined);

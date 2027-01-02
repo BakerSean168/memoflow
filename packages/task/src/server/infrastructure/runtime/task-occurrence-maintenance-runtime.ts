@@ -37,11 +37,12 @@ export function createTaskOccurrenceMaintenanceRuntime(
 ): TaskModuleRuntimeContribution {
   const generationService = deps.generationService ?? new TaskOccurrenceGenerationService();
   let timer: NodeJS.Timeout | null = null;
-  let running = false;
+  let enabled = false;
+  let generation = 0;
+  let inFlight: Promise<void> | null = null;
+  let starting: Promise<void> | null = null;
 
   async function refillPass(): Promise<void> {
-    if (running) return;
-    running = true;
     try {
       const now = (deps.now ?? Date.now)();
       const plans = await deps.taskPlanRepository.findActiveRecurringPlansForMaterialization();
@@ -95,23 +96,44 @@ export function createTaskOccurrenceMaintenanceRuntime(
       logger.error('[TaskMaintenance] Refill pass failed', {
         error: error instanceof Error ? error.message : String(error),
       });
-    } finally {
-      running = false;
     }
   }
 
+  function runPass(): Promise<void> {
+    if (inFlight) return inFlight;
+    const pass = refillPass().finally(() => {
+      if (inFlight === pass) inFlight = null;
+    });
+    inFlight = pass;
+    return pass;
+  }
+
   return {
-    async start(): Promise<void> {
-      if (timer) return;
-      await refillPass();
-      timer = setInterval(() => void refillPass(), deps.intervalMs ?? DEFAULT_REFILL_INTERVAL_MS);
-      timer.unref?.();
+    start(): Promise<void> {
+      if (enabled) return starting ?? Promise.resolve();
+      enabled = true;
+      const epoch = ++generation;
+      const start = runPass()
+        .then(() => {
+          if (!enabled || epoch !== generation) return;
+          timer = setInterval(() => {
+            if (enabled && epoch === generation) void runPass();
+          }, deps.intervalMs ?? DEFAULT_REFILL_INTERVAL_MS);
+          timer.unref?.();
+        })
+        .finally(() => {
+          if (starting === start) starting = null;
+        });
+      starting = start;
+      return start;
     },
 
     async stop(): Promise<void> {
-      if (!timer) return;
-      clearInterval(timer);
+      enabled = false;
+      generation += 1;
+      if (timer) clearInterval(timer);
       timer = null;
+      await inFlight;
     },
   };
 }

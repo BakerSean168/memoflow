@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TaskPlanStatus } from '@memoflow/task-contracts';
 import { createTimeContext, createTimeFacade } from '@memoflow/time';
 import { createTaskOccurrenceMaintenanceRuntime } from '../task-occurrence-maintenance-runtime';
@@ -40,6 +40,7 @@ function createRunner(planRepository: object, occurrenceRepository: object) {
 }
 
 describe('TaskOccurrenceMaintenanceRuntime (R2-3)', () => {
+  afterEach(() => vi.useRealTimers());
   beforeEach(() => {
     vi.useFakeTimers();
     TEST_USER_TIME_CONTEXT_PORT.getUserTimeContext.mockClear();
@@ -99,4 +100,55 @@ describe('TaskOccurrenceMaintenanceRuntime (R2-3)', () => {
 
     await runtime.stop();
   });
+  it.each(['startup', 'interval'] as const)(
+    'drains a blocked %s pass and does not reinstall timers',
+    async (phase) => {
+      const { planRepository, occurrenceRepository } = createDeps();
+      let finish!: (rows: never[]) => void;
+      planRepository.findActiveRecurringPlansForMaterialization.mockResolvedValue([]);
+      const block = () =>
+        new Promise<never[]>((resolve) => {
+          finish = resolve;
+        });
+      if (phase === 'startup')
+        planRepository.findActiveRecurringPlansForMaterialization.mockImplementationOnce(block);
+      else
+        planRepository.findActiveRecurringPlansForMaterialization
+          .mockImplementationOnce(async () => [])
+          .mockImplementationOnce(block);
+      const runtime = createTaskOccurrenceMaintenanceRuntime({
+        taskPlanRepository: planRepository as never,
+        taskOccurrenceRepository: occurrenceRepository as never,
+        taskWriteTransactionRunner: createRunner(planRepository, occurrenceRepository),
+        userTimeContextPort: TEST_USER_TIME_CONTEXT_PORT,
+        intervalMs: 10,
+      });
+      const starting = runtime.start();
+      if (phase === 'interval') {
+        await starting;
+        vi.advanceTimersByTime(10);
+      }
+      let stopped = false;
+      const stopping = runtime.stop().then(() => {
+        stopped = true;
+      });
+      const repeatedStop = runtime.stop();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(stopped).toBe(false);
+      finish([]);
+      await Promise.all([starting, stopping, repeatedStop]);
+      const reads = planRepository.findActiveRecurringPlansForMaterialization.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(100);
+      expect(planRepository.findActiveRecurringPlansForMaterialization).toHaveBeenCalledTimes(
+        reads,
+      );
+      await Promise.all([runtime.start(), runtime.start()]);
+      expect(planRepository.findActiveRecurringPlansForMaterialization).toHaveBeenCalledTimes(
+        reads + 1,
+      );
+      await runtime.stop();
+      expect(vi.getTimerCount()).toBe(0);
+    },
+  );
 });

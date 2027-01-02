@@ -165,8 +165,8 @@ export interface TaskModuleInstance {
   readonly portableCapability: TaskPortableCapability;
   readonly useCases: TaskModuleUseCases;
   readonly api: TaskApplicationPort;
-  start(): void;
-  dispose(): void;
+  start(): Promise<void>;
+  dispose(): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
