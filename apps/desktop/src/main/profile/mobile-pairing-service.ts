@@ -14,7 +14,7 @@ import { buildLanCandidateUrls } from '../runtime/t3-lan-addresses';
 import { MobilePairingPreference } from './mobile-pairing-preference';
 import { T3SessionSupervisor, type T3ActiveProfile } from './t3-session-supervisor';
 export interface MobilePairingHost {
-  requireActiveProfile(profileId: string, generation: number): T3ActiveProfile;
+  requireActiveProfile(profileId: string, generation: number): Pick<T3ActiveProfile, 'descriptor'>;
   runExclusive<T>(work: () => Promise<T>): Promise<T>;
 }
 /**
@@ -39,7 +39,7 @@ export class MobilePairingService {
   constructor(
     private readonly host: MobilePairingHost,
     private readonly sessions: T3SessionSupervisor,
-    private readonly mobilePairingPreference: MobilePairingPreference,
+    private readonly mobilePairingPreference: Pick<MobilePairingPreference, 'get' | 'set'>,
   ) {}
   private lanBaseUrlsForConnection(connection?: T3ProfileConnection): string[] {
     if (!connection) return [];
@@ -55,7 +55,7 @@ export class MobilePairingService {
   }
 
   private buildMobilePairingStatus(
-    active: T3ActiveProfile,
+    active: Pick<T3ActiveProfile, 'descriptor'>,
     enabled: boolean,
   ): MobilePairingStatusDTO {
     return {
@@ -96,7 +96,7 @@ export class MobilePairingService {
         this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
         this.mobilePairingPreference.set(expectedProfileId, enabled);
         if (existing) {
-          await this.sessions.ensureT3Session(active);
+          await this.sessions.openT3Session(expectedProfileId);
           this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
         }
         return this.buildMobilePairingStatus(active, enabled);
@@ -111,11 +111,11 @@ export class MobilePairingService {
   ): Promise<MobilePairingInviteDTO> {
     return this.host.runExclusive(() =>
       this.sessions.withT3Operation(async () => {
-        const active = this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
+        this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
         if (!this.mobilePairingPreference.get(expectedProfileId)) {
           throw new ResultErrorException('请先开启局域网远程访问', 'REMOTE_ACCESS_DISABLED');
         }
-        const connection = await this.sessions.ensureT3Session(active);
+        const connection = await this.sessions.openT3Session(expectedProfileId);
         this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
         const pairing = connection.pairing;
         if (!pairing) {
@@ -166,9 +166,9 @@ export class MobilePairingService {
   ): Promise<MobilePairingGrantDTO[]> {
     return this.host.runExclusive(() =>
       this.sessions.withT3Operation(async () => {
-        const active = this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
+        this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
         if (!this.sessions.hasSession) return [];
-        const connection = await this.sessions.ensureT3Session(active);
+        const connection = await this.sessions.openT3Session(expectedProfileId);
         this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
         if (!connection.pairing) return [];
         const rows = await connection.pairing.listGrants();
@@ -194,9 +194,9 @@ export class MobilePairingService {
   ): Promise<boolean> {
     return this.host.runExclusive(() =>
       this.sessions.withT3Operation(async () => {
-        const active = this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
+        this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
         if (!this.sessions.hasSession) return false;
-        const connection = await this.sessions.ensureT3Session(active);
+        const connection = await this.sessions.openT3Session(expectedProfileId);
         if (!connection.pairing) {
           throw new ResultErrorException('当前 T3 会话未提供配对能力', 'PAIRING_UNAVAILABLE');
         }
@@ -211,9 +211,9 @@ export class MobilePairingService {
   ): Promise<MobilePairingRevokeAllResultDTO> {
     return this.host.runExclusive(() =>
       this.sessions.withT3Operation(async () => {
-        const active = this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
+        this.host.requireActiveProfile(expectedProfileId, expectedGeneration);
         if (!this.sessions.hasSession) return { revoked: 0, failed: 0 };
-        const connection = await this.sessions.ensureT3Session(active);
+        const connection = await this.sessions.openT3Session(expectedProfileId);
         if (!connection.pairing) return { revoked: 0, failed: 0 };
         const rows = await connection.pairing.listGrants();
         let revoked = 0;

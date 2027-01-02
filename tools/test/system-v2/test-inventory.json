@@ -2010,6 +2010,14 @@
       "measurementCollectors": []
     },
     {
+      "path": "apps/desktop/src/main/profile/t3-session-supervisor.spec.ts",
+      "primarySuite": "unit",
+      "collectors": [
+        "apps/desktop/vitest.config.ts"
+      ],
+      "measurementCollectors": []
+    },
+    {
       "path": "apps/desktop/src/main/profile/wsl-dpapi.spec.ts",
       "primarySuite": "unit",
       "collectors": [
@@ -13514,7 +13522,7 @@
       "type": "primary",
       "suite": "unit",
       "runner": "vitest",
-      "fileCount": 129
+      "fileCount": 130
     },
     {
       "id": "apps/migrator/vitest.config.ts",
@@ -14623,7 +14631,7 @@
   "duplicate": [],
   "unexpected": [],
   "counts": {
-    "unit": 1203,
+    "unit": 1204,
     "integration": 61,
     "smoke": 3,
     "boundary-ipc": 14,

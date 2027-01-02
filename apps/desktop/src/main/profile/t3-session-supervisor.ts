@@ -43,7 +43,10 @@ export class T3SessionSupervisor {
   private t3ViewPresence: () => boolean = () => false;
   private performance: DesktopPerformanceSettings | null = null;
   private disposePerformance: (() => void) | undefined;
-  constructor(private readonly host: T3SessionHost) {}
+  constructor(
+    private readonly host: T3SessionHost,
+    private readonly open: typeof openDesktopT3 = openDesktopT3,
+  ) {}
   get connection(): T3ProfileConnection | undefined {
     return this.t3?.connection;
   }
@@ -288,7 +291,7 @@ export class T3SessionSupervisor {
     return this.withT3Operation(() => this.ensureT3Session(active));
   }
 
-  async ensureT3Session(active: T3ActiveProfile): Promise<T3ProfileConnection> {
+  private async ensureT3Session(active: T3ActiveProfile): Promise<T3ProfileConnection> {
     // A stop in progress owns the dying child. Wait for its handles to close,
     // then every concurrent caller shares one fresh single-flight startup.
     while (this.t3Stopping) {
@@ -311,7 +314,7 @@ export class T3SessionSupervisor {
         startedAt: now,
         lastActivityAt: now,
       };
-      const pending = openDesktopT3(active.profileResolver.profileDir, abort.signal, active.db, {
+      const pending = this.open(active.profileResolver.profileDir, abort.signal, active.db, {
         profileId: active.descriptor.profileId,
         identityId: active.descriptor.localOwnerId,
         remoteAccessEnabled: this.host.remoteAccessEnabled(active.descriptor.profileId),

@@ -13,7 +13,6 @@ import type {
   TaskPlanClientDTO,
 } from '@memoflow/task-contracts';
 import type { CalendarEventProjection } from '@memoflow/schedule-contracts';
-import { asInstant } from '@memoflow/time';
 import {
   derivePlannerConflicts,
   plannerConflictSourceKeys,
@@ -362,6 +361,7 @@ export function useCalendarView() {
     dataScope,
     windowStart,
     windowEnd,
+    ...readState
   } = state;
   /**
    * Canonical owner-aware Planner read model. CalendarEntry, TaskOccurrence,
@@ -454,5 +454,14 @@ export function useCalendarView() {
     return resolveScheduleCapsule(capsuleEvents.value, nowMs, scheduleHost);
   }
 
-  return { ...state, projections, conflicts, events, capsuleEvents, getScheduleCapsuleSnapshot };
+  return {
+    ...readState,
+    windowStart,
+    windowEnd,
+    projections,
+    conflicts,
+    events,
+    capsuleEvents,
+    getScheduleCapsuleSnapshot,
+  };
 }
