@@ -261,8 +261,9 @@ export const Default: Story = {
     await expect(page.getByTestId('daily-todo-widget')).toBeVisible();
     await expect(page.getByTestId('routine-upcoming-widget')).toBeVisible();
     await expect(page.getByTestId('goal-progress-widget')).toBeVisible();
-    await expect(page.getByTestId('today-overview-create-goal')).toBeVisible();
-    await expect(page.getByTestId('today-overview-create-task')).toBeVisible();
+    // 2027-01: the header's 新建目标 / 快速任务 buttons were removed.
+    await expect(page.getByTestId('today-overview-create-goal')).toHaveCount(0);
+    await expect(page.getByTestId('today-overview-create-task')).toHaveCount(0);
   },
 };
 

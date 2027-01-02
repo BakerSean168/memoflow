@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Button } from '@memoflow/ui-vue-shadcn';
-import { Plus, Target } from '@lucide/vue';
 import { DailyTodoWidget } from '@memoflow/task-ui';
 import RoutineUpcomingWidget from '@memoflow/routine-ui/components/RoutineUpcomingWidget';
 import { GoalProgressWidget, useGoalHomeSummary } from '@memoflow/goal-ui';
@@ -10,6 +8,11 @@ import { getProductTime, productTimeRevision } from '../../shared/utils/product-
 
 const props = defineProps<{ active: boolean }>();
 
+/**
+ * 顶部栏的「新建目标」「快速任务」两个快捷按钮已移除（2027-01 用户实测反馈：
+ * 滚动时任务行右侧操作按钮会压在它们上面重合）。入口删除即可：新建目标 /
+ * 快速任务仍可从模块页入口与命令面板等既有路径进入，不改产品结构。
+ */
 const emit = defineEmits<{
   (e: 'open-route', module: 'goal' | 'task' | 'routine', route: string): void;
 }>();
@@ -62,10 +65,15 @@ onBeforeUnmount(() => {
     data-testid="today-overview-panel"
     data-scroll-host="home"
   >
+    <!-- 标题行层级在内容之上：`relative z-20 isolate` 自成层叠上下文，
+         滚动内容（含任务行 `z-10` 的操作按钮）从其下方穿过，不会重合。
+         层级按现有顶栏约定取最小必要值（内容内最高的任务行操作按钮为 z-10；
+         header 盖过它即可，且仍低于 banner 的 z-40 与弹窗 / Popover 的 z-50）。 -->
     <header
-      class="sticky top-0 z-10 flex min-h-11 items-center justify-between gap-3 border-b border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface)/0.82)] px-3 py-1.5 shadow-[0_1px_0_hsl(var(--border)/0.04)] backdrop-blur-sm @2xl/home:px-4"
+      class="sticky top-0 z-20 isolate flex min-h-11 items-center gap-3 border-b border-[hsl(var(--border-subtle))] bg-[hsl(var(--surface)/0.82)] px-3 py-1.5 shadow-[0_1px_0_hsl(var(--border)/0.04)] backdrop-blur-sm @2xl/home:px-4"
+      data-testid="today-overview-header"
     >
-      <div class="flex min-w-0 items-baseline gap-2.5">
+      <div class="flex min-w-0 items-baseline gap-2">
         <h2 class="shrink-0 text-[14px] font-semibold tracking-[-0.01em] text-foreground">
           {{ t('shell.home.title') }}
         </h2>
@@ -75,27 +83,6 @@ onBeforeUnmount(() => {
         >
           {{ todayLabel }}
         </p>
-      </div>
-      <div class="flex shrink-0 items-center gap-1.5" :aria-label="t('shell.home.directActions')">
-        <Button
-          variant="ghost"
-          size="sm"
-          class="h-7 rounded-md px-2 text-[12px] text-[hsl(var(--foreground-muted))] hover:bg-[hsl(var(--hover))] hover:text-foreground"
-          data-testid="today-overview-create-goal"
-          @click="emit('open-route', 'goal', '/goals?dialog=goal')"
-        >
-          <Target class="mr-1.5 h-3.5 w-3.5" />
-          {{ t('shell.home.newGoal') }}
-        </Button>
-        <Button
-          size="sm"
-          class="h-7 rounded-md px-2 text-[12px] shadow-none"
-          data-testid="today-overview-create-task"
-          @click="emit('open-route', 'task', '/tasks?dialog=quick-task')"
-        >
-          <Plus class="mr-1.5 h-3.5 w-3.5" />
-          {{ t('shell.home.quickTask') }}
-        </Button>
       </div>
     </header>
 
